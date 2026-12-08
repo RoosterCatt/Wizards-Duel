@@ -1,0 +1,116 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+
+namespace ArcanaDuel.Play.Roguelike;
+
+/// <summary>
+/// The spell cards a win gives (spec 5.5). Below level 10 the player picks 1 of 3; from level 10 a pack may drop instead (<see cref="PackChance"/>),
+/// and when none drops the pick is the same. A card is offered only if it is <b>rewardable</b> (it goes in decks and has a level box number, the rule of
+/// C1's <c>CardLevelTests</c>), is at or below the level, and is allowed to the school: the player's own school or a <i>universal</i> one (an astral or
+/// shadow card, which any wizard may use; the seven main schools are not). No card above the level is ever given, and a pool that holds fewer
+/// cards than asked gives what there is (an empty pool gives an empty list, never an error).
+/// The callers make the <c>seed</c> with <see cref="RunSeeds.For"/> (<c>RunSeeds.For(run.Seed, run.Arc, node.Id, "reward")</c>), so a reload gives the same cards.
+/// </summary>
+public static class Rewards
+{
+    /// <summary>[user] Cards in a pick.</summary>
+    public const int PickSize = 3;
+
+    /// <summary>[ours] Cards in a pack (you keep all of them).</summary>
+    public const int PackSize = 5;
+
+    /// <summary>[user] Packs can drop from this level up; below it the chance is 0.</summary>
+    public const int PackFromLevel = 10;
+
+    /// <summary>[ours] The pack chance at <see cref="PackFromLevel"/>, in percent. The curve rises linearly from here.</summary>
+    public const int PackPercentAtTen = 10;
+
+    /// <summary>[user] The pack chance at level 180, in percent.</summary>
+    public const int PackPercentAtMax = 80;
+
+    /// <summary>[ours] A pack's level band is this wide: the level rounded down to a multiple of it.</summary>
+    public const int PackBand = 10;
+
+    /// <summary>The chance that a win drops a pack: 0 below level 10, 0.10 at 10, rising in a straight line to 0.80 at 180 (and 0.80 above).</summary>
+    public static double PackChance(int level)
+    {
+        if (level < PackFromLevel) return 0;
+        int at = Math.Min(level, RunLevels.MaxLevel);
+        return (PackPercentAtTen + (double)(PackPercentAtMax - PackPercentAtTen) * (at - PackFromLevel) / (RunLevels.MaxLevel - PackFromLevel)) / 100;
+    }
+
+    /// <summary>True when this win drops a pack instead of a pick: the level allows one and the roll of <paramref name="seed"/> is under <see cref="PackChance"/>.</summary>
+    public static bool PackDrops(Run run, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        double chance = PackChance(run.Level);
+        return chance > 0 && new SeededRandom(RunSeeds.For(seed, run.Arc, 0, "packdrops")).NextDouble() < chance;
+    }
+
+    /// <summary>Up to 3 different cards the player may take one of: rewardable, <c>Level</c> at or below the run's level, of the run's school or universal.</summary>
+    public static IReadOnlyList<Spell> CardPick(Run run, ContentPack pack, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        return Draw(Eligible(pack, run.School, run.Level), PickSize, new SeededRandom(seed));
+    }
+
+    /// <summary>
+    /// A pack of 5 cards, all kept. The band is the level rounded down to 10 (level 47: band 40): the pack holds cards whose level is in the band, up to the
+    /// run's level, so a level 47 wizard never gets a card of 48. Different cards while the band has enough of them, then repeats. A band with no card
+    /// gives the cards of the nearest level below it instead. Nothing eligible at all gives an empty pack.
+    /// </summary>
+    public static IReadOnlyList<Spell> Pack(Run run, ContentPack pack, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var rng = new SeededRandom(seed);
+        var eligible = Eligible(pack, run.School, run.Level);
+        int band = run.Level / PackBand * PackBand;
+        var pool = eligible.Where(s => s.Level >= band).ToArray();
+        if (pool.Length == 0 && eligible.Count > 0)
+        {
+            int nearest = eligible.Max(s => s.Level!.Value);
+            pool = eligible.Where(s => s.Level == nearest).ToArray();
+        }
+        var cards = Draw(pool, PackSize, rng).ToList();
+        while (cards.Count < PackSize && pool.Length > 0)
+            cards.Add(pool[(int)(rng.NextDouble() * pool.Length)]);
+        return cards;
+    }
+
+    /// <summary>The spell of the player's own school (not a universal one) at the run's level, or the nearest level below it; ties by the roll. Null when the school has none.</summary>
+    public static Spell? SchoolSpell(Run run, ContentPack pack, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var own = Eligible(pack, run.School, run.Level).Where(s => string.Equals(s.SchoolId, run.School, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (own.Length == 0) return null;
+        int top = own.Max(s => s.Level!.Value);
+        var best = own.Where(s => s.Level == top).ToArray();
+        return best[(int)(new SeededRandom(seed).NextDouble() * best.Length)];
+    }
+
+    /// <summary>Every card that may be given to this school at this level, in the card file's order.</summary>
+    internal static IReadOnlyList<Spell> Eligible(ContentPack pack, string school, int level) =>
+        pack.Spells.Where(s => s.GoesInDecks && s.Level is >= 1 && s.Level <= level && AllowedTo(s, school)).ToArray();
+
+    /// <summary>The school's own cards, and universal ones: those of a school that is not one of the seven.</summary>
+    private static bool AllowedTo(Spell spell, string school) =>
+        string.Equals(spell.SchoolId, school, StringComparison.OrdinalIgnoreCase)
+        || !Spell.SevenSchools.Contains(spell.SchoolId, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Up to <paramref name="count"/> different cards from the pool, each draw taking one out.</summary>
+    internal static IReadOnlyList<Spell> Draw(IReadOnlyList<Spell> pool, int count, IRandom rng)
+    {
+        var left = pool.ToList();
+        var picked = new List<Spell>();
+        while (picked.Count < count && left.Count > 0)
+        {
+            int i = (int)(rng.NextDouble() * left.Count);
+            picked.Add(left[i]);
+            left.RemoveAt(i);
+        }
+        return picked;
+    }
+}

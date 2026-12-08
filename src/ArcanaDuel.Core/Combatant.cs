@@ -131,6 +131,10 @@ public sealed class Combatant
 
     public int Health { get; private set; }
 
+    /// <summary>Begins at this health instead of the full one (a wound carried in from before the duel): clamped to 1 up to <see cref="MaxHealth"/>.
+    /// Nobody calls it unless a plan says so, so every other duel starts at full health as before.</summary>
+    public void StartAt(int health) => Health = Math.Clamp(health, 1, MaxHealth);
+
     public PipPool Pips { get; }
 
     // --- Phase 1 combat stats (defaults are neutral so Phase 0 behaviour is unchanged) ---

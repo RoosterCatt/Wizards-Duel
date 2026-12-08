@@ -64,6 +64,16 @@ public sealed record SeatPlan(string? School, string? Person = null, bool Easy =
     /// <summary>A character of the card file that the computer plays as it is (a boss, boss-4v8.md): its own name, level, numbers and deck.
     /// <see cref="School"/>, <see cref="Deck"/> and the plan's level and wizard stats do not count for it. null = an ordinary wizard.</summary>
     public string? Character { get; init; }
+
+    /// <summary>The exact level (1 to 180) this wizard is built at, with the health, power pip chance and archmastery of <see cref="WizardLevels.Exact"/>
+    /// (Roguelike). null = the plan's own <see cref="DuelPlan.Level"/> as before. Not for a <see cref="Character"/> seat.</summary>
+    public int? Level { get; init; }
+
+    /// <summary>The health this wizard starts the duel with, from 1 to its maximum (a wound carried between steps of a run). null = full health as before.</summary>
+    public int? StartHealth { get; init; }
+
+    /// <summary>The ids of the gear this wizard wears (Roguelike). Carried by the plan only: gear itself is wired in by C7, nothing reads it yet. null = none.</summary>
+    public IReadOnlyList<string>? GearIds { get; init; }
 }
 
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and
