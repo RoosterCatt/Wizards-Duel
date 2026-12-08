@@ -31,6 +31,15 @@ public static class ContentPackLoader
         return Finish(() => JsonSerializer.Deserialize<ContentPackDto>(stream, Options));
     }
 
+    /// <summary>Loads a pack from a UTF-8 JSON stream, with the card-levels map (id to level) for the cards that have no <c>pvpLevel</c>:
+    /// <see cref="ArcanaDuel.Core.Spell.Level"/> is the pack's own level, else the one of this map. The stream is not disposed.</summary>
+    public static ContentPack Load(Stream stream, IReadOnlyDictionary<string, int> cardLevels)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(cardLevels);
+        return Finish(() => JsonSerializer.Deserialize<ContentPackDto>(stream, Options), cardLevels);
+    }
+
     /// <summary>Convenience wrapper: loads a pack from a file path.</summary>
     public static ContentPack LoadFile(string path)
     {
@@ -39,7 +48,7 @@ public static class ContentPackLoader
         return Load(stream);
     }
 
-    private static ContentPack Finish(Func<ContentPackDto?> parse)
+    private static ContentPack Finish(Func<ContentPackDto?> parse, IReadOnlyDictionary<string, int>? cardLevels = null)
     {
         ContentPackDto? dto;
         try
@@ -58,6 +67,6 @@ public static class ContentPackLoader
         if (errors.Count > 0)
             throw new ContentValidationException(errors);
 
-        return ContentPackMapper.Map(dto);
+        return ContentPackMapper.Map(dto, cardLevels);
     }
 }

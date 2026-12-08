@@ -17,6 +17,7 @@ public static class SampleContent
     public const string Storm = "storm";   // highest damage, lower accuracy
 
     private const string StarterPackResource = "ArcanaDuel.Content.starter-pack.json";
+    private const string CardLevelsResource = "ArcanaDuel.Content.card-levels.json";
 
     public static ContentPack StarterPack { get; } = LoadStarterPack();
 
@@ -25,7 +26,17 @@ public static class SampleContent
         using var stream = typeof(SampleContent).Assembly.GetManifestResourceStream(StarterPackResource)
             ?? throw new InvalidOperationException(
                 $"Embedded resource '{StarterPackResource}' is missing from ArcanaDuel.Content.");
-        return ContentPackLoader.Load(stream);
+        return ContentPackLoader.Load(stream, LoadCardLevels());
+    }
+
+    /// <summary>The level of the cards that have no <c>pvpLevel</c> (id to level), from <c>content/card-levels.json</c> (made by <c>tools/make-card-levels.py</c>).</summary>
+    private static Dictionary<string, int> LoadCardLevels()
+    {
+        using var stream = typeof(SampleContent).Assembly.GetManifestResourceStream(CardLevelsResource)
+            ?? throw new InvalidOperationException(
+                $"Embedded resource '{CardLevelsResource}' is missing from ArcanaDuel.Content.");
+        return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(stream)
+            ?? throw new InvalidOperationException($"Embedded resource '{CardLevelsResource}' is empty.");
     }
 
     /// <summary>

@@ -29,6 +29,7 @@
     <EmbeddedResource Include="../../docs/spellements/read/*.txt" LogicalName="read.%(Filename).txt" />
     <EmbeddedResource Include="../../docs/spellements/shares.txt" LogicalName="shares.txt" />
     <EmbeddedResource Include="../../docs/spellements/list.json" LogicalName="list.json" />
+    <EmbeddedResource Include="../../docs/w101-reference/roguelike-card-levels.json" LogicalName="roguelike-card-levels.json" />
     <EmbeddedResource Include="Shapes12.txt" LogicalName="Shapes12.txt" />
   </ItemGroup>
 

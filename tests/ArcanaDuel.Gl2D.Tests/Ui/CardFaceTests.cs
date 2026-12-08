@@ -280,8 +280,8 @@ public class CardFaceTests
     {
         var treasure = DrawCard(Face(Spells.First(s => s.SchoolId == "life"), treasure: true));
         var plain = DrawCard(Face(Spells.First(s => s.SchoolId == "life")));
-        // Eight spots on the border (it is 4 px wide).
-        var spots = new[] { (60, 1), (88, 1), (120, 1), (1, 90), (1, 110), (88, 262), (130, 262), (40, 262) };
+        // Eight spots on the border (it is 4 px wide). Not under the bar of the level box (x 52 to 124): it stands out over the bottom edge.
+        var spots = new[] { (60, 1), (88, 1), (120, 1), (1, 90), (1, 110), (24, 262), (140, 262), (40, 262) };
         double Range(byte[] img)
         {
             var l = spots.Select(p => Luma(Mean(img, W, p.Item1, p.Item2, p.Item1 + 2, p.Item2 + 2))).ToList();

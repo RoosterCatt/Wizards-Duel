@@ -100,6 +100,9 @@ public sealed record CardFace(
     public IReadOnlyList<string> SchoolPips { get; init; } = Array.Empty<string>();
     public string CostWords { get; init; } = "";
 
+    /// <summary>The wizard level in the card's level box (<see cref="Spell.Level"/>), or null: an empty box.</summary>
+    public int? Level { get; init; }
+
     /// <summary>The name of the card that was put on it, or null.</summary>
     public string? EnchantName { get; init; }
 
@@ -243,7 +246,7 @@ public static class DisplayModels
             TooHigh: DeckRules.IsAbove(spell, level))
         {
             SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, FastPierce = card.FastPierce,
-            Letter = spell.Letter, MadeOf = info.MadeOf, MakerHex = spell.GoesInDecks ? null : Palette.SchoolColour(spell.Fusion!.School),
+            Level = spell.Level, Letter = spell.Letter, MadeOf = info.MadeOf, MakerHex = spell.GoesInDecks ? null : Palette.SchoolColour(spell.Fusion!.School),
             Minions = spell.Summons.Distinct().ToArray(),
         };
     }

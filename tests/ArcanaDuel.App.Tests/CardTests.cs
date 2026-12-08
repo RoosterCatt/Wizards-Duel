@@ -113,7 +113,7 @@ public class CardTests
     }
 
     [Fact]
-    public void The_signs_say_the_cost_the_accuracy_and_where_the_card_may_be_used()
+    public void The_signs_say_the_cost_the_accuracy_the_level_and_where_the_card_may_be_used()
     {
         Sta.Run(() =>
         {
@@ -122,22 +122,22 @@ public class CardTests
                 var card = Make(spell);
                 Assert.Equal(spell.IsX ? "X" : spell.PipCost.ToString(), card.Cost.Number);
                 Assert.Equal($"{(int)Math.Round(spell.Accuracy * 100)}%", card.Accuracy.Number);
-                Assert.Equal(spell.AllowedInPvE, card.OnlyPvP.Visibility != Visibility.Visible);
 
-                // One sign for PvP at most: struck out, or the level from which it may be used; none when everybody may.
-                int level = spell.PvPLevel ?? 1;
-                Assert.Equal(!spell.AllowedInPvP || level > 1, card.PvP.Visibility == Visibility.Visible);
-                Assert.Equal(DeckRules.IsAllowed(spell, DuelFormat.PvPAlternating, 50) ? CardSignKind.PvPLevel : CardSignKind.NoPvP, card.PvP.Kind);
-                Assert.Equal(spell.AllowedInPvP ? level.ToString() : "", card.PvP.Number);
+                // The bar on the bottom edge: both round marks always there, the one of a mode the card is not allowed in dimmed (never struck out),
+                // and the level in the hexagon (nothing when the card has none).
+                Assert.Equal((CardSignKind.PvEMark, CardSignKind.LevelBox, CardSignKind.PvPMark), (card.PveMark.Kind, card.LevelBox.Kind, card.PvpMark.Kind));
+                Assert.Equal((!spell.AllowedInPvE, !spell.AllowedInPvP), (card.PveMark.Muted, card.PvpMark.Muted));
+                Assert.Equal(spell.Level?.ToString() ?? "", card.LevelBox.Number);
 
                 // Nothing of it is said again in the words.
                 var words = string.Join("|", Texts(card).Select(t => t.Text));
                 Assert.DoesNotContain("PvP", words);
                 Assert.DoesNotContain("accuracy|", words + "|", StringComparison.Ordinal);
             }
-            Assert.Contains(Pack, s => !s.AllowedInPvP);      // both kinds of sign were really looked at
+            Assert.Contains(Pack, s => !s.AllowedInPvP);      // both kinds of mark were really looked at
             Assert.Contains(Pack, s => s is { AllowedInPvP: true, PvPLevel: > 1 and <= 50 });
-            Assert.Contains(Pack, s => s is { AllowedInPvP: true, PvPLevel: > 50 });   // struck out, with its level
+            Assert.Contains(Pack, s => s is { AllowedInPvP: true, PvPLevel: > 50 });
+            Assert.Contains(Pack, s => s.Level is null);      // and a card with no level
         });
     }
 

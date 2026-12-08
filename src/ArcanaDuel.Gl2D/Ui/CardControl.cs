@@ -78,8 +78,8 @@ public class MaterialBorder : Border
 
 /// <summary>One card face, laid out like a spell card in Wizard101 and drawn by us. A brushed frame in the school's colour; the name across the
 /// top; the picture on parchment, with the pip cost on a stone triangle (top left, the school pips it asks for beside it), the school's mark (top right), the accuracy on a disc
-/// (bottom left), above it the letter of a card with several versions, the kind of card on a square (bottom right) and, on the right edge, from which level it may be used in PvP or, struck out, that
-/// this wizard may not (with the level when it is only that); then parchment with what the card does, short and with signs (the tooltip says it in plain words). A treasure card has a gold frame and says so, and a card with an enchant on it says so too; a card made out of two has a frame in two colours, and one that can be fused says that. A card the player cannot pay for
+/// (bottom left), above it the letter of a card with several versions, the kind of card on a square (bottom right) and, in a bar on the bottom edge, a blue round mark for PvE, a hexagon with the wizard level of the card (empty when
+/// it has none) and a red round mark for PvP (a mode the card is not allowed in is dimmed, never crossed out); then parchment with what the card does, short and with signs (the tooltip says it in plain words). A treasure card has a gold frame and says so, and a card with an enchant on it says so too; a card made out of two has a frame in two colours, and one that can be fused says that. A card the player cannot pay for
 /// has its colour lowered (no sheet laid over it) and its pip number in red; it can still be read and discarded. Left click picks, right
 /// click (or the hover x) discards. The GL twin of the WPF <c>CardControl</c>, laid out by the same grids and margins.
 /// <para>After <see cref="Update"/> the tree needs a new layout (<see cref="UiHost.InvalidateLayout"/>, or a call of <c>Layout</c>): the sizes of the words are worked out in Update, but the places are not.</para></summary>
@@ -90,11 +90,15 @@ public sealed class CardControl : MaterialBorder
     private const double Frame = 4;
     private const double Side = 5;              // painted frame beside the picture and the words
     private const double HeaderHeight = 31;
-    private const double ArtMinHeight = 78;     // the signs on each side just fit under each other
+    private const double ArtMinHeight = 70;     // the signs on each side fit under each other (the bar on the bottom edge took the room of the rest)
     private const double Strip = 7;             // painted frame between the picture and the words
     private const double UsualWords = 62;       // three lines: most cards have pictures of one size
     private const double MostWords = 100;       // rather smaller letters than a smaller picture than this leaves
     private const double Out = 7;               // how far the signs stand out over the picture's edge
+    private const double BarRow = 14;           // room under the words for the bar on the bottom edge (it stands up over the words' frame a little)
+    private const double LevelBoxHeight = 24;   // the hexagon: the tallest part of the bar, the pierce box stands on its top
+    private const double BarLift = -3;          // the bar stands this far out over the card's bottom frame
+    private const double PierceRoom = 21;       // the words keep this much clear for the pierce box above the level box
 
     /// <summary>The widest a title may be.</summary>
     public const double TitleWidth = CardWidth - 2 * Frame - 2 * Side;
@@ -118,8 +122,10 @@ public sealed class CardControl : MaterialBorder
     private readonly CardSign school = new(CardSignKind.Ring, 35, 35);
     private readonly CardSign accuracy = new(CardSignKind.Accuracy, 35, 35, 13.5);
     private readonly CardSign kindSign = new(CardSignKind.Kind, 31, 31);
-    private readonly CardSign pvp = new(CardSignKind.PvPLevel, 32, 34, 13);
-    private readonly CardSign onlyPvP = new(CardSignKind.OnlyPvP, 24, 24);
+    private readonly CardSign pve = new(CardSignKind.PvEMark, 21, 21);
+    private readonly CardSign level = new(CardSignKind.LevelBox, 36, LevelBoxHeight, 12.5);
+    private readonly CardSign pvp = new(CardSignKind.PvPMark, 21, 21);
+    private readonly StackPanel bar = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, BarLift), IsHitTestVisible = false };
     private readonly TextBlock letterText = Label("", 14, CardStuff.Number);
     private readonly Border letter;
     private readonly MaterialBorder words;
@@ -159,8 +165,6 @@ public sealed class CardControl : MaterialBorder
             pictureGrid.Children.Add(sign);
         }
         pictureGrid.Children.Add(art);
-        Put(pvp, HorizontalAlignment.Right, VerticalAlignment.Center, new Thickness(0, 3, -Out + 2, 0));
-        Put(onlyPvP, HorizontalAlignment.Left, VerticalAlignment.Center, new Thickness(-2, 6, 0, 0));
         letterText.HorizontalAlignment = HorizontalAlignment.Center;
         letterText.VerticalAlignment = VerticalAlignment.Center;
         letter = new Border
@@ -176,26 +180,31 @@ public sealed class CardControl : MaterialBorder
         Put(accuracy, HorizontalAlignment.Left, VerticalAlignment.Bottom, new Thickness(-Out + 3, 0, 0, -Out));
         Put(kindSign, HorizontalAlignment.Right, VerticalAlignment.Bottom, new Thickness(0, 0, -Out + 3, -Out));
         pictureGrid.Children.Add(banner);
-        // Fast PvP's pierce (user, 2026-12-05 night): a box of its own at the bottom of the picture, above the words, so it is not read as
-        // part of the card.
+        // The bar on the bottom edge: PvE mark, level box, PvP mark (the marks tuck under the box's points).
+        foreach (var part in new[] { pve, level, pvp }) { part.VerticalAlignment = VerticalAlignment.Center; bar.Children.Add(part); }
+        pve.Margin = new Thickness(0, 0, -3, 0);
+        pvp.Margin = new Thickness(-3, 0, 0, 0);
+        // Fast PvP's pierce (user, 2026-12-05 night; 2026-12-07: on top of the level box): a box of its own standing on the level box, so it is not read as
+        // part of the card. The words keep clear of it (PierceRoom).
         fastPierce = new Border
         {
             Child = fastPierceText, Padding = new Thickness(5, 0, 6, 1), CornerRadius = new CornerRadius(4), Background = GlTheme.Brush("#2c2f4a"),
             BorderBrush = GlTheme.Brush(Rim), BorderThickness = new Thickness(1.3), Visibility = Visibility.Collapsed,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
+            Margin = new Thickness(0, 0, 0, LevelBoxHeight + BarLift),
         };
-        pictureGrid.Children.Add(fastPierce);
 
         body.Child = lines;
         words = new MaterialBorder
         {
-            Child = body, BorderThickness = new Thickness(1.8), CornerRadius = new CornerRadius(2), Margin = new Thickness(Side, 0, Side, Side),
+            Child = body, BorderThickness = new Thickness(1.8), CornerRadius = new CornerRadius(2), Margin = new Thickness(Side, 0, Side, 0),
         };
 
         var content = new Grid();
         content.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         content.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
         content.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        content.RowDefinitions.Add(new RowDefinition(new GridLength(BarRow)));
         Grid.SetRow(header, 0);
         Grid.SetRow(pictureGrid, 1);
         Grid.SetRow(words, 2);
@@ -210,6 +219,8 @@ public sealed class CardControl : MaterialBorder
 
         var root = new Grid();
         root.Children.Add(content);
+        root.Children.Add(bar);
+        root.Children.Add(fastPierce);
         root.Children.Add(discard);
         Child = root;
     }
@@ -285,18 +296,14 @@ public sealed class CardControl : MaterialBorder
         kindSign.Paint(CardSignKind.Kind, GlTheme.Brush(paper), GlTheme.Glyph(face.KindIcon), GlTheme.Brush(dim ? "#4d5152" : DoodleRender.Ink));
         kindSign.Picture = SignOf(face) is { } sign ? CardArt.Sign(sign, dim) : null;
 
-        // Where it may be used: no sign at all when that is everywhere and from the first level.
-        int level = face.AdvancedLevel ?? 1;
-        bool usable = face.Advanced && !face.TooHigh;
-        pvp.Visibility = !face.Advanced || level > 1 ? Visibility.Visible : Visibility.Collapsed;
-        pvp.Paint(usable ? CardSignKind.PvPLevel : CardSignKind.NoPvP, GlTheme.Brush(usable ? Tone("#8c1414", dim) : "#3a342c"),
-            ink: GlTheme.Brush(Tone("#e0301e", dim)));
-        pvp.Say(face.Advanced ? level.ToString(CultureInfo.InvariantCulture) : "", number);
-        picture.Margin = pvp.Visibility == Visibility.Visible ? new Thickness(4, 4, 22, 4) : new Thickness(7, 4, 7, 4);
-        onlyPvP.Visibility = face.Standard ? Visibility.Collapsed : Visibility.Visible;
-        onlyPvP.Paint(CardSignKind.OnlyPvP, GlTheme.Brush("#3a342c"), ink: GlTheme.Brush(Tone("#e2b64a", dim)));
+        // The bar on the bottom edge: where it may be used (a mode it is not allowed in is dimmed, no cross) and the level it asks for (no level: an empty box).
+        pve.Paint(CardSignKind.PvEMark, GlTheme.Brush(face.Standard ? Tone("#2f6fd0", dim) : MutedDisc), ink: GlTheme.Brush(face.Standard ? Tone("#e6f0ff", dim) : MutedInk), muted: !face.Standard);
+        pvp.Paint(CardSignKind.PvPMark, GlTheme.Brush(face.Advanced ? Tone("#b3231b", dim) : MutedDisc), ink: GlTheme.Brush(face.Advanced ? Tone(CardStuff.StoneLight, dim) : MutedInk), muted: !face.Advanced);
+        level.Paint(CardSignKind.LevelBox, GlTheme.Brush(dim ? "#4b5055" : "#34405c"));
+        level.Say(face.Level is { } wizardLevel ? wizardLevel.ToString(CultureInfo.InvariantCulture) : "", number);
+        picture.Margin = new Thickness(7, 4, 7, 4);
 
-        // No card with versions is for PvP only, so both signs have the same place.
+        // A card with versions has its letter on the left of the picture.
         letterText.Text = face.Letter ?? "";
         letter.Visibility = face.Letter is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -310,11 +317,18 @@ public sealed class CardControl : MaterialBorder
         fastPierceText.Text = FastPierce is null ? "" : FastPierce + " {pierce}";
         fastPierceText.Dim = dim;
         fastPierce.Visibility = FastPierce is null ? Visibility.Collapsed : Visibility.Visible;
-        fastPierce.Margin = new Thickness(0, 0, 0, Banner is null ? 4 : 13);        // above the banner when there is one
+        body.Margin = new Thickness(2, 5, 2, FastPierce is null ? 5 : 5 + PierceRoom);      // the words stop above the pierce box
         lines.Children.Clear();
         foreach (var text in face.Signs) lines.Children.Add(new SignText { Text = text, Colour = ink, Dim = dim });
         if (face.CopyLimit is not null) lines.Children.Add(new SignText { Text = face.CopyLimit, Colour = dim ? "#54472f" : "#6e3c00", Dim = dim });
         FitBody();
+        // A card with so many words that they do not fit above the pierce box lets the box cover the foot of them instead: the words come first.
+        PierceCoversWords = FastPierce is not null && NeededHeight() > CardHeight + 0.5;
+        if (PierceCoversWords)
+        {
+            body.Margin = new Thickness(2, 5, 2, 5);
+            FitBody();
+        }
 
         string note = face.OnlyForFusing ? "\nPvP does not allow it. It is here only to be fused and cannot be cast." : face.CanPay ? "" : "\nNot enough pips to cast this card (you can still discard it).";
         string enchant = face.EnchantName is null ? "" : $"\nWith {face.EnchantName} on it.";
@@ -322,6 +336,8 @@ public sealed class CardControl : MaterialBorder
         string fuses = string.Concat(face.Fuses.Select(f => "\n" + f)) + (face.MadeOf is null ? "" : $"\n{face.MadeOf}.");
         ToolTip = $"{face.Kind}{enchant}\n{string.Join('\n', face.Lines)}\n\n{(face.SchoolPips.Count > 0 ? char.ToUpperInvariant(face.CostWords[0]) + face.CostWords[1..] + ". " : "")}{face.Accuracy}. {face.Where}{(face.TooHigh ? ", so too high for this wizard" : "")}.{fuses}{fastNote}{note}";
     }
+
+    private const string MutedDisc = "#3a342c", MutedInk = "#5c564a";
 
     private static readonly Dictionary<bool, Brush> Golds = new();
 
@@ -347,6 +363,9 @@ public sealed class CardControl : MaterialBorder
     /// <summary>Fast PvP's pierce in its box at the bottom of the picture ("+20%"), or null.</summary>
     public string? FastPierce { get; private set; }
 
+    /// <summary>The pierce box lies over the foot of the words (the card has too many to keep clear of it).</summary>
+    public bool PierceCoversWords { get; private set; }
+
     /// <summary>The word across the bottom of the picture, or null.</summary>
     public string? Banner { get; private set; }
     public IEnumerable<SignText> Lines => lines.Children.Cast<SignText>();
@@ -357,8 +376,14 @@ public sealed class CardControl : MaterialBorder
     public StackPanel SchoolPips => schoolPips;
     public CardSign School => school;
     public CardSign Accuracy => accuracy;
-    public CardSign PvP => pvp;
-    public CardSign OnlyPvP => onlyPvP;
+    /// <summary>The blue PvE mark of the bar on the bottom edge (dimmed when the card is not allowed in PvE).</summary>
+    public CardSign PveMark => pve;
+    /// <summary>The hexagon with the card's level (no number: the card has none).</summary>
+    public CardSign LevelBox => level;
+    /// <summary>The red PvP mark (dimmed when the card is not allowed in PvP).</summary>
+    public CardSign PvpMark => pvp;
+    /// <summary>The box of Fast PvP's pierce, on top of the level box. Hidden when there is none.</summary>
+    public Border PierceBox => fastPierce;
     public CardSign KindSign => kindSign;
     public CardPicture Picture => picture;
 
@@ -446,7 +471,7 @@ public sealed class CardControl : MaterialBorder
     public double NeededHeight()
     {
         words.Measure(new Size(CardWidth - 2 * Frame, double.PositiveInfinity));
-        return 2 * Frame + HeaderHeight + ArtMinHeight + Strip + words.DesiredSize.Height;
+        return 2 * Frame + HeaderHeight + ArtMinHeight + Strip + words.DesiredSize.Height + BarRow;
     }
 
     // ---- colour ----
