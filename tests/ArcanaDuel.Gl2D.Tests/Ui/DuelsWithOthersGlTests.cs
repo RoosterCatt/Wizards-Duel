@@ -168,6 +168,7 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         var router = Router(at, "Merlin", speed);
         ClickButton(router, "Play with others");
         ClickButton(router, "Open a lobby");
+        ClickButton(router, "Go");              // 0.8.4.2: a lobby opens on the modes page; Go on the Duel takes everybody to the duel page
         var lobby = Assert.IsType<HostLobby>(router.Lobby);
         var page = Assert.IsType<LobbyScreen>(router.Current);
         var joining = Task.Run(() => GuestLobby.Join(Pack, $"127.0.0.1:{lobby.Port}", "Ben", "ice"));
@@ -261,13 +262,14 @@ public sealed class DuelsWithOthersGlTests : IDisposable
     [Fact]
     public void The_sandbox_rules_page_has_the_pet_places_toggle_and_a_read_only_page_ignores_it()
     {
-        // 0.8.4.1 item 8a. RUN control: make the Tapped handler of the Pet places picks return at once: the editable half fails.
+        // 0.8.4.1 item 8a. RUN control: make the Tapped handler of the Minion places picks return at once: the editable half fails.
         Assert.False(new GameRules().PetPlaces);                                    // off by default
         var page = new RulesPage(new GameRules());
         var raised = new List<GameRules>();
         page.Changed += raised.Add;
         var ui = Mount(page);
-        Assert.Contains("Pet places", Words(page));
+        Assert.Contains("Minion places", Words(page));                              // question BK default (0.8.4.2): the heading says minion; the saved key PetPlaces stays
+        Assert.DoesNotContain("Pet places", Words(page));                           // control: the old heading is gone
         Assert.True(page.PetPick(on: false).On);
         Click(ui, page.PetPick(on: true));
         Assert.True(page.Rules.PetPlaces);
@@ -377,7 +379,9 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         var router = Router(folder, "Merlin", PlaySpeed.Instant);
         ClickButton(router, "Play with others");
         ClickButton(router, "Open a lobby");
+        ClickButton(router, "Go");              // 0.8.4.2: a lobby opens on the modes page; Go on the Duel takes everybody to the duel page
         var host = Assert.IsType<HostLobby>(router.Lobby);
+        host.GoTo(LobbyStep.Tournament);                                    // 0.8.4.2: the page follows the host's step
         host.SetTournament(new TournamentRules(3) { Draft = new DraftRules(6, 20, new[] { new PackKind(PackTheme.Fusion), new PackKind(PackTheme.Basic) }, 7) });
         Assert.True(Pump(() => router.Current is TournamentScreen, 5, router));
         Assert.False(host.State.RulesLocked);

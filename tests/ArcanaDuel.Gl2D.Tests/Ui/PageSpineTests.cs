@@ -322,22 +322,16 @@ public class PageSpineTests : IDisposable
         var heard = new List<string>();
         start.CardsWanted += () => heard.Add("cards");
         start.StatsWanted += () => heard.Add("stats");
-        start.TournamentWanted += () => heard.Add("tournament");
-        start.BossesWanted += () => heard.Add("bosses");
+        start.BackWanted += () => heard.Add("back");
         start.RulesWanted += () => heard.Add("rules");
         start.BadgesWanted += () => heard.Add("badges");
         start.ReplaysWanted += () => heard.Add("replays");
-        foreach (var b in new[] { start.CardsButton, start.StatsButton!, start.TournamentButton, start.RulesButton, start.BadgesButton!, start.ReplaysButton! })
+        foreach (var b in new[] { start.BackButton, start.CardsButton, start.StatsButton!, start.RulesButton, start.BadgesButton!, start.ReplaysButton! })
             Click(host, Centre(b));
-        Assert.Equal(new[] { "cards", "stats", "tournament", "rules", "badges", "replays" }, heard);
-        // Boss fights opens a list over the page; the fight chosen in it goes on to the boss page (0.8.4.1, item 1).
-        Click(host, Centre(start.BossesButton));
-        Assert.True(start.BossListOpen);
-        Assert.Equal(6, heard.Count);
-        Draw(host);
-        Click(host, Centre(start.OpenBossList!.Entries.Single().Choose));
-        Assert.Equal("bosses", heard[^1]);
-        Assert.False(start.BossListOpen);
+        Assert.Equal(new[] { "back", "cards", "stats", "rules", "badges", "replays" }, heard);
+        // 0.8.4.2: the Tournament and Boss fights boards went to the modes page (Back is the way there).
+        Assert.Null(Find<ActionButton>(start, b => b.Text is "Tournament" or "Boss fights"));
+        Assert.NotNull(Find<ActionButton>(start, b => b.Text == "Back"));                // CONTROL: the search finds a board that is there
         // Without a player the page has no who-is-playing block.
         Assert.Null(new StartScreen(new DuelChoices()).StatsButton);
     }
@@ -543,17 +537,17 @@ public class PageSpineTests : IDisposable
         foreach (char c in "Elminster") router.Dispatch(new WindowEvent(WindowEventKind.TextInput, Char: c));
         router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Enter));
         Frame(router);
-        Assert.Equal(AppRouter.Route.Start, router.CurrentRoute);
+        Assert.Equal(AppRouter.Route.Modes, router.CurrentRoute);           // 0.8.4.2: signing in from Play goes on to the modes page
         Assert.Equal("Elminster", router.Player?.Name);
         Assert.Equal("Elminster", Settings.Load(folder).LastPlayer);        // written at once, as WPF does
         Assert.NotNull(router.Decks);
 
-        // A second run of the game: the title, then Play goes straight to the start screen.
+        // A second run of the game: the title, then Play goes straight to the modes page.
         var again = new AppRouter(folder);
         Frame(again);
         Assert.Equal("Elminster", again.Player?.Name);
         ClickButton(again, "Play");
-        Assert.Equal(AppRouter.Route.Start, again.CurrentRoute);
+        Assert.Equal(AppRouter.Route.Modes, again.CurrentRoute);
     }
 
     // Phase D: every start-screen page is now the real page (no ComingSoon). The full per-route coverage lives in
@@ -630,6 +624,7 @@ public class PageSpineTests : IDisposable
         Assert.Equal(AppRouter.Route.Title, router.CurrentRoute);
         Frame(router);
         ClickButton(router, "Play");
+        ClickButton(router, "Go");                                  // the modes page, then the Duel's setup (0.8.4.2)
         var back = (StartScreen)router.Current;
         Assert.Equal("myth", back.Choices().PlayerSchool);        // the screen comes back as it was left
     }

@@ -24,6 +24,8 @@ public sealed class AppRouter
     {
         Title, SignIn, Start, ComingSoon, Duel, End,
         Schools, Rules, Others, Cards, Decks, DeckEditor, Stats, Badges, Bosses, Replays, Lobby, Tournament, Draft,
+        /// <summary>The mode selection page (0.8.4.2), alone or as the lobby's first page.</summary>
+        Modes,
     }
 
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -46,6 +48,8 @@ public sealed class AppRouter
     private bool replaying;                 // the duel on the screen is a replay
     private Lobby? lobby;
     private LobbyPage? lobbyScreen;
+    private LobbyStep lobbyPage;            // the step the page on show was made for (0.8.4.2)
+    private string modeId = GameModes.Duel;     // the mode last looked at on the modes page, alone or in a lobby
     private int? countedTournament;         // already in the player's stats
     private string? lobbyClosed;            // why, while a duel or its end is still on the screen
     private double lobbyWait;               // seconds since the lobby's events were last taken
@@ -63,7 +67,7 @@ public sealed class AppRouter
     private sealed record Joining(Task<(GuestLobby? Lobby, string? WhyNot)> Task, CancellationTokenSource Cancel, OthersPage Page);
 
     /// <summary>The version of this game, written into every replay.</summary>
-    internal static string AppVersion => typeof(AppRouter).Assembly.GetName().Version?.ToString(3) ?? "";
+    internal static string AppVersion => AppVersions.Label(typeof(AppRouter).Assembly.GetName().Version);
 
     /// <param name="folder">Where the settings and the players are kept (null: <see cref="GlAppPaths.Folder"/>).</param>
     /// <param name="title">Begin with the title screen (the game itself); false goes straight to sign in or the start screen (as the WPF tests do).</param>
@@ -71,7 +75,7 @@ public sealed class AppRouter
     public AppRouter(string? folder = null, bool title = true, string? version = null)
     {
         this.folder = folder ?? GlAppPaths.Folder;
-        this.version = version ?? typeof(AppRouter).Assembly.GetName().Version?.ToString(3) ?? "";
+        this.version = version ?? AppVersion;
         players = new PlayerStore(Path.Combine(this.folder, "players"));
         replays = new ReplayBook(Path.Combine(this.folder, "replays"));
         settings = Settings.Load(this.folder);
@@ -121,6 +125,7 @@ public sealed class AppRouter
         BadgesPage => Route.Badges,
         BossPage => Route.Bosses,
         ReplaysPage => Route.Replays,
+        ModesPage => Route.Modes,
         LobbyScreen => Route.Lobby,
         TournamentScreen => Route.Tournament,
         DraftPage => Route.Draft,
@@ -284,7 +289,7 @@ public sealed class AppRouter
     private void ShowTitle()
     {
         var page = new TitleScreen(version);
-        page.PlayWanted += () => { if (player is null) ShowSignIn(); else ShowStart(); };
+        page.PlayWanted += () => { if (player is null) ShowSignIn(ShowModes, ShowTitle); else ShowModes(); };
         page.SchoolsWanted += () => ShowSchools(ShowTitle);
         page.PlayerWanted += () => ShowSignIn(ShowTitle);       // Change player is on the main screen (0.8.4.1, item 2): it comes back here
         page.OthersWanted += () => { if (player is null) ShowSignIn(() => ShowOthers()); else ShowOthers(); };
@@ -303,7 +308,8 @@ public sealed class AppRouter
     }
 
     /// <param name="then">Where to go once somebody is signed in; the start screen when null.</param>
-    private void ShowSignIn(Action? then = null)
+    /// <param name="closed">Where Back goes; <paramref name="then"/> when null.</param>
+    private void ShowSignIn(Action? then = null, Action? closed = null)
     {
         var page = new SignInPage(players, player);
         page.SignedIn += who =>
@@ -313,7 +319,32 @@ public sealed class AppRouter
             Remember(settings with { LastPlayer = who.Name });
             (then ?? ShowStart)();
         };
-        page.Closed += then ?? ShowStart;
+        page.Closed += closed ?? then ?? ShowStart;
+        Show(page);
+    }
+
+    // ---------------------------------------------------------------- the modes page (0.8.4.2, spec 5.3)
+
+    /// <summary>"Play": the modes page alone. Duel goes on to the duel setup, Tournament to the tournament setup, Boss fights to the list of boss fights; Back is the main screen.</summary>
+    private void ShowModes()
+    {
+        DisposeSession();
+        var self = new ModesPerson(player?.Name ?? "You", Palette.IsMainSchool(lastChoices.PlayerSchool) ? lastChoices.PlayerSchool : null,
+            player is null ? null : Badges.Worn(player)?.Name, IsHost: false, IsMe: true);
+        var page = new ModesPage(null, self, Pack, modeId);
+        page.ModeSelected += id => modeId = id;
+        page.BackPressed += ShowTitle;
+        page.GoWanted += mode =>
+        {
+            modeId = mode.Id;
+            if (mode.Id == GameModes.Duel) ShowStart();
+            else if (mode.Id == GameModes.Tournament)
+            {
+                if (player is null) ShowSignIn(ShowTournament, ShowModes);
+                else ShowTournament();
+            }
+        };
+        page.BossesChosen += ShowBosses;
         Show(page);
     }
 
@@ -324,8 +355,7 @@ public sealed class AppRouter
         start.CardsWanted += () => { lastChoices = start.Choices(); ShowCards(); };
         start.StatsWanted += () => { lastChoices = start.Choices(); ShowStats(); };
         start.DecksWanted += school => { lastChoices = start.Choices(); ShowDecks(school, lastChoices.Level, ShowStart); };
-        start.TournamentWanted += () => { lastChoices = start.Choices(); ShowTournament(); };
-        start.BossesWanted += () => { lastChoices = start.Choices(); ShowBosses(); };
+        start.BackWanted += () => { lastChoices = start.Choices(); ShowModes(); };
         start.BadgesWanted += () => { lastChoices = start.Choices(); ShowBadges(); };
         start.ReplaysWanted += () => { lastChoices = start.Choices(); ShowReplays(); };
         start.RulesWanted += () => { lastChoices = start.Choices(); ShowRules(); };
@@ -427,7 +457,7 @@ public sealed class AppRouter
         var school = Palette.IsMainSchool(lastBoss.School) ? lastBoss.School
             : Palette.IsMainSchool(lastChoices.PlayerSchool) ? lastChoices.PlayerSchool! : lastBoss.School;
         var page = new BossPage(Pack, lastBoss with { School = school }, decks);
-        page.Closed += ShowStart;
+        page.Closed += ShowModes;
         page.DecksWanted += s => { lastBoss = page.Choices(); ShowDecks(s, BossFights.Level, ShowBosses); };
         page.Started += StartBoss;
         Show(page);
@@ -744,13 +774,23 @@ public sealed class AppRouter
         ShowLobby();
     }
 
-    /// <summary>The page for what this lobby plays now: single duels or a tournament.</summary>
+    /// <summary>The step a lobby's page is for: where the host took everybody, and the tournament page for a tournament alone.</summary>
+    private static LobbyStep PageStep(Lobby of) => of is HostLobby { IsAlone: true } ? LobbyStep.Tournament : of.State.Step;
+
+    /// <summary>The page for where this lobby is: the modes page, the duel page, the tournament page or the boss fights page.</summary>
     private void MakeLobbyPage(Lobby of)
     {
-        LobbyPage page = of.State.Tournament is null
-            ? new LobbyScreen(of, decks: decks) : new TournamentScreen(of, settings.TournamentSchools, decks: decks);
+        var step = PageStep(of);
+        LobbyPage page = step switch
+        {
+            LobbyStep.Modes => MakeModesPage(of),
+            LobbyStep.Tournament => new TournamentScreen(of, settings.TournamentSchools, decks: decks),
+            _ => new LobbyScreen(of, decks: decks),
+        };
+        lobbyPage = step;
         lobbyScreen = page;
         page.Left += () => LeaveLobby(null);
+        page.BackWanted += () => LobbyBack(of);
         // All cards over the lobby: the lobby stays as it is (and its connection), only the page changes; the pump goes on, so a duel that starts is shown at once.
         page.CardsWanted += () => ShowCards(() =>
         {
@@ -777,6 +817,45 @@ public sealed class AppRouter
             tournament.DraftWanted += () => ShowDraft(of, tournament);
         }
         page.TakeDecks();
+    }
+
+    private ModesPage MakeModesPage(Lobby of)
+    {
+        var page = new ModesPage(of, null, Pack, modeId);
+        page.ModeSelected += id => modeId = id;
+        page.GoWanted += mode => { if (of is HostLobby host) GoHost(host, mode); };
+        page.BackPressed += () =>
+        {
+            if (lobby != of) return;
+            if (of is HostLobby)            // the host's Back on the modes page closes the lobby: the host to the title, the guests to "Play with others" (D2)
+            {
+                CancelJoins();
+                CloseLobby();
+                ShowTitle();
+            }
+            else LeaveLobby(null);
+        };
+        return page;
+    }
+
+    /// <summary>The host's Go on the modes page: everybody to that mode's page. A lobby that cannot move now says why in the corner.</summary>
+    private void GoHost(HostLobby host, GameMode mode)
+    {
+        var step = mode.Id switch { GameModes.Tournament => LobbyStep.Tournament, GameModes.Bosses => LobbyStep.Bosses, _ => LobbyStep.Duel };
+        modeId = mode.Id;
+        host.GoTo(step);
+        if (host.State.Step != step) (lobbyScreen as ModesPage)?.Refused("Not now: somebody is still in a duel.");
+        else TakeLobbyEvents();
+    }
+
+    /// <summary>Back on a page of the lobby: the host takes everybody back to the modes page (a tournament alone leaves to the modes page).</summary>
+    private void LobbyBack(Lobby of)
+    {
+        if (lobby != of) return;
+        if (of is not HostLobby { IsAlone: false } host) { LeaveLobby(null); return; }
+        host.GoTo(LobbyStep.Modes);
+        if (host.State.Step != LobbyStep.Modes) lobbyScreen?.AddNews(host.State.RulesLocked ? "End the tournament first, then go back." : "Wait until everybody is out of their duel, then go back.");
+        else TakeLobbyEvents();
     }
 
     /// <summary>Follows the host's draft-open signal in the shared state (user, 0.8.4.1, item 7): notes the local start once the packs open, and forgets the whole draft (so a fresh one is
@@ -853,13 +932,13 @@ public sealed class AppRouter
         bool shown = ReferenceEquals(current, before);
         MatchLobbyPage();
         lobbyScreen!.Refresh();
-        if (shown && !ReferenceEquals(before, lobbyScreen)) Show(lobbyScreen);      // the host went from single duels to a tournament or back
+        if (shown && !ReferenceEquals(before, lobbyScreen)) Show(lobbyScreen);      // the host moved everybody to another page of the lobby
     }
 
-    /// <summary>The host may have gone from single duels to a tournament or back.</summary>
+    /// <summary>The host may have moved everybody to another page of the lobby: every screen follows.</summary>
     private void MatchLobbyPage()
     {
-        if (lobby is { } here && lobbyScreen is TournamentScreen != here.State.Tournament is not null) MakeLobbyPage(here);
+        if (lobby is { } here && lobbyPage != PageStep(here)) MakeLobbyPage(here);
     }
 
     /// <summary>Out of the lobby, with the reason when it was not the player's own wish.</summary>
@@ -867,7 +946,7 @@ public sealed class AppRouter
     {
         bool alone = lobby is HostLobby { IsAlone: true };
         CloseLobby();
-        if (alone) ShowStart();
+        if (alone) ShowModes();
         else ShowOthers(why);
     }
 

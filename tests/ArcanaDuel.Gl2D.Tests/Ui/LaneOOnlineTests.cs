@@ -516,17 +516,30 @@ public sealed class LaneOOnlineTests : IDisposable
     }
 
     [Fact]
-    public async Task A_host_who_picks_Tournament_in_the_head_turns_the_lobby_into_one()
+    public async Task The_head_of_the_duel_page_has_no_mode_tabs_and_the_hosts_Back_asks_for_everybody_to_go_back_while_a_guests_Leave_leaves()
     {
+        // 0.8.4.2: the three tabs went to the modes page; the host's head board is Back (everybody goes back), a guest's is Leave.
         var host = Host();
         var page = new LobbyScreen(host, Fixed);
         var ui = Mount(page);
-        Assert.Null(host.State.Tournament);
-        Click(ui, page.ModePicks.First(p => p.Id == "Tournament").Pick);
-        Assert.NotNull(host.State.Tournament);
-        Click(ui, page.ModePicks.First(p => p.Id == "Duels").Pick);
-        Assert.Null(host.State.Tournament);
-        await Task.CompletedTask;
+        Assert.Equal("Back", page.LeaveButton.Text);
+        int back = 0, left = 0;
+        page.BackWanted += () => back++;
+        page.Left += () => left++;
+        Click(ui, page.LeaveButton);
+        Assert.Equal((1, 0), (back, left));                         // Back is the host's, not a leaving
+        Assert.Null(host.State.Tournament);                         // and nothing in the head turns the lobby into a tournament
+
+        // CONTROL: a guest's board says Leave and leaves.
+        var ben = await Guest(host, "Ben", "storm");
+        await Until(() => ben.State.People.Count == 2, "the guest is in");
+        var guestPage = new LobbyScreen(ben, Fixed);
+        var guestUi = Mount(guestPage);
+        Assert.Equal("Leave", guestPage.LeaveButton.Text);
+        guestPage.BackWanted += () => back++;
+        guestPage.Left += () => left++;
+        Click(guestUi, guestPage.LeaveButton);
+        Assert.Equal((1, 1), (back, left));
     }
 
     [Fact]
@@ -930,13 +943,13 @@ public sealed class LaneOOnlineTests : IDisposable
     }
 
     [Fact]
-    public async Task The_host_page_can_swap_between_duels_and_a_tournament_through_the_head()
+    public async Task The_host_page_shows_the_tournament_once_the_host_has_gone_to_it()
     {
         var host = Host();
         var page = new TournamentScreen(host, None, Fixed);                // no tournament yet: it keeps the old page until the window swaps it
         var ui = Mount(page);
         Assert.Null(host.State.Tournament);
-        Click(ui, page.ModePicks.First(p => p.Id == "Tournament").Pick);
+        host.GoTo(LobbyStep.Tournament);                                    // 0.8.4.2: the host's Go on the modes page (the head has no tabs any more)
         Assert.NotNull(host.State.Tournament);
         page.Refresh();
         Frame(ui);

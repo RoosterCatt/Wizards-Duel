@@ -107,6 +107,7 @@ public sealed class LobbyTests : IDisposable
         Assert.Contains("already in this lobby", await Refused(host, "roostercat"));
         await Guest(host, "Ben");
         Assert.Contains("already in this lobby", await Refused(host, "BEN"));
+        host.GoTo(LobbyStep.Duel);                     // 0.8.4.2 (D1): on the mode selection page a full lobby widens, on the sub-pages the places are the places
         Assert.Contains("All places", await Refused(host, "Third"));
         Assert.Equal(2, host.State.People.Count);
     }

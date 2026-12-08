@@ -297,6 +297,7 @@ public sealed class LobbyScreen : LobbyPage
         var state = _lobby.State;
         var me = _lobby.Me;
         var boss = state.Boss;
+        bool choosingBoss = state.Step == LobbyStep.Bosses && boss is null;       // the Bosses page before a fight is picked
         bool turned = me.Place.Team == 1;
         Seat Turn(Seat s) => turned ? new Seat(1 - s.Team, s.Position) : s;     // works both ways: place to seat and back
 
@@ -340,19 +341,20 @@ public sealed class LobbyScreen : LobbyPage
         }
         PageParts.Say(_rules, boss is { } rulesMode
             ? $"Boss fight ({rulesMode}), {BossFights.Wizards} wizards vs {BossFights.Schools.Count} bosses, level {BossFights.Level}"
+            : choosingBoss ? "Boss fights: the host is choosing one."
             : $"{(state.Format == DuelFormat.PvE ? "PvE" : "PvP")}, {state.SideSize} a side, level {state.Level}, {(state.Easy ? "gentle" : "hard")} computer wizards");
 
         if (_host is not null)
         {
-            // The ordinary-rules groups hide while a boss fight is on; the Boss fights tab (and its list) set it.
-            ShowModes(state);
-            var ordinary = boss is null ? Visibility.Visible : Visibility.Collapsed;
+            // The ordinary-rules groups hide while a boss fight is on or is being chosen (the Bosses page with no fight yet: the list opens over it).
+            var ordinary = boss is null && !choosingBoss ? Visibility.Visible : Visibility.Collapsed;
             foreach (var group in new[] { _formatGroup, _sizeGroup, _levelGroup, _computerGroup })
                 if (group is not null) group.Visibility = ordinary;
 
-            string? why = state.WhyNotStart();
+            string? why = choosingBoss ? "Choose a boss fight first." : state.WhyNotStart();
             _go.SetReason(why);
-            PageParts.Say(_hint, why ?? "Everybody is ready.");
+            PageParts.Say(_hint, choosingBoss && state.People.Count > BossFights.Wizards ? $"Boss fights have room for {BossFights.Wizards} wizards; {state.People.Count} people are here." : why ?? "Everybody is ready.");
+            if (choosingBoss) { ShowBossList(_host); TellBossList(state); }
         }
         else
         {

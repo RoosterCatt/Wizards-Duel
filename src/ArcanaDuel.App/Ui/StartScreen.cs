@@ -41,9 +41,8 @@ internal sealed class StartScreen : Grid
     public event Action<DuelChoices>? Started;
     public event Action? CardsWanted;
     public event Action? StatsWanted;
-    public event Action? TournamentWanted;
-    /// <summary>The boss fights page (0.8.3): a fight was chosen in the list of boss fights (0.8.4.1, item 1).</summary>
-    public event Action? BossesWanted;
+    /// <summary>Back to the modes page (0.8.4.2): the Tournament and Boss fights buttons moved there.</summary>
+    public event Action? BackWanted;
     public event Action? RulesWanted;
     public event Action? BadgesWanted;
     public event Action? ReplaysWanted;
@@ -121,9 +120,8 @@ internal sealed class StartScreen : Grid
             Children.Add(who);
         }
         var pages = Links(HorizontalAlignment.Right,
+            PageParts.Button("Back", "Back", () => BackWanted?.Invoke()),
             PageParts.Button("All cards", "AllCards", () => CardsWanted?.Invoke()),
-            PageParts.Button("Tournament", "Tournament", () => TournamentWanted?.Invoke()),
-            PageParts.Button("Boss fights", "BossFights", ShowBossList),
             PageParts.Button("Sandbox Options", "SandboxOptions", () => RulesWanted?.Invoke()),
             PageParts.MenuButton());
         var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 16, 12, 0) };
@@ -211,36 +209,6 @@ internal sealed class StartScreen : Grid
     };
 
     private static readonly Seat FirstOfThem = new(1, 0);
-
-    // ---- the list of boss fights (0.8.4.1, item 1) ----
-
-    private BossList? _bossList;
-
-    /// <summary>Whether the list of boss fights is open over the page.</summary>
-    internal bool BossListOpen => _bossList is not null;
-
-    /// <summary>The Boss fights button: a list of the boss fights over the page; choosing one goes on to the boss page.</summary>
-    internal void ShowBossList()
-    {
-        if (_bossList is not null) return;
-        var list = new BossList(_pack, inLobby: false);
-        SetRowSpan(list, RowDefinitions.Count);
-        list.Closed += CloseBossList;
-        list.Chosen += (_, _) =>
-        {
-            CloseBossList();
-            BossesWanted?.Invoke();
-        };
-        _bossList = list;
-        Children.Add(list);
-    }
-
-    private void CloseBossList()
-    {
-        if (_bossList is null) return;
-        Children.Remove(_bossList);
-        _bossList = null;
-    }
 
     /// <summary>The computer wizard the right column edits now.</summary>
     internal Seat ChosenComputer => _chosen;

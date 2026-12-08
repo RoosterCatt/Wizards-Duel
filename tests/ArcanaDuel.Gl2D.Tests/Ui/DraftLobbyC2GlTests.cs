@@ -246,7 +246,9 @@ public sealed class DraftLobbyC2GlTests : IDisposable
     private (AppRouter Router, HostLobby Host, TournamentScreen Page) AloneInDraft(DraftRules draft)
     {
         var router = Router("Merlin", folder, title: false);
-        ClickButton(router, "Tournament");
+        ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
+        ClickElement(router, Find<PickButton>(router.Root, p => p.Text == "Tournament")!);
+        ClickButton(router, "Go");
         var page = Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
         var host = (HostLobby)router.Lobby!;
         host.SetTournament(new TournamentRules(1) { Draft = draft });

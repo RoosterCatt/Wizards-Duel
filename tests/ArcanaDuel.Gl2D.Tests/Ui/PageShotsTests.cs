@@ -20,7 +20,7 @@ public sealed class PageShotsTests
 
     /// <summary>The states made for the four fixes of 2026-12-06 (draft "Create deck", a boss lobby, the lobby's "All cards" board, a minion's spells in the deck editor).</summary>
     private static readonly string[] NewStates = { "draft-create-deck", "lobby-boss", "lobby-all-cards", "deck-editor-minion-spells",
-        "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-duel-screen", "lobby-boss-list", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "tournament-draft-ready", "tournament-draft-opened", "draft-done-are-you-sure", "draft-deck-locked" };
+        "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "modes-solo", "modes-lobby16", "modes-roguelike-solo", "lobby-boss-list", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "tournament-draft-ready", "tournament-draft-opened", "draft-done-are-you-sure", "draft-deck-locked" };
 
     /// <summary>How near two sequential in-process renders must be. Across separate processes every picture is byte-for-byte identical (measured: all 93 <c>--shot</c> PNGs
     /// from two runs compare equal with <c>cmp</c>), so the product is deterministic. Within one process two sequential renders can wander by a single antialiased edge pixel
@@ -117,7 +117,7 @@ public sealed class PageShotsTests
         Assert.False(Of("lobby-boss-list").AsSpan().SequenceEqual(Of("lobby-host")));
         Assert.False(Of("lobby-computer-editor").AsSpan().SequenceEqual(Of("lobby-computers")));
         Assert.False(Of("lobby-boss-computer-editor").AsSpan().SequenceEqual(Of("lobby-computer-editor")));
-        Assert.False(Of("boss-list-duel-screen").AsSpan().SequenceEqual(Of("computers")));
+        Assert.False(Of("boss-list-modes").AsSpan().SequenceEqual(Of("computers")));
     }
 
     [Fact]

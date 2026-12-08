@@ -81,6 +81,10 @@ public sealed class BattleReportEndScreenTests
         Sta.Run(() =>
         {
             var page = new RulesPage(new GameRules());
+            var words = Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("Minion places", words);                 // question BK default (0.8.4.2): the heading says minion, the saved key PetPlaces stays
+            Assert.DoesNotContain("Pet places", words);              // control: the old heading is gone
+            Assert.Contains(words, w => w.Contains("a minion stands just behind its wizard"));
             Tap(Pick(page, "PetPlacesOn"));
             Assert.True(page.Rules.PetPlaces);                       // control: ignore the pick in the handler and this stays false
             Assert.True(page.PetPick(on: true).On);

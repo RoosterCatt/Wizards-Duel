@@ -1,0 +1,55 @@
+namespace ArcanaDuel.Play;
+
+/// <summary>One way to play, as the mode selection screen lists it (0.8.4.2, spec 5.3). Both screens read this and decide nothing themselves.</summary>
+/// <param name="Id">"duel", "tournament", "bosses" or "roguelike"; also the <see cref="Net.LobbyState.ModeId"/> of the lobby page it opens.</param>
+/// <param name="Title">The word on the list.</param>
+/// <param name="About">Two or three short plain lines (separated by a new line) for the corner under the preview.</param>
+/// <param name="Preview">The id of its preview drawing (a doodle in each screen's own <c>Doodles</c>).</param>
+/// <param name="Solo">It can be started alone now. False = the screen shows it grey (preview and text, no start).</param>
+/// <param name="InLobby">It can be played in a lobby with others.</param>
+/// <param name="ComingSoonInLobby">It shows in the lobby, grey, as "<c>Title</c> (coming soon)" (see <see cref="GameMode.TitleIn"/>).</param>
+public sealed record GameMode(string Id, string Title, string About, string Preview, bool Solo, bool InLobby, bool ComingSoonInLobby)
+{
+    /// <summary>The words on the list in a lobby: "Roguelike (coming soon)" for the one that is not there yet, the plain title for the others.
+    /// <paramref name="lobby"/> false = alone, the plain title always.</summary>
+    public string TitleIn(bool lobby) => lobby && ComingSoonInLobby ? $"{Title} (coming soon)" : Title;
+}
+
+/// <summary>The four ways to play, in the order the mode selection screen shows them.</summary>
+public static class GameModes
+{
+    public const string Duel = "duel";
+    public const string Tournament = "tournament";
+    public const string Bosses = "bosses";
+    public const string Roguelike = "roguelike";
+
+    /// <summary>Duel, Tournament, Boss fights, Roguelike, in that order.</summary>
+    public static IReadOnlyList<GameMode> All { get; } = new GameMode[]
+    {
+        new(Duel, "Duel",
+            "One duel, one against one or team against team.\nPick your school, your deck and the rules.\nAlone, against the computer, or with others.",
+            "mode.duel", Solo: true, InLobby: true, ComingSoonInLobby: false),
+        new(Tournament, "Tournament",
+            "Round after round, one against one, until one is left.\nEverybody has lives; lose them all and you are out.\nThe computer fills the empty places.",
+            "mode.tournament", Solo: true, InLobby: true, ComingSoonInLobby: false),
+        new(Bosses, "Boss fights",
+            "Four wizards stand together against eight bosses.\nPick the standard fight or the hard challenge.\nThe computer plays the wizards you leave out.",
+            "mode.bosses", Solo: true, InLobby: true, ComingSoonInLobby: false),
+        // Not startable alone yet: C5 (the run start) turns Solo on. Until then the screens grey it and start nothing. Never in a lobby (spec 5.3).
+        new(Roguelike, "Roguelike",
+            "Climb five floors, each a map of branching paths and a boss at the top.\nYour wizard keeps its level, cards and gold from fight to fight.\nPlayed alone.",
+            "mode.roguelike", Solo: false, InLobby: false, ComingSoonInLobby: true),
+    };
+
+    /// <summary>The mode with this id, or null.</summary>
+    public static GameMode? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
+
+    /// <summary>The mode id a lobby page carries: "duel", "tournament", "bosses"; null on the selection screen itself.</summary>
+    public static string? IdOf(Net.LobbyStep step) => step switch
+    {
+        Net.LobbyStep.Duel => Duel,
+        Net.LobbyStep.Tournament => Tournament,
+        Net.LobbyStep.Bosses => Bosses,
+        _ => null,
+    };
+}

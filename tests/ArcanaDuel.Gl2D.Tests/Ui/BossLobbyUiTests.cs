@@ -72,25 +72,29 @@ public sealed class BossLobbyUiTests : IDisposable
     }
 
     [Fact]
-    public void A_host_picks_the_Boss_fights_tab_then_Standard_then_Challenge_then_Duels_and_the_lobby_and_screen_follow()
+    public void A_host_goes_to_the_Bosses_page_then_Standard_then_Challenge_then_Duel_and_the_lobby_and_screen_follow()
     {
-        var host = Host();             // the tabs are for a lobby others can join (a lobby alone has none)
+        var host = Host();             // 0.8.4.2: the host's Go on the modes page is GoTo; the head has no tabs any more
+        var ordinary = new LobbyScreen(host);
+        Mount(ordinary);
+        string ordinaryRules = ordinary.RulesText;                     // "PvP, 2 a side, level 20, gentle computer wizards"
+        Assert.Null(host.State.Boss);
+        Assert.True(ordinary.OrdinaryRulesShown);
+        Assert.Empty(ordinary.BossSideIds);
+        Assert.Null(ordinary.OpenBossList);                            // CONTROL: the Duel page never opens the list by itself
+        Assert.Null(ordinary.ChangeFightButton);
+
+        host.GoTo(LobbyStep.Bosses);
         var page = new LobbyScreen(host);
         var ui = Mount(page);
-        string ordinaryRules = page.RulesText;                         // "PvP, 2 a side, level 20, gentle computer wizards"
-
+        Assert.NotNull(page.OpenBossList);                             // the list opens by itself on the Bosses page; opening it changes nothing yet
         Assert.Null(host.State.Boss);
-        Assert.True(page.OrdinaryRulesShown);
+        Assert.False(page.OrdinaryRulesShown);
+        Assert.Equal("Boss fights: the host is choosing one.", page.RulesText);
+        Assert.Equal("Choose a boss fight first.", page.HintText);
         Assert.Empty(page.BossSideIds);
-        Assert.Equal(new[] { "Duels", "Tournament", "BossFights" }, page.ModePicks.Select(m => m.Id));     // the third tab (0.8.4.1, item 1)
-        Assert.True(page.ModePicks.Single(p => p.Id == "Duels").Pick.On);
-        Assert.Null(page.OpenBossList);
 
-        // Boss fights opens the list; Standard is inside it and Fight this together makes the lobby that fight: the click calls SetBoss and Refresh reflects it.
-        Click(ui, page.ModePicks.Single(p => p.Id == "BossFights").Pick);
-        Assert.NotNull(page.OpenBossList);
-        Assert.Null(host.State.Boss);                                  // opening the list changes nothing yet
-        Frame(ui);
+        // Standard is inside the list and Fight this together makes the lobby that fight: the click calls SetBoss and Refresh reflects it.
         var list = page.OpenBossList!;
         Click(ui, list.ModePicks.Single(p => p.Mode == BossMode.Standard).Pick);
         Click(ui, list.Entries.Single().Choose);
@@ -103,12 +107,10 @@ public sealed class BossLobbyUiTests : IDisposable
         Assert.Equal(BossFights.Schools.Select(s => $"boss.{s}"), page.BossSideIds);
         Assert.All(page.BossSideIds, id => Assert.DoesNotContain(".challenge", id));
         Assert.False(page.OrdinaryRulesShown);
-        Assert.True(page.ModePicks.Single(p => p.Id == "BossFights").Pick.On);        // the tab is lit while the lobby is a boss fight
-        Assert.False(page.ModePicks.Single(p => p.Id == "Duels").Pick.On);
         Assert.Equal("Nobody has joined yet.", page.HintText);
 
-        // Challenge: the challenge ids (the list opens on the mode the lobby has).
-        Click(ui, page.ModePicks.Single(p => p.Id == "BossFights").Pick);
+        // Challenge: the Change fight board opens the list again, on the mode the lobby has.
+        Click(ui, page.ChangeFightButton!);
         Frame(ui);
         list = page.OpenBossList!;
         Assert.Equal(BossMode.Standard, list.Mode);
@@ -121,14 +123,64 @@ public sealed class BossLobbyUiTests : IDisposable
         Assert.Equal(BossFights.Schools.Select(s => $"boss.{s}.challenge"), page.BossSideIds);
         Assert.All(page.BossSideIds, id => Assert.EndsWith(".challenge", id));
 
-        // The Duels tab: an ordinary lobby again.
-        Click(ui, page.ModePicks.Single(p => p.Id == "Duels").Pick);
+        // Back to the Duel page: an ordinary lobby again.
+        host.GoTo(LobbyStep.Duel);
         Assert.Null(host.State.Boss);
-        page.Refresh();
-        Frame(ui);
-        Assert.DoesNotContain("Boss fight", page.RulesText);          // an ordinary lobby again (SetBoss(null) clears the boss but keeps PvE/4)
-        Assert.True(page.OrdinaryRulesShown);
-        Assert.Empty(page.BossSideIds);
+        var again = new LobbyScreen(host);
+        Mount(again);
+        Assert.DoesNotContain("Boss fight", again.RulesText);         // an ordinary lobby again (SetBoss(null) clears the boss but keeps PvE/4)
+        Assert.True(again.OrdinaryRulesShown);
+        Assert.Empty(again.BossSideIds);
+        Assert.Null(again.OpenBossList);
+
+        // The Tournament page leaves a boss fight too (a boss lobby is never a tournament), and the Duel page leaves the tournament.
+        host.GoTo(LobbyStep.Bosses);
+        host.SetBoss(BossMode.Standard);
+        Assert.NotNull(host.State.Boss);
+        host.GoTo(LobbyStep.Tournament);
+        Assert.Null(host.State.Boss);
+        Assert.NotNull(host.State.Tournament);
+        host.GoTo(LobbyStep.Duel);
+        Assert.Null(host.State.Tournament);
+    }
+
+    [Fact]
+    public void The_list_on_the_Bosses_page_closes_unchosen_as_Back_and_with_more_than_four_people_says_why_and_chooses_nothing()
+    {
+        var host = Host();
+        host.GoTo(LobbyStep.Bosses);
+        var page = new LobbyScreen(host);
+        var ui = Mount(page);
+        bool back = false;
+        page.BackWanted += () => back = true;
+        Click(ui, page.OpenBossList!.Close);
+        Assert.Null(page.OpenBossList);
+        Assert.Null(host.State.Boss);                                  // closing is not choosing
+        Assert.True(back);                                             // with no fight chosen it is the host's Back: everybody returns to the modes page
+
+        // CONTROL: with room (one person) the list has no reason and its Choose board is on.
+        var open = new LobbyScreen(host);
+        var openUi = Mount(open);
+        Assert.Null(open.OpenBossList!.Blocked);
+        Assert.True(open.OpenBossList.Entries.Single().Choose.IsEnabled);
+    }
+
+    [Fact]
+    public async Task With_more_than_four_people_the_Bosses_list_says_why_and_choosing_changes_nothing()
+    {
+        var host = Host();
+        var guests = new List<GuestLobby>();
+        foreach (string n in new[] { "Ben", "Cleo", "Odo", "Pip" }) guests.Add(await Guest(host, n, "storm"));
+        await Until(() => host.State.People.Count == 5, "five people");
+        host.GoTo(LobbyStep.Bosses);
+        var page = new LobbyScreen(host);
+        var ui = Mount(page);
+        var list = page.OpenBossList!;
+        Assert.Contains("room for 4 wizards", list.Blocked);            // the reason is in the list
+        Assert.False(list.Entries.Single().Choose.IsEnabled);
+        Assert.Contains("room for 4 wizards", page.HintText);           // and the page repeats it
+        Click(ui, list.Entries.Single().Choose);                         // a click on the dimmed board changes nothing
+        Assert.Null(host.State.Boss);
     }
 
     [Fact]
@@ -143,7 +195,7 @@ public sealed class BossLobbyUiTests : IDisposable
 
         var guestPage = new LobbyScreen(guest);
         Mount(guestPage);
-        Assert.Empty(guestPage.ModePicks);                             // a guest has no tabs
+        Assert.Equal("Leave", guestPage.LeaveButton.Text);              // a guest has Leave (the host has Back), and no tabs
         Assert.Equal("Boss fight (Challenge), 4 wizards vs 8 bosses, level 150", guestPage.RulesText);
         Assert.Equal(BossFights.Schools.Select(s => $"boss.{s}.challenge"), guestPage.BossSideIds);
         Assert.Equal(0, guest.Me.Place.Team);

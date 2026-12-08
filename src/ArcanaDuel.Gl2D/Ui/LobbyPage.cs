@@ -21,6 +21,8 @@ public abstract class LobbyPage : ScreenPage
     private readonly StackPanel _news = new() { HorizontalAlignment = HorizontalAlignment.Right };
 
     public event Action? Left;
+    /// <summary>The host's Back on a page of the lobby (0.8.4.2): everybody goes back to the modes page; alone, out to the modes page. A guest's Back is <see cref="Left"/> (leaving the lobby).</summary>
+    public event Action? BackWanted;
     /// <summary>The decks of this school.</summary>
     public event Action<string>? DecksWanted;
     /// <summary>Every card, on the card page shown over the lobby (user, 2026-12-06): the lobby and its connection stay, and the player comes back to it.</summary>
@@ -33,6 +35,12 @@ public abstract class LobbyPage : ScreenPage
 
     /// <summary>The player asks to leave (the Leave board).</summary>
     protected void LeaveNow() => Left?.Invoke();
+
+    /// <summary>The host's Back board (0.8.4.2).</summary>
+    protected void Back() => BackWanted?.Invoke();
+
+    /// <summary>The lines of news ("Ben joined."), for a page that shows them somewhere of its own.</summary>
+    protected StackPanel NewsPanel => _news;
 
     protected void WantDecks(string school) => DecksWanted?.Invoke(school);
 
@@ -184,7 +192,8 @@ public abstract class LobbyPage : ScreenPage
         var head = new Grid { Margin = new Thickness(20, 8, 20, 6), MinHeight = 76 };
         head.RowDefinitions.Add(new RowDefinition(GridLength.Auto));      // the toolkit's one implicit row is a star row, which asks for no height
         foreach (double share in new[] { 1.45, 1.05, 1.0 }) head.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star(share)));
-        LeaveButton = PageParts.Button("Leave", LeaveNow);
+        // The host's Back takes everybody back to the modes page (0.8.4.2); a guest goes out as before. A tournament alone has a host too: its Back goes out to the modes page.
+        LeaveButton = host is not null ? PageParts.Button("Back", Back) : PageParts.Button("Leave", LeaveNow);
         LeaveButton.VerticalAlignment = VerticalAlignment.Top;
         LeaveButton.Margin = new Thickness(0, 4, 10, 0);
         LeaveButton.FontSize = 16;
@@ -192,7 +201,7 @@ public abstract class LobbyPage : ScreenPage
         DockPanel.SetDock(LeaveButton, Dock.Left);
         var words = new StackPanel();
         words.Children.Add(PageParts.Heading(title, 26, bottom: 2));
-        if (host is { IsAlone: false }) words.Children.Add(Modes(host));
+        if (host is { IsAlone: false } && lobby.State.Step == LobbyStep.Bosses) words.Children.Add(ChangeFight(host));
         var first = new DockPanel();
         first.Children.Add(LeaveButton);
         var menu = PageParts.MenuButton();
@@ -256,79 +265,43 @@ public abstract class LobbyPage : ScreenPage
     internal ActionButton RulesButton { get; private set; } = null!;
 
     /// <summary>The host's addresses of the head, or null (a guest, or a tournament alone).</summary>
-    internal Element? Addressing { get; private set; }
+    internal Element? Addressing { get; private protected set; }
 
     /// <summary>The words of the host's addresses, line by line (for tests).</summary>
     internal IReadOnlyList<string> AddressWords => Addressing is Addresses a ? a.Words : Array.Empty<string>();
 
-    // ---- the host's three tabs: Duels | Tournament | Boss fights (0.8.4.1, item 1) ----
+    // ---- the boss list: the Bosses page of the lobby (0.8.4.2; before, the host's tab opened it) ----
 
-    private readonly List<(string Id, PickButton Pick)> _modes = new();
     private BossList? _bossList;
-
-    /// <summary>The host's tabs (empty for a guest and for a lobby nobody can join).</summary>
-    internal IReadOnlyList<(string Id, PickButton Pick)> ModePicks => _modes;
 
     /// <summary>The list of boss fights while it is open over the page, or null.</summary>
     internal BossList? OpenBossList => _bossList;
 
-    /// <summary>Lights the tab of what the lobby plays now.</summary>
-    protected void ShowModes(LobbyState state)
+    /// <summary>The host's board on the Bosses page that opens the list again, to choose another fight or the other mode.</summary>
+    private PickButton ChangeFight(HostLobby host)
     {
-        foreach (var (id, pick) in _modes)
-            pick.On = id switch
-            {
-                "BossFights" => state.Boss is not null,
-                "Tournament" => state.Tournament is not null,
-                _ => state.Boss is null && state.Tournament is null,
-            };
+        var pick = new PickButton("Change fight", 60, "Pick another boss fight, or Standard or Challenge.") { Padding = new Thickness(8, 3, 8, 4) };
+        pick.Tapped += () => ShowBossList(host);
+        ChangeFightButton = pick;
+        return pick;
     }
 
-    /// <summary>The host's choice between single duels, a tournament and a boss fight. Boss fights opens the list; the fight picked there (with Standard or Challenge) makes the
-    /// lobby that boss fight. Duels and Tournament leave a boss fight first.</summary>
-    private StackPanel Modes(HostLobby host)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (id, text, tip) in new[]
-                 {
-                     ("Duels", "Duels", "One duel at a time, 1 to 4 or 8 a side."),
-                     ("Tournament", "Tournament", "One against one, round after round, until one is left."),
-                     ("BossFights", "Boss fights", "Everybody stands together against eight bosses."),
-                 })
-        {
-            var pick = new PickButton(text, 60, tip) { Padding = new Thickness(8, 3, 8, 4) };
-            pick.Tapped += () => ChooseMode(host, id);
-            _modes.Add((id, pick));
-            row.Children.Add(pick);
-        }
-        ShowModes(host.State);
-        return row;
-    }
+    /// <summary>The host's Change fight board on the Bosses page (null elsewhere).</summary>
+    internal PickButton? ChangeFightButton { get; private set; }
 
-    internal void ChooseMode(HostLobby host, string id)
-    {
-        switch (id)
-        {
-            case "BossFights":
-                ShowBossList(host);
-                break;
-            case "Tournament":
-                if (host.State.Boss is not null) host.SetBoss(null);
-                if (host.State.Tournament is null) host.SetTournament(new TournamentRules());
-                break;
-            default:
-                if (host.State.Boss is not null) host.SetBoss(null);
-                if (host.State.Tournament is not null) host.SetTournament(null);
-                break;
-        }
-    }
-
-    private void ShowBossList(HostLobby host)
+    /// <summary>The list of boss fights over the page. A fight picked there (with Standard or Challenge) makes the lobby that boss fight. Closed while no fight is chosen yet,
+    /// it is the host's Back (everybody returns to the modes page). More than four people cannot fight the bosses together: the list then says so and chooses nothing
+    /// (<see cref="HostLobby.SetBoss"/> would refuse without a word).</summary>
+    internal void ShowBossList(HostLobby host)
     {
         if (_bossList is not null) return;
         var list = new BossList(host.Cards, inLobby: true, host.State.Boss ?? BossMode.Standard);
         Grid.SetRowSpan(list, Math.Max(1, Body.RowDefinitions.Count));
-        list.Closed += CloseBossList;
+        list.Closed += () =>
+        {
+            CloseBossList();
+            if (host.State.Boss is null) Back();
+        };
         list.Chosen += (_, mode) =>
         {
             CloseBossList();
@@ -336,8 +309,15 @@ public abstract class LobbyPage : ScreenPage
         };
         _bossList = list;
         Body.Children.Add(list);
+        TellBossList(host.State);
         OwnerHost?.InvalidateLayout();
     }
+
+    /// <summary>Says in the open list why no fight can be chosen (too many people), or lets it be chosen.</summary>
+    protected void TellBossList(LobbyState state) =>
+        _bossList?.Block(state.People.Count > BossFights.Wizards
+            ? $"A boss fight has room for {BossFights.Wizards} wizards and {state.People.Count} people are in this lobby. Ask some to leave, or go back and pick another way to play."
+            : null);
 
     private void CloseBossList()
     {
@@ -348,7 +328,7 @@ public abstract class LobbyPage : ScreenPage
     }
 
     /// <summary>The addresses the others join with. The toolkit has no clipboard: the address is only shown, with no Copy board.</summary>
-    private sealed class Addresses : Border
+    protected sealed class Addresses : Border
     {
         private readonly int _port;
         private readonly Func<IReadOnlyList<LocalAddress>> _find;
