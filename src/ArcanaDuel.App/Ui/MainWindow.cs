@@ -1,0 +1,723 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
+using ArcanaDuel.Play;
+using ArcanaDuel.Play.Net;
+
+namespace ArcanaDuel.App.Ui;
+
+/// <summary>The window: it routes between the pages, owns the settings, the signed-in player, the duel session and the lobby, and
+/// turns an engine-thread error into a plain message and a log beside the settings.</summary>
+internal sealed class MainWindow : Window
+{
+    private static ContentPack Pack => SampleContent.StarterPack;
+
+    private readonly string _folder;
+    private readonly ReplayBook _replays;
+    private bool _replaying;            // the duel on the screen is a replay
+
+    /// <summary>The version of this game, written into every replay.</summary>
+    internal static string AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
+    private readonly PlayerStore _players;
+    private Settings _settings;
+    private DuelChoices _lastChoices;
+    private Player? _player;
+    private DeckBook? _decks;                       // the signed-in player's
+
+    private DuelSession? _session;
+    private DuelScreen? _duel;
+
+    private Lobby? _lobby;
+    private LobbyPage? _lobbyScreen;
+    private int? _countedTournament;                // already in the player's stats
+    private string? _lobbyClosed;                   // why, while a duel or its end is still on the screen
+    private readonly DispatcherTimer _lobbyClock;
+    private CancellationTokenSource? _joining;
+
+    /// <param name="folder">Where the settings and the players are kept.</param>
+    /// <param name="title">Begin with the title screen (the game itself; tests go straight to the pages).</param>
+    public MainWindow(string? folder = null, bool title = false)
+    {
+        _folder = folder ?? AppPaths.Folder;
+        _players = new PlayerStore(Path.Combine(_folder, "players"));
+        _replays = new ReplayBook(Path.Combine(_folder, "replays"));
+        _settings = Settings.Load(_folder);
+        _lastChoices = _settings.LastChoices;
+        _player = _settings.LastPlayer is { } name ? _players.Find(name) : null;
+        OpenDecks();
+        Sound.Sounds.Volume = _settings.Volume;
+        Sound.Sounds.VolumeChosen = volume => Remember(_settings with { Volume = volume });
+        Sound.Sounds.MusicVolume = _settings.MusicVolume;
+        Sound.Sounds.MusicVolumeChosen = volume => Remember(_settings with { MusicVolume = volume });
+
+        Title = $"WizardsDuel {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";      // every version is a file of its own: say which one this is
+        Width = _settings.WindowWidth;
+        Height = _settings.WindowHeight;
+        MinWidth = 960;
+        MinHeight = 600;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = Sketch.Felt;
+        Sketch.Install(Resources);          // parchment tooltips everywhere in the window
+
+        _lobbyClock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        _lobbyClock.Tick += (_, _) => TakeLobbyEvents();
+
+        CommandBindings.Add(new CommandBinding(PageParts.Menu, (_, _) => GoToMenu(), (_, e) => e.CanExecute = Content is not TitleScreen));
+
+        if (title) ShowTitle();
+        else if (_player is null) ShowSignIn();
+        else ShowStart();
+
+        Closing += (_, _) => SaveAndClose();
+    }
+
+    internal Player? Player => _player;
+    internal DeckBook? Decks => _decks;
+    internal DuelSession? Session => _session;
+
+    private void OpenDecks() => _decks = _player is null ? null : new DeckBook(Pack, Path.Combine(_folder, "players"), _player.Name);
+
+    private void Remember(Settings settings)
+    {
+        _settings = settings;
+        _settings.Save(_folder);
+    }
+
+    // ---- the pages around the duel ----
+
+    /// <summary>Back to the main screen from wherever one is (user, 2026-12-05: Esc or Menu on every page). Leaving a duel is fleeing it
+    /// and leaving a lobby with others ends being in it, so both are asked first.</summary>
+    private void GoToMenu()
+    {
+        if (Content is TitleScreen) return;
+        if (_duel is { } duel && Content == duel)
+        {
+            bool paused = false;
+            if (duel.IsWatching)
+            {
+                if (!_replaying && !Sketch.Ask(this, "To the menu", "Stop watching and leave the lobby?", "Leave", "Stay")) return;
+                DisposeSession();
+            }
+            else
+            {
+                if (_session is { CanPause: true } && !duel.Paused) { duel.TogglePause(); paused = true; }
+                if (!Sketch.Ask(this, "To the menu", "Go to the menu? You flee this duel, so it counts as lost.", "Flee", "Stay"))
+                {
+                    if (paused) duel.TogglePause();
+                    return;
+                }
+                if (duel.Paused) duel.TogglePause();
+                duel.FleeNow();         // counted as fled, as with the Flee board
+                DisposeSession();
+            }
+        }
+        else if (_lobby is { } lobby)
+        {
+            bool others = lobby is not HostLobby { IsAlone: true };
+            bool playing = lobby.State.Standing is { Champion: null };
+            if ((others || playing) && !Sketch.Ask(this, "To the menu", others ? "Leave the lobby and go to the menu?" : "Leave the tournament and go to the menu?", "Leave", "Stay"))
+                return;
+        }
+        _joining?.Cancel();
+        CloseLobby();
+        DisposeSession();
+        ShowTitle();
+    }
+
+    private void ShowStart()
+    {
+        DisposeSession();
+        var start = new StartScreen(_lastChoices, _player, _decks, Pack);
+        start.Started += StartDuel;
+        start.CardsWanted += () => { _lastChoices = start.Choices(); ShowCards(); };
+        start.StatsWanted += () => { _lastChoices = start.Choices(); ShowStats(); };
+        start.DecksWanted += school => { _lastChoices = start.Choices(); ShowDecks(school, _lastChoices.Level, ShowStart); };
+        start.TournamentWanted += () => { _lastChoices = start.Choices(); ShowTournament(); };
+        start.BossesWanted += () => { _lastChoices = start.Choices(); ShowBosses(); };
+        start.BadgesWanted += () => { _lastChoices = start.Choices(); ShowBadges(); };
+        start.ReplaysWanted += () => { _lastChoices = start.Choices(); ShowReplays(); };
+        start.RulesWanted += () => { _lastChoices = start.Choices(); ShowRules(); };
+        Content = start;
+    }
+
+    private void ShowTitle()
+    {
+        var page = new TitleScreen(AppVersion);
+        page.PlayWanted += () => { if (_player is null) ShowSignIn(); else ShowStart(); };
+        page.SchoolsWanted += () => ShowSchools(ShowTitle);
+        page.PlayerWanted += () => ShowSignIn(ShowTitle);
+        page.OthersWanted += () => { if (_player is null) ShowSignIn(ShowOthersFromTitle); else ShowOthersFromTitle(); };
+        page.QuitWanted += Close;
+        Content = page;
+    }
+
+    private void ShowSchools(Action back)
+    {
+        var page = new SchoolsPage(_lastChoices.Level);
+        page.Closed += back;
+        Content = page;
+    }
+
+    private void ShowOthersFromTitle() => ShowOthers();
+
+    /// <param name="then">Where to go once somebody is signed in; the start screen when null.</param>
+    private void ShowSignIn(Action? then = null)
+    {
+        var page = new SignInPage(_players, _player);
+        page.SignedIn += player =>
+        {
+            _player = player;
+            OpenDecks();
+            Remember(_settings with { LastPlayer = player.Name });
+            (then ?? ShowStart)();
+        };
+        page.Closed += then ?? ShowStart;
+        Content = page;
+    }
+
+    /// <summary>The decks, and from there the editor. <paramref name="back"/>: where the player came from.</summary>
+    private void ShowDecks(string school, int level, Action back)
+    {
+        var page = new DeckPage(_decks!, Pack, school, level);
+        page.Closed += back;
+        page.ChangeWanted += deck =>
+        {
+            var editor = new DeckEditor(_decks!, Pack, deck, level);
+            editor.Closed += () => ShowDecks(editor.Deck.School, level, back);     // its school may have been changed
+            Content = editor;
+        };
+        Content = page;
+    }
+
+    /// <param name="back">Where the player came from: the start screen, or the lobby (user, 2026-12-06); the create-deck editor returns to the cards first.</param>
+    /// <param name="level">The level of the cards shown; the start screen's, or the lobby's.</param>
+    private void ShowCards(Action? back = null, int? level = null)
+    {
+        back ??= ShowStart;
+        int shownLevel = level ?? _lastChoices.Level;
+        var page = new CardPage(Pack.Spells, shownLevel, Pack);
+        page.Closed += back;
+        page.CreateDeckWanted += school =>
+        {
+            if (_decks is null) return;
+            school = Logic.Palette.IsMainSchool(school) ? school! : Logic.Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool! : Logic.Palette.SchoolOrder[0];
+            var editor = new DeckEditor(_decks, Pack, _decks.Create(school, $"My {Logic.Palette.SchoolName(school)} deck"), shownLevel);
+            editor.Closed += () => ShowCards(back, level);
+            Content = editor;
+        };
+        Content = page;
+    }
+
+    private void ShowStats()
+    {
+        _player = _players.Find(_player!.Name) ?? _player;
+        var page = new StatsPage(_player, Pack.Spells);
+        page.Closed += ShowStart;
+        Content = page;
+    }
+
+    private void ShowBadges()
+    {
+        _player = _players.Find(_player!.Name) ?? _player;
+        var page = new BadgesPage(_player, (player, badge, looks) => _player = _players.Dress(player, badge, looks, out _));
+        page.Closed += ShowStart;
+        Content = page;
+    }
+
+    /// <summary>The choices with what the player wears, for a duel or a lobby.</summary>
+    private DuelChoices Dressed(DuelChoices choices) => _player is null ? choices
+        : choices with { PlayerBadge = Badges.Worn(_player)?.Name, PlayerLooks = Looks(_player) };
+
+    private static IReadOnlyDictionary<string, string>? Looks(Player player) =>
+        Palette.SchoolOrder.Select(s => (s, Badges.WornLook(player, s)?.Id)).Where(x => x.Id is not null).ToDictionary(x => x.s, x => x.Id!) is { Count: > 0 } d ? d : null;
+
+    private void ShowRules(Action? back = null)
+    {
+        var page = new RulesPage(_settings.Rules);
+        page.Changed += rules => Remember(_settings with { Rules = rules });
+        page.Closed += back ?? ShowStart;
+        Content = page;
+    }
+
+    /// <summary>Sandbox Options over the lobby (0.8.4.1, item 3). The host edits the rules of the lobby's duels (kept as their own Sandbox
+    /// Options too); a guest sees the host's, read-only. Back to the lobby, which stays as it is with its connection.</summary>
+    private void ShowLobbyRules(Lobby lobby)
+    {
+        // Guests always look only; the host too once the rules are locked (draft open / tournament on) — item BK.
+        var page = new RulesPage(lobby.State.Rules, readOnly: lobby is not HostLobby || lobby.State.RulesLocked);
+        if (lobby is HostLobby host)
+            page.Changed += rules =>
+            {
+                host.SetGameRules(rules);
+                Remember(_settings with { Rules = rules });
+            };
+        page.Closed += () =>
+        {
+            if (_lobby != lobby) return;
+            ShowLobby();
+        };
+        Content = page;
+    }
+
+    // ---- the boss fights (0.8.3, boss-4v8.md) ----
+
+    private BossChoices _lastBoss = new();
+    /// <summary>The duel now is a boss fight: play again starts it again and the end screen's other button goes to the boss page.</summary>
+    private bool _inBossFight;
+
+    private void ShowBosses()
+    {
+        DisposeSession();
+        var school = Palette.IsMainSchool(_lastBoss.School) ? _lastBoss.School
+            : Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool! : _lastBoss.School;
+        var page = new BossPage(Pack, _lastBoss with { School = school }, _decks);
+        page.Closed += ShowStart;
+        page.DecksWanted += s => { _lastBoss = page.Choices(); ShowDecks(s, BossFights.Level, ShowBosses); };
+        page.Started += StartBoss;
+        Content = page;
+    }
+
+    private void StartBoss(BossChoices choices)
+    {
+        _lastBoss = choices with { Deck = null };
+        DisposeSession();
+        DuelSession session;
+        try
+        {
+            session = DuelSession.Start(Pack, choices with
+            {
+                Rules = _settings.Rules, PlayerName = _player?.Name, HomeMade = _decks?.HomeMade,
+                Deck = _decks?.Chosen(choices.School) ?? choices.Deck,
+                PlayerBadge = _player is null ? null : Badges.Worn(_player)?.Name,
+                PlayerLook = _player is null ? null : Badges.WornLook(_player, choices.School)?.Id,
+            });
+        }
+        catch (Exception ex)
+        {
+            Fail("Could not start the boss fight.", ex);
+            return;
+        }
+        _inBossFight = true;
+        ShowDuel(session);
+    }
+
+    // ---- a duel against the computer ----
+
+    private void StartDuel(DuelChoices choices)
+    {
+        _inBossFight = false;
+        _lastChoices = choices;
+        Remember(_settings with { LastChoices = choices });
+
+        DisposeSession();
+        DuelSession session;
+        try { session = DuelSession.Start(Pack, Dressed(choices) with { Rules = _settings.Rules, PlayerName = _player?.Name, Decks = _decks?.ChosenDecks, HomeMade = _decks?.HomeMade }); }
+        catch (Exception ex)
+        {
+            Fail("Could not start the duel.", ex);
+            return;
+        }
+        ShowDuel(session);
+    }
+
+    // ---- any duel ----
+
+    private void ShowDuel(DuelSession session)
+    {
+        _session = session;
+        if (session.SetupWarnings.Count > 0)
+            Sketch.Ask(this, "A word first", "Some schools had too few cards for a full placeholder deck:\n\n" + string.Join("\n", session.SetupWarnings));
+
+        // Single-player PvE: hold a pick so the person can take it back or confirm it before their side resolves (item 12).
+        // CanTakeBack gates it to PvE with no link, so this is a no-op for PvP and for duels with other people.
+        session.HoldPicks = session.CanPause;
+        var tally = new DuelTally(session.Plan, session.Own);
+        var report = new BattleReport();
+        string? note = null;
+        _duel = new DuelScreen();
+        _duel.StepBegun += step =>
+        {
+            tally.Add(step);
+            report.Add(step);
+            if (step is DuelStep.DuelOver && tally.Finished is { } duel) note = Count(duel);
+        };
+        _duel.Ended += over => ShowEnd(over, note, _settings.Rules.ShowBattleReport && report.Done ? report : null);
+        _duel.Failed += ex => Fail("The duel hit an unexpected error.", ex);
+        _duel.SpeedChanged += speed => Remember(_settings with { Speed = speed });
+        _duel.SpeedWanted += speed => _lobby?.ProposeSpeed(speed);      // item 9a: propose a speed to the duel's other people
+        _duel.SpeedAnswered += yes => _lobby?.VoteSpeed(yes);
+        Content = _duel;
+        _duel.Begin(session, _settings.Speed);
+        _duel.ShowChat(_lobby is HostLobby { IsAlone: true } ? null : _lobby);
+    }
+
+    /// <summary>A duel of others, to watch. It counts for nobody here; at its end, or on Stop watching, back to the lobby.</summary>
+    private void ShowWatch(DuelSession session, string title)
+    {
+        _session = session;
+        var lobby = _lobby;
+        void Back(string? news)
+        {
+            if (_lobby != lobby || !(_duel?.IsWatching ?? false)) return;
+            var replay = session.Record(title, AppVersion);         // what was seen, before the session is closed
+            _duel.Stop();
+            lobby?.StopWatching();
+            _session = null;
+            _duel = null;
+            if (_lobbyClosed is { } why) { LeaveLobby(why); return; }
+            ShowLobby();
+            if (news is not null) _lobbyScreen?.AddNews(news, ("Save replay", () => SaveReplay(replay)));
+        }
+        _duel = new DuelScreen();
+        _duel.Ended += over => Back(over switch
+        {
+            { Counts: false } => $"The duel you watched broke off: {title}.",
+            { Winner: 0 or 1 } => $"{(over.Winner == 0 ? title.Split(" against ")[0] : title.Split(" against ")[^1])} won the duel you watched.",
+            _ => $"The duel you watched was a draw: {title}.",
+        });
+        _duel.Failed += _ => Back("The duel you watched could not be shown.");
+        _duel.SpeedChanged += speed => Remember(_settings with { Speed = speed });
+        Content = _duel;
+        _duel.Watch(session, _settings.Speed, title, () => Back(null));
+        _duel.ShowChat(lobby);
+    }
+
+    /// <summary>Adds a finished duel to the player's stats; gives the line for the end screen.</summary>
+    private string? Count(DuelRecord duel)
+    {
+        if (_player is null) return null;
+        _player = _players.Add(_player, duel, out bool saved);
+        var all = _player.Stats.All;
+        var school = _player.Stats.BySchool.First(s => string.Equals(s.Id, duel.School, StringComparison.OrdinalIgnoreCase)).Score;
+        static string Told(Score s) => $"{s.Won} won, {s.Lost} lost{(s.Drawn > 0 ? $", {s.Drawn} drawn" : "")}";
+        return saved ? $"{_player.Name}: {Told(all)}. With {Logic.Palette.SchoolName(duel.School)}: {Told(school)}"
+            : "This duel could not be saved to your stats.";
+    }
+
+    private void ShowEnd(DuelStep.DuelOver over, string? note, BattleReport? report = null)
+    {
+        var end = new EndScreen(over, _lobby is not null, note, _lobby?.State.Standing is not null, report);
+        var session = _session;
+        end.SaveReplay += () => session is null ? "Not saved" : SaveReplay(session.Record(Replay.TitleOf(session.Plan), AppVersion));
+        end.PlayAgain += () => { if (_inBossFight) StartBoss(_lastBoss); else StartDuel(_lastChoices); };
+        end.ChangeWizards += () => { if (_inBossFight) ShowBosses(); else ShowStart(); };
+        end.BackToLobby += () =>
+        {
+            DisposeSession();
+            if (_lobbyClosed is { } why) LeaveLobby(why);
+            else ShowLobby();
+        };
+        Content = end;
+        _lobby?.DuelDone(over);
+    }
+
+    // ---- replays (user, 2026-12-05) ----
+
+    /// <summary>Keeps a replay; gives the words for the button that saved it.</summary>
+    private string SaveReplay(Replay replay)
+    {
+        try { _replays.Save(replay); return "Saved"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("A replay could not be saved.", ex); return "Could not save"; }
+    }
+
+    private void ShowReplays()
+    {
+        DisposeSession();
+        _replaying = false;
+        var page = new ReplaysPage(Pack, _replays);
+        page.Closed += ShowStart;
+        page.WatchWanted += ShowReplay;
+        Content = page;
+    }
+
+    /// <summary>Plays a saved duel. It counts for nobody; at its end, or on Stop watching, back to the replays.</summary>
+    private void ShowReplay(Replay replay)
+    {
+        DuelSession session;
+        try { session = replay.Play(Pack); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)
+        {
+            Sketch.Ask(this, "Replay", "This replay can not be played in this version.");
+            return;
+        }
+        _session = session;
+        _replaying = true;
+        bool back = false;
+        void Back()
+        {
+            if (back) return;
+            back = true;
+            ShowReplays();
+        }
+        _duel = new DuelScreen();
+        _duel.Ended += _ => Back();
+        _duel.Failed += _ => Back();
+        _duel.SpeedChanged += speed => Remember(_settings with { Speed = speed });
+        Content = _duel;
+        _duel.Watch(session, _settings.Speed, replay.Title, Back);
+    }
+
+    internal bool Replaying => _replaying;
+
+    private void Fail(string message, Exception ex)
+    {
+        AppPaths.LogError(message, ex);
+        _duel?.Stop();
+        CloseLobby();
+        Sketch.Ask(this, "Something went wrong", $"{message}\n\nA log was written to:\n{AppPaths.ErrorLog}");
+        ShowStart();
+    }
+
+    private void DisposeSession()
+    {
+        _duel?.Stop();
+        _duel = null;
+        _session?.Dispose();
+        _session = null;
+    }
+
+    // ---- tournaments ----
+
+    /// <summary>A tournament against computers: a lobby that nobody can join.</summary>
+    private void ShowTournament()
+    {
+        var lobby = HostLobby.Alone(Pack, _player!.Name, Dressed(_lastChoices) with { SideSize = _settings.TournamentSize / 2, Rules = _settings.Rules }, out _)!;     // a player's name is always fine
+        lobby.SetTournament(_settings.TournamentRules);
+        OpenLobby(lobby);
+    }
+
+    /// <summary>Remembers the rules and wizards, and adds a tournament that is over for this player to their stats, once.</summary>
+    private void AfterTournamentChange()
+    {
+        if (_lobby is not { State: { Tournament: { } rules } state } lobby) return;
+        if (lobby.IsHost && state.Standing is null) _settings = _settings with { TournamentRules = rules, TournamentSize = 2 * state.SideSize };
+        if (_lobbyScreen is TournamentScreen page) _settings = _settings with { TournamentSchools = page.Schools };
+        if (_player is null || state.Standing is not { } standing || _countedTournament == standing.Id
+            || TournamentRecord.Of(standing, lobby.MyId, state.Level, state.Easy) is not { } record) return;
+        _countedTournament = standing.Id;
+        _player = _players.Add(_player, record, out _);
+    }
+
+    // ---- playing with others ----
+
+    private void ShowOthers(string? problem = null)
+    {
+        var page = new OthersPage(_player!.Name, _settings.LastAddress, problem);
+        page.HostWanted += () =>
+        {
+            var lobby = HostLobby.Open(Pack, _player.Name, Dressed(_lastChoices) with { Rules = _settings.Rules }, out string? why, HostPort);
+            if (lobby is null) page.ShowProblem(why);
+            else OpenLobby(lobby);
+        };
+        page.JoinWanted += address => Join(page, address);
+        page.Closed += () =>
+        {
+            _joining?.Cancel();
+            ShowTitle();        // it is opened from the main screen (user, 2026-12-05)
+        };
+        Content = page;
+    }
+
+    /// <summary>The port this computer hosts on. Tests take any free one (0).</summary>
+    internal int HostPort { get; init; } = Lobby.DefaultPort;
+
+    internal Lobby? Lobby => _lobby;
+
+    private async void Join(OthersPage page, string address)
+    {
+        Remember(_settings with { LastAddress = address });
+        var cancel = _joining = new CancellationTokenSource();
+        page.SetBusy(true);
+        try
+        {
+            var (lobby, why) = await GuestLobby.Join(Pack, address, _player!.Name, _lastChoices.PlayerSchool, cancel.Token,
+                badge: Badges.Worn(_player)?.Name, looks: Looks(_player));
+            if (lobby is null) page.ShowProblem(why);
+            else if (cancel.IsCancellationRequested) lobby.Dispose();
+            else OpenLobby(lobby);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            AppPaths.LogError("joining", ex);
+            page.ShowProblem("Joining did not work. Try again.");
+        }
+        finally
+        {
+            if (_joining == cancel) _joining = null;
+            cancel.Dispose();
+        }
+    }
+
+    private void OpenLobby(Lobby lobby)
+    {
+        _lobby = lobby;
+        _lobbyClosed = null;
+        _draftStartLocal = null;
+        _draft = null;
+        MakeLobbyPage(lobby);
+        TrackDraft();
+        _lobbyClock.Start();
+        ShowLobby();
+    }
+
+    /// <summary>The page for what this lobby plays now: single duels or a tournament.</summary>
+    private void MakeLobbyPage(Lobby lobby)
+    {
+        LobbyPage page = lobby.State.Tournament is null
+            ? new LobbyScreen(lobby, decks: _decks) : new TournamentScreen(lobby, _settings.TournamentSchools, decks: _decks);
+        _lobbyScreen = page;
+        page.Left += () => LeaveLobby(null);
+        // All cards over the lobby: the lobby stays as it is (and its connection), only the page changes; the pump goes on, so a duel that starts is shown at once.
+        page.CardsWanted += () => ShowCards(() =>
+        {
+            if (_lobby != lobby) return;
+            ShowLobby();
+        }, lobby.State.Level);
+        page.RulesWanted += () => ShowLobbyRules(lobby);
+        page.DecksWanted += school =>
+        {
+            if (!lobby.IsHost) lobby.SetReady(false);       // so no duel starts while they look at their decks
+            ShowDecks(school, lobby.State.Level, () =>
+            {
+                if (_lobby != lobby) return;
+                _lobbyScreen!.TakeDecks();
+                ShowLobby();
+            });
+        };
+        if (page is TournamentScreen tournament)
+        {
+            bool kept = _draft is { } work && work.Rules == lobby.State.Tournament?.Draft;
+            tournament.DraftDeck = kept ? _draft!.Deck : null;
+            tournament.DraftOpened = kept;
+            tournament.DraftPicks = _draftPicks;
+            tournament.DraftWanted += () => ShowDraft(lobby, tournament);
+        }
+        page.TakeDecks();
+    }
+
+    /// <summary>The draft of this player while it goes on; a new one when the host changes the draft.</summary>
+    private DraftWork? _draft;
+    /// <summary>The packs this player picked, when everybody picks their own (user, 2026-12-05).</summary>
+    private readonly List<PackKind> _draftPicks = new();
+    /// <summary>When this computer first saw the host open the packs (user, 0.8.4.1, item 7): the local anchor of the synced build countdown.
+    /// Null until the draft is open. The duration is the host's; the anchor is this client's receipt of the signal, so no clock sync is needed.</summary>
+    private DateTime? _draftStartLocal;
+
+    /// <summary>Follows the host's draft-open signal in the shared state: notes the local start once the packs open, and forgets the whole draft
+    /// (so a fresh one is built next time) once it is no longer open. Keeps the draft and its deck across a Back while it is open (item 6).</summary>
+    private void TrackDraft()
+    {
+        if (_lobby?.State.DraftStartUtc is not null) _draftStartLocal ??= DateTime.UtcNow;
+        else { _draftStartLocal = null; _draft = null; }
+    }
+
+    private void ShowDraft(Lobby lobby, TournamentScreen tournament)
+    {
+        if (lobby.State.Tournament?.Draft is not { } rules) return;
+        if (lobby.State.DraftStartUtc is null) return;          // the packs are not open yet (item 7): everybody is still getting draft-ready
+        _draftStartLocal ??= DateTime.UtcNow;                   // the synced start: this client's receipt of the host's open signal
+        if (_draft?.Rules != rules)
+            _draft = new DraftWork(Pack, rules, lobby.Me.Name, lobby.State.Level, _draftStartLocal.Value, rules.PlayersPick ? _draftPicks.ToArray() : null);
+        tournament.DraftOpened = true;
+        if (!lobby.IsHost) lobby.SetReady(false);       // no tournament starts while they build
+        var page = new DraftPage(Pack, _draft, lobby.State.Level, lobby.State.Format, _settings.WarnOnDraftDone,
+            () => Remember(_settings with { WarnOnDraftDone = false }));
+        void Back(ArcanaDuel.Core.Deck? deck)
+        {
+            if (_lobby != lobby) return;
+            tournament.DraftDeck = deck;
+            tournament.TakeDecks();
+            ShowLobby();
+        }
+        page.Finished += deck => Back(deck);
+        page.Closed += () => Back(_draft.Deck);
+        Content = page;
+    }
+
+    private void ShowLobby()
+    {
+        if (_lobby is HostLobby host && _decks is not null) host.HomeMade = _decks.HomeMade;    // they may just have changed a deck
+        MatchLobbyPage();
+        _lobbyScreen!.Refresh();
+        Content = _lobbyScreen;
+    }
+
+    private void TakeLobbyEvents()
+    {
+        _duel?.SyncChat();
+        _lobbyScreen?.SyncChat();
+        bool changed = false;
+        while (_lobby?.TryTake() is { } e)
+            switch (e)
+            {
+                case LobbyEvent.Changed: changed = true; break;
+                case LobbyEvent.News n: _lobbyScreen!.AddNews(n.Text); break;
+                case LobbyEvent.Watching w:
+                    DisposeSession();
+                    ShowWatch(w.Session, w.Title);
+                    break;
+                case LobbyEvent.DuelStarted d:
+                    DisposeSession();
+                    ShowDuel(d.Session);
+                    break;
+                case LobbyEvent.SpeedProposed sp: _duel?.AskSpeed(sp.From, sp.Speed); break;      // item 9a
+                case LobbyEvent.SpeedSettled ss: _duel?.SettleSpeed(ss.Applied); break;           // applies for everybody, or keeps the old speed
+                case LobbyEvent.Closed c:
+                    // A duel on the screen is shown to its end first.
+                    if (_duel is null) LeaveLobby(c.Why);
+                    else _lobbyClosed = c.Why;
+                    return;
+            }
+        if (!changed) return;
+        AfterTournamentChange();
+        TrackDraft();
+        bool shown = Content == _lobbyScreen;
+        MatchLobbyPage();
+        _lobbyScreen!.Refresh();
+        if (shown) Content = _lobbyScreen;
+    }
+
+    /// <summary>The host may have gone from single duels to a tournament or back.</summary>
+    private void MatchLobbyPage()
+    {
+        if (_lobby is { } lobby && _lobbyScreen is TournamentScreen != lobby.State.Tournament is not null) MakeLobbyPage(lobby);
+    }
+
+    /// <summary>Out of the lobby, with the reason when it was not the player's own wish.</summary>
+    private void LeaveLobby(string? why)
+    {
+        bool alone = _lobby is HostLobby { IsAlone: true };
+        CloseLobby();
+        if (alone) ShowStart();
+        else ShowOthers(why);
+    }
+
+    private void CloseLobby()
+    {
+        _lobbyClock.Stop();
+        _lobby?.Dispose();
+        _lobby = null;
+        _lobbyScreen = null;
+        _lobbyClosed = null;
+    }
+
+    // ---- the end ----
+
+    internal void SaveAndClose()
+    {
+        _joining?.Cancel();
+        _duel?.FleeNow();       // leaving a duel by closing the window is fleeing it
+        CloseLobby();
+        Remember(_settings with
+        {
+            WindowWidth = (int)Math.Clamp(ActualWidth, Settings.MinWindowWidth, Settings.MaxWindowSize),
+            WindowHeight = (int)Math.Clamp(ActualHeight, Settings.MinWindowHeight, Settings.MaxWindowSize),
+            LastChoices = _lastChoices,
+        });
+        DisposeSession();
+    }
+}

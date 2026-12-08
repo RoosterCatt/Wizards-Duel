@@ -1,0 +1,123 @@
+namespace ArcanaDuel.Play.Sound;
+
+/// <summary>Puts the sounds that are playing on top of each other. Knows no sound card: whoever has one asks for the next piece.</summary>
+public sealed class Mixer
+{
+    /// <summary>More than this at once is only noise: the oldest one goes.</summary>
+    public const int MostAtOnce = 24;
+
+    private sealed class Voice
+    {
+        public required Clip Clip;
+        public required float Left, Right;
+        public required int Wait;
+        public int At;
+        public object? Tag;
+        public float Fade = 1, FadeBy;      // for each frame
+    }
+
+    private readonly object _lock = new();
+    private readonly List<Voice> _voices = new();
+    private double _volume = 0.8;
+
+    /// <summary>0 (off) to 1 (full), for everything.</summary>
+    public double Volume { get { lock (_lock) return _volume; } set { lock (_lock) _volume = Math.Clamp(value, 0, 1); } }
+
+    public int Playing { get { lock (_lock) return _voices.Count; } }
+
+    // ---- the music: one piece that goes round and round under everything else, with a volume of its own ----
+
+    private short[]? _music;
+    private int _musicAt, _hush;
+    private double _musicVolume, _musicNow;
+
+    /// <summary>0 (off) to 1 (full). It goes there slowly, so the music never begins or ends with a jump.</summary>
+    public double MusicVolume { get { lock (_lock) return _musicVolume; } set { lock (_lock) _musicVolume = Math.Clamp(value, 0, 1); } }
+
+    /// <param name="loop">Left and right by turns. It starts with nothing and gets louder.</param>
+    public void SetMusic(short[]? loop) { lock (_lock) (_music, _musicAt, _musicNow) = (loop is { Length: > 1 } ? loop : null, 0, 0); }
+
+    /// <summary>The music steps back for something that has its own tune.</summary>
+    public void Hush(double seconds) { lock (_lock) _hush = Math.Max(_hush, (int)(seconds * Clip.Rate)); }
+
+    private bool MusicIsOn => _music is not null && (_musicVolume > 0 || _musicNow > 0);
+
+    /// <summary>True when the next piece is silence.</summary>
+    public bool Quiet { get { lock (_lock) return _voices.Count == 0 && !MusicIsOn; } }
+
+    /// <param name="pan">-1 = left, 1 = right.</param>
+    /// <param name="after">Seconds to wait first.</param>
+    /// <param name="tag">What <see cref="FadeOut"/> finds it by.</param>
+    public void Play(Clip clip, double gain = 1, double pan = 0, double after = 0, object? tag = null)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        double side = (Math.Clamp(pan, -1, 1) + 1) * Math.PI / 4;       // as loud on the side as in the middle
+        lock (_lock)
+        {
+            if (_voices.Count >= MostAtOnce) _voices.RemoveAt(0);
+            _voices.Add(new Voice
+            {
+                Clip = clip, Tag = tag, Wait = (int)(Math.Max(0, after) * Clip.Rate),
+                Left = (float)(gain * Math.Cos(side) * Math.Sqrt(2)), Right = (float)(gain * Math.Sin(side) * Math.Sqrt(2)),
+            });
+        }
+    }
+
+    /// <summary>Lets the sounds with this tag go, without a click.</summary>
+    public void FadeOut(object tag, double seconds = 0.08)
+    {
+        lock (_lock)
+            foreach (var v in _voices.Where(v => Equals(v.Tag, tag))) v.FadeBy = (float)(1 / (seconds * Clip.Rate));
+    }
+
+    /// <summary>Ends every sound. The music stays.</summary>
+    public void Silence() { lock (_lock) _voices.Clear(); }
+
+    /// <summary>The next piece, left and right by turns. False = nothing is playing, so it is silence.</summary>
+    public bool Next(short[] into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        int frames = into.Length / 2;
+        var mix = new float[frames * 2];
+        double volume;
+        lock (_lock)
+        {
+            volume = _volume;
+            if (_voices.Count == 0 && !MusicIsOn) { Array.Clear(into); return false; }
+            foreach (var v in _voices)
+            {
+                int i = Math.Min(v.Wait, frames);
+                v.Wait -= i;
+                for (; i < frames && v.At < v.Clip.Left.Length && v.Fade > 0; i++, v.At++)
+                {
+                    mix[2 * i] += v.Clip.Left[v.At] * v.Left * v.Fade;
+                    mix[2 * i + 1] += v.Clip.Right[v.At] * v.Right * v.Fade;
+                    v.Fade -= v.FadeBy;
+                }
+            }
+            _voices.RemoveAll(v => v.At >= v.Clip.Left.Length || v.Fade <= 0);
+            for (int i = 0; i < mix.Length; i++) mix[i] *= (float)volume;
+            AddMusic(mix);
+        }
+        for (int i = 0; i < mix.Length; i++) into[i] = (short)(Soft(mix[i]) * 32000);
+        return true;
+    }
+
+    private void AddMusic(float[] mix)
+    {
+        if (!MusicIsOn) return;
+        const double step = 1.0 / (1.2 * Clip.Rate);        // from nothing to full in this time
+        for (int i = 0; i < mix.Length; i += 2)
+        {
+            double goal = _hush > 0 ? _musicVolume * 0.15 : _musicVolume;
+            if (_hush > 0) _hush--;
+            _musicNow = _musicNow < goal ? Math.Min(goal, _musicNow + step) : Math.Max(goal, _musicNow - step);
+            mix[i] += (float)(_music![_musicAt] / 32768.0 * _musicNow);
+            mix[i + 1] += (float)(_music[_musicAt + 1] / 32768.0 * _musicNow);
+            if ((_musicAt += 2) >= _music.Length) _musicAt = 0;
+        }
+    }
+
+    /// <summary>What is too loud is bent, not cut off.</summary>
+    private static double Soft(double x) => Math.Abs(x) < 0.6 ? x : Math.Sign(x) * (0.6 + 0.4 * Math.Tanh((Math.Abs(x) - 0.6) / 0.4));
+}

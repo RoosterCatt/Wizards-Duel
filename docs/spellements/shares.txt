@@ -1,0 +1,85 @@
+# The versions that are cast on one to four picked enemies (or friends): the whole card, with {for one/for two/for three/for four}.
+# <school> <key of read/*.txt>|<known or ours>|<effects>. The number for one is the one in the picture.
+# known: official notes of the update or search extracts of them. ours: about 75% for each further one, or the same step as a later level.
+# joined K: what several gambits or clears bring lands as one, and as two equal ones from K on. joined 99: always as one.
+balance 0B|known|damage {565/445/340/260} @picked ; 3x trap {55/40/30/25}% @picked ; pact
+balance 6B|known|damage {765/575/435/325} @picked ; hot 1520 over 4 in 2 ; pact
+balance 7B|ours|damage {675/510/390/290} @picked ; gambit 1 harmfulAura for 3x trap 70%
+balance 13B|known|damage {730/540/400/295} @picked ; 5x shield 75% ; pact
+balance 14B|known|damage {375/250/240/190} @picked ; gambit 2 hot for 2x shield {70/70/65/65}%
+balance 16B|known|damage {355/230/205/135} @picked ; gambit 3 helpfulWard for hot {530 over 5/530 over 5/430 over 4 joined 3/430 over 4 joined 3}
+balance 18B|known|damage {515/390/290/220} @picked ; per 6 helpfulWard @picked for pips +1
+balance 19B|known|damage {490/320/190/95} @picked ; per 5 helpfulCharm @picked for pips +1 power
+balance 20B|known|damage {310/255/155/150} @picked ; per 2 hot @picked for blade {50/45/45/40}% casterSchool & weakness {50/45/45/40}% targetSchool
+balance 22B|known|damage {275/215/165/125} @picked ; gambit 2 helpfulCharm for trap {55/40/30/25}%
+balance 23B|known|damage {345/260/195/150} @picked
+balance 31B|known|damage {210/125/65/15} @picked ; bomb 170 after 3 @picked
+balance 31C|known|bomb {480 after 4 in 2/375 after 4/245 after 3/190 after 3} @picked
+death 2B|known|drain {320/225/155/100} @picked ; clear 2 hot for weakness 30% targetSchool
+death 3B|known|damage {685/515/390/295} @picked ; 3x blade 50% death ; pact
+death 6B|known|drain {605/440/330/250} @picked ; 2x weakness {40/35/30/25}% targetSchool ; pact
+death 17B|known|damage {260/180/120/85} @picked ; gambit 2 helpfulCharm for shield 70%
+death 18B|known|damage {550/405/295/210} @picked ; 3x shield 70% ; pact
+death 19B|known|steal 8 charm @picked ; drain {600/455/345/260} @picked
+death 20B|known|drain {460/340/240/165} @picked ; clear 6 helpfulCharm for weakness 30% targetSchool
+death 23B|ours|damage {355/255/180/120} @picked ; gambit 3 helpfulWard for blade 45% death
+death 26B|known|damage {365/250/190/120} @picked ; clear 4 helpfulCharm for shield {50/50/45/45}%
+death 29C|known|damage {340/245/180/140} @picked ; weakness {40/35/30/25}% @picked
+death 34C|known|steal 3 charm @picked ; damage {290/215/160/120} @picked
+fire 1B|known|bomb {770 after 5 in 2/530 after 4 in 2/435 after 4/390 after 4} @picked ; clear 5 helpfulWard for dot {100 over 3 joined 5/100 over 3 joined 5/90 over 3 joined 99/90 over 3 joined 99}
+fire 4B|known|dot {870 over 5 in 2/640 over 5 in 2/435 over 3/315 over 3} @picked ; clear 6 harmfulWard for dot {90 over 3 joined 6/65 over 3 joined 99/50 over 3 joined 99/40 over 3 joined 99}
+fire 7B|ours|clear 8 helpfulWard for dot 130 over 5 casterSchool ; damage {790/600/455/340} @picked
+fire 12B|known|dot {560 over 3 in 2/415 over 3/320 over 3/240 over 3} @picked ; bomb {1305 after 6 in 3/1050 after 6 in 2/760 after 5 in 2/550 after 4 in 2} @picked ; pact
+fire 16B|known|damage {405/305/230/175} @picked
+fire 19B|known|damage {395/310/200/165} @picked ; activate 2 hot {145/135/135/130}%
+fire 20B|known|damage {510/365/250/170} @picked ; gambit 3 harmfulWard for dot 280 over 5 casterSchool
+fire 21B|known|dot {1095 over 5 in 3/870 over 5 in 2/550 over 3 in 2/430 over 3} @picked ; gambit 4 hot for dot {445 over 6/345 over 6/260 over 5 joined 3/185 over 4 joined 3}
+fire 24B|known|clear 3 helpfulWard for hot 195 over 3 joined 99 ; damage {345/245/170/115} @picked
+fire 25B|known|damage {700/530/395/265} @picked ; hot {900 over 4/585 over 3/450 over 3/420 over 3} ; pact
+fire 30B|known|damage {910/685/515/395} @picked ; dot {920 over 5 in 2/600 over 3 in 2/450 over 3/335 over 3} @picked ; pact
+ice 2B|ours|damage {335/255/190/145} @picked
+ice 4B|known|damage {270/185/125/80} @picked ; gambit 2 harmfulCharm for trap 70% ice
+ice 5B|known|damage {330/235/185/140} @picked ; gambit 3 helpfulWard for trap {60/50/40/35}% myth
+ice 6B|known|damage {550/425/325/245} @picked ; {3x trap 65/2x trap 70/2x trap 55/2x trap 45}% ice @picked ; pact
+ice 10B|known|damage {755/545/405/315} @picked ; 2x weakness {45/35/30/25}% @picked ; pact
+ice 11B|known|clear 5 harmfulCharm for weakness {20/20/15/15}% ; damage {425/250/215/125} @picked
+ice 12B|known|damage {510/375/265/185} @picked ; clear 6 helpfulCharm for trap 25%
+ice 14B|ours|clear 1 helpfulAura for 3x shield 80% casterSchool ; damage {660/500/380/285} @picked
+ice 24B|known|damage {535/365/240/165} @picked ; gambit 4 harmfulWard for weakness 40%
+ice 25B|known|damage {750/565/430/325} @picked ; 3x shield 60% ; pact
+ice 26B|known|clear 5 harmfulCharm for shield 40% ; damage {430/300/210/140} @picked
+ice 37C|known|damage {320/230/180/135} @picked ; shield {70/65/55/50}%
+life 2B|known|damage {550/405/300/220} @picked ; 2x blade 55% life ; pact
+life 3B|known|bomb {720 after 5 in 2/500 after 4 in 2/390 after 4/260 after 3} @picked ; gambit 4 helpfulCharm for bomb {200 after 5 joined 3/160 after 5 joined 4/115 after 4 joined 4/75 after 3 joined 99}
+life 9B|known|damage {280/210/155/105} @picked ; clear 3 harmfulWard for blade 35% life
+life 11B|known|damage {420/300/200/130} @picked ; gambit 2 dot for blade 60% life & healCharm +60%
+life 12B|known|damage {740/565/395/305} @picked ; {3x blade 55/2x blade 60/2x blade 50/2x blade 40}% life ; {3x healCharm +55/2x healCharm +60/2x healCharm +50/2x healCharm +40}% ; pact
+life 15B|known|heal {85/65/50/40} @pickedAllies ; hot {1160 over 4 in 2/900 over 4/700 over 4/455 over 3} @pickedAllies
+life 16B|known|hot {1900 over 5 in 2/1340 over 4 in 2/980 over 4 in 2/585 over 3} @pickedAllies ; clear 7 harmfulWard for blade 20%
+life 18B|ours|damage {635/480/365/275} @picked ; detonate 4 dot 125%
+life 22B|known|heal {65/50/35/5} @pickedAllies ; hot {750 over 4/510 over 3/390 over 3/350 over 3} @pickedAllies ; clear 2 harmfulWard for aura incoming healing +25% for 2 @caster
+life 27B|known|bomb {640 after 5 in 2/460 after 4 in 2/360 after 4/235 after 3} @picked ; gambit 3 helpfulCharm for hot {530 over 5 joined 2/470 over 4 joined 3/460 over 4 joined 3/450 over 4 joined 3}
+life 28B|known|bomb {1095 after 6 in 3/810 after 5 in 2/640 after 5 in 2/460 after 4 in 2} @picked ; hot 1920 over 5 in 2 ; pact
+life 29B|known|damage {300/255/170/100} @picked ; gambit 2 hot for blade {60/55/55/55}% storm
+life 37B|known|damage {255/160/85/30} @picked ; bomb 180 after 3 @picked
+life 37C|known|bomb {590 after 5 in 2/420 after 4 in 2/330 after 4/215 after 3} @picked
+myth 0B|known|damage {690/520/380/295} @picked ; sap 5 minion @any for damage {200/150/115/85}
+myth 5B|known|damage {735/545/375/275} @picked ; 3x shield {55/50/45/35}% ; pact
+myth 6B|known|clear 4 helpfulWard for dot {115/115/105/105} over 3 fire joined 4 ; damage {385/255/190/115} @picked
+myth 11B|ours|damage {365/275/210/160} @picked
+myth 16B|known|steal 4 ward @picked ; damage {390/295/220/170} @picked
+myth 17B|known|damage {530/405/310/235} @picked ; gambit 4 helpfulWard for dot {170 over 4 joined 3/115 over 4 joined 4/85 over 3 joined 99/65 over 3 joined 99}
+myth 20B|known|damage {630/470/340/215} @picked ; dot {350/270/220/220} over 3 @picked ; pact
+myth 21B|known|clear 3 harmfulCharm for dot {75/70/65/50} over 3 joined 99 ; damage {305/200/120/90} @picked
+myth 22B|known|damage {680/520/410/280} @picked ; {3x trap 50/2x trap 55/2x trap 40/2x trap 35}% @picked ; pact
+myth 23B|known|damage {380/290/220/125} @picked ; gambit 3 helpfulWard for trap {40/30/25/25}%
+storm 0B|known|damage {510/330/250/150} @picked ; clear 2 hot for aura incoming healing -{65/65/60/60}% for 3 @enemy
+storm 4B|known|damage {885/685/550/420} @picked ; {3x weakness 30/3x weakness 25/2x weakness 25/2x weakness 20}% @picked ; pact
+storm 5B|ours|damage {510/330/250/150} @picked ; clear 2 dot for weakness {20/20/15/15}%
+storm 8B|ours|damage {965/730/555/415} @picked ; clear 4 dot @allAllies for blade 35% casterSchool
+storm 9B|known|damage {350/295/210/165} @picked ; gambit 1 hot for 2x weakness {45/35/30/25}%
+storm 17B|known|damage {1015/765/580/440} @picked ; 5x blade 60% storm ; pact
+storm 18B|known|damage {865/655/405/375} @picked ; {4x weakness 45/3x weakness 45/3x weakness 40/2x weakness 40}% @picked ; pact
+storm 19B|known|damage {930/650/560/400} @picked ; gambit 4 helpfulCharm for blade {55/55/50/50}% casterSchool
+storm 20B|known|damage {465/405/305/215} @picked ; gambit 2 hot for 2x blade {55/50/50/50}% storm
+storm 21B|known|damage {770/560/395/270} @picked ; gambit 3 hot for 2x blade 45% casterSchool

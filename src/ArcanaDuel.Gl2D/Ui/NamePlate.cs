@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Render.Draw2D;
+
+namespace ArcanaDuel.Gl2D.Ui;
+
+/// <summary>
+/// Name, health and pips of somebody in a duel, the Gl2D twin of the WPF <c>NamePlate</c>: a torn piece of parchment with the name in black and the health in
+/// red, on its left a diamond with the sign of their place and on that a round badge with the sign of their school. The pips sit on the edge of the parchment, on
+/// the upper one for the other side and on the lower one for yours, and the badge is at the same end of the diamond. It is the plate a <see cref="WizardBadge"/> holds.
+/// <para>Two things differ from WPF, both for want of a geometry clip: the old spots of the paper are clipped to a rectangle a little inside the torn edge (they stop two
+/// pixels short of it), and the burnt rim is a band of the same torn shape drawn two and a half pixels wide just inside the edge instead of a wide pen clipped to it.</para>
+/// </summary>
+public sealed class NamePlate : Element, IBadgePlate
+{
+    /// <summary>The height everything is drawn for, the pips that stick out with it.</summary>
+    private const double FullHeight = 74, Over = 12, PaperHeight = FullHeight - Over, PaperLeft = 50, TextLeft = 66;
+
+    /// <summary>Pet places, the stacked plates (user's picture, 2026-12-07), as in WPF: the plate that lies behind its partner's is drawn whole but only its
+    /// last <see cref="Band"/> shows, under the front plate; <see cref="Hidden"/> of it is under the front plate's top. <see cref="BackIn"/>: how far right of the
+    /// front plate's left edge it starts, <see cref="BackOut"/>: how far past its right edge it reaches. All in the units of the plate's full height (74).</summary>
+    public const double Band = 24, Hidden = 14, SliverHeight = FullHeight - Hidden + Band, BackIn = 22, BackOut = 3;
+    /// <summary>Where the words of the band start, right of the swap button that is pinned on the stack's lower left corner.</summary>
+    private const double BandLeft = 12;
+
+    private WizardChrome? who;
+    private Lettering? name, health, note, bandHealth, bandNote;
+    private bool acting, targetable, picked;
+
+    /// <summary>This is the plate behind its partner's: only the band under the front plate shows. A minion's band holds its health, "Spells left" and its
+    /// Spells button, no name and no pips; a wizard's band its health and its pips (user, 2026-12-07).</summary>
+    public bool Sliver { get; private set; }
+    /// <summary>Room kept free at the right end of the band, in pixels: the Spells button stands there.</summary>
+    public double BandReserve { get; set; }
+
+    /// <summary>Test seams: what the plate draws now. A plate behind shows no name, and a minion's plate behind no pips.</summary>
+    public bool NameDrawn => !Sliver;
+    public int PipsDrawn => Sliver && who?.Minion is not null ? 0 : Pips.Count;
+    public bool NoteDrawn => NoteText.Length > 0 && (!Sliver || who?.Minion is not null);
+
+    /// <summary>The element a <see cref="WizardBadge"/> lays out (this one).</summary>
+    public Element View => this;
+
+    public string NameText { get; private set; } = "";
+    public string HealthText { get; private set; } = "";
+    /// <summary>What stands where the pips of a wizard are: what a minion has left to do.</summary>
+    public string NoteText { get; private set; } = "";
+    public IReadOnlyList<PipMark> Pips => who?.Pips ?? Array.Empty<PipMark>();
+
+    /// <param name="size">1 = as large as it is drawn for.</param>
+    /// <param name="sliver">The plate lies behind its partner's (<see cref="Sliver"/>).</param>
+    public void Set(WizardChrome who, string name, string note, bool acting, bool targetable, bool picked, double size, bool sliver = false)
+    {
+        ArgumentNullException.ThrowIfNull(who);
+        NameText = name ?? "";
+        HealthText = who.HealthText;
+        NoteText = note ?? "";
+        this.name = Lettering.Of(NameText, 14.5, 0.9);
+        health = Lettering.Of(HealthText, 14, 0.82);
+        this.note = Lettering.Of(NoteText, 10.5, 0.85);
+        bandHealth = Lettering.Of(HealthText, 11.5, 0.85);
+        bandNote = Lettering.Of(NoteText, 9.5, 0.85);
+        (this.who, this.acting, this.targetable, this.picked, Sliver) = (who, acting, targetable, picked, sliver);
+        Height = (sliver ? SliverHeight : FullHeight) * size;
+    }
+
+    protected override Size MeasureOverride(Size available) => new(0, Height);
+
+    public override void OnRender(DrawingContext dc)
+    {
+        if (who is not { } w0 || RenderBounds.Width <= 0 || RenderBounds.Height <= 0) return;
+        if (Sliver) { RenderSliver(dc, w0); return; }
+        double k = RenderBounds.Height / FullHeight, w = RenderBounds.Width / k;
+        bool ours = w0.Seat.Team == 0;
+        dc.PushTransform(Matrix2D.Multiply(Matrix2D.Scale((float)k, (float)k), Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y)));
+
+        double top = ours ? 1 : Over - 1, middle = top + PaperHeight / 2;
+        double rx = PaperLeft, rw = w - 4 - PaperLeft;
+        var paper = Torn(rx, top, rw, PaperHeight, w0.Seat.Position * 3 + w0.Seat.Team);
+        dc.PushTransform(Matrix2D.Translate(2f, 2.5f));
+        dc.DrawGeometry(Shade, null, paper);
+        dc.Pop();
+        if (targetable || acting || picked)
+            dc.DrawGeometry(null, new Pen(GlTheme.Brush(targetable || picked ? "#ffe14a" : "#f2cf63"), picked ? 9 : targetable ? 7 : 5, LineCap.Flat, LineJoin.Round), paper);
+        dc.DrawGeometry(picked ? PickedPaper : acting ? Bright : Paper, null, paper);
+        dc.PushClip(new Rect(rx + 2.2, top + 2.2, rw - 4.4, PaperHeight - 4.4));
+        for (int i = 0; i < 22; i++)        // old paper has spots
+        {
+            double x = PaperLeft + (w - PaperLeft) * Frac(i * 0.618 + 0.21), y = top + PaperHeight * Frac(i * 0.367 + 0.1 * w0.Seat.Position);
+            dc.DrawEllipse(i % 3 == 0 ? Light : Spot, null, new Point(x, y), 5 + 9 * Frac(i * 0.77), 3 + 6 * Frac(i * 0.53));
+        }
+        dc.Pop();
+        // The burnt rim: the same shape pulled in by a pen's half and drawn 2.5 wide.
+        double sx = (rw - 2.5) / rw, sy = (PaperHeight - 2.5) / PaperHeight;
+        var pull = Matrix2D.Multiply(Matrix2D.Multiply(Matrix2D.Translate((float)-rx, (float)-top), Matrix2D.Scale((float)sx, (float)sy)), Matrix2D.Translate((float)(rx + 1.25), (float)(top + 1.25)));
+        dc.PushTransform(pull);
+        dc.DrawGeometry(null, new Pen(Burnt, 2.5, LineCap.Flat, LineJoin.Round), paper);
+        dc.Pop();
+        if (w0.Trim is { } trim)        // a trim earned with a badge: a broad edge, shining when it has a second colour
+        {
+            dc.DrawGeometry(null, new Pen(GlTheme.Brush(trim.Shine ?? trim.Edge), 4.6, LineCap.Flat, LineJoin.Round), paper);
+            dc.DrawGeometry(null, new Pen(GlTheme.Brush(trim.Edge), 2.6, LineCap.Flat, LineJoin.Round), paper);
+        }
+        else dc.DrawGeometry(null, Outline, paper);
+
+        double room = w - 4 - TextLeft - 8;
+        double up = ours ? -4 : 1.5;
+        name!.Draw(dc, TextLeft, middle - 17.5 + up, Ink, null, 0, room);
+        // What a minion has left to do sits at the end of the health line, so its pips keep the whole edge.
+        double noteWide = NoteText.Length > 0 ? Math.Min(note!.Width, room * 0.52) + 12 : 0;
+        health!.Draw(dc, TextLeft, middle + 3.5 + up, Red, RedEdge, 1.1, noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room);
+        if (noteWide > 0)
+        {
+            double from = w - 4 - 6 - noteWide, at = middle + 2 + up;
+            dc.DrawRoundedRectangle(GlTheme.Brush("#4a2d16"), null, new Rect(from, at, noteWide, 17), 4, 4);
+            dc.DrawRoundedRectangle(null, new Pen(GlTheme.Brush("#e9cf97"), 1.2), new Rect(from, at, noteWide, 17), 4, 4);
+            note!.Draw(dc, from + 6, at + 3.4, GlTheme.Brush("#ffe9b0"), null, 0, noteWide - 12);
+        }
+
+        Diamond(dc, new Point(28, middle), w0);
+        var badge = new Point(13.5, ours ? middle + 20 : middle - 20);
+        dc.DrawEllipse(GlTheme.Brush("#140c06"), null, badge, 14.6, 14.6);
+        dc.DrawEllipse(GlTheme.Brush("#e9cf97"), null, badge, 13.3, 13.3);
+        dc.DrawEllipse(BadgeWood, null, badge, 11.2, 11.2);
+        SchoolMarkGlyph.Draw(dc, w0.SchoolId, GlTheme.Brush(Lively(w0.SchoolId)), new Rect(badge.X - 8.6, badge.Y - 8.6, 17.2, 17.2));
+
+        double edge = ours ? top + PaperHeight : top;
+        const double r = 8.6;
+        double apart = Math.Min(17.6, (w - 4 - TextLeft - 2 * r) / Math.Max(1, w0.Pips.Count - 1));
+        for (int i = 0; i < w0.Pips.Count; i++) PipOrb.Draw(dc, new Point(TextLeft + r + i * apart, ours ? edge + 1.5 : edge - 0.5), r, w0.Pips[i]);
+        dc.Pop();
+    }
+
+    /// <summary>The plate behind: a sheet of the same parchment, a shade darker, whose band under the front plate holds the health and, for a minion, what it
+    /// has left to do, for a wizard the pips.</summary>
+    private void RenderSliver(DrawingContext dc, WizardChrome w0)
+    {
+        double k = RenderBounds.Height / SliverHeight, w = RenderBounds.Width / k;
+        dc.PushTransform(Matrix2D.Multiply(Matrix2D.Scale((float)k, (float)k), Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y)));
+        double rx = 1, top = 1, rw = w - 3, rh = SliverHeight - 3;
+        var paper = Torn(rx, top, rw, rh, w0.Seat.Position * 3 + w0.Seat.Team + 11);
+        dc.PushTransform(Matrix2D.Translate(2f, 2.5f));
+        dc.DrawGeometry(Shade, null, paper);
+        dc.Pop();
+        if (targetable || acting || picked)
+            dc.DrawGeometry(null, new Pen(GlTheme.Brush(targetable || picked ? "#ffe14a" : "#f2cf63"), picked ? 7 : targetable ? 5.5 : 4, LineCap.Flat, LineJoin.Round), paper);
+        dc.DrawGeometry(picked ? PickedPaper : acting ? Bright : Paper, null, paper);
+        dc.DrawGeometry(Behind, null, paper);
+        double sx = (rw - 2.5) / rw, sy = (rh - 2.5) / rh;
+        var pull = Matrix2D.Multiply(Matrix2D.Multiply(Matrix2D.Translate((float)-rx, (float)-top), Matrix2D.Scale((float)sx, (float)sy)), Matrix2D.Translate((float)(rx + 1.25), (float)(top + 1.25)));
+        dc.PushTransform(pull);
+        dc.DrawGeometry(null, new Pen(Burnt, 2.5, LineCap.Flat, LineJoin.Round), paper);
+        dc.Pop();
+        if (w0.Trim is { } trim)
+        {
+            dc.DrawGeometry(null, new Pen(GlTheme.Brush(trim.Shine ?? trim.Edge), 4.6, LineCap.Flat, LineJoin.Round), paper);
+            dc.DrawGeometry(null, new Pen(GlTheme.Brush(trim.Edge), 2.6, LineCap.Flat, LineJoin.Round), paper);
+        }
+        else dc.DrawGeometry(null, Outline, paper);
+
+        double mid = SliverHeight - 2 - Band / 2, right = w - 4 - BandReserve / k, x = BandLeft;
+        double healthRoom = Math.Max(20, (right - x) * (w0.Minion is null ? 0.5 : 0.4));
+        double healthW = Math.Min(bandHealth!.Width, healthRoom);
+        bandHealth.Draw(dc, x, mid - bandHealth.Height / 2, Red, RedEdge, 1.1, healthRoom);
+        x += healthW + 5;
+        if (w0.Minion is not null)
+        {
+            if (NoteText.Length > 0 && right - x >= 16)
+            {
+                double wide = Math.Min(bandNote!.Width + 10, right - x);
+                dc.DrawRoundedRectangle(GlTheme.Brush("#4a2d16"), null, new Rect(x, mid - 7.5, wide, 15), 3.5, 3.5);
+                dc.DrawRoundedRectangle(null, new Pen(GlTheme.Brush("#e9cf97"), 1.1), new Rect(x, mid - 7.5, wide, 15), 3.5, 3.5);
+                bandNote.Draw(dc, x + 5, mid - bandNote.Height / 2, GlTheme.Brush("#ffe9b0"), null, 0, wide - 10);
+            }
+        }
+        else if (w0.Pips.Count > 0)
+        {
+            const double r = 6.4;
+            double apart = Math.Min(13.4, (right - x - 2 * r) / Math.Max(1, w0.Pips.Count - 1));
+            for (int i = 0; i < w0.Pips.Count; i++) PipOrb.Draw(dc, new Point(x + r + i * apart, mid), r, w0.Pips[i]);
+        }
+        dc.Pop();
+    }
+
+    private static void Diamond(DrawingContext dc, Point c, WizardChrome who)
+    {
+        Geometry Of(double r) => CardStuff.Shape(true, (c.X, c.Y - r), (c.X + r, c.Y), (c.X, c.Y + r), (c.X - r, c.Y));
+        string sign = PlaceSign.Name(who.Seat.Team, who.Mark), colour = PlaceSign.Colour(who.Seat.Team, who.Mark);
+        dc.DrawGeometry(GlTheme.Brush("#140c06"), null, Of(27.5));
+        dc.DrawGeometry(Frame, null, Of(25.6));
+        dc.DrawGeometry(GlTheme.Brush("#2a1608"), null, Of(21));
+        dc.DrawGeometry(GlTheme.Brush(colour), null, Of(19));
+        dc.PushOpacity(0.3);
+        dc.DrawGeometry(GlTheme.Brush("#ffffff"), null, CardStuff.Shape(true, (c.X, c.Y - 19), (c.X + 19, c.Y), (c.X, c.Y - 4), (c.X - 19, c.Y)));
+        dc.Pop();
+        PlaceSign.Draw(dc, sign, new Point(c.X + 0.8, c.Y + 1), 11.5, GlTheme.Brush("#2a1608"), GlTheme.Brush("#2a1608"));
+        PlaceSign.Draw(dc, sign, c, 11.5, GlTheme.Brush("#ffedb8"), GlTheme.Brush("#6a3c10"));
+    }
+
+    /// <summary>The colour of a school as it stands on dark wood.</summary>
+    private static string Lively(string school) => school.ToLowerInvariant() switch
+    {
+        "fire" => "#ff6a3a", "ice" => "#7fd4ff", "storm" => "#c39bff", "myth" => "#ffd84a", "life" => "#63d94f", "death" => "#e6e8ee", "balance" => "#f0b06a", _ => "#ffedb8",
+    };
+
+    private static readonly Dictionary<(double, double, double, double, int), Geometry> TornKept = new();
+
+    /// <summary>A piece of parchment whose edges are torn, for each place in another way but always the same one (kept, so it is cut out once).</summary>
+    private static Geometry Torn(double x, double y, double w, double h, int seed)
+    {
+        lock (TornKept)
+        {
+            if (TornKept.TryGetValue((x, y, w, h, seed), out var kept)) return kept;
+            if (TornKept.Count > 64) TornKept.Clear();
+            return TornKept[(x, y, w, h, seed)] = Make(x, y, w, h, seed);
+        }
+    }
+
+    private static Geometry Make(double x, double y, double w, double h, int seed)
+    {
+        double Rough(int i) => 2.6 * (Frac(Math.Sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453) - 0.5) + 0.9 * Math.Sin(i * 1.7 + seed);
+        var g = new PathGeometry();
+        g.MoveTo(x + 1, y + 1);
+        int n = 0;
+        void Side((double X, double Y) from, (double X, double Y) to, double step, bool across)
+        {
+            double len = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y));
+            int parts = Math.Max(2, (int)(len / step));
+            for (int i = 1; i <= parts; i++)
+            {
+                double t = i / (double)parts, px = from.X + (to.X - from.X) * t, py = from.Y + (to.Y - from.Y) * t;
+                double off = i == parts ? 0.4 : Rough(n++);
+                if (across) g.LineTo(px, py + off); else g.LineTo(px + off, py);
+            }
+        }
+        Side((x, y), (x + w, y), 6.5, true);
+        Side((x + w, y), (x + w, y + h), 5.5, false);
+        Side((x + w, y + h), (x, y + h), 6.5, true);
+        Side((x, y + h), (x, y), 5.5, false);
+        g.Close();
+        return new Geometry(g);
+    }
+
+    private static double Frac(double x) => x - Math.Floor(x);
+
+    private static readonly Brush Paper = Across("#e6c98c", "#dcb877", "#e2c486"), Bright = Across("#fbe6ae", "#f3d692", "#f9e2a6"), PickedPaper = Across("#ffe56a", "#ffd83a", "#ffe56a"),
+        Frame = Across("#fff0bf", "#e3b552", "#f6dc93"), BadgeWood = Across("#5a3b22", "#39220f", "#4a2d16"),
+        Ink = GlTheme.Brush("#15100a"), Red = GlTheme.Brush("#d31f16"), Shade = ChromeKit.Clear("#000000", 0.38), Spot = ChromeKit.Clear("#a9793a", 0.10),
+        Light = ChromeKit.Clear("#fff3cf", 0.16), Behind = ChromeKit.Clear("#3a2410", 0.13), Burnt = ChromeKit.Clear("#8a5a22", 0.5), RedEdge = ChromeKit.Clear("#5a0a04", 0.35);
+    private static readonly Pen Outline = new(GlTheme.Brush("#4a2f14"), 1.3, LineCap.Flat, LineJoin.Round);
+
+    private static Brush Across(string a, string b, string c) => ChromeKit.Across(a, b, c, new Point(0, 0), new Point(1, 1), 0.55);
+}

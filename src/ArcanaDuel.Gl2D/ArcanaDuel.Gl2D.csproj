@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The 2D game drawn through our own OpenGL engine: the Linux version (also runs on Windows, to try it here). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>WizardsDuelGL</AssemblyName>
+    <RootNamespace>ArcanaDuel.Gl2D</RootNamespace>
+    <Version>0.8.4.1</Version>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>   <!-- LibraryImport (the ALSA binding) generates pointer code -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArcanaDuel.Render\ArcanaDuel.Render.csproj" />
+    <!-- The duel's shared code (Core, Content and Play come as they are): the linked Logic files use its types (IconKind, DuelView, Spell ...). -->
+    <ProjectReference Include="..\ArcanaDuel.Play\ArcanaDuel.Play.csproj" />
+  </ItemGroup>
+
+  <!-- Pure, WPF-free logic shared with the WPF app: the hand-cut letter paths and the colour palette (linked, not copied). -->
+  <ItemGroup>
+    <Compile Include="..\ArcanaDuel.App\Logic\Letters.cs" Link="Logic\Letters.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\Palette.cs" Link="Logic\Palette.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\ArenaSigns.cs" Link="Logic\ArenaSigns.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\BallMotion.cs" Link="Logic\BallMotion.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\CastViews.cs" Link="Logic\CastViews.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\CircleLayout.cs" Link="Logic\CircleLayout.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\DisplayModels.cs" Link="Logic\DisplayModels.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\IconGeometry.cs" Link="Logic\IconGeometry.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\SignOrbit.cs" Link="Logic\SignOrbit.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\StepTiming.cs" Link="Logic\StepTiming.cs" />
+  </ItemGroup>
+
+  <!-- Sound: the WPF game's waveOut speaker (WPF-free, used on Windows) and the cue type its duel sounds speak in, linked. The Linux speaker is Sound\AlsaSpeaker.cs. -->
+  <ItemGroup>
+    <Compile Include="..\ArcanaDuel.App\Sound\Speaker.cs" Link="Sound\Speaker.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\DuelSounds.cs" Link="Logic\DuelSounds.cs" />
+    <InternalsVisibleTo Include="ArcanaDuel.Gl2D.Tests" />
+  </ItemGroup>
+
+  <!-- The crafted duel states of the shot command, shared with the WPF app (WPF-free: Core and Play types only). -->
+  <ItemGroup>
+    <Compile Include="..\ArcanaDuel.App\Ui\ShotStates.cs" Link="Ui\ShotStates.cs" />
+    <Compile Include="..\ArcanaDuel.App\Ui\ContentPackSpells.cs" Link="Ui\ContentPackSpells.cs" />
+  </ItemGroup>
+
+  <!-- Lato (SIL Open Font License; the licence travels with the fonts) is embedded so the single-file publish carries it. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts\Lato-Regular.ttf" />
+    <EmbeddedResource Include="Fonts\Lato-Bold.ttf" />
+    <EmbeddedResource Include="Fonts\OFL.txt" />
+  </ItemGroup>
+
+  <!-- The card doodles, shared with the WPF app (linked, not copied); read by Ui\DoodleRender under the name "doodles.txt". -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\ArcanaDuel.App\Art\doodles.txt" Link="Art\doodles.txt" LogicalName="doodles.txt" />
+  </ItemGroup>
+
+</Project>

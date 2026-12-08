@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <EmbeddedResource Include="Cards226.txt" LogicalName="Cards226.txt" />
+    <EmbeddedResource Include="Cards83.txt" LogicalName="Cards83.txt" />
+    <EmbeddedResource Include="Cards128.txt" LogicalName="Cards128.txt" />
+    <EmbeddedResource Include="Cards27.txt" LogicalName="Cards27.txt" />
+    <EmbeddedResource Include="Cards56.txt" LogicalName="Cards56.txt" />
+    <EmbeddedResource Include="Cards36.txt" LogicalName="Cards36.txt" />
+    <EmbeddedResource Include="Cards18.txt" LogicalName="Cards18.txt" />
+    <EmbeddedResource Include="Cards101.txt" LogicalName="Cards101.txt" />
+    <EmbeddedResource Include="Minions29.txt" LogicalName="Minions29.txt" />
+    <EmbeddedResource Include="Minions18.txt" LogicalName="Minions18.txt" />
+    <EmbeddedResource Include="../../docs/spellements/read/*.txt" LogicalName="read.%(Filename).txt" />
+    <EmbeddedResource Include="../../docs/spellements/shares.txt" LogicalName="shares.txt" />
+    <EmbeddedResource Include="../../docs/spellements/list.json" LogicalName="list.json" />
+    <EmbeddedResource Include="Shapes12.txt" LogicalName="Shapes12.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ArcanaDuel.Core\ArcanaDuel.Core.csproj" />
+    <ProjectReference Include="..\..\src\ArcanaDuel.Content\ArcanaDuel.Content.csproj" />
+  </ItemGroup>
+
+</Project>

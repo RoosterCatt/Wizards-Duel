@@ -1,0 +1,229 @@
+# The 226 cards of version 0.6, one a line: id / name / pips / accuracy / PvP (any, no or a level) / most copies / target / effects.
+# d damage (~ drained share, @ its own school), o over time (total/rounds), h heal, r heal over time, b blade, w weakness, s shield, t trap
+# (ot = damage over time only), charms by name, [schools] (empty = any); '&' starts another target, '|' what the caster gets.
+balance.weathervane-golem / Weathervane Golem / 4 / 85 / 20 / - / singleEnemy / d300 | s40[storm] s40[fire] s40[ice]
+balance.level-playing-field / Level Playing Field / 2 / 100 / 30 / - / self / global(damage+25[balance])
+balance.three-headed-argument / Three-Headed Argument / 6 / 85 / no / - / singleEnemy / d230@fire d230@ice d230@storm
+balance.noonday-auditor / Noonday Auditor / 8 / 85 / no / - / allEnemies / d420-500 w40[]
+balance.lucky-lamp / Lucky Lamp / 2 / 100 / 70 / 1 / selfOrAlly / r345/3 s50[]
+balance.committee-beast / Committee Beast / 9 / 85 / 68 / - / singleEnemy / d290@myth d290@life d290@death
+balance.merry-go-mower / Merry-Go-Mower / 5 / 85 / 72 / - / singleEnemy / d470
+balance.dentists-nightmare / Dentist's Nightmare / 10 / 85 / no / - / singleEnemy / d805-885 | s50[fire] s50[ice] s50[storm] s50[myth] s50[life] s50[death]
+balance.king-of-equal-slices / King of Equal Slices / 8 / 85 / no / - / singleEnemy / d665 w45[] | pierce+10[balance]
+balance.suspicious-silhouette / Suspicious Silhouette / 2 / 100 / 100 / - / singleEnemy / t35[] t35[] | aura4(damage-20[]in)
+balance.triad-slump / Triad Slump / 1 / 100 / 20 / - / singleEnemy / w30[ice] w30[storm] w30[fire]
+balance.threefold-slump / Threefold Slump / 1 / 100 / 20 / - / singleEnemy / w30[death] w30[myth] w30[life]
+balance.triad-skewer / Triad Skewer / 1 / 100 / 80 / - / selfOrAlly / pierce+20[ice] pierce+20[storm] pierce+20[fire]
+balance.threefold-skewer / Threefold Skewer / 1 / 100 / 80 / - / selfOrAlly / pierce+20[death] pierce+20[myth] pierce+20[life]
+balance.equal-opportunity / Equal Opportunity / 4 / 100 / 100 / - / self / global(pierce+20[balance] critical+20[balance])
+balance.steady-hand / Steady Hand / 0 / 100 / any / - / selfOrAlly / accuracy+25[]
+balance.grandpas-pep-talk / Grandpa's Pep Talk / 4 / 85 / 40 / - / singleEnemy / d245 & allAllies: b20[]
+balance.bucket-on-the-head / Bucket on the Head / 0 / 100 / any / - / singleEnemy / accuracy-45[]
+balance.spare-hands / Spare Hands / 3 / 85 / 20 / 1 / selfOrAlly / h120 r720/4
+balance.pile-of-hands / Pile of Hands / 4 / 85 / 60 / 1 / selfOrAlly / h85 r520/4 r520/4
+balance.spicy-sandworm / Spicy Sandworm / 5 / 75 / 60 / - / singleEnemy / o375/4 o375/4@fire
+death.rain-on-your-parade / Rain on Your Parade / 2 / 100 / 40 / - / self / global(healing-50[])
+death.graveyard-overtime / Graveyard Overtime / 2 / 100 / 40 / - / self / global(damage+25[death])
+death.overtime-ghost / Overtime Ghost / 5 / 85 / 50 / - / singleEnemy / d235 | global(damage+25[death])
+death.museum-dinosaur / Museum Dinosaur / 8 / 85 / no / - / singleEnemy / d170 o780/3
+death.weekend-project / Weekend Project / 9 / 85 / no / - / singleEnemy / d720~0.5 healing-65[]
+death.grumpy-trilobite / Grumpy Trilobite / 10 / 85 / no / - / singleEnemy / d710-810 & allEnemies: o260/3
+death.king-of-long-naps / King of Long Naps / 8 / 85 / no / - / singleEnemy / d710 healing-65[] | pierce+10[death]
+death.sniffly-heart / Sniffly Heart / 0 / 100 / any / - / singleEnemy / healing-65[]
+death.three-day-flu / Three-Day Flu / 2 / 100 / any / - / singleEnemy / healing-65[] healing-65[] healing-65[]
+death.dull-scythe / Dull Scythe / 0 / 100 / any / - / singleEnemy / w35[death]
+death.three-yawns / Three Yawns / 1 / 100 / 30 / - / singleEnemy / w15[] w15[] w15[]
+death.crypt-skewer / Crypt Skewer / 0 / 100 / 80 / - / selfOrAlly / pierce+30[death]
+death.book-of-old-grudges / Book of Old Grudges / 4 / 100 / 100 / - / self / global(pierce+20[death] critical+20[death])
+death.cat-from-the-crypt / Cat from the Crypt / 4 / 85 / 40 / - / singleEnemy / d375
+death.demoted-planet / Demoted Planet / 7 / 85 / 90 / - / singleEnemy / d500 aura4(damage-25[])
+death.bad-smell / Bad Smell / 1 / 100 / 30 / - / allEnemies / w20[]
+death.worse-smell / Worse Smell / 2 / 100 / 55 / - / allEnemies / w40[]
+death.office-cough / Office Cough / 1 / 100 / 80 / - / allEnemies / healing-45[]
+death.thing-in-the-drain / Thing in the Drain / 5 / 85 / no / - / allEnemies / d315~0.5
+death.teary-vulture / Teary Vulture / 6 / 85 / 108 / - / singleEnemy / d405 & allEnemies: w20[]
+death.overdue-librarian / Overdue Librarian / 6 / 85 / 140 / - / singleEnemy / d405 w25[] w25[]
+death.good-boy-of-the-tomb / Good Boy of the Tomb / 7 / 85 / 170 / - / singleEnemy / d665
+death.card-thirteen / Card Thirteen / 10 / 85 / 180 / - / singleEnemy / d780 | b35[death] s50[]
+death.good-boys-chomp / Good Boy's Chomp / 5 / 85 / 170 / - / singleEnemy / d455 | b30[death] b30[death]
+death.good-boys-leash / Good Boy's Leash / 7 / 85 / 170 / - / singleEnemy / d610 aura4(healing-65[]in)
+death.ashtray-dragon / Ashtray Dragon / 5 / 75 / 60 / - / singleEnemy / o375/4 o375/4@fire
+death.ashtray-snare / Ashtray Snare / 1 / 100 / 90 / - / singleEnemy / t40[death] t40[fire]
+death.cold-grave-snare / Cold Grave Snare / 1 / 100 / 70 / - / singleEnemy / t40[death] t40[ice]
+death.drowned-pirate-edge / Drowned Pirate Edge / 2 / 100 / 50 / - / selfOrAlly / b45[death] b45[storm]
+death.shipwreck-gleam / Shipwreck Gleam / 1 / 100 / 80 / - / self / aura4(damage+30[storm] damage+30[death])
+death.cursed-book-snare / Cursed Book Snare / 1 / 100 / 60 / - / singleEnemy / t40[death] t40[myth]
+death.swamp-light-gleam / Swamp Light Gleam / 1 / 100 / 70 / - / self / aura4(damage+30[life] damage+30[death])
+death.weeping-willow-edge / Weeping Willow Edge / 2 / 100 / 80 / - / selfOrAlly / b45[death] b45[life]
+death.last-will-edge / Last Will Edge / 1 / 100 / 70 / - / selfOrAlly / b35[death] b35[balance]
+fire.heat-wave / Heat Wave / 2 / 100 / 30 / - / self / global(damage+25[fire])
+fire.greasy-beetle / Greasy Beetle / 2 / 75 / 50 / - / singleEnemy / d170 t30[fire]ot t30[fire]ot t30[fire]ot
+fire.overheated-genie / Overheated Genie / 8 / 75 / no / - / singleEnemy / d780 w45[]
+fire.hot-coal-forecast / Hot Coal Forecast / 9 / 75 / no / - / allEnemies / d130 o810/3
+fire.sunburnt-snake / Sunburnt Snake / 10 / 75 / no / - / singleEnemy / d785-885 & allEnemies: d330
+fire.king-of-the-barbecue / King of the Barbecue / 8 / 75 / no / - / singleEnemy / d835 stun | pierce+10[fire]
+fire.damp-matches / Damp Matches / 0 / 100 / any / - / singleEnemy / w35[fire]
+fire.kebab-skewer / Kebab Skewer / 0 / 100 / 80 / - / selfOrAlly / pierce+30[fire]
+fire.kitchen-fire / Kitchen Fire / 4 / 100 / 100 / - / self / global(pierce+20[fire] critical+20[fire])
+fire.borrowed-warmth / Borrowed Warmth / 2 / 75 / no / - / singleEnemy / d30 o150/3 | h15 r105/3
+fire.red-planet-barbecue / Red Planet Barbecue / 8 / 75 / 90 / - / singleEnemy / o435/6 o435/6 o435/6
+fire.chili-night / Chili Night / 2 / 80 / no / - / allEnemies / stun
+fire.burnt-popcorn / Burnt Popcorn / 1 / 100 / 40 / - / allEnemies / accuracy-40[]
+fire.stolen-blanket / Stolen Blanket / 4 / 75 / no / - / singleEnemy / d55 o345/3 | h40 r240/3
+fire.meteor-delivery / Meteor Delivery / 5 / 75 / 100 / - / singleEnemy / d415 t30[fire] t30[fire] t30[fire]
+fire.kettle-bull / Kettle Bull / 6 / 75 / no / - / allEnemies / d430 accuracy-40[]
+fire.marshmallow-cannon / Marshmallow Cannon / 5 / 75 / 140 / - / singleEnemy / d465 t40[fire]ot t40[fire]ot t40[fire]ot
+fire.grill-crocodile / Grill Crocodile / 7 / 75 / 170 / - / singleEnemy / d780
+fire.runaway-go-kart / Runaway Go-Kart / 10 / 75 / 180 / - / singleEnemy / d830 t40[fire] | r450/3
+fire.crocodile-heartburn / Crocodile Heartburn / 7 / 75 / 170 / - / singleEnemy / d95 o380/5 o380/5 o380/5
+fire.crocodile-tantrum / Crocodile Tantrum / 7 / 75 / 170 / - / singleEnemy / d690 t35[fire] t35[fire] t35[fire]
+fire.steam-snare / Steam Snare / 1 / 100 / 70 / - / singleEnemy / t40[fire] t40[ice]
+fire.hot-wire-edge / Hot Wire Edge / 2 / 100 / 50 / - / selfOrAlly / b45[fire] b45[storm]
+fire.short-circuit-gloom / Short Circuit Gloom / 1 / 100 / 80 / - / singleEnemy / aura4(damage+35[storm]in damage+35[fire]in)
+fire.hot-gossip-snare / Hot Gossip Snare / 1 / 100 / 60 / - / singleEnemy / t40[fire] t40[myth]
+fire.firefly-gleam / Firefly Gleam / 1 / 100 / 70 / - / self / aura4(damage+30[life] damage+30[fire])
+fire.chili-pepper-edge / Chili Pepper Edge / 2 / 100 / 80 / - / selfOrAlly / b45[fire] b45[life]
+fire.burnt-toast-gloom / Burnt Toast Gloom / 1 / 100 / 60 / - / singleEnemy / aura4(damage+35[death]in damage+35[fire]in)
+fire.cinder-skull-edge / Cinder Skull Edge / 2 / 100 / 90 / - / selfOrAlly / b45[fire] b45[death]
+fire.hot-sand-snare / Hot Sand Snare / 1 / 100 / 70 / - / singleEnemy / t40[fire] t40[balance]
+ice.broken-heater / Broken Heater / 2 / 100 / 30 / - / self / global(damage+25[ice])
+ice.penguin-with-a-fan / Penguin with a Fan / 5 / 80 / 50 / - / singleEnemy / d230 | global(damage+25[ice])
+ice.snowbank-cherub / Snowbank Cherub / 8 / 80 / no / - / allEnemies / d35 o660/3
+ice.carpet-elephant / Carpet Elephant / 9 / 80 / no / - / singleEnemy / d740-840 stun
+ice.cold-fingers / Cold Fingers / 2 / 100 / 80 / - / singleEnemy / dispel-charm dispel-charm dispel-charm
+ice.padded-helmet / Padded Helmet / 0 / 100 / any / - / selfOrAlly / stunblock2
+ice.snow-fort / Snow Fort / 1 / 100 / 30 / - / selfOrAlly / s35[] s35[] s35[]
+ice.popsicle-skewer / Popsicle Skewer / 0 / 100 / 80 / - / selfOrAlly / pierce+30[ice]
+ice.cold-front / Cold Front / 4 / 100 / 100 / - / self / global(pierce+20[ice] critical+20[ice])
+ice.planet-of-cold-baths / Planet of Cold Baths / 9 / 80 / 90 / - / singleEnemy / d710 dispel-charm dispel-charm dispel-charm dispel-charm dispel-charm dispel-charm dispel-charm dispel-charm
+ice.rat-with-an-icicle / Rat with an Icicle / 2 / 80 / 40 / - / singleEnemy / d110 t40[ice]
+ice.ice-cream-headache / Ice Cream Headache / 0 / 70 / any / - / singleEnemy / stun
+ice.knitting-yeti / Knitting Yeti / 5 / 80 / 100 / - / singleEnemy / d385 | s50[]
+ice.open-fridge / Open Fridge / 6 / 80 / no / - / allEnemies / d415
+ice.sneezing-lion / Sneezing Lion / 7 / 80 / 170 / - / singleEnemy / d650
+ice.lions-cold-paw / Lion's Cold Paw / 6 / 80 / 170 / - / singleEnemy / d480 t35[ice] t35[ice] t35[ice]
+ice.lions-long-sigh / Lion's Long Sigh / 7 / 80 / 170 / - / singleEnemy / d510 w25[] w25[] w25[]
+ice.fried-ice-cream / Fried Ice Cream / 5 / 75 / 60 / - / singleEnemy / o375/4 o375/4@fire
+ice.microwave-dinner-snare / Microwave Dinner Snare / 1 / 100 / 90 / - / singleEnemy / t40[ice] t40[fire]
+ice.sleet-edge / Sleet Edge / 2 / 100 / 50 / - / selfOrAlly / b45[ice] b45[storm]
+ice.ice-storm-gleam / Ice Storm Gleam / 1 / 100 / 80 / - / self / aura4(damage+30[storm] damage+30[ice])
+ice.snow-queen-snare / Snow Queen Snare / 1 / 100 / 60 / - / singleEnemy / t40[ice] t40[myth]
+ice.winter-garden-gleam / Winter Garden Gleam / 1 / 100 / 70 / - / self / aura4(damage+30[life] damage+30[ice])
+ice.snowdrop-edge / Snowdrop Edge / 2 / 100 / 80 / - / selfOrAlly / b45[ice] b45[life]
+ice.chilly-crypt-gloom / Chilly Crypt Gloom / 1 / 100 / 60 / - / singleEnemy / aura4(damage+35[death]in damage+35[ice]in)
+ice.shivering-ghost-edge / Shivering Ghost Edge / 2 / 100 / 90 / - / selfOrAlly / b45[ice] b45[death]
+ice.cold-cash-snare / Cold Cash Snare / 1 / 100 / 70 / - / singleEnemy / t40[ice] t40[balance]
+life.quiet-garden / Quiet Garden / 2 / 100 / 50 / - / self / global(healing+35[])
+life.overgrown-lawn / Overgrown Lawn / 2 / 100 / 50 / - / self / global(damage+25[life])
+life.ladybug-parade / Ladybug Parade / 5 / 90 / 50 / - / singleEnemy / d230 | global(damage+25[life])
+life.lawn-flamingo / Lawn Flamingo / 9 / 90 / no / - / singleEnemy / d740-840 | healing+30[]
+life.cactosaurus / Cactosaurus / 10 / 90 / no / - / singleEnemy / d475 o690/3
+life.king-of-the-garden-party / King of the Garden Party / 8 / 90 / no / - / singleEnemy / d650 | pierce+10[life] r300/3
+life.apple-a-day / Apple a Day / 0 / 100 / any / - / selfOrAlly / s80[life]
+life.wilted-salad / Wilted Salad / 0 / 100 / any / - / singleEnemy / w35[life]
+life.garden-skewer / Garden Skewer / 0 / 100 / 80 / - / selfOrAlly / pierce+30[life]
+life.deep-breath / Deep Breath / 4 / 100 / 100 / - / self / global(pierce+20[life] critical+20[life])
+life.pocket-nurse / Pocket Nurse / 2 / 100 / no / - / self / h400
+life.glasses-for-everyone / Glasses for Everyone / 1 / 100 / 20 / - / allAllies / accuracy+25[]
+life.night-light / Night Light / 0 / 100 / 30 / - / selfOrAlly / healing+35[]
+life.stadium-light / Stadium Light / 1 / 100 / 60 / - / allAllies / healing+30[]
+life.butterfly-effect / Butterfly Effect / 6 / 90 / no / - / allEnemies / d75 o270/3 & allAllies: h75 r270/3
+life.nurse-hippo / Nurse Hippo / 7 / 90 / no / - / selfOrAlly / h1480
+life.nurse-hippos-tea / Nurse Hippo's Tea / 4 / 90 / 170 / 1 / selfOrAlly / r560/4 r560/4 | aura6(damage+25[life])
+life.nurse-hippos-hug / Nurse Hippo's Hug / 7 / 90 / 170 / 1 / selfOrAlly / h185 r720/5 r720/5 r720/5
+life.hot-tempered-cactus / Hot-Tempered Cactus / 5 / 75 / 60 / - / singleEnemy / o375/4 o375/4@fire
+life.hot-pepper-snare / Hot Pepper Snare / 1 / 100 / 90 / - / singleEnemy / t40[life] t40[fire]
+life.frozen-peas-snare / Frozen Peas Snare / 1 / 100 / 70 / - / singleEnemy / t40[life] t40[ice]
+life.potato-battery-edge / Potato Battery Edge / 2 / 100 / 50 / - / selfOrAlly / b45[life] b45[storm]
+life.soggy-garden-gloom / Soggy Garden Gloom / 1 / 100 / 80 / - / singleEnemy / aura4(damage+35[storm]in damage+35[life]in)
+life.talking-tree-snare / Talking Tree Snare / 1 / 100 / 60 / - / singleEnemy / t40[life] t40[myth]
+life.compost-gloom / Compost Gloom / 1 / 100 / 60 / - / singleEnemy / aura4(damage+35[death]in damage+35[life]in)
+life.mushroom-edge / Mushroom Edge / 2 / 100 / 90 / - / selfOrAlly / b45[life] b45[death]
+life.balanced-diet-edge / Balanced Diet Edge / 1 / 100 / 70 / - / selfOrAlly / b35[life] b35[balance]
+moon.hedgehog-costume / Hedgehog Costume / 3 / 100 / 100 / - / singleEnemy / d390@balance | pierce+10[] accuracy+10[]
+moon.shrub-costume / Shrub Costume / 3 / 100 / 100 / - / singleEnemy / d340@life w25[] | b25[]
+moon.grump-costume / Grump Costume / 3 / 100 / 100 / - / singleEnemy / d340@myth dispel-charm dispel-ward
+moon.bat-costume / Bat Costume / 3 / 100 / 100 / - / singleEnemy / d380@death w25[] healing-50[]
+myth.story-time / Story Time / 2 / 100 / 30 / - / self / global(damage+25[myth])
+myth.violin-mouse / Violin Mouse / 5 / 80 / 50 / - / singleEnemy / d250 | global(damage+25[myth])
+myth.wobbly-floor / Wobbly Floor / 6 / 80 / no / - / allEnemies / d370 dispel-charm-all dispel-ward-all
+myth.dog-of-two-minds / Dog of Two Minds / 7 / 80 / no / - / allEnemies / d700
+myth.bad-hair-day / Bad Hair Day / 8 / 80 / no / - / singleEnemy / d700 stun2
+myth.staring-contest / Staring Contest / 9 / 80 / no / - / singleEnemy / d320 o750/3 stun
+myth.king-of-tall-tales / King of Tall Tales / 8 / 80 / no / - / singleEnemy / o945/3 dispel-ward | pierce+10[myth]
+myth.spoiled-ending / Spoiled Ending / 0 / 100 / any / - / singleEnemy / w35[myth]
+myth.three-wild-rumors / Three Wild Rumors / 2 / 100 / any / - / singleEnemy / t40[myth] t40[myth] t40[myth]
+myth.story-skewer / Story Skewer / 0 / 100 / 80 / - / selfOrAlly / pierce+30[myth]
+myth.once-upon-a-time / Once Upon a Time / 4 / 100 / 100 / - / self / global(pierce+20[myth] critical+20[myth])
+myth.turkey-with-a-grudge / Turkey with a Grudge / 3 / 80 / 100 / - / singleEnemy / d310
+myth.mysterious-paw-print / Mysterious Paw Print / 1 / 80 / 40 / - / singleEnemy / o105/3
+myth.hula-hoop-planet / Hula Hoop Planet / 7 / 80 / 90 / - / singleEnemy / d500 t70[caster]
+myth.camera-flash / Camera Flash / 2 / 80 / no / - / allEnemies / stun
+myth.opera-high-note / Opera High Note / 3 / 100 / no / - / singleEnemy / dispel-ward-allhelpful
+myth.clumsy-statue / Clumsy Statue / 5 / 80 / no / - / allEnemies / dispel-ward d290
+myth.know-it-all-ibis / Know-It-All Ibis / 7 / 80 / 170 / - / singleEnemy / d70 d630
+myth.ibiss-last-chapter / Ibis's Last Chapter / 7 / 80 / 170 / - / singleEnemy / d85 o360/6 o360/6 o360/6
+myth.ibiss-plot-twist / Ibis's Plot Twist / 6 / 80 / 170 / - / singleEnemy / d75 d445 t35[myth] t35[myth] t35[myth]
+myth.burning-question / Burning Question / 5 / 75 / 60 / - / singleEnemy / o375/4 o375/4@fire
+myth.campfire-story-snare / Campfire Story Snare / 1 / 100 / 90 / - / singleEnemy / t40[myth] t40[fire]
+myth.yeti-rumor-snare / Yeti Rumor Snare / 1 / 100 / 70 / - / singleEnemy / t40[myth] t40[ice]
+myth.eureka-edge / Eureka Edge / 2 / 100 / 50 / - / selfOrAlly / b45[myth] b45[storm]
+myth.stormy-night-gloom / Stormy Night Gloom / 1 / 100 / 80 / - / singleEnemy / aura4(damage+35[storm]in damage+35[myth]in)
+myth.bedtime-story-gleam / Bedtime Story Gleam / 1 / 100 / 70 / - / self / aura4(damage+30[life] damage+30[myth])
+myth.beanstalk-edge / Beanstalk Edge / 2 / 100 / 80 / - / selfOrAlly / b45[myth] b45[life]
+myth.ghost-story-gloom / Ghost Story Gloom / 1 / 100 / 60 / - / singleEnemy / aura4(damage+35[death]in damage+35[myth]in)
+myth.sad-ending-edge / Sad Ending Edge / 2 / 100 / 90 / - / selfOrAlly / b45[myth] b45[death]
+myth.moral-lesson-snare / Moral Lesson Snare / 1 / 100 / 70 / - / singleEnemy / t40[myth] t40[balance]
+star.loudspeaker / Loudspeaker / 0 / 100 / 60 / - / self / aura4(damage+15[])
+star.allergic-reaction / Allergic Reaction / 0 / 100 / 60 / - / singleEnemy / aura4(healing-50[]in)
+star.perfect-aim / Perfect Aim / 0 / 100 / 60 / - / self / aura4(accuracy+15[] pierce+15[])
+star.kick-me-sign / Kick Me Sign / 0 / 100 / 60 / - / singleEnemy / aura4(damage+20[]in)
+star.wrong-shoes / Wrong Shoes / 0 / 100 / 60 / - / singleEnemy / aura4(damage-15[])
+star.lucky-underpants / Lucky Underpants / 0 / 100 / 60 / - / self / aura4(critical+20[])
+star.too-much-coffee / Too Much Coffee / 0 / 100 / 70 / - / self / aura4(damage+30[] damage+40[]in)
+star.first-aid-badge / First Aid Badge / 0 / 100 / 70 / - / self / aura4(healing+20[])
+star.extra-sharp-pencil / Extra Sharp Pencil / 1 / 100 / 70 / - / self / aura4(pierce+25[])
+star.static-sweater / Static Sweater / 0 / 100 / 90 / - / self / aura4(damage+25[storm] accuracy+5[] damage+10[myth]in)
+star.portable-oven / Portable Oven / 0 / 100 / 90 / - / self / aura4(damage+25[fire] accuracy+5[] damage+10[ice]in)
+star.personal-snow-cloud / Personal Snow Cloud / 0 / 100 / 90 / - / self / aura4(damage+25[ice] accuracy+5[] damage+10[fire]in)
+star.compost-halo / Compost Halo / 0 / 100 / 90 / - / self / aura4(healing+25[] powerpip+5[] damage+10[death]in)
+star.itchy-halo / Itchy Halo / 0 / 100 / 90 / - / self / aura4(damage+25[death] powerpip+5[] damage+10[life]in)
+star.museum-pass / Museum Pass / 0 / 100 / 90 / - / self / aura4(damage+25[myth] powerpip+5[] damage+10[storm]in)
+star.stern-look / Stern Look / 0 / 100 / 90 / - / self / aura4(damage+25[balance] powerpip+5[] damage+5[storm]in damage+5[fire]in damage+5[ice]in)
+star.sterner-look / Sterner Look / 0 / 100 / 90 / - / self / aura4(damage+25[balance] powerpip+5[] damage+5[death]in damage+5[life]in damage+5[myth]in)
+star.plant-whisperer / Plant Whisperer / 0 / 100 / 90 / - / self / aura4(damage+25[life] powerpip+5[] damage+10[death]in)
+star.bubble-wrap / Bubble Wrap / 0 / 100 / 110 / - / self / aura4(damage-20[]in)
+star.bigger-loudspeaker / Bigger Loudspeaker / 0 / 100 / 110 / - / self / aura4(damage+20[])
+star.gold-star-pupil / Gold Star Pupil / 0 / 100 / 110 / - / self / aura4(accuracy+20[] pierce+15[])
+star.way-too-much-coffee / Way Too Much Coffee / 0 / 100 / 110 / - / self / aura4(damage+40[] damage+30[]in)
+star.doctors-coat / Doctor's Coat / 0 / 100 / 110 / - / self / aura4(healing+25[])
+storm.bad-weather / Bad Weather / 2 / 100 / 30 / - / self / global(damage+25[storm])
+storm.thunder-pigeon / Thunder Pigeon / 5 / 70 / 60 / - / singleEnemy / d515 | aura4(damage+30[storm])
+storm.man-yelling-at-cloud / Man Yelling at Cloud / 5 / 70 / 50 / - / singleEnemy / d345 | global(damage+25[storm])
+storm.karaoke-mermaids / Karaoke Mermaids / 9 / 70 / no / - / allEnemies / d805-905 accuracy-40[]
+storm.high-voltage-owl / High Voltage Owl / 10 / 70 / 80 / - / singleEnemy / d1330-1470
+storm.king-of-wet-socks / King of Wet Socks / 8 / 70 / no / - / singleEnemy / d1115 | pierce+10[storm]
+storm.flat-battery / Flat Battery / 0 / 100 / any / - / singleEnemy / w35[storm]
+storm.three-loose-wires / Three Loose Wires / 1 / 100 / 30 / - / selfOrAlly / b25[storm] b25[storm] b25[storm]
+storm.umbrella-skewer / Umbrella Skewer / 0 / 100 / 80 / - / selfOrAlly / pierce+30[storm]
+storm.fear-of-thunder / Fear of Thunder / 4 / 100 / 100 / - / self / global(pierce+20[storm] critical+20[storm])
+storm.angry-broom / Angry Broom / 1 / 70 / 40 / - / singleEnemy / d80 | b25[storm]
+storm.planet-with-a-temper / Planet with a Temper / 7 / 70 / 90 / - / singleEnemy / d730 aura4(damage+35[caster]in)
+storm.lightning-rod / Lightning Rod / 0 / 100 / any / - / selfOrAlly / accuracy+25[storm]
+storm.magnet-on-a-stick / Magnet on a Stick / 3 / 100 / no / - / singleEnemy / dispel-charm-allhelpful
+storm.firefly-riot / Firefly Riot / 5 / 70 / no / - / allEnemies / d520
+storm.marching-band / Marching Band / 5 / 70 / no / - / allEnemies / d430 | b35[storm]
+storm.thunder-soup / Thunder Soup / 6 / 70 / 140 / - / singleEnemy / d600 | r450/3
+storm.thunder-frog / Thunder Frog / 7 / 70 / 170 / - / singleEnemy / d975
+storm.wobbly-tower / Wobbly Tower / 10 / 70 / 180 / - / singleEnemy / d1145 w25[] | b35[storm]
+storm.thunder-frogs-croak / Thunder Frog's Croak / 6 / 70 / 170 / - / singleEnemy / d755 aura4(damage-25[])
+storm.thunder-frogs-leap / Thunder Frog's Leap / 7 / 70 / 170 / - / singleEnemy / d860 | b30[storm] b30[storm] b30[storm]
+storm.angry-toaster / Angry Toaster / 5 / 75 / 60 / - / singleEnemy / o375/4 o375/4@fire
+storm.burnt-fuse-snare / Burnt Fuse Snare / 1 / 100 / 90 / - / singleEnemy / t40[storm] t40[fire]
+storm.hailstone-snare / Hailstone Snare / 1 / 100 / 70 / - / singleEnemy / t40[storm] t40[ice]
+storm.cross-cloud-snare / Cross Cloud Snare / 1 / 100 / 60 / - / singleEnemy / t40[storm] t40[myth]
+storm.rainforest-gleam / Rainforest Gleam / 1 / 100 / 70 / - / self / aura4(damage+30[life] damage+30[storm])
+storm.lily-pad-edge / Lily Pad Edge / 2 / 100 / 80 / - / selfOrAlly / b45[storm] b45[life]
+storm.rainy-graveyard-gloom / Rainy Graveyard Gloom / 1 / 100 / 60 / - / singleEnemy / aura4(damage+35[death]in damage+35[storm]in)
+storm.ghost-ship-edge / Ghost Ship Edge / 2 / 100 / 90 / - / selfOrAlly / b45[storm] b45[death]
+storm.weather-report-edge / Weather Report Edge / 1 / 100 / 70 / - / selfOrAlly / b35[storm] b35[balance]

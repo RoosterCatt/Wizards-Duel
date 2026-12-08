@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every test project runs with this (tests/Directory.Build.props). A test that runs longer than 5 minutes is taken as hung: the run
+     stops, says which test it was (TestResults/<id>/Sequence_*.xml, Completed="False"), and fails, instead of waiting for ever.
+     C5 hang #2, 2026-12-07. The longest test that works takes seconds; a whole project takes up to about 10 minutes. -->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="blame" enabled="True">
+        <Configuration>
+          <CollectDumpOnTestSessionHang TestTimeout="5m" HangDumpType="None" />
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

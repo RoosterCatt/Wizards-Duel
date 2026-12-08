@@ -1,0 +1,7 @@
+<Project>
+  <!-- Only the test projects: a hung test fails the run instead of stalling it (hang.runsettings). Nothing under src/ reads this,
+       so the game stamp (Core, Content, Play) is the same. -->
+  <PropertyGroup>
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)hang.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+</Project>

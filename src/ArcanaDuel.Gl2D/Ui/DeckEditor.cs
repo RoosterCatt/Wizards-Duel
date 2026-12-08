@@ -1,0 +1,559 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play;
+using ArcanaDuel.Render.Windowing;
+
+namespace ArcanaDuel.Gl2D.Ui;
+
+/// <summary>
+/// Changes one of the player's own decks. All cards are on the left: a click puts one in, a right click takes one out. A card with several versions shows them first. The list
+/// on the right is the pile that clicks go to, the main deck or the treasure cards. Every change is saved at once. The Gl2D twin of the WPF <c>DeckEditor</c>, with the same
+/// events and the same two ways to make it (a deck of the player's <see cref="DeckBook"/>, or a deck of a draft out of a pool of cards).
+/// <para>Where the toolkit has no twin of what WPF uses: the automation ids are gone; a name that is too long is cut with dots by <see cref="DeckPage.Trimmed"/>; the toolkit's text has no
+/// alignment, so the number of copies is a block that is centred in a box of its own; the names of the page's boards the tests look for are the boards' words. Esc closes the versions
+/// when they are up, else it does what the other pages do (<see cref="ScreenPage.MenuWanted"/>, else <see cref="Closed"/>).</para>
+/// </summary>
+public sealed class DeckEditor : ScreenPage
+{
+    private const double SideWidth = 372;
+    private const int MarkAt = 2;        // the place of the school's mark among the parts of the head
+
+    private readonly DeckBook? _book;
+    private readonly Action<Deck>? _save;
+    /// <summary>In a draft: how many of each card the player has out of their packs. Null = every card.</summary>
+    private readonly IReadOnlyDictionary<string, int>? _pool;
+    private readonly TextBlock _clock = PageParts.Text("", 20, Sketch.Letters, bold: true);
+    private readonly ContentPack _pack;
+    private readonly Dictionary<string, Spell> _spells;
+    private CardBrowser _browser;
+    private readonly TextBox _name;
+    private readonly PickButton _mainPick = new("Main deck", 150, "The cards you draw from.");
+    private readonly PickButton _sidePick = new("Treasure cards", 150, "Drawn only when you ask for one in a duel, and gone once they are cast.");
+    private readonly TextBlock _count = PageParts.Text("", 20, Palette.Paper, 2, bold: true);
+    private readonly TextBlock _hint = PageParts.Text("", 15);
+    private readonly StackPanel _rows = new();
+    private readonly StackPanel _foot = new();
+    private readonly VersionChoice _versions = new();
+    private readonly Dictionary<string, (ActionButton Less, ActionButton More)> _buttons = new();
+    private readonly Dictionary<string, ActionButton> _spellsButtons = new();
+    /// <summary>Over the whole page: what the minions of one card cast, as cards (the "Spells" board of a card in the list). A click or Esc closes it.</summary>
+    private readonly Cover _minions = new() { Background = GlTheme.Brush("#cc0d2527"), Visibility = Visibility.Collapsed };
+    private readonly List<(Spell Spell, TextBlock Number)> _listed = new();
+    /// <summary>The school of the wizard, plainly, and the buttons that change it: in a draft (user, 2026-12-05: a death and balance deck
+    /// entered as fire, because the deck had been started as fire) and in the player's own decks (user, 2026-12-06).</summary>
+    private readonly TextBlock _schoolText = PageParts.Text("", 16, Palette.Paper, 8, bold: true);   // room below: the school buttons draw over a tight last line
+    private readonly WrapPanel _schoolPicks = new() { Margin = new Thickness(0, 0, 0, 10) };
+    private readonly List<(string School, PickButton Pick)> _schoolBoards = new();
+    /// <summary>The school the wizard starts collecting pips for (archmastery, user 0.8.4.1, item 15): in a draft and in the player's own decks. Saved on the deck as <see cref="Deck.FirstPipSchool"/>.</summary>
+    private readonly TextBlock _pipSchoolText = PageParts.Text("", 16, Palette.Paper, 8, bold: true);   // room below: the school buttons draw over a tight last line
+    private readonly WrapPanel _pipSchoolPicks = new() { Margin = new Thickness(0, 0, 0, 10) };
+    private readonly List<(string School, PickButton Pick)> _pipBoards = new();
+    private readonly StackPanel _head = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 8, 20, 10) };
+    private Border _mark;
+    private bool _treasure;
+
+    private readonly int _level;
+
+    public event Action? Closed;
+
+    public DeckEditor(DeckBook book, ContentPack pack, Deck deck, int level)
+        : this(pack, deck, level, book ?? throw new ArgumentNullException(nameof(book)), null, null)
+    {
+    }
+
+    /// <summary>A deck of a draft: only the cards of <paramref name="pool"/>, as often as they are there; <paramref name="save"/> gets every change.</summary>
+    public DeckEditor(ContentPack pack, Deck deck, int level, IReadOnlyDictionary<string, int> pool, Action<Deck> save)
+        : this(pack, deck, level, null, pool ?? throw new ArgumentNullException(nameof(pool)), save ?? throw new ArgumentNullException(nameof(save)))
+    {
+    }
+
+    private DeckEditor(ContentPack pack, Deck deck, int level, DeckBook? book, IReadOnlyDictionary<string, int>? pool, Action<Deck>? save)
+    {
+        _level = level;
+        (_book, _pool, _save) = (book, pool, save);
+        _pack = pack ?? throw new ArgumentNullException(nameof(pack));
+        Deck = deck ?? throw new ArgumentNullException(nameof(deck));
+        _spells = pack.Spells.ToDictionary(s => s.Id);
+        Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
+        Body.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+        Body.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(SideWidth)));
+
+        DoneButton = PageParts.Button("Done", () => Closed?.Invoke(), primary: true);
+        DoneButton.VerticalAlignment = VerticalAlignment.Center;
+        DoneButton.Margin = new Thickness(0, 0, 18, 0);
+        (var box, _name) = PageParts.Field("Name of the deck", 330, DeckRules.MaxNameLength);
+        box.VerticalAlignment = VerticalAlignment.Center;
+        _name.Text = deck.Name;
+        _name.TextChanged += () => { if (DeckRules.CleanName(_name.Text) is { } name) Take(Deck with { Name = name }); };
+        var mark = Mark(deck.School);
+        var how = PageParts.Text("Click a card to put it in, right click to take it out.", 17, Palette.Paper);
+        how.VerticalAlignment = VerticalAlignment.Center;
+        how.Margin = new Thickness(20, 0, 0, 0);
+        if (pool is not null) how.Text = "Only the cards out of your packs. Click to put one in, right click to take it out.";
+        _clock.VerticalAlignment = VerticalAlignment.Center;
+        _clock.Margin = new Thickness(20, 0, 0, 0);
+        var menu = PageParts.MenuButton();
+        menu.VerticalAlignment = VerticalAlignment.Center;
+        foreach (var part in new Element[] { DoneButton, menu, mark, box, how, _clock }) _head.Children.Add(part);
+        _mark = mark;
+        Grid.SetColumnSpan(_head, 2);
+        Body.Children.Add(_head);
+
+        _browser = NewBrowser();
+        Body.Children.Add(_browser);
+        _versions.Picked += Add;
+        _versions.RightPicked += TakeOut;
+        Grid.SetRow(_versions, 1);
+        Body.Children.Add(_versions);
+
+        var side = SidePanel();
+        Grid.SetRow(side, 1);
+        Grid.SetColumn(side, 1);
+        Body.Children.Add(side);
+
+        Grid.SetRowSpan(_minions, 2);
+        Grid.SetColumnSpan(_minions, 2);
+        _minions.Clicked = HideMinions;
+        Body.Children.Add(_minions);
+
+        Refresh();
+    }
+
+    /// <summary>The deck as it is now; also saved.</summary>
+    internal Deck Deck { get; private set; }
+    internal CardBrowser Browser => _browser;
+    internal string Hint => _hint.Text;
+    internal VersionChoice Versions => _versions;
+
+    /// <summary>The Done board.</summary>
+    public ActionButton DoneButton { get; }
+
+    /// <summary>The box with the name of the deck.</summary>
+    internal TextBox NameBox => _name;
+
+    /// <summary>The words that count the cards of the pile shown ("12 of 60 cards").</summary>
+    internal string CountText => _count.Text;
+
+    /// <summary>The Main deck and Treasure cards boards.</summary>
+    internal PickButton MainPick => _mainPick;
+    internal PickButton TreasurePick => _sidePick;
+
+    /// <summary>The pile that clicks go to is the treasure cards.</summary>
+    internal bool TreasureShown => _treasure;
+
+    /// <summary>The cards of the list on the right, in order, with how many of each.</summary>
+    internal IReadOnlyList<(Spell Spell, int Copies)> Listed => _listed.Select(l => (l.Spell, int.Parse(l.Number.Text, CultureInfo.InvariantCulture))).ToArray();
+
+    /// <summary>The boards "−" and "+" of one card of the list, or null when the card is not in the pile shown.</summary>
+    internal (ActionButton Less, ActionButton More)? ButtonsOf(string spellId) => _buttons.TryGetValue(spellId, out var b) ? b : null;
+
+    /// <summary>The "Spells" board of one card of the list, or null when the card brings no minions (or is not in the pile shown).</summary>
+    internal ActionButton? SpellsButtonOf(string spellId) => _spellsButtons.TryGetValue(spellId, out var b) ? b : null;
+
+    /// <summary>The cards of the minions of a card are over the page (the "Spells" board of a card in the list).</summary>
+    internal bool MinionsShown => _minions.Visibility == Visibility.Visible;
+
+    /// <summary>The words of the footer: what PvP leaves out, and whether the deck could be saved.</summary>
+    internal IEnumerable<string> FootWords => _foot.Children.OfType<TextBlock>().Select(t => t.Text);
+
+    /// <summary>The words that say which school the wizard of the deck is (empty for a deck that is not the player's own).</summary>
+    internal string SchoolWords => _schoolText.Text;
+
+    /// <summary>The boards of the schools of the deck (none for a deck that is not the player's own).</summary>
+    internal IReadOnlyList<(string School, PickButton Pick)> SchoolBoards => _schoolBoards;
+
+    /// <summary>The time left in a draft, in the head of the page.</summary>
+    internal string Clock { get => _clock.Text; set => PageParts.Say(_clock, value); }
+
+    /// <summary>The cards have the keys when the page opens (the WPF page focuses them when it is loaded).</summary>
+    protected override Element FocusTarget => _browser;
+
+    protected override void Leave() => Closed?.Invoke();
+
+    /// <summary>Esc closes the cards of the minions when they are up, else the versions when they are up, else it goes to the main screen, or closes the page where nobody listens.</summary>
+    public override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && MinionsShown)
+        {
+            HideMinions();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && _versions.IsOpen)
+        {
+            _versions.Close();
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
+    private static Border Mark(string school)
+    {
+        var mark = CardBrowser.SchoolMark(school, 34);
+        mark.Margin = new Thickness(0, 0, 10, 0);
+        mark.IsHitTestVisible = true;           // for its tip
+        mark.ToolTip = $"{Palette.SchoolName(school)} wizard";
+        return mark;
+    }
+
+    /// <summary>The cards on the left: every card that goes in decks and the fusions of the deck's school, its school picked in the filter; in a draft the cards of the pool.</summary>
+    private CardBrowser NewBrowser()
+    {
+        var pool = _pool;
+        var browser = new CardBrowser(_pack.Spells.Where(s => pool is null ? s.GoesInDecks || string.Equals(s.Fusion!.School, Deck.School, StringComparison.OrdinalIgnoreCase)
+            : pool.ContainsKey(s.Id)).ToArray(), _level) { Margin = new Thickness(20, 0, 0, 0), BadgeOf = Badge };
+        if (pool is null) browser.ShowSchools(Deck.School);
+        browser.CardClicked += Click;
+        browser.CardRightClicked += RightClick;
+        Grid.SetRow(browser, 1);
+        return browser;
+    }
+
+    /// <summary>The school buttons are there: in a draft, and for the player's own decks.</summary>
+    internal bool SchoolsChangeable => _pool is not null || _book is not null && _book.IsOwn(Deck);
+
+    /// <summary>The starting-pip-school picker (item 15) is shown when the wizard's level grants school pips. The archmastery rating (<see cref="WizardLevels.Archmastery"/>) is 1 below level 50
+    /// and 0.8 x level from 50 up, never 0, so under the house rule (school pips at every level, banked as BJ) every level grants them, as in the WPF game.</summary>
+    internal bool GrantsSchoolPips => WizardLevels.Archmastery(_level) > 0;
+
+    /// <summary>The boards of the starting pip school, in the order of the schools (for tests).</summary>
+    internal IReadOnlyList<(string School, PickButton Pick)> PipSchoolBoards => _pipBoards;
+
+    /// <summary>What the pip-school line says (for tests).</summary>
+    internal string PipSchoolWords => _pipSchoolText.Text;
+
+    /// <summary>Picks the school the wizard starts collecting pips for; the chosen one again clears it, so the game works the starting school out from the cards again.</summary>
+    internal void PickPipSchool(string school)
+    {
+        Take(Deck with { FirstPipSchool = string.Equals(Deck.FirstPipSchool, school, StringComparison.OrdinalIgnoreCase) ? null : school });
+        Refresh();
+    }
+
+    /// <summary>The wizard plays the school of the deck, whatever school its cards are (a draft deck, or one of the player's own).</summary>
+    internal void ChangeSchool(string school)
+    {
+        if (!SchoolsChangeable || string.Equals(Deck.School, school, StringComparison.OrdinalIgnoreCase)) return;
+        int before = DeckRules.Count(Deck, false) + DeckRules.Count(Deck, true);
+        string old = Deck.School;
+        bool chosen = _book is not null && _book.Chosen(old).Id == Deck.Id;
+        Take(DeckRules.ChangeSchool(_pack, Deck, school));
+        if (chosen) _book!.Choose(Deck);        // the deck the player uses goes with it to its new school
+        int lost = before - DeckRules.Count(Deck, false) - DeckRules.Count(Deck, true);
+        _head.Children.Remove(_mark);
+        _head.Children.Insert(MarkAt, _mark = Mark(school));
+        if (_pool is null)
+        {
+            // The fusions of the new school, and its school picked in the filter.
+            if (_versions.IsOpen) _versions.Close();
+            int place = Body.Children.TakeWhile(c => c != _browser).Count();
+            Body.Children.Remove(_browser);
+            Body.Children.Insert(place, _browser = NewBrowser());
+            OwnerHost?.SetFocus(_browser);
+        }
+        Say(_hint, lost == 0 ? "" : $"{lost} {(lost == 1 ? "copy" : "copies")} taken out: a card of another school goes in {DeckRules.MaxCopies} times at most.");
+        Refresh();
+    }
+
+    private Border SidePanel()
+    {
+        _mainPick.Tapped += () => ShowPile(false);
+        _sidePick.Tapped += () => ShowPile(true);
+        var picks = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+        picks.Children.Add(_mainPick);
+        picks.Children.Add(_sidePick);
+        _hint.MinHeight = 40;
+        var top = new StackPanel();
+        if (SchoolsChangeable)
+        {
+            top.Children.Add(_schoolText);
+            foreach (var school in Palette.SchoolOrder)
+            {
+                var pick = new PickButton(Palette.SchoolName(school), 0, $"Play this deck as a {Palette.SchoolName(school)} wizard.")
+                {
+                    Padding = new Thickness(8, 4, 8, 5), Margin = new Thickness(0, 0, 6, 6),
+                };
+                pick.Tapped += () => ChangeSchool(school);
+                _schoolBoards.Add((school, pick));
+                _schoolPicks.Children.Add(pick);
+            }
+            top.Children.Add(_schoolPicks);
+        }
+        if (GrantsSchoolPips)
+        {
+            top.Children.Add(_pipSchoolText);
+            foreach (var school in Palette.SchoolOrder)
+            {
+                var pick = new PickButton(Palette.SchoolName(school), 0,
+                    $"Start collecting {Palette.SchoolName(school)} pips. A school pip counts as 2 for spells of your school and of {Palette.SchoolName(school)}. Click the chosen one again to let the game pick.")
+                {
+                    Padding = new Thickness(8, 4, 8, 5), Margin = new Thickness(0, 0, 6, 6),
+                };
+                string chosen = school;
+                pick.Tapped += () => PickPipSchool(chosen);
+                _pipBoards.Add((school, pick));
+                _pipSchoolPicks.Children.Add(pick);
+            }
+            top.Children.Add(_pipSchoolPicks);
+        }
+        top.Children.Add(picks);
+        top.Children.Add(_count);
+        top.Children.Add(_hint);
+
+        var scroll = PageParts.Scroll(_rows, VerticalAlignment.Top);
+        _rows.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+        var panel = new DockPanel();
+        DockPanel.SetDock(top, Dock.Top);
+        DockPanel.SetDock(_foot, Dock.Bottom);
+        panel.Children.Add(top);
+        panel.Children.Add(_foot);
+        panel.Children.Add(scroll);
+        return new Border
+        {
+            Child = panel, Margin = new Thickness(8, 0, 12, 12), Padding = new Thickness(14, 12, 8, 12), CornerRadius = new CornerRadius(12),
+            Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = GlTheme.Brush("#3a6e6f"), BorderThickness = new Thickness(1.4),
+        };
+    }
+
+    /// <summary>Changes the words of a block and tells the page to lay itself out again.</summary>
+    private static void Say(TextBlock block, string text) => PageParts.Say(block, text);
+
+    // ---- changes ----
+
+    internal void ShowPile(bool treasure)
+    {
+        _treasure = treasure;
+        Say(_hint, "");
+        Refresh();
+    }
+
+    internal void Click(Spell spell)
+    {
+        if (_browser.VersionsOf(spell) is not { Count: > 1 } versions) { Add(spell); return; }
+        _versions.Open(versions, spell.Name, "", _level);
+        ShowVersions();
+    }
+
+    internal void RightClick(Spell spell)
+    {
+        // With one version in the deck it is clear which one goes.
+        var versions = _browser.VersionsOf(spell);
+        var there = versions.Where(v => DeckRules.Copies(Deck, v.Id, _treasure) > 0).ToArray();
+        if (versions.Count > 1 && spell.GoesInDecks && there.Length != 1) { if (there.Length > 1) Click(spell); return; }
+        TakeOut(there.Length == 1 ? there[0] : spell);
+    }
+
+    /// <summary>What the minions of a card cast, as cards, over the page. Nothing for a card without minions. The deck is not touched.</summary>
+    internal void ShowMinions(Spell spell)
+    {
+        if (MinionSpells.Panel(spell.Summons, _level, cardScale: 1.0) is not { } panel) return;
+        panel.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.VerticalAlignment = VerticalAlignment.Center;
+        var all = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        // Never larger than it is, as small as it takes to fit the height (as the minions' cards over a duel).
+        all.Children.Add(new PartScale(panel, (room, natural) => PartScale.FitDown(new Size(room.Width, Math.Max(200, RenderBounds.Height - 120)), natural)));
+        var close = PageParts.Label("Click anywhere or press Esc to close.", 15, Palette.Paper, bold: true);
+        close.HorizontalAlignment = HorizontalAlignment.Center;
+        close.Margin = new Thickness(0, 8, 0, 0);
+        all.Children.Add(close);
+        _minions.Child = all;
+        _minions.Visibility = Visibility.Visible;
+        OwnerHost?.InvalidateLayout();
+    }
+
+    private void HideMinions()
+    {
+        _minions.Visibility = Visibility.Collapsed;
+        _minions.Child = null;
+        OwnerHost?.SetFocus(_browser);
+        OwnerHost?.InvalidateLayout();
+    }
+
+    private void TakeOut(Spell spell)
+    {
+        if (spell.GoesInDecks) Remove(spell.Id);
+        else RemoveFusion(spell);
+    }
+
+    /// <summary>What the open versions say: how many are in, and why no more fit.</summary>
+    private void ShowVersions()
+    {
+        if (!_versions.IsOpen) return;
+        var spell = _versions.Shown[0];
+        int most = DeckRules.CopyLimit(Deck, spell);
+        _versions.Words = _hint.Text.Length > 0 ? _hint.Text
+            : !spell.GoesInDecks ? $"Made out of {spell.Fusion!.NameA} and {spell.Fusion.NameB}. A click puts in both, and you choose the version when you fuse them."
+            : _treasure ? "Click one to put it in, right click to take it out."
+            : $"Click one to put it in, right click to take it out. {DeckRules.FamilyCopies(Deck, spell.Family, false)} of {most}, all versions together.";
+        _versions.SetBadges(s => !s.GoesInDecks ? null : DeckRules.Copies(Deck, s.Id, _treasure) is > 0 and var n ? $"{n}" : null);
+    }
+
+    private void Add(Spell spell)
+    {
+        // One that is made out of two others: the deck gets one of each.
+        bool fusion = !spell.GoesInDecks && !_treasure;
+        Say(_hint, (fusion ? DeckRules.WhyNotAddFusion(_pack, Deck, spell) : WhyNotFromPool(spell) ?? DeckRules.WhyNotAdd(Deck, spell, _treasure)) ?? "");
+        if (_hint.Text.Length > 0) { ShowVersions(); return; }
+        Take(fusion ? DeckRules.AddFusion(_pack, Deck, spell) : DeckRules.Add(Deck, spell, _treasure));
+        Refresh();
+    }
+
+    private void Remove(string spellId)
+    {
+        Say(_hint, "");
+        var next = DeckRules.Remove(Deck, spellId, _treasure);
+        if (next == Deck) return;
+        Take(next);
+        Refresh();
+    }
+
+    private void RemoveFusion(Spell made)
+    {
+        Say(_hint, "");
+        if (_treasure || DeckRules.Fusions(Deck, made) == 0) return;
+        Take(DeckRules.RemoveFusion(Deck, made));
+        Refresh();
+    }
+
+    /// <summary>In a draft: why there is no other copy of the card to put in.</summary>
+    private string? WhyNotFromPool(Spell spell)
+    {
+        if (_pool is null) return null;
+        int have = _pool.GetValueOrDefault(spell.Id), used = DeckRules.Copies(Deck, spell.Id, false) + DeckRules.Copies(Deck, spell.Id, true);
+        return used < have ? null : have == 1 ? "You got only one of this card out of your packs." : $"You got only {have} of this card out of your packs.";
+    }
+
+    private void Take(Deck deck)
+    {
+        Deck = deck;
+        _book?.Update(deck);
+        _save?.Invoke(deck);
+    }
+
+    private string? Badge(Spell spell)
+    {
+        if (!spell.GoesInDecks) return _treasure || DeckRules.Fusions(Deck, spell) is not (> 0 and var makes) ? null : $"makes {makes}";
+        if (_pool is not null)
+        {
+            int used = DeckRules.Copies(Deck, spell.Id, false) + DeckRules.Copies(Deck, spell.Id, true);
+            return $"{used} of {_pool.GetValueOrDefault(spell.Id)}";
+        }
+        int copies = DeckRules.FamilyCopies(Deck, spell.Family, _treasure);
+        return copies == 0 ? null : _treasure ? $"{copies}" : $"{copies} of {DeckRules.CopyLimit(Deck, spell)}";
+    }
+
+    private void Refresh()
+    {
+        if (SchoolsChangeable)
+        {
+            int own = Deck.Cards.Concat(Deck.SideCards).Where(c => _spells[c.SpellId].SchoolId == Deck.School).Sum(c => c.Copies);
+            int all = DeckRules.Count(Deck, false) + DeckRules.Count(Deck, true);
+            Say(_schoolText, $"Your wizard: {Palette.SchoolName(Deck.School)}. {own} of {PageParts.Count(all, "card")} are {Palette.SchoolName(Deck.School)}.");
+            foreach (var (school, pick) in _schoolBoards) pick.On = string.Equals(school, Deck.School, StringComparison.Ordinal);
+        }
+        if (GrantsSchoolPips)
+        {
+            Say(_pipSchoolText, Deck.FirstPipSchool is { } pip
+                ? $"You start collecting {Palette.SchoolName(pip)} pips. The pip button in the duel still changes it."
+                : "Starting pip school: picked for you from your cards. Click one to choose it yourself.");
+            foreach (var (school, pick) in _pipBoards) pick.On = string.Equals(school, Deck.FirstPipSchool, StringComparison.OrdinalIgnoreCase);
+        }
+        _mainPick.On = !_treasure;
+        _sidePick.On = _treasure;
+        Say(_count, _treasure
+            ? $"{DeckRules.Count(Deck, true)} of {DeckRules.MaxTreasure} treasure cards"
+            : $"{DeckRules.Count(Deck, false)} of {DeckRules.MaxCards} cards");
+
+        _rows.Children.Clear();
+        _buttons.Clear();
+        _spellsButtons.Clear();
+        _listed.Clear();
+        var pile = DeckRules.Pile(Deck, _treasure);
+        foreach (var spell in new CardFilter(pile.Select(c => _spells[c.SpellId])).Apply(new CardQuery()))
+            _rows.Children.Add(Row(spell, DeckRules.Copies(Deck, spell.Id, _treasure)));
+        if (pile.Count == 0) _rows.Children.Add(PageParts.Text(_treasure ? "No treasure cards." : "No cards yet.", 17, Palette.Paper));
+
+        _foot.Children.Clear();
+        var pvp = DeckPage.PvPWords(_pack, Deck, _level);
+        pvp.Margin = new Thickness(0, 10, 6, 0);
+        _foot.Children.Add(pvp);
+        if (_book is { IsSaved: false }) _foot.Children.Add(PageParts.Text("This deck could not be saved on this computer.", 15, PageParts.Bad));
+
+        _browser.RefreshBadges();
+        ShowVersions();
+        OwnerHost?.InvalidateLayout();
+    }
+
+    private Border Row(Spell spell, int copies)
+    {
+        var mark = CardBrowser.SchoolMark(spell.SchoolId, 22);
+        var info = CardText.For(spell);
+        var pips = PageParts.Text(info.Cost + (info.SchoolPips.Count == 0 ? "" : $"+{info.SchoolPips.Count}"), 17, Palette.Paper, bold: true);
+        pips.Width = info.SchoolPips.Count == 0 ? 22 : 34;
+        pips.ToolTip = info.CostWords;
+        string full = spell.Letter is null ? spell.Name : $"{spell.Name} {spell.Letter}";
+        var nameText = PageParts.Text(full, 16, Palette.Paper, bold: true);
+        nameText.TextWrapping = TextWrapping.NoWrap;
+        var name = new DeckPage.Trimmed(nameText, full, nameText.FontSize, true, text => nameText.Text = text);
+        var number = PageParts.Text(copies.ToString(CultureInfo.InvariantCulture), 18, Sketch.Letters, bold: true);
+        number.HorizontalAlignment = HorizontalAlignment.Center;         // the toolkit has no text alignment: the number is centred in a box of 24
+        var numberBox = new Border { Width = 24, Child = number };
+        foreach (Element part in new Element[] { pips, name, numberBox }) part.VerticalAlignment = VerticalAlignment.Center;
+        number.VerticalAlignment = VerticalAlignment.Center;
+
+        var less = Small("−");
+        less.Click += () => Remove(spell.Id);
+        var more = Small("+");
+        more.Click += () => Add(spell);
+        _buttons[spell.Id] = (less, more);
+
+        var line = new DockPanel { Height = 34 };
+        var parts = new List<(Element, Dock)> { (mark, Dock.Left), (pips, Dock.Left), (more, Dock.Right), (numberBox, Dock.Right), (less, Dock.Right) };
+        if (spell.Summons.Any())        // a card that brings minions: what they cast, as cards
+        {
+            var spells = new ActionButton("Spells")
+            {
+                FontSize = 13, Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(0, 0, 4, 0), Height = 28, Focusable = false, VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "Its spells, as cards.",
+            };
+            spells.Click += () => ShowMinions(spell);
+            _spellsButtons[spell.Id] = spells;
+            parts.Add((spells, Dock.Right));
+        }
+        foreach (var (part, dock) in parts)
+        {
+            DockPanel.SetDock(part, dock);
+            line.Children.Add(part);
+        }
+        line.Children.Add(name);
+        var row = new Border
+        {
+            Child = line, Background = GlTheme.FeltDeep, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 0, 4, 0), Margin = new Thickness(0, 0, 6, 5),
+        };
+        _listed.Add((spell, number));
+        CardBrowser.ShowCardOnHover(row, spell, _level);
+        return row;
+    }
+
+    /// <summary>The dark sheet over the page with the cards of the minions on it: a click takes it away.</summary>
+    private sealed class Cover : Border
+    {
+        public Action? Clicked { get; set; }
+
+        public override void OnMouseDown(MouseButtonEventArgs e)
+        {
+            if (e.Button == MouseButton.Left) Clicked?.Invoke();
+            e.Handled = true;
+        }
+    }
+
+    private static ActionButton Small(string sign) =>
+        new(sign) { FontSize = 17, Padding = new Thickness(0, 0, 0, 2), Margin = new Thickness(0), Width = 28, Height = 28, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+}

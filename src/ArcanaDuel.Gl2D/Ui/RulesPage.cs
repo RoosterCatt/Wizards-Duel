@@ -1,0 +1,656 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Play;
+using ArcanaDuel.Render.Draw2D;
+using ArcanaDuel.Render.Windowing;
+
+namespace ArcanaDuel.Gl2D.Ui;
+
+/// <summary>
+/// Sandbox Options: the rules of the game this computer plays by. The Gl2D twin of the WPF <c>RulesPage</c>. Two tabs across the top, as the tabs of a backpack: "Rules" (how long a wizard
+/// has to choose, and Fast PvP) and "Wizard stats" (sliders for the base stats of every wizard). A host's rules are the ones of the whole lobby.
+/// <para>Where the toolkit has no twin of what WPF uses: the bag is shrunk to the window by a <see cref="ScaleBox"/> (WPF's <c>Viewbox</c> with <c>StretchDirection.DownOnly</c>, which also
+/// maps the mouse back), a tab draws its own top-rounded shape (a <see cref="Border"/> has one radius and one thickness), and the little pictures of the tabs are drawn from the same paths as WPF's.</para>
+/// <para>The Key enum of the window knows no Home and End, so a slider answers the four arrow keys only.</para>
+/// </summary>
+public sealed class RulesPage : ScreenPage
+{
+    /// <summary>The width of the bag: the same for both tabs, so nothing jumps when a tab is picked.</summary>
+    private const double BagWidth = 1080;
+
+    private GameRules rules;
+    private readonly bool readOnly;
+    private readonly List<(bool Pve, int Seconds, PickButton Pick)> picks = new();
+    private readonly List<StatSlider> sliders = new();
+    private readonly List<(bool On, PickButton Pick)> fast = new();
+    private readonly List<(bool On, PickButton Pick)> report = new();
+    private readonly List<(bool On, PickButton Pick)> pets = new();
+    private readonly BackpackTab rulesTab, statsTab;
+    private readonly StickerBorder bag;
+    private readonly Element rulesBody, statsBody;
+
+    /// <summary>Back to where the player came from (the Back board, and Esc where nobody takes <see cref="ScreenPage.MenuWanted"/>).</summary>
+    public event Action? Closed;
+
+    /// <summary>The rules changed: a time or Fast PvP picked, a stat let go, or the stats reset. The router remembers them.</summary>
+    public event Action<GameRules>? Changed;
+
+    /// <param name="readOnly">A guest's look at the host's rules (0.8.4.1, item 3): every pick and slider shows what the lobby has but does nothing, and
+    /// <see cref="Changed"/> never comes.</param>
+    public RulesPage(GameRules rules, bool readOnly = false)
+    {
+        this.rules = rules;
+        this.readOnly = readOnly;
+        Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
+
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 8, 20, 8) };
+        BackButton = PageParts.Button("Back", () => Closed?.Invoke());
+        BackButton.Margin = new Thickness(0, 0, 18, 0);
+        BackButton.VerticalAlignment = VerticalAlignment.Center;
+        head.Children.Add(BackButton);
+        var menu = PageParts.MenuButton();
+        menu.VerticalAlignment = VerticalAlignment.Center;
+        head.Children.Add(menu);
+        head.Children.Add(PageParts.Heading("Sandbox Options", 28));        // gold with a shadow: WPF PageParts.Text turns a bold paper-coloured 26 or more into the title
+        if (readOnly)
+        {
+            HostSays = PageParts.Text("The host sets these. You can look, not change.", 17, "#ffe7a6");
+            HostSays.VerticalAlignment = VerticalAlignment.Center;
+            HostSays.Margin = new Thickness(22, 4, 0, 0);
+            head.Children.Add(HostSays);
+        }
+        Body.Children.Add(head);
+
+        // The bag: a row of tabs, the chosen one joined to the panel below it.
+        var bagGrid = new Grid { Width = BagWidth };
+        bagGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        bagGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(30, 0, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
+        rulesTab = new BackpackTab("Rules", Icons.Hourglass(), "Turn times and Fast PvP");
+        statsTab = new BackpackTab("Wizard stats", Icons.Hat(), "The base stats of every wizard");
+        rulesTab.Tapped += () => ShowTab(stats: false);
+        statsTab.Tapped += () => ShowTab(stats: true);
+        tabs.Children.Add(rulesTab);
+        tabs.Children.Add(statsTab);
+
+        bag = new StickerBorder
+        {
+            Padding = new Thickness(28, 20, 28, 22), CornerRadius = new CornerRadius(12),
+            Background = BackpackTab.Inside, BorderBrush = GlTheme.Brush(Sketch.Rim), BorderThickness = new Thickness(3),
+        };
+        Grid.SetRow(bag, 1);
+        bagGrid.Children.Add(bag);
+        bagGrid.Children.Add(tabs);       // after the bag, so it is drawn over the bag's top line (WPF: Panel.ZIndex 1)
+
+        // Both tabs are in the bag, the one not chosen hidden: the bag keeps one size whichever is shown. One cell as high as the highest (an Auto row); the column is the toolkit's lone star one, which
+        // takes the width the bag gives it, so the words wrap at the bag's edge (an Auto column would be as wide as the longest unwrapped line).
+        rulesBody = RulesBody();
+        statsBody = StatsBody();
+        var both = new Grid();
+        both.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        both.Children.Add(rulesBody);
+        both.Children.Add(statsBody);
+        bag.Child = both;
+
+        fit = new ScaleBox((nat, room) =>
+        {
+            if (nat.Width <= 0 || nat.Height <= 0) return 1;
+            double kw = double.IsInfinity(room.Width) ? 1 : room.Width / nat.Width, kh = double.IsInfinity(room.Height) ? 1 : room.Height / nat.Height;
+            return Math.Clamp(Math.Min(kw, kh), 0.1, 1);
+        })
+        {
+            Child = bagGrid, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(20, 12, 20, 16),
+        };
+        Grid.SetRow(fit, 1);
+        Body.Children.Add(fit);
+        Refresh();
+        ShowTab(stats: false);
+    }
+
+    private readonly ScaleBox fit;
+
+    /// <summary>The Back board.</summary>
+    public ActionButton BackButton { get; }
+
+    /// <summary>The line "The host sets these..." of a read-only page; null when the page can be changed.</summary>
+    internal TextBlock? HostSays { get; }
+
+    /// <summary>A guest's look at the host's rules: nothing on it changes anything.</summary>
+    internal bool IsReadOnly => readOnly;
+
+    /// <summary>The Reset all board of the wizard stats.</summary>
+    public ActionButton ResetButton { get; private set; } = null!;
+
+    internal GameRules Rules => rules;
+
+    /// <summary>True while the wizard stats are shown.</summary>
+    internal bool ShowingStats => statsTab.On;
+
+    /// <summary>The two tabs of the bag.</summary>
+    internal BackpackTab RulesTab => rulesTab;
+    internal BackpackTab StatsTab => statsTab;
+
+    /// <summary>The bag, and the scale it is shown at (1 unless the window is too small for it).</summary>
+    internal StickerBorder Bag => bag;
+    internal double BagScale => fit.Scale;
+
+    /// <summary>The slider of one stat (its id in <see cref="WizardStats.Sliders"/>).</summary>
+    internal StatSlider SliderFor(string id) => sliders.Single(s => s.Stat.Id == id);
+
+    /// <summary>The choice of seconds in a row (PvE or PvP).</summary>
+    internal PickButton SecondsPick(bool pve, int seconds) => picks.Single(p => p.Pve == pve && p.Seconds == seconds).Pick;
+
+    /// <summary>The On or Off board of Fast PvP.</summary>
+    internal PickButton FastPick(bool on) => fast.Single(f => f.On == on).Pick;
+
+    /// <summary>The On or Off board of the battle report (0.8.4.1, item 10a).</summary>
+    internal PickButton ReportPick(bool on) => report.Single(f => f.On == on).Pick;
+
+    /// <summary>The On or Off board of the pet places (0.8.4.1, item 8a).</summary>
+    internal PickButton PetPick(bool on) => pets.Single(f => f.On == on).Pick;
+
+    protected override void Leave() => Closed?.Invoke();
+
+    internal void ShowTab(bool stats)
+    {
+        rulesTab.On = !stats;
+        statsTab.On = stats;
+        rulesBody.Visibility = stats ? Visibility.Hidden : Visibility.Visible;
+        statsBody.Visibility = stats ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    private Element RulesBody()
+    {
+        var body = new StackPanel();
+        body.Children.Add(PageParts.Text("Time to choose", 20, Sketch.Heading, bold: true, bottom: 10));
+        body.Children.Add(PageParts.Text("When the time is up, the wizard passes. When you host, your rules count for everybody.", 16, bottom: 10));
+        body.Children.Add(Row(true, "In PvE"));
+        body.Children.Add(Row(false, "In PvP"));
+
+        var fastHead = PageParts.Text("Fast PvP", 20, Sketch.Heading, bold: true, bottom: 6);
+        fastHead.Margin = new Thickness(0, 18, 0, 6);
+        body.Children.Add(fastHead);
+        body.Children.Add(PageParts.Text("In duels against people, every attack has 20% more pierce, and damage grows by 10% each round, " +
+            "up to 200%. Healing stays as it is.", 16, bottom: 10));
+        var fastRow = new WrapPanel();
+        foreach (bool on in new[] { false, true })
+        {
+            bool o = on;
+            var pick = new PickButton(o ? "On" : "Off", minWidth: 70, tip: o ? "Duels against people are Fast PvP." : "Ordinary duels.");
+            pick.Margin = new Thickness(0, 0, 6, 6);
+            pick.Tapped += () =>
+            {
+                if (readOnly) return;
+                rules = rules with { FastPvP = o };
+                Refresh();
+                Changed?.Invoke(rules);
+            };
+            if (readOnly) Lock(pick);
+            fast.Add((o, pick));
+            fastRow.Children.Add(pick);
+        }
+        body.Children.Add(fastRow);
+
+        var reportHead = PageParts.Text("Battle report", 20, Sketch.Heading, bold: true, bottom: 6);
+        reportHead.Margin = new Thickness(0, 18, 0, 6);
+        body.Children.Add(reportHead);
+        body.Children.Add(PageParts.Text("After a duel, show what each wizard did: damage, healing, the biggest hit, who was knocked out, " +
+            "and who did the most.", 16, bottom: 10));
+        var reportRow = new WrapPanel();
+        foreach (bool on in new[] { false, true })
+        {
+            bool o = on;
+            var pick = new PickButton(o ? "On" : "Off", minWidth: 70, tip: o ? "Show the report after a duel." : "No report after a duel.");
+            pick.Margin = new Thickness(0, 0, 6, 6);
+            pick.Tapped += () =>
+            {
+                if (readOnly) return;
+                rules = rules with { ShowBattleReport = o };
+                Refresh();
+                Changed?.Invoke(rules);
+            };
+            if (readOnly) Lock(pick);
+            report.Add((o, pick));
+            reportRow.Children.Add(pick);
+        }
+        body.Children.Add(reportRow);
+
+        var petHead = PageParts.Text("Pet places", 20, Sketch.Heading, bold: true, bottom: 6);
+        petHead.Margin = new Thickness(0, 18, 0, 6);
+        body.Children.Add(petHead);
+        body.Children.Add(PageParts.Text("Every wizard gets one place for a minion just behind it, like a pet, so full sides (4 against 4, 8 against 8) can have minions too. " +
+            "A Myth wizard has it beside its three on the free places.", 16, bottom: 10));
+        var petRow = new WrapPanel();
+        foreach (bool on in new[] { false, true })
+        {
+            bool o = on;
+            var pick = new PickButton(o ? "On" : "Off", minWidth: 70, tip: o ? "Every wizard has a pet place for a minion." : "Minions only on free places.");
+            pick.Margin = new Thickness(0, 0, 6, 6);
+            pick.Tapped += () =>
+            {
+                if (readOnly) return;
+                rules = rules with { PetPlaces = o };
+                Refresh();
+                Changed?.Invoke(rules);
+            };
+            if (readOnly) Lock(pick);
+            pets.Add((o, pick));
+            petRow.Children.Add(pick);
+        }
+        body.Children.Add(petRow);
+        return body;
+    }
+
+    private Element StatsBody()
+    {
+        var body = new StackPanel();
+        body.Children.Add(PageParts.Text("Wizard stats", 20, Sketch.Heading, bold: true, bottom: 6));
+        body.Children.Add(PageParts.Text("These count for every wizard, computer wizards too. Bosses and minions keep their own. " +
+            "When you host, your stats count for everybody.", 16, bottom: 12));
+
+        var columns = new Grid();
+        columns.RowDefinitions.Add(new RowDefinition(GridLength.Auto));        // a grid with only a star row has no height of its own in the toolkit
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        columns.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(40)));
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        var left = new StackPanel();
+        var right = new StackPanel();
+        Grid.SetColumn(right, 2);
+        columns.Children.Add(left);
+        columns.Children.Add(right);
+        int half = (WizardStats.Sliders.Count + 1) / 2;
+        for (int i = 0; i < WizardStats.Sliders.Count; i++)
+        {
+            var stat = WizardStats.Sliders[i];
+            var slider = new StatSlider(stat, stat.Get(rules.Stats)) { Margin = new Thickness(0, 5, 0, 5), ReadOnly = readOnly };
+            slider.Moved += v => rules = rules with { Stats = stat.Set(rules.Stats, v) };
+            slider.LetGo += () => Changed?.Invoke(rules);
+            sliders.Add(slider);
+            (i < half ? left : right).Children.Add(slider);
+        }
+        body.Children.Add(columns);
+
+        ResetButton = PageParts.Button("Reset all", ResetStats);
+        ResetButton.HorizontalAlignment = HorizontalAlignment.Left;
+        ResetButton.Margin = new Thickness(0, 14, 0, 0);
+        if (readOnly) ResetButton.Visibility = Visibility.Collapsed;
+        body.Children.Add(ResetButton);
+        return body;
+    }
+
+    /// <summary>Every stat back to where it starts.</summary>
+    internal void ResetStats()
+    {
+        if (readOnly) return;
+        rules = rules with { Stats = new WizardStats() };
+        foreach (var s in sliders) s.Show(s.Stat.Default);
+        Changed?.Invoke(rules);
+    }
+
+    private Element Row(bool pve, string label)
+    {
+        var row = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
+        row.Children.Add(PageParts.Text(label, 17, Palette.Paper, bold: true, bottom: 4));
+        var line = new WrapPanel();
+        foreach (int seconds in GameRules.TurnChoices)
+        {
+            int s = seconds;
+            var pick = new PickButton(s == 0 ? "No limit" : $"{s} s", minWidth: 58,
+                tip: s == 0 ? "Take as long as you like." : $"{s} seconds to choose a card.");
+            pick.Margin = new Thickness(0, 0, 6, 6);
+            pick.Tapped += () =>
+            {
+                if (readOnly) return;
+                rules = pve ? rules with { PvESeconds = s } : rules with { PvPSeconds = s };
+                Refresh();
+                Changed?.Invoke(rules);
+            };
+            if (readOnly) Lock(pick);
+            picks.Add((pve, s, pick));
+            line.Children.Add(pick);
+        }
+        row.Children.Add(line);
+        return row;
+    }
+
+    /// <summary>A pick that shows the host's choice but can not be clicked.</summary>
+    private static void Lock(PickButton pick)
+    {
+        pick.IsHitTestVisible = false;
+        pick.Focusable = false;
+    }
+
+    private void Refresh()
+    {
+        foreach (var (pve, seconds, pick) in picks) pick.On = seconds == (pve ? rules.PvESeconds : rules.PvPSeconds);
+        foreach (var (on, pick) in fast) pick.On = on == rules.FastPvP;
+        foreach (var (on, pick) in report) pick.On = on == rules.ShowBattleReport;
+        foreach (var (on, pick) in pets) pick.On = on == rules.PetPlaces;
+    }
+
+    /// <summary>A tab of the bag: a picture and a word. The chosen one is the colour of the panel and joins it; the others are dark wood.</summary>
+    internal sealed class BackpackTab : Tappable
+    {
+        /// <summary>The inside of the bag, and of the chosen tab.</summary>
+        public static readonly SolidColorBrush Inside = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9);
+
+        private const double Radius = 12, PictureSize = 34, Gap = 3, WordSize = 16 * PageParts.TextScale;
+        private static readonly SolidColorBrush Shadow = GlTheme.Brush(Sketch.LetterEdge);
+        private readonly string word;
+        private readonly Element picture;
+        private bool on;
+
+        public BackpackTab(string word, Element icon, string tip)
+        {
+            this.word = word;
+            picture = icon;
+            Sticker = false;
+            CornerRadius = new CornerRadius(Radius, Radius, 0, 0);
+            Width = 168;
+            VerticalAlignment = VerticalAlignment.Bottom;
+            Background = Inside;       // so it takes the mouse (a border without a fill does not)
+            ToolTip = tip;
+            Restyle();
+        }
+
+        /// <summary>The name on the tab.</summary>
+        public string Word => word;
+
+        public bool On
+        {
+            get => on;
+            set { on = value; Restyle(); OwnerHost?.InvalidateLayout(); }
+        }
+
+        private void Restyle()
+        {
+            if (on)
+            {
+                // Taller, the colour of the bag, and over the bag's top line, so it is one piece with it.
+                BorderThickness = new Thickness(3, 3, 3, 0);
+                Height = 80;
+                Margin = new Thickness(0, 0, 8, -7);
+                Padding = new Thickness(10, 6, 10, 10);
+            }
+            else
+            {
+                BorderThickness = new Thickness(2.4, 2.4, 2.4, 0);
+                Height = 68;
+                Margin = new Thickness(0, 0, 8, 2);
+                Padding = new Thickness(10, 5, 10, 4);
+            }
+        }
+
+        public override void OnRender(DrawingContext dc)
+        {
+            var b = RenderBounds;
+            if (b.Width < 10 || b.Height < 10) return;
+            Brush fill;
+            SolidColorBrush rim, letters;
+            if (on) (fill, rim, letters) = (Inside, GlTheme.Brush(Sketch.Rim), GlTheme.Brush(Sketch.Heading));
+            else (fill, rim, letters) = Sketch.Board(false, IsMouseOver);
+            double t = BorderThickness.Top;
+
+            // Rounded at the top only: a rounded box taller than the tab, cut off at the tab's foot, so it has no bottom edge and no bottom line.
+            dc.PushClip(b);
+            var tall = new Rect(b.X, b.Y, b.Width, b.Height + Radius * 2);
+            dc.DrawRoundedRectangle(fill, null, tall, Radius, Radius);
+            dc.DrawRoundedRectangle(null, new Pen(rim, t), new Rect(tall.X + t / 2, tall.Y + t / 2, tall.Width - t, tall.Height - t), Radius - t / 2, Radius - t / 2);
+            dc.Pop();
+
+            var atlas = dc.Fonts.Atlas(true, WordSize);
+            double lineH = atlas.LineHeight, wordW = atlas.Measure(word, kern: true).Width;
+            double top = b.Y + t + Padding.Top, room = b.Height - t - Padding.Top - Padding.Bottom;
+            double y = top + (room - (PictureSize + Gap + lineH)) / 2;
+            picture.Measure(new Size(PictureSize, PictureSize));
+            picture.Arrange(new Rect(b.X + (b.Width - PictureSize) / 2, y, PictureSize, PictureSize));
+            picture.OnRender(dc);
+
+            double wx = b.X + (b.Width - wordW) / 2, wy = y + PictureSize + Gap;
+            dc.DrawText(word, true, WordSize, Shadow, new Point(wx + 0.55, wy + 1.5));       // the hard shadow of OnBoard: direction 290, depth 1.6
+            dc.DrawText(word, true, WordSize, letters, new Point(wx, wy));
+        }
+    }
+
+    /// <summary>The little pictures of the tabs: a few filled paths with a pen line, drawn in a 28 by 28 box and scaled to the room (the WPF canvas of paths in a Viewbox).</summary>
+    private static class Icons
+    {
+        private static readonly Pen Line = new(Sketch.PenBrush, 1.3, LineCap.Flat, LineJoin.Round);
+
+        public static Element Hourglass() => new Picture(
+            Part("M 6,4 H 22 C 22,10 16,12 15,14 C 16,16 22,18 22,24 H 6 C 6,18 12,16 13,14 C 12,12 6,10 6,4 Z", "#d6ecf2", true),
+            Part("M 9.5,8 H 18.5 C 17.5,10.5 15,12 14,13.4 C 13,12 10.5,10.5 9.5,8 Z M 8,24 C 9,20.5 12.5,19.4 14,18.2 C 15.5,19.4 19,20.5 20,24 Z", "#e8b44a", false),
+            Part("M 3,1.5 H 25 V 4.5 H 3 Z M 3,23.5 H 25 V 26.5 H 3 Z", "#8a5424", true));
+
+        public static Element Hat() => new Picture(
+            Part("M 7,22 C 9,15 11,8 15,2 C 16,6 18.5,8 22,9 C 19.5,11 19,16 21,22 Z", "#5b3a96", true),
+            Part("M 1.5,23 C 6,19.6 22,19.6 26.5,23 C 22,26.4 6,26.4 1.5,23 Z", "#4a2f7a", true),
+            Part("M 7.4,19.6 C 11,18.4 17,18.4 20.6,19.6 L 20.9,21.4 C 17,20.4 11,20.4 7.1,21.4 Z", "#d9b558", true),
+            Part("M 13.5,10 L 14.6,12.3 L 17,12.6 L 15.2,14.2 L 15.7,16.6 L 13.5,15.4 L 11.3,16.6 L 11.8,14.2 L 10,12.6 L 12.4,12.3 Z", Sketch.Heading, true));
+
+        private static (Geometry Shape, SolidColorBrush Fill, bool Stroke) Part(string data, string fill, bool stroke) => (GlTheme.ParseGeometry(data), GlTheme.Brush(fill), stroke);
+
+        private sealed class Picture : Element
+        {
+            private readonly (Geometry Shape, SolidColorBrush Fill, bool Stroke)[] parts;
+
+            public Picture(params (Geometry, SolidColorBrush, bool)[] parts)
+            {
+                this.parts = parts;
+                IsHitTestVisible = false;
+            }
+
+            public override void OnRender(DrawingContext dc)
+            {
+                var b = RenderBounds;
+                double k = Math.Min(b.Width, b.Height) / 28.0;
+                dc.PushTransform(Matrix2D.Multiply(Matrix2D.Scale((float)k, (float)k), Matrix2D.Translate((float)b.X, (float)b.Y)));
+                foreach (var (shape, fill, stroke) in parts) dc.DrawGeometry(fill, stroke ? Line : null, shape);
+                dc.Pop();
+            }
+        }
+    }
+}
+
+/// <summary>One stat as a slider: its name and what it does, a dark track with a gold knob, and the value. Drag it, click the track, or use
+/// the arrow keys (the window's keys have no Home and End, so those two ends are not wired). The Gl2D twin of the WPF <c>StatSlider</c>.</summary>
+internal sealed class StatSlider : Border
+{
+    private readonly Track track;
+    private readonly TextBlock value;
+
+    /// <summary>While it moves: the new value.</summary>
+    public event Action<int>? Moved;
+    /// <summary>When it is let go: the time to keep it.</summary>
+    public event Action? LetGo;
+
+    public StatSlider(WizardStats.Slider stat, int value)
+    {
+        Stat = stat;
+        Value = Snap(value);
+        Focusable = true;
+        Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));        // so the whole row takes the mouse (to focus it)
+
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(190)));
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(70)));
+
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(PageParts.Text(stat.Label, 17, Palette.Paper, bold: true));
+        words.Children.Add(PageParts.Text(stat.Help, 13));
+        grid.Children.Add(words);
+
+        track = new Track(this) { Height = 30, Margin = new Thickness(10, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(track, 1);
+        grid.Children.Add(track);
+
+        this.value = PageParts.Text("", 18, Sketch.Heading, bold: true);
+        this.value.TextWrapping = TextWrapping.NoWrap;
+        this.value.HorizontalAlignment = HorizontalAlignment.Right;
+        this.value.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(this.value, 2);
+        grid.Children.Add(this.value);
+        this.value.Text = Words(stat, Value);
+        Child = grid;
+
+        ToolTip = $"{stat.Label}: {stat.Help} From {Words(stat, stat.Min)} to {Words(stat, stat.Max)}.";
+    }
+
+    public WizardStats.Slider Stat { get; }
+    public int Value { get; private set; }
+
+    /// <summary>A guest's look at the host's value: it can not be moved by mouse, keys or <see cref="Move"/>.</summary>
+    public bool ReadOnly
+    {
+        get => readOnly;
+        init
+        {
+            readOnly = value;
+            Focusable = !value;
+            IsHitTestVisible = !value;
+        }
+    }
+    private readonly bool readOnly;
+
+    /// <summary>What the value says: "120%", "+10%", "3".</summary>
+    internal string Shown => value.Text;
+
+    /// <summary>The track the knob runs on (a test drags it).</summary>
+    internal Element TrackElement => track;
+
+    internal static string Words(WizardStats.Slider stat, int v) =>
+        stat.Unit == "" ? v.ToString() : stat.Min < 0 && v > 0 ? $"+{v}{stat.Unit}" : $"{v}{stat.Unit}";
+
+    private int Snap(int v) => Math.Clamp(Stat.Min + (int)Math.Round((v - Stat.Min) / (double)Stat.Step, MidpointRounding.AwayFromZero) * Stat.Step, Stat.Min, Stat.Max);
+
+    /// <summary>To a value as the player moves it (snapped to a step, kept in range).</summary>
+    internal void Move(int v)
+    {
+        if (readOnly) return;
+        v = Snap(v);
+        if (v == Value) return;
+        Show(v);
+        Moved?.Invoke(v);
+    }
+
+    /// <summary>A step or more to one side, as an arrow key does.</summary>
+    internal void Nudge(int steps)
+    {
+        if (readOnly) return;
+        Move(Value + steps * Stat.Step);
+        LetGo?.Invoke();
+    }
+
+    /// <summary>Shows a value without telling anyone.</summary>
+    internal void Show(int v)
+    {
+        Value = Snap(v);
+        PageParts.Say(value, Words(Stat, Value));
+    }
+
+    private double Fraction(int v) => (v - Stat.Min) / (double)(Stat.Max - Stat.Min);
+
+    public override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        if (e.Button == MouseButton.Left) Focus();
+    }
+
+    public override void OnKeyDown(KeyEventArgs e)
+    {
+        int? to = e.Key switch
+        {
+            Key.Left or Key.Down => Value - Stat.Step,
+            Key.Right or Key.Up => Value + Stat.Step,
+            _ => null,
+        };
+        if (to is not { } v || readOnly) return;
+        Move(v);
+        LetGo?.Invoke();
+        e.Handled = true;
+    }
+
+    private sealed class Track : Element
+    {
+        private const double Knob = 9.5;
+        private static readonly SolidColorBrush Groove = GlTheme.Brush("#1a0d06"), Filled = GlTheme.Brush(Sketch.Rim), Mark = GlTheme.Brush(Sketch.Parchment);
+        private static readonly Pen GroovePen = new(GlTheme.Brush(Sketch.RimDull), 1.4), KnobPen = new(Sketch.PenBrush, 1.8);
+        private static readonly Brush KnobFill = MakeKnobFill();
+        private readonly StatSlider owner;
+        private bool dragging;
+
+        public Track(StatSlider owner) => this.owner = owner;
+
+        private static Brush MakeKnobFill()
+        {
+            var g = new RadialGradientBrush { GradientOrigin = new Point(0.35, 0.3) };
+            g.GradientStops.Add(new GradientStop(Color.Parse("#fff0b0"), 0));
+            g.GradientStops.Add(new GradientStop(Color.Parse("#c99a2e"), 1));
+            return g;
+        }
+
+        private static double Left => Knob + 1;
+        private double Right => Math.Max(Left + 1, RenderBounds.Width - Knob - 1);
+        private double X(int v) => Left + (Right - Left) * owner.Fraction(v);
+
+        public override void OnRender(DrawingContext dc)
+        {
+            var b = RenderBounds;
+            double y = b.Y + b.Height / 2;
+            dc.DrawRoundedRectangle(Groove, GroovePen, new Rect(b.X + Left - 4, y - 4.5, Right - Left + 8, 9), 4.5, 4.5);
+            double from = X(Math.Clamp(0, owner.Stat.Min, owner.Stat.Max)), to = X(owner.Value);
+            if (Math.Abs(to - from) > 0.5)
+                dc.DrawRoundedRectangle(Filled, null, new Rect(b.X + Math.Min(from, to), y - 3, Math.Abs(to - from), 6), 3, 3);
+            double d = X(owner.Stat.Default);                    // where it starts, a little mark
+            dc.DrawRectangle(Mark, null, new Rect(b.X + d - 1, y + 7, 2, 6));
+            dc.DrawEllipse(KnobFill, KnobPen, new Point(b.X + to, y), Knob, Knob);
+        }
+
+        /// <summary>A mouse place of the screen as a place on the track: the bag may be drawn smaller than it was laid out (the <see cref="ScaleBox"/> maps the mouse for hit testing, not for the places it reports).</summary>
+        private double LocalX(double screenX)
+        {
+            for (var p = Parent; p is not null; p = p.Parent)
+                if (p is ScaleBox { Child: { } child } box)
+                {
+                    double ox = child.RenderBounds.X;
+                    return ox + (screenX - ox) / box.Scale;
+                }
+            return screenX;
+        }
+
+        private void MoveTo(double screenX)
+        {
+            var s = owner.Stat;
+            double f = Math.Clamp((LocalX(screenX) - RenderBounds.X - Left) / (Right - Left), 0, 1);
+            owner.Move((int)Math.Round(s.Min + f * (s.Max - s.Min)));
+        }
+
+        public override void OnMouseDown(MouseButtonEventArgs e)
+        {
+            if (e.Button != MouseButton.Left) return;
+            owner.Focus();
+            dragging = true;                 // the host keeps the mouse with this element until the button is let go
+            MoveTo(e.Position.X);
+            e.Handled = true;
+        }
+
+        public override void OnMouseMove(MouseEventArgs e)
+        {
+            if (!dragging) return;
+            MoveTo(e.Position.X);
+            e.Handled = true;
+        }
+
+        public override void OnMouseUp(MouseButtonEventArgs e)
+        {
+            if (!dragging || e.Button != MouseButton.Left) return;
+            dragging = false;
+            owner.LetGo?.Invoke();
+            e.Handled = true;
+        }
+    }
+}

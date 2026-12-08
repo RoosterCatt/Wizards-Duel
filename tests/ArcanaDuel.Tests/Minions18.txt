@@ -1,0 +1,19 @@
+# The minions that the versions of 0.8.0 bring, by hand from docs/w101-reference/mechanics.md, section 21. How to read it: Minions29.txt.
+minion.pack-rat / Rat with Luggage / ice / 2 / 4 / new balance.muted-resolve or 1:w15[] w15[] or 0:w20[target] or 1:w20[target] w20[target] x4
+minion.ice-patch-2 / Frozen Puddle / ice / 2 / 5 / ice.hoarfrost-snare x4, 1:t50[ice]
+minion.ice-patch-4 / Slippery Sidewalk / ice / 4 / 5 / ice.hoarfrost-snare, 1:t50[ice] x4
+minion.ice-patch-6 / Closed Ice Rink / ice / 6 / 5 / ice.hoarfrost-snare, 1:t30[ice], ice.hoarfrost-snare, 1:t30[ice], 1:t50[ice]
+minion.street-cat / Cat from Next Door / myth / 2 / 4 / 0:lengthen1-damage+2 x3, 0:lengthen1-damage+3
+minion.prank-troll / Troll with a Whoopee Cushion / myth / 3 / 5 / myth.cloudy-mirror, new 0:spike35[myth] or myth.hollow-snare or myth.three-wild-rumors or balance.audit-mark x4
+minion.rock-1 / Pebble with a Dream / myth / 1 / 4 / 0:d45 or myth.dusk-flutter x4
+minion.rock-2 / Rock with Opinions / myth / 2 / 5 / 0:d45 or myth.dusk-flutter x5
+minion.rock-3 / Boulder on a Break / myth / 3 / 5 / 0:d45 or myth.dusk-flutter x5
+minion.rock-4 / Garden Statue / myth / 4 / 5 / 0:d45 or myth.dusk-flutter x5
+minion.rock-5 / Monument of Somebody / myth / 5 / 5 / 0:d45 or myth.dusk-flutter or myth.rockjaw-brute x5
+minion.goalkeeper / One-Eyed Goalkeeper / myth / 5 / 6 / death.shroud-veil, ice.tidewall, ice.bastion-pane, death.shroud-veil, ice.tidewall, ice.bastion-pane
+minion.storyteller / One-Eyed Storyteller / myth / 5 / 4 / 0:o60/3, -, 0:o60/3, 0:o60/3, -, 1:o120/3
+minion.director / One-Eyed Director / myth / 7 / 5 / myth.story-time, -, 0:o60/3 x3, 1:o120/3
+minion.swarm / Too Many Grasshoppers / balance / 2 / 5 / 0:b20[balance] or 0:o60/3 or 0:s15[] or 0:t15[] x4, 1:b30[balance] or 1:o120/3 or 1:s25[] or 1:t25[]
+minion.eyebrow-1 / One Burning Eyebrow / fire / 1 / 2 / fire.borrowed-warmth, fire.borrowed-warmth
+minion.eyebrow-2 / Two Burning Eyebrows / fire / 2 / 3 / fire.borrowed-warmth x3
+minion.eyebrow-3 / Burning Beard / fire / 3 / 4 / fire.borrowed-warmth x4

@@ -1,0 +1,129 @@
+# The 128 cards of version 0.7.5, taken from docs/spells by a script that never saw the pack. Same signs as in Cards83.txt, and: cost 3+ice = 3 and an Ice pip, ~ drain, trade<times>(<price>=><what for>)me = given to the caster, @me = of the caster, ? = only looked at, ! = all of them, '|| <when>: ...' = instead.
+fire.sheep-with-matches / Sheep with Matches / 3+fire / 75 / 40 / - / singleEnemy / d410 detonate2x145
+fire.angry-fireplace / Angry Fireplace / 2+fire / 75 / 40 / - / singleEnemy / d470 t30[fire]
+fire.two-slow-fuses / Two Slow Fuses / 3+fire / 75 / 40 / - / singleEnemy / d70 o420/5end o420/5end
+fire.overworked-blacksmith / Overworked Blacksmith / 3+fire / 75 / 40 / - / singleEnemy / d340-420 | global(damage+25[fire])
+fire.smoke-machine / Smoke Machine / 2+fire / 75 / no / - / singleEnemy / d420-460 accuracy-45[]
+fire.boiling-submarine / Boiling Submarine / 3+fire / 75 / no / - / singleEnemy / steal1-charm d415-505
+fire.campfire-moose / Campfire Moose / 3+fire / 75 / 40 / - / singleEnemy / d460 | r450/3
+fire.staring-at-the-sun / Staring at the Sun / 3+myth / 75 / no / - / singleEnemy / o465/5 o465/5
+fire.fireworks-indoors / Fireworks Indoors / 3+life / 75 / no / - / allEnemies / d485
+fire.calamari-revenge / Calamari Revenge / 7+fire / 75 / 190 / - / allEnemies / d695 t25[]
+fire.melted-umbrella / Melted Umbrella / 2 / 100 / 40 / - / singleEnemy / trade2(1 helpfulWard=>o105/3)
+fire.return-to-sender / Return to Sender / 2 / 100 / 40 / - / singleEnemy / trade2(1 harmfulWard@me=>o75/3)
+fire.loan-with-interest / Loan with Interest / 2 / 100 / 70 / - / singleEnemy / trade2(1 harmfulWard@me=>t70[]ot)
+fire.lava-lamp-genie / Lava Lamp Genie / 9 / 75 / 70 / - / singleEnemy / o400/5 o400/5 o400/5 || 4 harmfulWard: d1565
+fire.recycled-armor / Recycled Armor / 2 / 100 / 100 / - / singleEnemy / trade2(1 helpfulWard=>r195/3)me
+fire.ogre-at-the-grill / Ogre at the Grill / 7 / 75 / 100 / - / singleEnemy / o475/5 o475/5 || 3 healOverTime@me: d1855
+fire.grand-finale / Grand Finale / 11 / 75 / no / - / singleEnemy / d1120 || 6 harmfulWard!: d2240
+fire.rocket-with-a-delay / Rocket with a Delay / 6 / 75 / no / - / allEnemies / lengthen1-damage+1 o690/4end
+ice.coat-check-thief / Coat Check Thief / 2+ice / 80 / no / - / singleEnemy / d265-325 steal1-ward
+ice.slippery-doorstep / Slippery Doorstep / 3+ice / 80 / 40 / - / singleEnemy / d385 t55[]
+ice.foggy-glasses / Foggy Glasses / 3+ice / 80 / no / - / singleEnemy / d440-540 accuracy-25[]
+ice.refrigerator-with-legs / Refrigerator with Legs / 2+ice / 80 / 30 / - / singleEnemy / d310 w35[]
+ice.runaway-sleigh / Runaway Sleigh / 3+ice / 80 / no / - / allEnemies / d295 o265/3
+ice.brain-freeze / Brain Freeze / 4+ice / 80 / no / - / singleEnemy / d555 stun
+ice.frozen-shipwreck / Frozen Shipwreck / 3+death / 80 / no / - / singleEnemy / d535
+ice.frozen-frog-choir / Frozen Frog Choir / 3+myth / 80 / no / - / allEnemies / d400
+ice.three-snowplows / Three Snowplows / 7+ice / 80 / no / - / allEnemies / d690
+ice.coats-for-cocoa / Coats for Cocoa / 2+ice / 80 / no / - / selfOrAlly / trade3(1 helpfulWard@me=>h500)
+ice.swords-into-snowmen / Swords into Snowmen / 2 / 100 / 40 / - / singleEnemy / trade2(1 helpfulCharm=>s40[])me
+ice.complaint-igloo / Complaint Igloo / 2 / 100 / 40 / - / selfOrAlly / trade2(1 harmfulCharm=>s40[])
+ice.regifted-cold / Regifted Cold / 2 / 100 / 70 / - / singleEnemy / trade2(1 harmfulCharm@me=>w20[])
+ice.genie-in-a-thermos / Genie in a Thermos / 9 / 80 / 70 / - / singleEnemy / d710 || 4 harmfulCharm: d1490
+ice.icicle-recycling / Icicle Recycling / 2 / 100 / 100 / - / singleEnemy / trade2(1 helpfulCharm=>t35[ice])
+ice.ogre-in-a-scarf / Ogre in a Scarf / 9 / 80 / 100 / - / singleEnemy / d710 || 4 harmfulWard: d1300
+ice.perfect-snowflake / Perfect Snowflake / 11 / 80 / no / - / singleEnemy / d930 || 90 health@me?: d1860
+ice.penguin-judge / Penguin Judge / 10 / 80 / 180 / - / singleEnemy / d760 t40[ice] | s60[target]
+storm.thunder-llama / Thunder Llama / 3+storm / 70 / no / - / singleEnemy / d650 w35[]
+storm.electric-eel-barber / Electric Eel Barber / 3+storm / 70 / no / - / singleEnemy / d575 dispel-charm dispel-charm
+storm.percussive-repair / Percussive Repair / 3+storm / 70 / no / - / singleEnemy / trade1(1 harmfulCharm@me=>) d690
+storm.tree-that-fell-on-you / Tree That Fell on You / 3+life / 70 / no / - / singleEnemy / d805
+storm.swamp-concert / Swamp Concert / 3+death / 70 / no / - / allEnemies / d605
+storm.umbrella-graveyard / Umbrella Graveyard / 7+storm / 70 / no / - / allEnemies / d930 aura3(damage+15[]in)
+storm.jump-start / Jump Start / 3+storm / 70 / 40 / - / singleEnemy / d580 | lengthen2-heal+3
+storm.windy-side-up / Windy Side Up / 2 / 100 / 40 / - / selfOrAlly / trade1(1 damageOverTime=>b35[storm])
+storm.borrowed-battery / Borrowed Battery / 2 / 100 / 40 / - / singleEnemy / trade1(1 healOverTime=>healing+35[])me
+storm.stolen-smoothie / Stolen Smoothie / 3 / 100 / 70 / - / singleEnemy / trade1(1 healOverTime=>r390/3)me
+storm.genie-in-a-blender / Genie in a Blender / 7 / 70 / 70 / - / singleEnemy / d830 || 3 healOverTime@me: d2320
+storm.passive-aggressive-cloud / Passive Aggressive Cloud / 2 / 100 / 100 / - / singleEnemy / trade1(1 damageOverTime@me=>w25[])
+storm.ogre-on-a-trampoline / Ogre on a Trampoline / 9 / 70 / 100 / - / singleEnemy / d1080 || 4 harmfulCharm: d2250
+storm.mystery-switch / Mystery Switch / 2 / 70 / 30 / - / singleEnemy / d10|or|d100|or|d1000
+storm.foot-bath / Foot Bath / 3 / 70 / 75 / - / selfOrAlly / h385 oneof(r225/3;r300/4;r375/5)
+storm.moody-river / Moody River / 6 / 70 / 108 / - / singleEnemy / d675 | oneof(b15[storm];b45[storm];b60[storm])
+storm.nothing-up-your-sleeve / Nothing Up Your Sleeve / 11 / 70 / no / - / singleEnemy / d1400 || 0- helpfulCharm?: d2800
+myth.owl-with-opinions / Owl with Opinions / 3+myth / 80 / no / - / singleEnemy / d520 | s35[]
+myth.apology-basket / Apology Basket / 3+myth / 80 / no / - / selfOrAlly / h1225
+myth.moth-in-armor / Moth in Armor / 3+myth / 80 / 40 / - / singleEnemy / d410 o210/3
+myth.lighthouse-keepers-cat / Lighthouse Keeper's Cat / 2+myth / 80 / no / - / singleEnemy / d400 t35[caster]
+myth.secret-agent-hamsters / Secret Agent Hamsters / 4+myth / 80 / no / - / singleEnemy / d685
+myth.cannonball-yeti / Cannonball Yeti / 2+myth / 80 / no / - / singleEnemy / d425-525
+myth.two-headed-movers / Two-Headed Movers / 2+myth / 80 / no / - / singleEnemy / dispel-ward dispel-ward dispel-ward d395
+myth.blink-twice / Blink Twice / 3+ice / 80 / no / - / singleEnemy / d50 d530
+myth.falling-pianos / Falling Pianos / 3+fire / 80 / no / - / allEnemies / d430
+myth.every-book-at-once / Every Book at Once / 7+myth / 80 / any / - / allEnemies / d750
+myth.imaginary-friends-fault / Imaginary Friend's Fault / 2 / 100 / 40 / - / singleEnemy / trade2(1 harmfulCharm@me=>t35[myth])
+myth.trojan-rubber-duck / Trojan Rubber Duck / 2 / 100 / 40 / - / singleEnemy / trade2(1 helpfulWard=>t35[myth])
+myth.borrowed-door / Borrowed Door / 2 / 100 / 70 / - / singleEnemy / trade2(1 helpfulWard=>s40[])me
+myth.genie-in-a-snow-globe / Genie in a Snow Globe / 11 / 80 / 70 / - / singleEnemy / d950 || 4 helpfulWard@me: d1775
+myth.blame-the-cat / Blame the Cat / 2 / 100 / 100 / - / singleEnemy / trade2(1 harmfulCharm@me=>o70/3end)
+myth.ogre-in-a-fake-mustache / Ogre in a Fake Mustache / 7 / 80 / 100 / - / singleEnemy / o430/5end o430/5end || 3 damageOverTime: d1665
+myth.the-big-twist / The Big Twist / 11 / 80 / no / - / singleEnemy / d1010 || 1 stun?|3 stunBlock@me!: d2020
+life.grumpy-mole / Grumpy Mole / 3+life / 90 / 40 / - / singleEnemy / d375 o200/3end
+life.scout-trading-post / Scout Trading Post / 3+life / 90 / no / - / singleEnemy / d295 push1-ward@life
+life.yoga-sloth / Yoga Sloth / 3+life / 90 / no / - / singleEnemy / d515-555
+life.friendship-bracelet / Friendship Bracelet / 2+life / 90 / no / - / singleEnemy / d370 w25[]
+life.buffet-for-everyone / Buffet for Everyone / 2+life / 90 / no / - / allAllies / h750
+life.rhino-in-a-flower-crown / Rhino in a Flower Crown / 4+life / 90 / no / - / singleEnemy / d525 | absorb250
+life.squirrel-tornado / Squirrel Tornado / 2+life / 90 / no / - / allEnemies / d310-340
+life.spicy-starfruit / Spicy Starfruit / 3+fire / 90 / no / - / singleEnemy / d535
+life.raccoon-picnic / Raccoon Picnic / 3+storm / 90 / no / - / allEnemies / d400
+life.lawn-mower-choir / Lawn Mower Choir / 7+life / 90 / no / - / allEnemies / d690
+life.weeds-into-tea / Weeds into Tea / 2 / 100 / 40 / - / selfOrAlly / trade2(1 harmfulWard=>r145/3)
+life.count-to-ten / Count to Ten / 3 / 100 / 40 / - / selfOrAlly / trade1(1 damageOverTime=>r390/3)
+life.slow-revenge-seed / Slow Revenge Seed / 3 / 100 / 70 / - / singleEnemy / trade1(1 damageOverTime@me=>o180/3end)
+life.genie-in-a-watering-can / Genie in a Watering Can / 7 / 90 / 70 / - / singleEnemy / o400/5end o400/5end || 3 damageOverTime: d1545
+life.lemons-into-lemonade / Lemons into Lemonade / 2 / 100 / 100 / - / selfOrAlly / trade2(1 harmfulWard=>b30[life])
+life.ogre-in-sandals / Ogre in Sandals / 9 / 90 / 100 / - / singleEnemy / d710 || 4 helpfulCharm@me: d1300
+death.haunted-moose-head / Haunted Moose Head / 3+death / 85 / no / - / allEnemies / d300 o270/3
+death.lost-his-head / Lost His Head / 3+death / 85 / no / - / singleEnemy / d530-590
+death.karate-skeleton / Karate Skeleton / 2+death / 85 / 30 / - / singleEnemy / d300 | b45[]
+death.vampire-on-a-diet / Vampire on a Diet / 3+death / 85 / no / - / singleEnemy / d445~0.5 healing-55[]
+death.professional-sigher / Professional Sigher / 3+death / 85 / no / - / singleEnemy / d470 | s50[]
+death.sinking-ferry / Sinking Ferry / 2+death / 85 / no / - / allEnemies / d300~0.5
+death.hearse-in-the-rain / Hearse in the Rain / 3+storm / 85 / no / - / singleEnemy / d485~0.5
+death.frozen-fish-sticks / Frozen Fish Sticks / 3+ice / 85 / no / - / allEnemies / d405
+death.moths-at-midnight / Moths at Midnight / 7+death / 85 / no / - / allEnemies / d630~0.5
+death.pity-party / Pity Party / 6 / 85 / 50 / - / singleEnemy / d475 trade3(1 harmfulCharm=>d165)
+death.rusty-compliments / Rusty Compliments / 2 / 100 / 40 / - / singleEnemy / trade2(1 helpfulCharm=>w20[])
+death.sneeze-in-the-soup / Sneeze in the Soup / 2 / 100 / 40 / - / singleEnemy / trade1(1 healOverTime=>healing-65[])
+death.grave-robbers-discount / Grave Robber's Discount / 2 / 100 / 70 / - / singleEnemy / trade2(1 helpfulCharm=>b30[death])me
+death.genie-in-an-urn / Genie in an Urn / 9 / 85 / 70 / - / singleEnemy / d730 || 4 helpfulCharm@me: d1335
+death.get-worse-soon-card / Get Worse Soon Card / 2 / 100 / 100 / - / singleEnemy / trade1(1 healOverTime=>s25[] s25[])me
+death.ogre-with-a-shovel / Ogre with a Shovel / 11 / 85 / 100 / - / singleEnemy / d900 || 4 helpfulWard@me: d1680
+death.cursed-discount / Cursed Discount / 0 / 100 / 40 / - / selfOrAlly / b35[] b35[] | losehealth5
+death.sold-my-spleen / Sold My Spleen / 0 / 100 / 40 / - / self / losehealth5 pips3
+death.final-notice / Final Notice / 11 / 85 / no / - / singleEnemy / d850~0.5 || 33- health@me?|33- health?: d1700~0.5
+balance.badger-with-a-briefcase / Badger with a Briefcase / 3+balance / 85 / 40 / - / singleEnemy / d390 | aura4(damage+25[])
+balance.strict-diet-plan / Strict Diet Plan / 2+balance / 85 / 30 / - / singleEnemy / d315 healward-60 t30[]
+balance.substitute-teacher / Substitute Teacher / 2+balance / 85 / no / - / singleEnemy / d315-395 w15[] accuracy-25[]
+balance.three-small-accountants / Three Small Accountants / 2+balance / 85 / no / - / singleEnemy / d420-510
+balance.polite-buffalo / Polite Buffalo / 3+balance / 85 / no / - / singleEnemy / d510-590
+balance.sharpened-cat / Sharpened Cat / 3+balance / 85 / no / - / singleEnemy / d500 | b25[]
+balance.jury-duty / Jury Duty / 2+balance / 85 / no / - / singleEnemy / d425@life|or|d425@myth|or|d425@death
+balance.fancy-kitchen-scale / Fancy Kitchen Scale / 1+ice+life / 85 / no / - / singleEnemy / d205@life d205@ice d205
+balance.tie-dye-snake / Tie-Dye Snake / 3+death / 85 / no / - / allEnemies / d410@storm
+balance.endless-meeting / Endless Meeting / 7+balance / 85 / no / - / allEnemies / d705
+balance.watered-down-compliment / Watered Down Compliment / 1 / 100 / 40 / - / singleEnemy / trade4(1 helpfulCharm=>b15[])
+balance.smaller-problems / Smaller Problems / 1 / 100 / 40 / - / selfOrAlly / trade4(1 harmfulWard=>t20[])
+balance.garage-sale / Garage Sale / 3 / 100 / no / - / singleEnemy / trade3(1 anyWard=>pips1) trade3(1 anyWard@me=>pips1)me
+balance.coupon-exchange / Coupon Exchange / 3 / 100 / no / - / singleEnemy / trade3(1 anyCharm=>pips1)me trade3(1 anyCharm@me=>pips1)
+balance.genie-in-a-vacuum-cleaner / Genie in a Vacuum Cleaner / 9 / 85 / 70 / - / singleEnemy / d245 d245@life d245@ice || 2 healOverTime@me&2 helpfulWard@me: d590 d590@life d590@ice
+balance.copied-homework / Copied Homework / 2 / 85 / 75 / - / singleEnemy / d130 trade1(1 helpfulAura?=>aura4(pierce+25[]))me
+balance.ogre-with-a-gavel / Ogre with a Gavel / 9 / 85 / 100 / - / singleEnemy / d245 d245@storm d245@myth || 1 helpfulAura@me&3 harmfulWard: d545 d545@storm d545@myth
+balance.therapy-hammer / Therapy Hammer / 8 / 85 / 90 / - / singleEnemy / trade7(1 harmfulCharm@me=>w15[])me d645
+balance.light-switch-prank / Light Switch Prank / 2 / 60 / no / - / singleEnemy / trade1(1 anyAura=>d405)
+balance.all-eggs-in-one-basket / All Eggs in One Basket / 11 / 85 / no / - / singleEnemy / d955 || 6 helpfulCharm@me!: d1910
+balance.one-size-fits-all / One Size Fits All / 5 / 85 / no / - / singleEnemy / d390 | openblades3
+moon.swamp-monster-costume / Swamp Monster Costume / 3 / 100 / 100 / - / singleEnemy / d115@fire o360/3@fire oneof(accuracy-25[];accuracy-45[];accuracy-65[])
+moon.cardboard-knight-costume / Cardboard Knight Costume / 3 / 100 / 100 / - / singleEnemy / d360@ice oneof(t15[];t30[];t45[])

@@ -1,0 +1,3053 @@
+[
+ {
+  "spell": "Abyssal Wurm",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.worm-under-the-sandbox",
+  "picture": "Screenshots/Spellements/Balance/Abyssal Wurm.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Boxenspiel",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.one-size-fits-nobody",
+  "picture": "Screenshots/Spellements/Balance/Boxenspiel.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Brave Sir Badger",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.badger-with-a-briefcase",
+  "picture": "Screenshots/Spellements/Balance/Brave Sir Badger.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Chameleon Clash",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.undecided-lizard",
+  "picture": "Screenshots/Spellements/Balance/Chameleon Clash.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Chimera",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.committee-beast",
+  "picture": "Screenshots/Spellements/Balance/Chimera.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Dyvim's Resurgence",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.strict-diet-plan",
+  "picture": "Screenshots/Spellements/Balance/Dyvim's Resurgence.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Eldritch Checkmate",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.grandpa-flips-the-board",
+  "picture": "Screenshots/Spellements/Balance/Eldritch Checkmate.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Eldritch Ritual",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.endless-meeting",
+  "picture": "Screenshots/Spellements/Balance/Eldritch Ritual.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Elemental Golem",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.weathervane-golem",
+  "picture": "Screenshots/Spellements/Balance/Elemental Golem.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Gaze of Fate",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.fortune-cookie",
+  "picture": "Screenshots/Spellements/Balance/Gaze of Fate.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Gearhead Destroyer",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.clockwork-arbiter",
+  "picture": "Screenshots/Spellements/Balance/Gearhead Destroyer.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Gearhead Destroyer",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.clockwork-arbiter",
+  "picture": "Screenshots/Spellements/Balance/Gearhead Destroyer.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Hydra",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.three-headed-argument",
+  "picture": "Screenshots/Spellements/Balance/Hydra.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Hydra",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.three-headed-argument",
+  "picture": "Screenshots/Spellements/Balance/Hydra.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Iron Curse",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.rust-bloom",
+  "picture": "Screenshots/Spellements/Balance/Iron Curse.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Iron Curse",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.rust-bloom",
+  "picture": "Screenshots/Spellements/Balance/Iron Curse.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Judgement",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.speeding-ticket",
+  "picture": "Screenshots/Spellements/Balance/Judgement.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "King Artorius (Balance)",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.king-of-equal-slices",
+  "picture": "Screenshots/Spellements/Balance/King Artorius (Balance).png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Locust Swarm",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.dune-skipper",
+  "picture": "Screenshots/Spellements/Balance/Locust Swarm.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Locust Swarm",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.dune-skipper",
+  "picture": "Screenshots/Spellements/Balance/Locust Swarm.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Loremaster",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.substitute-teacher",
+  "picture": "Screenshots/Spellements/Balance/Loremaster.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Loremaster",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.substitute-teacher",
+  "picture": "Screenshots/Spellements/Balance/Loremaster.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Mockenspiel",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.one-size-fits-all",
+  "picture": "Screenshots/Spellements/Balance/Mockenspiel.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Nested Darkness",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.nesting-dolls-are-watching",
+  "picture": "Screenshots/Spellements/Balance/Nested Darkness.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Nested Fury",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.nesting-dolls",
+  "picture": "Screenshots/Spellements/Balance/Nested Fury.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ninja Piglets",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.three-small-accountants",
+  "picture": "Screenshots/Spellements/Balance/Ninja Piglets.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Ninja Piglets",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.three-small-accountants",
+  "picture": "Screenshots/Spellements/Balance/Ninja Piglets.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Obsidian Colossus",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.scalebearer-titan",
+  "picture": "Screenshots/Spellements/Balance/Obsidian Colossus.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Old One's Endgame",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.grandpas-chess-move",
+  "picture": "Screenshots/Spellements/Balance/Old One's Endgame.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Pops' Knuckles",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.grandpas-pep-talk",
+  "picture": "Screenshots/Spellements/Balance/Pops' Knuckles.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Power Nova",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.equinox-flare",
+  "picture": "Screenshots/Spellements/Balance/Power Nova.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ra",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.noonday-auditor",
+  "picture": "Screenshots/Spellements/Balance/Ra.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Rainbow Serpent",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.tie-dye-snake",
+  "picture": "Screenshots/Spellements/Balance/Rainbow Serpent.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sabertooth",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.dentists-nightmare",
+  "picture": "Screenshots/Spellements/Balance/Sabertooth.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Samoorai",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.polite-buffalo",
+  "picture": "Screenshots/Spellements/Balance/Samoorai.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Samoorai",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.polite-buffalo",
+  "picture": "Screenshots/Spellements/Balance/Samoorai.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Sand Wurm",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.worm-in-the-sandbox",
+  "picture": "Screenshots/Spellements/Balance/Sand Wurm.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sandstorm",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.shifting-dunes",
+  "picture": "Screenshots/Spellements/Balance/Sandstorm.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Savage Paw",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.sharpened-cat",
+  "picture": "Screenshots/Spellements/Balance/Savage Paw.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Savage Paw",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.sharpened-cat",
+  "picture": "Screenshots/Spellements/Balance/Savage Paw.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Scales of Destiny",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.fancy-kitchen-scale",
+  "picture": "Screenshots/Spellements/Balance/Scales of Destiny.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scarab",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.abacus-beetle",
+  "picture": "Screenshots/Spellements/Balance/Scarab.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Scarab",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.abacus-beetle",
+  "picture": "Screenshots/Spellements/Balance/Scarab.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Scion of Balance",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.all-eggs-in-one-basket",
+  "picture": "Screenshots/Spellements/Balance/Scion of Balance.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scorpion",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.lopsided-ledger",
+  "picture": "Screenshots/Spellements/Balance/Scorpion.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Scorpion",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.lopsided-ledger",
+  "picture": "Screenshots/Spellements/Balance/Scorpion.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Shadow of Fate",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.unfortunate-cookie",
+  "picture": "Screenshots/Spellements/Balance/Shadow of Fate.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Spectral Blast",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.three-sided-coin",
+  "picture": "Screenshots/Spellements/Balance/Spectral Blast.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Spectral Blast",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.three-sided-coin",
+  "picture": "Screenshots/Spellements/Balance/Spectral Blast.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Spiritual Tribunal",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.jury-duty",
+  "picture": "Screenshots/Spellements/Balance/Spiritual Tribunal.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Spiritual Tribunal",
+  "school": "balance",
+  "path": "C",
+  "ours": "balance.jury-duty",
+  "picture": "Screenshots/Spellements/Balance/Spiritual Tribunal.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Terminus' Strike",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.therapy-hammer",
+  "picture": "Screenshots/Spellements/Balance/Terminus' Strike.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Wheel of Fortune",
+  "school": "balance",
+  "path": "B",
+  "ours": "balance.wheel-of-chores",
+  "picture": "Screenshots/Spellements/Balance/Wheel of Fortune.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Anubis",
+  "school": "death",
+  "path": "B",
+  "ours": "death.good-boy-of-the-tomb",
+  "picture": "Screenshots/Spellements/Death/Anubis.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Avenging Fossil",
+  "school": "death",
+  "path": "B",
+  "ours": "death.grumpy-trilobite",
+  "picture": "Screenshots/Spellements/Death/Avenging Fossil.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Banshee",
+  "school": "death",
+  "path": "B",
+  "ours": "death.hollow-dirge",
+  "picture": "Screenshots/Spellements/Death/Banshee.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Banshee",
+  "school": "death",
+  "path": "C",
+  "ours": "death.hollow-dirge",
+  "picture": "Screenshots/Spellements/Death/Banshee.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Call of Khrulhu",
+  "school": "death",
+  "path": "B",
+  "ours": "death.thing-in-the-drain",
+  "picture": "Screenshots/Spellements/Death/Call of Khrulhu.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Dark Hunger",
+  "school": "death",
+  "path": "B",
+  "ours": "death.ghoul-wants-dessert",
+  "picture": "Screenshots/Spellements/Death/Dark Hunger.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Dark Sprite",
+  "school": "death",
+  "path": "B",
+  "ours": "death.gloom-prick",
+  "picture": "Screenshots/Spellements/Death/Dark Sprite.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Dark Sprite",
+  "school": "death",
+  "path": "C",
+  "ours": "death.gloom-prick",
+  "picture": "Screenshots/Spellements/Death/Dark Sprite.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Deer Knight",
+  "school": "death",
+  "path": "B",
+  "ours": "death.haunted-moose-head",
+  "picture": "Screenshots/Spellements/Death/Deer Knight.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Deer Knight",
+  "school": "death",
+  "path": "C",
+  "ours": "death.haunted-moose-head",
+  "picture": "Screenshots/Spellements/Death/Deer Knight.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Dr. Von's Monster",
+  "school": "death",
+  "path": "B",
+  "ours": "death.weekend-project",
+  "picture": "Screenshots/Spellements/Death/Dr. Von's Monster.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Dream Golem",
+  "school": "death",
+  "path": "B",
+  "ours": "death.gravestone-sentinel",
+  "picture": "Screenshots/Spellements/Death/Dream Golem.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "From Beyond",
+  "school": "death",
+  "path": "B",
+  "ours": "death.drain-thing-brought-friends",
+  "picture": "Screenshots/Spellements/Death/From Beyond.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ghoul",
+  "school": "death",
+  "path": "B",
+  "ours": "death.marrow-leech",
+  "picture": "Screenshots/Spellements/Death/Ghoul.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Ghoul",
+  "school": "death",
+  "path": "C",
+  "ours": "death.marrow-leech",
+  "picture": "Screenshots/Spellements/Death/Ghoul.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Gravestorm",
+  "school": "death",
+  "path": "B",
+  "ours": "death.hearse-in-the-rain",
+  "picture": "Screenshots/Spellements/Death/Gravestorm.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Grim Irredeemer",
+  "school": "death",
+  "path": "B",
+  "ours": "death.librarian-never-forgets",
+  "picture": "Screenshots/Spellements/Death/Grim Irredeemer.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Grim Reader",
+  "school": "death",
+  "path": "B",
+  "ours": "death.overdue-librarian",
+  "picture": "Screenshots/Spellements/Death/Grim Reader.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Headless Horseman",
+  "school": "death",
+  "path": "B",
+  "ours": "death.lost-his-head",
+  "picture": "Screenshots/Spellements/Death/Headless Horseman.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Headless Horseman",
+  "school": "death",
+  "path": "C",
+  "ours": "death.lost-his-head",
+  "picture": "Screenshots/Spellements/Death/Headless Horseman.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Jacques Scratches!",
+  "school": "death",
+  "path": "B",
+  "ours": "death.cat-from-the-crypt",
+  "picture": "Screenshots/Spellements/Death/Jacques Scratches!.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Kiiii-Yaaaa!",
+  "school": "death",
+  "path": "B",
+  "ours": "death.karate-skeleton",
+  "picture": "Screenshots/Spellements/Death/Kiiii-Yaaaa!.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "King Artorius (Death)",
+  "school": "death",
+  "path": "B",
+  "ours": "death.king-of-long-naps",
+  "picture": "Screenshots/Spellements/Death/King Artorius (Death).png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Lord of Night",
+  "school": "death",
+  "path": "B",
+  "ours": "death.vampire-on-a-diet",
+  "picture": "Screenshots/Spellements/Death/Lord of Night.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Lord of Night",
+  "school": "death",
+  "path": "C",
+  "ours": "death.vampire-on-a-diet",
+  "picture": "Screenshots/Spellements/Death/Lord of Night.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Monk of Mourning",
+  "school": "death",
+  "path": "B",
+  "ours": "death.professional-sigher",
+  "picture": "Screenshots/Spellements/Death/Monk of Mourning.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Monk of Mourning",
+  "school": "death",
+  "path": "C",
+  "ours": "death.professional-sigher",
+  "picture": "Screenshots/Spellements/Death/Monk of Mourning.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Monster Mash",
+  "school": "death",
+  "path": "B",
+  "ours": "death.pity-party",
+  "picture": "Screenshots/Spellements/Death/Monster Mash.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Mortality",
+  "school": "death",
+  "path": "B",
+  "ours": "death.card-thirteen",
+  "picture": "Screenshots/Spellements/Death/Mortality.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Pluto's Peril",
+  "school": "death",
+  "path": "B",
+  "ours": "death.demoted-planet",
+  "picture": "Screenshots/Spellements/Death/Pluto's Peril.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Poison",
+  "school": "death",
+  "path": "B",
+  "ours": "death.creeping-rot",
+  "picture": "Screenshots/Spellements/Death/Poison.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Qismah's Curse",
+  "school": "death",
+  "path": "B",
+  "ours": "death.genie-with-fine-print",
+  "picture": "Screenshots/Spellements/Death/Qismah's Curse.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Qismah's Wrath",
+  "school": "death",
+  "path": "B",
+  "ours": "death.genie-reads-page-two",
+  "picture": "Screenshots/Spellements/Death/Qismah's Wrath.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ravenous Swarm",
+  "school": "death",
+  "path": "B",
+  "ours": "death.moths-at-midnight",
+  "picture": "Screenshots/Spellements/Death/Ravenous Swarm.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scarecrow",
+  "school": "death",
+  "path": "B",
+  "ours": "death.raven-parliament",
+  "picture": "Screenshots/Spellements/Death/Scarecrow.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scion of Death",
+  "school": "death",
+  "path": "B",
+  "ours": "death.final-notice",
+  "picture": "Screenshots/Spellements/Death/Scion of Death.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ship of Fools",
+  "school": "death",
+  "path": "B",
+  "ours": "death.sinking-ferry",
+  "picture": "Screenshots/Spellements/Death/Ship of Fools.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Ship of Fools",
+  "school": "death",
+  "path": "C",
+  "ours": "death.sinking-ferry",
+  "picture": "Screenshots/Spellements/Death/Ship of Fools.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Skeletal Dragon",
+  "school": "death",
+  "path": "B",
+  "ours": "death.museum-dinosaur",
+  "picture": "Screenshots/Spellements/Death/Skeletal Dragon.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Skeletal Pirate",
+  "school": "death",
+  "path": "B",
+  "ours": "death.ossuary-blow",
+  "picture": "Screenshots/Spellements/Death/Skeletal Pirate.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Skeletal Pirate",
+  "school": "death",
+  "path": "C",
+  "ours": "death.ossuary-blow",
+  "picture": "Screenshots/Spellements/Death/Skeletal Pirate.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Snack Attack",
+  "school": "death",
+  "path": "B",
+  "ours": "death.midnight-snack-ghoul",
+  "picture": "Screenshots/Spellements/Death/Snack Attack.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sorrow's Shadow",
+  "school": "death",
+  "path": "B",
+  "ours": "death.vulture-out-of-tissues",
+  "picture": "Screenshots/Spellements/Death/Sorrow's Shadow.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Vampire",
+  "school": "death",
+  "path": "B",
+  "ours": "death.moth-eaten-regent",
+  "picture": "Screenshots/Spellements/Death/Vampire.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Vampire",
+  "school": "death",
+  "path": "C",
+  "ours": "death.moth-eaten-regent",
+  "picture": "Screenshots/Spellements/Death/Vampire.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Winged Sorrow",
+  "school": "death",
+  "path": "B",
+  "ours": "death.teary-vulture",
+  "picture": "Screenshots/Spellements/Death/Winged Sorrow.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Wobbegong Frenzy",
+  "school": "death",
+  "path": "B",
+  "ours": "death.frozen-fish-sticks",
+  "picture": "Screenshots/Spellements/Death/Wobbegong Frenzy.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Wraith",
+  "school": "death",
+  "path": "B",
+  "ours": "death.midnight-usher",
+  "picture": "Screenshots/Spellements/Death/Wraith.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Wraith",
+  "school": "death",
+  "path": "C",
+  "ours": "death.midnight-usher",
+  "picture": "Screenshots/Spellements/Death/Wraith.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Ammut",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.grill-crocodile",
+  "picture": "Screenshots/Spellements/Fire/Ammut.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Blast Off!",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.rocket-with-a-delay",
+  "picture": "Screenshots/Spellements/Fire/Blast Off!.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Brimstone Revenant",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.angry-fireplace",
+  "picture": "Screenshots/Spellements/Fire/Brimstone Revenant.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Brimstone Revenant",
+  "school": "fire",
+  "path": "C",
+  "ours": "fire.angry-fireplace",
+  "picture": "Screenshots/Spellements/Fire/Brimstone Revenant.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Burning Rampage",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.two-slow-fuses",
+  "picture": "Screenshots/Spellements/Fire/Burning Rampage.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Efreet",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.overheated-genie",
+  "picture": "Screenshots/Spellements/Fire/Efreet.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Fire Cat",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.spark",
+  "picture": "Screenshots/Spellements/Fire/Fire Cat.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Fire Cat",
+  "school": "fire",
+  "path": "C",
+  "ours": "fire.spark",
+  "picture": "Screenshots/Spellements/Fire/Fire Cat.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Fire Dragon",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.caldera-tortoise",
+  "picture": "Screenshots/Spellements/Fire/Fire Dragon.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Fire Elf",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.scorch-lance",
+  "picture": "Screenshots/Spellements/Fire/Fire Elf.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Fire Elf",
+  "school": "fire",
+  "path": "C",
+  "ours": "fire.scorch-lance",
+  "picture": "Screenshots/Spellements/Fire/Fire Elf.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Fire from Above",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.meteor-delivery",
+  "picture": "Screenshots/Spellements/Fire/Fire from Above.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Fires of Mars",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.red-planet-barbecue",
+  "picture": "Screenshots/Spellements/Fire/Fires of Mars.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Flamelash Squid",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.calamari-revenge",
+  "picture": "Screenshots/Spellements/Fire/Flamelash Squid.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Glacial Golem",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.kiln-sentinel",
+  "picture": "Screenshots/Spellements/Fire/Glacial Golem.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Glimpse of Infinity",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.staring-at-the-sun",
+  "picture": "Screenshots/Spellements/Fire/Glimpse of Infinity.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Heck Hound",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.very-bad-dog",
+  "picture": "Screenshots/Spellements/Fire/Heck Hound.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Helephant",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.kilnback-rhino",
+  "picture": "Screenshots/Spellements/Fire/Helephant.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Helephant",
+  "school": "fire",
+  "path": "C",
+  "ours": "fire.kilnback-rhino",
+  "picture": "Screenshots/Spellements/Fire/Helephant.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Immolate",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.eyebrows-on-fire",
+  "picture": "Screenshots/Spellements/Fire/Immolate.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Immolate",
+  "school": "fire",
+  "path": "C",
+  "ours": "fire.eyebrows-on-fire",
+  "picture": "Screenshots/Spellements/Fire/Immolate.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Inferno Salamander",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.wickwyrm",
+  "picture": "Screenshots/Spellements/Fire/Inferno Salamander.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Into Darkness",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.rocket-nobody-ordered",
+  "picture": "Screenshots/Spellements/Fire/Into Darkness.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Jackall & Hound",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.bickering-hot-dogs",
+  "picture": "Screenshots/Spellements/Fire/Jackall & Hound.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "King Artorius (Fire)",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.king-of-the-barbecue",
+  "picture": "Screenshots/Spellements/Fire/King Artorius (Fire).png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Krampus",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.smoke-machine",
+  "picture": "Screenshots/Spellements/Fire/Krampus.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Meteor Strike",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.wildfire-sweep",
+  "picture": "Screenshots/Spellements/Fire/Meteor Strike.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Nautilus Unleashed",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.boiling-submarine",
+  "picture": "Screenshots/Spellements/Fire/Nautilus Unleashed.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Night Raid",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.meteor-at-midnight",
+  "picture": "Screenshots/Spellements/Fire/Night Raid.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Phantasmania!",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.fireworks-indoors",
+  "picture": "Screenshots/Spellements/Fire/Phantasmania!.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Phoenix",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.ember-plume",
+  "picture": "Screenshots/Spellements/Fire/Phoenix.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Phoenix",
+  "school": "fire",
+  "path": "C",
+  "ours": "fire.ember-plume",
+  "picture": "Screenshots/Spellements/Fire/Phoenix.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Raging Bull",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.kettle-bull",
+  "picture": "Screenshots/Spellements/Fire/Raging Bull.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Rain of Fire",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.hot-coal-forecast",
+  "picture": "Screenshots/Spellements/Fire/Rain of Fire.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "S'more Machine",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.marshmallow-cannon",
+  "picture": "Screenshots/Spellements/Fire/S'more Machine.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scion of Fire",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.grand-finale",
+  "picture": "Screenshots/Spellements/Fire/Scion of Fire.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scorching Scimitars",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.overzealous-kebab-chef",
+  "picture": "Screenshots/Spellements/Fire/Scorching Scimitars.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Shade Scimitars",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.kebab-chef-on-the-night-shift",
+  "picture": "Screenshots/Spellements/Fire/Shade Scimitars.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sun Serpent",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.sunburnt-snake",
+  "picture": "Screenshots/Spellements/Fire/Sun Serpent.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sunbird",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.cinder-strike",
+  "picture": "Screenshots/Spellements/Fire/Sunbird.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Sunbird",
+  "school": "fire",
+  "path": "C",
+  "ours": "fire.cinder-strike",
+  "picture": "Screenshots/Spellements/Fire/Sunbird.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Tenebrous Trebuchet",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.burnt-marshmallow-cannon",
+  "picture": "Screenshots/Spellements/Fire/Tenebrous Trebuchet.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "The Chariot",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.runaway-go-kart",
+  "picture": "Screenshots/Spellements/Fire/The Chariot.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Whitehart Fire",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.campfire-moose",
+  "picture": "Screenshots/Spellements/Fire/Whitehart Fire.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Wicked Bull",
+  "school": "fire",
+  "path": "B",
+  "ours": "fire.kettle-bull-sees-black",
+  "picture": "Screenshots/Spellements/Fire/Wicked Bull.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Abominable Weaver",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.knitting-yeti",
+  "picture": "Screenshots/Spellements/Ice/Abominable Weaver.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Angry Snowpig",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.coat-check-thief",
+  "picture": "Screenshots/Spellements/Ice/Angry Snowpig.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Blight Hound",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.rimefang-boar",
+  "picture": "Screenshots/Spellements/Ice/Blight Hound.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Blight Hound",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.rimefang-boar",
+  "picture": "Screenshots/Spellements/Ice/Blight Hound.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Blizzard",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.whiteout-squall",
+  "picture": "Screenshots/Spellements/Ice/Blizzard.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Celestial Intervention",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.coats-for-cocoa",
+  "picture": "Screenshots/Spellements/Ice/Celestial Intervention.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Climaclysm",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.who-left-the-freezer-open",
+  "picture": "Screenshots/Spellements/Ice/Climaclysm.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Colossus",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.frostplow-ox",
+  "picture": "Screenshots/Spellements/Ice/Colossus.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Colossus",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.frostplow-ox",
+  "picture": "Screenshots/Spellements/Ice/Colossus.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Count Croakula",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.frozen-frog-choir",
+  "picture": "Screenshots/Spellements/Ice/Count Croakula.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Dark Age",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.who-turned-off-the-sun",
+  "picture": "Screenshots/Spellements/Ice/Dark Age.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Dark Weaver",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.yeti-knits-in-the-dark",
+  "picture": "Screenshots/Spellements/Ice/Dark Weaver.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Deathly Depths",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.frozen-shipwreck",
+  "picture": "Screenshots/Spellements/Ice/Deathly Depths.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Deermouse Trap",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.slippery-doorstep",
+  "picture": "Screenshots/Spellements/Ice/Deermouse Trap.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Evil Freeze Ray",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.fridge-light-is-broken",
+  "picture": "Screenshots/Spellements/Ice/Evil Freeze Ray.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Evil Snowman",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.rimeball-lob",
+  "picture": "Screenshots/Spellements/Ice/Evil Snowman.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Evil Snowman",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.rimeball-lob",
+  "picture": "Screenshots/Spellements/Ice/Evil Snowman.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Freeze Ray",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.open-fridge",
+  "picture": "Screenshots/Spellements/Ice/Freeze Ray.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Frost Beetle",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.sleet-mite",
+  "picture": "Screenshots/Spellements/Ice/Frost Beetle.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Frost Beetle",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.sleet-mite",
+  "picture": "Screenshots/Spellements/Ice/Frost Beetle.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Frost Giant",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.boreal-stag",
+  "picture": "Screenshots/Spellements/Ice/Frost Giant.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Frostbite",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.creeping-chill",
+  "picture": "Screenshots/Spellements/Ice/Frostbite.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Great Tri-Roga",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.three-snowplows",
+  "picture": "Screenshots/Spellements/Ice/Great Tri-Roga.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Handsome Fomori",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.foggy-glasses",
+  "picture": "Screenshots/Spellements/Ice/Handsome Fomori.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Handsome Fomori",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.foggy-glasses",
+  "picture": "Screenshots/Spellements/Ice/Handsome Fomori.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Ice Elemental",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.refrigerator-with-legs",
+  "picture": "Screenshots/Spellements/Ice/Ice Elemental.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ice Wyvern",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.glacier-ram",
+  "picture": "Screenshots/Spellements/Ice/Ice Wyvern.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Ice Wyvern",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.glacier-ram",
+  "picture": "Screenshots/Spellements/Ice/Ice Wyvern.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "King Artorius (Ice)",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.king-of-snow-days",
+  "picture": "Screenshots/Spellements/Ice/King Artorius (Ice).png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Lord of Winter",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.landlord-in-january",
+  "picture": "Screenshots/Spellements/Ice/Lord of Winter.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Neptune's Fury",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.planet-of-cold-baths",
+  "picture": "Screenshots/Spellements/Ice/Neptune's Fury.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ratstabber",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.rat-with-an-icicle",
+  "picture": "Screenshots/Spellements/Ice/Ratstabber.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Reindeer Knight",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.runaway-sleigh",
+  "picture": "Screenshots/Spellements/Ice/Reindeer Knight.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Reindeer Knight",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.runaway-sleigh",
+  "picture": "Screenshots/Spellements/Ice/Reindeer Knight.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Scion of Ice",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.perfect-snowflake",
+  "picture": "Screenshots/Spellements/Ice/Scion of Ice.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Shadowhorn",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.mountain-holds-a-grudge",
+  "picture": "Screenshots/Spellements/Ice/Shadowhorn.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Shatterhorn",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.mountain-with-an-attitude",
+  "picture": "Screenshots/Spellements/Ice/Shatterhorn.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Shu",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.sneezing-lion",
+  "picture": "Screenshots/Spellements/Ice/Shu.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Snow Angel",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.snowbank-cherub",
+  "picture": "Screenshots/Spellements/Ice/Snow Angel.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Snow No Mercy",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.snowball-machine-wakes-up",
+  "picture": "Screenshots/Spellements/Ice/Snow No Mercy.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Snow Serpent",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.icicle-eel",
+  "picture": "Screenshots/Spellements/Ice/Snow Serpent.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Snow Serpent",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.icicle-eel",
+  "picture": "Screenshots/Spellements/Ice/Snow Serpent.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Snowball Barrage",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.snowball-machine",
+  "picture": "Screenshots/Spellements/Ice/Snowball Barrage.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "The Hierophant",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.penguin-judge",
+  "picture": "Screenshots/Spellements/Ice/The Hierophant.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Thieving Dragon",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.sticky-fingered-walrus",
+  "picture": "Screenshots/Spellements/Ice/Thieving Dragon.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Volcanic Golem",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.hoarbank-sentinel",
+  "picture": "Screenshots/Spellements/Ice/Volcanic Golem.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Winter Moon",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.brain-freeze",
+  "picture": "Screenshots/Spellements/Ice/Winter Moon.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Winter Moon",
+  "school": "ice",
+  "path": "C",
+  "ours": "ice.brain-freeze",
+  "picture": "Screenshots/Spellements/Ice/Winter Moon.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Woolly Mammoth",
+  "school": "ice",
+  "path": "B",
+  "ours": "ice.carpet-elephant",
+  "picture": "Screenshots/Spellements/Ice/Woolly Mammoth.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Burrowing Bane",
+  "school": "life",
+  "path": "B",
+  "ours": "life.grumpy-mole",
+  "picture": "Screenshots/Spellements/Life/Burrowing Bane.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Camp Bandit",
+  "school": "life",
+  "path": "B",
+  "ours": "life.scout-trading-post",
+  "picture": "Screenshots/Spellements/Life/Camp Bandit.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Centaur",
+  "school": "life",
+  "path": "B",
+  "ours": "life.orchard-warden",
+  "picture": "Screenshots/Spellements/Life/Centaur.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Centaur",
+  "school": "life",
+  "path": "C",
+  "ours": "life.orchard-warden",
+  "picture": "Screenshots/Spellements/Life/Centaur.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Delphic Lamassu",
+  "school": "life",
+  "path": "B",
+  "ours": "life.front-desk-is-closed",
+  "picture": "Screenshots/Spellements/Life/Delphic Lamassu.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Earth Walker",
+  "school": "life",
+  "path": "B",
+  "ours": "life.mossback-bear",
+  "picture": "Screenshots/Spellements/Life/Earth Walker.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Earth Walker",
+  "school": "life",
+  "path": "C",
+  "ours": "life.mossback-bear",
+  "picture": "Screenshots/Spellements/Life/Earth Walker.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Forest Lord",
+  "school": "life",
+  "path": "B",
+  "ours": "life.wildbloom-burst",
+  "picture": "Screenshots/Spellements/Life/Forest Lord.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Gnomes!",
+  "school": "life",
+  "path": "B",
+  "ours": "life.lawn-flamingo",
+  "picture": "Screenshots/Spellements/Life/Gnomes!.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Goat Monk",
+  "school": "life",
+  "path": "B",
+  "ours": "life.yoga-sloth",
+  "picture": "Screenshots/Spellements/Life/Goat Monk.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Goat Monk",
+  "school": "life",
+  "path": "C",
+  "ours": "life.yoga-sloth",
+  "picture": "Screenshots/Spellements/Life/Goat Monk.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Grim Grrnadier",
+  "school": "life",
+  "path": "B",
+  "ours": "life.bear-drops-the-pinecones",
+  "picture": "Screenshots/Spellements/Life/Grim Grrnadier.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Grrnadier",
+  "school": "life",
+  "path": "B",
+  "ours": "life.bear-juggles-pinecones",
+  "picture": "Screenshots/Spellements/Life/Grrnadier.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Hungry Caterpillar",
+  "school": "life",
+  "path": "B",
+  "ours": "life.salad-bar-goat",
+  "picture": "Screenshots/Spellements/Life/Hungry Caterpillar.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Imp",
+  "school": "life",
+  "path": "B",
+  "ours": "life.thistle-kit",
+  "picture": "Screenshots/Spellements/Life/Imp.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Imp",
+  "school": "life",
+  "path": "C",
+  "ours": "life.thistle-kit",
+  "picture": "Screenshots/Spellements/Life/Imp.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "King Artorius (Life)",
+  "school": "life",
+  "path": "B",
+  "ours": "life.king-of-the-garden-party",
+  "picture": "Screenshots/Spellements/Life/King Artorius (Life).png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Lamassu",
+  "school": "life",
+  "path": "B",
+  "ours": "life.bull-at-the-front-desk",
+  "picture": "Screenshots/Spellements/Life/Lamassu.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Legend Golem",
+  "school": "life",
+  "path": "B",
+  "ours": "life.topiary-sentinel",
+  "picture": "Screenshots/Spellements/Life/Legend Golem.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Leprechaun",
+  "school": "life",
+  "path": "B",
+  "ours": "life.acorn-squire",
+  "picture": "Screenshots/Spellements/Life/Leprechaun.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Leprechaun",
+  "school": "life",
+  "path": "C",
+  "ours": "life.acorn-squire",
+  "picture": "Screenshots/Spellements/Life/Leprechaun.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Lord of the Jungle",
+  "school": "life",
+  "path": "B",
+  "ours": "life.gorilla-with-a-leaf-crown",
+  "picture": "Screenshots/Spellements/Life/Lord of the Jungle.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Lord of the Wilds",
+  "school": "life",
+  "path": "B",
+  "ours": "life.gorilla-lost-the-crown",
+  "picture": "Screenshots/Spellements/Life/Lord of the Wilds.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Luminous Weaver",
+  "school": "life",
+  "path": "B",
+  "ours": "life.friendship-bracelet",
+  "picture": "Screenshots/Spellements/Life/Luminous Weaver.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Luminous Weaver",
+  "school": "life",
+  "path": "C",
+  "ours": "life.friendship-bracelet",
+  "picture": "Screenshots/Spellements/Life/Luminous Weaver.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Moody Caterpillar",
+  "school": "life",
+  "path": "B",
+  "ours": "life.goat-skipped-breakfast",
+  "picture": "Screenshots/Spellements/Life/Moody Caterpillar.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Nature's Wrath",
+  "school": "life",
+  "path": "B",
+  "ours": "life.bramble-lash",
+  "picture": "Screenshots/Spellements/Life/Nature's Wrath.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Nature's Wrath",
+  "school": "life",
+  "path": "C",
+  "ours": "life.bramble-lash",
+  "picture": "Screenshots/Spellements/Life/Nature's Wrath.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Phoebus' Will",
+  "school": "life",
+  "path": "B",
+  "ours": "life.sunday-sunrise",
+  "picture": "Screenshots/Spellements/Life/Phoebus' Will.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Pigsie",
+  "school": "life",
+  "path": "B",
+  "ours": "life.buffet-for-everyone",
+  "picture": "Screenshots/Spellements/Life/Pigsie.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ratatoskr's Spin",
+  "school": "life",
+  "path": "B",
+  "ours": "life.squirrel-tornado",
+  "picture": "Screenshots/Spellements/Life/Ratatoskr's Spin.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Ratatoskr's Spin",
+  "school": "life",
+  "path": "C",
+  "ours": "life.squirrel-tornado",
+  "picture": "Screenshots/Spellements/Life/Ratatoskr's Spin.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Rebirth",
+  "school": "life",
+  "path": "B",
+  "ours": "life.group-hug",
+  "picture": "Screenshots/Spellements/Life/Rebirth.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Regenerate",
+  "school": "life",
+  "path": "B",
+  "ours": "life.evergreen-mantle",
+  "picture": "Screenshots/Spellements/Life/Regenerate.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Resurrected Lament",
+  "school": "life",
+  "path": "B",
+  "ours": "life.lawn-mower-choir",
+  "picture": "Screenshots/Spellements/Life/Resurrected Lament.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sacred Charge",
+  "school": "life",
+  "path": "B",
+  "ours": "life.rhino-in-a-flower-crown",
+  "picture": "Screenshots/Spellements/Life/Sacred Charge.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scion of Life",
+  "school": "life",
+  "path": "B",
+  "ours": "life.soup-that-fixes-everything",
+  "picture": "Screenshots/Spellements/Life/Scion of Life.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Seraph",
+  "school": "life",
+  "path": "B",
+  "ours": "life.heartwood-surge",
+  "picture": "Screenshots/Spellements/Life/Seraph.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Seraph",
+  "school": "life",
+  "path": "C",
+  "ours": "life.heartwood-surge",
+  "picture": "Screenshots/Spellements/Life/Seraph.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Spinysaur",
+  "school": "life",
+  "path": "B",
+  "ours": "life.cactosaurus",
+  "picture": "Screenshots/Spellements/Life/Spinysaur.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sprite Swarm",
+  "school": "life",
+  "path": "B",
+  "ours": "life.moths-in-the-medicine-cabinet",
+  "picture": "Screenshots/Spellements/Life/Sprite Swarm.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Starspawn",
+  "school": "life",
+  "path": "B",
+  "ours": "life.spicy-starfruit",
+  "picture": "Screenshots/Spellements/Life/Starspawn.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Taweret",
+  "school": "life",
+  "path": "B",
+  "ours": "life.nurse-hippo",
+  "picture": "Screenshots/Spellements/Life/Taweret.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "The World",
+  "school": "life",
+  "path": "B",
+  "ours": "life.overgrown-globe",
+  "picture": "Screenshots/Spellements/Life/The World.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Whiplash",
+  "school": "life",
+  "path": "B",
+  "ours": "life.twin-seed-pods",
+  "picture": "Screenshots/Spellements/Life/Whiplash.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Wings of Fate",
+  "school": "life",
+  "path": "B",
+  "ours": "life.butterfly-effect",
+  "picture": "Screenshots/Spellements/Life/Wings of Fate.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Wings of Night",
+  "school": "life",
+  "path": "B",
+  "ours": "life.moth-effect",
+  "picture": "Screenshots/Spellements/Life/Wings of Night.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Zand the Bandit",
+  "school": "life",
+  "path": "B",
+  "ours": "life.raccoon-picnic",
+  "picture": "Screenshots/Spellements/Life/Zand the Bandit.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Akashic Library",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.every-book-at-once",
+  "picture": "Screenshots/Spellements/Myth/Akashic Library.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Athena Battle Sight",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.owl-with-opinions",
+  "picture": "Screenshots/Spellements/Myth/Athena Battle Sight.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Athena Battle Sight",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.owl-with-opinions",
+  "picture": "Screenshots/Spellements/Myth/Athena Battle Sight.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Bale Barbarian",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.viking-horror-night",
+  "picture": "Screenshots/Spellements/Myth/Bale Barbarian.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Barbarian's Saga",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.viking-book-club",
+  "picture": "Screenshots/Spellements/Myth/Barbarian's Saga.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Basilisk",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.staring-contest",
+  "picture": "Screenshots/Spellements/Myth/Basilisk.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Blood Bat",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.dusk-flutter",
+  "picture": "Screenshots/Spellements/Myth/Blood Bat.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Blood Bat",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.dusk-flutter",
+  "picture": "Screenshots/Spellements/Myth/Blood Bat.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Celestial Calendar",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.overbooked-calendar",
+  "picture": "Screenshots/Spellements/Myth/Celestial Calendar.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Cursed Colossus",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.statue-blames-you",
+  "picture": "Screenshots/Spellements/Myth/Cursed Colossus.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Cyclops Minion",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.one-eyed-security",
+  "picture": "Screenshots/Spellements/Myth/Cyclops Minion.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Cyclops Minion",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.one-eyed-security",
+  "picture": "Screenshots/Spellements/Myth/Cyclops Minion.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Cyclops",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.fabled-hammerfall",
+  "picture": "Screenshots/Spellements/Myth/Cyclops.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Cyclops",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.fabled-hammerfall",
+  "picture": "Screenshots/Spellements/Myth/Cyclops.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Drop Bear Fury",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.falling-pianos",
+  "picture": "Screenshots/Spellements/Myth/Drop Bear Fury.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ether Golem",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.inkstone-sentinel",
+  "picture": "Screenshots/Spellements/Myth/Ether Golem.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Grendel's Amends",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.apology-basket",
+  "picture": "Screenshots/Spellements/Myth/Grendel's Amends.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Hero of Khrysalis",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.moth-in-armor",
+  "picture": "Screenshots/Spellements/Myth/Hero of Khrysalis.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Hex House",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.grandma-never-leaves",
+  "picture": "Screenshots/Spellements/Myth/Hex House.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Humongofrog",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.epic-stampede",
+  "picture": "Screenshots/Spellements/Myth/Humongofrog.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Improbable Gaze",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.blink-twice",
+  "picture": "Screenshots/Spellements/Myth/Improbable Gaze.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Keeper of the Flame",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.lighthouse-keepers-cat",
+  "picture": "Screenshots/Spellements/Myth/Keeper of the Flame.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Keeper of the Flame",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.lighthouse-keepers-cat",
+  "picture": "Screenshots/Spellements/Myth/Keeper of the Flame.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "King Artorius (Myth)",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.king-of-tall-tales",
+  "picture": "Screenshots/Spellements/Myth/King Artorius (Myth).png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Mark of Meowiarty",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.mysterious-paw-print",
+  "picture": "Screenshots/Spellements/Myth/Mark of Meowiarty.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Medusa",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.bad-hair-day",
+  "picture": "Screenshots/Spellements/Myth/Medusa.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Minotaur",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.twice-told-knight",
+  "picture": "Screenshots/Spellements/Myth/Minotaur.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Minotaur",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.twice-told-knight",
+  "picture": "Screenshots/Spellements/Myth/Minotaur.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Mystic Colossus",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.clumsy-statue",
+  "picture": "Screenshots/Spellements/Myth/Mystic Colossus.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Ninja Pigs",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.secret-agent-hamsters",
+  "picture": "Screenshots/Spellements/Myth/Ninja Pigs.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Ninja Pigs",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.secret-agent-hamsters",
+  "picture": "Screenshots/Spellements/Myth/Ninja Pigs.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Orthrus",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.dog-of-two-minds",
+  "picture": "Screenshots/Spellements/Myth/Orthrus.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Saturn's Reaping",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.hula-hoop-planet",
+  "picture": "Screenshots/Spellements/Myth/Saturn's Reaping.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scion of Myth",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.the-big-twist",
+  "picture": "Screenshots/Spellements/Myth/Scion of Myth.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Serpent Beguiler",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.snake-found-its-confidence",
+  "picture": "Screenshots/Spellements/Myth/Serpent Beguiler.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Snake Charmer",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.snake-with-stage-fright",
+  "picture": "Screenshots/Spellements/Myth/Snake Charmer.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Splashsquatch",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.cannonball-yeti",
+  "picture": "Screenshots/Spellements/Myth/Splashsquatch.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Splashsquatch",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.cannonball-yeti",
+  "picture": "Screenshots/Spellements/Myth/Splashsquatch.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Stone Colossus",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.cairn-crush",
+  "picture": "Screenshots/Spellements/Myth/Stone Colossus.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Stone Colossus",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.cairn-crush",
+  "picture": "Screenshots/Spellements/Myth/Stone Colossus.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Tatzlewurm Horror",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.cat-worm-gets-you-lost",
+  "picture": "Screenshots/Spellements/Myth/Tatzlewurm Horror.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Tatzlewurm Terror",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.cat-worm-gives-directions",
+  "picture": "Screenshots/Spellements/Myth/Tatzlewurm Terror.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "The Emperor",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.emperor-of-the-couch",
+  "picture": "Screenshots/Spellements/Myth/The Emperor.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Thoth",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.know-it-all-ibis",
+  "picture": "Screenshots/Spellements/Myth/Thoth.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Troll",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.rockjaw-brute",
+  "picture": "Screenshots/Spellements/Myth/Troll.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Troll",
+  "school": "myth",
+  "path": "C",
+  "ours": "myth.rockjaw-brute",
+  "picture": "Screenshots/Spellements/Myth/Troll.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Witch's House Call",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.grandma-moves-in",
+  "picture": "Screenshots/Spellements/Myth/Witch's House Call.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Wreckin' Ettin",
+  "school": "myth",
+  "path": "B",
+  "ours": "myth.two-headed-movers",
+  "picture": "Screenshots/Spellements/Myth/Wreckin' Ettin.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Beary Surprise",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.surprise-bear",
+  "picture": "Screenshots/Spellements/Storm/Beary Surprise.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Beary Surprise",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.surprise-bear",
+  "picture": "Screenshots/Spellements/Storm/Beary Surprise.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Bunyip's Rage",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.swamp-concert",
+  "picture": "Screenshots/Spellements/Storm/Bunyip's Rage.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Catalan",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.thunder-llama",
+  "picture": "Screenshots/Spellements/Storm/Catalan.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Catalan",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.thunder-llama",
+  "picture": "Screenshots/Spellements/Storm/Catalan.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Catch of the Day",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.electric-eel-barber",
+  "picture": "Screenshots/Spellements/Storm/Catch of the Day.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Catch of the Day",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.electric-eel-barber",
+  "picture": "Screenshots/Spellements/Storm/Catch of the Day.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Clean Sweep",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.angry-broom",
+  "picture": "Screenshots/Spellements/Storm/Clean Sweep.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Dark & Stormy",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.thunder-soup",
+  "picture": "Screenshots/Spellements/Storm/Dark & Stormy.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Fear of the Dark",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.soup-after-dark",
+  "picture": "Screenshots/Spellements/Storm/Fear of the Dark.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Gloambugs!",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.fireflies-went-goth",
+  "picture": "Screenshots/Spellements/Storm/Gloambugs!.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Glowbug Squall",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.firefly-riot",
+  "picture": "Screenshots/Spellements/Storm/Glowbug Squall.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Hammer of Thor",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.percussive-repair",
+  "picture": "Screenshots/Spellements/Storm/Hammer of Thor.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Heqet",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.thunder-frog",
+  "picture": "Screenshots/Spellements/Storm/Heqet.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Hurricane",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.umbrella-graveyard",
+  "picture": "Screenshots/Spellements/Storm/Hurricane.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Iron Sultan",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.sultan-of-static",
+  "picture": "Screenshots/Spellements/Storm/Iron Sultan.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Jupiter's Might",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.planet-with-a-temper",
+  "picture": "Screenshots/Spellements/Storm/Jupiter's Might.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "King Artorius (Storm)",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.king-of-wet-socks",
+  "picture": "Screenshots/Spellements/Storm/King Artorius (Storm).png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Kraken",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.tempest-crab",
+  "picture": "Screenshots/Spellements/Storm/Kraken.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Kraken",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.tempest-crab",
+  "picture": "Screenshots/Spellements/Storm/Kraken.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Leviathan",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.sever-charm",
+  "picture": "Screenshots/Spellements/Storm/Leviathan.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Lightning Bats",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.cutting-wind",
+  "picture": "Screenshots/Spellements/Storm/Lightning Bats.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Lightning Bats",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.cutting-wind",
+  "picture": "Screenshots/Spellements/Storm/Lightning Bats.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Queen Calypso",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.admiral-of-the-bathtub",
+  "picture": "Screenshots/Spellements/Storm/Queen Calypso.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Queen Calypso",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.admiral-of-the-bathtub",
+  "picture": "Screenshots/Spellements/Storm/Queen Calypso.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Revolutionary Strike",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.jump-start",
+  "picture": "Screenshots/Spellements/Storm/Revolutionary Strike.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Rusalka's Flood",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.river-in-a-worse-mood",
+  "picture": "Screenshots/Spellements/Storm/Rusalka's Flood.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Rusalka's Wrath",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.moody-river",
+  "picture": "Screenshots/Spellements/Storm/Rusalka's Wrath.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Scion of Storm",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.nothing-up-your-sleeve",
+  "picture": "Screenshots/Spellements/Storm/Scion of Storm.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Shade of Musicology",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.marching-band-at-3-am",
+  "picture": "Screenshots/Spellements/Storm/Shade of Musicology.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Shadow Sultan",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.sultan-of-power-cuts",
+  "picture": "Screenshots/Spellements/Storm/Shadow Sultan.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sirens",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.karaoke-mermaids",
+  "picture": "Screenshots/Spellements/Storm/Sirens.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Sound of Musicology",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.marching-band",
+  "picture": "Screenshots/Spellements/Storm/Sound of Musicology.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Storm Lord",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.thunderhead-verdict",
+  "picture": "Screenshots/Spellements/Storm/Storm Lord.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Storm Owl",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.high-voltage-owl",
+  "picture": "Screenshots/Spellements/Storm/Storm Owl.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Storm Shark",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.squall-ray",
+  "picture": "Screenshots/Spellements/Storm/Storm Shark.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Storm Shark",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.squall-ray",
+  "picture": "Screenshots/Spellements/Storm/Storm Shark.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Stormwing",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.thunder-pigeon",
+  "picture": "Screenshots/Spellements/Storm/Stormwing.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Stormzilla",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.volt-heron",
+  "picture": "Screenshots/Spellements/Storm/Stormzilla.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Stormzilla",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.volt-heron",
+  "picture": "Screenshots/Spellements/Storm/Stormzilla.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "The Tower",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.wobbly-tower",
+  "picture": "Screenshots/Spellements/Storm/The Tower.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Thermic Golem",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.lodestone-sentinel",
+  "picture": "Screenshots/Spellements/Storm/Thermic Golem.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Thunder Snake",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.static-newt",
+  "picture": "Screenshots/Spellements/Storm/Thunder Snake.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Thunder Snake",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.static-newt",
+  "picture": "Screenshots/Spellements/Storm/Thunder Snake.png",
+  "left": 245,
+  "top": 436
+ },
+ {
+  "spell": "Tree of Strife",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.tree-that-fell-on-you",
+  "picture": "Screenshots/Spellements/Storm/Tree of Strife.png",
+  "left": 245,
+  "top": 375
+ },
+ {
+  "spell": "Triton",
+  "school": "storm",
+  "path": "B",
+  "ours": "storm.stormlight-keeper",
+  "picture": "Screenshots/Spellements/Storm/Triton.png",
+  "left": 245,
+  "top": 252
+ },
+ {
+  "spell": "Triton",
+  "school": "storm",
+  "path": "C",
+  "ours": "storm.stormlight-keeper",
+  "picture": "Screenshots/Spellements/Storm/Triton.png",
+  "left": 245,
+  "top": 436
+ }
+]

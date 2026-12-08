@@ -1,0 +1,48 @@
+0B|=|190|damage 690 @picked ; sap 5 minion @any for damage 200
+1B|=|140|damage 900 ; bomb 770 after 5 in 2 ; pact
+2B|=|140|damage 440 ; gambit 3 helpfulWard for bomb 250 after 5
+3B|=|68|clear 8 helpfulWard for shield 45% ; dot 1020 over 5 in 3
+4B|=|80|damage 885 ; gambit 4 harmfulWard for pips +1 power & damage 30
+5B|=|100|damage 735 @picked ; 3x shield 55% ; pact
+6B|=|160|clear 4 helpfulWard for dot 115 over 3 fire ; damage 385 @picked
+7B|=|20|damage 325 ; shield 50%
+8B|=|-|2x absorb 525 @ally
+9B|=|40|dot 840 over 5 in 2
+10B|=|110|damage 865 ; 5x trap 70% ; pact
+11B|=|30|damage 365 @picked
+12B|=|150|damage 55 ; damage 360 ; gambit 3 harmfulWard for shield 70%
+13B|=|80|clear 7 harmfulCharm for trap 35% casterSchool ; bomb 820 after 5 in 2
+14B|2|40|dot 175 over 3 ; gambit 1 harmfulWard for minion myth
+15B|=|58|damage 660 ; gambit 4 harmfulWard for trap 65% casterSchool
+16B|=|100|steal 4 ward @picked ; damage 390 @picked
+17B|=|48|damage 530 @picked ; gambit 4 helpfulWard for dot 170 over 4
+18B|=|90|damage 525 ; gambit 4 helpfulWard for trap 55% casterSchool
+19B|9|125|damage 785 ; instead if gambit 4 harmfulWard ; damage 1430
+20B|=|118|damage 630 @picked ; dot 350 over 3 @picked ; pact
+21B|=|118|clear 3 harmfulCharm for dot 75 over 3 ; damage 305 @picked
+22B|=|130|damage 680 @picked ; 3x trap 50% @picked ; pact
+23B|=|130|damage 380 @picked ; gambit 3 helpfulWard for trap 40%
+24B|=|180|bomb 1020 after 6 in 3 ; clear 8 helpfulWard for trap 35% casterSchool
+25B|6|170|damage 65 ; damage 395 ; gambit 2 dot for 2x shield 70%
+26B|=|110|damage 485 ; gambit 2 dot for 2x trap 60%
+27B|4 myth|50|removeShield 5 ; damage 525
+28B|=|40|damage 430 ; shield 65%
+28C|=|40|damage 325 ; 2x shield 60%
+29B|=|-|damage 65 ; gambit 1 helpfulWard for trap 40% casterSchool
+29C|=|-|damage 60 ; gambit 1 helpfulWard for spike 40% casterSchool
+30B|=|-|damage 245 ; gambit 1 dot for 2x trap 65% casterSchool
+30C|=|-|damage 235 ; gambit 1 dot for 2x shield 70%
+31B|4|30|sap 2 minion @caster for trap 65% casterSchool ; minion myth
+31C|4|30|minion myth upgrade
+32B|=|30|damage 300 ; trap 70% casterSchool
+32C|=|30|damage 235 ; 2x trap 50% casterSchool
+33B|=|40|damage 55 ; damage 340 ; clear 4 helpfulWard for trap 40% myth
+33C|=|40|clear 4 helpfulWard for shield 50% ; damage 55 ; damage 340
+34B|=|50|damage 430 ; 2x trap 55% myth
+34C|=|50|damage 345 ; 3x trap 50% myth
+35B|3 myth|NO|damage 530-650
+35C|=|30|steal 3 ward ; damage 340
+36B|=|50|clear 5 harmfulCharm for bomb 100 after 4 ; damage 505
+36C|=|50|clear 5 harmfulCharm for minion myth hits ; damage 435
+37B|=|-|damage 145 ; detonate 1 dot 100% ; gambit 1 helpfulWard for detonate 1 dot 100%
+37C|=|-|damage 155 ; gambit 1 dot for minion myth traps

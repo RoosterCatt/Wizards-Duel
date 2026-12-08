@@ -1,0 +1,37 @@
+# The 36 minion cards of version 0.7.8: numbers from docs/spells, effects by hand from the notes there, by a script that never saw the pack. summon(myth2) = a Myth minion of rank 2.
+fire.fired-over-lunch / Fired Over Lunch / 1 / 100 / no / - / ownMinion / sacrifice | pips3
+fire.better-job-offer / Better Job Offer / 1 / 100 / 40 / - / enemyMinion / borrow2
+fire.grumpy-campfire / Grumpy Campfire / 3 / 100 / 30 / - / self / summon(fire4)
+fire.sir-toasts-a-lot / Sir Toasts-a-Lot / 5 / 100 / 80 / - / self / summon(fire6)
+ice.melted-for-a-good-cause / Melted for a Good Cause / 1 / 100 / 30 / - / ownMinion / sacrifice | h350
+ice.snowman-bouncer / Snowman Bouncer / 3 / 100 / 30 / - / self / summon(ice4)
+ice.uncle-popsicle / Uncle Popsicle / 5 / 100 / 80 / - / self / summon(ice6)
+storm.borrowed-his-batteries / Borrowed His Batteries / 1 / 100 / no / - / ownMinion / sacrifice | pips4
+storm.leaky-faucet / Leaky Faucet / 3 / 100 / 20 / - / self / summon(storm4)
+storm.captain-thunderpants / Captain Thunderpants / 5 / 100 / 80 / - / self / summon(storm6)
+myth.bicycle-helmet / Bicycle Helmet / 0 / 100 / no / - / ownMinion / s70[]
+myth.motivational-poster / Motivational Poster / 0 / 100 / no / - / ownMinion / b40[]
+myth.unpaid-overtime / Unpaid Overtime / 0 / 100 / no / - / ownMinion / restart
+myth.it-was-him-or-me / It Was Him or Me / 1 / 100 / no / - / ownMinion / sacrifice | h400
+myth.duct-tape / Duct Tape / 1 / 100 / no / - / ownMinion / h350
+myth.sold-for-parts / Sold for Parts / 1 / 100 / no / - / ownMinion / sacrifice | pips2
+myth.cardboard-robot / Cardboard Robot / 0 / 100 / any / - / self / summon(myth1)
+myth.troll-temp-agency / Troll Temp Agency / X / 100 / any / - / self / summon(myth2 myth3 myth4)
+myth.one-eyed-security / One-Eyed Security / X / 100 / 30 / - / self / summon(myth2 myth3 myth4 myth5)
+myth.bull-without-a-china-shop / Bull Without a China Shop / 3 / 100 / 40 / - / self / summon(myth4)
+myth.rusty-the-statue / Rusty the Statue / 5 / 100 / 60 / - / self / summon(myth6)
+myth.swapped-backpacks / Swapped Backpacks / 6 / 100 / no / - / ownMinion / swapall
+myth.librarian-with-a-grudge / Librarian with a Grudge / 6 / 100 / 80 / - / self / summon(myth7)
+myth.grandma-moves-in / Grandma Moves In / 6 / 80 / 110 / - / singleEnemy / d505 | summon(myth1)
+life.moths-in-the-medicine-cabinet / Moths in the Medicine Cabinet / 3 / 90 / no / - / allAllies / h55 r525/3 | trade1(1 damageOverTime?=>summon(life1))
+life.hugged-a-little-too-hard / Hugged a Little Too Hard / 1 / 100 / no / - / ownMinion / sacrifice | h450
+life.your-pet-looks-tired / Your Pet Looks Tired / 2 / 100 / 40 / - / enemyMinion / trade1(1 minionRank=>b35[life] b35[life])me
+life.overworked-fairy / Overworked Fairy / 3 / 100 / 20 / - / self / summon(life4)
+life.sir-salad / Sir Salad / 5 / 100 / 80 / - / self / summon(life6)
+death.just-a-little-sip / Just a Little Sip / 1 / 100 / no / - / ownMinion / d300~1
+death.graveyard-shift / Graveyard Shift / X / 100 / 30 / - / self / summon(death2 death3 death4 death5 death6)
+death.midnight-janitor / Midnight Janitor / 5 / 100 / 80 / - / self / summon(death6)
+balance.team-building-exercise / Team Building Exercise / 1 / 100 / no / - / ownMinion / sacrifice | h500
+balance.coach-crocodile / Coach Crocodile / 3 / 100 / 20 / - / self / summon(balance4)
+balance.mystery-roommate / Mystery Roommate / 3 / 100 / 40 / - / self / oneof(summon(fire4);summon(ice4);summon(storm4))
+balance.queen-of-spreadsheets / Queen of Spreadsheets / 5 / 100 / 80 / - / self / summon(balance6)

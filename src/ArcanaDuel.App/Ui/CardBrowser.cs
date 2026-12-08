@@ -1,0 +1,578 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play;
+
+namespace ArcanaDuel.App.Ui;
+
+/// <summary>A set of cards to look through: a filter row on top, and under it every matching card as the real
+/// <see cref="CardControl"/>, in blocks with the school's name above each. Only the rows in view exist as controls, and they
+/// are used again while scrolling, so the number of cards does not matter. The owner decides what a click does
+/// (<see cref="CardClicked"/>), also when a card stands for several versions (<see cref="VersionsOf"/>), and may put a small badge on any card (<see cref="BadgeOf"/>).</summary>
+internal sealed class CardBrowser : Grid
+{
+    private const double Gap = 12;
+    private const double RowHeight = CardControl.CardHeight + 18;   // room under a card for its badge
+    private const double HeadingHeight = 46;
+    private const double TopSpace = 4;
+    private const double LineStep = 96;                             // one wheel notch or arrow key
+
+    /// <summary>One line of the grid: a school's heading (<paramref name="Count"/> is 0) or a row of cards.</summary>
+    private readonly record struct Row(double Top, double Height, string School, int First, int Count);
+
+    private readonly CardFilter _filter;
+    private readonly bool _stacks;
+    private readonly HashSet<string> _schools = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The schools picked in the filter now.</summary>
+    internal IReadOnlyCollection<string> PickedSchools => _schools;
+    private readonly HashSet<CardGroup> _groups = new();
+    private readonly HashSet<int> _pips = new();
+    private bool _pvpOnly;
+    private readonly int _level;
+
+    private readonly TextBox _search = new();
+    private readonly Canvas _viewport = new() { ClipToBounds = true, Background = Brushes.Transparent };
+    private readonly Canvas _content = new();
+    private readonly TranslateTransform _shift = new();
+    private readonly ScrollBar _bar = new() { Orientation = Orientation.Vertical, Focusable = false, Width = 14, Style = BarStyle() };
+    private readonly Border _nothing = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly List<Action> _restyle = new();
+
+    private readonly List<Row> _rows = new();
+    private readonly List<Slot> _slots = new();
+    private readonly Dictionary<string, SchoolHeading> _headings = new(StringComparer.OrdinalIgnoreCase);
+    private int _columns;
+    private bool _layingOut;
+
+    public event Action<Spell>? CardClicked;
+    public event Action<Spell>? CardRightClicked;
+
+    /// <summary>The filter was changed; <see cref="Shown"/> is new.</summary>
+    public event Action? FilterChanged;
+
+    /// <param name="level">The level of the wizard who looks: it says which cards PvP allows.</param>
+    /// <param name="filters">False = only the cards, without the filter row, and every version by itself.</param>
+    public CardBrowser(IReadOnlyList<Spell> spells, int level, bool filters = true)
+    {
+        _level = level;
+        _filter = new CardFilter(spells, stacks: filters);
+        _stacks = filters;
+        Shown = _filter.Apply(new CardQuery());
+        Focusable = true;
+        FocusVisualStyle = null;
+
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        if (filters)
+        {
+            var row = FilterRow();
+            SetColumnSpan(row, 2);
+            Children.Add(row);
+        }
+
+        _content.RenderTransform = _shift;
+        _viewport.Children.Add(_content);
+        SetRow(_viewport, 1);
+        Children.Add(_viewport);
+
+        FillNothing();
+        SetRow(_nothing, 1);
+        Children.Add(_nothing);
+
+        _bar.Margin = new Thickness(8, 0, 0, 0);
+        SetRow(_bar, 1);
+        SetColumn(_bar, 1);
+        Children.Add(_bar);
+
+        _bar.ValueChanged += (_, _) => { if (!_layingOut) ShowRows(); };
+        _viewport.SizeChanged += (_, _) => LayOut(keepPlace: true);
+        MouseWheel += (_, e) => { ScrollBy(-e.Delta / 120.0 * LineStep); e.Handled = true; };
+        PreviewKeyDown += OnKey;
+        // A click beside the search box gives the keys back to the cards.
+        PreviewMouseDown += (_, _) => { if (!_search.IsMouseOver) Focus(); };
+    }
+
+    /// <summary>The cards the filter lets through, in order.</summary>
+    public IReadOnlyList<Spell> Shown { get; private set; }
+
+    /// <summary>All versions of a card, A first. One without versions is alone.</summary>
+    public IReadOnlyList<Spell> VersionsOf(Spell spell) => _filter.Versions(spell);
+
+    /// <summary>How many cards there are without a filter.</summary>
+    public int Total => _filter.Total;
+
+    /// <summary>The short text to show on a card ("2 of 3"), or null for none. Call <see cref="RefreshBadges"/> when an
+    /// answer changes.</summary>
+    public Func<Spell, string?>? BadgeOf { get; set; }
+
+    /// <summary>Shows only the cards of these schools, as if they had been clicked in the filter row.</summary>
+    public void ShowSchools(params string[] schools)
+    {
+        _schools.Clear();
+        _schools.UnionWith(schools.Where(s => _filter.Schools.Contains(s, StringComparer.OrdinalIgnoreCase)));
+        ApplyFilter();
+    }
+
+    /// <summary>The words beside a school's name, for the number of its cards.</summary>
+    public Func<int, string> CountWords { get; init; } = CountText;
+
+    public void RefreshBadges()
+    {
+        foreach (var slot in _slots) SetBadge(slot);
+    }
+
+    // ---- what the tests look at ----
+
+    internal double Offset => _bar.Value;
+    internal double MaxOffset => _bar.Maximum;
+    internal int ControlCount => _slots.Count;
+
+    internal IEnumerable<(Spell Spell, FrameworkElement Control)> Live =>
+        _slots.Where(s => s.Spell is not null && s.Visibility == Visibility.Visible).Select(s => (s.Spell!, (FrameworkElement)s));
+
+    // ---- the filter ----
+
+    private WrapPanel FilterRow()
+    {
+        var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        row.Children.Add(Picks("All schools", _schools, _filter.Schools.Select(s => (s, Palette.SchoolName(s), $"{Palette.SchoolName(s)} cards"))));
+        row.Children.Add(Picks("All kinds", _groups, new[]
+        {
+            (CardGroup.Attack, "Attack", "Cards that do damage"),
+            (CardGroup.Heal, "Heal", "Cards that heal"),
+            (CardGroup.BladeOrTrap, "Blade and trap", "Cards that make a later hit stronger"),
+            (CardGroup.Shield, "Shield", "Cards that make a later hit on you weaker"),
+            (CardGroup.Enchant, "Enchant", "Cards you put on another card in your hand"),
+            (CardGroup.Fusion, "Fusion", "Cards you make out of two others in your hand"),
+            (CardGroup.Other, "Other", "Weaknesses, auras, stuns and the rest"),
+        }));
+        row.Children.Add(Picks("Any pips", _pips, Enumerable.Range(0, CardFilter.ManyPips + 1).Select(n => n == CardFilter.ManyPips
+            ? (n, $"{n}+", $"Cards that cost {n} pips or more")
+            : (n, n.ToString(CultureInfo.InvariantCulture), $"Cards that cost {n} {(n == 1 ? "pip" : "pips")}"))));
+
+        var last = new WrapPanel();
+        var pvp = Pick("PvP only", $"Only cards that a level {_level} wizard may use in PvP");
+        pvp.Margin = new Thickness(0, 0, 14, 8);
+        pvp.Tapped += () => { _pvpOnly = !_pvpOnly; ApplyFilter(); };
+        _restyle.Add(() => pvp.On = _pvpOnly);
+        last.Children.Add(pvp);
+        last.Children.Add(SearchBox());
+        row.Children.Add(last);
+        return row;
+    }
+
+    private static StartScreen.PickButton Pick(string text, string? tip) =>
+        new(text, minWidth: 34, tip) { Padding = new Thickness(9, 4, 9, 5), Margin = new Thickness(0, 0, 5, 8) };
+
+    /// <summary>One group of choices. Any number can be on; the first button turns them all off, which shows everything.</summary>
+    private WrapPanel Picks<T>(string all, HashSet<T> chosen, IEnumerable<(T Value, string Text, string Tip)> choices)
+    {
+        var group = new WrapPanel { Margin = new Thickness(0, 0, 14, 0) };
+        var any = Pick(all, null);
+        any.Tapped += () => { chosen.Clear(); ApplyFilter(); };
+        _restyle.Add(() => any.On = chosen.Count == 0);
+        group.Children.Add(any);
+        foreach (var (value, text, tip) in choices)
+        {
+            var pick = Pick(text, tip);
+            if (value is string school) PutMarkBefore(pick, school);
+            pick.Tapped += () => { if (!chosen.Remove(value)) chosen.Add(value); ApplyFilter(); };
+            _restyle.Add(() => pick.On = chosen.Contains(value));
+            group.Children.Add(pick);
+        }
+        foreach (var restyle in _restyle) restyle();
+        return group;
+    }
+
+    /// <summary>A school as a choice, with its mark.</summary>
+    internal static StartScreen.PickButton SchoolPick(string school)
+    {
+        var pick = new StartScreen.PickButton(Palette.SchoolName(school), minWidth: 34, null) { VerticalAlignment = VerticalAlignment.Center };
+        PutMarkBefore(pick, school);
+        return pick;
+    }
+
+    /// <summary>Shows the whole card while the mouse rests on <paramref name="element"/>. The card is only made when it is needed.</summary>
+    internal static void ShowCardOnHover(FrameworkElement element, Spell spell, int level)
+    {
+        var tip = new ToolTip { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), HasDropShadow = false };
+        element.ToolTip = tip;
+        ToolTipService.SetInitialShowDelay(element, 250);
+        ToolTipService.SetPlacement(element, PlacementMode.Left);
+        element.ToolTipOpening += (_, _) =>
+        {
+            if (tip.Content is not null) return;
+            var card = new CardControl();
+            card.Update(DisplayModels.Face(new CardView(0, spell, false, true), level), selected: false);
+            tip.Content = card;
+        };
+    }
+
+    private static void PutMarkBefore(StartScreen.PickButton pick, string school)
+    {
+        var text = pick.Child;
+        pick.Child = null;
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        line.Children.Add(SchoolMark(school, 20));
+        line.Children.Add(text);
+        pick.Child = line;
+        pick.Padding = new Thickness(6, 4, 9, 5);
+    }
+
+    private Border SearchBox()
+    {
+        _search.FontFamily = Theme.Body;
+        _search.FontSize = 16;
+        _search.Foreground = Theme.Paper;
+        _search.CaretBrush = Theme.Paper;
+        _search.Background = Brushes.Transparent;
+        _search.BorderThickness = new Thickness(0);
+        _search.VerticalContentAlignment = VerticalAlignment.Center;
+        _search.Padding = new Thickness(6, 0, 24, 0);
+        _search.MaxLength = 60;
+
+        var hint = Theme.Label("Search card words", 15, Theme.Body, "#a9c1bd");
+        hint.Margin = new Thickness(9, 0, 0, 0);
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        hint.IsHitTestVisible = false;
+
+        var clear = Theme.Label("×", 20, Theme.Heading, Palette.Paper, bold: true);
+        clear.HorizontalAlignment = HorizontalAlignment.Right;
+        clear.VerticalAlignment = VerticalAlignment.Center;
+        clear.Padding = new Thickness(7, 0, 8, 3);
+        clear.Background = Brushes.Transparent;
+        clear.Cursor = Cursors.Hand;
+        clear.ToolTip = "Clear the search";
+        clear.Visibility = Visibility.Collapsed;
+        clear.MouseLeftButtonDown += (_, e) => { _search.Clear(); _search.Focus(); e.Handled = true; };
+
+        _search.TextChanged += (_, _) =>
+        {
+            bool empty = _search.Text.Length == 0;
+            hint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            clear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            ApplyFilter();
+        };
+
+        var inner = new Grid();
+        inner.Children.Add(hint);
+        inner.Children.Add(_search);
+        inner.Children.Add(clear);
+        return new Border
+        {
+            Child = inner, Width = 190, Height = 33, CornerRadius = new CornerRadius(8), Background = Theme.FeltDeep,
+            BorderBrush = Theme.Brush("#3a6e6f"), BorderThickness = new Thickness(1.6), Margin = new Thickness(0, 0, 0, 8),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+    }
+
+    private void FillNothing()
+    {
+        var text = Theme.Label("No card fits all of that.", 20, Theme.Heading, Palette.Paper, bold: true);
+        text.HorizontalAlignment = HorizontalAlignment.Center;
+        text.Margin = new Thickness(0, 0, 0, 12);
+        var show = new ActionButton("Show all cards") { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0) };
+        show.Click += (_, _) => ClearFilter();
+        var stack = new StackPanel();
+        stack.Children.Add(text);
+        stack.Children.Add(show);
+        _nothing.Child = stack;
+        _nothing.Visibility = Visibility.Collapsed;
+    }
+
+    private void ClearFilter()
+    {
+        _schools.Clear();
+        _groups.Clear();
+        _pips.Clear();
+        _pvpOnly = false;
+        if (_search.Text.Length > 0) _search.Clear();   // applies the filter
+        else ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        foreach (var restyle in _restyle) restyle();
+        Shown = _filter.Apply(new CardQuery { Schools = _schools, Groups = _groups, Pips = _pips, PvPOnly = _pvpOnly, Level = _level, Text = _search.Text });
+        _nothing.Visibility = Shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LayOut(keepPlace: false);
+        FilterChanged?.Invoke();
+    }
+
+    // ---- scrolling ----
+
+    private double PageStep => Math.Max(LineStep, _viewport.ActualHeight - 60);
+
+    private void ScrollBy(double distance) => _bar.Value = Math.Round(Math.Clamp(_bar.Value + distance, 0, _bar.Maximum));
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        bool typing = _search.IsKeyboardFocusWithin;
+        double? move = e.Key switch
+        {
+            Key.Up => -LineStep,
+            Key.Down => LineStep,
+            Key.PageUp => -PageStep,
+            Key.PageDown => PageStep,
+            Key.Home when !typing => -_bar.Maximum,
+            Key.End when !typing => _bar.Maximum,
+            _ => null,
+        };
+        if (move is not { } distance) return;
+        ScrollBy(distance);
+        e.Handled = true;
+    }
+
+    // ---- rows ----
+
+    /// <summary>Works out every row for the current cards and width. <paramref name="keepPlace"/>: after a resize the card
+    /// that was at the top stays there; after a filter change the list starts again from the top.</summary>
+    private void LayOut(bool keepPlace)
+    {
+        double width = _viewport.ActualWidth, view = _viewport.ActualHeight;
+        if (width <= 0 || view <= 0) return;
+
+        var top = keepPlace ? _rows.FirstOrDefault(r => r.Count > 0 && r.Top + r.Height > _bar.Value) : default;
+        double into = _bar.Value - top.Top;
+        bool atStart = _bar.Value <= 0;
+
+        _columns = Math.Max(1, (int)((width + Gap) / (CardControl.CardWidth + Gap)));
+        _rows.Clear();
+        double y = TopSpace;
+        for (int i = 0; i < Shown.Count;)
+        {
+            string school = Shown[i].SchoolId;
+            int end = i;
+            while (end < Shown.Count && Same(Shown[end].SchoolId, school)) end++;
+            Heading(school).SetCount(CountWords(end - i));
+            _rows.Add(new Row(y, HeadingHeight, school, i, 0));
+            y += HeadingHeight;
+            for (; i < end; i += _columns)
+            {
+                _rows.Add(new Row(y, RowHeight, school, i, Math.Min(_columns, end - i)));
+                y += RowHeight;
+            }
+            i = end;
+        }
+
+        double offset = 0;
+        if (keepPlace && !atStart && top.Count > 0)
+            offset = _rows.First(r => r.Count > 0 && top.First < r.First + r.Count).Top + into;
+
+        _layingOut = true;   // the bar moves in two steps here; only the last one is worth drawing
+        _bar.Maximum = Math.Max(0, Math.Ceiling(y - view));
+        _bar.ViewportSize = view;
+        _bar.SmallChange = LineStep;
+        _bar.LargeChange = PageStep;
+        _bar.Visibility = _bar.Maximum > 0 ? Visibility.Visible : Visibility.Hidden;
+        _bar.Value = Math.Round(Math.Clamp(offset, 0, _bar.Maximum));
+        _layingOut = false;
+        ShowRows();
+    }
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Moves the sheet to the scroll position and makes sure exactly the cards of the rows in view are on it. A
+    /// control that already shows a wanted card keeps it; the others are filled again with the cards that are missing.</summary>
+    private void ShowRows()
+    {
+        _shift.Y = -_bar.Value;
+        double from = _bar.Value, to = from + _viewport.ActualHeight;
+
+        var wanted = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
+        var headings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        double left = Math.Max(0, Math.Floor((_viewport.ActualWidth + Gap - _columns * (CardControl.CardWidth + Gap)) / 2));
+        foreach (var row in _rows)
+        {
+            if (row.Top + row.Height <= from) continue;
+            if (row.Top >= to) break;
+            if (row.Count == 0)
+            {
+                headings.Add(row.School);
+                Put(Heading(row.School), left, row.Top);
+            }
+            for (int c = 0; c < row.Count; c++)
+                wanted[Shown[row.First + c]] = new Point(left + c * (CardControl.CardWidth + Gap), row.Top);
+        }
+        foreach (var (school, heading) in _headings)
+            heading.Visibility = headings.Contains(school) ? Visibility.Visible : Visibility.Collapsed;
+
+        var free = new Stack<Slot>();
+        foreach (var slot in _slots)
+        {
+            if (slot.Spell is { } has && wanted.Remove(has, out var at)) Show(slot, at);
+            else free.Push(slot);
+        }
+        foreach (var (spell, at) in wanted)
+        {
+            if (!free.TryPop(out var slot))
+            {
+                slot = new Slot();
+                var made = slot;
+                slot.MouseLeftButtonDown += (_, e) => { CardClicked?.Invoke(made.Spell!); e.Handled = true; };
+                slot.MouseRightButtonDown += (_, e) => { CardRightClicked?.Invoke(made.Spell!); e.Handled = true; };
+                _slots.Add(slot);
+                _content.Children.Add(slot);
+            }
+            slot.Fill(spell, _level, _stacks ? VersionsOf(spell).Count : 1);
+            SetBadge(slot);
+            Show(slot, at);
+        }
+        foreach (var slot in free) slot.Visibility = Visibility.Collapsed;
+    }
+
+    private static void Show(Slot slot, Point at)
+    {
+        Put(slot, at.X, at.Y);
+        slot.Visibility = Visibility.Visible;
+    }
+
+    private static void Put(UIElement element, double x, double y)
+    {
+        Canvas.SetLeft(element, x);
+        Canvas.SetTop(element, y);
+    }
+
+    private void SetBadge(Slot slot)
+    {
+        if (slot.Spell is { } spell) slot.SetBadge(BadgeOf?.Invoke(spell));
+    }
+
+    private SchoolHeading Heading(string school)
+    {
+        if (_headings.TryGetValue(school, out var heading)) return heading;
+        heading = new SchoolHeading(school) { Height = HeadingHeight };
+        _headings[school] = heading;
+        _content.Children.Add(heading);
+        return heading;
+    }
+
+    // ---- the pieces ----
+
+    /// <summary>The place of one card. The card itself takes no mouse: its own hover and right click discard a card from a
+    /// hand, which means nothing here.</summary>
+    private sealed class Slot : Grid
+    {
+        private readonly CardControl _card = new() { IsHitTestVisible = false };
+        private readonly Border _hover = new()
+        {
+            BorderBrush = Theme.Paper, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(14), Margin = new Thickness(-3),
+            IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+        };
+        private readonly TextBlock _badgeText = Theme.Label("", 14, Theme.Heading, Palette.Paper, bold: true);
+        private readonly Border _badge;
+
+        public Slot()
+        {
+            Width = CardControl.CardWidth;
+            Height = CardControl.CardHeight;
+            Background = Brushes.Transparent;
+            Cursor = Cursors.Hand;
+            _badge = new Border
+            {
+                Child = _badgeText, Background = Theme.FeltDeep, BorderBrush = Theme.Paper, BorderThickness = new Thickness(1.6),
+                CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 0, 9, 2), Margin = new Thickness(0, 0, 0, -14),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
+                IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+            };
+            // Kept as one picture while it scrolls: a card is a lot of small shapes. As sharp as the screen it is on.
+            Loaded += (_, _) => _card.CacheMode = new BitmapCache(VisualTreeHelper.GetDpi(this).DpiScaleX) { SnapsToDevicePixels = true };
+            Children.Add(_card);
+            Children.Add(_hover);
+            Children.Add(_badge);
+            MouseEnter += (_, _) => _hover.Visibility = Visibility.Visible;
+            MouseLeave += (_, _) => _hover.Visibility = Visibility.Collapsed;
+        }
+
+        public Spell? Spell { get; private set; }
+
+        /// <param name="versions">How many it stands for. Its letter is only shown when a filter left out the card itself.</param>
+        public void Fill(Spell spell, int level, int versions)
+        {
+            Spell = spell;
+            var face = DisplayModels.Face(new CardView(0, spell, false, true), level);
+            _card.Update(versions > 1 ? face with { Versions = versions, Letter = spell.Version } : face, selected: false);
+            ToolTip = _card.ToolTip;
+        }
+
+        public void SetBadge(string? text)
+        {
+            _badgeText.Text = text ?? "";
+            _badge.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
+    /// <summary>Where a school starts: its mark, its name and how many of its cards are shown.</summary>
+    private sealed class SchoolHeading : StackPanel
+    {
+        private readonly TextBlock _count = Theme.Label("", 16, Theme.Body, Palette.Paper);
+
+        public SchoolHeading(string school)
+        {
+            Orientation = Orientation.Horizontal;
+            var mark = SchoolMark(school, 30);
+            mark.Margin = new Thickness(0, 0, 9, 0);
+            var name = Theme.Label(Palette.SchoolName(school), 22, Theme.Heading, Palette.Paper, bold: true);
+            name.VerticalAlignment = VerticalAlignment.Center;
+            _count.VerticalAlignment = VerticalAlignment.Center;
+            _count.Margin = new Thickness(12, 4, 0, 0);
+            Children.Add(mark);
+            Children.Add(name);
+            Children.Add(_count);
+        }
+
+        public void SetCount(string text) => _count.Text = text;
+    }
+
+    internal static string CountText(int cards) => cards == 1 ? "1 card" : $"{cards} cards";
+
+    /// <summary>A school's own mark on a round patch of its colour. A school without one gets a plain ring.</summary>
+    internal static Border SchoolMark(string school, double size)
+    {
+        string colour = Palette.SchoolColour(school);
+        var ink = Theme.Blend(colour, Palette.Paper, 0.12);
+        FrameworkElement glyph = Palette.IsKnownSchool(school)
+            ? new SchoolMarkGlyph(school, ink.Color)
+            : new Ellipse { Stroke = ink, StrokeThickness = size * 0.1 };
+        glyph.Margin = new Thickness(size * 0.14);
+        return new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = Theme.Brush(colour),
+            BorderBrush = ink, BorderThickness = new Thickness(1.2), Child = glyph, Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+        };
+    }
+
+    /// <summary>A flat scroll bar in the house colours: no arrows, a rounded thumb on a dark track.</summary>
+    internal static Style BarStyle() => (Style)XamlReader.Parse("""
+        <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               TargetType="ScrollBar">
+          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+            <Border Background="#163a3c" CornerRadius="7">
+              <Track x:Name="PART_Track" IsDirectionReversed="True">
+                <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False"><RepeatButton.Template>
+                  <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False"><RepeatButton.Template>
+                  <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+                <Track.Thumb><Thumb MinHeight="40"><Thumb.Template><ControlTemplate TargetType="Thumb">
+                  <Border x:Name="Face" Background="#5b8f8d" CornerRadius="5" Margin="2"/>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#86b3af"/></Trigger>
+                    <Trigger Property="IsDragging" Value="True"><Setter TargetName="Face" Property="Background" Value="#86b3af"/></Trigger>
+                  </ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+              </Track>
+            </Border>
+          </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        """);
+}

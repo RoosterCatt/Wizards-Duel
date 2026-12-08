@@ -1,0 +1,135 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play.Net;
+
+namespace ArcanaDuel.Play;
+
+/// <summary>One thing a person did in a duel: a choice, or leaving it.</summary>
+public sealed record ReplayMove(Seat Place, SeatChoice? Choice = null, bool Gone = false, bool Fled = false);
+
+/// <summary>A saved duel (user, 2026-12-05): its plan and every choice of every person, in the order each of them made them. Computer wizards
+/// need nothing: they choose the same from the same plan. Played back as a duel that is watched, so it goes exactly as it went, as long as
+/// the rules are the same. <see cref="Version"/> and <see cref="Stamp"/> say which game saved it.</summary>
+/// <param name="ViewFrom">The place it is seen from: the person who saved it, side A for somebody who watched.</param>
+public sealed record Replay(string Version, string Stamp, string Title, DateTime Saved, DuelPlan Plan, Seat ViewFrom, IReadOnlyList<ReplayMove> Moves)
+{
+    public const string Extension = ".wdreplay";
+
+    /// <summary>The rules and cards are the ones of this copy of the game, so it goes as it went. Otherwise it may go differently.</summary>
+    [JsonIgnore] public bool SameGame => Stamp == GameStamp.Value;
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
+        MaxDepth = 32,
+        WriteIndented = false,
+    };
+
+    internal static string StampNow => GameStamp.Value;
+
+    /// <summary>"Ben and Cleo against Aric and a computer wizard": the people, or the names of the computers.</summary>
+    public static string TitleOf(DuelPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        string Side(IReadOnlyList<SeatPlan> side) => string.Join(" and ", side.Select(s => s.Person ?? s.Called ?? "a computer wizard"));
+        return $"{Side(plan.SideA)} against {Side(plan.SideB)}";
+    }
+
+    public void Save(string path)
+    {
+        string temp = path + ".part";
+        File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
+        File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>Reads a replay. Null with a reason in plain words when the file is not one this version can play.</summary>
+    public static Replay? Load(ContentPack pack, string path, out string? whyNot)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        whyNot = "This file is not a replay this version can play.";
+        Replay? replay;
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) { whyNot = "The replay is not there any more."; return null; }
+            if (info.Length > 8_000_000) return null;
+            replay = JsonSerializer.Deserialize<Replay>(File.ReadAllText(path), Json);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+        if (replay is null || !IsSane(pack, replay)) return null;
+        whyNot = null;
+        return replay;
+    }
+
+    private static bool IsSane(ContentPack pack, Replay r)
+    {
+        if (r is not { Version: not null, Stamp: not null, Title: not null, Plan: { } plan, Moves: not null }) return false;
+        if (plan is not { SideA: { Count: >= 1 and <= DuelChoices.MaxSide }, SideB: { Count: >= 1 and <= DuelChoices.MaxSide } } || !Enum.IsDefined(plan.Format) || plan.Stats is { IsSane: false } || !plan.HasSaneTurns || !DuelSetup.HasCharacters(pack, plan)) return false;
+        if (!plan.SideA.Concat(plan.SideB).All(s => s is not null && (s.School is null || DuelSetup.IsMainSchool(s.School))
+                && (s.Deck is null || (s.Deck.School == s.School && DeckRules.IsFine(pack, s.Deck))))) return false;
+        if (r.ViewFrom.Team is not (0 or 1) || r.ViewFrom.Position < 0 || r.ViewFrom.Position >= (r.ViewFrom.Team == 0 ? plan.SideA : plan.SideB).Count) return false;
+        return r.Moves.All(m => m is not null && (m.Gone || m.Choice is not null));
+    }
+
+    /// <summary>Starts the duel and feeds it every move: it then goes on by itself, at the pace the screen takes its steps.</summary>
+    public DuelSession Play(ContentPack pack)
+    {
+        var session = DuelSession.Watch(pack, Plan, ViewFrom);
+        var people = Plan.People.ToHashSet();
+        foreach (var move in Moves)
+        {
+            if (!people.Contains(move.Place)) continue;
+            if (move.Gone) session.FeedGone(move.Place, move.Fled);
+            else session.Feed(move.Place, move.Choice!);
+        }
+        return session;
+    }
+}
+
+/// <summary>The replays in one folder, newest first.</summary>
+public sealed class ReplayBook(string folder)
+{
+    public string Folder { get; } = folder;
+
+    /// <summary>A replay on the list: where it is, and what it says (null when the file could not be read).</summary>
+    public sealed record Entry(string Path, Replay? Replay, string? WhyNot);
+
+    public IReadOnlyList<Entry> All(ContentPack pack)
+    {
+        if (!Directory.Exists(Folder)) return Array.Empty<Entry>();
+        return Directory.EnumerateFiles(Folder, "*" + Replay.Extension)
+            .Select(p => (Path: p, When: File.GetLastWriteTimeUtc(p)))
+            .OrderByDescending(p => p.When)
+            .Select(p => { var r = Replay.Load(pack, p.Path, out var why); return new Entry(p.Path, r, why); })
+            .ToArray();
+    }
+
+    /// <summary>Saves it under a name made of the time and the title. Gives the path.</summary>
+    public string Save(Replay replay)
+    {
+        ArgumentNullException.ThrowIfNull(replay);
+        Directory.CreateDirectory(Folder);
+        var bad = System.IO.Path.GetInvalidFileNameChars();
+        string title = new string(replay.Title.Select(c => bad.Contains(c) ? ' ' : c).ToArray()).Trim();
+        if (title.Length > 60) title = title[..60].Trim();
+        string name = $"{replay.Saved.ToLocalTime():yyyy-MM-dd HH-mm-ss} {title}";
+        string path = System.IO.Path.Combine(Folder, name + Replay.Extension);
+        for (int i = 2; File.Exists(path); i++) path = System.IO.Path.Combine(Folder, $"{name} ({i}){Replay.Extension}");
+        replay.Save(path);
+        return path;
+    }
+
+    /// <summary>Removes a replay of this folder for good.</summary>
+    public void Delete(string path)
+    {
+        if (string.Equals(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)), System.IO.Path.GetFullPath(Folder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)
+            && path.EndsWith(Replay.Extension, StringComparison.OrdinalIgnoreCase))
+            File.Delete(path);
+    }
+}

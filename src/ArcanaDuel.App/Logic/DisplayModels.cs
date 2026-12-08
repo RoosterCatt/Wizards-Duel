@@ -1,0 +1,264 @@
+using ArcanaDuel.Core;
+using ArcanaDuel.Play;
+
+namespace ArcanaDuel.App.Logic;
+
+/// <summary>One effect on a wizard, ready to draw: its always-visible label, its hover sentence, a glyph, and the colour
+/// to tint it (the school's, or a neutral tone for a school-less effect). Colour is never the only signal — the label and
+/// glyph carry the meaning too.</summary>
+public sealed record EffectChip(
+    string Label, string Sentence, IconKind Icon, string ColourHex, bool IsBuff, bool IsDebuff);
+
+/// <summary>A chosen spell beside a plate: the card, and the signs of the places it goes to (team, mark 1 to 4).</summary>
+public sealed record ChosenCard(Spell Spell, IReadOnlyList<(int Team, int Mark)> Targets);
+
+/// <summary>One pip marker: power pips and school pips are drawn differently in shape, not only colour.</summary>
+/// <param name="School">The school of a school pip.</param>
+public readonly record struct PipMark(bool IsPower, string? School = null);
+
+/// <summary>A wizard's whole readout as plain data: name, school, health, pips and effects.</summary>
+public sealed record WizardChrome(
+    Seat Seat, string Name, string SchoolId, string SchoolName, string ColourHex,
+    int Health, int MaxHealth, double HealthFraction, string HealthText,
+    IReadOnlyList<PipMark> Pips, IReadOnlyList<EffectChip> Effects, bool IsDefeated, bool IsPlayer, int Mark, int Level)
+{
+    /// <summary>The badge the person wears under their name, and their plate trim (user, 2026-12-05, item 15).</summary>
+    public string? Badge { get; init; }
+    public PlateLook? Trim { get; init; }
+
+    /// <summary>"2 pips, 1 power pip, 1 Fire pip".</summary>
+    public string PipWords
+    {
+        get
+        {
+            var parts = Pips.Where(p => p.School is not null).GroupBy(p => p.School!).Select(g => (g.Count(), $"{Palette.SchoolName(g.Key)} pip"))
+                .Append((Pips.Count(p => p.IsPower), "power pip")).Append((Pips.Count(p => !p.IsPower && p.School is null), "pip"));
+            return string.Join(", ", parts.Where(p => p.Item1 > 0).Select(p => $"{p.Item1} {p.Item2}{(p.Item1 == 1 ? "" : "s")}"));
+        }
+    }
+
+    public string Title => Shape is { } s ? $"{s.Kind.Name} ({SchoolName}), {Times(s.RoundsLeft, "round")} left" : Minion is { } m ? $"{SchoolName} minion, rank {m.Rank}"
+        : Boss is not null ? $"{SchoolName} boss, level {Level}" : $"{SchoolName} wizard, level {Level}";
+
+    /// <summary>What goes round it in the ring.</summary>
+    public ArenaLook Look { get; init; } = ArenaLook.Nothing;
+
+    /// <summary>The spell this wizard of the own side chose and has not cast, and the places it is aimed at (item 14b). Null = none.</summary>
+    public ChosenCard? Chosen { get; init; }
+
+    /// <summary>What it is besides a name and a school, when it is a minion.</summary>
+    public MinionView? Minion { get; init; }
+
+    /// <summary>What it is instead of a wizard for now.</summary>
+    public ShapeView? Shape { get; init; }
+
+    /// <summary>The boss it is, as <c>boss.death</c> (boss-4v8.md): it has its own figure. Null for anybody else.</summary>
+    public string? Boss { get; init; }
+
+    /// <summary>Its team of four does not cast this round (4 against 8); the plate says "rests".</summary>
+    public bool IsResting { get; init; }
+
+    /// <summary>The picture that stands in the ring instead of a wizard, or null.</summary>
+    public string? Picture => Shape?.Kind.Id ?? Minion?.Kind.Id ?? Boss;
+
+    /// <summary>True when the picture is a whole figure drawn full size (a shape or a boss), not a small minion.</summary>
+    public bool IsFigure => Shape is not null || (Minion is null && Boss is not null);
+
+    /// <summary>What stands where a wizard's pips are: for a minion what is left of its work.</summary>
+    public string PipNote => Minion switch
+    {
+        null => "no pips",
+        { Arriving: true } => "starts next round",
+        { BorrowedTurns: > 0 } m => $"works for {(Seat.Team == 0 ? "them" : "you")}, {Times(m.BorrowedTurns, "turn")}",
+        { CastsLeft: var left } => $"Spells left: {left}",
+    };
+
+    /// <summary>The same where there is little room.</summary>
+    public string ShortPipNote => Minion switch
+    {
+        null => "no pips",
+        { Arriving: true } => "next round",
+        { BorrowedTurns: > 0 } => Seat.Team == 0 ? "for them" : "for you",
+        { CastsLeft: var left } => $"Spells left: {left}",
+    };
+
+    /// <summary>What a minion does, for the hover. Null for a wizard.</summary>
+    public string? Work => Minion is { } m ? $"{MinionText.Who(m.Kind)}. It casts, turn by turn: {MinionText.InOneLine(m.Kind)}."
+        : Shape is { } s ? $"{Name} is {MinionText.Who(s.Kind)}, for {Times(s.RoundsLeft, "more round")}.{string.Concat(MinionText.Traits(s.Kind).Select((t, i) => (i == 0 ? " It has: " : ", ") + t))}" : null;
+
+    private static string Times(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
+}
+
+/// <summary>A card's whole face as plain data (what the 2D card prints), from <see cref="CardText"/> plus our palette.</summary>
+public sealed record CardFace(
+    int Id, string Title, string SchoolId, string ColourHex, string Cost, string Kind,
+    IReadOnlyList<string> Lines, string Accuracy, string Where, string? CopyLimit,
+    bool IsTreasure, bool CanPay, IconKind KindIcon,
+    bool Standard, bool Advanced, int? AdvancedLevel, string SpellId, bool TooHigh)
+{
+    /// <summary>The school of every school pip it asks for besides <see cref="Cost"/>, and "shadow" for every shadow pip.</summary>
+    public IReadOnlyList<string> SchoolPips { get; init; } = Array.Empty<string>();
+    public string CostWords { get; init; } = "";
+
+    /// <summary>The name of the card that was put on it, or null.</summary>
+    public string? EnchantName { get; init; }
+
+    /// <summary>The minions it can bring, to show what they cast.</summary>
+    public IReadOnlyList<MinionKind> Minions { get; init; } = Array.Empty<MinionKind>();
+
+    /// <summary>The colour of the wizards who make it out of two others, for a card that is in no deck.</summary>
+    public string? MakerHex { get; init; }
+
+    /// <summary>A, B or C on a card of which there are several versions, or null.</summary>
+    public string? Letter { get; init; }
+
+    /// <summary>How many versions this card stands for where all of them are one card.</summary>
+    public int Versions { get; init; } = 1;
+
+    /// <summary>What it is made of, or null.</summary>
+    public string? MadeOf { get; init; }
+
+    /// <summary>What it can become together with another card, one line for each.</summary>
+    public IReadOnlyList<string> Fuses { get; init; } = Array.Empty<string>();
+
+    /// <summary>The other one is in the hand too.</summary>
+    public bool FusesNow { get; init; }
+
+    /// <summary>In this duel it cannot be cast, only fused.</summary>
+    public bool OnlyForFusing { get; init; }
+
+    /// <summary>Fast PvP's pierce for this card (0.2), shown in a box of its own at the bottom of the picture; 0 when none.</summary>
+    public double FastPierce { get; init; }
+
+    /// <summary>What it does, short and with signs (<see cref="CardSigns"/>): the text on the card. <see cref="Lines"/> say the same in words.</summary>
+    public IReadOnlyList<string> Signs { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>Turns Play's text helpers and snapshots into plain draw-ready models. Pure: no WPF, unit-tested.</summary>
+public static class DisplayModels
+{
+    public static EffectChip Chip(CombatantEffect e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        var info = EffectText.For(e);
+        string colour = info.Schools.Count > 0 ? Palette.SchoolColour(info.Schools[0]) : NeutralFor(e.Kind);
+        bool buff = e.Kind is CombatantEffectKind.Charm or CombatantEffectKind.HealWard ? e.Percent > 0 : e.Kind == CombatantEffectKind.Prism ? e.IsCharm : IsBuff(e.Kind);
+        bool debuff = e.Kind is CombatantEffectKind.Charm or CombatantEffectKind.HealWard ? e.Percent < 0 : e.Kind == CombatantEffectKind.Prism ? !e.IsCharm : IsDebuff(e.Kind);
+        return new EffectChip(info.Label, info.Sentence, info.Icon, colour, buff, debuff);
+    }
+
+    /// <summary>A spell that comes on the wizard's next turn.</summary>
+    private static EffectChip Waiting(Spell spell) => new($"Next: {spell.Name}",
+        $"{spell.FullName} is paid for. It comes on the next turn of this wizard, {(spell.Delay == Delay.Before ? "before" : "after")} the card of that turn.",
+        IconKind.Waiting, Palette.SchoolColour(spell.SchoolId), IsBuff: true, IsDebuff: false);
+
+    private static string NeutralFor(CombatantEffectKind kind) => kind switch
+    {
+        CombatantEffectKind.HealOverTime or CombatantEffectKind.HealWard => Palette.SchoolColour("life"),
+        CombatantEffectKind.Aura or CombatantEffectKind.Taunt => Palette.Gold,
+        CombatantEffectKind.Guardian or CombatantEffectKind.Pacified => Palette.SchoolColour("life"),
+        CombatantEffectKind.Form or CombatantEffectKind.Contract or CombatantEffectKind.Pact => Palette.SchoolColour("shadow"),
+        CombatantEffectKind.Stun or CombatantEffectKind.Spike or CombatantEffectKind.Beguiled or CombatantEffectKind.Confused => Palette.Danger,
+        CombatantEffectKind.StunBlock or CombatantEffectKind.CounterCover => Palette.Felt2,
+        _ => Palette.Neutral,
+    };
+
+    private static bool IsBuff(CombatantEffectKind kind) => kind
+        is CombatantEffectKind.Blade or CombatantEffectKind.Shield or CombatantEffectKind.HealOverTime
+        or CombatantEffectKind.StunBlock or CombatantEffectKind.Absorb or CombatantEffectKind.CounterCover or CombatantEffectKind.Form or CombatantEffectKind.Guardian;
+
+    private static bool IsDebuff(CombatantEffectKind kind) => kind
+        is CombatantEffectKind.Weakness or CombatantEffectKind.Trap or CombatantEffectKind.DamageOverTime
+        or CombatantEffectKind.Stun or CombatantEffectKind.Counter or CombatantEffectKind.Spike or CombatantEffectKind.Beguiled or CombatantEffectKind.Confused or CombatantEffectKind.Contract;
+
+    /// <summary>Shadow pips look like the pips of a school.</summary>
+    private const string Shadow = "shadow";
+
+    public static IReadOnlyList<PipMark> Pips(int plain, int power, IReadOnlyList<string>? schools = null, int shadow = 0)
+    {
+        var marks = new List<PipMark>();
+        foreach (string s in schools ?? Array.Empty<string>()) marks.Add(new PipMark(false, s));
+        for (int i = 0; i < power; i++) marks.Add(new PipMark(true));
+        for (int i = 0; i < plain; i++) marks.Add(new PipMark(false));
+        for (int i = 0; i < shadow; i++) marks.Add(new PipMark(false, Shadow));       // apart from the seven, so they come last
+        return marks;
+    }
+
+    /// <summary>The same effects once, with how many there are, in the order they first come: "+35% Fire dealt, x2" (user, 2026-12-05).</summary>
+    public static IReadOnlyList<(EffectChip Chip, int Count)> Grouped(IEnumerable<EffectChip> chips) =>
+        chips.GroupBy(c => (c.Label, c.Sentence, c.Icon, c.ColourHex)).Select(g => (g.First(), g.Count())).ToArray();
+
+    /// <summary>"+35% Fire dealt, x2".</summary>
+    public static string Counted(EffectChip chip, int count) => count > 1 ? $"{chip.Label}, x{count}" : chip.Label;
+
+    /// <summary>"6,400/6,400", as Wizard101 writes it.</summary>
+    public static string HealthOf(int health, int most) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{health:N0}/{most:N0}");
+
+    /// <summary>The same with what the wizard chose, from <see cref="DuelView.Plans"/>.</summary>
+    public static WizardChrome Chrome(WizardView w, int sideSize, IReadOnlyList<PlanView> plans) =>
+        plans.FirstOrDefault(p => p.Seat == w.Seat) is { } plan
+            ? Chrome(w, sideSize) with { Chosen = new ChosenCard(plan.Spell, plan.Targets.Select(t => (t.Team, CircleLayout.Of(t, sideSize).Mark)).ToArray()) }
+            : Chrome(w, sideSize);
+
+    public static WizardChrome Chrome(WizardView w, int sideSize)
+    {
+        ArgumentNullException.ThrowIfNull(w);
+        double frac = w.MaxHealth > 0 ? Math.Clamp((double)w.Health / w.MaxHealth, 0.0, 1.0) : 0.0;
+        var effects = w.Waiting.Select(Waiting).Concat(w.Effects.Select(Chip)).ToArray();
+        var mark = CircleLayout.Of(w.Seat, sideSize).Mark;
+        return new WizardChrome(
+            w.Seat, w.Name, w.SchoolId, Palette.SchoolName(w.SchoolId), Palette.SchoolColour(w.SchoolId),
+            w.Health, w.MaxHealth, frac, HealthOf(w.Health, w.MaxHealth),
+            Pips(w.PlainPips, w.PowerPips, w.SchoolPips, w.ShadowPips), effects, w.IsDefeated, w.IsPlayer, mark, w.Level)
+        {
+            Minion = w.Minion, Shape = w.Shape, Boss = w.Boss, IsResting = w.IsResting, Look = ArenaSigns.Of(w),
+            Badge = w.Badge, Trim = Badges.FindLook(w.Look) is { } trim && (trim.School is null || trim.School == (w.OwnSchoolId ?? w.SchoolId)) ? trim : null,
+        };
+    }
+
+    /// <summary>A card of the player's hand, with what it can become together with another one.</summary>
+    public static CardFace HandFace(DuelView view, CardView card)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var fusions = view.Fusions.Where(f => f.CardId == card.Id).DistinctBy(f => f.Into.Family).ToArray();      // its versions are chosen while fusing
+        return Face(card, view.Player.Level) with
+        {
+            FusesNow = fusions.Any(f => f.PartnerId is not null),
+            Fuses = fusions.Select(f => $"Fuses with {(f.Into.Fusion!.A == card.Spell.Family ? f.Into.Fusion.NameB : f.Into.Fusion.NameA)} "
+                + $"{(f.PartnerId is null ? "from your deck" : "in your hand")} into {f.Into.Name}.").ToArray(),
+        };
+    }
+
+    /// <param name="level">The level of the wizard it is for: a card that PvP allows only to higher ones is marked.</param>
+    public static CardFace Face(CardView card, int level)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        var info = CardText.For(card.Spell, card.IsTreasure);
+        var spell = card.Spell;
+        return new CardFace(
+            card.Id, info.Title, info.SchoolId, Palette.SchoolColour(info.SchoolId), info.Cost, info.Kind,
+            info.Lines.Select(l => l.Text).ToArray(), info.Accuracy, info.Where, info.CopyLimit,
+            card.IsTreasure, card.CanPay && !card.OnlyForFusing, info.KindIcon,
+            Standard: spell.AllowedInPvE, Advanced: spell.AllowedInPvP, AdvancedLevel: spell.PvPLevel, SpellId: spell.Family,
+            TooHigh: DeckRules.IsAbove(spell, level))
+        {
+            SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, FastPierce = card.FastPierce,
+            Letter = spell.Letter, MadeOf = info.MadeOf, MakerHex = spell.GoesInDecks ? null : Palette.SchoolColour(spell.Fusion!.School),
+            Minions = spell.Summons.Distinct().ToArray(),
+        };
+    }
+
+    /// <summary>The line of who goes first and the order, at most about two lines at the top of a duel (user 2026-12-07: nothing may squeeze the duel). What does not
+    /// fit ends in "..." with the count left; <c>Full</c> is the whole line, for the hover.</summary>
+    public static (string Shown, string Full) OrderLine(string first, IReadOnlyList<string> names, int maxChars = 118)
+    {
+        string full = $"{first}.   Order: {string.Join(", ", names)}";
+        if (full.Length <= maxChars) return (full, full);
+        for (int keep = names.Count - 1; keep > 0; keep--)
+        {
+            string shown = $"{first}.   Order: {string.Join(", ", names.Take(keep))}, ... ({names.Count - keep} more)";
+            if (shown.Length <= maxChars) return (shown, full);
+        }
+        return ($"{first}.   Order: {names[0]}, ... ({names.Count - 1} more)", full);
+    }
+}

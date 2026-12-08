@@ -1,0 +1,67 @@
+Wizard's Duel {VERSION} for Linux - test build
+=================================================
+
+Thank you for trying it! This is the WHOLE game now, the same one Windows players have, drawn by our
+own engine: the title screen, signing in, the start screen, duels against the computer, boss fights,
+cards and decks, drafts, stats, badges, schools, sandbox options, replays, and Play with others
+(lobbies, tournaments and chat). It has sound and music. It can play together with Windows players.
+
+1. Unpack it:   tar -xzf {ARCHIVE}
+   (or open it with your file manager and extract it)
+
+2. Open a terminal in the folder {FOLDER} and run these two quick checks first:
+       ./WizardsDuelGL --check
+   A small window shows for about a second and closes by itself. It writes the file
+   WizardsDuelGL-check.txt next to the program.
+       ./WizardsDuelGL --autoplay
+   No window: the computer plays a whole duel against itself and prints one line, like
+   "Duel over after 10 rounds (seed 21): the other side won." It should end by itself in a few seconds.
+
+3. Then play:
+       ./WizardsDuelGL
+   Please try every page. You do not have to be thorough, but tell us about any one that looks wrong:
+     - the title screen: Play, Schools, Sandbox Options, Play with others, Quit. Press Play, type a
+       name and sign in,
+     - on the start screen press "Enter the duel" and play a WHOLE duel against the computer
+       (click a card, then a glowing wizard; or Pass; the speed buttons at the top are Normal, Fast, Instant).
+       At the end screen press "Play again" once, and try "Save replay",
+     - Boss fights: pick a boss and play a bit,
+     - All cards: scroll the whole list (is it smooth?), use the filters, click a card,
+     - Decks: make a deck with "Create deck", add and remove cards, rename it,
+     - Stats, Badges, Schools, Sandbox Options (move a slider), Replays (watch the one you saved),
+     - a draft, if you can (Tournament on the start screen, host it on your own, pick Draft),
+     - listen: are there sounds when cards are cast, and music? (Sound and Music buttons turn them down.)
+     - Menu (or Esc) during a duel asks first, because leaving a duel counts as lost.
+     - make the window bigger and smaller; close it with the X button; Esc on the title closes it too.
+   The text is in a free font (Lato), so a card line may wrap at a different word than on Windows.
+   That is expected. Pictures, frames and numbers should be the same.
+
+4. THE BIG TEST - play with someone else, if you can. Pick "Play with others" on the title screen.
+   One of you presses Host and tells the other the address it shows; the other types it and presses Join.
+   The other player can be on Windows (the matching Windows game: use the file we send you for this
+   test) or a second copy of this Linux game. A friend on another computer is best; if you
+   only have one computer, tell us so. Then:
+     - can you see each other in the lobby, with names and schools?
+     - does chat work, both ways (lobby chat, and team chat in a duel)?
+     - start a duel together and play it to the end. Did it finish? Did both of you see the same result?
+     - if you are 3 or more, try a tournament too.
+   Tell us who was hosting, who was joining, and which system each was on (Linux or Windows).
+   Everybody needs the same game build. If the game says the versions do not match, tell us exactly
+   what it said (and the version number at the top of each window): that is useful news too.
+
+5. Send back:
+     - the file WizardsDuelGL-check.txt,
+     - the line that --autoplay printed,
+     - did the duel play to the end? Was there sound and music? Anything that looked wrong or got stuck?
+     - which pages you tried, and which (if any) looked wrong or did nothing,
+     - the play-with-others result from step 4: could you see each other, chat, and finish a duel?
+   If it did not start or it broke: what the terminal printed, and WizardsDuelGL-error.txt if there is one
+   (it is next to the program), and the file error.log in ~/.local/share/WizardsDuel if there is one.
+
+"Permission denied"? Run:  chmod +x WizardsDuelGL
+No sound but a picture? It plays through ALSA, so on PipeWire or PulseAudio the "pipewire-alsa" or
+"pulseaudio-alsa" package must be there. Tell us which one you have.
+Can not join or host? A firewall may block the game. Tell us what the screen said.
+Needs: 64-bit Linux with a desktop (X11, or Wayland with XWayland) and OpenGL 3.3.
+Nothing is installed; delete the folder to remove it (your name, decks and settings are in
+~/.local/share/WizardsDuel).

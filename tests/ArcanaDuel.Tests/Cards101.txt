@@ -1,0 +1,102 @@
+# The last 101 cards, of version 0.7.10. Written out by Show of Cards226Tests after tools/spell-batch/check-0.7.10.py had compared the cards with docs/spells. Same signs as in the other files.
+shadow.woke-up-angry / Woke Up Angry / 0+shadow / 100 / 100 / - / singleEnemy / pact(harmfulWard 5) | form3(damage+25[] pierce+25[]) pips1@fire
+shadow.designated-bodyguard / Designated Bodyguard / 0+shadow / 100 / 100 / - / self / form3(damage-30[]in intercept+50[]) pips1@ice | pact(helpfulWard@me 5)
+shadow.nine-cups-of-espresso / Nine Cups of Espresso / 0+shadow / 100 / 100 / - / self / form3(damage+45[]) pips1@storm | pact(helpfulCharm@me 5)
+shadow.laser-eyes-phase / Laser Eyes Phase / 0+shadow / 100 / 100 / - / singleEnemy / pact(harmfulWard 5) | form3(pierce+50[]) pips1@myth
+shadow.halo-from-the-thrift-store / Halo from the Thrift Store / 0+shadow / 100 / 100 / - / self / form3(damage+25[] healing+35[]) pips1@life | pact(helpfulCharm@me 5)
+shadow.goth-phase / Goth Phase / 0+shadow / 100 / 100 / - / singleEnemy / pact(harmfulCharm 5) | form3(drain+55[death]) pips1@death
+shadow.shady-business / Shady Business / 0+shadow / 100 / 100 / - / singleEnemy / steal1-pip | form3(damage+25[]) pips1@balance pact(helpfulCharm@me 5)
+shadow.imp-in-the-oven / Imp in the Oven / 0+shadow / 100 / 100 / - / singleEnemy / d75 t70[]ot t70[]ot t70[]ot | pact(helpfulWard 5)
+shadow.knight-night / Knight Night / 0+shadow / 100 / 100 / - / singleEnemy / d75 | s50[] s50[] s50[] pact(helpfulCharm 5)
+shadow.crow-with-scissors / Crow with Scissors / 0+shadow / 100 / 100 / - / singleEnemy / d75 | b20[] b20[] b20[] pact(damageOverTime@me 5)
+shadow.black-hole-in-my-sock / Black Hole in My Sock / 0+shadow / 100 / 100 / - / singleEnemy / d75 t30[] t30[] t30[] | pact(harmfulCharm@me 5)
+shadow.burnt-out-angel / Burnt Out Angel / 0+shadow / 100 / 100 / - / singleEnemy / d75 | r680/4 pact(harmfulWard@me 5)
+shadow.sheep-that-counts-you / Sheep That Counts You / 0+shadow / 100 / 100 / - / singleEnemy / d75 w20[] w20[] w20[] | pact(healOverTime 5)
+shadow.raccoon-after-midnight / Raccoon After Midnight / 0+shadow / 100 / 100 / - / singleEnemy / d75 t35[caster] t35[caster] | pierce+35[caster] pierce+35[caster] pact(helpfulWard 5)
+shadow.dark-roast-refill / Dark Roast Refill / 0+shadow / 100 / 100 / - / selfOrAlly / pips1@target pips1@chosen | losehealth5
+shadow.borrow-my-shadow / Borrow My Shadow / 0+shadow / 100 / 120 / - / selfOrAlly / pips1shadow
+fire.glass-of-warm-milk / Glass of Warm Milk / 2 / 100 / 20 / - / self / pacify1
+ice.look-over-there / Look Over There / 2 / 100 / 1 / - / self / pacify1
+storm.elevator-music / Elevator Music / 2 / 100 / 20 / - / self / pacify1
+myth.statue-pose / Statue Pose / 2 / 100 / 20 / - / self / pacify1
+life.chamomile-break / Chamomile Break / 2 / 100 / 20 / - / self / pacify1
+death.playing-dead / Playing Dead / 2 / 100 / 20 / - / self / pacify1
+fire.warm-milk-for-a-friend / Warm Milk for a Friend / 3 / 100 / 50 / - / otherAlly / pacify1
+ice.snowman-disguise / Snowman Disguise / 3 / 100 / 50 / - / otherAlly / pacify1
+storm.big-fluffy-headphones / Big Fluffy Headphones / 3 / 100 / 50 / - / otherAlly / pacify1
+myth.potted-plant-costume / Potted Plant Costume / 3 / 100 / 20 / - / otherAlly / pacify1
+life.cucumbers-on-your-eyes / Cucumbers on Your Eyes / 3 / 100 / 50 / - / otherAlly / pacify1
+death.invisible-at-parties / Invisible at Parties / 3 / 100 / 50 / - / otherAlly / pacify1
+ice.rude-snow-angel / Rude Snow Angel / 3 / 100 / 20 / - / self / taunt1
+ice.insult-with-a-megaphone / Insult with a Megaphone / 5 / 100 / 50 / - / self / taunt2
+ice.mountain-with-an-attitude / Mountain with an Attitude / 5 / 80 / any / - / singleEnemy / d305 | taunt2
+life.bear-juggles-pinecones / Bear Juggles Pinecones / 5 / 90 / any / - / singleEnemy / d305 | pacify2
+myth.cardboard-robot-talks-back / Cardboard Robot Talks Back / 0 / 100 / 50 / - / self / summon(myth2) = myth.cardboard-robot + ice.rude-snow-angel (myth)
+death.switch-sides-for-a-cookie / Switch Sides for a Cookie / 3 / 85 / any / - / singleEnemy / beguile
+balance.luxury-tax / Luxury Tax / 5 / 85 / any / - / singleEnemy / d50perTargetPip pips-3
+balance.thunder-through-a-megaphone / Thunder Through a Megaphone / 1 / 100 / 80 / - / self / aura4(damage+30[storm] turn+0[balance->storm])
+balance.garden-through-a-megaphone / Garden Through a Megaphone / 1 / 100 / 70 / - / self / aura4(damage+30[life] turn+0[balance->life])
+balance.dry-cough / Dry Cough / 1 / 100 / 60 / - / singleEnemy / aura4(damage+35[death]in turn+0[balance->death]in)
+life.spare-life-in-the-drawer / Spare Life in the Drawer / 5 / 100 / any / - / selfOrAlly / guardian15
+life.soup-that-fixes-everything / Soup That Fixes Everything / 11 / 90 / any / - / selfOrAlly / h1480 & allAllies: r300/3 || 25- health?: h2960 & allAllies: r600/3
+life.gorilla-with-a-leaf-crown / Gorilla with a Leaf Crown / 6 / 90 / no / - / allEnemies / d360 | absorbtoblade10[life]
+myth.cat-worm-gives-directions / Cat Worm Gives Directions / 5 / 80 / no / - / singleEnemy / allEnemies: d325 first & confuse50
+star.free-samples / Free Samples / 0 / 100 / 60 / - / self / aura4(pip from 4)
+star.fast-learner / Fast Learner / 0 / 100 / 110 / - / self / aura4(pip from 6 power)
+star.not-listening / Not Listening / 0 / 100 / any / - / self / aura4(stunresist+90[] block+20[])
+storm.surprise-bear / Surprise Bear / 2+storm / 70 / any / - / singleEnemy / oneof(d660;trade1(=>h895)me)
+storm.lightning-with-poor-aim / Lightning with Poor Aim / 2 / 70 / 55 / - / singleEnemy / d145backfires20 d145backfires20 d145backfires20
+fire.meteor-at-midnight / Meteor at Midnight / 5+shadow / 75 / any / - / singleEnemy / d1620 t40[fire] t40[fire] t40[fire] t40[fire] | pact(healOverTime@me 10) = fire.meteor-delivery + shadow.imp-in-the-oven (fire)
+fire.kettle-bull-sees-black / Kettle Bull Sees Black / 6+shadow / 75 / no / - / allEnemies / d1265 | pact(harmfulWard 5) = fire.kettle-bull + shadow.imp-in-the-oven (fire)
+fire.kebab-chef-on-the-night-shift / Kebab Chef on the Night Shift / 4+shadow / 75 / any / - / selectedEnemies / d1015 | pact(helpfulWard 5) // d760 // d570 // d425 = fire.overzealous-kebab-chef + shadow.imp-in-the-oven (fire)
+fire.burnt-marshmallow-cannon / Burnt Marshmallow Cannon / 5+shadow / 75 / any / - / singleEnemy / d1585 t70[fire]ot t70[fire]ot t70[fire]ot t70[fire]ot t70[fire]ot t70[fire]ot | pact(healOverTime@me 10) = fire.marshmallow-cannon + shadow.imp-in-the-oven (fire)
+fire.rocket-nobody-ordered / Rocket Nobody Ordered / 6+shadow / 75 / no / - / allEnemies / lengthen1-damage+1 o1700/4end | pact(helpfulWard 5) = fire.rocket-with-a-delay + shadow.imp-in-the-oven (fire)
+fire.go-kart-in-reverse / Go Kart in Reverse / 2+shadow / 75 / 180 / - / singleEnemy / d520 | r620/4 r620/4 pact(harmfulWard 5) = fire.runaway-go-kart + shadow.imp-in-the-oven (fire)
+ice.yeti-knits-in-the-dark / Yeti Knits in the Dark / 5+shadow / 80 / any / - / singleEnemy / d1175 | s50[] pact(harmfulWard 5) = ice.knitting-yeti + shadow.knight-night (ice)
+ice.snowball-machine-wakes-up / Snowball Machine Wakes Up / X+shadow / 80 / no / - / allEnemies / d125 | pact(harmfulCharm@me 5) = ice.snowball-machine + shadow.knight-night (ice)
+ice.who-turned-off-the-sun / Who Turned Off the Sun / 4+shadow / 80 / any / - / selectedEnemies / d1010 | pact(harmfulCharm 5) // d760 // d570 // d425 = ice.who-left-the-freezer-open + shadow.knight-night (ice)
+ice.mountain-holds-a-grudge / Mountain Holds a Grudge / 5+shadow / 80 / any / - / singleEnemy / d1095 | taunt2 pact(harmfulWard 5) = ice.mountain-with-an-attitude + shadow.knight-night (ice)
+ice.fridge-light-is-broken / Fridge Light Is Broken / 6+shadow / 80 / no / - / allEnemies / d915 | pact(harmfulCharm@me 5) = ice.open-fridge + shadow.knight-night (ice)
+ice.penguin-judge-upside-down / Penguin Judge Upside Down / 2+shadow / 80 / 180 / - / singleEnemy / d425 | s65[target] s65[target] pact(helpfulCharm 5) = ice.penguin-judge + shadow.knight-night (ice)
+storm.fireflies-went-goth / Fireflies Went Goth / 5+shadow / 70 / no / - / allEnemies / d1145 | pact(damageOverTime@me 5) = storm.firefly-riot + shadow.crow-with-scissors (storm)
+storm.river-in-a-worse-mood / River in a Worse Mood / 6+shadow / 70 / any / - / singleEnemy / d1950 | oneof(b15[storm];b45[storm];b60[storm]) pact(harmfulCharm 5) = storm.moody-river + shadow.crow-with-scissors (storm)
+storm.sultan-of-power-cuts / Sultan of Power Cuts / 4+shadow / 70 / any / - / selectedEnemies / d1450 w45[] w45[] | pact(healOverTime@me 10) // d1030 w40[] w40[] // d735 w35[] w35[] // d535 w30[] w30[] = storm.sultan-of-static + shadow.crow-with-scissors (storm)
+storm.marching-band-at-3-am / Marching Band at 3 AM / 5+shadow / 70 / no / - / allEnemies / d1425 | b65[storm] b65[storm] pact(healOverTime@me 10) = storm.marching-band + shadow.crow-with-scissors (storm)
+storm.soup-after-dark / Soup After Dark / 6+shadow / 70 / any / - / singleEnemy / d1535 | r1350/5 pact(harmfulCharm 5) = storm.thunder-soup + shadow.crow-with-scissors (storm)
+storm.tower-fell-the-other-way / Tower Fell the Other Way / 2+shadow / 70 / 180 / - / singleEnemy / d660 | b40[caster] pact(healOverTime 5) = storm.wobbly-tower + shadow.crow-with-scissors (storm)
+myth.statue-blames-you / Statue Blames You / 5+shadow / 80 / no / - / allEnemies / dispel-ward d790 | pact(helpfulWard 5) = myth.clumsy-statue + shadow.black-hole-in-my-sock (myth)
+myth.grandma-never-leaves / Grandma Never Leaves / 6+shadow / 80 / any / - / singleEnemy / d1520 t70[] t70[] | summon(myth1) pact(damageOverTime 10) = myth.grandma-moves-in + shadow.black-hole-in-my-sock (myth)
+myth.snake-found-its-confidence / Snake Found Its Confidence / 4+shadow / 80 / any / - / selectedEnemies / d895 | pact(harmfulCharm@me 5) // d670 // d500 // d375 = myth.snake-with-stage-fright + shadow.black-hole-in-my-sock (myth)
+myth.cat-worm-gets-you-lost / Cat Worm Gets You Lost / 5+shadow / 80 / no / - / singleEnemy / allEnemies: d890 first & confuse50 | pact(helpfulWard@me 5) = myth.cat-worm-gives-directions + shadow.black-hole-in-my-sock (myth)
+myth.viking-horror-night / Viking Horror Night / 6+shadow / 80 / any / - / singleEnemy / d1225 o230/3end | pact(helpfulWard@me 5) = myth.viking-book-club + shadow.black-hole-in-my-sock (myth)
+myth.emperor-under-the-couch / Emperor Under the Couch / 2+shadow / 80 / 180 / - / singleEnemy / d460 t45[caster] t45[caster] | pact(helpfulWard 5) = myth.emperor-of-the-couch + shadow.black-hole-in-my-sock (myth)
+life.goat-skipped-breakfast / Goat Skipped Breakfast / 5+shadow / 90 / any / - / singleEnemy / d875 | absorb800 pact(harmfulWard@me 5) = life.salad-bar-goat + shadow.burnt-out-angel (life)
+life.moth-effect / Moth Effect / 6+shadow / 90 / no / - / allEnemies / d75 o825/3 & allAllies: h75 r825/3 | pact(helpfulCharm@me 5) = life.butterfly-effect + shadow.burnt-out-angel (life)
+life.front-desk-is-closed / Front Desk Is Closed / 4+shadow / 90 / any / - / selectedEnemies / d830 | pact(harmfulWard@me 5) // d625 // d470 // d350 = life.bull-at-the-front-desk + shadow.burnt-out-angel (life)
+life.bear-drops-the-pinecones / Bear Drops the Pinecones / 5+shadow / 90 / any / - / singleEnemy / d1095 | pacify2 pact(helpfulCharm@me 5) = life.bear-juggles-pinecones + shadow.burnt-out-angel (life)
+life.gorilla-lost-the-crown / Gorilla Lost the Crown / 6+shadow / 90 / no / - / allEnemies / d990 | b65[life] b65[life] pact(damageOverTime 10) = life.gorilla-with-a-leaf-crown + shadow.burnt-out-angel (life)
+life.globe-spins-backward / Globe Spins Backward / 2+shadow / 90 / 180 / - / singleEnemy / d410 o210/3end | pact(damageOverTime@me 5) = life.overgrown-globe + shadow.burnt-out-angel (life)
+death.drain-thing-brought-friends / Drain Thing Brought Friends / 5+shadow / 85 / no / - / allEnemies / d690~0.5 | pact(healOverTime 5) = death.thing-in-the-drain + shadow.sheep-that-counts-you (death)
+death.vulture-out-of-tissues / Vulture Out of Tissues / 6+shadow / 85 / any / - / singleEnemy / d1075 & allEnemies: w20[] | pact(helpfulCharm 5) = death.teary-vulture + shadow.sheep-that-counts-you (death)
+death.genie-reads-page-two / Genie Reads Page Two / 4+shadow / 85 / any / - / selectedEnemies / d875 | s75[] pact(helpfulCharm@me 5) // d730 // d620 // d540 = death.genie-with-fine-print + shadow.sheep-that-counts-you (death)
+death.ghoul-wants-dessert / Ghoul Wants Dessert / 5+shadow / 85 / no / - / singleEnemy / push1-charm & allEnemies: d890 | pact(helpfulWard@me 5) = death.midnight-snack-ghoul + shadow.sheep-that-counts-you (death)
+death.librarian-never-forgets / Librarian Never Forgets / 6+shadow / 85 / any / - / singleEnemy / d1160 w25[] w25[] | pact(helpfulWard@me 5) = death.overdue-librarian + shadow.sheep-that-counts-you (death)
+death.card-thirteen-flipped / Card Thirteen Flipped / 2+shadow / 85 / 180 / - / singleEnemy / d445 | s45[] s45[] pact(healOverTime 5) = death.card-thirteen + shadow.sheep-that-counts-you (death)
+balance.unfortunate-cookie / Unfortunate Cookie / 5+shadow / 85 / any / - / singleEnemy / d520 d520@random | global(damage+25[balance]) pact(harmfulWard 5) = balance.fortune-cookie + shadow.raccoon-after-midnight (balance)
+balance.nesting-dolls-are-watching / Nesting Dolls Are Watching / 6+shadow / 85 / no / - / allEnemies / d1080@ice|or|d1080@fire|or|d1080@storm | s75[] s75[] pact(healOverTime@me 10) = balance.nesting-dolls + shadow.raccoon-after-midnight (balance)
+balance.worm-under-the-sandbox / Worm Under the Sandbox / 4+shadow / 85 / any / - / selectedEnemies / d875 t55[] | pact(helpfulCharm@me 5) // d660 t40[] // d500 t30[] // d375 t25[] = balance.worm-in-the-sandbox + shadow.raccoon-after-midnight (balance)
+balance.one-size-fits-nobody / One Size Fits Nobody / 5+shadow / 85 / any / - / singleEnemy / d1145 | openblades9 pact(damageOverTime 10) = balance.one-size-fits-all + shadow.raccoon-after-midnight (balance)
+balance.grandpa-flips-the-board / Grandpa Flips the Board / 6+shadow / 85 / no / - / allEnemies / d955 | prism-charm(balance->random) pact(helpfulWard@me 5) = balance.grandpas-chess-move + shadow.raccoon-after-midnight (balance)
+balance.wheel-of-excuses / Wheel of Excuses / 2+shadow / 85 / 180 / - / singleEnemy / d445 o300/5end o300/5end | pact(harmfulCharm 5) = balance.wheel-of-chores + shadow.raccoon-after-midnight (balance)
+moon.suddenly-a-walrus / Suddenly a Walrus / 0 / 100 / 50 / - / self / shape.walrus for 6
+moon.suddenly-a-crocodile / Suddenly a Crocodile / 0 / 100 / 60 / - / self / shape.crocodile for 6
+moon.suddenly-a-cat-burglar / Suddenly a Cat Burglar / 0 / 100 / 60 / - / self / shape.cat-burglar for 6
+moon.suddenly-a-goose / Suddenly a Goose / 0 / 100 / 60 / - / self / shape.goose for 6
+moon.suddenly-a-dragon / Suddenly a Dragon / 0 / 100 / 60 / - / self / shape.dragon for 6
+moon.suddenly-a-rhino / Suddenly a Rhino / 0 / 100 / 90 / - / self / shape.rhino for 6
+moon.suddenly-a-jaguar / Suddenly a Jaguar / 0 / 100 / 90 / - / self / shape.jaguar for 6
+moon.suddenly-a-pterodactyl / Suddenly a Pterodactyl / 0 / 100 / 88 / - / self / shape.pterodactyl for 6
+moon.suddenly-a-houseplant / Suddenly a Houseplant / 0 / 100 / 60 / - / self / shape.houseplant for 6
+moon.suddenly-a-walking-freezer / Suddenly a Walking Freezer / 0 / 100 / 60 / - / self / shape.walking-freezer for 6
+moon.suddenly-a-candle / Suddenly a Candle / 0 / 100 / 60 / - / self / shape.candle for 6
+moon.suddenly-a-rain-cloud / Suddenly a Rain Cloud / 0 / 100 / 60 / - / self / shape.rain-cloud for 6

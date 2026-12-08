@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArcanaDuel.Play.Tests" />
+    <InternalsVisibleTo Include="ArcanaDuel.App.Tests" />   <!-- item 12: App.Tests stages a live host-judge multiplayer PvE session (internal IDuelLink/Start) -->
+
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArcanaDuel.Core\ArcanaDuel.Core.csproj" />
+    <ProjectReference Include="..\ArcanaDuel.Content\ArcanaDuel.Content.csproj" />
+  </ItemGroup>
+
+</Project>

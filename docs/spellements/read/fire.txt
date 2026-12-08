@@ -1,0 +1,45 @@
+0B|6|170|damage 485 ; clear 5 harmfulWard for trap 40% fire
+1B|=|150|bomb 770 after 5 in 2 @picked ; clear 5 helpfulWard for dot 100 over 3
+2B|=|40|damage 375 ; bomb 420 after 4 casterSchool
+3B|=|60|damage 765 ; gambit 3 dot for dot 540 over 6
+4B|=|50|dot 870 over 5 in 2 @picked ; clear 6 harmfulWard for dot 90 over 3
+5B|=|100|damage 450 ; gambit 2 hot for 2x trap 65% fire
+6B|=|90|damage 765 ; gambit 4 harmfulWard for dot 285 over 5 casterSchool
+7B|=|190|clear 8 helpfulWard for dot 130 over 5 casterSchool ; damage 790 @picked
+8B|=|20|damage 295 ; hot 390 over 3
+9B|=|160|dot 640 over 4 in 2 ; clear 4 helpfulWard for trap 45% myth
+10B|3|20|damage 270 ; gambit 1 hot for 2x trap 70% fire
+11B|=|50|damage 75 ; dot 870 over 5 in 2
+12B|=|150|dot 560 over 3 in 2 @picked ; bomb 1305 after 6 in 3 @picked ; pact
+13B|=|40|damage 155 ; sap 1 minion @enemy for trap 40% fire
+14B|=|90|clear 7 helpfulWard for hot 240 over 5 ; damage 755
+15B|=|30|detonate 1 dot 180% ; dot 470 over 4 in 2
+16B|=|30|damage 405 @picked
+17B|=|40|push 4 harmfulWard ; dot 650 over 4 in 2 casterSchool
+18B|=|100|damage 890 ; 5x trap 75% fire ; pact
+19B|=|170|damage 395 @picked ; activate 2 hot 145%
+20B|=|110|damage 510 @picked ; gambit 3 harmfulWard for dot 280 over 5 casterSchool
+21B|=|70|dot 1095 over 5 in 3 @picked ; gambit 4 hot for dot 445 over 6
+22B|=|140|damage 475 ; gambit 2 hot for dot 490 over 5
+23B|7|130|dot 970 over 5 in 2 ; instead if gambit 3 dot ; damage 1870
+24B|=|120|clear 3 helpfulWard for hot 195 over 3 ; damage 345 @picked
+25B|=|120|damage 700 @picked ; hot 900 over 4 ; pact
+26B|=|90|dot 1290 over 6 in 3 ; clear 8 harmfulWard for pips +1
+27B|=|140|damage 100 ; dot 2600 over 6 in 4 ; pact
+28B|=|180|damage 870 ; gambit 4 harmfulWard for hot 720 over 6
+29B|=|40|damage 370 ; hot 800 over 4
+30B|=|110|damage 910 @picked ; dot 920 over 5 in 2 @picked ; pact
+31B|=|30|damage 365 ; trap 65% fire
+31C|=|30|damage 295 ; 2x trap 50% fire
+32B|=|-|damage 65 ; detonate 1 dot 100%
+32C|=|-|damage 55 ; lengthen 1 dot by 2
+33B|=|-|dot 150 over 3 ; clear 1 helpfulWard for dot 180 over 3
+33C|=|-|dot 150 over 3 ; clear 1 helpfulWard for hot 330 over 3
+34B|=|50|clear 5 helpfulWard for dot 150 over 4 casterSchool ; damage 445
+34C|=|50|clear 5 helpfulWard for hot 250 over 4 ; damage 510
+35B|=|30|damage 180 @caster ; dot 790 over 5 in 2 ; clear 3 harmfulWard for dot ? casterSchool
+35C|=|30|damage 180 @caster ; dot 730 over 5 in 2 ; clear 3 harmfulWard for hot ? minion
+36B|=|40|damage 425 ; gambit 3 harmfulWard for hot 515 over 5
+36C|=|40|damage 430 ; gambit 3 harmfulWard for bomb 270 after 5 casterSchool
+37B|=|-|damage 280 ; instead if gambit 1 dot ; damage 615
+37C|=|-|damage 280 ; gambit 1 dot for dot 420 over 3 in 2

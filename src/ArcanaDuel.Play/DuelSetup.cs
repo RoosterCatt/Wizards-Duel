@@ -1,0 +1,386 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+
+namespace ArcanaDuel.Play;
+
+/// <summary>
+/// Maps every live <see cref="Combatant"/> to its <see cref="Seat"/>, level, name and player flag, as the person at this
+/// computer sees them: their own side is always team 0. In a duel of several people somebody on side B therefore sees
+/// <see cref="DuelState.TeamB"/> as team 0. A <b>place</b> is a seat in the plan (0 = side A, 1 = side B), the same for everybody.
+/// Built once at setup and read (never mutated) by the session when it snapshots.
+/// </summary>
+internal sealed class SeatMap
+{
+    private readonly Dictionary<Combatant, (Seat Seat, int Level, bool IsPlayer)> _info = new();
+    private readonly Dictionary<Seat, Combatant> _bySeat = new();
+    private readonly Dictionary<Combatant, string> _names = new();
+
+    /// <summary>Names for the second, third... wizard of a school in one duel (a school has one wizard, with one name).
+    /// No first name is used twice, here or in the pack, because the screens use the first name alone. 8 a side needs 15.</summary>
+    internal static readonly string[] SpareNames =
+    {
+        "Wilhelmina Thimbleby", "Percival Marrowfat", "Clementine Saltbutter", "Ignatius Plumley",
+        "Rosamund Teakettle", "Fergus Dillwater", "Dorothea Inkpen",
+        // 8 a side (0.8.3): sixteen of one school need fifteen.
+        "Cornelius Puddingstone", "Philippa Quillfeather", "Bartholomew Gooseberry", "Winifred Candlewick",
+        "Archibald Mossbottom", "Lavinia Pepperpot", "Ottoline Buttonhook", "Ambrose Wickerbasket",
+    };
+
+    private readonly int _ownTeam;
+    private readonly DuelState _state;
+
+    /// <param name="plan">Usernames for the wizards that people play; null for a duel with nobody's name in it.</param>
+    /// <param name="own">The place of the person at this computer.</param>
+    public SeatMap(DuelState state, IReadOnlyDictionary<Combatant, int> levels, DuelPlan plan, Seat own)
+    {
+        _ownTeam = own.Team;
+        _state = state;
+        // People first: no computer wizard may have the first name of somebody's username. The order is the plan's, so
+        // everybody sees the same names.
+        foreach (var place in plan.People)
+            if (plan.At(place).Person is { Length: > 0 } person) _names[AtPlace(state, place)] = person;
+        for (int team = 0; team <= 1; team++)
+            for (int i = 0; i < (team == 0 ? plan.SideA : plan.SideB).Count; i++)
+                if (plan.At(new Seat(team, i)) is { Person: null, Called: { Length: > 0 } called } && !IsTaken(called)) _names[AtPlace(state, new Seat(team, i))] = called;
+        Add(state.TeamA, 0, levels, own);
+        Add(state.TeamB, 1, levels, own);
+    }
+
+    private static Combatant AtPlace(DuelState state, Seat place) => (place.Team == 0 ? state.TeamA : state.TeamB)[place.Position];
+
+    private void Add(IReadOnlyList<Combatant> team, int side, IReadOnlyDictionary<Combatant, int> levels, Seat own)
+    {
+        for (int i = 0; i < team.Count; i++)
+        {
+            var seat = Turn(new Seat(side, i));
+            _info[team[i]] = (seat, levels.TryGetValue(team[i], out var lv) ? lv : 1, own == new Seat(side, i));
+            _bySeat[seat] = team[i];
+            if (!_names.ContainsKey(team[i]))
+                _names[team[i]] = IsTaken(team[i].Name) ? SpareNames.FirstOrDefault(n => !IsTaken(n)) ?? team[i].Name : team[i].Name;
+        }
+    }
+
+    private bool IsTaken(string name) => _names.Values.Any(n => string.Equals(FirstName(n), FirstName(name), StringComparison.OrdinalIgnoreCase));
+    private static string FirstName(string name) => name.Split(' ')[0];
+
+    /// <summary>From a place in the plan to the seat this person sees, and back (it is the same step).</summary>
+    public Seat Turn(Seat seat) => _ownTeam == 0 ? seat : seat with { Team = 1 - seat.Team };
+
+    /// <summary>Where it stands, also for a minion that has just left.</summary>
+    public Seat SeatOf(Combatant c) => c.AsMinion is { } m ? new Seat(_info[m.Owner].Seat.Team, c.Place) : _info[c].Seat;
+    /// <summary>The name the screens and the log show: the wizard's own, or a spare one if it is already taken.</summary>
+    public string NameOf(Combatant c) => c.AsMinion is null ? _names[c] : c.Name;
+    public int LevelOf(Combatant c) => c.AsMinion is null ? _info[c].Level : c.Level;
+    public bool IsPlayer(Combatant c) => c.AsMinion is null && _info[c].IsPlayer;
+    public Combatant At(Seat seat) => _bySeat[seat];
+    /// <summary>The wizard of this seat, or the minion that stands there now.</summary>
+    public bool TryAt(Seat seat, out Combatant c) =>
+        _bySeat.TryGetValue(seat, out c!) || (c = _state.TeamA.Concat(_state.TeamB).FirstOrDefault(m => m.AsMinion is not null && SeatOf(m) == seat)!) is not null;
+}
+
+/// <summary>
+/// The single seam that turns <see cref="DuelChoices"/> into a runnable duel. Today it runs the PLACEHOLDER
+/// path (synthesised level-50 wizards per the app2d spec §5, in-memory decks from the pack's spells of the
+/// chosen school). When track A ships level-50 <c>char.*</c> characters, flip <see cref="UseRealCharacters"/>.
+/// </summary>
+internal static class DuelSetup
+{
+    /// <summary>The most wizards a side: 8 against 8 (user, 2026-12-05).</summary>
+    public const int MaxSide = DuelChoices.MaxSide;
+
+    internal sealed record Built(
+        DuelState State,
+        IReadOnlyDictionary<Combatant, IDuelController> Controllers,
+        DuelPlan Plan,
+        int? StartingTeam,
+        SeatMap Seats,
+        IReadOnlyList<string> Warnings,
+        string OpponentKind);
+
+    /// <summary>Track A has shipped the seven level-50 <c>char.*</c> wizards (one per school) and their decks,
+    /// so the real-character path is live. The synthesised path below stays only as a defensive fallback for a
+    /// school with no level-50 character in the pack.</summary>
+    internal const bool UseRealCharacters = true;
+
+    private static readonly string[] MainSchools =
+        { "fire", "ice", "storm", "myth", "life", "death", "balance" };
+
+    /// <summary>The schools a wizard can have.</summary>
+    public static IReadOnlyList<string> Schools => MainSchools;
+
+    private static readonly Dictionary<string, string> Surnames = new()
+    {
+        ["fire"] = "Emberkin", ["ice"] = "Frostvar", ["storm"] = "Galecrest", ["myth"] = "Stonewing",
+        ["life"] = "Thornbrook", ["death"] = "Grimmel", ["balance"] = "Sandoval",
+    };
+
+    private static readonly string[] Given =
+        { "Aric", "Bryn", "Caol", "Dara", "Ezren", "Fenn", "Gale", "Hale" };
+
+    /// <summary>The plan for one person against the computer. Which school a random wizard gets depends on the seed alone. Computer wizards and
+    /// a person with a random school get a random deck.</summary>
+    public static DuelPlan PlanFor(ContentPack pack, DuelChoices choices)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(choices);
+        int seed = choices.Seed ?? new Random().Next();
+        var pick = new Random(seed);
+        int side = Math.Clamp(choices.SideSize, 1, DuelSetup.MaxSide);
+
+        string player = Resolve(choices.PlayerSchool, pick);
+        string opponent = Resolve(choices.OpponentSchool, pick);
+        var sideA = new List<SeatPlan> { new(player, choices.PlayerName ?? "") 
+        {
+            Deck = choices.PlayerSchool is null ? null : choices.Decks?.GetValueOrDefault(player),
+            Badge = choices.PlayerBadge, Look = choices.PlayerLooks?.GetValueOrDefault(player),
+        } };
+        for (int i = 1; i < side; i++) sideA.Add(new(Resolve(null, pick)));   // your side always plays well
+        var sideB = new List<SeatPlan> { new(opponent, Easy: choices.EasyOpponent) };
+        for (int i = 1; i < side; i++) sideB.Add(new(Resolve(null, pick), Easy: choices.EasyOpponent));
+        // What the player set comes on top: the dice above are rolled all the same, so the other places stay what that seed gives.
+        foreach (var set in choices.Computers ?? Array.Empty<ComputerPick>())
+        {
+            var seats = set.Seat.Team == 0 ? sideA : sideB;
+            if (set.Seat.Position < 0 || set.Seat.Position >= seats.Count || seats[set.Seat.Position].Person is not null) continue;
+            var seat = seats[set.Seat.Position];
+            if (IsMainSchool(set.School)) seat = seat with { School = set.School };
+            if (set.Deck is { } deck && deck.School == seat.School) seat = seat with { Deck = deck };
+            if (set.Easy is { } easy && set.Seat.Team == 1) seat = seat with { Easy = easy };
+            seats[set.Seat.Position] = seat;
+        }
+        var plan = new DuelPlan(choices.Format, seed, sideA, sideB)
+        {
+            Level = WizardLevels.Fit(choices.Level), TurnSeconds = choices.Rules.SecondsFor(choices.Format),
+            Stats = choices.Rules.Stats.IsDefault ? null : choices.Rules.Stats.Fit(),
+            FastPvP = choices.Rules.FastFor(choices.Format), PetPlaces = choices.Rules.PetPlaces,
+        };
+        return DealRandomDecks(pack, plan, choices.HomeMade ?? Array.Empty<Deck>(), _ => choices.PlayerSchool is null);
+    }
+
+    /// <summary>Gives every computer wizard, and the people <paramref name="random"/> says yes to, a school if it has none yet and a random deck:
+    /// ready-made or one of <paramref name="homeMade"/>. Only the computer that makes the plan knows those decks, so they go into the plan.</summary>
+    public static DuelPlan DealRandomDecks(ContentPack pack, DuelPlan plan, IReadOnlyList<Deck> homeMade, Func<Seat, bool> random)
+    {
+        var pick = new Random(unchecked(plan.Seed * 31 + 17));      // a row of its own, so the schools of a seed stay what they were
+        SeatPlan[] Side(int team, IReadOnlyList<SeatPlan> seats, int enemies) => seats.Select((seat, i) =>
+        {
+            if (seat.Character is not null || seat.Deck is not null || (seat.Person is not null && !random(new Seat(team, i)))) return seat;
+            string school = Resolve(seat.School, pick);
+            var pool = DeckRules.RandomPool(pack, school, plan.Format, plan.Level, seats.Count, enemies, homeMade, plan.PetPlaces);
+            return seat with { School = school, Deck = pool.Count > 0 ? pool[pick.Next(pool.Count)] : null };
+        }).ToArray();
+        return plan with { SideA = Side(0, plan.SideA, plan.SideB.Count), SideB = Side(1, plan.SideB, plan.SideA.Count) };
+    }
+
+    public static Built Build(ContentPack pack, DuelChoices choices, IDuelController playerController) =>
+        Build(pack, PlanFor(pack, choices), new Seat(0, 0), _ => playerController);
+
+    /// <summary>Builds the duel of a plan. <paramref name="person"/> gives the controller for each place that a person plays.</summary>
+    public static Built Build(ContentPack pack, DuelPlan plan, Seat own, Func<Seat, IDuelController> person)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(person);
+        if (plan.SideA.Count is < 1 or > MaxSide || plan.SideB.Count is < 1 or > MaxSide)
+            throw new ArgumentException("A side has 1 to 8 wizards.", nameof(plan));
+        if (!plan.HasSaneTurns)
+            throw new ArgumentException("A split side has eight wizards, and the first side is 0 or 1.", nameof(plan));
+        if (!HasCharacters(pack, plan))
+            throw new ArgumentException("A character seat names a character of the card file and is played by the computer.", nameof(plan));
+
+        int level = WizardLevels.Fit(plan.Level);
+        var pick = new Random(plan.Seed);
+        var warnings = new List<string>();
+        var controllers = new Dictionary<Combatant, IDuelController>();
+        var levels = new Dictionary<Combatant, int>();
+        string opponentKind = "greedy";
+        int nameIdx = 0;
+
+        List<Combatant> Side(IReadOnlyList<SeatPlan> seats, int team, int enemies)
+        {
+            var wizards = new List<Combatant>(seats.Count);
+            for (int i = 0; i < seats.Count; i++)
+            {
+                if (seats[i].Character is { } id)
+                {
+                    // A boss: as the card file has it, no dice rolled for it.
+                    var def = pack.Characters.First(ch => ch.Id == id);
+                    var boss = CharacterOf(pack, def);
+                    levels[boss] = def.Build.Level;
+                    controllers[boss] = new DuelistAiController(LegalSchoolSpells(pack, def.Build.SchoolId, plan.Format, def.Build.Level));
+                    if (team != own.Team) opponentKind = "duelist";
+                    wizards.Add(boss);
+                    continue;
+                }
+                string school = Resolve(seats[i].School, pick);
+                var c = MakeWizard(pack, school, plan.Format, level, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default);
+                levels[c] = level;
+                if (seats[i].Person is not null) controllers[c] = person(new Seat(team, i));
+                else
+                {
+                    controllers[c] = Computer(pack, school, plan.Format, level, seats[i].Easy, out string kind);
+                    if (team != own.Team) opponentKind = kind;
+                }
+                wizards.Add(c);
+            }
+            return wizards;
+        }
+
+        var state = new DuelState(Side(plan.SideA, 0, plan.SideB.Count), Side(plan.SideB, 1, plan.SideA.Count))
+        {
+            FastPvP = plan.FastPvP && plan.Format != DuelFormat.PvE,
+            SplitTeam = plan.SplitTeam, PetPlaces = plan.PetPlaces,
+        };
+        var seats = new SeatMap(state, levels, plan, own);
+        // null = the engine rolls the starting side from its own (seeded) RNG.
+        return new Built(state, controllers, plan, plan.StartingTeam, seats, warnings, opponentKind);
+    }
+
+    /// <summary>Every character seat names a character of the pack that has a deck, and nobody plays it but the computer.</summary>
+    internal static bool HasCharacters(ContentPack pack, DuelPlan plan) =>
+        plan.SideA.Concat(plan.SideB).All(s => s?.Character is null
+            || (s.Person is null && pack.Characters.Any(c => c.Id == s.Character && c.Build.Deck is not null)));
+
+    /// <summary>A character of the card file with its own deck (main and side), its own level and numbers.</summary>
+    private static Combatant CharacterOf(ContentPack pack, CharacterDef def)
+    {
+        var build = def.Build;
+        var deck = build.Deck!;
+        // A boss's deck may hold the spells only bosses have.
+        List<Spell> Cards(IReadOnlyList<DeckCard> cards) => cards.SelectMany(c => Enumerable.Repeat(pack.AnySpell(c.SpellId) ?? pack.Spell(c.SpellId), c.Copies)).ToList();
+        var main = Cards(deck.Cards);
+        var piles = new CardPiles(main, Cards(deck.SideCards), build.Level, pack.FusionsOf(build.SchoolId));
+        // School pips are of the seven only: a boss of another school (shadow) collects those its cards ask for.
+        return (build with { FirstPipSchool = build.FirstPipSchool ?? PipSchoolFor(build.SchoolId, main) }).Build(piles);
+    }
+
+    /// <summary>The computer that plays on for somebody who went away.</summary>
+    public static IDuelController TakeOver(ContentPack pack, string school, DuelFormat format, int level) =>
+        Computer(pack, school, format, WizardLevels.Fit(level), easy: false, out _);
+
+    public static bool IsMainSchool(string? school) => school is not null && MainSchools.Contains(school);
+
+    private static string Resolve(string? school, Random pick) =>
+        IsMainSchool(school) ? school! : MainSchools[pick.Next(MainSchools.Length)];
+
+    private static IDuelController Computer(ContentPack pack, string school, DuelFormat format, int level, bool easy, out string kind)
+    {
+        var candidates = LegalSchoolSpells(pack, school, format, level);
+        // The injected candidates are only used for a deckless creature; our wizards have hands, so both the
+        // greedy AI and the duelist read the hand (Core: GreedyAiController / DuelistAiController).
+        if (!easy)
+        {
+            kind = "duelist";
+            return new DuelistAiController(candidates);
+        }
+        kind = "greedy";
+        return new GreedyAiController(candidates);
+    }
+
+    /// <summary>The pack's level-50 character for a school, or null (then the synthesised wizard is used).</summary>
+    private static CharacterDef? RealLevel50(ContentPack pack, string school) =>
+        pack.Characters.FirstOrDefault(c =>
+            c.Build.Level == 50 && string.Equals(c.Build.SchoolId, school, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Expands a deck's cards into one spell per copy, in deck order (as the engine's EncounterBuilder does).</summary>
+    private static List<Spell> Expand(ContentPack pack, IReadOnlyList<DeckCard> cards) =>
+        cards.SelectMany(c => Enumerable.Repeat(pack.Spell(c.SpellId), c.Copies)).ToList();
+
+    private static readonly WizardStats Default = new();
+
+    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats)
+    {
+        // The school the player chose to start collecting pips for (user, 0.8.4.1, item 15), if valid; else null so PipSchoolFor works it out.
+        string? firstPip = IsMainSchool(chosen?.FirstPipSchool) ? chosen!.FirstPipSchool : null;
+        if (UseRealCharacters && RealLevel50(pack, school) is { Build.Deck: { } first } character)
+        {
+            // The school's own wizard, with the health and power pips of this level. Its cards: the person's, or a ready-made deck.
+            var ready = chosen is null ? DeckRules.RandomPool(pack, school, format, level, side, enemies, Array.Empty<Deck>()) : Array.Empty<Deck>();
+            var deck = DeckRules.FillUp(pack, chosen ?? (ready.Count > 0 ? ready[pick.Next(ready.Count)] : first), format, level);
+            var realPiles = new CardPiles(Expand(pack, deck.Cards), Expand(pack, deck.SideCards), level, pack.FusionsOf(school));
+            return stats.On(character.Build with
+            {
+                Deck = deck, Level = level, BaseMaxHealth = WizardLevels.Health(school, level), BasePowerPipChance = WizardLevels.PowerPipChance(level),
+                Archmastery = WizardLevels.Archmastery(level), DeckFullness = Fullness(realPiles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, Expand(pack, deck.Cards)),
+            }).Build(realPiles);
+        }
+
+        // Fallback: a synthesised wizard with an in-memory deck (a school with no real char, or no deck).
+        var (main, siders, warn) = BuildDeck(pack, school, format, level);
+        if (warn is not null) warnings.Add(warn);
+
+        var piles = new CardPiles(main, siders, level, pack.FusionsOf(school));
+        string name = $"{given} {Surnames.GetValueOrDefault(school, "Vale")}";
+        if (!stats.IsDefault)
+            return stats.On(new CharacterBuild(name, school)
+            {
+                Level = level, BaseMaxHealth = WizardLevels.Health(school, level), BasePowerPipChance = WizardLevels.PowerPipChance(level),
+                Archmastery = WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
+            }).Build(piles);
+        return new Combatant(
+            name,
+            school,
+            WizardLevels.Health(school, level),
+            startingPips: 0,
+            powerPipChance: WizardLevels.PowerPipChance(level),
+            cards: piles)
+        {
+            Level = level, Archmastery = WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
+        };
+    }
+
+    private static double Fullness(int cards) => Math.Min(1.0, cards / (double)DeckRules.MaxCards);
+
+    /// <summary>The school pips a wizard starts out collecting: the ones its cards ask for most, its own when that is as good.</summary>
+    internal static string PipSchoolFor(string school, IEnumerable<Spell> cards)
+    {
+        var asked = cards.SelectMany(c => c.SchoolPips).ToList();
+        return Spell.SevenSchools.OrderByDescending(s => asked.Count(a => a == s)).ThenByDescending(s => s == school).First();
+    }
+
+    /// <summary>The pack's spells of a school that are legal in this format for a wizard of this level, in pack order.</summary>
+    private static List<Spell> LegalSchoolSpells(ContentPack pack, string school, DuelFormat format, int level) =>
+        pack.Spells.Where(s => s.SchoolId == school && s.GoesInDecks && DeckRules.IsAllowed(s, format, level)).ToList();
+
+    /// <summary>
+    /// Assembles a starter-limit deck for a school: up to 3 copies of each attack and up to 2 of each
+    /// other spell, ~14 main cards, plus up to 5 single-copy treasure cards in the side deck. Pre-filtered
+    /// to the format so the engine's own not-allowed sweep removes nothing. Returns a warning if the school
+    /// cannot reach 8 cards including 3 attacks from the legal spells available.
+    /// </summary>
+    private static (List<Spell> Main, List<Spell> Side, string? Warning) BuildDeck(ContentPack pack, string school, DuelFormat format, int level)
+    {
+        var legal = LegalSchoolSpells(pack, school, format, level);
+        var attacks = legal.Where(s => s.IsDamaging).ToList();
+        var others = legal.Where(s => !s.IsDamaging).ToList();
+
+        var main = new List<Spell>();
+        int attackCards = 0;
+        foreach (var s in attacks)
+        {
+            int copies = Copies(s, 3);
+            for (int i = 0; i < copies && main.Count < 14; i++) { main.Add(s); attackCards++; }
+        }
+        foreach (var s in others)
+        {
+            int copies = Copies(s, 2);
+            for (int i = 0; i < copies && main.Count < 14; i++) main.Add(s);
+        }
+
+        // Side deck: up to 5 single-copy treasure cards, attacks first for a playable mix.
+        var side = new List<Spell>();
+        foreach (var s in attacks.Concat(others))
+        {
+            if (side.Count >= 5) break;
+            side.Add(s);
+        }
+
+        string? warning = null;
+        if (main.Count < 8 || attackCards < 3)
+            warning = $"{school}: placeholder deck has {main.Count} main cards and {attackCards} attack(s) " +
+                      $"in {format} (need >=8 cards incl. 3 attacks).";
+        return (main, side, warning);
+    }
+
+    private static int Copies(Spell s, int desired) => Math.Min(desired, s.MaxCopies ?? desired);
+}

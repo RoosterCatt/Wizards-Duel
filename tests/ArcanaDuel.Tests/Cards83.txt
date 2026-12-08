@@ -1,0 +1,85 @@
+# The 83 cards of version 0.7.4, taken from docs/spells by a script that never saw the pack. Same signs as in Cards226.txt, and: X all pips,
+# 'end' all at the last round, 'self:' hits the caster first, '|or|' one of these, the new effects by name.
+life.group-hug / Group Hug / 8 / 90 / no / - / allAllies / h870 absorb400
+life.moss-mattress / Moss Mattress / 3 / 100 / 20 / - / selfOrAlly / absorb400
+life.salad-bar-goat / Salad Bar Goat / 5 / 90 / no / - / singleEnemy / d270 | absorb800
+life.snail-with-a-plan / Snail with a Plan / 5 / 90 / 30 / - / singleEnemy / d75 o300/3end | r420/3
+life.twin-seed-pods / Twin Seed Pods / 3 / 90 / 40 / - / singleEnemy / o185/4end o185/4end
+life.overgrown-globe / Overgrown Globe / 10 / 90 / 180 / - / singleEnemy / d680 o210/3end | aura4(damage-25[]in)
+life.forgetful-oak / Forgetful Oak / 4 / 80 / 90 / - / singleEnemy / o300/5end o300/5end@myth
+life.sunday-sunrise / Sunday Sunrise / 8 / 90 / 90 / - / singleEnemy / d620 detonate3x125
+life.tangled-garden-hose / Tangled Garden Hose / 2 / 100 / no / - / singleEnemy / counter(life)
+life.wilting-mirror / Wilting Mirror / 0 / 100 / any / - / singleEnemy / prism(life->death)
+life.hall-of-wilting-mirrors / Hall of Wilting Mirrors / 1 / 100 / 70 / - / allEnemies / prism(life->death)
+life.sticky-bandage / Sticky Bandage / 1 / 100 / 35 / - / selfOrAlly / cleanse1-overtime
+life.bandages-for-everyone / Bandages for Everyone / 2 / 100 / 72 / - / allAllies / cleanse1-overtime
+life.tip-jar-fairy / Tip Jar Fairy / X / 90 / no / - / selfOrAlly / h200
+ice.igloo-to-go / Igloo to Go / X / 100 / 60 / - / selfOrAlly / absorb175
+ice.frozen-overalls / Frozen Overalls / X / 90 / 20 / - / self / absorb125
+ice.snowman-with-a-fuse / Snowman with a Fuse / 4 / 80 / 90 / - / singleEnemy / o300/5end o300/5end@myth
+ice.hair-dryer / Hair Dryer / 2 / 100 / 30 / - / singleEnemy / counter(ice)
+ice.toasty-mirror / Toasty Mirror / 0 / 100 / 20 / - / singleEnemy / prism(ice->fire)
+ice.hall-of-toasty-mirrors / Hall of Toasty Mirrors / 1 / 100 / 70 / - / allEnemies / prism(ice->fire)
+ice.family-ice-pack / Family Ice Pack / 1 / 100 / 80 / - / allAllies / shorten1
+ice.sticky-fingered-walrus / Sticky-Fingered Walrus / 4 / 80 / no / - / singleEnemy / steal1-ward d120-150
+ice.stolen-cocoa / Stolen Cocoa / 2 / 100 / 80 / - / singleEnemy / steal1-overtime
+ice.borrowed-coat / Borrowed Coat / 1 / 100 / 20 / - / singleEnemy / steal1-ward
+ice.landlord-in-january / Landlord in January / 10 / 80 / no / - / singleEnemy / d775-895 pips-2
+ice.king-of-snow-days / King of Snow Days / 8 / 80 / no / - / singleEnemy / d650 | pierce+10[ice] pips1
+ice.snowball-machine / Snowball Machine / X / 80 / no / - / allEnemies / d45
+fire.popcorn-volcano / Popcorn Volcano / 4 / 80 / 90 / - / singleEnemy / o300/5end o300/5end@myth
+fire.short-fuse / Short Fuse / 0 / 75 / 80 / - / singleEnemy / detonate1x100
+fire.bucket-of-water / Bucket of Water / 2 / 100 / no / - / singleEnemy / counter(fire)
+fire.frosty-mirror / Frosty Mirror / 0 / 100 / any / - / singleEnemy / prism(fire->ice)
+fire.hall-of-frosty-mirrors / Hall of Frosty Mirrors / 1 / 100 / 70 / - / allEnemies / prism(fire->ice)
+fire.bickering-hot-dogs / Bickering Hot Dogs / 2 / 75 / 40 / - / singleEnemy / d170 push1-ward
+fire.eyebrows-on-fire / Eyebrows on Fire / 4 / 75 / 30 / - / singleEnemy / self:d200 d600
+fire.warm-handed-thief / Warm-Handed Thief / 1 / 100 / no / - / singleEnemy / steal1-charm
+fire.oven-door / Oven Door / X / 100 / no / - / singleEnemy / t15[fire]
+fire.very-bad-dog / Very Bad Dog / X / 75 / no / - / singleEnemy / o130/3
+storm.shark-in-a-bathtub / Shark in a Bathtub / 4 / 80 / 90 / - / singleEnemy / o300/5end o300/5end@myth
+storm.rubber-boots / Rubber Boots / 2 / 100 / no / - / singleEnemy / counter(storm)
+storm.tall-tale-mirror / Tall Tale Mirror / 0 / 100 / any / - / singleEnemy / prism(storm->myth)
+storm.hall-of-tall-tale-mirrors / Hall of Tall Tale Mirrors / 1 / 100 / 70 / - / allEnemies / prism(storm->myth)
+storm.fresh-socks / Fresh Socks / 0 / 100 / any / - / selfOrAlly / cleanse1-charm
+storm.indoor-weather / Indoor Weather / X / 70 / no / - / allEnemies / d80
+storm.battery-breakfast / Battery Breakfast / X / 100 / no / - / self / b10[storm]
+myth.viking-book-club / Viking Book Club / 6 / 80 / 140 / - / singleEnemy / d425 o220/3end
+myth.emperor-of-the-couch / Emperor of the Couch / 10 / 80 / 180 / - / singleEnemy / d730 o240/3end t35[caster]
+myth.plot-hole / Plot Hole / 2 / 100 / no / - / singleEnemy / counter(myth)
+myth.cloudy-mirror / Cloudy Mirror / 0 / 100 / any / - / singleEnemy / prism(myth->storm)
+myth.hall-of-cloudy-mirrors / Hall of Cloudy Mirrors / 1 / 100 / 70 / - / allEnemies / prism(myth->storm)
+myth.hot-potato / Hot Potato / 3 / 100 / no / - / singleEnemy / push1-overtime
+myth.spring-cleaning / Spring Cleaning / 2 / 100 / 80 / - / selfOrAlly / cleanse3-charm
+myth.lint-roller / Lint Roller / 0 / 100 / no / - / selfOrAlly / cleanse1-ward
+myth.overbooked-calendar / Overbooked Calendar / 10 / 80 / no / - / singleEnemy / d860-950 steal1-pip
+death.dinosaur-alarm-clock / Dinosaur Alarm Clock / 4 / 80 / 90 / - / singleEnemy / o300/5end o300/5end@myth
+death.garlic-bread / Garlic Bread / 2 / 100 / no / - / singleEnemy / counter(death)
+death.blooming-mirror / Blooming Mirror / 0 / 100 / any / - / singleEnemy / prism(death->life)
+death.hall-of-blooming-mirrors / Hall of Blooming Mirrors / 1 / 100 / 70 / - / allEnemies / prism(death->life)
+death.midnight-snack-ghoul / Midnight Snack Ghoul / 5 / 85 / no / - / singleEnemy / push1-charm & allEnemies: d355
+death.cursed-yo-yo / Cursed Yo-Yo / 3 / 100 / no / - / singleEnemy / self:d300 w90[]
+death.blood-drive / Blood Drive / 3 / 85 / no / - / selfOrAlly / self:d250@moon h700
+balance.whoopee-cushion / Whoopee Cushion / 2 / 100 / 40 / - / singleEnemy / o150/3end w25[]
+balance.wheel-of-chores / Wheel of Chores / 10 / 85 / 180 / - / singleEnemy / d700 o210/3end w25[]
+balance.bear-with-a-long-story / Bear with a Long Story / 4 / 80 / 90 / - / singleEnemy / o300/5end o300/5end@myth
+balance.three-sided-coin / Three-Sided Coin / 4 / 85 / no / - / singleEnemy / d440@fire|or|d365@ice|or|d550@storm
+balance.nesting-dolls / Nesting Dolls / 6 / 85 / no / - / allEnemies / d410@ice|or|d495@fire|or|d620@storm
+balance.banana-peel / Banana Peel / 2 / 100 / no / - / singleEnemy / counter(balance)
+balance.weather-ban / Weather Ban / 5 / 100 / no / - / singleEnemy / counter(fire) counter(ice) counter(storm)
+balance.library-rules / Library Rules / 5 / 100 / no / - / singleEnemy / counter(life) counter(death) counter(myth)
+balance.spare-change / Spare Change / 1 / 100 / 40 / - / selfOrAlly / pips2
+balance.grandpas-chess-move / Grandpa's Chess Move / 6 / 85 / no / - / allEnemies / d380 | prism-charm(balance->random)
+balance.dry-bones-edge / Dry Bones Edge / 2 / 100 / 90 / - / selfOrAlly / prism-charm(balance->death) b35[death] b35[death]
+balance.hot-pavement-snare / Hot Pavement Snare / 2 / 100 / 90 / - / singleEnemy / t40[fire] t40[fire] prism(balance->fire)
+balance.ice-cream-truck-snare / Ice Cream Truck Snare / 2 / 100 / 70 / - / singleEnemy / t40[ice] t40[ice] prism(balance->ice)
+balance.dust-bunny-edge / Dust Bunny Edge / 2 / 100 / 50 / - / selfOrAlly / prism-charm(balance->storm) b35[storm] b35[storm]
+balance.mirage-snare / Mirage Snare / 2 / 100 / 60 / - / singleEnemy / t40[myth] t40[myth] prism(balance->myth)
+balance.cactus-juice-edge / Cactus Juice Edge / 2 / 100 / 80 / - / selfOrAlly / prism-charm(balance->life) b35[life] b35[life]
+balance.fortune-cookie / Fortune Cookie / 5 / 85 / 100 / - / singleEnemy / d120 d120@random | global(damage+25[balance])
+balance.undecided-lizard / Undecided Lizard / 7 / 85 / 170 / - / singleEnemy / d665@random
+balance.undecided-lizards-umbrella / Undecided Lizard's Umbrella / 5 / 85 / 170 / - / singleEnemy / d460@random | aura6(damage-25[]in)
+balance.undecided-lizards-tantrum / Undecided Lizard's Tantrum / 6 / 85 / 170 / - / singleEnemy / d510@random aura4(damage+30[]in)
+balance.coin-behind-your-ear / Coin Behind Your Ear / 0 / 100 / any / - / singleEnemy / steal1-pip
+balance.speeding-ticket / Speeding Ticket / X / 85 / no / - / singleEnemy / d100
+moon.goldfish-costume / Goldfish Costume / 3 / 100 / 100 / - / singleEnemy / d460@storm steal1-pip

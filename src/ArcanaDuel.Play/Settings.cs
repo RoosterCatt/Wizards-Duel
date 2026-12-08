@@ -1,0 +1,252 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ArcanaDuel.Core;
+
+namespace ArcanaDuel.Play;
+
+/// <summary>How fast the screen shows what happens.</summary>
+public enum PlaySpeed { Normal, Fast, Instant }
+
+/// <summary>Rules that change a duel, one set for PvE and one for PvP (user, 2026-12-05, item 13: "The settings will eventually hold other
+/// game changing rules"). For duels with others, the host's count.</summary>
+public sealed record GameRules
+{
+    /// <summary>The choices for the time to choose, in seconds. 0 = no limit.</summary>
+    public static readonly IReadOnlyList<int> TurnChoices = new[] { 0, 10, 15, 20, 30, 45, 60 };
+
+    public int PvESeconds { get; init; } = 30;
+    public int PvPSeconds { get; init; } = 20;
+
+    public int SecondsFor(DuelFormat format) => format == DuelFormat.PvE ? PvESeconds : PvPSeconds;
+
+    /// <summary>The nearest choice there is.</summary>
+    public static int Fit(int seconds) => TurnChoices.MinBy(c => Math.Abs(c - seconds));
+
+    /// <summary>The base stats of every wizard (the sandbox's second tab, 0.8.3).</summary>
+    public WizardStats Stats { get; init; } = new();
+
+    /// <summary>Fast PvP in duels against people (as Wizard101's Quick Match tournaments): 20% more pierce, damage 10% more each round up
+    /// to 200%. Off by default.</summary>
+    public bool FastPvP { get; init; }
+
+    /// <summary>Whether a duel of this kind is Fast PvP: never against computers alone.</summary>
+    public bool FastFor(DuelFormat format) => FastPvP && format != DuelFormat.PvE;
+
+    /// <summary>Pet places (user, 0.8.4.1, item 8a, BC): every wizard has one place for a minion just behind it, so full sides (4 against 4,
+    /// 8 against 8) can have minions too (Core <c>DuelState.PetPlaces</c>). Off by default.</summary>
+    public bool PetPlaces { get; init; }
+
+    /// <summary>Show the post-duel report on the end screen (user, 0.8.4.1, item 10a). On by default; a Sandbox Option turns it off.</summary>
+    public bool ShowBattleReport { get; init; } = true;
+}
+
+/// <summary>
+/// What is remembered between runs: the last start-screen choices, speed, window size and volume.
+/// Kept in <c>settings.json</c> in a folder the caller gives (the screens pass their own; nothing here knows where that is).
+/// A missing or broken file means defaults, never a crash; a file with some good fields keeps those and defaults the rest.
+/// </summary>
+public sealed record Settings
+{
+    public const string FileName = "settings.json";
+    public const int MinWindowWidth = 640, MinWindowHeight = 360, MaxWindowSize = 10000;
+
+    /// <summary>The choices from the last start screen.</summary>
+    public DuelChoices LastChoices { get; init; } = new();
+    public PlaySpeed Speed { get; init; } = PlaySpeed.Normal;
+    public int WindowWidth { get; init; } = 1280;
+    public int WindowHeight { get; init; } = 720;
+    /// <summary>0 (off) to 1 (full).</summary>
+    public double Volume { get; init; } = 0.8;
+    /// <summary>The same for the music.</summary>
+    public double MusicVolume { get; init; } = 0.5;
+    /// <summary>The last tournament: how many entrants, its rules, and the schools of the player's three wizards (null = random).</summary>
+    public int TournamentSize { get; init; } = 8;
+    public TournamentRules TournamentRules { get; init; } = new();
+    public IReadOnlyList<string?> TournamentSchools { get; init; } = new string?[TournamentRules.ManyLives];
+    /// <summary>The username that was signed in last. null = nobody yet.</summary>
+    public string? LastPlayer { get; init; }
+    /// <summary>The address typed last to join somebody's lobby.</summary>
+    public string? LastAddress { get; init; }
+    /// <summary>The rules page: time to choose and, later, more.</summary>
+    public GameRules Rules { get; init; } = new();
+
+    /// <summary>Show the "Are you sure?" warning before finishing a draft deck (user, 0.8.4.1, item 7a/BA). True = show it; the player turns it
+    /// off with the "Do not show again" box in that popup.</summary>
+    public bool WarnOnDraftDone { get; init; } = true;
+
+    /// <summary>Reads the settings in <paramref name="folder"/>. Never throws.</summary>
+    public static Settings Load(string folder)
+    {
+        try
+        {
+            string path = Path.Combine(folder, FileName);
+            return File.Exists(path) ? Parse(File.ReadAllText(path)) : new Settings();
+        }
+        catch (Exception)
+        {
+            return new Settings();
+        }
+    }
+
+    /// <summary>Writes the settings to <paramref name="folder"/>, making the folder if needed. False = it could not be saved
+    /// (the old file is left as it was). Never throws.</summary>
+    public bool Save(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, FileName);
+            string temp = path + ".tmp";
+            File.WriteAllText(temp, ToJson());
+            File.Move(temp, path, overwrite: true);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The file's text.</summary>
+    public string ToJson()
+    {
+        var c = LastChoices;
+        var root = new JsonObject
+        {
+            ["speed"] = Speed.ToString(),
+            ["windowWidth"] = WindowWidth,
+            ["windowHeight"] = WindowHeight,
+            ["volume"] = Volume,
+            ["music"] = MusicVolume,
+            ["lastPlayer"] = LastPlayer,
+            ["lastAddress"] = LastAddress,
+            ["warnOnDraftDone"] = WarnOnDraftDone,
+            ["rules"] = new JsonObject
+            {
+                ["pveSeconds"] = Rules.PvESeconds, ["pvpSeconds"] = Rules.PvPSeconds, ["fastPvp"] = Rules.FastPvP,
+                ["showBattleReport"] = Rules.ShowBattleReport, ["petPlaces"] = Rules.PetPlaces,
+                ["stats"] = new JsonObject(WizardStats.Sliders.Select(s => KeyValuePair.Create(Camel(s.Id), (JsonNode?)s.Get(Rules.Stats)))),
+            },
+            ["tournament"] = new JsonObject
+            {
+                ["size"] = TournamentSize,
+                ["lives"] = TournamentRules.Lives,
+                ["randomWizards"] = TournamentRules.RandomWizards,
+                ["schools"] = new JsonArray(TournamentSchools.Select(s => (JsonNode?)(s ?? "random")).ToArray()),
+            },
+            ["lastChoices"] = new JsonObject
+            {
+                ["playerSchool"] = c.PlayerSchool,
+                ["opponentSchool"] = c.OpponentSchool,
+                ["format"] = c.Format.ToString(),
+                ["sideSize"] = c.SideSize,
+                ["level"] = c.Level,
+                ["seed"] = c.Seed,
+                ["easyOpponent"] = c.EasyOpponent,
+            },
+        };
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>Reads settings from text, field by field. Anything unreadable or out of range becomes its default.</summary>
+    public static Settings Parse(string json)
+    {
+        var defaults = new Settings();
+        JsonElement root;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            root = doc.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return defaults;
+        }
+        if (root.ValueKind != JsonValueKind.Object) return defaults;
+
+        var speed = defaults.Speed;
+        if (Str(root, "speed") is { } s && Enum.TryParse(s, ignoreCase: true, out PlaySpeed parsed) && !int.TryParse(s, out _)
+            && Enum.IsDefined(parsed))
+            speed = parsed;
+
+        int width = defaults.WindowWidth, height = defaults.WindowHeight;
+        if (Int(root, "windowWidth") is { } w && Int(root, "windowHeight") is { } h
+            && w >= MinWindowWidth && h >= MinWindowHeight && w <= MaxWindowSize && h <= MaxWindowSize)
+        {
+            width = w;
+            height = h;
+        }
+
+        double Loud(string name, double otherwise) =>
+            root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && d >= 0.0 && d <= 1.0 ? d : otherwise;
+
+        var choices = defaults.LastChoices;
+        if (root.TryGetProperty("lastChoices", out var lc) && lc.ValueKind == JsonValueKind.Object)
+        {
+            var format = choices.Format;
+            if (Str(lc, "format") is { } f && Enum.TryParse(f, ignoreCase: true, out DuelFormat pf) && !int.TryParse(f, out _)
+                && Enum.IsDefined(pf))
+                format = pf;
+            int side = Int(lc, "sideSize") is { } n && n is >= 1 and <= DuelChoices.MaxSide ? n : choices.SideSize;
+            choices = choices with
+            {
+                PlayerSchool = Str(lc, "playerSchool"),
+                OpponentSchool = Str(lc, "opponentSchool"),
+                Format = format,
+                SideSize = side,
+                Level = Int(lc, "level") is { } level ? WizardLevels.Fit(level) : choices.Level,
+                Seed = Int(lc, "seed"),
+                EasyOpponent = Bool(lc, "easyOpponent") ?? choices.EasyOpponent,
+            };
+        }
+
+        int size = defaults.TournamentSize;
+        var rules = defaults.TournamentRules;
+        var schools = new string?[TournamentRules.ManyLives];
+        if (root.TryGetProperty("tournament", out var t) && t.ValueKind == JsonValueKind.Object)
+        {
+            if (Int(t, "size") is 2 or 4 or 6 or 8 or 16) size = Int(t, "size")!.Value;
+            var read = new TournamentRules(Int(t, "lives") ?? 1, Bool(t, "randomWizards") ?? false);
+            if (read.IsSane) rules = read;
+            if (t.TryGetProperty("schools", out var all) && all.ValueKind == JsonValueKind.Array)
+                foreach (var (one, i) in all.EnumerateArray().Take(schools.Length).Select((e, i) => (e, i)))
+                    schools[i] = one.ValueKind == JsonValueKind.String && DuelSetup.IsMainSchool(one.GetString()) ? one.GetString() : null;
+        }
+
+        var game = defaults.Rules;
+        if (root.TryGetProperty("rules", out var r) && r.ValueKind == JsonValueKind.Object)
+            game = new GameRules
+            {
+                PvESeconds = Int(r, "pveSeconds") is { } pve && GameRules.TurnChoices.Contains(pve) ? pve : game.PvESeconds,
+                PvPSeconds = Int(r, "pvpSeconds") is { } pvp && GameRules.TurnChoices.Contains(pvp) ? pvp : game.PvPSeconds,
+                FastPvP = r.TryGetProperty("fastPvp", out var fast) && fast.ValueKind is JsonValueKind.True or JsonValueKind.False ? fast.GetBoolean() : game.FastPvP,
+                ShowBattleReport = r.TryGetProperty("showBattleReport", out var rep) && rep.ValueKind is JsonValueKind.True or JsonValueKind.False ? rep.GetBoolean() : game.ShowBattleReport,
+                PetPlaces = r.TryGetProperty("petPlaces", out var pets) && pets.ValueKind is JsonValueKind.True or JsonValueKind.False ? pets.GetBoolean() : game.PetPlaces,
+                Stats = r.TryGetProperty("stats", out var st) && st.ValueKind == JsonValueKind.Object
+                    ? WizardStats.Sliders.Aggregate(new WizardStats(), (s, slider) =>
+                        Int(st, Camel(slider.Id)) is { } v && v >= slider.Min && v <= slider.Max ? slider.Set(s, v) : s)
+                    : game.Stats,
+            };
+
+        return new Settings
+        {
+            Rules = game,
+            TournamentSize = size, TournamentRules = rules, TournamentSchools = schools,
+            LastChoices = choices, Speed = speed, WindowWidth = width, WindowHeight = height,
+            Volume = Loud("volume", defaults.Volume), MusicVolume = Loud("music", defaults.MusicVolume),
+            LastPlayer = Str(root, "lastPlayer"), LastAddress = Str(root, "lastAddress"),
+            WarnOnDraftDone = Bool(root, "warnOnDraftDone") ?? defaults.WarnOnDraftDone,
+        };
+    }
+
+    private static string Camel(string id) => char.ToLowerInvariant(id[0]) + id[1..];
+
+    private static string? Str(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+
+    private static int? Int(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out var n) ? n : null;
+
+    private static bool? Bool(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False ? e.GetBoolean() : null;
+}

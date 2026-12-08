@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Canonical starter pack, embedded so SampleContent (and the tests) are disk-free. -->
+    <EmbeddedResource Include="..\..\content\starter-pack.json" LogicalName="ArcanaDuel.Content.starter-pack.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArcanaDuel.Core\ArcanaDuel.Core.csproj" />
+  </ItemGroup>
+
+</Project>

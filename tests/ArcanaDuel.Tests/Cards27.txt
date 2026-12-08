@@ -1,0 +1,28 @@
+# The 27 enchants of version 0.7.6, taken from docs/spells/sun.json by a script that never saw the pack. What others turn into: mechanics.md, section 17.
+sun.pinch-of-salt / Pinch of Salt / 0 / 100 / no / - / self / enchant: +100 damage
+sun.reading-glasses / Reading Glasses / 0 / 100 / no / - / self / enchant: +10% accuracy
+sun.spoonful-of-mustard / Spoonful of Mustard / 0 / 100 / no / - / self / enchant: +125 damage
+sun.bigger-glasses / Bigger Glasses / 0 / 100 / no / - / self / enchant: +15% accuracy
+sun.telescope-hat / Telescope Hat / 0 / 100 / no / - / self / enchant: +20% accuracy
+sun.bowl-of-chili / Bowl of Chili / 0 / 100 / no / - / self / enchant: +175 damage
+sun.very-pointy-finger / Very Pointy Finger / 0 / 100 / no / - / self / enchant: +25% accuracy, +10% armorPierce
+sun.bucket-of-hot-sauce / Bucket of Hot Sauce / 0 / 100 / no / - / self / enchant: +225 damage
+sun.bathtub-of-hot-sauce / Bathtub of Hot Sauce / 0 / 100 / no / - / self / enchant: +275 damage
+sun.giant-toothpick / Giant Toothpick / 0 / 100 / no / - / self / enchant: +25% accuracy, +15% armorPierce
+sun.honey-on-top / Honey on Top / 0 / 100 / no / - / self / enchant: +100 healing
+sun.extra-banana-peel / Extra Banana Peel / 0 / 100 / no / - / self / enchant: +10% trap
+sun.kitchen-sharpener / Kitchen Sharpener / 0 / 100 / no / - / self / enchant: +10% blade
+sun.left-it-in-the-cellar / Left It in the Cellar / 0 / 100 / no / - / self / enchant: life.morning-dew -> (death.cellar-drip / Cellar Drip / 1 / 90 / any / - / singleEnemy / d180 t20[])
+sun.sand-to-snow-kit / Sand to Snow Kit / 0 / 100 / no / - / self / enchant: balance.dune-skipper -> (ice.snow-skipper / Snow Skipper / 3 / 85 / any / - / singleEnemy / d40 o300/3)
+sun.singing-lessons / Singing Lessons / 0 / 100 / no / - / self / enchant: death.hollow-dirge -> (life.sing-along-dirge / Sing-Along Dirge / 3 / 85 / any / - / singleEnemy / d375 t30[])
+sun.ram-in-the-oven / Ram in the Oven / 0 / 100 / no / - / self / enchant: ice.glacier-ram -> (fire.toasted-ram / Toasted Ram / 4 / 80 / 30 / - / singleEnemy / d95 o600/3)
+sun.crab-recipe / Crab Recipe / 0 / 100 / no / - / self / enchant: storm.tempest-crab -> (fire.boiled-crab / Boiled Crab / 4 / 70 / 30 / - / singleEnemy / d245 o450/3)
+sun.knights-worst-monday / Knight's Worst Monday / 0 / 100 / no / - / self / enchant: myth.twice-told-knight -> (death.ghosted-knight / Ghosted Knight / 5 / 80 / 40 / - / singleEnemy / d65 d600)
+sun.balloon-and-a-feather / Balloon and a Feather / 0 / 100 / no / - / self / enchant: fire.ember-plume -> (storm.static-plume / Static Plume / 5 / 75 / 40 / - / singleEnemy / d610 t30[] t30[] t30[])
+sun.whole-beehive / Whole Beehive / 0 / 100 / no / - / self / enchant: +150 healing
+sun.swimming-pool-of-hot-sauce / Swimming Pool of Hot Sauce / 0 / 100 / no / - / self / enchant: +300 damage
+sun.fragile-sticker / Fragile Sticker / 0 / 100 / no / - / self / enchant: protect helpful
+sun.super-glue / Super Glue / 0 / 100 / no / - / self / enchant: protect harmful
+sun.brown-paper-bag / Brown Paper Bag / 0 / 100 / no / - / self / enchant: cloak
+sun.very-early-alarm / Very Early Alarm / 0 / 100 / no / - / self / enchant: firstCast +4
+sun.five-more-minutes / Five More Minutes / 0 / 100 / no / - / self / enchant: secondCast +4

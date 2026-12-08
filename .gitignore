@@ -1,0 +1,33 @@
+# Only what builds the game goes on GitHub (user, 2026-12-07).
+# Everything at the top is left out unless it is named below.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/ArcanaDuel.slnx
+!/src/
+!/tests/
+!/content/
+
+# Tools: only the two publish scripts and the Linux package files.
+!/tools/
+/tools/*
+!/tools/publish-2d.ps1
+!/tools/publish-linux.ps1
+!/tools/linux/
+
+# Docs: only the three spellement files the tests read.
+!/docs/
+/docs/*
+!/docs/spellements/
+/docs/spellements/*
+!/docs/spellements/list.json
+!/docs/spellements/shares.txt
+!/docs/spellements/read/
+
+# Build output, never.
+bin/
+obj/
+TestResults/
+.vs/
+*.user

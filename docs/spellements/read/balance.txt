@@ -1,0 +1,53 @@
+0B|=|118|damage 565 @picked ; 3x trap 55% @picked ; pact
+1B|=|130|damage 675 ; 5x weakness 45% ; pact
+2B|=|40|damage 320 ; aura damage +35% for 4 @caster
+3B|=|170|damage 570 targetSchool ; if harmfulAura @enemy and harmfulAura @caster for pips +2 balance
+4B|=|68|damage 730 ; echo 4 dot for dot 390 over 6
+5B|=|30|damage 255 ; healWard -70% ; trap 40%
+6B|=|140|damage 765 @picked ; hot 1520 over 4 in 2 ; pact
+7B|=|190|damage 675 @picked ; gambit 1 harmfulAura for 3x trap 70%
+8B|=|20|damage 305 ; shield 40% death ; shield 40% myth ; shield 40% life
+9B|=|100|damage 180 ; damage 180 targetSchool ; gambit 3 harmfulWard for blade 45%
+10B|6|30|damage 490 ; echo 2 hot for hot 870 over 5
+11B|=|80|damage 660 ; echo 7 harmfulCharm for weakness 30%
+12B|=|130|damage 320 ; gambit 2 dot for 2x weakness 40%
+13B|=|108|damage 730 @picked ; 5x shield 75% ; pact
+14B|=|108|damage 375 @picked ; gambit 2 hot for 2x shield 70%
+15B|=|50|damage 395 ; 3x weakness 20%
+16B|=|140|damage 355 @picked ; gambit 3 helpfulWard for hot 530 over 5
+17B|=|40|damage 285 ; sap 2 minion @caster for blade 40%
+18B|=|48|damage 515 @picked ; per 6 helpfulWard @picked for pips +1
+19B|=|58|damage 490 @picked ; per 5 helpfulCharm @picked for pips +1 power
+20B|1 death storm|160|damage 310 @picked ; per 2 hot @picked for blade 50% casterSchool & weakness 50% targetSchool
+21B|=|80|damage 630 ; per 4 hot @enemy for pips +2 power
+22B|=|118|damage 275 @picked ; gambit 2 helpfulCharm for trap 55%
+23B|=|20|damage 345 @picked
+24B|=|150|damage 110 life ; damage 110 ice ; damage 110 balance ; per 4 harmfulWard @caster for shield 70%
+25B|9|125|damage 750 ; instead if gambit 2 dot and 2 harmfulCharm ; damage 1900
+26B|=|100|damage 370 ; damage 370 targetSchool ; 3x blade 50% ; pact
+27B|=|90|damage 635 ; echo 7 helpfulCharm for blade 35%
+28B|=|180|damage 815 ; gambit 4 harmfulCharm for bomb 300 after 6
+29B|=|30|damage 320 ; swap 1 hot
+29C|=|30|damage 320 ; swap 1 dot
+30B|=|50|damage 150 fire ; damage 150 ice ; damage 150 storm ; echo 5 helpfulWard for shield 55%
+30C|=|50|swap 5 helpfulWard ; damage 160 fire ; damage 160 ice ; damage 160 storm
+31B|=|50|damage 210 @picked ; bomb 170 after 3 @picked
+31C|=|50|bomb 480 after 4 in 2 @picked
+32B|=|-|damage 210 ; echo 2 harmfulWard for trap 50%
+32C|=|-|damage 230 ; echo 1 minion for minion balance
+33B|=|30|damage 320 ; weakness 35%
+33C|=|30|damage 250 ; 2x weakness 30%
+34B|=|30|damage 315 ; bomb 185 after 3
+34C|=|30|bomb 670 after 5 in 2
+35B|=|40|damage 385 ; shield 70%
+35C|=|40|damage 305 ; 2x shield 60%
+36B|=|40|damage 400 ; blade 45%
+36C|=|40|damage 320 ; 2x blade 35%
+37B|=|-|damage 60 ; swap 1 helpfulCharm
+37C|=|-|swap 1 harmfulCharm ; damage 60
+38B|1|-|swap 1 helpfulWard ; damage 60
+38C|1|-|damage 60 ; swap 1 harmfulWard
+39B|5|40|damage 360 fire ; or ; damage 360 ice ; or ; damage 360 storm ; echo 4 helpfulCharm for pierceCharm 45% casterSchool
+39C|5|40|damage 405 fire ; or ; damage 405 ice ; or ; damage 405 storm ; echo 1 harmfulAura for aura incoming pierce +45% for 4 @enemy
+40B|=|30|damage 315 life ; or ; damage 315 myth ; or ; damage 315 death ; hot 390 over 3
+40C|=|30|damage 255 life ; or ; damage 255 myth ; or ; damage 255 death ; hot 570 over 3

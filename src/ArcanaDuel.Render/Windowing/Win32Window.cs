@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace ArcanaDuel.Render.Windowing;
+
+/// <summary>
+/// A visible Win32 window with a 4.5 core GL context (made as in <see cref="GlContext"/>).
+/// Lets the GL 2D game run and be tried on Windows; Linux has <see cref="Linux.X11Window"/>.
+/// </summary>
+internal sealed unsafe class Win32Window : IGameWindow
+{
+    private const string ClassName = "ArcanaDuelGameWindow";
+    private static readonly object ClassLock = new();
+    private static bool _classRegistered;
+
+    // Messages arrive through one static window procedure; it finds the window by its handle.
+    private static readonly Dictionary<nint, Win32Window> Open = new();
+
+    private nint _hwnd;
+    private nint _hdc;
+    private nint _hglrc;
+    private readonly List<WindowEvent> _pending = new();
+    private bool _disposed;
+
+    public int Width { get; private set; }
+    public int Height { get; private set; }
+    public bool IsOpen { get; private set; } = true;
+    public string Kind => "Win32 + WGL";
+
+    public Win32Window(string title, int width, int height)
+    {
+        EnsureClassRegistered();
+
+        var rect = new Win32.RECT { left = 0, top = 0, right = width, bottom = height };
+        Win32.AdjustWindowRect(ref rect, Win32.WS_OVERLAPPEDWINDOW, false);
+
+        nint hInstance = Win32.GetModuleHandleW(0);
+        _hwnd = Win32.CreateWindowExW(
+            0, ClassName, title, Win32.WS_OVERLAPPEDWINDOW,
+            Win32.CW_USEDEFAULT, Win32.CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top,
+            0, 0, hInstance, 0);
+        if (_hwnd == 0)
+            throw new InvalidOperationException($"CreateWindowExW failed (Win32 error {Marshal.GetLastWin32Error()}).");
+        lock (Open) Open[_hwnd] = this;
+
+        _hdc = Win32.GetDC(_hwnd);
+        if (_hdc == 0)
+            throw new InvalidOperationException("GetDC returned null for the game window.");
+
+        GlContext.SetBasicPixelFormat(_hdc);
+        _hglrc = GlContext.CreateCoreContext(_hdc, debug: false);
+
+        nint opengl32 = Win32.LoadLibraryW("opengl32.dll");
+        if (opengl32 == 0)
+            throw new InvalidOperationException("LoadLibraryW(opengl32.dll) failed.");
+        Gl.Gl.Load(name => GlContext.ResolveEntryPoint(opengl32, name));
+
+        Win32.ShowWindow(_hwnd, Win32.SW_SHOW);
+        Win32.GetClientRect(_hwnd, out var client);
+        Width = client.right - client.left;
+        Height = client.bottom - client.top;
+    }
+
+    public void PollEvents(List<WindowEvent> into)
+    {
+        while (Win32.PeekMessageW(out var msg, 0, 0, 0, Win32.PM_REMOVE))
+        {
+            Win32.TranslateMessage(in msg);
+            Win32.DispatchMessageW(in msg);
+        }
+        into.AddRange(_pending);
+        _pending.Clear();
+    }
+
+    public void Present() => Win32.SwapBuffers(_hdc);
+
+    private nint Handle(uint msg, nint wParam, nint lParam)
+    {
+        int lo = (short)(lParam & 0xFFFF), hi = (short)((lParam >> 16) & 0xFFFF);
+        switch (msg)
+        {
+            case Win32.WM_CLOSE:
+                IsOpen = false;
+                _pending.Add(new WindowEvent(WindowEventKind.Closed));
+                return 0; // Dispose destroys the window.
+            case Win32.WM_ERASEBKGND:
+                return 1; // GL paints all of it.
+            case Win32.WM_SIZE:
+                Width = lo & 0xFFFF; Height = hi & 0xFFFF;
+                _pending.Add(new WindowEvent(WindowEventKind.Resized, Width, Height));
+                return 0;
+            case Win32.WM_KEYDOWN:
+            case Win32.WM_KEYUP:
+                var kind = msg == Win32.WM_KEYDOWN ? WindowEventKind.KeyDown : WindowEventKind.KeyUp;
+                _pending.Add(new WindowEvent(kind, Key: KeyOf((int)wParam)));
+                return 0;
+            case Win32.WM_CHAR:
+                // wParam is one UTF-16 code unit. Control characters (below space, and DEL) are skipped: Backspace,
+                // Enter, Tab and Escape already arrive as KeyDown, and Ctrl+letter would only add noise.
+                if (wParam >= 0x20 && wParam != 0x7F)
+                    _pending.Add(new WindowEvent(WindowEventKind.TextInput, Char: (char)(wParam & 0xFFFF)));
+                return 0;
+            case Win32.WM_MOUSEWHEEL:
+                // lParam is in SCREEN coordinates, unlike the other mouse messages.
+                var point = new Win32.POINT { x = lo, y = hi };
+                Win32.ScreenToClient(_hwnd, ref point);
+                _pending.Add(new WindowEvent(WindowEventKind.MouseWheel, point.x, point.y, Wheel: WheelNotches(wParam)));
+                return 0;
+            case Win32.WM_MOUSEMOVE:
+                _pending.Add(new WindowEvent(WindowEventKind.MouseMove, lo, hi));
+                return 0;
+            case Win32.WM_LBUTTONDOWN: _pending.Add(new WindowEvent(WindowEventKind.MouseDown, lo, hi, Button: MouseButton.Left)); return 0;
+            case Win32.WM_LBUTTONUP: _pending.Add(new WindowEvent(WindowEventKind.MouseUp, lo, hi, Button: MouseButton.Left)); return 0;
+            case Win32.WM_RBUTTONDOWN: _pending.Add(new WindowEvent(WindowEventKind.MouseDown, lo, hi, Button: MouseButton.Right)); return 0;
+            case Win32.WM_RBUTTONUP: _pending.Add(new WindowEvent(WindowEventKind.MouseUp, lo, hi, Button: MouseButton.Right)); return 0;
+            case Win32.WM_MBUTTONDOWN: _pending.Add(new WindowEvent(WindowEventKind.MouseDown, lo, hi, Button: MouseButton.Middle)); return 0;
+            case Win32.WM_MBUTTONUP: _pending.Add(new WindowEvent(WindowEventKind.MouseUp, lo, hi, Button: MouseButton.Middle)); return 0;
+        }
+        return Win32.DefWindowProcW(_hwnd, msg, wParam, lParam);
+    }
+
+    /// <summary>
+    /// The notches of a WM_MOUSEWHEEL: the signed high word of <paramref name="wParam"/> over <see cref="Win32.WHEEL_DELTA"/>
+    /// (positive up). A finer wheel (a delta below one notch, not 0) still counts as one notch in its direction.
+    /// </summary>
+    internal static int WheelNotches(nint wParam)
+    {
+        int delta = (short)((wParam >> 16) & 0xFFFF);
+        int notches = delta / Win32.WHEEL_DELTA;
+        return notches == 0 && delta != 0 ? Math.Sign(delta) : notches;
+    }
+
+    private static Key KeyOf(int vk) => vk switch
+    {
+        0x1B => Key.Escape,
+        0x0D => Key.Enter,
+        0x20 => Key.Space,
+        0x08 => Key.Backspace,
+        0x09 => Key.Tab,
+        0x25 => Key.Left,
+        0x26 => Key.Up,
+        0x27 => Key.Right,
+        0x28 => Key.Down,
+        0x2E => Key.Delete,      // VK_DELETE
+        0x13 => Key.Pause,       // VK_PAUSE
+        _ => Key.Other,
+    };
+
+    [UnmanagedCallersOnly]
+    private static nint WndProc(nint hWnd, uint msg, nint wParam, nint lParam)
+    {
+        Win32Window? window;
+        lock (Open) Open.TryGetValue(hWnd, out window);
+        return window is null ? Win32.DefWindowProcW(hWnd, msg, wParam, lParam) : window.Handle(msg, wParam, lParam);
+    }
+
+    private static void EnsureClassRegistered()
+    {
+        lock (ClassLock)
+        {
+            if (_classRegistered) return;
+
+            // Lives as long as the process: the class is never unregistered.
+            nint classNamePtr = Marshal.StringToHGlobalUni(ClassName);
+            var wc = default(Win32.WNDCLASSEXW);
+            wc.cbSize = (uint)Unsafe.SizeOf<Win32.WNDCLASSEXW>();
+            wc.style = Win32.CS_OWNDC | Win32.CS_HREDRAW | Win32.CS_VREDRAW;
+            wc.lpfnWndProc = (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&WndProc;
+            wc.hInstance = Win32.GetModuleHandleW(0);
+            wc.hCursor = Win32.LoadCursorW(0, Win32.IDC_ARROW);
+            wc.lpszClassName = classNamePtr;
+
+            if (Win32.RegisterClassExW(ref wc) == 0)
+            {
+                Marshal.FreeHGlobal(classNamePtr);
+                throw new InvalidOperationException($"RegisterClassExW failed (Win32 error {Marshal.GetLastWin32Error()}).");
+            }
+            _classRegistered = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        IsOpen = false;
+
+        Win32.wglMakeCurrent(0, 0);
+        if (_hglrc != 0) { Win32.wglDeleteContext(_hglrc); _hglrc = 0; }
+        if (_hdc != 0) { Win32.ReleaseDC(_hwnd, _hdc); _hdc = 0; }
+        if (_hwnd != 0)
+        {
+            Win32.DestroyWindow(_hwnd);
+            lock (Open) Open.Remove(_hwnd);
+            _hwnd = 0;
+        }
+    }
+}

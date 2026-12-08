@@ -1,0 +1,144 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ArcanaDuel.Play;
+
+/// <summary>A player on this computer: the username as it was first written, and every duel they finished (oldest first).</summary>
+public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRecord> Duels)
+{
+    public PlayerStats Stats => new(Duels);
+
+    /// <summary>Every tournament they finished, oldest first.</summary>
+    public IReadOnlyList<TournamentRecord>? Tournaments { get; init; }
+
+    /// <summary>The id of the badge they wear under their name (<see cref="Badges"/>), or null for none.</summary>
+    public string? Badge { get; init; }
+
+    /// <summary>The plate trim they wear for each school, by school (<see cref="Badges.Looks"/>).</summary>
+    public IReadOnlyDictionary<string, string>? Looks { get; init; }
+
+    /// <summary>What a later version of the game saved here. All versions share the file, so it is written back as it was.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
+}
+
+/// <summary>
+/// The players of this computer, one file each, in a folder the caller gives. There is no password: signing in says whose stats count,
+/// it protects nothing. A file that cannot be read is put aside under another name and never written over.
+/// </summary>
+public sealed class PlayerStore
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private readonly string _folder;
+
+    public PlayerStore(string folder) => _folder = folder ?? throw new ArgumentNullException(nameof(folder));
+
+    // The prefix keeps names such as "con" and "nul" away from Windows, which does not allow them as files.
+    private string PathOf(string name) => Path.Combine(_folder, $"player-{PlayerName.Key(name)}.json");
+
+    /// <summary>Everybody who has played here, last played first. Files that cannot be read are left out.</summary>
+    public IReadOnlyList<Player> All()
+    {
+        try
+        {
+            if (!Directory.Exists(_folder)) return Array.Empty<Player>();
+            return Directory.GetFiles(_folder, "player-*.json")
+                .Select(Read).OfType<Player>()
+                .OrderByDescending(p => p.Duels.Count > 0 ? p.Duels[^1].WhenUtc : p.SinceUtc).ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Array.Empty<Player>();
+        }
+    }
+
+    /// <summary>The player of this name, or null. Upper and lower case make no difference.</summary>
+    public Player? Find(string name)
+    {
+        if (PlayerName.Clean(name, out _) is not { } clean) return null;
+        return Read(PathOf(clean));
+    }
+
+    /// <summary>Signs somebody in: the player of this name, or a new one. Null with a reason when the name cannot be used or
+    /// nothing can be saved.</summary>
+    public Player? SignIn(string typed, out string? whyNot)
+    {
+        if (PlayerName.Clean(typed, out whyNot) is not { } name) return null;
+        if (Find(name) is { } known) return known;
+
+        // A file that is there but could not be read (another program holds it) is somebody's duels: never write over it.
+        var player = new Player(name, DateTime.UtcNow, Array.Empty<DuelRecord>());
+        if (!File.Exists(PathOf(name)) && Write(player)) return player;
+        whyNot = "This player could not be opened or saved on this computer. Try again.";
+        return null;
+    }
+
+    /// <summary>Adds a finished duel and saves it. Reads the file again first, so two open copies of the game do not lose each other's
+    /// duels. Gives the player as they are now; <paramref name="saved"/> is false when the file could not be written.</summary>
+    public Player Add(Player player, DuelRecord duel, out bool saved) =>
+        Change(player, now => now with { Duels = now.Duels.Append(duel).ToArray() }, out saved);
+
+    /// <summary>Adds a finished tournament and saves it, like a duel.</summary>
+    public Player Add(Player player, TournamentRecord tournament, out bool saved) =>
+        Change(player, now => now with { Tournaments = (now.Tournaments ?? Array.Empty<TournamentRecord>()).Append(tournament).ToArray() }, out saved);
+
+    /// <summary>Saves the badge and trims they chose, like a duel.</summary>
+    public Player Dress(Player player, string? badge, IReadOnlyDictionary<string, string>? looks, out bool saved) =>
+        Change(player, now => now with { Badge = badge, Looks = looks }, out saved);
+
+    private Player Change(Player player, Func<Player, Player> change, out bool saved)
+    {
+        string path = PathOf(player.Name);
+        var read = Read(path);
+        bool mayWrite = read is not null || !File.Exists(path);
+        var now = change(read ?? player);
+        saved = mayWrite && Write(now);
+        return now;
+    }
+
+    private static Player? Read(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var player = JsonSerializer.Deserialize<Player>(File.ReadAllText(path), Json);
+            if (player?.Duels is not null && PlayerName.Clean(player.Name, out _) is not null && player.Duels.All(IsWhole))
+                return player;
+            PutAside(path);
+        }
+        catch (JsonException) { PutAside(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { }
+        return null;
+    }
+
+    private static bool IsWhole(DuelRecord? d) =>
+        d is { School: not null, Against: not null, PeopleAgainst: not null, PeopleWith: not null, Spells: not null };
+
+    private static void PutAside(string path)
+    {
+        try { File.Move(path, $"{path}.broken-{DateTime.UtcNow:yyyyMMddHHmmssfff}"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private bool Write(Player player)
+    {
+        string path = PathOf(player.Name);
+        try
+        {
+            Directory.CreateDirectory(_folder);
+            string temp = $"{path}.{Environment.ProcessId}.tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(player, Json));
+            File.Move(temp, path, overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

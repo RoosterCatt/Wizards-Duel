@@ -1,0 +1,33 @@
+# The minions of version 0.7.8, by hand from docs/w101-reference/mechanics.md, section 17: id / name / school / rank / spells before it leaves / what it casts.
+# A spell that is a card stands with its id, one that only minions cast with its pips and effects. "-" rest, "a or b" any of them, "a else b" the first that can be done,
+# "new" each only once, "~" on itself or its wizard, "=" on itself. "x4" four times. "|" another list it may follow.
+minion.campfire / Grumpy Campfire / fire / 4 / 4 / fire.scorch-lance, -, fire.borrowed-warmth, -, fire.scorch-lance, -, fire.borrowed-warmth | fire.borrowed-warmth, -, fire.scorch-lance, -, fire.borrowed-warmth, -, fire.scorch-lance
+minion.sir-toast / Sir Toasts-a-Lot / fire / 6 / 6 / 0:t15[], 0:t20[fire], fire.kindled-snare, 0:t15[], 0:t20[fire], fire.ember-plume
+minion.bouncer / Snowman Bouncer / ice / 4 / 6 / ice.bastion-pane, balance.audit-mark, 1:s60[] or 1:s50[] s50[], 1:t40[] or 1:t15[] t15[], 1:s60[] or 1:s50[] s50[], 1:t40[] or 1:t15[] t15[] | balance.audit-mark, ice.bastion-pane, 1:t40[] or 1:t15[] t15[], 1:s60[] or 1:s50[] s50[], 1:t40[] or 1:t15[] t15[], 1:s60[] or 1:s50[] s50[]
+minion.popsicle / Uncle Popsicle / ice / 6 / 6 / 0:t15[], 0:t20[ice], ice.hoarfrost-snare, 0:t15[], 0:t20[ice], ice.rimefang-boar
+minion.faucet / Leaky Faucet / storm / 4 / 7 / balance.even-edge, balance.muted-resolve, 1:b35[] or 1:b20[target] b20[target], 1:w35[] or 1:w25[] w25[], 1:b35[] or 1:b20[target] b20[target], 1:w35[] or 1:w25[] w25[], 1:b35[] or 1:b20[target] b20[target] | balance.muted-resolve, balance.even-edge, 1:w35[] or 1:w25[] w25[], 1:b35[] or 1:b20[target] b20[target], 1:w35[] or 1:w25[] w25[], 1:b35[] or 1:b20[target] b20[target], 1:w35[] or 1:w25[] w25[]
+minion.thunderpants / Captain Thunderpants / storm / 6 / 7 / ~0:b20[target], ~0:b20[storm], ~storm.arc-edge, ~0:b20[target], ~0:b20[storm], storm.volt-heron, 0:b35[target]
+minion.box-robot / Cardboard Robot / myth / 1 / 3 / 0:d45, 0:d45, fire.spark or ice.sleet-mite or storm.static-newt or myth.dusk-flutter or life.thistle-kit or death.gloom-prick or balance.abacus-beetle
+minion.troll-2 / Troll Intern / myth / 2 / 4 / 0:t20[myth] or 0:spike20[myth] or 0:t15[] or myth.three-wild-rumors x4
+minion.troll-3 / Troll Assistant / myth / 3 / 4 / myth.hollow-snare or 0:spike35[myth] or balance.audit-mark or myth.three-wild-rumors x4
+minion.troll-4 / Troll Manager / myth / 4 / 4 / 1:t50[myth] or 1:spike45[myth] or 1:t40[] or myth.three-wild-rumors x4
+minion.guard-2 / One-Eyed Rookie / myth / 2 / 3 / -, -, 0:d45, 0:d45, myth.fabled-hammerfall
+minion.guard-3 / One-Eyed Guard / myth / 3 / 5 / 0:d45 x4, myth.fabled-hammerfall
+minion.guard-4 / One-Eyed Sergeant / myth / 4 / 5 / 0:d45 x4, myth.fabled-hammerfall
+minion.guard-5 / One-Eyed Captain / myth / 5 / 5 / 0:d45 x4, myth.fabled-hammerfall
+minion.bull / Bull Without a China Shop / myth / 4 / 4 / myth.opera-high-note else myth.ward-breach else myth.twice-told-knight x4
+minion.statue / Rusty the Statue / myth / 6 / 6 / =0:b15[], =0:b20[myth], =0:b15[], =0:b20[myth], =0:b15[], myth.wobbly-floor
+minion.librarian / Librarian with a Grudge / myth / 7 / 6 / 0:t15[], 0:t20[myth], myth.hollow-snare, 0:t15[], 0:t20[myth], myth.cairn-crush
+minion.egg / Nervous Egg / myth / 1 / 3 / myth.spring-cleaning else storm.fresh-socks x3
+minion.moth / Nurse Moth / life / 1 / 2 / life.sticky-bandage, -, life.sticky-bandage
+minion.fairy / Overworked Fairy / life / 4 / 6 / life.morning-dew, 0:h60, life.morning-dew, 0:h60, life.morning-dew, 0:h60 | 0:h60, life.morning-dew, 0:h60, life.morning-dew, 0:h60, life.morning-dew
+minion.sir-salad / Sir Salad / life / 6 / 6 / ~0:b15[], ~0:b20[life], ~life.thorn-edge, ~0:b15[], ~0:b20[life], life.mossback-bear
+minion.ghost-2 / Nervous Ghost / death / 2 / 6 / 0:w15[], 0:w20[target], 0:w15[], 0:w20[target], death.bad-smell, death.gloom-prick | 0:w20[target], 0:w15[], 0:w20[target], 0:w15[], death.bad-smell, death.gloom-prick
+minion.ghost-3 / Sleepy Zombie / death / 3 / 6 / 0:w15[], 0:w20[target], 0:w15[], 0:w20[target], death.bad-smell, 2:d155-195 | 0:w20[target], 0:w15[], 0:w20[target], 0:w15[], death.bad-smell, 2:d155-195
+minion.ghost-4 / Opera Ghost / death / 4 / 6 / 0:w15[], 0:w20[target], 0:w15[], 0:w20[target], death.bad-smell, death.hollow-dirge | 0:w20[target], 0:w15[], 0:w20[target], 0:w15[], death.bad-smell, death.hollow-dirge
+minion.ghost-5 / Count on His Break / death / 5 / 6 / 0:w15[], 0:w20[target], 0:w15[], 0:w20[target], death.bad-smell, 4:d340-400 | 0:w20[target], 0:w15[], 0:w20[target], 0:w15[], death.bad-smell, 4:d340-400
+minion.ghost-6 / Retired Pirate / death / 6 / 6 / 0:w15[], 0:w20[target], 0:w15[], 0:w20[target], death.bad-smell, death.ossuary-blow | 0:w20[target], 0:w15[], 0:w20[target], 0:w15[], death.bad-smell, death.ossuary-blow
+minion.janitor / Midnight Janitor / death / 6 / 6 / ~0:b15[], ~0:b20[death], ~death.grave-edge, ~0:b15[], ~0:b20[death], death.ossuary-blow
+minion.coach / Coach Crocodile / balance / 4 / 6 / new ice.bastion-pane or balance.muted-resolve or balance.even-edge or balance.audit-mark x4, balance.triad-ward or balance.threefold-ward, balance.spare-change
+minion.spreadsheet / Queen of Spreadsheets / balance / 6 / 6 / 0:t15[], 0:b20[balance], balance.even-edge, 0:t15[], 0:b20[balance], balance.merry-go-mower
+minion.rude-robot / Rude Cardboard Robot / myth / 2 / 4 / =0:taunt1, 0:d45, 0:d45, fire.spark or ice.sleet-mite or storm.static-newt or myth.dusk-flutter or life.thistle-kit or death.gloom-prick or balance.abacus-beetle
