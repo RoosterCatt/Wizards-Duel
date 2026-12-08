@@ -213,12 +213,19 @@ internal static class DuelSetup
                     continue;
                 }
                 string school = Resolve(seats[i].School, pick);
-                var c = MakeWizard(pack, school, plan.Format, level, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default);
-                levels[c] = level;
+                // A seat with its own exact level (Roguelike) has that level's numbers; without one, nothing here differs from before.
+                int seatLevel = seats[i].Level ?? level;
+                var exact = seats[i].Level is int lv ? WizardLevels.Exact(school, lv) : null;
+                // Health and power pips are the chart's; archmastery is never 0 (user, question BO): 1.0 below level 50, the chart's 0.8 x level from 50 on.
+                if (exact is not null) exact = exact with { Archmastery = seats[i].Level < 50 ? 1.0 : exact.Archmastery };
+                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact);
+                if (seats[i].StartHealth is int hp) c.StartAt(hp);
+                // GearIds: carried by the plan, nothing reads it yet; C7 wires gear in here.
+                levels[c] = seatLevel;
                 if (seats[i].Person is not null) controllers[c] = person(new Seat(team, i));
                 else
                 {
-                    controllers[c] = Computer(pack, school, plan.Format, level, seats[i].Easy, out string kind);
+                    controllers[c] = Computer(pack, school, plan.Format, seatLevel, seats[i].Easy, out string kind);
                     if (team != own.Team) opponentKind = kind;
                 }
                 wizards.Add(c);
@@ -288,7 +295,7 @@ internal static class DuelSetup
 
     private static readonly WizardStats Default = new();
 
-    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats)
+    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats, WizardLevels.LevelStats? exact = null)
     {
         // The school the player chose to start collecting pips for (user, 0.8.4.1, item 15), if valid; else null so PipSchoolFor works it out.
         string? firstPip = IsMainSchool(chosen?.FirstPipSchool) ? chosen!.FirstPipSchool : null;
@@ -300,8 +307,8 @@ internal static class DuelSetup
             var realPiles = new CardPiles(Expand(pack, deck.Cards), Expand(pack, deck.SideCards), level, pack.FusionsOf(school));
             return stats.On(character.Build with
             {
-                Deck = deck, Level = level, BaseMaxHealth = WizardLevels.Health(school, level), BasePowerPipChance = WizardLevels.PowerPipChance(level),
-                Archmastery = WizardLevels.Archmastery(level), DeckFullness = Fullness(realPiles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, Expand(pack, deck.Cards)),
+                Deck = deck, Level = level, BaseMaxHealth = exact?.Health ?? WizardLevels.Health(school, level), BasePowerPipChance = exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
+                Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(realPiles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, Expand(pack, deck.Cards)),
             }).Build(realPiles);
         }
 
@@ -314,18 +321,18 @@ internal static class DuelSetup
         if (!stats.IsDefault)
             return stats.On(new CharacterBuild(name, school)
             {
-                Level = level, BaseMaxHealth = WizardLevels.Health(school, level), BasePowerPipChance = WizardLevels.PowerPipChance(level),
-                Archmastery = WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
+                Level = level, BaseMaxHealth = exact?.Health ?? WizardLevels.Health(school, level), BasePowerPipChance = exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
+                Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
             }).Build(piles);
         return new Combatant(
             name,
             school,
-            WizardLevels.Health(school, level),
+            exact?.Health ?? WizardLevels.Health(school, level),
             startingPips: 0,
-            powerPipChance: WizardLevels.PowerPipChance(level),
+            powerPipChance: exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
             cards: piles)
         {
-            Level = level, Archmastery = WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
+            Level = level, Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
         };
     }
 

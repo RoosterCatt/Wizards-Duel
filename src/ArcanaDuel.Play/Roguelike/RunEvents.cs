@@ -1,0 +1,157 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+
+namespace ArcanaDuel.Play.Roguelike;
+
+/// <summary>
+/// What a step of a run gives back. <see cref="Run"/> is the run after the step (save it with <see cref="RunStore.Save"/> only now: a step that is
+/// not finished is not saved). <see cref="RunOver"/>: the run ended (the caller deletes the save). <see cref="OffersReward"/>: the screen shows the
+/// reward pick. <see cref="LevelsReached"/>: the levels newly reached by this step (empty when none), one card offer for each.
+/// </summary>
+public sealed record StepResult(Run Run, bool RunOver, bool OffersReward)
+{
+    public IReadOnlyList<int> LevelsReached { get; init; } = Array.Empty<int>();
+}
+
+/// <summary>A chest: the step (the node is finished) and the gear pieces to pick one of. Gear is C7's: the list is empty until then, and then
+/// <see cref="StepResult.OffersReward"/> is false (nothing to pick).</summary>
+public sealed record ChestResult(StepResult Step, IReadOnlyList<string> GearPicks);
+
+/// <summary>Who a fight of a dungeon is against. <see cref="Miniboss"/>: C6 puts a content miniboss in the seat (the plan's elite flag is false for it).</summary>
+public enum FightKind { Regular, Elite, Miniboss }
+
+/// <summary>One fight of a dungeon: who it is against, and its plan.</summary>
+public sealed record DungeonFight(FightKind Kind, RunDuelPlan Duel);
+
+/// <summary>What a cleared dungeon gives: <see cref="GearPicks"/> is two picks, each a list of gear ids to take one of (empty lists until C7), the best spell of
+/// the school at or below the level (null if the school has none), and a pack. "A pack of your choice": pack kinds come later (user), so for now there is
+/// one kind and this is it.</summary>
+public sealed record DungeonReward(IReadOnlyList<IReadOnlyList<string>> GearPicks, Spell? SchoolSpell, IReadOnlyList<Spell> Pack);
+
+/// <summary>The steps of a run, one after the other: what an event does to the run. (The XP of an event and of its enemies are given by the
+/// caller: their values are content, not rules.)</summary>
+public static class RunEvents
+{
+    /// <summary>[ours] Gold for each enemy beaten: this plus the node's level.</summary>
+    public const int GoldBase = 10;
+
+    /// <summary>[ours] A PvP duel pays this much more gold.</summary>
+    public const decimal PvPGoldFactor = 1.5m;
+
+    /// <summary>
+    /// The end of a Duel or PvPDuel node. <paramref name="outcome"/> is what the duel session reported (<c>DuelStep.DuelOver</c>; team 0 is the
+    /// player's side).
+    /// <list type="bullet">
+    /// <item><b>Win</b> (own side won): the health left at the end is kept, then
+    /// <paramref name="eventXp"/> + the sum of <paramref name="enemyXp"/> is gained (<see cref="RunLevels.Gain"/>, health share kept), gold =
+    /// (<see cref="GoldBase"/> + node level) per enemy (one enemy for each number in <paramref name="enemyXp"/>), x <see cref="PvPGoldFactor"/>
+    /// for a PvP node, rounded half away from zero. A reward is offered. The node is finished: <see cref="Run.At"/> is the node and its id joins
+    /// <see cref="Run.Done"/>.</item>
+    /// <item><b>Flee</b>: the health the player had when leaving (<paramref name="healthLeft"/>, clamped like a win; null = the run's) is kept, so a
+    /// flee is no free heal. No XP, no gold, no reward. The node is finished as above.</item>
+    /// <item><b>No result</b> (a draw at the round limit, or a duel that broke off): treated like a flee.</item>
+    /// <item><b>Loss</b>: the run is over; nothing is changed or given.</item>
+    /// </list>
+    /// </summary>
+    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(enemyXp);
+
+        bool fled = outcome.Fled || !outcome.Counts || outcome.Winner is null;
+        if (!fled && outcome.Winner != 0) return new StepResult(run, RunOver: true, OffersReward: false);
+
+        // Win and flee both carry the player's health at the end of the duel into the run (a fled player stays wounded).
+        int max = WizardLevels.Exact(run.School, run.Level).Health;
+        var done = Finished(run, node) with { Health = healthLeft is { } left ? Math.Clamp(left, 1, max) : run.Health };
+        if (fled) return new StepResult(done, RunOver: false, OffersReward: false);
+
+        var won = done;
+        var (gained, levels) = RunLevels.Gain(won, eventXp + enemyXp.Sum());
+        decimal gold = (GoldBase + node.Level) * enemyXp.Count * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m);
+        gained = gained with { Gold = gained.Gold + (int)Math.Round(gold, MidpointRounding.AwayFromZero) };
+        return new StepResult(gained, RunOver: false, OffersReward: true) { LevelsReached = levels };
+    }
+
+    /// <summary>[ours] A campfire's rest gives back this share of the maximum health. There is no mana (ruling: its rules are not researched).</summary>
+    public const decimal RestHeal = 0.60m;
+
+    /// <summary>[ours] A campfire's strengthen is worth this many elites' XP.</summary>
+    public const int StrengthenElites = 2;
+
+    /// <summary>[user] Gear picks of a dungeon, and the gear pieces in each (1 of 3).</summary>
+    public const int DungeonGearPicks = 2, DungeonGearChoices = 3;
+
+    /// <summary>[user] Gear pieces in a chest (1 of 2).</summary>
+    public const int ChestGearChoices = 2;
+
+    /// <summary>The run with <paramref name="share"/> of its maximum health (the exact level's, rounded half away from zero) added, never above the maximum.</summary>
+    internal static Run Heal(Run run, decimal share)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        int max = WizardLevels.Exact(run.School, run.Level).Health;
+        int back = (int)Math.Round(max * share, MidpointRounding.AwayFromZero);
+        return run with { Health = Math.Min(max, run.Health + back) };
+    }
+
+    /// <summary>A campfire, Rest: health +60% of the maximum (capped at the maximum), the node finished. No mana.</summary>
+    public static StepResult Rest(Run run, MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return new StepResult(Finished(Heal(run, RestHeal), node), RunOver: false, OffersReward: false);
+    }
+
+    /// <summary>A campfire, Strengthen: XP equal to two elites (<paramref name="eliteXp"/> is the content's XP of one elite, like the XP of
+    /// <see cref="AfterDuel"/>), through <see cref="RunLevels.Gain"/>. The levels it reaches are in <see cref="StepResult.LevelsReached"/>, one card offer each.</summary>
+    public static StepResult Strengthen(Run run, MapNode node, long eliteXp)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        var (gained, levels) = RunLevels.Gain(Finished(run, node), StrengthenElites * eliteXp);
+        return new StepResult(gained, RunOver: false, OffersReward: false) { LevelsReached = levels };
+    }
+
+    /// <summary>A treasure chest: 1 gear piece of 2 to pick (school or universal, school slightly rarer: C7). The shape only: no gear exists yet, so the picks are empty.</summary>
+    public static ChestResult Chest(Run run, MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        var picks = Array.Empty<string>();   // C7 fills ChestGearChoices pieces here
+        return new ChestResult(new StepResult(Finished(run, node), RunOver: false, OffersReward: picks.Length > 0), picks);
+    }
+
+    /// <summary>
+    /// A dungeon's three fights in a row: regular enemies (no elite), elites (every seat), a miniboss alone. Each is <see cref="RunDuels.Against"/> at the node's level,
+    /// rolled apart (own stage in the seed). Play them one after the other with <see cref="AfterDuel"/>, which keeps the health from fight to fight; save only
+    /// after the third, so a quit in the middle starts the dungeon again.
+    /// </summary>
+    public static IReadOnlyList<DungeonFight> DungeonFights(Run run, MapNode node, ContentPack pack)
+    {
+        int enemies = RunDuels.EnemyCount(node.Level);
+        return new[]
+        {
+            new DungeonFight(FightKind.Regular, RunDuels.Against(run, node, pack, enemies, 0.0, DuelFormat.PvE, ":regular")),
+            new DungeonFight(FightKind.Elite, RunDuels.Against(run, node, pack, enemies, 1.0, DuelFormat.PvE, ":elite")),
+            new DungeonFight(FightKind.Miniboss, RunDuels.Against(run, node, pack, 1, 0.0, DuelFormat.PvE, ":miniboss")),
+        };
+    }
+
+    /// <summary>What the dungeon gives after the third fight (call it with the run as it is then: the level may have risen). Gear is C7's, so the two picks are empty.</summary>
+    public static DungeonReward DungeonRewards(Run run, MapNode node, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(pack);
+        var gear = Enumerable.Range(0, DungeonGearPicks).Select(_ => (IReadOnlyList<string>)Array.Empty<string>()).ToArray();   // C7 fills DungeonGearChoices pieces each
+        return new DungeonReward(gear,
+            Rewards.SchoolSpell(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, "dungeon-spell")),
+            Rewards.Pack(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, "dungeon-pack")));
+    }
+
+    /// <summary>The run with this node as the one the player is on and finished. A step that has nothing to wait for (campfire, chest) does it itself; the bazaar and a
+    /// question mark that turns into one are left by the player, so their screen calls it.</summary>
+    public static Run Finished(Run run, MapNode node) =>
+        run with { At = node.Id, Done = run.Done.Contains(node.Id) ? run.Done : run.Done.Append(node.Id).ToArray() };
+}

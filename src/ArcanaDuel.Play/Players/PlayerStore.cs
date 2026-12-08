@@ -17,6 +17,9 @@ public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRe
     /// <summary>The plate trim they wear for each school, by school (<see cref="Badges.Looks"/>).</summary>
     public IReadOnlyDictionary<string, string>? Looks { get; init; }
 
+    /// <summary>The highest roguelike floor (1 to 5) this player has cleared, 0 for none. Kept here, outside the run save, so a lost run does not lose it.</summary>
+    public int RogueFloorsCleared { get; init; }
+
     /// <summary>What a later version of the game saved here. All versions share the file, so it is written back as it was.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
 }
@@ -90,6 +93,11 @@ public sealed class PlayerStore
     /// <summary>Saves the badge and trims they chose, like a duel.</summary>
     public Player Dress(Player player, string? badge, IReadOnlyDictionary<string, string>? looks, out bool saved) =>
         Change(player, now => now with { Badge = badge, Looks = looks }, out saved);
+
+    /// <summary>Saves that the player has cleared this many roguelike floors, like a duel. Floors are never un-cleared: a smaller number than the
+    /// saved one changes nothing.</summary>
+    public Player SetRogueFloors(Player player, int floorsCleared, out bool saved) =>
+        Change(player, now => now with { RogueFloorsCleared = Math.Max(now.RogueFloorsCleared, floorsCleared) }, out saved);
 
     private Player Change(Player player, Func<Player, Player> change, out bool saved)
     {

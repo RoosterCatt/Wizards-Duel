@@ -1,0 +1,200 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play.Roguelike;
+
+namespace ArcanaDuel.Play.Tests.Roguelike;
+
+/// <summary>Task 6 of C4: the campfire, the chest, the dungeon, a PvP duel's pay and a reload rolling the same. Numbers by hand: storm 400 / 1233 / 2133 at levels 1 / 50 / 100,
+/// fire 415 / 437 / 459 at levels 1 / 2 / 3, XP to the next level 45 / 115 at levels 1 / 2 (see RunLevelsTests).</summary>
+public class RunEventsTests
+{
+    private static ContentPack Real => SampleContent.StarterPack;
+    private static MapNode Camp(int level, int id = 6) => Fx.Node(level, EventKind.Campfire, id);
+
+    // ---- campfire ----
+
+    [Fact]
+    public void Rest_SixtyPercent_CappedAtMax()
+    {
+        // Storm level 50: maximum 1233, 60% = 739.8 -> 740. 100 + 740 = 840.
+        var rest = RunEvents.Rest(Fx.RunOf("storm", 50, health: 100), Camp(50));
+        Assert.Equal(840, rest.Run.Health);
+        Assert.False(rest.RunOver);
+        Assert.False(rest.OffersReward);
+        // Level 100: 60% of 2133 = 1279.8 -> 1280. Level 1: 60% of 400 = 240 exactly.
+        Assert.Equal(1380, RunEvents.Rest(Fx.RunOf("storm", 100, health: 100), Camp(100)).Run.Health);
+        Assert.Equal(340, RunEvents.Rest(Fx.RunOf("storm", 1, health: 100), Camp(1)).Run.Health);
+        // Capped: 300 + 240 would be 540, the maximum is 400; already full stays full.
+        Assert.Equal(400, RunEvents.Rest(Fx.RunOf("storm", 1, health: 300), Camp(1)).Run.Health);
+        Assert.Equal(400, RunEvents.Rest(Fx.RunOf("storm", 1, health: 400), Camp(1)).Run.Health);
+        // The node is finished, and nothing else changes (no XP, no gold, no level).
+        var run = Fx.RunOf("storm", 50, health: 100, xp: 7, gold: 9);
+        var done = RunEvents.Rest(run, Camp(50, 6)).Run;
+        Assert.Equal(6, done.At);
+        Assert.Equal(new[] { 6 }, done.Done);
+        Assert.Equal((50, 7L, 9), (done.Level, done.Xp, done.Gold));
+
+        // No mana, by ruling: the run has no field for it (its rules are not researched).
+        Assert.DoesNotContain(typeof(Run).GetProperties(), p => p.Name.Contains("Mana", StringComparison.OrdinalIgnoreCase));
+
+        // CONTROL: the share is 60% and the cap is real. The bazaar's 20% gives 347 from the same start; a Rest that did not cap would say 540 above.
+        Assert.Equal(347, Bazaar.Arrive(Fx.RunOf("storm", 50, health: 100)).Health);
+        Assert.NotEqual(840, 347);
+    }
+
+    [Fact]
+    public void Strengthen_EqualsTwoElitesXp()
+    {
+        // Fire level 1, elite XP 30: two elites are 60 = 45 for level 2 and 15 over. Full health 415 stays full: 437.
+        var step = RunEvents.Strengthen(Fx.RunOf("fire", 1, health: 415), Camp(1), eliteXp: 30);
+        Assert.Equal((2, 15L, 437), (step.Run.Level, step.Run.Xp, step.Run.Health));
+        Assert.Equal(new[] { 2 }, step.LevelsReached);
+        Assert.False(step.RunOver);
+        Assert.False(step.OffersReward);
+        Assert.Equal(6, step.Run.At);
+        Assert.Equal(new[] { 6 }, step.Run.Done);
+
+        // Elite XP 100: 200 = 45 (level 2, 155 left) + 115 (level 3, 40 left), and 205 is more than 40. Health 415 -> 437 -> 459.
+        var two = RunEvents.Strengthen(Fx.RunOf("fire", 1, health: 415), Camp(1), eliteXp: 100);
+        Assert.Equal((3, 40L, 459), (two.Run.Level, two.Run.Xp, two.Run.Health));
+        Assert.Equal(new[] { 2, 3 }, two.LevelsReached);
+
+        // XP held counts: 40 held + 60 = 100 = 45 + 55 over (55 is under the 115 of level 2).
+        var held = RunEvents.Strengthen(Fx.RunOf("fire", 1, health: 415, xp: 40), Camp(1), eliteXp: 30);
+        Assert.Equal((2, 55L), (held.Run.Level, held.Run.Xp));
+
+        // CONTROL: one elite's XP is not enough (30 < 45), so the two is what levels; and it is the same as gaining 2 x the XP any other way.
+        var one = RunLevels.Gain(Fx.RunOf("fire", 1, health: 415), 30);
+        Assert.Equal((1, 30L), (one.Run.Level, one.Run.Xp));
+        var viaGain = RunLevels.Gain(Fx.RunOf("fire", 1, health: 415), 60);
+        Assert.Equal((viaGain.Run.Level, viaGain.Run.Xp, viaGain.Run.Health), (step.Run.Level, step.Run.Xp, step.Run.Health));
+        Assert.Equal(0L, RunEvents.Strengthen(Fx.RunOf("fire", 1, health: 415), Camp(1), eliteXp: 0).Run.Xp);
+    }
+
+    // ---- chest ----
+
+    [Fact]
+    public void Chest_FinishesNode_GearPicksEmptyUntilC7()
+    {
+        var chest = RunEvents.Chest(Fx.RunOf("storm", 20, gold: 5), Fx.Node(20, EventKind.Treasure, 8));
+        Assert.Empty(chest.GearPicks);   // gear is C7's
+        Assert.False(chest.Step.OffersReward);   // nothing to pick yet
+        Assert.False(chest.Step.RunOver);
+        Assert.Equal((8, 5), (chest.Step.Run.At, chest.Step.Run.Gold));
+        Assert.Equal(new[] { 8 }, chest.Step.Run.Done);
+        // CONTROL: finishing the same node twice lists it once.
+        Assert.Equal(new[] { 8 }, RunEvents.Chest(chest.Step.Run, Fx.Node(20, EventKind.Treasure, 8)).Step.Run.Done.ToArray());
+    }
+
+    // ---- dungeon ----
+
+    [Fact]
+    public void Dungeon_ThreeFights_RegularEliteMiniboss()
+    {
+        foreach (int level in new[] { 5, 20 })
+        {
+            int enemies = level < 10 ? 1 : 2;   // 1 below level 10, 2 from it (user)
+            var run = Fx.RunOf("storm", level, health: 300);
+            var node = Fx.Node(level, EventKind.Dungeon, 11);
+            var fights = RunEvents.DungeonFights(run, node, Real);
+
+            Assert.Equal(new[] { FightKind.Regular, FightKind.Elite, FightKind.Miniboss }, fights.Select(f => f.Kind));
+            Assert.Equal(new[] { enemies, enemies, 1 }, fights.Select(f => f.Duel.Plan.SideB.Count));   // the miniboss comes alone
+            Assert.All(fights, f => Assert.Equal(f.Duel.Plan.SideB.Count, f.Duel.EnemyElite.Count));
+            Assert.All(fights[0].Duel.EnemyElite, e => Assert.False(e));   // regular: no elite
+            Assert.All(fights[1].Duel.EnemyElite, e => Assert.True(e));    // elites: every seat
+            Assert.All(fights, f => Assert.Equal(DuelFormat.PvE, f.Duel.Plan.Format));
+            Assert.All(fights, f => Assert.All(f.Duel.Plan.SideB, s => Assert.Equal(level, s.Level)));
+            // The player's seat is the run's wizard each time, at its health.
+            Assert.All(fights, f => Assert.Equal(("storm", level, 300), (f.Duel.Plan.SideA[0].School, f.Duel.Plan.SideA[0].Level, f.Duel.Plan.SideA[0].StartHealth)));
+            // Three different duels: their seeds differ from each other and from the node's own duel.
+            var seeds = fights.Select(f => f.Duel.Plan.Seed).Append(RunDuels.Duel(run, node, Real).Plan.Seed).ToArray();
+            Assert.Equal(4, seeds.Distinct().Count());
+        }
+        // CONTROL: the elite fight is not an accident of the 8% chance: an ordinary duel node at level 20 rolls elites only now and then.
+        int ordinaryElites = Enumerable.Range(1, 100).Count(seed => RunDuels.Duel(Fx.RunOf("storm", 20, seed: seed), Fx.Node(20), Real).EnemyElite.All(e => e));
+        Assert.True(ordinaryElites < 10);
+        // Same run, same fights.
+        var again = RunEvents.DungeonFights(Fx.RunOf("storm", 20, health: 300), Fx.Node(20, EventKind.Dungeon, 11), Real);
+        Assert.Equal(RunEvents.DungeonFights(Fx.RunOf("storm", 20, health: 300), Fx.Node(20, EventKind.Dungeon, 11), Real).Select(f => (f.Kind, f.Duel.Plan.Seed, string.Join(",", f.Duel.Plan.SideB.Select(s => s.School)))),
+            again.Select(f => (f.Kind, f.Duel.Plan.Seed, string.Join(",", f.Duel.Plan.SideB.Select(s => s.School)))));
+    }
+
+    [Fact]
+    public void Dungeon_Rewards_TwoGearPicks_SchoolSpellAtOrBelowLevel_PackOfChoice()
+    {
+        // The hand-made pack, storm level 19: the school's best at or below 19 is storm.h; the pack is band 10 (f, f2, f3, g, h).
+        var reward = RunEvents.DungeonRewards(Fx.RunOf("storm", 19), Fx.Node(19, EventKind.Dungeon, 11), Fx.Pack);
+        Assert.Equal(2, reward.GearPicks.Count);     // two gear picks...
+        Assert.All(reward.GearPicks, g => Assert.Empty(g));   // ...with nothing in them until C7
+        Assert.Equal("storm.h", reward.SchoolSpell!.Id);
+        Assert.Equal(new[] { "storm.f", "storm.f2", "storm.f3", "storm.g", "storm.h" }, Fx.Ids(reward.Pack).Order());
+
+        // The real card file at level 60, many dungeons: the spell is the player's school, at or below the level, the best one; the pack is 5 cards at or below it.
+        for (int id = 1; id <= 40; id++)
+        {
+            var r = RunEvents.DungeonRewards(Fx.RunOf("fire", 60, seed: id), Fx.Node(60, EventKind.Dungeon, id), Real);
+            Assert.Equal("fire", r.SchoolSpell!.SchoolId);
+            Assert.InRange(r.SchoolSpell.Level!.Value, 1, 60);
+            Assert.Equal(Real.Spells.Where(s => s.SchoolId == "fire" && s.GoesInDecks && s.Level is >= 1 and <= 60).Max(s => s.Level), r.SchoolSpell.Level);
+            Assert.Equal(5, r.Pack.Count);
+            Assert.All(r.Pack, s => Assert.InRange(s.Level!.Value, 1, 60));
+            Assert.Equal(2, r.GearPicks.Count);
+        }
+        // CONTROL: a school with nothing gets no spell and no crash (life, level 1, the hand-made pack), and an empty pack comes with it.
+        var none = RunEvents.DungeonRewards(Fx.RunOf("life", 1), Fx.Node(1, EventKind.Dungeon, 2), Fx.Pack);
+        Assert.Null(none.SchoolSpell);
+        Assert.Empty(none.Pack);
+        Assert.Equal(2, none.GearPicks.Count);
+    }
+
+    // ---- PvP and determinism ----
+
+    [Fact]
+    public void PvPDuel_MoreXpAndGold()
+    {
+        // The gold: a PvP duel pays 1.5 times the ordinary one for the same enemies (level 12, two enemies: 44 against 66).
+        long[] enemies = { 10, 10 };
+        var duel = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(12, EventKind.Duel), RunLevelsTests.Over(0, false), 5, enemies);
+        var pvp = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(12, EventKind.PvPDuel), RunLevelsTests.Over(0, false), 5, enemies);
+        Assert.Equal((44, 66), (duel.Run.Gold, pvp.Run.Gold));
+        Assert.True(pvp.Run.Gold > duel.Run.Gold);
+        // The XP: it is content (C6 gives a PvP duel a bigger event XP and enemy XP, as for every kind of event); the run adds exactly what the content gives.
+        // 5 + 10 + 10 = 25 for the duel; a PvP duel whose content says 15 + 20 + 20 = 55 gains 55, which is level 2 (45) with 10 over.
+        var pvpMore = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(12, EventKind.PvPDuel), RunLevelsTests.Over(0, false), 15, new long[] { 20, 20 });
+        Assert.Equal((1, 25L), (duel.Run.Level, duel.Run.Xp));
+        Assert.Equal((2, 10L), (pvpMore.Run.Level, pvpMore.Run.Xp));
+        // CONTROL: a flee pays neither.
+        var fled = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(12, EventKind.PvPDuel), RunLevelsTests.Over(1, true, 2), 15, new long[] { 20, 20 });
+        Assert.Equal((0, 0L), (fled.Run.Gold, fled.Run.Xp));
+    }
+
+    [Fact]
+    public void Run_SameSeed_SameEvents()
+    {
+        // Two runs built apart from the same seed (as a reload builds one) roll every event alike: map, reward, bazaar, dungeon, chest, mystery.
+        string Everything(Run run)
+        {
+            var parts = new List<string>();
+            foreach (var node in run.Map.Nodes.Take(12))
+            {
+                parts.Add(Rewards.PackDrops(run, node.Id).ToString());
+                parts.Add(string.Join(",", Fx.Ids(Rewards.CardPick(run, Real, node.Id))));
+                parts.Add(string.Join(",", Fx.Ids(Rewards.Pack(run, Real, node.Id))));
+                parts.Add(string.Join(",", Bazaar.Stock(run, node, Real, node.Id % 3).Spells.Select(o => $"{o.Spell.Id}={o.Price}")));
+                parts.Add(Mystery.Roll(run, node).ToString());
+                parts.Add(string.Join(",", RunEvents.DungeonFights(run, node, Real).Select(f => $"{f.Kind}:{f.Duel.Plan.Seed}:{string.Join("/", f.Duel.Plan.SideB.Select(s => s.School))}")));
+                var loot = RunEvents.DungeonRewards(run, node, Real);
+                parts.Add($"{loot.SchoolSpell?.Id}|{string.Join(",", Fx.Ids(loot.Pack))}");
+            }
+            return string.Join(";", parts);
+        }
+        var a = Everything(Fx.RunOf("ice", 40, seed: 99));
+        var b = Everything(Fx.RunOf("ice", 40, seed: 99));
+        Assert.Equal(a, b);
+        Assert.True(a.Length > 500);   // it rolled things
+
+        // CONTROL: another seed rolls other events (and the check can tell).
+        Assert.NotEqual(a, Everything(Fx.RunOf("ice", 40, seed: 100)));
+    }
+}
