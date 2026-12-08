@@ -199,12 +199,12 @@ internal enum CardSignKind
     Accuracy,
     /// <summary>A square with what kind of card it is.</summary>
     Kind,
-    /// <summary>A red diamond with swords: from this level in PvP.</summary>
-    PvPLevel,
-    /// <summary>Swords struck out: not in PvP. With a number: only from that level, and this wizard is lower.</summary>
-    NoPvP,
-    /// <summary>Swords: only in PvP.</summary>
-    OnlyPvP,
+    /// <summary>A blue round mark with a shield: the card may be used against the computer (PvE). Dimmed when it may not.</summary>
+    PvEMark,
+    /// <summary>A hexagon with the wizard level of the card (empty when it has none).</summary>
+    LevelBox,
+    /// <summary>A red round mark with swords: the card may be used in PvP. Dimmed when it may not.</summary>
+    PvPMark,
 }
 
 /// <summary>One sign, with its number when it has one.</summary>
@@ -231,13 +231,15 @@ internal sealed class CardSign : Grid
         {
             FontSize = numberSize, EdgeWidth = 3.2, VerticalAlignment = VerticalAlignment.Center,
             // Wide numbers may stand out over the sign. In a triangle the number sits high, where there is room.
-            Margin = kind == CardSignKind.Pips ? new Thickness(-8, 0, -8, height * 0.34)
-                : kind == CardSignKind.PvPLevel ? new Thickness(-12, height * 0.16, -12, 0) : new Thickness(-12, 0, -12, 0),
+            Margin = kind == CardSignKind.Pips ? new Thickness(-8, 0, -8, height * 0.34) : new Thickness(-12, 0, -12, 0),
         };
         Children.Add(_number);
     }
 
     internal string Number => _number.Text;
+
+    /// <summary>A round mark of a mode the card is not allowed in: dimmed (dark disc, faint drawing), never crossed out.</summary>
+    internal bool Muted { get; private set; }
     internal Color NumberColour => _number.Foreground.Color;
 
     public void Say(string number, string colour = CardStuff.Number)
@@ -248,9 +250,11 @@ internal sealed class CardSign : Grid
 
     /// <param name="inside">The colour inside the stone edge.</param>
     /// <param name="ink">The glyph, or the red or gold ring of the PvP signs.</param>
-    public void Paint(CardSignKind kind, Brush inside, Geometry? glyph = null, Brush? ink = null)
+    /// <param name="muted">A <see cref="CardSignKind.PvEMark"/> or <see cref="CardSignKind.PvPMark"/> of a mode that is not allowed: only drawn dimmer, see <see cref="Muted"/>.</param>
+    public void Paint(CardSignKind kind, Brush inside, Geometry? glyph = null, Brush? ink = null, bool muted = false)
     {
         Kind = kind;
+        Muted = muted;
         _inside = inside;
         _glyph = glyph;
         _ink = ink ?? Brushes.Black;
@@ -308,32 +312,42 @@ internal sealed class CardSign : Grid
                 }
                 break;
 
-            case CardSignKind.PvPLevel:
-                DrawSwords(dc, new Point(mid.X, h * 0.28), w * 0.62);
-                double top = h * 0.16, side = (top + h) / 2;
-                dc.DrawGeometry(_inside, edge, CardStuff.Shape(true, (mid.X, top), (w - 0.8, side), (mid.X, h - 0.8), (0.8, side)));
-                dc.DrawGeometry(null, light, CardStuff.Shape(true, (mid.X, top + 3), (w - 3.8, side), (mid.X, h - 3.8), (3.8, side)));
+            case CardSignKind.LevelBox:
+                // A flat hexagon in a stone rim, the number on a dark field (empty: no number).
+                dc.DrawGeometry(Theme.Brush(CardStuff.Stone), edge, Hexagon(mid, w / 2 - 1, h / 2 - 1));
+                dc.DrawGeometry(_inside, thin, Hexagon(mid, w / 2 - 4.2, h / 2 - 3.6));
+                dc.DrawGeometry(null, light, Hexagon(mid, w / 2 - 2.6, h / 2 - 2.3));
                 break;
 
-            case CardSignKind.NoPvP:
-            case CardSignKind.OnlyPvP:
-                double c = Math.Min(w, h) / 2 - 2.5;
-                dc.DrawEllipse(_inside, DoodlePart.RoundPen(CardStuff.Edge, 5), mid, c, c);
-                DrawSwords(dc, mid, c * 1.5);
-                var ring = new Pen(_ink, 2.8);
-                if (Kind == CardSignKind.NoPvP) dc.DrawLine(ring, new Point(mid.X - c * 0.7, mid.Y - c * 0.7), new Point(mid.X + c * 0.7, mid.Y + c * 0.7));
-                dc.DrawEllipse(null, ring, mid, c, c);
+            case CardSignKind.PvEMark:
+            case CardSignKind.PvPMark:
+                // A round stone mark: blue with a shield (PvE) or red with swords (PvP). A mode that is not allowed is the same mark dimmed.
+                double c = Math.Min(w, h) / 2 - 1.2, rim = c * 0.2;
+                dc.DrawEllipse(Theme.Brush(Muted ? CardStuff.StoneDark : CardStuff.Stone), edge, mid, c, c);
+                dc.DrawEllipse(_inside, thin, mid, c - rim, c - rim);
+                if (Kind == CardSignKind.PvPMark) DrawSwords(dc, mid, c * 1.25, _ink);
+                else
+                {
+                    double s = c * 0.5;
+                    dc.DrawGeometry(_ink, DoodlePart.RoundPen(CardStuff.Edge, 0.9), CardStuff.Shape(true,
+                        (mid.X - s, mid.Y - s * 1.05), (mid.X + s, mid.Y - s * 1.05), (mid.X + s, mid.Y + s * 0.15), (mid.X, mid.Y + s * 1.1), (mid.X - s, mid.Y + s * 0.15)));
+                }
                 break;
         }
     }
 
-    private static void DrawSwords(DrawingContext dc, Point mid, double size)
+    private static void DrawSwords(DrawingContext dc, Point mid, double size, Brush fill)
     {
         double k = size / 100;
         dc.PushTransform(new MatrixTransform(k, 0, 0, k, mid.X - size / 2, mid.Y - size / 2));
-        dc.DrawGeometry(Theme.Brush(CardStuff.StoneLight), DoodlePart.RoundPen(CardStuff.Edge, 1.1 / k), CardStuff.Swords);
+        dc.DrawGeometry(fill, DoodlePart.RoundPen(CardStuff.Edge, 1.1 / k), CardStuff.Swords);
         dc.Pop();
     }
+
+    /// <summary>A hexagon with a point at the left and right and a flat top and bottom, <paramref name="rx"/> wide and <paramref name="ry"/> high from the middle.</summary>
+    private static Geometry Hexagon(Point mid, double rx, double ry) => CardStuff.Shape(true,
+        (mid.X - rx, mid.Y), (mid.X - rx * 0.5, mid.Y - ry), (mid.X + rx * 0.5, mid.Y - ry),
+        (mid.X + rx, mid.Y), (mid.X + rx * 0.5, mid.Y + ry), (mid.X - rx * 0.5, mid.Y + ry));
 }
 
 /// <summary>The main deck, face down: a pile that gets thinner, with the number of cards left on it. An empty one is only an outline.</summary>

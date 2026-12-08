@@ -481,7 +481,7 @@ internal sealed class CardBrowser : Grid
             _badge = new Border
             {
                 Child = _badgeText, Background = Theme.FeltDeep, BorderBrush = Theme.Paper, BorderThickness = new Thickness(1.6),
-                CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 0, 9, 2), Margin = new Thickness(0, 0, 0, -14),
+                CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 0, 9, 2), Margin = new Thickness(0, 0, 0, -18),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
                 IsHitTestVisible = false, Visibility = Visibility.Collapsed,
             };

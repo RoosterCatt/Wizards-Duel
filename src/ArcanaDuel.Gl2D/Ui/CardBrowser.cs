@@ -572,7 +572,7 @@ public sealed class CardBrowser : Border
             _badge = new Border
             {
                 Child = _badgeText, Background = GlTheme.FeltDeep, BorderBrush = GlTheme.Paper, BorderThickness = new Thickness(1.6),
-                CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 0, 9, 2), Margin = new Thickness(0, 0, 0, -14),
+                CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 0, 9, 2), Margin = new Thickness(0, 0, 0, -18),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
                 IsHitTestVisible = false, Visibility = Visibility.Hidden,
             };

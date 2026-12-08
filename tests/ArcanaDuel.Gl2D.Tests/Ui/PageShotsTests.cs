@@ -29,6 +29,11 @@ public sealed class PageShotsTests
     /// still failing on any genuine difference.</summary>
     private const int MaxWanderPixelsPerPage = 8;
 
+    /// <summary>A pixel off by this many colour levels or fewer in every channel is the rounding of that same resolve, not a difference (0.8.4.2 C1, MEASURED: the card level
+    /// bar drawn earlier in the run makes 9 edge pixels of the disabled "Start the duel" button on lobby-host-no-hamachi flip by exactly 1 level between runs, with
+    /// bit-identical draw commands; it follows wglMakeCurrent on the GPU's 4x resolve). A real content change moves pixels by far more than 1 level.</summary>
+    private const int MaxWanderLevels = 1;
+
     /// <summary>One throw-away full render before the pages are compared, so the render path and glyph atlases are warm when the compared runs are taken.</summary>
     private static readonly Lazy<bool> Warm = new(() =>
     {
@@ -50,17 +55,20 @@ public sealed class PageShotsTests
     /// <summary>What the test calls a drawn page: well more than a flat colour or a few lines.</summary>
     private static bool IsDrawn(byte[] rgba, int width, int height) => rgba.Length == width * height * 4 && Colours(rgba) >= 200;
 
-    /// <summary>How many pixels differ between two pictures of one size, and the box round them (for the message of a failure).</summary>
+    /// <summary>How many pixels differ by more than <see cref="MaxWanderLevels"/> between two pictures of one size, and the box round them (for the message of a failure).</summary>
     private static (int Count, string Message) Difference(byte[] a, byte[] b)
     {
-        int count = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
+        int count = 0, x0 = W, y0 = H, x1 = -1, y1 = -1, most = 0;
         for (int p = 0; p < Math.Min(a.Length, b.Length) / 4; p++)
         {
-            if (a.AsSpan(p * 4, 4).SequenceEqual(b.AsSpan(p * 4, 4))) continue;
+            int off = 0;
+            for (int c = 0; c < 4; c++) off = Math.Max(off, Math.Abs(a[p * 4 + c] - b[p * 4 + c]));
+            if (off <= MaxWanderLevels) continue;
             count++;
+            most = Math.Max(most, off);
             (x0, y0, x1, y1) = (Math.Min(x0, p % W), Math.Min(y0, p / W), Math.Max(x1, p % W), Math.Max(y1, p / W));
         }
-        return (count, $"{count} pixels differ, in x {x0}-{x1}, y {y0}-{y1}");
+        return (count, $"{count} pixels differ by more than {MaxWanderLevels} colour level, in x {x0}-{x1}, y {y0}-{y1}, by at most {most}");
     }
 
     [Fact]
@@ -118,6 +126,21 @@ public sealed class PageShotsTests
         Assert.False(Of("lobby-computer-editor").AsSpan().SequenceEqual(Of("lobby-computers")));
         Assert.False(Of("lobby-boss-computer-editor").AsSpan().SequenceEqual(Of("lobby-computer-editor")));
         Assert.False(Of("boss-list-modes").AsSpan().SequenceEqual(Of("computers")));
+    }
+
+    [Fact]
+    public void Control_the_wander_allowance_still_catches_real_differences()
+    {
+        // One level is wander, two levels count, and two pages that really differ are far over the cap.
+        var a = new byte[W * H * 4];
+        var oneLevel = (byte[])a.Clone();
+        for (int p = 0; p < 100; p++) oneLevel[p * 4] = 1;
+        Assert.Equal(0, Difference(a, oneLevel).Count);
+        var twoLevels = (byte[])a.Clone();
+        for (int p = 0; p < 9; p++) twoLevels[p * 4 + 2] = 2;
+        Assert.Equal(9, Difference(a, twoLevels).Count);
+        byte[] Of(string name) => First.Value.First(p => p.Name == name).Rgba;
+        Assert.True(Difference(Of("lobby-host"), Of("lobby-host-no-hamachi")).Count > 10 * MaxWanderPixelsPerPage);
     }
 
     [Fact]

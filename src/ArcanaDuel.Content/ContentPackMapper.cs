@@ -11,13 +11,14 @@ namespace ArcanaDuel.Content;
 /// </summary>
 internal static class ContentPackMapper
 {
-    public static ContentPack Map(ContentPackDto dto)
+    /// <param name="cardLevels">The level of each card that has no <c>pvpLevel</c> (id to level), or null for none: <see cref="Spell.Level"/>.</param>
+    public static ContentPack Map(ContentPackDto dto, IReadOnlyDictionary<string, int>? cardLevels = null)
     {
         // Absent/null gear, decks, characters or encounters => empty lists (all optional in the format).
         // Gear and decks are mapped first: characters resolve their gear/deck ids against these lists.
         var gear = (dto.Gear ?? Array.Empty<GearDto?>()).Select(MapGear).ToList();
         var decks = (dto.Decks ?? Array.Empty<DeckDto?>()).Select(MapDeck).ToList();
-        var spells = Named(dto.Spells!.Select(MapSpell).ToList());
+        var spells = WithLevels(Named(dto.Spells!.Select(MapSpell).ToList()), cardLevels);
         var minionSpells = (dto.MinionSpells ?? Array.Empty<SpellDto?>()).Select(MapSpell).ToList();
         var minions = (dto.Minions ?? Array.Empty<MinionDto?>()).Select(m => MapMinion(m!, id => minionSpells.Find(s => s.Id == id) ?? spells.First(s => s.Id == id))).ToList();
         var shapes = (dto.Shapes ?? Array.Empty<ShapeDto?>()).Select(s => MapShape(s!, id => minionSpells.Find(x => x.Id == id) ?? spells.First(x => x.Id == id))).ToList();
@@ -39,6 +40,21 @@ internal static class ContentPackMapper
             Characters = (dto.Characters ?? Array.Empty<CharacterDto?>()).Select(c => MapCharacter(c, gear, decks, CheatSpell)).ToList(),
             Encounters = (dto.Encounters ?? Array.Empty<EncounterDto?>()).Select(MapEncounter).ToList(),
         };
+    }
+
+    /// <summary>The level of the card's level box: its own <c>pvpLevel</c>, else the card-levels map. A version without a <c>pvpLevel</c> of its own
+    /// takes its card's level (so a version never says another level than the card it is a version of); one with its own keeps it.</summary>
+    private static List<Spell> WithLevels(List<Spell> spells, IReadOnlyDictionary<string, int>? cardLevels)
+    {
+        int? Own(Spell s) => s.PvPLevel ?? (cardLevels is not null && cardLevels.TryGetValue(s.Id, out int n) ? (int?)n : null);
+        var byId = spells.ToDictionary(s => s.Id);
+        for (int i = 0; i < spells.Count; i++)
+        {
+            var s = spells[i];
+            int? level = s.PvPLevel is null && s.VersionOf is not null && byId.TryGetValue(s.VersionOf, out var card) ? Own(card) : Own(s);
+            if (level != s.Level) spells[i] = s with { Level = level };
+        }
+        return spells;
     }
 
     private static MinionKind MapMinion(MinionDto m, Func<string, Spell> spell) => new(m.Id!, m.Name!, m.School!, m.Rank!.Value,

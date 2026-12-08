@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- Canonical starter pack, embedded so SampleContent (and the tests) are disk-free. -->
     <EmbeddedResource Include="..\..\content\starter-pack.json" LogicalName="ArcanaDuel.Content.starter-pack.json" />
+    <!-- The wizard level of each card without a pvpLevel (tools/make-card-levels.py, from the card-levels research): Spell.Level. -->
+    <EmbeddedResource Include="..\..\content\card-levels.json" LogicalName="ArcanaDuel.Content.card-levels.json" />
   </ItemGroup>
 
   <ItemGroup>
