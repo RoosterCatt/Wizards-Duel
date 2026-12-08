@@ -52,5 +52,22 @@ public static class WizardLevels
     /// the 1 of the jewel a wizard of any level can have, which is all it takes among wizards of one level. Sources: docs/w101-reference/mechanics.md, section 15.</summary>
     public static double Archmastery(int level) => Fit(level) < 50 ? 1.0 : 0.8 * Fit(level);
 
+    /// <summary>What a wizard without gear has at one exact level.</summary>
+    /// <param name="PowerPipChance">0 to 1.</param>
+    /// <param name="Archmastery">As the level chart gives it: 0 below level 50, 0.8 for each level from 50 up. <see cref="WizardLevels.Archmastery"/> is not this number below level 50 (it gives 1.0) and rounds the level to a tenth.</param>
+    public sealed record LevelStats(int Health, double PowerPipChance, double Archmastery, int Mana, int ShadowRating);
+
+    /// <summary>The numbers of the level chart at any level from 1 to 180 (table made by tools/make-level-table.py: <c>WizardLevelsTable</c>). Unlike
+    /// <see cref="Health"/> and <see cref="PowerPipChance"/> it does not round the level to a tenth, and it has the chart's own health where the old table differs.</summary>
+    /// <param name="school">One of the seven main schools.</param>
+    public static LevelStats Exact(string school, int level)
+    {
+        int column = Array.FindIndex(Schools, s => string.Equals(s, school, StringComparison.OrdinalIgnoreCase));
+        if (column < 0) throw new ArgumentException($"No wizard has the school '{school}'.", nameof(school));
+        if (level < 1 || level > WizardLevelsTable.Mana.Length) throw new ArgumentOutOfRangeException(nameof(level), level, "A wizard has a level from 1 to 180.");
+        int i = level - 1;
+        return new LevelStats(WizardLevelsTable.Health[i][column], WizardLevelsTable.PowerPipChance[i], WizardLevelsTable.Archmastery[i], WizardLevelsTable.Mana[i], WizardLevelsTable.ShadowRating[i]);
+    }
+
     private static int[] Row(int level) => Rows[(Fit(level) - Lowest) / Step];
 }
