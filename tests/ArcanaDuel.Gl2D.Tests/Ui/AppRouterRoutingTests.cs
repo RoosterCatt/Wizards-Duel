@@ -175,12 +175,14 @@ public class AppRouterRoutingTests : IDisposable
     }
 
     [Fact]
-    public void Title_Play_goes_to_start_for_a_signed_in_player()
+    public void Title_Play_goes_to_the_modes_page_for_a_signed_in_player_and_Duel_goes_on_to_start()
     {
         var router = Router();
         ClickButton(router, "Play");
-        Expect<StartScreen>(router, AppRouter.Route.Start);
+        Expect<ModesPage>(router, AppRouter.Route.Modes);                    // 0.8.4.2: Play opens the modes page, not the duel setup
         Assert.Equal("Morgana", router.Player?.Name);
+        ClickButton(router, "Go");                                           // the Duel is picked first
+        Expect<StartScreen>(router, AppRouter.Route.Start);
     }
 
     // ---------------------------------------------------------------- the start screen
@@ -202,7 +204,6 @@ public class AppRouterRoutingTests : IDisposable
         }
         Round<CardPage>("All cards", AppRouter.Route.Cards);
         Round<StatsPage>("Stats", AppRouter.Route.Stats);
-        Round<BossPage>("Boss fights", AppRouter.Route.Bosses, then: "Choose");
         Round<BadgesPage>("Badges", AppRouter.Route.Badges);
         Round<ReplaysPage>("Replays", AppRouter.Route.Replays);
         Round<RulesPage>("Sandbox Options", AppRouter.Route.Rules);
@@ -215,13 +216,24 @@ public class AppRouterRoutingTests : IDisposable
         Expect<StartScreen>(router, AppRouter.Route.Start);
 
         // Tournament: a lobby nobody can join.
-        ClickButton(router, "Tournament");
+        ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
+        Find<PickButton>(router.Root, p => p.Text == "Tournament")!.Tap();     // tapped: a board has its colours only once drawn
+        ClickButton(router, "Go");
         Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
         seen.Add(router.CurrentRoute);
         Assert.True(router.Lobby is HostLobby { IsAlone: true });
-        ClickButton(router, "Leave");
-        Expect<StartScreen>(router, AppRouter.Route.Start);                 // alone: leaving goes back to the start screen
+        ClickButton(router, "Back");
+        var modes = Expect<ModesPage>(router, AppRouter.Route.Modes);       // alone: Back goes to the modes page (0.8.4.2)
         Assert.Null(router.Lobby);
+
+        // Boss fights: from the modes page, a list first (Choose goes on to the page), and the page's Back is the modes page.
+        modes.Select(GameModes.Bosses);
+        ClickButton(router, "Go");
+        ClickButton(router, "Choose");
+        Expect<BossPage>(router, AppRouter.Route.Bosses);
+        seen.Add(router.CurrentRoute);
+        ClickButton(router, "Back");
+        Expect<ModesPage>(router, AppRouter.Route.Modes);
 
         output.WriteLine("routes reached from the start screen: " + string.Join(", ", seen));
         Assert.Equal(8, seen.Count);
@@ -239,6 +251,7 @@ public class AppRouterRoutingTests : IDisposable
         ClickButton(router, "Back");
         Expect<TitleScreen>(router, AppRouter.Route.Title);                 // opened from the title: back to the title
         ClickButton(router, "Play");
+        ClickButton(router, "Go");                                          // the modes page first (0.8.4.2), then the Duel's setup
         Expect<StartScreen>(router, AppRouter.Route.Start);
         Assert.Null(Find<ActionButton>(router.Root, b => b.Text == "Change player"));
         ClickButton(router, "Sandbox Options");
@@ -275,15 +288,17 @@ public class AppRouterRoutingTests : IDisposable
     public void Esc_and_Menu_on_every_page_go_to_the_title()
     {
         var router = Router(title: false);
-        foreach (string board in new[] { "All cards", "Stats", "Boss fights", "Badges", "Replays", "Sandbox Options", "Tournament" })
+        foreach (string board in new[] { "All cards", "Stats", "Badges", "Replays", "Sandbox Options", "Back", "Go" })       // "Back" = the modes page, "Go" = a tournament alone (after Back)
         {
+            if (board == "Go") { router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape)); ClickButton(router, "Play"); Expect<ModesPage>(router, AppRouter.Route.Modes); Find<PickButton>(router.Root, p => p.Text == "Tournament")!.Tap(); }
             ClickButton(router, board);
-            if (board == "Boss fights") ClickButton(router, "Choose");      // the list of boss fights first
+            if (board == "Go") Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
             Assert.NotEqual(AppRouter.Route.Start, router.CurrentRoute);
             router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape));
             Expect<TitleScreen>(router, AppRouter.Route.Title);
             Assert.Null(router.Lobby);
             ClickButton(router, "Play");
+            ClickButton(router, "Go");
         }
     }
 
@@ -344,7 +359,9 @@ public class AppRouterRoutingTests : IDisposable
     public void A_boss_fight_starts_and_its_end_screen_goes_back_to_the_bosses_not_the_start_screen()
     {
         var router = Router(title: false);
-        ClickButton(router, "Boss fights");
+        ClickButton(router, "Back");
+        Expect<ModesPage>(router, AppRouter.Route.Modes).Select(GameModes.Bosses);
+        ClickButton(router, "Go");
         ClickButton(router, "Choose");
         ClickButton(router, "Fight");
         Expect<DuelScreen>(router, AppRouter.Route.Duel);
@@ -366,7 +383,7 @@ public class AppRouterRoutingTests : IDisposable
         ClickButton(router, "Change wizards");
         Expect<BossPage>(router, AppRouter.Route.Bosses);
         ClickButton(router, "Back");
-        Expect<StartScreen>(router, AppRouter.Route.Start);
+        Expect<ModesPage>(router, AppRouter.Route.Modes);                   // the boss page's Back is the modes page (0.8.4.2)
     }
 
     // ---------------------------------------------------------------- the lobby, and its pump
@@ -377,6 +394,7 @@ public class AppRouterRoutingTests : IDisposable
         var guest = Router("Ben", title: true, at: guestFolder, host: true);
         ClickButton(host, "Play with others");
         ClickButton(host, "Open a lobby");
+        ClickButton(host, "Go");              // 0.8.4.2: a lobby opens on the modes page; Go on the Duel takes everybody to the duel page
         Expect<LobbyScreen>(host, AppRouter.Route.Lobby);
         int port = ((HostLobby)host.Lobby!).Port;
 
@@ -463,7 +481,9 @@ public class AppRouterRoutingTests : IDisposable
     public void A_tournament_with_a_draft_opens_the_draft_page_and_comes_back_to_the_tournament()
     {
         var router = Router("Merlin", title: false);
-        ClickButton(router, "Tournament");
+        ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
+        Find<PickButton>(router.Root, p => p.Text == "Tournament")!.Tap();     // tapped: a board has its colours only once drawn
+        ClickButton(router, "Go");
         var page = Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
         var rules = new TournamentRules { Draft = new DraftRules(3, 10, new[] { new PackKind(PackTheme.School, "fire") }, 7) };
         Assert.True(rules.IsSane);
@@ -487,7 +507,9 @@ public class AppRouterRoutingTests : IDisposable
     public void A_tournament_alone_is_left_without_asking_and_the_Menu_goes_to_the_title()
     {
         var router = Router("Merlin", title: false);
-        ClickButton(router, "Tournament");
+        ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
+        Find<PickButton>(router.Root, p => p.Text == "Tournament")!.Tap();     // tapped: a board has its colours only once drawn
+        ClickButton(router, "Go");
         Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
         string? asked = null;
         Sketch.Answer = text => { asked = text; return false; };
@@ -503,12 +525,12 @@ public class AppRouterRoutingTests : IDisposable
         var (host, guest) = InLobby();
         try
         {
-            ((HostLobby)host.Lobby!).SetTournament(new TournamentRules());
+            ((HostLobby)host.Lobby!).GoTo(LobbyStep.Tournament);                // 0.8.4.2: the page follows the host's step
             Assert.True(Pump(() => guest.CurrentRoute == AppRouter.Route.Tournament && host.CurrentRoute == AppRouter.Route.Tournament, 10, host, guest),
                 $"host {host.CurrentRoute}, guest {guest.CurrentRoute}");
             Expect<TournamentScreen>(guest, AppRouter.Route.Tournament);
             Expect<TournamentScreen>(host, AppRouter.Route.Tournament);
-            ((HostLobby)host.Lobby!).SetTournament(null);
+            ((HostLobby)host.Lobby!).GoTo(LobbyStep.Duel);
             Assert.True(Pump(() => guest.CurrentRoute == AppRouter.Route.Lobby && host.CurrentRoute == AppRouter.Route.Lobby, 10, host, guest),
                 $"host {host.CurrentRoute}, guest {guest.CurrentRoute}");
         }

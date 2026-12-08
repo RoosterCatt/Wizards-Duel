@@ -131,6 +131,12 @@ internal static class Shots
             var sandbox = new GameRules { PvPSeconds = 45, PvESeconds = 0, FastPvP = true, Stats = new WizardStats { Health = 120, PowerPips = 5 } };
             var draft = new DraftRules(6, 20, new[] { new PackKind(PackTheme.Fusion), new PackKind(PackTheme.Minion), new PackKind(PackTheme.School, "ice", 50) }, 7);
 
+            // 0.8.4.2: the Bosses page of a lobby before a fight is chosen (the list opens by itself), and the modes page alone and with 16 people.
+            using var bossStepHost = HostLobby.Alone(SampleContent.StarterPack, "RoosterCat", rules, out _)!;
+            bossStepHost.GoTo(LobbyStep.Bosses);
+            var soloPerson = new ModesPerson(player.Name, "fire", Badges.Worn(player)?.Name ?? "Bruised Battler", IsHost: false, IsMe: true);
+            using var crowd = Crowd(out var crowdGuests);
+
             var view = ShotStates.Fresh1v1().View;
             var broken = new DuelStep.DuelOver(null, 4, false) { Ending = DuelEnding.ConnectionLost, Before = view, After = view };
             foreach (var (w, h) in Sizes)
@@ -150,7 +156,10 @@ internal static class Shots
                     { Badge = "damage.100000", Looks = new Dictionary<string, string> { ["storm"] = "look.heal.uncommon" } }, (p, b, l) => p));
                 Page("boss-page", new BossPage(SampleContent.StarterPack, new BossChoices { School = "fire", Helpers = new[] { new ComputerPick(new Seat(0, 2), "storm") } }, decks)
                     .With(b => b.Choose(new Seat(0, 2))));
-                Page("boss-list-duel-screen", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, player, decks, SampleContent.StarterPack).With(s => s.ShowBossList()));
+                Page("boss-list-modes", new ModesPage(null, soloPerson, SampleContent.StarterPack).With(m => { m.Select(GameModes.Bosses); m.ShowBossList(); }));
+                Page("modes-solo", new ModesPage(null, soloPerson, SampleContent.StarterPack));
+                Page("modes-lobby16", new ModesPage(crowd, null, SampleContent.StarterPack, findAddresses: () => addresses).With(m => m.SyncChat()));
+                Page("modes-roguelike-solo", new ModesPage(null, soloPerson, SampleContent.StarterPack, GameModes.Roguelike));
                 Page("computers", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Easy: true) } }, player, decks, SampleContent.StarterPack).With(s => s.Choose(new Seat(1, 1))));
                 Page("start-screen", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, player, decks));
                 Page("sign-in", new SignInPage(store, player));
@@ -180,7 +189,7 @@ internal static class Shots
                 Page("draft-create-deck", FreshDraft(draft));
                 Page("draft-done-are-you-sure", DraftDonePopup());
                 Page("lobby-boss-chosen", AloneScreen(bossHost, decks));
-                Page("lobby-boss-list", Screen(host, addresses).With(l => l.ChooseMode(host, "BossFights")));
+                Page("lobby-boss-list", AloneScreen(bossStepHost, decks));
                 Page("lobby-boss-computer-editor", AloneScreen(bossHost, decks).With(l => l.EditComputer(new Seat(0, 1))));
                 Page("lobby-computers", AloneScreen(computersHost, decks));
                 Page("lobby-computer-editor", AloneScreen(computersHost, decks).With(l => l.EditComputer(new Seat(0, 1))));
@@ -189,11 +198,44 @@ internal static class Shots
                 TournamentPages(Page, addresses, decks);
                 Page("end-lobby", new EndScreen(broken, fromLobby: true));
             }
+            foreach (var guest in crowdGuests) guest.Dispose();
         }
         finally
         {
             if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
         }
+    }
+
+    /// <summary>A lobby of 16 on this computer (the host and 15 guests who joined one after the other, so the order is fixed), with badges and some chat
+    /// (0.8.4.2): what the modes page shows in the corner of a full room. Everything waits for the host to have heard it, so the picture is the same
+    /// every run. The guests go out in <paramref name="guests"/>; they are closed with the host when the shots are done.</summary>
+    private static HostLobby Crowd(out List<GuestLobby> guests)
+    {
+        var pack = SampleContent.StarterPack;
+        var host = HostLobby.Open(pack, "RoosterCat", new DuelChoices { PlayerSchool = "fire", PlayerBadge = "Notorious Noisemaker" }, out string? why, port: 0)
+            ?? throw new InvalidOperationException(why);
+        string[] names = { "Ben", "Mira_Stormscale", "Cleopatra", "Odo", "Pip", "Zanzibar", "Wren", "Tobias", "Ludo", "Ingrid", "Hex", "Marguerite", "Finn", "Sol", "Bramble" };
+        string?[] badges = { "Bruised Battler", null, "Notorious Noisemaker", null, null, "Bruised Battler", null, null, "Notorious Noisemaker", null, null, "Bruised Battler", null, null, null };
+        string?[] schools = { "storm", "life", "ice", "death", "balance", "myth", "fire", "ice", "storm", "life", "death", "myth", "balance", "fire", "ice" };
+        guests = new List<GuestLobby>();
+        for (int i = 0; i < names.Length; i++)
+        {
+            int at = i;
+            string address = $"127.0.0.1:{host.Port}";
+            guests.Add(Task.Run(() => GuestLobby.Join(pack, address, names[at], schools[at], badge: badges[at])).Result.Lobby!);
+            for (int wait = 0; wait < 500 && host.State.People.Count < i + 2; wait++) Thread.Sleep(10);
+        }
+        void Say(Lobby who, string text)
+        {
+            int before = host.ChatHeard;
+            who.Say(ChatChannel.Lobby, text);
+            for (int wait = 0; wait < 500 && host.ChatHeard == before; wait++) Thread.Sleep(10);
+        }
+        Say(guests[0], "Hello, everybody!");
+        Say(guests[1], "Is the whole room here?");
+        Say(host, "Sixteen of us. Pick a mode and I will press Go.");
+        Say(guests[2], "Tournament, please.");
+        return host;
     }
 
     /// <summary>Plays a short seeded PvE duel to produce a real <see cref="BattleReport"/> and its final step, for the end-screen report shot.</summary>

@@ -41,6 +41,9 @@ internal sealed class BossList : Grid
 
         var inside = new StackPanel();
         inside.Children.Add(PageParts.Text("Boss fights", 26, Palette.Paper, bottom: 8, bold: true));
+        _why.TextWrapping = TextWrapping.Wrap;
+        _why.Visibility = Visibility.Collapsed;
+        inside.Children.Add(_why);
         foreach (var fight in BossFights.List) inside.Children.Add(Entry(fight, inLobby));
         var close = PageParts.Button("Close", "BossListClose", () => Closed?.Invoke());
         close.HorizontalAlignment = HorizontalAlignment.Right;
@@ -124,6 +127,21 @@ internal sealed class BossList : Grid
 
     private bool Ready(BossMode mode) => _pack is null || BossFights.IsReady(_pack, mode);
 
+    private string? _blocked;
+    private readonly TextBlock _why = PageParts.Text("", 16, PageParts.Bad, 4);
+
+    /// <summary>The reason no fight can be chosen now (0.8.4.2: more than four people in the lobby), shown in the list; null lets them be chosen.</summary>
+    internal void Block(string? why)
+    {
+        _blocked = why;
+        _why.Text = why ?? "";
+        _why.Visibility = why is null ? Visibility.Collapsed : Visibility.Visible;
+        Refresh();
+    }
+
+    /// <summary>The reason shown now, or null.</summary>
+    internal string? Blocked => _blocked;
+
     private void Refresh()
     {
         foreach (var (mode, pick) in _modePicks)
@@ -137,9 +155,9 @@ internal sealed class BossList : Grid
         foreach (var (_, choose) in _entries)
         {
             bool ready = !_inLobby || Ready(_mode);
-            choose.IsEnabled = ready;
-            choose.ToolTip = ready ? (_inLobby ? "Make this lobby that boss fight: everybody stands together against the bosses."
-                : "Set the fight up: Standard or Challenge, your school and deck, and your helpers.") : "The card file does not have these bosses.";
+            choose.IsEnabled = ready && _blocked is null;
+            choose.ToolTip = _blocked ?? (ready ? (_inLobby ? "Make this lobby that boss fight: everybody stands together against the bosses."
+                : "Set the fight up: Standard or Challenge, your school and deck, and your helpers.") : "The card file does not have these bosses.");
         }
     }
 }

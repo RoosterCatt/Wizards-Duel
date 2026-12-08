@@ -259,6 +259,7 @@ public sealed class MenusC1GlTests : IDisposable
         var guest = Router("Ben", guestFolder);
         ClickButton(host, "Play with others");
         ClickButton(host, "Open a lobby");
+        ClickButton(host, "Go");              // 0.8.4.2: a lobby opens on the modes page; Go on the Duel takes everybody to the duel page
         var hostPage = Expect<LobbyScreen>(host, AppRouter.Route.Lobby);
         int port = ((HostLobby)host.Lobby!).Port;
         ClickButton(guest, "Play with others");
@@ -354,17 +355,20 @@ public sealed class MenusC1GlTests : IDisposable
     }
 
     [Fact]
-    public void The_list_is_opened_by_the_duel_screens_Boss_fights_board_and_leads_to_the_boss_page_with_the_helpers_that_were_set()
+    public void The_list_is_opened_by_the_modes_pages_Go_on_Boss_fights_and_leads_to_the_boss_page_with_the_helpers_that_were_set()
     {
-        // CONTROL: break it by calling BossesWanted straight from the Boss fights board (no list): the list asserts fail; by dropping the helpers from BossPage.Choices(): the plan assert fails.
+        // CONTROL: break it by calling BossesChosen straight from Go (no list): the list asserts fail; by dropping the helpers from BossPage.Choices(): the plan assert fails.
         var router = Router("RoosterCat", folder, title: false);
-        var start = Expect<StartScreen>(router, AppRouter.Route.Start);
-        ClickButton(router, "Boss fights");
+        Expect<StartScreen>(router, AppRouter.Route.Start);
+        ClickButton(router, "Back");                                                  // the start screen's Back is the modes page (0.8.4.2)
+        var start = Expect<ModesPage>(router, AppRouter.Route.Modes);
+        start.Select(GameModes.Bosses);
+        ClickButton(router, "Go");
         Assert.True(start.BossListOpen);
-        Assert.Equal(AppRouter.Route.Start, router.CurrentRoute);
+        Assert.Equal(AppRouter.Route.Modes, router.CurrentRoute);
         ClickButton(router, "Close");
         Assert.False(start.BossListOpen);
-        ClickButton(router, "Boss fights");
+        ClickButton(router, "Go");
         ClickButton(router, "Choose");
         Assert.False(start.BossListOpen);
         var page = Expect<BossPage>(router, AppRouter.Route.Bosses);
@@ -550,7 +554,7 @@ public sealed class MenusC1GlTests : IDisposable
     [Fact]
     public void The_shot_set_has_the_new_pages_and_they_come_out_drawn()
     {
-        foreach (string name in new[] { "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-duel-screen", "lobby-boss-list", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor" })
+        foreach (string name in new[] { "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "lobby-boss-list", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor" })
             Assert.Contains(name, PageShots.Names);
     }
 }

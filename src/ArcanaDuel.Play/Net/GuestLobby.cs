@@ -298,6 +298,7 @@ public sealed class GuestLobby : Lobby
 
     private static bool IsSane(LobbyState? s) =>
         s is { SideSize: >= 1 and <= DuelChoices.MaxSide, People: { Count: >= 1 and <= MaxPeople } } && Enum.IsDefined(s.Format)
+        && Enum.IsDefined(s.Step) && s.ModeId == GameModes.IdOf(s.Step)
         && s.People.All(p => p is not null && PlayerName.Clean(p.Name, out _) is not null && s.IsPlace(p.Place)
                              && (p.School is null || DuelSetup.IsMainSchool(p.School)))
         && s.People.Select(p => p.Place).Distinct().Count() == s.People.Count

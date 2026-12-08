@@ -42,9 +42,8 @@ public sealed class StartScreen : ScreenPage
     public event Action<DuelChoices>? Started;
     public event Action? CardsWanted;
     public event Action? StatsWanted;
-    public event Action? TournamentWanted;
-    /// <summary>The boss fights page (a fight was chosen in the list of boss fights).</summary>
-    public event Action? BossesWanted;
+    /// <summary>Back to the modes page (0.8.4.2): the Tournament and Boss fights boards moved there.</summary>
+    public event Action? BackWanted;
     public event Action? RulesWanted;
     public event Action? BadgesWanted;
     public event Action? ReplaysWanted;
@@ -126,9 +125,8 @@ public sealed class StartScreen : ScreenPage
             Body.Children.Add(panel);
         }
         var pages = Links(HorizontalAlignment.Right,
+            BackButton = PageParts.Button("Back", () => BackWanted?.Invoke()),
             CardsButton = PageParts.Button("All cards", () => CardsWanted?.Invoke()),
-            TournamentButton = PageParts.Button("Tournament", () => TournamentWanted?.Invoke()),
-            BossesButton = PageParts.Button("Boss fights", ShowBossList),
             RulesButton = PageParts.Button("Sandbox Options", () => RulesWanted?.Invoke()),
             PageParts.MenuButton());
         var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 16, 12, 0) };
@@ -201,9 +199,8 @@ public sealed class StartScreen : ScreenPage
     public ActionButton? StatsButton { get; private set; }
     public ActionButton? BadgesButton { get; private set; }
     public ActionButton? ReplaysButton { get; private set; }
+    public ActionButton BackButton { get; private set; } = null!;
     public ActionButton CardsButton { get; private set; } = null!;
-    public ActionButton TournamentButton { get; private set; } = null!;
-    public ActionButton BossesButton { get; private set; } = null!;
     public ActionButton RulesButton { get; private set; } = null!;
     /// <summary>Enter the duel.</summary>
     public ActionButton EnterButton { get; private set; } = null!;
@@ -234,41 +231,6 @@ public sealed class StartScreen : ScreenPage
     {
         if (e.Key == Key.Enter) { Started?.Invoke(Choices()); e.Handled = true; }       // the default board of the page
         else base.OnKeyDown(e);
-    }
-
-    // ---- the list of boss fights (0.8.4.1, item 1) ----
-
-    private BossList? bossList;
-
-    /// <summary>Whether the list of boss fights is open over the page.</summary>
-    internal bool BossListOpen => bossList is not null;
-
-    /// <summary>The list of boss fights while it is open, or null.</summary>
-    internal BossList? OpenBossList => bossList;
-
-    /// <summary>The Boss fights board: a list of the boss fights over the page; choosing one goes on to the boss page.</summary>
-    internal void ShowBossList()
-    {
-        if (bossList is not null) return;
-        var list = new BossList(pack, inLobby: false);
-        Grid.SetRowSpan(list, Math.Max(1, Body.RowDefinitions.Count));
-        list.Closed += CloseBossList;
-        list.Chosen += (_, _) =>
-        {
-            CloseBossList();
-            BossesWanted?.Invoke();
-        };
-        bossList = list;
-        Body.Children.Add(list);
-        OwnerHost?.InvalidateLayout();
-    }
-
-    private void CloseBossList()
-    {
-        if (bossList is null) return;
-        Body.Children.Remove(bossList);
-        bossList = null;
-        OwnerHost?.InvalidateLayout();
     }
 
     /// <summary>The computer wizard the right column edits now.</summary>

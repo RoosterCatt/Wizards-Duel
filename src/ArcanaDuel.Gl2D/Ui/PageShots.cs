@@ -29,7 +29,7 @@ public static class PageShots
     /// <summary>The names of the pictures (without size and extension), in the order they are made.</summary>
     public static readonly IReadOnlyList<string> Names = new[]
     {
-        "title", "schools", "rules", "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-duel-screen", "computers", "start-screen", "sign-in", "stats", "stats-empty", "badges", "decks", "decks-ready-made",
+        "title", "schools", "rules", "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "modes-solo", "modes-lobby16", "modes-roguelike-solo", "computers", "start-screen", "sign-in", "stats", "stats-empty", "badges", "decks", "decks-ready-made",
         "deck-editor", "deck-editor-versions", "deck-editor-minion-spells", "draft-create-deck", "draft-done-are-you-sure", "draft-deck-locked", "fusing-versions", "cards", "cards-signs", "replays", "others", "others-problem",
         "lobby-host", "lobby-host-no-hamachi", "lobby-guest", "lobby-boss-list", "lobby-boss", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "lobby-all-cards",
         "tournament-one-life", "tournament-three-lives", "tournament-random", "tournament-draft-ready", "tournament-draft-opened", "tournament-host", "tournament-guest",
@@ -103,9 +103,15 @@ public static class PageShots
         var bossPage = new BossPage(pack, new BossChoices { School = "fire", Helpers = new[] { new ComputerPick(new Seat(0, 2), "storm") } }, decks);
         bossPage.Choose(new Seat(0, 2));
         yield return ("boss-page", bossPage);
-        var bossList = new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, player, decks, pack);
+        // 0.8.4.2: the modes page alone (the list of boss fights opens over it), alone with the greyed Roguelike, and in a full lobby of 16.
+        var soloPerson = new ModesPerson(player.Name, "fire", Badges.Worn(player)?.Name ?? "Bruised Battler", IsHost: false, IsMe: true);
+        var bossList = new ModesPage(null, soloPerson, pack);
+        bossList.Select(GameModes.Bosses);
         bossList.ShowBossList();
-        yield return ("boss-list-duel-screen", bossList);
+        yield return ("boss-list-modes", bossList);
+        yield return ("modes-solo", new ModesPage(null, soloPerson, pack));
+        foreach (var page in CrowdPages(pack)) yield return page;
+        yield return ("modes-roguelike-solo", new ModesPage(null, soloPerson, pack, GameModes.Roguelike));
         var computers = new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Easy: true) } }, player, decks, pack);
         computers.Choose(new Seat(1, 1));
         yield return ("computers", computers);
@@ -212,10 +218,10 @@ public static class PageShots
         yield return ("lobby-host-no-hamachi", Shot(host, Addresses[1]));
         yield return ("lobby-guest", Shot(ben));
 
-        // 0.8.4.1: the Boss fights tab opens the list of boss fights over the lobby (Standard or Challenge inside).
-        var listed = Shot(host, Addresses[0], Addresses[1]);
-        listed.ChooseMode(host, "BossFights");
-        yield return ("lobby-boss-list", listed);
+        // 0.8.4.2: the Bosses page of a lobby before a fight is chosen: the list of boss fights opens over it by itself (Standard or Challenge inside).
+        using var bossStep = HostLobby.Alone(pack, "RoosterCat", new DuelChoices { PlayerSchool = "fire", Format = DuelFormat.PvPAlternating, SideSize = 3 }, out _)!;
+        bossStep.GoTo(LobbyStep.Bosses);
+        yield return ("lobby-boss-list", AloneScreen(bossStep, decks));
 
         // The host chooses a boss fight: the people side becomes the "Boss fight" group and the other side the eight bosses. Everybody is seated on team 0 and has to say ready again.
         host.SetBoss(BossMode.Challenge);
@@ -239,6 +245,43 @@ public static class PageShots
         all.PickSchool("fire");
         all.Refresh();
         yield return ("lobby-all-cards", all);
+    }
+
+    /// <summary>The modes page of a lobby of 16 on this computer (the host and 15 guests who joined one after the other, so the order is fixed), with badges and some chat (0.8.4.2): what the
+    /// page shows in the corner of a full room. Everything waits for the host to have heard it, so the picture is the same every run. The guests close with the host when the picture is drawn.</summary>
+    private static IEnumerable<(string Name, Element Page)> CrowdPages(ContentPack pack)
+    {
+        using var host = OpenHost(pack, new DuelChoices { PlayerSchool = "fire", PlayerBadge = "Notorious Noisemaker" });
+        string[] names = { "Ben", "Mira_Stormscale", "Cleopatra", "Odo", "Pip", "Zanzibar", "Wren", "Tobias", "Ludo", "Ingrid", "Hex", "Marguerite", "Finn", "Sol", "Bramble" };
+        string?[] badges = { "Bruised Battler", null, "Notorious Noisemaker", null, null, "Bruised Battler", null, null, "Notorious Noisemaker", null, null, "Bruised Battler", null, null, null };
+        string?[] schools = { "storm", "life", "ice", "death", "balance", "myth", "fire", "ice", "storm", "life", "death", "myth", "balance", "fire", "ice" };
+        var guests = new List<GuestLobby>();
+        try
+        {
+            for (int i = 0; i < names.Length; i++)
+            {
+                int at = i;
+                guests.Add(Task.Run(() => GuestLobby.Join(pack, $"127.0.0.1:{host.Port}", names[at], schools[at], badge: badges[at])).Result.Lobby!);
+                for (int wait = 0; wait < 500 && host.State.People.Count < i + 2; wait++) Thread.Sleep(10);
+            }
+            void Say(Lobby who, string text)
+            {
+                int before = host.ChatHeard;
+                who.Say(ChatChannel.Lobby, text);
+                for (int wait = 0; wait < 500 && host.ChatHeard == before; wait++) Thread.Sleep(10);
+            }
+            Say(guests[0], "Hello, everybody!");
+            Say(guests[1], "Is the whole room here?");
+            Say(host, "Sixteen of us. Pick a mode and I will press Go.");
+            Say(guests[2], "Tournament, please.");
+            var page = new ModesPage(host, null, pack, findAddresses: () => Addresses);
+            page.SyncChat();
+            yield return ("modes-lobby16", page);
+        }
+        finally
+        {
+            foreach (var guest in guests) guest.Dispose();
+        }
     }
 
     /// <summary>The lobby page of a host alone on this computer, school picked; with the editor of this computer wizard open when a place is given.</summary>

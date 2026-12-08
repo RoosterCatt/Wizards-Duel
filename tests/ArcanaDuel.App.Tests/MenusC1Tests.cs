@@ -80,6 +80,31 @@ public sealed class MenusC1Tests : IDisposable
 
     private static void Press(MainWindow window, string id) => Click((FrameworkElement)window.Content, id);
 
+    /// <summary>A lobby opens on the modes page (0.8.4.2). Go on the Duel takes everybody to the duel page, where these tests carry on.</summary>
+    private static void ToDuelPage(MainWindow host)
+    {
+        Page<ModesPage>(host);
+        Press(host, "ModesGo");
+        Page<LobbyScreen>(host);
+    }
+
+    /// <summary>The host takes the lobby to a mode: Back to the modes page when on another page, then the mode, then Go.</summary>
+    private static void HostGoes(MainWindow host, string mode)
+    {
+        if (host.Content is not ModesPage) Press(host, "Back");
+        TapOn(host, $"Mode_{mode}");
+        Press(host, "ModesGo");
+        Sta.Pump(() => false, TimeSpan.FromMilliseconds(120));
+    }
+
+    /// <summary>Alone: from the start screen (or the modes page) on to the tournament setup, the way a player goes now.</summary>
+    private static void ToTournament(MainWindow window)
+    {
+        if (window.Content is StartScreen) Press(window, "Back");
+        TapOn(window, "Mode_tournament");
+        Press(window, "ModesGo");
+    }
+
     private static void TapOn(MainWindow window, string id)
     {
         TapId((FrameworkElement)window.Content, id);
@@ -107,6 +132,7 @@ public sealed class MenusC1Tests : IDisposable
         SignIn(guest, "Ben");
         ToOthers(host);
         Press(host, "OpenLobby");
+        ToDuelPage(host);
         ToOthers(guest);
         Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
         Press(guest, "Join");
@@ -288,13 +314,15 @@ public sealed class MenusC1Tests : IDisposable
     });
 
     [Fact]
-    public void A_boss_fight_is_reached_from_the_duel_screens_list_and_starts_with_the_helpers_that_were_set() => Sta.Run(() =>
+    public void A_boss_fight_is_reached_from_the_modes_pages_list_and_starts_with_the_helpers_that_were_set() => Sta.Run(() =>
     {
         var window = Open("here");
         SignIn(window, "RoosterCat");
         Page<StartScreen>(window);
-        Press(window, "BossFights");
-        Assert.True(Page<StartScreen>(window).BossListOpen);
+        Press(window, "Back");                                           // the start screen's Back is the modes page
+        TapOn(window, "Mode_bosses");
+        Press(window, "ModesGo");
+        Assert.True(Page<ModesPage>(window).BossListOpen);
         Press(window, "BossListChoose4v8");
         var page = Page<BossPage>(window);
         Assert.Equal(new Seat(0, 1), page.ChosenHelper);

@@ -15,6 +15,9 @@ internal abstract class LobbyPage : Grid
     private readonly StackPanel _news = new() { HorizontalAlignment = HorizontalAlignment.Right };
 
     public event Action? Left;
+    /// <summary>The host's Back on a page of the lobby (0.8.4.2): everybody goes back to the modes page; alone, out to the modes page. A guest's
+    /// Back is <see cref="Left"/> (leaving the lobby).</summary>
+    public event Action? BackWanted;
     /// <summary>The decks of this school.</summary>
     public event Action<string>? DecksWanted;
     /// <summary>Every card, on the card page shown over the lobby (user, 2026-12-06): the lobby and its connection stay, and the player comes back to it.</summary>
@@ -23,6 +26,9 @@ internal abstract class LobbyPage : Grid
     public event Action? RulesWanted;
 
     protected void Leave() => Left?.Invoke();
+    protected void Back() => BackWanted?.Invoke();
+    /// <summary>The lines of news ("Ben joined."), for a page that shows them somewhere of its own.</summary>
+    protected StackPanel NewsPanel => _news;
     protected void WantDecks(string school) => DecksWanted?.Invoke(school);
     protected void WantCards() => CardsWanted?.Invoke();
     protected void WantRules() => RulesWanted?.Invoke();
@@ -131,7 +137,8 @@ internal abstract class LobbyPage : Grid
         var host = lobby as HostLobby;
         var head = new Grid { Margin = new Thickness(20, 8, 20, 6), MinHeight = 76 };
         foreach (double share in new[] { 1.45, 1.05, 1.0 }) head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star) });      // the first holds Leave, Menu and the three tabs
-        var leave = PageParts.Button("Leave", "Leave", Leave);
+        // The host's Back takes everybody back to the modes page (0.8.4.2); a guest, or the host of a tournament alone, goes out as before.
+        var leave = host is not null ? PageParts.Button("Back", "Back", Back) : PageParts.Button("Leave", "Leave", Leave);
         leave.VerticalAlignment = VerticalAlignment.Top;
         leave.Margin = new Thickness(0, 4, 10, 0);
         leave.FontSize = 16;
@@ -139,7 +146,7 @@ internal abstract class LobbyPage : Grid
         DockPanel.SetDock(leave, Dock.Left);
         var words = new StackPanel();
         words.Children.Add(PageParts.Text(title, 26, Palette.Paper, 2, bold: true));
-        if (host is { IsAlone: false }) words.Children.Add(Modes(host));
+        if (host is { IsAlone: false } && lobby.State.Step == LobbyStep.Bosses) words.Children.Add(ChangeFight(host));
         var first = new DockPanel();
         first.Children.Add(leave);
         var menu = PageParts.MenuButton();
@@ -192,75 +199,35 @@ internal abstract class LobbyPage : Grid
         return head;
     }
 
-    // ---- the host's three tabs: Duels | Tournament | Boss fights (0.8.4.1, item 1) ----
+    // ---- the boss list: the Bosses page of the lobby (0.8.4.2; before, the host's tab opened it) ----
 
-    private readonly List<(string Id, StartScreen.PickButton Pick)> _modes = new();
     private BossList? _bossList;
-
-    /// <summary>The host's tabs (empty for a guest and for a lobby nobody can join).</summary>
-    internal IReadOnlyList<(string Id, StartScreen.PickButton Pick)> ModePicks => _modes;
 
     /// <summary>The list of boss fights while it is open over the page, or null.</summary>
     internal BossList? OpenBossList => _bossList;
 
-    /// <summary>Lights the tab of what the lobby plays now.</summary>
-    protected void ShowModes(LobbyState state)
+    /// <summary>The host's button on the Bosses page that opens the list again, to choose another fight or the other mode.</summary>
+    private StartScreen.PickButton ChangeFight(HostLobby host)
     {
-        foreach (var (id, pick) in _modes)
-            pick.On = id switch
-            {
-                "BossFights" => state.Boss is not null,
-                "Tournament" => state.Tournament is not null,
-                _ => state.Boss is null && state.Tournament is null,
-            };
+        var pick = new StartScreen.PickButton("Change fight", 60, "Pick another boss fight, or Standard or Challenge.") { Padding = new Thickness(8, 3, 8, 4) };
+        pick.Tapped += () => ShowBossList(host);
+        AutomationProperties.SetAutomationId(pick, "ChangeBossFight");
+        return pick;
     }
 
-    /// <summary>The host's choice between single duels, a tournament and a boss fight. Boss fights opens the list; the fight picked there (with
-    /// Standard or Challenge) makes the lobby that boss fight. Duels and Tournament leave a boss fight first.</summary>
-    private StackPanel Modes(HostLobby host)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (id, text, tip) in new[]
-                 {
-                     ("Duels", "Duels", "One duel at a time, 1 to 4 or 8 a side."),
-                     ("Tournament", "Tournament", "One against one, round after round, until one is left."),
-                     ("BossFights", "Boss fights", "Everybody stands together against eight bosses."),
-                 })
-        {
-            var pick = new StartScreen.PickButton(text, 60, tip) { Padding = new Thickness(8, 3, 8, 4) };
-            pick.Tapped += () => ChooseMode(host, id);
-            AutomationProperties.SetAutomationId(pick, $"Mode{id}");
-            _modes.Add((id, pick));
-            row.Children.Add(pick);
-        }
-        ShowModes(host.State);
-        return row;
-    }
-
-    internal void ChooseMode(HostLobby host, string id)
-    {
-        switch (id)
-        {
-            case "BossFights":
-                ShowBossList(host);
-                break;
-            case "Tournament":
-                if (host.State.Boss is not null) host.SetBoss(null);
-                if (host.State.Tournament is null) host.SetTournament(new TournamentRules());
-                break;
-            default:
-                if (host.State.Boss is not null) host.SetBoss(null);
-                if (host.State.Tournament is not null) host.SetTournament(null);
-                break;
-        }
-    }
-
-    private void ShowBossList(HostLobby host)
+    /// <summary>The list of boss fights over the page. A fight picked there (with Standard or Challenge) makes the lobby that boss fight. Closed
+    /// while no fight is chosen yet, it is the host's Back (everybody returns to the modes page). More than four people cannot fight the bosses
+    /// together: the list then says so and chooses nothing (<see cref="HostLobby.SetBoss"/> would refuse without a word).</summary>
+    internal void ShowBossList(HostLobby host)
     {
         if (_bossList is not null) return;
         var list = new BossList(host.Cards, inLobby: true, host.State.Boss ?? BossMode.Standard);
         SetRowSpan(list, Math.Max(1, RowDefinitions.Count));
-        list.Closed += CloseBossList;
+        list.Closed += () =>
+        {
+            CloseBossList();
+            if (host.State.Boss is null) Back();
+        };
         list.Chosen += (_, mode) =>
         {
             CloseBossList();
@@ -268,7 +235,14 @@ internal abstract class LobbyPage : Grid
         };
         _bossList = list;
         Children.Add(list);
+        TellBossList(host.State);
     }
+
+    /// <summary>Says in the open list why no fight can be chosen (too many people), or lets it be chosen.</summary>
+    protected void TellBossList(LobbyState state) =>
+        _bossList?.Block(state.People.Count > BossFights.Wizards
+            ? $"A boss fight has room for {BossFights.Wizards} wizards and {state.People.Count} people are in this lobby. Ask some to leave, or go back and pick another way to play."
+            : null);
 
     private void CloseBossList()
     {
@@ -278,7 +252,7 @@ internal abstract class LobbyPage : Grid
     }
 
     /// <summary>The addresses the others join with.</summary>
-    private sealed class Addresses : StackPanel
+    protected sealed class Addresses : StackPanel
     {
         private readonly int _port;
         private readonly Func<IReadOnlyList<LocalAddress>> _find;

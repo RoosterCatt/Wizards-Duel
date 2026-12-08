@@ -62,6 +62,11 @@ public class AllCardsLobbyGlTests : IDisposable
         ClickElement(router, b);
     }
 
+    /// <summary>A tap on the mode's board of the modes page. A board gets its colours when it is drawn and these tests only lay out, so it is tapped, not clicked at a place
+    /// (the same helper as ModesPageGlTests).</summary>
+    private static void PickMode(AppRouter router, string id) =>
+        ((ModesPage)router.Current).ModeButtons.Single(m => m.Mode.Id == id).Pick.Tap();
+
     private static T Expect<T>(AppRouter router, AppRouter.Route route) where T : ScreenPage
     {
         Assert.Equal(route, router.CurrentRoute);
@@ -93,6 +98,7 @@ public class AllCardsLobbyGlTests : IDisposable
         var guest = Router("Ben", guestFolder);
         ClickButton(host, "Play with others");
         ClickButton(host, "Open a lobby");
+        ClickButton(host, "Go");              // 0.8.4.2: a lobby opens on the modes page; Go on the Duel takes everybody to the duel page
         Expect<LobbyScreen>(host, AppRouter.Route.Lobby);
         int port = ((HostLobby)host.Lobby!).Port;
 
@@ -215,14 +221,14 @@ public class AllCardsLobbyGlTests : IDisposable
         var (host, guest) = InLobby();
         try
         {
-            ((HostLobby)host.Lobby!).SetTournament(new TournamentRules());
+            ((HostLobby)host.Lobby!).GoTo(LobbyStep.Tournament);                // 0.8.4.2: the page follows the host's step
             Assert.True(Pump(() => guest.CurrentRoute == AppRouter.Route.Tournament && host.CurrentRoute == AppRouter.Route.Tournament, 10, host, guest),
                 $"host {host.CurrentRoute}, guest {guest.CurrentRoute}");
 
             CardsAndBack<TournamentScreen>(host, guest, AppRouter.Route.Tournament, 2);
             CardsAndBack<TournamentScreen>(guest, host, AppRouter.Route.Tournament, 2);
 
-            ((HostLobby)host.Lobby!).SetTournament(null);                                // the host still leads the lobby after the trip
+            ((HostLobby)host.Lobby!).GoTo(LobbyStep.Duel);                                // the host still leads the lobby after the trip
             Assert.True(Pump(() => guest.CurrentRoute == AppRouter.Route.Lobby && host.CurrentRoute == AppRouter.Route.Lobby, 10, host, guest),
                 $"host {host.CurrentRoute}, guest {guest.CurrentRoute}");
         }
@@ -238,7 +244,7 @@ public class AllCardsLobbyGlTests : IDisposable
             var lobby = guest.Lobby!;
             ClickElement(guest, AssertHasBoard((LobbyScreen)guest.Current));
             Expect<CardPage>(guest, AppRouter.Route.Cards);
-            ((HostLobby)host.Lobby!).SetTournament(new TournamentRules());
+            ((HostLobby)host.Lobby!).GoTo(LobbyStep.Tournament);                // 0.8.4.2: the page follows the host's step
             Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Tournament && guest.Lobby!.State.Tournament is not null, 10, host, guest));
             Expect<CardPage>(guest, AppRouter.Route.Cards);                               // the cards stay shown
             ClickButton(guest, "Back");
@@ -254,7 +260,9 @@ public class AllCardsLobbyGlTests : IDisposable
         var router = Router("Merlin", folder, title: false);
         try
         {
-            ClickButton(router, "Tournament");
+            ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
+            PickMode(router, "tournament");
+            ClickButton(router, "Go");
             var page = Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
             var lobby = router.Lobby!;
             Assert.True(lobby is HostLobby { IsAlone: true });
@@ -317,7 +325,9 @@ public class AllCardsLobbyGlTests : IDisposable
         var router = Router("Merlin", folder, title: false);
         try
         {
-            ClickButton(router, "Tournament");
+            ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
+            PickMode(router, "tournament");
+            ClickButton(router, "Go");
             var page = Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
             AssertHasBoard(page);                                                         // a real lobby page passes
             // A lobby page that never built its head has no board: the gate must not pass it.
@@ -332,10 +342,12 @@ public class AllCardsLobbyGlTests : IDisposable
         var router = Router("Merlin", folder, title: false);
         try
         {
-            ClickButton(router, "Tournament");
+            ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
+            PickMode(router, "tournament");
+            ClickButton(router, "Go");
             var lobby = router.Lobby!;
             AssertKept(router, lobby, 1);                                                 // alive: the gate passes
-            ClickButton(router, "Leave");                                                 // what a route that closes the lobby does
+            ClickButton(router, "Back");                                                  // 0.8.4.2: the host's head board; alone it closes the lobby
             Assert.Null(router.Lobby);
             Assert.ThrowsAny<Exception>(() => AssertKept(router, lobby, 1));            // gone: the gate fails
         }

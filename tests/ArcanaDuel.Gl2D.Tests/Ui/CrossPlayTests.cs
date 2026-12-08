@@ -116,6 +116,7 @@ public class CrossPlayTests : IDisposable
             // The GL host: Play with others -> Open a lobby (a HostLobby on a free localhost port, behind the GL LobbyScreen).
             ClickButton(router, "Play with others");
             ClickButton(router, "Open a lobby");
+            ClickButton(router, "Go");              // 0.8.4.2: a lobby opens on the modes page; Go on the Duel takes everybody to the duel page
             Assert.Equal(AppRouter.Route.Lobby, router.CurrentRoute);
             var lobby = Assert.IsType<HostLobby>(router.Lobby);
             var hostPage = Assert.IsType<LobbyScreen>(router.Current);

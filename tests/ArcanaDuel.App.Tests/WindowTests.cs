@@ -65,6 +65,39 @@ public sealed class WindowTests : IDisposable
     /// <summary>The window looks at its lobby every 40 ms, so a page follows a change a moment later.</summary>
     private static readonly TimeSpan ScreenFollows = TimeSpan.FromMilliseconds(120);
 
+    /// <summary>A lobby opens on the modes page (0.8.4.2). Go on the Duel takes everybody to the duel page, where these tests carry on.</summary>
+    private static void ToDuelPage(MainWindow host)
+    {
+        Page<ModesPage>(host);
+        Press(host, "ModesGo");
+        Page<LobbyScreen>(host);
+    }
+
+    /// <summary>The host takes the lobby to a mode: Back to the modes page when on another page, then the mode, then Go.</summary>
+    private static void HostGoes(MainWindow host, string mode)
+    {
+        if (host.Content is not ModesPage) Press(host, "Back");
+        TapOn(host, $"Mode_{mode}");
+        Press(host, "ModesGo");
+        Sta.Pump(() => false, TimeSpan.FromMilliseconds(120));
+    }
+
+    /// <summary>"Play" on the main screen, then the Duel on the modes page: the duel setup (the start screen).</summary>
+    private static void PlayToStart(MainWindow window)
+    {
+        Press(window, "TitlePlay");
+        TapOn(window, "Mode_duel");
+        Press(window, "ModesGo");
+    }
+
+    /// <summary>Alone: from the start screen (or the modes page) on to the tournament setup, the way a player goes now.</summary>
+    private static void ToTournament(MainWindow window)
+    {
+        if (window.Content is StartScreen) Press(window, "Back");
+        TapOn(window, "Mode_tournament");
+        Press(window, "ModesGo");
+    }
+
     private static void TapOn(MainWindow window, string automationId)
     {
         var page = (FrameworkElement)window.Content;
@@ -142,7 +175,7 @@ public sealed class WindowTests : IDisposable
             Tap(known.Single(k => AutomationProperties.GetName(k) == "RoosterCat"));
             Assert.Equal("RoosterCat", window.Player!.Name);
             Page<TitleScreen>(window);
-            Press(window, "TitlePlay");
+            PlayToStart(window);
             Page<StartScreen>(window);
             window.SaveAndClose();
         });
@@ -166,7 +199,7 @@ public sealed class WindowTests : IDisposable
             Sta.Pump(() => false, TimeSpan.FromMilliseconds(100));
             Assert.Equal("Address", AutomationProperties.GetAutomationId(Assert.IsType<TextBox>(FocusManager.GetFocusedElement(window))));
             Press(window, "Back");
-            Press(window, "TitlePlay");
+            PlayToStart(window);
             Press(window, "EnterDuel");
             Assert.True(Sta.Pump(() => window.Session!.IsChoosing, TimeSpan.FromSeconds(20)));
             window.Close();
@@ -190,7 +223,7 @@ public sealed class WindowTests : IDisposable
             ToOthers(window);
             Press(window, "Back");
             Page<TitleScreen>(window);                                  // it came from the main screen
-            Press(window, "TitlePlay");
+            PlayToStart(window);
             Press(window, "SandboxOptions");
             Assert.Contains(Sta.Descendants(Page<RulesPage>(window)).OfType<TextBlock>(), t => t.Text == "Sandbox Options");
             Press(window, "Back");
@@ -236,7 +269,7 @@ public sealed class WindowTests : IDisposable
                     if (esc) Key(window, System.Windows.Input.Key.Escape);
                     else Press(window, "Menu");
                     Page<TitleScreen>(window);
-                    Press(window, "TitlePlay");
+                    PlayToStart(window);
                 }
             }
             Key(window, System.Windows.Input.Key.Escape);          // the start screen itself
@@ -252,12 +285,12 @@ public sealed class WindowTests : IDisposable
 
             // A tournament alone that has not begun is left at once; the deck editor too.
             Press(window, "TitlePlay");
-            Press(window, "Tournament");
+            ToTournament(window);
             Page<TournamentScreen>(window);
             Press(window, "Menu");
             Page<TitleScreen>(window);
             Assert.Null(window.Lobby);
-            Press(window, "TitlePlay");
+            PlayToStart(window);
             Press(window, "AllCards");
             Press(window, "CreateDeck");
             var editor = Page<DeckEditor>(window);
@@ -285,6 +318,8 @@ public sealed class WindowTests : IDisposable
             Press(window, "Back");
             Press(window, "TitlePlay");
             SignIn(window, "RoosterCat");
+            Page<ModesPage>(window);                                     // signing in on the way to Play goes on to the modes page
+            Press(window, "ModesGo");
             Page<StartScreen>(window);
             Press(window, "SandboxOptions");
             Page<RulesPage>(window);
@@ -432,7 +467,7 @@ public sealed class WindowTests : IDisposable
             Press(window, "Menu");
             Press(window, "ChangePlayer");
             SignIn(window, "Ben");
-            Press(window, "TitlePlay");
+            PlayToStart(window);
             Assert.Equal("Hearth and Havoc", DeckShown(window));
             window.SaveAndClose();
         });
@@ -450,6 +485,7 @@ public sealed class WindowTests : IDisposable
             SignIn(guest, "Ben");
             ToOthers(host);
             Press(host, "OpenLobby");
+            ToDuelPage(host);
             ToOthers(guest);
             Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
             Press(guest, "Join");
@@ -516,6 +552,7 @@ public sealed class WindowTests : IDisposable
             SignIn(guest, "Ben");
             ToOthers(host);
             Press(host, "OpenLobby");
+            ToDuelPage(host);
             ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, size, easy: false);
             Page<LobbyScreen>(host);
 
@@ -556,8 +593,9 @@ public sealed class WindowTests : IDisposable
                 Assert.Equal(mine[i].Result, theirs[i].Result switch { DuelResult.Won => DuelResult.Lost, DuelResult.Lost => DuelResult.Won, var r => r });
             }
 
-            // The host leaves: the guest is told why the lobby is gone.
-            Press(host, "Leave");
+            // The host leaves: Back to the modes page, then Back again closes the lobby (D2); the guest is told why the lobby is gone.
+            Press(host, "Back");
+            Press(host, "Back");
             Assert.True(Sta.Pump(() => guest.Content is OthersPage { Problem: "The host closed the lobby." }, TimeSpan.FromSeconds(10)), "Ben hears of it");
             host.SaveAndClose();
             guest.SaveAndClose();
@@ -574,6 +612,7 @@ public sealed class WindowTests : IDisposable
             SignIn(guest, "Ben");
             ToOthers(host);
             Press(host, "OpenLobby");
+            ToDuelPage(host);
             ToOthers(guest);
             Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
             Press(guest, "Join");
@@ -606,6 +645,7 @@ public sealed class WindowTests : IDisposable
             SignIn(guest, "Ben");
             ToOthers(host);
             Press(host, "OpenLobby");
+            ToDuelPage(host);
             ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, 2, easy: false);
             ToOthers(guest);
             Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
@@ -721,6 +761,7 @@ public sealed class WindowTests : IDisposable
 
             ToOthers(host);
             Press(host, "OpenLobby");
+            ToDuelPage(host);
             ToOthers(guest);
             Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
             Press(guest, "Join");
@@ -745,7 +786,7 @@ public sealed class WindowTests : IDisposable
             Sketch.Answer = _ => true;                 // "Are you sure?" on Done is auto-confirmed (item 7a); it is tested on its own below
             var window = Open();
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             TapOn(window, "Players2");
             TapOn(window, "WizardsDraft");
             TapOn(window, "PacksLower");
@@ -798,7 +839,7 @@ public sealed class WindowTests : IDisposable
             Sketch.Answer = _ => true;                 // "Are you sure?" on Done is auto-confirmed (item 7a)
             var window = Open();
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             TapOn(window, "Players2");
             TapOn(window, "WizardsDraft");
             TapOn(window, "PacksHigher");
@@ -849,7 +890,7 @@ public sealed class WindowTests : IDisposable
             Sketch.Answer = _ => true;                 // "Are you sure?" on Done is auto-confirmed (item 7a)
             var window = Open();
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             TapOn(window, "Players2");
             TapOn(window, "WizardsDraft");
             TapOn(window, "PacksLower");
@@ -929,7 +970,7 @@ public sealed class WindowTests : IDisposable
         {
             var window = Open();
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             Page<TournamentScreen>(window);
             TapOn(window, "Players4");
             TapOn(window, "Lives3");
@@ -964,7 +1005,7 @@ public sealed class WindowTests : IDisposable
         {
             var window = Open();
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             Page<TournamentScreen>(window);
             TapOn(window, "Players4");
             TapOn(window, "Lives3");
@@ -1016,9 +1057,9 @@ public sealed class WindowTests : IDisposable
             // A new one can be set up at once, and what was picked is still there after leaving.
             Press(window, "TournamentGo");
             Assert.Null(lobby.State.Standing);
-            Press(window, "Leave");
-            Page<StartScreen>(window);
-            Press(window, "Tournament");
+            Press(window, "Back");                       // a tournament alone: Back is the modes page
+            Page<ModesPage>(window);
+            ToTournament(window);
             Assert.Equal(new[] { "fire", "storm", null }, Page<TournamentScreen>(window).Schools);
             Assert.Equal(new TournamentRules(3, false), window.Lobby!.State.Tournament);
             Assert.Single(window.Player.Tournaments!);
@@ -1036,17 +1077,18 @@ public sealed class WindowTests : IDisposable
             SignIn(guest, "Ben");
             ToOthers(host);
             Press(host, "OpenLobby");
+            ToDuelPage(host);
             ToOthers(guest);
             Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
             Press(guest, "Join");
             Assert.True(Sta.Pump(() => guest.Content is LobbyScreen, TimeSpan.FromSeconds(10)));
 
             Page<LobbyScreen>(host);
-            TapOn(host, "ModeTournament");
+            HostGoes(host, "tournament");
             Assert.True(Sta.Pump(() => host.Content is TournamentScreen && guest.Content is TournamentScreen, TimeSpan.FromSeconds(10)), "both see the tournament");
-            TapOn(host, "ModeDuels");
+            HostGoes(host, "duel");
             Assert.True(Sta.Pump(() => host.Content is LobbyScreen && guest.Content is LobbyScreen, TimeSpan.FromSeconds(10)), "and back");
-            TapOn(host, "ModeTournament");
+            HostGoes(host, "tournament");
             Assert.True(Sta.Pump(() => host.Content is TournamentScreen && guest.Content is TournamentScreen, TimeSpan.FromSeconds(10)));
             TapOn(host, "Players2");
             TapOn(host, "WizardsRandom");
@@ -1081,13 +1123,14 @@ public sealed class WindowTests : IDisposable
             SignIn(guest, "Ben");
             ToOthers(host);
             Press(host, "OpenLobby");
+            ToDuelPage(host);
             ToOthers(guest);
             Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
             Press(guest, "Join");
             Assert.True(Sta.Pump(() => guest.Content is LobbyScreen, TimeSpan.FromSeconds(10)));
 
             Page<LobbyScreen>(host);
-            TapOn(host, "ModeTournament");
+            HostGoes(host, "tournament");
             Assert.True(Sta.Pump(() => host.Content is TournamentScreen && guest.Content is TournamentScreen, TimeSpan.FromSeconds(10)), "both see the tournament");
             TapOn(host, "Players2");
             TapOn(host, "WizardsDraft");
@@ -1208,7 +1251,7 @@ public sealed class WindowTests : IDisposable
         {
             var window = Open();
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             TapOn(window, "Lives3");                         // three wizard rows: the page is tall
             var screen = Page<TournamentScreen>(window);
             Sta.Layout(screen, 1280, 240);                   // short, so the rules, wizards and players overflow and it scrolls
@@ -1236,7 +1279,7 @@ public sealed class WindowTests : IDisposable
             Sketch.Answer = _ => true;
             var window = Open();
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             TapOn(window, "Players2");
             TapOn(window, "WizardsDraft");
             var lobby = (HostLobby)window.Lobby!;
@@ -1308,6 +1351,7 @@ public sealed class WindowTests : IDisposable
             SignIn(host, "RoosterCat");
             ToOthers(host);
             Press(host, "OpenLobby");
+            ToDuelPage(host);
             var lobby = (HostLobby)host.Lobby!;
             Page<LobbyScreen>(host);
 

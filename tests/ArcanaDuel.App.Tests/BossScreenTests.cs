@@ -8,7 +8,7 @@ using ArcanaDuel.Play;
 
 namespace ArcanaDuel.App.Tests;
 
-/// <summary>The boss fight on the 2D screen (0.8.3, boss-4v8.md): the button on the start screen, the page, and the plates of the duel.</summary>
+/// <summary>The boss fight on the 2D screen (0.8.3, boss-4v8.md): the Boss fights mode of the modes page (0.8.4.2; before, a button of the start screen), the page, and the plates of the duel.</summary>
 public sealed class BossScreenTests
 {
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -26,16 +26,17 @@ public sealed class BossScreenTests
         element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
 
     [Fact]
-    public void The_start_screens_Boss_fights_button_opens_the_list_and_choosing_the_fight_goes_to_the_boss_page() => Sta.Run(() =>
+    public void The_modes_pages_Boss_fights_Go_opens_the_list_and_choosing_the_fight_goes_to_the_boss_page() => Sta.Run(() =>
     {
-        var start = new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, pack: Pack);
+        var start = new ModesPage(null, new ModesPerson("RoosterCat", "fire", null, false, true), Pack);
         Sta.Layout(start, 1280, 720);
         bool wanted = false;
-        start.BossesWanted += () => wanted = true;
+        start.BossesChosen += () => wanted = true;
         Assert.False(start.BossListOpen);
-        Press(start, "BossFights");
+        start.Select(GameModes.Bosses);
+        Press(start, "ModesGo");
         Assert.True(start.BossListOpen);
-        Assert.False(wanted);                                          // CONTROL: the button alone no longer goes to the boss page
+        Assert.False(wanted);                                          // CONTROL: the Go alone does not go to the boss page
 
         // Closing the list is not choosing.
         Press(start, "BossListClose");
@@ -43,7 +44,7 @@ public sealed class BossScreenTests
         Assert.False(wanted);
 
         // The list has the 4 against 8 fight; choosing it goes on to the boss page.
-        Press(start, "BossFights");
+        Press(start, "ModesGo");
         Sta.Layout(start, 1280, 720);
         var entries = All<ActionButton>(start).Where(b => AutomationProperties.GetAutomationId(b).StartsWith("BossListChoose", StringComparison.Ordinal)).ToArray();
         Assert.Equal(BossFights.List.Select(f => $"BossListChoose{f.Id}"), entries.Select(b => AutomationProperties.GetAutomationId(b)));

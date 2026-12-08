@@ -69,6 +69,31 @@ public sealed class AllCardsLobbyTests : IDisposable
         back.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
+    /// <summary>A lobby opens on the modes page (0.8.4.2). Go on the Duel takes everybody to the duel page, where these tests carry on.</summary>
+    private static void ToDuelPage(MainWindow host)
+    {
+        Page<ModesPage>(host);
+        Press(host, "ModesGo");
+        Page<LobbyScreen>(host);
+    }
+
+    /// <summary>The host takes the lobby to a mode: Back to the modes page when on another page, then the mode, then Go.</summary>
+    private static void HostGoes(MainWindow host, string mode)
+    {
+        if (host.Content is not ModesPage) Press(host, "Back");
+        TapOn(host, $"Mode_{mode}");
+        Press(host, "ModesGo");
+        Sta.Pump(() => false, TimeSpan.FromMilliseconds(120));
+    }
+
+    /// <summary>Alone: from the start screen (or the modes page) on to the tournament setup, the way a player goes now.</summary>
+    private static void ToTournament(MainWindow window)
+    {
+        if (window.Content is StartScreen) Press(window, "Back");
+        TapOn(window, "Mode_tournament");
+        Press(window, "ModesGo");
+    }
+
     private static void TapOn(MainWindow window, string automationId)
     {
         var page = (FrameworkElement)window.Content;
@@ -100,6 +125,7 @@ public sealed class AllCardsLobbyTests : IDisposable
         SignIn(guest, "Ben");
         ToOthers(host);
         Press(host, "OpenLobby");
+        ToDuelPage(host);
         ToOthers(guest);
         Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
         Press(guest, "Join");
@@ -223,13 +249,13 @@ public sealed class AllCardsLobbyTests : IDisposable
             try
             {
                 Page<LobbyScreen>(host);
-                TapOn(host, "ModeTournament");
+                HostGoes(host, "tournament");
                 Assert.True(Sta.Pump(() => host.Content is TournamentScreen && guest.Content is TournamentScreen, Wait), "both see the tournament");
 
                 CardsAndBack<TournamentScreen>(host, guest, 2);
                 CardsAndBack<TournamentScreen>(guest, host, 2);
 
-                TapOn(host, "ModeDuels");                                               // the host still leads the lobby after the trip
+                HostGoes(host, "duel");                                               // the host still leads the lobby after the trip
                 Assert.True(Sta.Pump(() => host.Content is LobbyScreen && guest.Content is LobbyScreen, Wait), "and back to duels on both");
             }
             finally { guest.SaveAndClose(); host.SaveAndClose(); }
@@ -243,7 +269,7 @@ public sealed class AllCardsLobbyTests : IDisposable
         {
             var window = Open("alone");
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             var lobby = window.Lobby!;
             Assert.True(lobby is HostLobby { IsAlone: true });
             var page = Page<TournamentScreen>(window);
@@ -328,10 +354,10 @@ public sealed class AllCardsLobbyTests : IDisposable
         {
             var window = Open("control-b");
             SignIn(window, "RoosterCat");
-            Press(window, "Tournament");
+            ToTournament(window);
             var lobby = window.Lobby!;
             AssertKept(window, lobby, 1);                                                // alive: the gate passes
-            Press(window, "Leave");                                                      // what a route that closes the lobby does
+            Press(window, "Back");                                                       // what a route that closes the lobby does (alone, Back leaves to the modes page)
             Assert.Null(window.Lobby);
             Assert.ThrowsAny<Exception>(() => AssertKept(window, lobby, 1));            // gone: the gate fails
             window.SaveAndClose();

@@ -180,7 +180,7 @@ internal sealed class TournamentScreen : LobbyPage
 
     // ---- what changes ----
 
-    public override void Refresh() { ShowModes(_lobby.State); Show(_lobby.State); }
+    public override void Refresh() => Show(_lobby.State);
 
     /// <summary>Shows a tournament that was never fought.</summary>
     internal void ShowForPicture(TournamentState standing) => Show(_lobby.State with { Standing = standing });

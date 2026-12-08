@@ -128,6 +128,7 @@ public class DraftCreateDeckGuestTests : IDisposable
             // The lobby: Merlin hosts, Ben joins, then the host plays a two-player draft tournament.
             ClickButton(host, "Play with others");
             ClickButton(host, "Open a lobby");
+            ClickButton(host, "Go");              // 0.8.4.2: a lobby opens on the modes page; Go on the Duel takes everybody to the duel page
             Assert.IsType<LobbyScreen>(host.Current);
             var hostLobby = (HostLobby)host.Lobby!;
             ClickButton(guest, "Play with others");
@@ -138,6 +139,7 @@ public class DraftCreateDeckGuestTests : IDisposable
 
             hostLobby.SetRules(DuelFormat.PvPAlternating, 1, easy: true);
             var rules = new TournamentRules { Draft = new DraftRules(3, 10, new[] { new PackKind(PackTheme.School, "fire") }, 7) };
+            hostLobby.GoTo(LobbyStep.Tournament);
             hostLobby.SetTournament(rules);
             Assert.True(Pump(() => Find<ActionButton>(guest.Root, b => b.Text == "Ready to open the packs") is not null && guest.Lobby!.State.SideSize == 1
                 && Find<ActionButton>(host.Root, b => b.Text == "Ready to open the packs") is not null, 10, host, guest), $"the guest never saw the draft: {guest.CurrentRoute}");

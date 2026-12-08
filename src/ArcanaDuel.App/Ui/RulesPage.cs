@@ -178,14 +178,14 @@ internal sealed class RulesPage : Grid
         }
         body.Children.Add(report);
 
-        body.Children.Add(PageParts.Text("Pet places", 20, Sketch.Heading, bold: true, bottom: 6).With(t => t.Margin = new Thickness(0, 18, 0, 6)));
-        body.Children.Add(PageParts.Text("Every wizard gets one place for a minion just behind it, like a pet, so full sides (4 against 4, 8 against 8) can have minions too. " +
+        body.Children.Add(PageParts.Text("Minion places", 20, Sketch.Heading, bold: true, bottom: 6).With(t => t.Margin = new Thickness(0, 18, 0, 6)));
+        body.Children.Add(PageParts.Text("With this on, a minion stands just behind its wizard on a place of its own, so full sides (4 against 4, 8 against 8) can have minions too. " +
             "A Myth wizard has it beside its three on the free places.", 16, bottom: 10).With(t => t.TextWrapping = TextWrapping.Wrap));
         var pets = new WrapPanel();
         foreach (bool on in new[] { false, true })
         {
             bool o = on;
-            var pick = new StartScreen.PickButton(o ? "On" : "Off", minWidth: 70, tip: o ? "Every wizard has a pet place for a minion." : "Minions only on free places.");
+            var pick = new StartScreen.PickButton(o ? "On" : "Off", minWidth: 70, tip: o ? "A minion stands just behind its wizard, on a place of its own." : "Minions only on the free places.");
             pick.Margin = new Thickness(0, 0, 6, 6);
             pick.Tapped += () =>
             {

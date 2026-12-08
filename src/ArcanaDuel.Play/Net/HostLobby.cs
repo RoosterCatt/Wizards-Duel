@@ -57,6 +57,7 @@ public sealed class HostLobby : Lobby
     internal Action? JudgingGuest, HostSends;
     private Tournament? _tournament;
     private int _lastId;
+    private int _joined;            // D3: the join number the next guest gets (0.8.4.2); the host is 0
     private int _lastDuel;
 
     public override int MyId => 0;
@@ -129,7 +130,7 @@ public sealed class HostLobby : Lobby
             var next = Now with { Format = format, SideSize = size, Easy = easy, Level = fit, People = Now.People.Where(p => p.Place.Position < size).ToArray() };
             foreach (var p in Now.People.Where(p => p.Place.Position >= size))
                 next = next with { People = next.People.Append(p with { Place = next.FirstFree(p.Place.Team, 1 - p.Place.Team)!.Value }).ToArray() };
-            Change(next with { People = next.People.OrderBy(p => p.Id).Select(p => p with { Ready = p.IsHost }).ToArray() });
+            Change(next with { People = next.People.OrderBy(p => p.JoinedAt).Select(p => p with { Ready = p.IsHost }).ToArray() });      // join order (D3), never by Id
         }
     }
 
@@ -180,12 +181,31 @@ public sealed class HostLobby : Lobby
             {
                 if (!Enum.IsDefined(m) || Now.People.Count > BossFights.Wizards) return;
                 _tournament = null;
-                // Everybody sits on team 0 (positions 0..3), in id order; the boss side (team 1) is never joinable.
-                var seated = Now.People.OrderBy(p => p.Id).Select((p, i) => p with { Place = new Seat(0, i), Ready = p.IsHost }).ToArray();
+                // Everybody sits on team 0 (positions 0..3), in join order (D3); the boss side (team 1) is never joinable.
+                var seated = Now.People.OrderBy(p => p.JoinedAt).Select((p, i) => p with { Place = new Seat(0, i), Ready = p.IsHost }).ToArray();
                 Change(Now with { Boss = m, Format = DuelFormat.PvE, SideSize = BossFights.Wizards, Tournament = null, Standing = null, People = seated });
             }
             else
                 Change(Now with { Boss = null, People = Now.People.Select(p => p with { Ready = p.IsHost }).ToArray() });
+        }
+    }
+
+    /// <summary>Takes everybody to this page of the lobby (0.8.4.2, spec 5.3); guests follow through <see cref="LobbyState.Step"/>. The rules are
+    /// those of the old mode buttons: <see cref="LobbyStep.Duel"/> is no boss fight and no tournament; <see cref="LobbyStep.Tournament"/> plays a
+    /// tournament by the default rules (the one the Tournament button used to set); <see cref="LobbyStep.Bosses"/> only moves the page (the boss
+    /// list still picks Standard or Challenge with <see cref="SetBoss"/>). <see cref="LobbyStep.Modes"/> is the host's Back from a sub-page: no
+    /// boss fight and no tournament again, and every guest goes back with the host. Everybody has to say ready again. Does nothing while the rules
+    /// are locked (a draft or tournament is on), while anybody is in a duel, when the lobby is closed or the page is the one it is on. The host's
+    /// Back on <see cref="LobbyStep.Modes"/> closes the lobby: dispose it, and every guest hears "The host closed the lobby."</summary>
+    public void GoTo(LobbyStep step)
+    {
+        lock (Gate)
+        {
+            if (IsClosed || !Enum.IsDefined(step) || step == Now.Step || Now.RulesLocked || Now.People.Any(p => p.InDuel)) return;
+            if (step != LobbyStep.Bosses && Now.Boss is not null) SetBoss(null);
+            if (step == LobbyStep.Tournament) { if (Now.Tournament is null) SetTournament(new TournamentRules()); }
+            else if (step != LobbyStep.Bosses && Now.Tournament is not null) SetTournament(null);
+            Change(Now with { Step = step, ModeId = GameModes.IdOf(step), People = Now.People.Select(p => p with { Ready = p.IsHost }).ToArray() });
         }
     }
 
@@ -773,18 +793,20 @@ public sealed class HostLobby : Lobby
                 why = "The host has another version of WizardsDuel. Both of you need the same one.";
             else if (PlayerName.Clean(hello.Name, out why) is { } name)
             {
-                if (Now.People.Any(p => PlayerName.Same(p.Name, name)))
+                if (Now.People.Count >= MaxPeople)
+                    why = $"This lobby is full: {MaxPeople} people are in it.";
+                else if (Now.People.Any(p => PlayerName.Same(p.Name, name)))
                     why = $"Somebody called {name} is already in this lobby. Sign in with another username.";
                 // A boss lobby seats everybody on team 0; otherwise two people mostly want to duel each other, so the other side first.
-                else if ((Now.Boss is null ? Now.FirstFree(1, 0) : Now.FirstFree(0)) is not { } place) why = "All places in this lobby are taken.";
+                else if (SeatFor(out var room) is not { } place) why = "All places in this lobby are taken.";
                 else
                 {
                     guest.SaidHello = true;
                     var person = new LobbyPerson(guest.Id, name, DuelSetup.IsMainSchool(hello.School) ? hello.School : null, place, false, false)
                     {
-                        Badge = hello.Badge is { Length: > 0 and <= 40 } badge ? badge : null, Looks = hello.Looks,
+                        Badge = hello.Badge is { Length: > 0 and <= 40 } badge ? badge : null, Looks = hello.Looks, JoinedAt = ++_joined,
                     };
-                    var next = Now with { People = Now.People.Append(person).ToArray() };
+                    var next = room with { People = room.People.Append(person).ToArray() };
                     from.Send(new NetMessage.Welcome(guest.Id, next));
                     Change(next);
                     Tell(new LobbyEvent.News($"{name} joined."));
@@ -794,6 +816,19 @@ public sealed class HostLobby : Lobby
         if (why is null) return;
         from.Send(new NetMessage.Refused(why));
         ThreadPool.QueueUserWorkItem(_ => from.Dispose());      // not here: this is the line's own thread
+    }
+
+    /// <summary>The place for a new guest, and the lobby with room for them. D1 (0.8.4.2): on the mode selection page of an ordinary lobby no duel
+    /// rules are shown, so a joiner who finds every place taken widens the sides by one (up to <see cref="DuelChoices.MaxSide"/>) instead of being
+    /// refused; the sub-pages keep their places. Null when there is none. Call with the lock held.</summary>
+    private Seat? SeatFor(out LobbyState room)
+    {
+        room = Now;
+        if (Now.Boss is not null) return Now.FirstFree(0);
+        if (Now.FirstFree(1, 0) is { } free) return free;
+        if (Now.Step != LobbyStep.Modes || Now.SideSize >= DuelChoices.MaxSide) return null;
+        room = Now with { SideSize = Now.SideSize + 1 };
+        return room.FirstFree(1, 0);
     }
 
     private void OnClosed(Peer peer)

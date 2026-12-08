@@ -16,7 +16,26 @@ public sealed record LobbyPerson(int Id, string Name, string? School, Seat Place
     /// at once. Changing your packs clears it.</summary>
     public bool DraftReady { get; init; }
 
+    /// <summary>The number the host gave this person at the moment it accepted their hello (0.8.4.2, D3): the host is 0, the first to join 1, and so
+    /// on. People are listed host first, then by this number, never by the clock and never by <see cref="Id"/> (a connection that opened first may
+    /// say hello last).</summary>
+    public int JoinedAt { get; init; }
+
     [JsonIgnore] public bool IsHost => Id == 0;
+}
+
+/// <summary>Which page of the lobby everybody stands on (0.8.4.2, spec 5.3). The host moves it with <see cref="HostLobby.GoTo"/>; guests follow.
+/// New ones only at the end: the value travels.</summary>
+public enum LobbyStep
+{
+    /// <summary>The mode selection screen.</summary>
+    Modes,
+    /// <summary>The duel page.</summary>
+    Duel,
+    /// <summary>The tournament page.</summary>
+    Tournament,
+    /// <summary>The boss fights page.</summary>
+    Bosses,
 }
 
 /// <summary>How the lobby stands. A copy: it does not change.</summary>
@@ -28,6 +47,12 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IRea
 
     /// <summary>The host's rules page: the time to choose and, later, more.</summary>
     public GameRules Rules { get; init; } = new();
+
+    /// <summary>The page the lobby is on; a guest's screen shows the same one. Part of the serialized record, so it travels to guests. See <see cref="HostLobby.GoTo"/>.</summary>
+    public LobbyStep Step { get; init; } = LobbyStep.Modes;
+
+    /// <summary>The mode id of <see cref="Step"/> ("duel", "tournament", "bosses", see <see cref="GameModes"/>); null on <see cref="LobbyStep.Modes"/>.</summary>
+    public string? ModeId { get; init; }
 
     /// <summary>This lobby fights the eight bosses (boss-4v8.md) in this mode; null = an ordinary lobby. When set, the people side is
     /// team 0 only with <see cref="BossFights.Wizards"/> (4) places, team 1 is the eight bosses (never joinable), the format is PvE and

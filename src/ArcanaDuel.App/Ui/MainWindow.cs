@@ -20,7 +20,7 @@ internal sealed class MainWindow : Window
     private bool _replaying;            // the duel on the screen is a replay
 
     /// <summary>The version of this game, written into every replay.</summary>
-    internal static string AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
+    internal static string AppVersion => AppVersions.Label(typeof(MainWindow).Assembly.GetName().Version);
     private readonly PlayerStore _players;
     private Settings _settings;
     private DuelChoices _lastChoices;
@@ -32,6 +32,8 @@ internal sealed class MainWindow : Window
 
     private Lobby? _lobby;
     private LobbyPage? _lobbyScreen;
+    private LobbyStep _lobbyPage;                       // the step the page on show was made for (0.8.4.2)
+    private string _modeId = GameModes.Duel;            // the mode last looked at on the modes page, alone or in a lobby
     private int? _countedTournament;                // already in the player's stats
     private string? _lobbyClosed;                   // why, while a duel or its end is still on the screen
     private readonly DispatcherTimer _lobbyClock;
@@ -53,7 +55,7 @@ internal sealed class MainWindow : Window
         Sound.Sounds.MusicVolume = _settings.MusicVolume;
         Sound.Sounds.MusicVolumeChosen = volume => Remember(_settings with { MusicVolume = volume });
 
-        Title = $"WizardsDuel {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";      // every version is a file of its own: say which one this is
+        Title = $"WizardsDuel {AppVersion}";      // every version is a file of its own: say which one this is
         Width = _settings.WindowWidth;
         Height = _settings.WindowHeight;
         MinWidth = 960;
@@ -135,8 +137,7 @@ internal sealed class MainWindow : Window
         start.CardsWanted += () => { _lastChoices = start.Choices(); ShowCards(); };
         start.StatsWanted += () => { _lastChoices = start.Choices(); ShowStats(); };
         start.DecksWanted += school => { _lastChoices = start.Choices(); ShowDecks(school, _lastChoices.Level, ShowStart); };
-        start.TournamentWanted += () => { _lastChoices = start.Choices(); ShowTournament(); };
-        start.BossesWanted += () => { _lastChoices = start.Choices(); ShowBosses(); };
+        start.BackWanted += () => { _lastChoices = start.Choices(); ShowModes(); };
         start.BadgesWanted += () => { _lastChoices = start.Choices(); ShowBadges(); };
         start.ReplaysWanted += () => { _lastChoices = start.Choices(); ShowReplays(); };
         start.RulesWanted += () => { _lastChoices = start.Choices(); ShowRules(); };
@@ -146,7 +147,7 @@ internal sealed class MainWindow : Window
     private void ShowTitle()
     {
         var page = new TitleScreen(AppVersion);
-        page.PlayWanted += () => { if (_player is null) ShowSignIn(); else ShowStart(); };
+        page.PlayWanted += () => { if (_player is null) ShowSignIn(ShowModes, ShowTitle); else ShowModes(); };
         page.SchoolsWanted += () => ShowSchools(ShowTitle);
         page.PlayerWanted += () => ShowSignIn(ShowTitle);
         page.OthersWanted += () => { if (_player is null) ShowSignIn(ShowOthersFromTitle); else ShowOthersFromTitle(); };
@@ -164,7 +165,8 @@ internal sealed class MainWindow : Window
     private void ShowOthersFromTitle() => ShowOthers();
 
     /// <param name="then">Where to go once somebody is signed in; the start screen when null.</param>
-    private void ShowSignIn(Action? then = null)
+    /// <param name="closed">Where Back goes; <paramref name="then"/> when null.</param>
+    private void ShowSignIn(Action? then = null, Action? closed = null)
     {
         var page = new SignInPage(_players, _player);
         page.SignedIn += player =>
@@ -174,7 +176,33 @@ internal sealed class MainWindow : Window
             Remember(_settings with { LastPlayer = player.Name });
             (then ?? ShowStart)();
         };
-        page.Closed += then ?? ShowStart;
+        page.Closed += closed ?? then ?? ShowStart;
+        Content = page;
+    }
+
+    // ---- the modes page (0.8.4.2, spec 5.3) ----
+
+    /// <summary>"Play": the modes page alone. Duel goes on to the duel setup, Tournament to the tournament setup, Boss fights to the list of
+    /// boss fights; Back is the main screen.</summary>
+    private void ShowModes()
+    {
+        DisposeSession();
+        var self = new ModesPerson(_player?.Name ?? "You", Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool : null,
+            _player is null ? null : Badges.Worn(_player)?.Name, IsHost: false, IsMe: true);
+        var page = new ModesPage(null, self, Pack, _modeId);
+        page.ModeSelected += id => _modeId = id;
+        page.BackPressed += ShowTitle;
+        page.GoWanted += mode =>
+        {
+            _modeId = mode.Id;
+            if (mode.Id == GameModes.Duel) ShowStart();
+            else if (mode.Id == GameModes.Tournament)
+            {
+                if (_player is null) ShowSignIn(ShowTournament, ShowModes);
+                else ShowTournament();
+            }
+        };
+        page.BossesChosen += ShowBosses;
         Content = page;
     }
 
@@ -274,7 +302,7 @@ internal sealed class MainWindow : Window
         var school = Palette.IsMainSchool(_lastBoss.School) ? _lastBoss.School
             : Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool! : _lastBoss.School;
         var page = new BossPage(Pack, _lastBoss with { School = school }, _decks);
-        page.Closed += ShowStart;
+        page.Closed += ShowModes;
         page.DecksWanted += s => { _lastBoss = page.Choices(); ShowDecks(s, BossFights.Level, ShowBosses); };
         page.Started += StartBoss;
         Content = page;
@@ -564,13 +592,23 @@ internal sealed class MainWindow : Window
         ShowLobby();
     }
 
-    /// <summary>The page for what this lobby plays now: single duels or a tournament.</summary>
+    /// <summary>The step a lobby's page is for: where the host took everybody, and the tournament page for a tournament alone.</summary>
+    private static LobbyStep PageStep(Lobby lobby) => lobby is HostLobby { IsAlone: true } ? LobbyStep.Tournament : lobby.State.Step;
+
+    /// <summary>The page for where this lobby is: the modes page, the duel page, the tournament page or the boss fights page.</summary>
     private void MakeLobbyPage(Lobby lobby)
     {
-        LobbyPage page = lobby.State.Tournament is null
-            ? new LobbyScreen(lobby, decks: _decks) : new TournamentScreen(lobby, _settings.TournamentSchools, decks: _decks);
+        var step = PageStep(lobby);
+        LobbyPage page = step switch
+        {
+            LobbyStep.Modes => MakeModesPage(lobby),
+            LobbyStep.Tournament => new TournamentScreen(lobby, _settings.TournamentSchools, decks: _decks),
+            _ => new LobbyScreen(lobby, decks: _decks),
+        };
+        _lobbyPage = step;
         _lobbyScreen = page;
         page.Left += () => LeaveLobby(null);
+        page.BackWanted += () => LobbyBack(lobby);
         // All cards over the lobby: the lobby stays as it is (and its connection), only the page changes; the pump goes on, so a duel that starts is shown at once.
         page.CardsWanted += () => ShowCards(() =>
         {
@@ -597,6 +635,45 @@ internal sealed class MainWindow : Window
             tournament.DraftWanted += () => ShowDraft(lobby, tournament);
         }
         page.TakeDecks();
+    }
+
+    private ModesPage MakeModesPage(Lobby lobby)
+    {
+        var page = new ModesPage(lobby, null, Pack, _modeId);
+        page.ModeSelected += id => _modeId = id;
+        page.GoWanted += mode => { if (lobby is HostLobby host) GoHost(host, mode); };
+        page.BackPressed += () =>
+        {
+            if (_lobby != lobby) return;
+            if (lobby is HostLobby)         // the host's Back on the modes page closes the lobby: the host to the title, the guests to "Play with others" (D2)
+            {
+                _joining?.Cancel();
+                CloseLobby();
+                ShowTitle();
+            }
+            else LeaveLobby(null);
+        };
+        return page;
+    }
+
+    /// <summary>The host's Go on the modes page: everybody to that mode's page. A lobby that cannot move now says why in the corner.</summary>
+    private void GoHost(HostLobby host, GameMode mode)
+    {
+        var step = mode.Id switch { GameModes.Tournament => LobbyStep.Tournament, GameModes.Bosses => LobbyStep.Bosses, _ => LobbyStep.Duel };
+        _modeId = mode.Id;
+        host.GoTo(step);
+        if (host.State.Step != step) (_lobbyScreen as ModesPage)?.Refused("Not now: somebody is still in a duel.");
+        else TakeLobbyEvents();
+    }
+
+    /// <summary>Back on a page of the lobby: the host takes everybody back to the modes page (a tournament alone leaves to the modes page).</summary>
+    private void LobbyBack(Lobby lobby)
+    {
+        if (_lobby != lobby) return;
+        if (lobby is not HostLobby { IsAlone: false } host) { LeaveLobby(null); return; }
+        host.GoTo(LobbyStep.Modes);
+        if (host.State.Step != LobbyStep.Modes) _lobbyScreen?.AddNews(host.State.RulesLocked ? "End the tournament first, then go back." : "Wait until everybody is out of their duel, then go back.");
+        else TakeLobbyEvents();
     }
 
     /// <summary>The draft of this player while it goes on; a new one when the host changes the draft.</summary>
@@ -681,10 +758,10 @@ internal sealed class MainWindow : Window
         if (shown) Content = _lobbyScreen;
     }
 
-    /// <summary>The host may have gone from single duels to a tournament or back.</summary>
+    /// <summary>The host may have moved everybody to another page of the lobby: every screen follows.</summary>
     private void MatchLobbyPage()
     {
-        if (_lobby is { } lobby && _lobbyScreen is TournamentScreen != lobby.State.Tournament is not null) MakeLobbyPage(lobby);
+        if (_lobby is { } lobby && _lobbyPage != PageStep(lobby)) MakeLobbyPage(lobby);
     }
 
     /// <summary>Out of the lobby, with the reason when it was not the player's own wish.</summary>
@@ -692,7 +769,7 @@ internal sealed class MainWindow : Window
     {
         bool alone = _lobby is HostLobby { IsAlone: true };
         CloseLobby();
-        if (alone) ShowStart();
+        if (alone) ShowModes();
         else ShowOthers(why);
     }
 
