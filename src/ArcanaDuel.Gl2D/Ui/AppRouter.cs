@@ -858,11 +858,11 @@ public sealed partial class AppRouter
         page.BackPressed += () =>
         {
             if (lobby != of) return;
-            if (of is HostLobby)            // the host's Back on the modes page closes the lobby: the host to the title, the guests to "Play with others" (D2)
+            if (of is HostLobby)            // the host's Back on the modes page closes the lobby and goes back to "Play with others", where it was opened; the guests go there too (D2, P1 note 10)
             {
                 CancelJoins();
                 CloseLobby();
-                ShowTitle();
+                ShowOthers();
             }
             else LeaveLobby(null);
         };

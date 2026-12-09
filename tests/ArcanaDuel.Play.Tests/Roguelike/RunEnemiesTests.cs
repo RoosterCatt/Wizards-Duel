@@ -216,14 +216,15 @@ public class RunEnemiesTests
         var low = RunDuels.Duel(RunAt(1), Fx.Node(1), Pack, 0.0);
         Assert.Equal("rogue.wandering-dust-bunny", Assert.Single(low.Plan.SideB).Character);
         Assert.Equal(new long[] { 435 }, Runs.EnemyXp(Pack, low));
-        // A plain wizard seat (a floor without content, here the pack without its enemies): the formula at its level, an elite pays more.
-        var plain = RunDuels.Duel(RunAt(12), Fx.Node(12), Plain, 0.0);
+        // A plain wizard seat (a floor without content, here the pack without its enemies): the formula at its level, an elite pays more. Level 20 so there are two seats (the
+        // two-enemy threshold is now 20): 3.8 x XpFor(20) 5760 / 2 seats = 10944 to the nearest 5, elite x1.5.
+        var plain = RunDuels.Duel(RunAt(20), Fx.Node(20), Plain, 0.0);
         Assert.All(plain.Plan.SideB, s => Assert.Null(s.Character));
-        Assert.Equal(new long[] { 4285, 4285 }, Runs.EnemyXp(Plain, plain));       // 3.8 x 2255 / 2 = 4284.5
-        var eliteSeats = RunDuels.Duel(RunAt(12), Fx.Node(12), Plain, 1.0);
-        Assert.Equal(new long[] { 6425, 6425 }, Runs.EnemyXp(Plain, eliteSeats));  // 3.8 x 1.5 x 2255 / 2 = 6427
+        Assert.Equal(new long[] { 10945, 10945 }, Runs.EnemyXp(Plain, plain));      // 3.8 x 5760 / 2 = 10944
+        var eliteSeats = RunDuels.Duel(RunAt(20), Fx.Node(20), Plain, 1.0);
+        Assert.Equal(new long[] { 16415, 16415 }, Runs.EnemyXp(Plain, eliteSeats)); // 3.8 x 1.5 x 5760 / 2 = 16416
         // The count is what gold is paid by: one number for each enemy.
-        Assert.Equal(2, Runs.EnemyXp(Pack, RunDuels.Duel(RunAt(12), Fx.Node(12), Pack)).Count);
+        Assert.Equal(2, Runs.EnemyXp(Pack, RunDuels.Duel(RunAt(20), Fx.Node(20), Pack)).Count);
         // A character with no roguelike block (a 4v8 boss) is worth a regular of its level.
         var seat = new RunDuelPlan(boss.Plan with { SideB = new[] { new SeatPlan("death") { Character = "boss.death" } } }, new[] { false });
         Assert.Equal(new[] { Runs.FormulaXp(RoguelikeKind.Regular, 150) }, Runs.EnemyXp(Pack, seat));
@@ -237,8 +238,8 @@ public class RunEnemiesTests
         var duel = RunDuels.Duel(run, node, Pack, 0.0);                                  // one Wandering Dust Bunny
         var xp = Runs.EnemyXp(Pack, duel);
         var won = RunEvents.AfterDuel(run, node, RunLevelsTests.Over(0, false), Runs.EventXp(node), xp);
-        // 10 for the duel + 435 for the bunny = 445: level 1 needs 45, 2 needs 115, 3 needs 205 (365 together), so level 4 with 80 over (level 4 needs 340). Gold (10 + 1) x 1 enemy.
-        Assert.Equal((4, 80L, 11), (won.Run.Level, won.Run.Xp, won.Run.Gold));
+        // 10 for the duel + 435 for the bunny = 445: level 1 needs 45, 2 needs 115, 3 needs 205 (365 together), so level 4 with 80 over (level 4 needs 340). Gold round((10 + 1) x 1 enemy x 1.2) = 13.
+        Assert.Equal((4, 80L, 13), (won.Run.Level, won.Run.Xp, won.Run.Gold));
         Assert.Equal(new[] { 2, 3, 4 }, won.LevelsReached);
         // CONTROL: the same duel fled gives none of it, and a loss ends the run.
         var fled = RunEvents.AfterDuel(run, node, RunLevelsTests.Over(1, true, 2), Runs.EventXp(node), xp);
@@ -342,23 +343,23 @@ public class RunEnemiesTests
     }
 
     [Fact]
-    public void ARegularSeatFromLevel10_TakesTheNearestBand_TwoDifferentOnes()
+    public void ARegularSeatFromTwoEnemies_TakesTheNearestBand_TwoDifferentOnes()
     {
-        // Level 10 lies in no regular band: the Hall Monitor (6-9) and the Gravel Sphinx (11-15) are one level away each. Level 45: only the Tin-Foil Knight (45-50) holds it,
-        // so the second seat is the next nearest, the Pebble Pirate (38-44, one away).
-        var at10 = new HashSet<string>();
+        // A level in no regular band, at or above the two-enemy threshold (20), seats the two nearest bands. Level 30 lies between the Sleepy Pickpocket (22-27, three away) and the
+        // Flaming Courier (31-36, one away). Level 45: only the Tin-Foil Knight (45-50) holds it, so the second seat is the next nearest, the Pebble Pirate (38-44, one away).
+        var at30 = new HashSet<string>();
         var at45 = new HashSet<string>();
         for (int seed = 1; seed <= 80; seed++)
         {
-            var d10 = RunDuels.Duel(RunAt(10, seed), Fx.Node(10), Pack, 0.0);
-            Assert.Equal(2, d10.Plan.SideB.Count);
-            Assert.Equal(2, Ids(d10).Distinct().Count());                              // never the same character twice while another is as near
-            at10.UnionWith(Ids(d10));
+            var d30 = RunDuels.Duel(RunAt(30, seed), Fx.Node(30), Pack, 0.0);
+            Assert.Equal(2, d30.Plan.SideB.Count);
+            Assert.Equal(2, Ids(d30).Distinct().Count());                              // never the same character twice while another is as near
+            at30.UnionWith(Ids(d30));
             var d45 = RunDuels.Duel(RunAt(45, seed), Fx.Node(45), Pack, 0.0);
             Assert.Equal(new[] { "rogue.tin-foil-knight", "rogue.pebble-pirate" }, Ids(d45));
             at45.UnionWith(Ids(d45));
         }
-        Assert.Equal(new[] { "rogue.gravel-sphinx-intern", "rogue.one-eyed-hall-monitor" }, at10.OrderBy(x => x));
+        Assert.Equal(new[] { "rogue.flaming-courier", "rogue.sleepy-pickpocket" }, at30.OrderBy(x => x));
         Assert.Equal(2, at45.Count);
     }
 

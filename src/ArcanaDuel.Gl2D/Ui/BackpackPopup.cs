@@ -29,6 +29,7 @@ internal sealed class BackpackPopup : Border
     private RogueRun _run;
     private readonly ContentPack _pack;
     private PlaySpeed _speed;
+    private bool _addWon;
     private Tab _tab;
     private readonly StickerBorder _board;
     private readonly List<(Tab Tab, PickButton Pick)> _tabs = new();
@@ -52,14 +53,16 @@ internal sealed class BackpackPopup : Border
     /// <summary>Saved and quit: leave the run for the modes page.</summary>
     public event Action? QuitWanted;
     public event Action<PlaySpeed>? SpeedChosen;
+    /// <summary>"Add won cards to my deck" was switched (P1 note 7): the router saves it with the other settings.</summary>
+    public event Action<bool>? AddWonChosen;
     /// <summary>The gear changed (a piece put on, taken off or sold): the run as it is now. The router keeps and saves it.</summary>
     public event Action<RogueRun>? RunChanged;
     /// <summary>The router's save of the run; false when it could not be written.</summary>
     public Func<bool>? Save { get; set; }
 
-    public BackpackPopup(RogueRun run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null)
+    public BackpackPopup(RogueRun run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null, bool addWonToDeck = true)
     {
-        (_run, _speed, _tab) = (run, speed, first);
+        (_run, _speed, _tab, _addWon) = (run, speed, first, addWonToDeck);
         _pack = pack ?? SampleContent.StarterPack;
         Background = GlTheme.Brush("#cc0d2527");
         Focusable = true;
@@ -398,8 +401,31 @@ internal sealed class BackpackPopup : Border
         stack.Children.Add(RunParts.Words($"Your collection: {_run.Collection.Values.Sum()} cards. You build the deck from them, at level {_run.Level}.", 16, PageParts.Quiet, 12));
         var edit = EditDeckButton = PageParts.Button("Edit deck", () => DeckEditWanted?.Invoke(), primary: true);
         edit.HorizontalAlignment = HorizontalAlignment.Left;
-        stack.Children.Add(edit);
+        var clear = ClearDeckButton = PageParts.Button("Clear", ClearDeck);
+        clear.Margin = new Thickness(14, 0, 0, 0);
+        clear.SetReason(Runs.DeckIsEmpty(_run, _pack) ? "There is nothing in the deck to clear." : null);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        buttons.Children.Add(edit);
+        buttons.Children.Add(clear);
+        stack.Children.Add(buttons);
+        stack.Children.Add(RunParts.Words(Runs.DeckIsEmpty(_run, _pack) ? "Your deck is empty: add cards before you fight, or the fight is lost on the first turn." : "Clear takes every card out of the deck, the item cards too. They go back to your collection and the gear to your bag.", 15, PageParts.Quiet, 2));
         return stack;
+    }
+
+    internal ActionButton? ClearDeckButton { get; private set; }
+
+    /// <summary>"Clear" on the Deck tab (user 2026-12-09, P1 note 5): the deck goes to 0 cards, main, treasure and item cards, after one question (answered later, in the callback). The cards go
+    /// back to the collection and the gear that brings item cards to the bag (<see cref="Runs.ClearDeck"/>), so nothing is lost; the router keeps and saves the run as for any gear change.</summary>
+    internal void ClearDeck()
+    {
+        if (Runs.DeckIsEmpty(_run, _pack)) return;
+        Sketch.Ask(_over ?? new Grid(), "Clear the deck", "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection, and the gear that brings item cards goes to your bag. A deck with no cards cannot fight.", "Clear", "Keep it", answered: yes =>
+        {
+            if (!yes) return;
+            _run = Runs.ClearDeck(_run, _pack);
+            RunChanged?.Invoke(_run);
+            Show(Tab.Deck);
+        });
     }
 
     private Element SettingsTab()
@@ -411,7 +437,7 @@ internal sealed class BackpackPopup : Border
         sounds.Children.Add(new SoundButton(music: true));
         stack.Children.Add(sounds);
         stack.Children.Add(PageParts.Text("Speed of a fight", 17, Sketch.Letters, bottom: 4, bold: true));
-        var speeds = new StackPanel { Orientation = Orientation.Horizontal };
+        var speeds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
         foreach (var speed in new[] { PlaySpeed.Normal, PlaySpeed.Fast, PlaySpeed.Instant })
         {
             var pick = new PickButton(speed.ToString(), 110, null) { On = speed == _speed };
@@ -421,8 +447,26 @@ internal sealed class BackpackPopup : Border
             speeds.Children.Add(pick);
         }
         stack.Children.Add(speeds);
+        stack.Children.Add(PageParts.Text("Add won cards to my deck", 17, Sketch.Letters, bottom: 4, bold: true));
+        stack.Children.Add(RunParts.Words("On: a card you win or buy goes into your deck when the deck has room for it (its size and copy limits), and always into your collection. Off: it goes to your collection only, and you build the deck by hand.", 15, PageParts.Quiet, 6));
+        var addWon = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (on, text) in new[] { (true, "On"), (false, "Off") })
+        {
+            var pick = new PickButton(text, 110, null) { On = on == _addWon };
+            var captured = on;
+            pick.Tapped += () => { _addWon = captured; AddWonChosen?.Invoke(captured); Show(Tab.Settings); };
+            _addWonPicks.Add((on, pick));
+            addWon.Children.Add(pick);
+        }
+        stack.Children.Add(addWon);
         return stack;
     }
+
+    private readonly List<(bool On, PickButton Pick)> _addWonPicks = new();
+
+    /// <summary>The setting "Add won cards to my deck" as the popup shows it, and its On and Off buttons (for tests).</summary>
+    internal bool AddWonToDeck => _addWon;
+    internal PickButton AddWonButton(bool on) => _addWonPicks.Last(p => p.On == on).Pick;
 
     private Element SaveTab()
     {

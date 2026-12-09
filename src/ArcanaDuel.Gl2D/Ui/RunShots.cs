@@ -52,6 +52,12 @@ internal static class RunShots
             if (name == "gear") map.Popup!.Select(bag[2].Id);
             if (name == "gear-hat") map.Popup!.Select(bag[0].Id);
             yield return ($"run-map-backpack-{name}", map);
+            if (name == "deck")          // P1 note 5: the Deck tab of a run whose deck was cleared: Clear dimmed, the empty-deck words
+            {
+                var emptied = new RunMapPage(Runs.ClearDeck(geared, pack), PlaySpeed.Normal, pack);
+                emptied.OpenBackpack(BackpackPopup.Tab.Deck);
+                yield return ("run-map-backpack-deck-empty", emptied);
+            }
             if (name == "gear-hat")
             {
                 yield return ("run-gear-figures", GearFigures());

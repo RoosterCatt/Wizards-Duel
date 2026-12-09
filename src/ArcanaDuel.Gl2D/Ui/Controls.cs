@@ -87,6 +87,13 @@ public sealed class ScrollViewer : Element
     // Clips to the full width (bar column included) so the scrollbar is not clipped away; height is the viewport, which clips the taller content vertically.
     public override Rect? ClipToBounds => new Rect(RenderBounds.X, RenderBounds.Y, RenderBounds.Width, viewportH);
 
+    /// <summary>True: what the viewport clips away is not clickable either (P1 note 5, the deck editor's list). The content that is scrolled out of sight lies over whatever is drawn below
+    /// the viewport, and without this the invisible rows took the clicks meant for the Clear button under the list. WPF clips hit testing by itself. Off by default: other pages were written
+    /// (and tested) with the old reach, so this is on only where it is needed; making it the default is a toolkit-wide change for later.</summary>
+    public bool ClipHitTest { get; set; }
+
+    public override Element? HitTest(Point p) => ClipHitTest && ClipToBounds is { } clip && !clip.Contains(p) ? null : base.HitTest(p);
+
     protected override Size MeasureOverride(Size available)
     {
         if (content is null) return Size.Empty;

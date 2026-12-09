@@ -666,11 +666,11 @@ internal sealed partial class MainWindow : Window
         page.BackPressed += () =>
         {
             if (_lobby != lobby) return;
-            if (lobby is HostLobby)         // the host's Back on the modes page closes the lobby: the host to the title, the guests to "Play with others" (D2)
+            if (lobby is HostLobby)         // the host's Back on the modes page closes the lobby and goes back to "Play with others", where it was opened; the guests go there too (D2, P1 note 10)
             {
                 _joining?.Cancel();
                 CloseLobby();
-                ShowTitle();
+                ShowOthers();
             }
             else LeaveLobby(null);
         };

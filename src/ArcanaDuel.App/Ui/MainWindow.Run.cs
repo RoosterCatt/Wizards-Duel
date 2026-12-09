@@ -60,13 +60,14 @@ internal sealed partial class MainWindow
     private void ShowRunMap(BackpackPopup.Tab? backpack = null)
     {
         DisposeSession();
-        var page = new RunMapPage(_run!, _settings.Speed, Pack) { Save = SaveRun };
+        var page = new RunMapPage(_run!, _settings.Speed, Pack, _settings.AddWonCardsToDeck) { Save = SaveRun };
         page.NodeChosen += EnterNode;
         page.RunChanged += run => { _run = run; if (_player is not null) _player = RunGear.RecordSetWorn(_players, _player, run, Pack, out _); };   // a full school set worn counts the moment it is put on (RunStore.Save records it too). Gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
         page.Closed += ShowModes;
         page.DeckEditWanted += ShowRunDeck;
         page.SaveQuitWanted += ShowModes;
         page.SpeedChosen += speed => Remember(_settings with { Speed = speed });
+        page.AddWonChosen += on => Remember(_settings with { AddWonCardsToDeck = on });      // P1 note 7: saved with the settings
         Content = page;
         if (backpack is { } tab) page.OpenBackpack(tab);
     }
@@ -81,7 +82,7 @@ internal sealed partial class MainWindow
         {
             var deal = RunGear.Unequip(_run!, Pack, id);
             if (deal.Ok) _run = deal.Run;
-        });
+        }, Clear: () => _run = Runs.ClearDeck(_run!, Pack));
         var editor = new DeckEditor(Pack, deck, run.Level, Runs.DeckPool(run, deck), made => _run = Runs.WithDeck(_run!, made), schoolLocked: true, gear: gear);
         editor.Closed += () => ShowRunMap(BackpackPopup.Tab.Deck);
         Content = editor;
@@ -89,12 +90,14 @@ internal sealed partial class MainWindow
 
     private void EnterNode(MapNode node)
     {
+        // A fight never starts with an empty deck (P1 note 5): it would be lost on the first turn (out of cards). The map stays and says why.
+        if (Runs.WhyNoFight(_run!, node, Pack) is { } why) { Sketch.Ask(this, "Empty deck", why); return; }
         if (node.Kind is EventKind.Duel or EventKind.PvPDuel or EventKind.Boss)
         {
             PlayRunFight(RunDuels.Duel(_run!, node, Pack), node, () => _run!, step => AfterStep(node, step));
             return;
         }
-        var page = new RunEventPage(_run!, node, Pack);
+        var page = new RunEventPage(_run!, node, Pack) { AddWonCardsToDeck = _settings.AddWonCardsToDeck };
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Content = page; page.FightEnded(step); });
         page.Finished += step => AfterStep(node, step);
         page.Closed += ShowModes;
@@ -154,7 +157,7 @@ internal sealed partial class MainWindow
         var page = new RewardPickPage(offers[at], _run!.Level, _run);
         page.Taken += cards =>
         {
-            _run = Runs.WithCards(_run!, cards);
+            _run = Runs.GainCards(_run!, cards, Pack, _settings.AddWonCardsToDeck);      // the setting "Add won cards to my deck" (P1 note 7)
             ShowRewards(offers, at + 1);
         };
         page.Closed += ShowModes;

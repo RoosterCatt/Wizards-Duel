@@ -14,7 +14,8 @@ namespace ArcanaDuel.App.Ui;
 /// <summary>What a run's deck editor knows of the worn gear (C7): the limits the worn deck piece sets (<see cref="RunGear.Limits"/>), the item cards the pieces bring, each with the piece
 /// that brings it (<see cref="RunGear.ItemCardSources"/>), and what a click on one does: it takes that piece off (<see cref="RunGear.Unequip"/>), so its item cards leave the deck.
 /// All three are asked again each time the editor is drawn, so they follow the run.</summary>
-internal sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string> TakeOff);
+/// <param name="Clear">The Clear button (P1 note 5): the window clears the run's deck, the item cards' gear and puts the cards back in the collection (<see cref="Runs.ClearDeck"/>).</param>
+internal sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string> TakeOff, Action? Clear = null);
 
 /// <summary>Changes one of the player's own decks. All cards are on the left: a click puts one in, a right click takes one out. A card with several versions shows them first. The list
 /// on the right is the pile that clicks go to, the main deck or the treasure cards. Every change is saved at once.</summary>
@@ -42,6 +43,8 @@ internal sealed class DeckEditor : Grid
     private readonly TextBlock _hint = PageParts.Text("", 15);
     private readonly StackPanel _rows = new();
     private readonly StackPanel _foot = new();
+    /// <summary>"Clear" (user 2026-12-09, P1 note 5): the deck goes to 0 cards, main, treasure and item cards. One question first, because it is rare and costly to undo.</summary>
+    private readonly ActionButton _clear;
     private readonly VersionChoice _versions = new();
     /// <summary>Over the whole page: what the minions of one card cast, as cards (the "Spells" button of a card in the list). A click or Esc closes it.</summary>
     private readonly Border _minions = new()
@@ -96,6 +99,11 @@ internal sealed class DeckEditor : Grid
         var done = PageParts.Button("Done", "Done", () => Closed?.Invoke(), primary: true);
         done.VerticalAlignment = VerticalAlignment.Center;
         done.Margin = new Thickness(0, 0, 18, 0);
+        _clear = PageParts.Button("Clear", "ClearDeck", AskClear);
+        _clear.FontSize = 16;
+        _clear.Padding = new Thickness(14, 5, 14, 6);
+        _clear.Margin = new Thickness(0, 12, 0, 0);
+        _clear.HorizontalAlignment = HorizontalAlignment.Left;
         (var box, _name) = PageParts.Field("Name of the deck", 330, DeckRules.MaxNameLength, "DeckName");
         _name.Text = deck.Name;
         _name.TextChanged += (_, _) => { if (DeckRules.CleanName(_name.Text) is { } name) Take(Deck with { Name = name }); };
@@ -402,6 +410,28 @@ internal sealed class DeckEditor : Grid
         return used < have ? null : have == 1 ? $"You {own} only one of this card {from}." : $"You {own} only {have} of this card {from}.";
     }
 
+    /// <summary>What there is to clear: a card in the main deck or the treasure pile, or an item card of the worn gear.</summary>
+    internal bool HasCards => DeckRules.Count(Deck, false) > 0 || DeckRules.Count(Deck, true) > 0 || (_gear?.Items().Count ?? 0) > 0;
+
+    /// <summary>The Clear button: asks once, then <see cref="ClearAll"/>.</summary>
+    private void AskClear()
+    {
+        if (!HasCards) return;
+        string words = _gear is null
+            ? "Take every card out of this deck, the main cards and the treasure cards? The deck will have no cards."
+            : "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection, and the gear that brings item cards goes to your bag. A deck with no cards cannot fight.";
+        if (Sketch.Ask(Window.GetWindow(this), "Clear the deck", words, "Clear", "Keep it")) ClearAll();
+    }
+
+    /// <summary>The deck goes to 0 cards. In a run the window puts the cards back in the collection and the item cards' gear in the bag first (<see cref="DeckGear.Clear"/>).</summary>
+    internal void ClearAll()
+    {
+        _gear?.Clear?.Invoke();
+        _hint.Text = "";
+        Take(DeckRules.Clear(Deck));
+        Refresh();
+    }
+
     private void Take(Deck deck)
     {
         Deck = deck;
@@ -454,6 +484,8 @@ internal sealed class DeckEditor : Grid
         pvp.Margin = new Thickness(0, 10, 6, 0);
         _foot.Children.Add(pvp);
         if (_book is { IsSaved: false }) _foot.Children.Add(PageParts.Text("This deck could not be saved on this computer.", 15, PageParts.Bad));
+        _clear.SetReason(HasCards ? null : "There is nothing in the deck to clear.");
+        _foot.Children.Add(_clear);
 
         _browser.RefreshBadges();
         ShowVersions();

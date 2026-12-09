@@ -111,9 +111,15 @@ public class RunGearTests
             Assert.Null(b.Plan.SideA[0].GearIds);                                        // CONTROL: no gear worn, no ids
             Assert.Equal(b.Plan.Seed, w.Plan.Seed);                                      // and nothing else of the plan moves
             Assert.Equal(b.EnemyElite, w.EnemyElite);
-            Assert.Equal(b.Plan.SideB, w.Plan.SideB);
+            // The enemy seats are the same, deck and all. A deck is compared by its cards: the plain wizards of a PvP event get a level-capped COPY of the card file's deck (P1 note 2),
+            // and a Deck record holds its card lists by reference, so two equal decks of that kind are not the same object.
+            Assert.Equal(b.Plan.SideB.Select(s => s with { Deck = null }), w.Plan.SideB.Select(s => s with { Deck = null }));
+            Assert.Equal(b.Plan.SideB.Select(DeckKey), w.Plan.SideB.Select(DeckKey));
         }
     }
+
+    private static string DeckKey(SeatPlan seat) => seat.Deck is not { } d ? ""
+        : d.Id + ":" + string.Join(",", d.Cards.Select(c => $"{c.SpellId}x{c.Copies}")) + "/" + string.Join(",", d.SideCards.Select(c => $"{c.SpellId}x{c.Copies}"));
 
     // ---- the pinned control: a run duel with no gear rolls exactly as before ----
 

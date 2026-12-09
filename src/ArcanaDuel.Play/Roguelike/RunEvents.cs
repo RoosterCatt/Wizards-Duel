@@ -53,6 +53,9 @@ public static class RunEvents
     /// <summary>[ours] A PvP duel pays this much more gold.</summary>
     public const decimal PvPGoldFactor = 1.5m;
 
+    /// <summary>[ours, P1 note 9, user 2026-12-09] Every win's gold is multiplied by this (a small raise). Applied before the half-away rounding.</summary>
+    public const decimal GoldMultiplier = 1.2m;
+
     /// <summary>
     /// The end of a Duel or PvPDuel node. <paramref name="outcome"/> is what the duel session reported (<c>DuelStep.DuelOver</c>; team 0 is the
     /// player's side).
@@ -60,7 +63,7 @@ public static class RunEvents
     /// <item><b>Win</b> (own side won): the health left at the end is kept, then
     /// <paramref name="eventXp"/> + the sum of <paramref name="enemyXp"/> is gained (<see cref="RunLevels.Gain"/>, health share kept), gold =
     /// (<see cref="GoldBase"/> + node level) per enemy (one enemy for each number in <paramref name="enemyXp"/>), x <see cref="PvPGoldFactor"/>
-    /// for a PvP node, rounded half away from zero. A reward is offered. The node is finished: <see cref="Run.At"/> is the node and its id joins
+    /// for a PvP node, x <see cref="GoldMultiplier"/> (P1 note 9), rounded half away from zero. A reward is offered. The node is finished: <see cref="Run.At"/> is the node and its id joins
     /// <see cref="Run.Done"/>.</item>
     /// <item><b>Flee</b>: the health the player had when leaving (<paramref name="healthLeft"/>, clamped like a win; null = the run's) is kept, so a
     /// flee is no free heal. No XP, no gold, no reward. The node is finished as above.</item>
@@ -85,7 +88,7 @@ public static class RunEvents
 
         var won = done;
         var (gained, levels) = RunLevels.Gain(won, eventXp + enemyXp.Sum());
-        decimal gold = (GoldBase + node.Level) * enemyXp.Count * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m);
+        decimal gold = (GoldBase + node.Level) * enemyXp.Count * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m) * GoldMultiplier;
         gained = gained with { Gold = gained.Gold + (int)Math.Round(gold, MidpointRounding.AwayFromZero) };
         return new StepResult(gained, RunOver: false, OffersReward: true) { LevelsReached = levels };
     }

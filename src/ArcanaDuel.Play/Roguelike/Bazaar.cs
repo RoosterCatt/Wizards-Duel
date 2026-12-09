@@ -6,8 +6,13 @@ namespace ArcanaDuel.Play.Roguelike;
 /// <summary>One spell for sale and what it costs.</summary>
 public sealed record BazaarOffer(Spell Spell, int Price);
 
-/// <summary>What a bazaar sells: spells, and <see cref="Gear"/> (ids, <see cref="Bazaar.GearSlots"/> of them, none when the pack has no gear to offer; the price of a piece is <see cref="RunGear.Price"/>).</summary>
-public sealed record BazaarStock(IReadOnlyList<BazaarOffer> Spells, IReadOnlyList<string> Gear);
+/// <summary>What a bazaar sells: spells, and <see cref="Gear"/> (ids, <see cref="Bazaar.GearSlots"/> of them, none when the pack has no gear to offer; the price of a piece is <see cref="RunGear.Price"/>).
+/// <see cref="Potion"/> (P1 note 8): the price of the full-restore potion on the shelves, or null when there is none (already bought this visit).</summary>
+public sealed record BazaarStock(IReadOnlyList<BazaarOffer> Spells, IReadOnlyList<string> Gear)
+{
+    /// <summary>[P1 note 8] The price of the one full-health potion on the shelves (<see cref="Bazaar.PotionPrice"/>), or null when it is not offered (already bought this visit).</summary>
+    public int? Potion { get; init; }
+}
 
 /// <summary>
 /// The bazaar (spec 5.6): spells at or below the player's level (same rule as <see cref="Rewards"/>), prices mostly by the spell's level and a little by
@@ -38,6 +43,12 @@ public static class Bazaar
 
     /// <summary>[ours] Arriving heals this share of the maximum health.</summary>
     public const decimal ArriveHeal = 0.20m;
+
+    /// <summary>[ours, P1 note 8, user 2026-12-09] The full-restore potion costs this many times the bazaar base B (= 10 + 5 x level), so 2B = 20 + 10 x level.</summary>
+    public const int PotionPriceFactor = 2;
+
+    /// <summary>[P1 note 8] What the full-health potion costs at this run level: <see cref="PotionPriceFactor"/> x B = 20 + 10 x level.</summary>
+    public static int PotionPrice(int level) => PotionPriceFactor * (PriceBase + PricePerLevel * level);
 
     /// <summary>The pips a card shows on its face: plain pips, school pips and shadow pips, one each.</summary>
     internal static int Pips(Spell spell) => spell.PipCost + spell.SchoolPips.Count + spell.ShadowPips;
@@ -78,15 +89,18 @@ public static class Bazaar
     /// <summary>
     /// What the bazaar at this node sells after <paramref name="rerollsHere"/> rerolls (0 = the first stock). The roll is of the node and the reroll
     /// count, so a reload shows the same shelves and each reroll shows new ones. Up to <see cref="SpellSlots"/> different spells; fewer if there are fewer to sell.
+    /// The full-health potion (P1 note 8) is on the shelves once a visit: present unless <paramref name="potionBought"/> (the screen passes true after buying it, so a reroll
+    /// does not restock it); its price is <see cref="PotionPrice"/> of the run's level.
     /// </summary>
-    public static BazaarStock Stock(Run run, MapNode node, ContentPack pack, int rerollsHere = 0)
+    public static BazaarStock Stock(Run run, MapNode node, ContentPack pack, int rerollsHere = 0, bool potionBought = false)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(pack);
         var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"bazaar{rerollsHere}"));
         var spells = Rewards.Draw(Rewards.Eligible(pack, run.School, run.Level), SpellSlots, rng);
-        return new BazaarStock(spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray(), RunGear.BazaarPieces(run, node, pack, rerollsHere));
+        return new BazaarStock(spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray(), RunGear.BazaarPieces(run, node, pack, rerollsHere))
+            { Potion = potionBought ? null : PotionPrice(run.Level) };
     }
 
     // ---- the deals: the rules of buying, selling and rerolling. A screen listens; it asks here and shows what comes back. They use only the numbers above. ----
@@ -104,9 +118,9 @@ public static class Bazaar
     /// Buy one copy of <paramref name="offer"/>'s spell. "Stock gone" is checked against <paramref name="stock"/>, the shelves the caller holds: the spell has to be on them
     /// (matched by id, and the price paid is the shelf's own, never the caller's), and a sale takes it off, so the same offer can not be bought twice from one stock.
     /// Refused: not on the shelves; gold less than the price. On success the price leaves <see cref="Run.Gold"/> and one copy joins <see cref="Run.Collection"/>
-    /// (on top of any copies already owned), and <see cref="Deal.Stock"/> is the shelves without it. The caller saves the run.
+    /// (on top of any copies already owned), and <see cref="Deal.Stock"/> is the shelves without it. With a <paramref name="pack"/> and <paramref name="addToDeck"/> (the setting "Add won cards to my deck", P1 note 7) the copy also goes into the run's deck when its limits allow (<see cref="Runs.GainCards"/>). The caller saves the run.
     /// </summary>
-    public static Deal Buy(Run run, BazaarStock stock, BazaarOffer offer)
+    public static Deal Buy(Run run, BazaarStock stock, BazaarOffer offer, ContentPack? pack = null, bool addToDeck = false)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(stock);
@@ -118,10 +132,11 @@ public static class Bazaar
         int price = stock.Spells[at].Price;
         if (run.Gold < price) return new Deal(run, false, $"It costs {price} gold and you have {run.Gold}.") { Stock = stock };
 
-        var collection = new Dictionary<string, int>(run.Collection);
-        collection[offer.Spell.Id] = collection.GetValueOrDefault(offer.Spell.Id) + 1;
+        var paid = run with { Gold = run.Gold - price };
+        // A won card (P1 note 7): into the collection, and into the deck too when the setting is on and the limits allow (Runs.GainCards). No pack = the collection only, as before.
+        var bought = pack is null ? Runs.WithCards(paid, new[] { offer.Spell }) : Runs.GainCards(paid, new[] { offer.Spell }, pack, addToDeck);
         var left = new BazaarStock(stock.Spells.Where((_, i) => i != at).ToArray(), stock.Gear);
-        return new Deal(run with { Gold = run.Gold - price, Collection = collection }, true, null) { Stock = left };
+        return new Deal(bought, true, null) { Stock = left };
     }
 
     /// <summary>
@@ -139,6 +154,21 @@ public static class Bazaar
         if (run.Gold < price) return new Deal(run, false, $"It costs {price} gold and you have {run.Gold}.") { Stock = stock };
         var left = new BazaarStock(stock.Spells, stock.Gear.Where(id => id != gearId).ToArray());
         return new Deal(RunGear.Take(run, gearId) with { Gold = run.Gold - price }, true, null) { Stock = left };
+    }
+
+    /// <summary>
+    /// [P1 note 8] Buy the full-health potion of the shelves: it has to be on them (<see cref="BazaarStock.Potion"/> not null) and the price (<see cref="PotionPrice"/> of the run's
+    /// level) is the shelf's. Refused: no potion on these shelves (already bought this visit); gold less than the price. On success the price leaves <see cref="Run.Gold"/>, the health
+    /// goes to the maximum (<see cref="RunGear.MaxHealth"/>), and <see cref="Deal.Stock"/> is the shelves without the potion (one per visit). The caller saves the run.
+    /// </summary>
+    public static Deal BuyPotion(Run run, BazaarStock stock)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(stock);
+        if (stock.Potion is not int price) return new Deal(run, false, "There is no potion on these shelves.") { Stock = stock };
+        if (run.Gold < price) return new Deal(run, false, $"The potion costs {price} gold and you have {run.Gold}.") { Stock = stock };
+        var healed = run with { Gold = run.Gold - price, Health = RunGear.MaxHealth(run) };
+        return new Deal(healed, true, null) { Stock = stock with { Potion = null } };
     }
 
     /// <summary>

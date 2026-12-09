@@ -116,7 +116,8 @@ public class RunStoreTests : IDisposable
         var node = run.Map.Nodes[0];
         var step = RunEvents.AfterDuel(run, node, RunLevelsTests.Over(0, false, 4), 30, new long[] { 5 });
         Assert.True(step.OffersReward);
-        Assert.Equal((35L, node.Level + 10), (step.Run.Xp, step.Run.Gold));
+        int gold = (int)Math.Round((10 + node.Level) * RunEvents.GoldMultiplier, MidpointRounding.AwayFromZero);   // one enemy, x1.2 (P1 note 9)
+        Assert.Equal((35L, gold), (step.Run.Xp, step.Run.Gold));
         var after = Loaded(Store);
         Assert.Equal((0L, 0, 100, (int?)null), (after.Xp, after.Gold, after.Health, after.At));
         Assert.Empty(after.Done);
@@ -124,7 +125,7 @@ public class RunStoreTests : IDisposable
         // Control: saved at the end of the step, the reward's gold and XP are there.
         Assert.True(Store.Save("Tester", step.Run));
         var kept = Loaded(Store);
-        Assert.Equal((35L, node.Level + 10, (int?)node.Id), (kept.Xp, kept.Gold, kept.At));
+        Assert.Equal((35L, gold, (int?)node.Id), (kept.Xp, kept.Gold, kept.At));
     }
 
     // ---- a broken save ----

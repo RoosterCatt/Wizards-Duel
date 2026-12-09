@@ -218,9 +218,9 @@ internal static class RunParts
     }
 
     /// <summary>Who is in a fight: the player's side (the player and any computer teammates, when there are some) and the enemies, as boards in rows.</summary>
-    public static StackPanel Seats(Run run, IReadOnlyList<FightSeatInfo> mates, IReadOnlyList<FightSeatInfo> foes)
+    public static StackPanel Seats(Run run, IReadOnlyList<FightSeatInfo> mates, IReadOnlyList<FightSeatInfo> foes, double soloWidth = 280)
     {
-        double width = foes.Count > 3 ? 168 : foes.Count == 1 ? 280 : foes.Count == 2 ? 214 : 200;
+        double width = foes.Count > 3 ? 168 : foes.Count == 1 ? soloWidth : foes.Count == 2 ? 214 : 200;
         var stack = new StackPanel();
         if (mates.Count > 0)
         {

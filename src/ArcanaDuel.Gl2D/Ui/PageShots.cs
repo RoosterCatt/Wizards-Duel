@@ -35,7 +35,7 @@ public static class PageShots
         "tournament-one-life", "tournament-three-lives", "tournament-random", "tournament-draft-ready", "tournament-draft-opened", "tournament-host", "tournament-guest",
         "tournament-drawn", "tournament-round", "tournament-finished-duel", "tournament-over",
         "run-start", "run-start-new-player", "run-map-start", "run-map", "run-map-mid", "run-map-boss",
-        "run-map-backpack-gear-empty", "run-map-backpack-gear", "run-map-backpack-gear-hat", "run-gear-figures", "run-deck-editor-gear", "run-map-backpack-deck", "run-map-backpack-settings", "run-map-backpack-save",
+        "run-map-backpack-gear-empty", "run-map-backpack-gear", "run-map-backpack-gear-hat", "run-gear-figures", "run-deck-editor-gear", "run-map-backpack-deck", "run-map-backpack-deck-empty", "run-map-backpack-settings", "run-map-backpack-save",
         "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-bazaar-gear", "run-event-chest-open", "run-event-dungeon-prize", "run-event-dungeon-prize-picked", "run-event-mystery", "run-event-story", "run-event-story-told", "run-event-dungeon", "run-event-mystery-ambush", "run-event-mystery-team", "run-event-mystery-pvp", "run-event-mystery-miniboss", "run-event-dungeon-elite",
         "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared", "end-lobby",
     };

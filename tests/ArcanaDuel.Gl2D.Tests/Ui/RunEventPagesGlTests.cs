@@ -207,6 +207,27 @@ public sealed class RunEventPagesGlTests
     });
 
     [Fact]
+    public void ABazaarPage_OffersTheFullHealthPotion_BuyingClearsItFromTheShelf() => Quiet(() =>
+    {
+        var run = RunAt(50, 900, "storm");                                       // gold to spare for the potion (P1 note 8)
+        var page = new RunEventPage(run, At(EventKind.Bazaar, 50), Pack);
+        Mount(page);
+        Assert.Equal(Bazaar.PotionPrice(50), page.Stock.Potion);                 // 2B at level 50 = 520
+        Assert.NotNull(page.Button("BazaarPotion"));
+        // Buying it takes the potion off the shelf and off the page (one a visit).
+        Press(page, "BazaarPotion");
+        Mount(page);
+        Assert.Null(page.Stock.Potion);
+        Assert.Null(page.Button("BazaarPotion"));
+        // CONTROL: too little gold and the button is there but refused (the shelf keeps the potion).
+        var poor = new RunEventPage(RunAt(50, Bazaar.PotionPrice(50) - 1, "storm"), At(EventKind.Bazaar, 50), Pack);
+        Mount(poor);
+        Press(poor, "BazaarPotion");
+        Mount(poor);
+        Assert.Equal(Bazaar.PotionPrice(50), poor.Stock.Potion);
+    });
+
+    [Fact]
     public void ACampfirePage_ShowsWhatRestAndStrengthenDo_WithTheNumbers() => Quiet(() =>
     {
         var run = RunAt(12, 0);

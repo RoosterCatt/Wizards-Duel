@@ -76,6 +76,27 @@ public static class Runs
         return run with { Collection = collection };
     }
 
+    /// <summary>
+    /// THE one place a WON card enters a run (user, 0.8.4.2, P1 note 7: the card pick of a win or a level-up, a pack, a dungeon prize, a story's pack, a bazaar buy): one copy of each of
+    /// <paramref name="cards"/> joins the collection as always (<see cref="WithCards"/>: the collection is what the player owns). When <paramref name="addToDeck"/> (the setting "Add won
+    /// cards to my deck", <see cref="Settings.AddWonCardsToDeck"/>) is on, each card also goes into the run's MAIN deck if the deck limits allow one more copy, the very limits of the run's deck
+    /// editor (<see cref="DeckRules.WhyNotAdd"/> with <see cref="RunGear.Limits"/>: the size, the copies, the copies of an own-school card, the card's own most copies); a card that does not fit stays in
+    /// the collection only, to be put in by hand. The cards are tried in the order given, each against the deck as it is by then. Off, or a run with no deck of its own yet: the collection only, as before.
+    /// It changes the state of a run and rolls nothing.
+    /// </summary>
+    public static Run GainCards(Run run, IEnumerable<Spell> cards, ContentPack pack, bool addToDeck)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(cards);
+        ArgumentNullException.ThrowIfNull(pack);
+        var won = cards.ToList();
+        var gained = WithCards(run, won);
+        if (!addToDeck || gained.Deck is not { } deck) return gained;
+        var limits = RunGear.Limits(gained, pack);
+        foreach (var card in won) deck = DeckRules.Add(deck, card, treasure: false, limits);
+        return gained with { Deck = deck };
+    }
+
     /// <summary>The run with this deck (the wizard plays its own school's deck in a run).</summary>
     public static Run WithDeck(Run run, Deck deck)
     {
@@ -85,6 +106,56 @@ public static class Runs
             throw new ArgumentException($"A {run.School} wizard plays a {run.School} deck, not a {deck.School} one.", nameof(deck));
         return run with { Deck = deck };
     }
+
+    /// <summary>[ours, P1 note 5] The run with its deck cleared, for the Clear button of the deck editor and the backpack. Nothing is lost: every card of the main and the treasure
+    /// pile goes back to the collection (at least as many copies as the deck held, as <see cref="DeckPool"/> counts them), and every worn piece that brings item cards comes off into
+    /// the bag, because item cards are part of the deck the player sees (<see cref="RunGear.ItemCards"/>). The deck keeps its name, school and limits. A run with no deck of its own
+    /// yet gets an empty one.</summary>
+    public static Run ClearDeck(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var collection = new Dictionary<string, int>(run.Collection);
+        if (run.Deck is { } held)
+            foreach (var id in held.Cards.Concat(held.SideCards).Select(c => c.SpellId).Distinct())
+                collection[id] = Math.Max(collection.GetValueOrDefault(id), DeckRules.Copies(held, id, false) + DeckRules.Copies(held, id, true));
+        var cleared = run with
+        {
+            Collection = collection,
+            Deck = run.Deck is { } d ? DeckRules.Clear(d) : DeckRules.New($"run.{run.School}", "My deck", run.School),
+        };
+        foreach (var piece in RunGear.Worn(cleared, pack).Where(g => g.ItemCards.Count > 0).Select(g => g.Id).ToArray())
+            cleared = RunGear.Unequip(cleared, pack, piece).Run;
+        return cleared;
+    }
+
+    /// <summary>[ours, P1 note 5] The deck would run out at once: no card in the main deck, none in the treasure pile and no item card from the worn gear, so the wizard would lose the
+    /// fight on its first turn (out of cards is a loss). A run with no deck of its own is dealt a ready-made one and is not empty.</summary>
+    public static bool DeckIsEmpty(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        return run.Deck is { } d && DeckRules.Count(d, false) == 0 && DeckRules.Count(d, true) == 0 && RunGear.ItemCards(run, pack).Count == 0;
+    }
+
+    /// <summary>The words that say why a fight does not start with an empty deck.</summary>
+    public const string EmptyDeckWhy = "Your deck is empty, so you would lose this fight on your first turn. Open the Backpack, go to Deck and add cards first.";
+
+    /// <summary>True for a node that is, or may turn into, a fight: a duel, a PvP duel, the boss, a dungeon, and a question mark that rolls a fight (not a story, a bazaar, a campfire or a chest).</summary>
+    public static bool LeadsToFight(Run run, MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.Kind != EventKind.Mystery) return node.Kind is EventKind.Duel or EventKind.PvPDuel or EventKind.Boss or EventKind.Dungeon;
+        var outcome = Mystery.Roll(run, node);
+        return outcome.Kind is MysteryKind.PvP or MysteryKind.Team or MysteryKind.Miniboss or MysteryKind.Ambush
+            || outcome is { Kind: MysteryKind.Event, Event: EventKind.Duel or EventKind.PvPDuel };
+    }
+
+    /// <summary>[ours, P1 note 5] Why the fight at this node may not start, or null when it may: an empty deck (<see cref="DeckIsEmpty"/>) at a node that is a fight
+    /// (<see cref="LeadsToFight"/>). A bazaar, a campfire, a chest and a story can still be entered with an empty deck.</summary>
+    public static string? WhyNoFight(Run run, MapNode node, ContentPack pack) =>
+        DeckIsEmpty(run, pack) && LeadsToFight(run, node) ? EmptyDeckWhy : null;
 
     /// <summary>The cards the deck editor may use for <paramref name="deck"/>: every card of the collection, and every card already in the deck (the ready-made
     /// deck a run starts with is not in the collection yet), each as many times as the more of the two.</summary>

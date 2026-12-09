@@ -254,10 +254,19 @@ public sealed class DuelSession : IDisposable
     /// existing test commit a pick at once exactly as before; set it before the duel becomes interactive.</summary>
     public bool HoldPicks { get; set; }
 
+    /// <summary>How many wizards the person's own side has right now, minions NOT counted (a minion is no wizard: walk <c>AsMinion is null</c>,
+    /// as <see cref="DuelView.People"/> does). Read from the view the screen last finished, so it is safe on any thread; the wizards of a side do
+    /// not change during a duel, only minions come and go, so it only reads 1 for a lone wizard whatever it has summoned. A knocked-out ally still
+    /// counts (it is still a wizard of the side).</summary>
+    public int OwnSideWizards { get { lock (_gate) return OwnSideWizardsOf(_view); } }
+
+    internal static int OwnSideWizardsOf(DuelView view) => view.People.Count(w => w.Seat.Team == 0);
+
     /// <summary>True when a pick is held for take-back/confirm: the screen asked for it (<see cref="HoldPicks"/>) AND it is single-player PvE
-    /// (no link, nothing travels to other people), so a take-back never has to be un-sent. This keeps multiplayer PvE exactly as it was (BQ
-    /// default) and leaves non-hold callers untouched.</summary>
-    public bool CanTakeBack => HoldPicks && _format == DuelFormat.PvE && _link is null && !IsWatching;
+    /// (no link, nothing travels to other people), so a take-back never has to be un-sent, AND the person's own side has TWO OR MORE wizards
+    /// (user note 4, 0.8.4.2: no take back in solo play; a lone wizard's pick locks on the click, so there is no Confirm either). This keeps
+    /// multiplayer PvE exactly as it was (BQ default: see <see cref="HostJudged"/>, a necessity of the network) and leaves non-hold callers untouched.</summary>
+    public bool CanTakeBack => HoldPicks && _format == DuelFormat.PvE && _link is null && !IsWatching && OwnSideWizards >= 2;
 
     /// <summary>True for a multiplayer PvE duel judged by the host (item 12, Coordinator 2026-12-07): the person's terminal pick is HELD and
     /// travels as a tentative, a take-back as a retraction, and the host's one "side locked" message is what resolves — so no race between two
