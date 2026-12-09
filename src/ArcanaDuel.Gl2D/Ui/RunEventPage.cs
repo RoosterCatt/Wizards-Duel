@@ -35,6 +35,8 @@ internal sealed class RunEventPage : ScreenPage
 
     // Mystery
     private MysteryOutcome? _outcome;
+    private Story? _story;                      // the story a question mark turned into, and what the picked choice gave
+    private StoryResult? _storyResult;
 
     // Dungeon
     private IReadOnlyList<DungeonFight>? _fights;
@@ -76,6 +78,8 @@ internal sealed class RunEventPage : ScreenPage
     /// <summary>What this page is now: the node's own kind, or what a question mark turned into.</summary>
     internal EventKind Kind => _node.Kind;
     internal MysteryOutcome? Rolled => _outcome;
+    internal Story? TheStory => _story;
+    internal StoryResult? StoryGave => _storyResult;
     internal int Rerolls => _rerolls;
     internal string Note => _note;
     internal BazaarStock Stock => _stock;
@@ -143,10 +147,7 @@ internal sealed class RunEventPage : ScreenPage
                 }
                 break;
             case MysteryKind.Story:
-                var story = Column();
-                story.Children.Add(RunParts.Words("Something strange happens on the road, but its story is not written yet. You walk on.", 19, Palette.Paper, 10));
-                story.Children.Add(Named("EventContinue", Go("Continue", () => Finished?.Invoke(Done(RunEvents.Finished(_run, node))))));
-                Show(story, "Mystery");
+                ShowStory(outcome);
                 break;
             default:
                 string words = outcome.Kind switch
@@ -159,6 +160,40 @@ internal sealed class RunEventPage : ScreenPage
                 ShowFight("Mystery", words, RunDuels.ForMystery(_run, node, _pack, outcome));
                 break;
         }
+    }
+
+    // ---- a story ----
+
+    /// <summary>The story the question mark rolled: its words and its three choices (<c>StoryChoice_0</c> to <c>StoryChoice_2</c>). The page only shows it and passes the click:
+    /// <see cref="Stories.Resolve"/> gives the reward, and <c>EventContinue</c> then ends the event with the step it made.</summary>
+    private void ShowStory(MysteryOutcome outcome)
+    {
+        var story = Stories.For(outcome);
+        _story = story;
+        var col = Column();
+        col.MinWidth = 900;                     // the story and what came of it stand in the same place
+        col.Children.Add(PageParts.Text(story.Title, 23, Palette.Paper, 6, bold: true));
+        col.Children.Add(RunParts.Words(story.Intro, 19, Palette.Paper, 12));
+        for (int i = 0; i < story.Choices.Count; i++)
+        {
+            int at = i;
+            col.Children.Add(Named($"StoryChoice_{i}", Go(story.Choices[i].Label, () => Choose(at), primary: false)));
+        }
+        Show(col, "Mystery: a story");
+    }
+
+    /// <summary>The player picks one of the story's three choices: the reward is given by <see cref="Stories.Resolve"/>, and what happened is shown.</summary>
+    internal void Choose(int choice)
+    {
+        if (_story is null || _storyResult is not null || choice < 0 || choice >= _story.Choices.Count) return;
+        _storyResult = Stories.Resolve(_run, _node, _pack, _outcome!.StorySeed, choice);
+        var col = Column();
+        col.MinWidth = 900;
+        col.Children.Add(PageParts.Text(_story.Title, 23, Palette.Paper, 6, bold: true));
+        col.Children.Add(RunParts.Words(_story.Choices[choice].Label, 18, PageParts.Quiet, 6));
+        col.Children.Add(RunParts.Words(_storyResult.Words, 19, Palette.Paper, 12));
+        col.Children.Add(Named("EventContinue", Go("Continue", () => Finished?.Invoke(_storyResult.Step))));
+        Show(col, "Mystery: a story");
     }
 
     private void ShowFight(string heading, string words, RunDuelPlan plan)

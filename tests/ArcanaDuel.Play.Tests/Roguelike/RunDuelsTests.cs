@@ -10,7 +10,7 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 /// table rounds 33 to 30 and says 893).</summary>
 public class RunDuelsTests
 {
-    private static ContentPack Pack => SampleContent.StarterPack;
+    private static ContentPack Pack => Fx.NoEnemyContent;   // plain wizards: the seat rules of C4 (the floor's own enemies are RunEnemiesTests)
 
     private static DuelSetup.Built Build(DuelPlan plan) =>
         DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new GreedyAiController(Array.Empty<Spell>()));

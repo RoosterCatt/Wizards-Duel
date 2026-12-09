@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
-            _run = Runs.New(NewRunSeed(), school, floor);
+            _run = Runs.New(NewRunSeed(), school, floor, Pack);
             if (!SaveRun()) Sketch.Ask(this, "Roguelike", "The new run could not be saved, so it will not be there to continue.");
             ShowRunMap();
         };
@@ -116,7 +116,7 @@ internal sealed partial class MainWindow
             if (ended) return;
             ended = true;
             _runFlee = null;
-            var step = RunEvents.AfterDuel(run(), node, over, Runs.EventXp(node), Runs.EnemyXp(plan), over.After.Player.Health);
+            var step = RunEvents.AfterDuel(run(), node, over, Runs.EventXp(node), Runs.EnemyXp(Pack, plan), over.After.Player.Health);
             done(step);
         }
         duel.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };

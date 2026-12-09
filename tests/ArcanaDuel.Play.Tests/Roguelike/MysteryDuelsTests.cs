@@ -11,7 +11,7 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 /// </summary>
 public class MysteryDuelsTests
 {
-    private static ContentPack Pack => SampleContent.StarterPack;
+    private static ContentPack Pack => Fx.NoEnemyContent;   // plain wizards: the seat rules of C5 (the floor's own enemies are RunEnemiesTests)
 
     private static Run Hero(int seed = 77) => Fx.RunOf("fire", 60, health: 777, seed: seed);
 

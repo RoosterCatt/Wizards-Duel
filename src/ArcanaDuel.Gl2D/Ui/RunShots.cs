@@ -5,6 +5,7 @@ using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
+using RogueRun = ArcanaDuel.Play.Roguelike.Run;
 
 namespace ArcanaDuel.Gl2D.Ui;
 
@@ -14,7 +15,7 @@ internal static class RunShots
     public static IEnumerable<(string Name, Element Page)> Pages()
     {
         var pack = SampleContent.StarterPack;
-        var fresh = Runs.New(7, "fire", 1);
+        var fresh = Runs.New(7, "fire", 1, pack);
 
         // Four steps up the first floor, taking the first open place each time: a road behind, a road ahead.
         var mid = fresh;
@@ -26,6 +27,15 @@ internal static class RunShots
         yield return ("run-start-new-player", new RunStartPage(0, null));
         yield return ("run-map-start", new RunMapPage(fresh, PlaySpeed.Normal));
         yield return ("run-map", new RunMapPage(mid, PlaySpeed.Normal));
+        // The view follows the player: part way up the floor (8 steps), and next to the boss (14 steps: the boss row and the road to it in view).
+        RogueRun Climbed(int steps)
+        {
+            var run = fresh;
+            for (int i = 0; i < steps; i++) run = RunEvents.Finished(run, Runs.NextNodes(run)[0]);
+            return mid with { At = run.At, Done = run.Done };
+        }
+        yield return ("run-map-mid", new RunMapPage(Climbed(8), PlaySpeed.Normal));
+        yield return ("run-map-boss", new RunMapPage(Climbed(14), PlaySpeed.Normal));
         foreach (var (name, tab) in new[] { ("gear", BackpackPopup.Tab.Gear), ("deck", BackpackPopup.Tab.Deck), ("settings", BackpackPopup.Tab.Settings), ("save", BackpackPopup.Tab.Save) })
         {
             var map = new RunMapPage(mid, PlaySpeed.Normal);
@@ -38,6 +48,11 @@ internal static class RunShots
         yield return ("run-event-campfire", new RunEventPage(mid, At(EventKind.Campfire), pack));
         yield return ("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
         yield return ("run-event-mystery", new RunEventPage(mid, At(EventKind.Mystery), pack));
+        MapNode StoryAt() => Enumerable.Range(41, 400).Select(i => At(EventKind.Mystery) with { Id = i }).First(n => Mystery.Roll(mid, n).Kind == MysteryKind.Story);
+        yield return ("run-event-story", new RunEventPage(mid, StoryAt(), pack));
+        var told = new RunEventPage(mid, StoryAt(), pack);
+        told.Choose(1);
+        yield return ("run-event-story-told", told);
         yield return ("run-event-dungeon", new RunEventPage(mid, At(EventKind.Dungeon), pack));
 
         yield return ("run-reward-pick", new RewardPickPage(new RewardOffer(false, cards.Take(3).ToArray(), null), mid.Level));

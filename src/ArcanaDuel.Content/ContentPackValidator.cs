@@ -753,9 +753,29 @@ internal static class ContentPackValidator
 
             for (var k = 0; k < (c.Cheats?.Count ?? 0); k++)
                 ValidateCheat($"{label} cheats[{k}]", c.Cheats![k], schoolIds, castable, errors);
+
+            if (c.Roguelike is { } rl) ValidateRoguelike(label, rl, errors);
         }
 
         return ids;
+    }
+
+    /// <summary>The roguelike block of an enemy character: a known kind, a floor 1 to 5, XP of at least 1, and a band of map levels (both ends or none) that is in order.</summary>
+    private static void ValidateRoguelike(string label, RoguelikeDto r, List<string> errors)
+    {
+        if (Blank(r.Kind)) errors.Add($"{label}: missing required field 'roguelike.kind'");
+        else if (!Enum.TryParse<RoguelikeKind>(r.Kind, ignoreCase: true, out var kind) || !Enum.IsDefined(kind) || int.TryParse(r.Kind, out _))
+            errors.Add($"{label}: unknown roguelike kind '{r.Kind}' (regular, elite, miniboss or boss)");
+        if (r.Arc is null) errors.Add($"{label}: missing required field 'roguelike.arc'");
+        else if (r.Arc is < 1 or > 5) errors.Add($"{label}: roguelike.arc must be 1 to 5 (was {r.Arc})");
+        if (r.Xp is null) errors.Add($"{label}: missing required field 'roguelike.xp'");
+        else if (r.Xp < 1) errors.Add($"{label}: roguelike.xp must be >= 1 (was {r.Xp})");
+        if ((r.BandFrom is null) != (r.BandTo is null)) errors.Add($"{label}: roguelike.bandFrom and roguelike.bandTo come together or not at all");
+        else if (r.BandFrom is { } from && r.BandTo is { } to)
+        {
+            if (from < 1) errors.Add($"{label}: roguelike.bandFrom must be >= 1 (was {from})");
+            if (to < from) errors.Add($"{label}: roguelike.bandTo must not be below bandFrom (was {from} to {to})");
+        }
     }
 
     /// <summary>One cheat of a boss: its words name known values, its spells and schools exist, and it either casts or changes.</summary>

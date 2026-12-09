@@ -5,6 +5,7 @@ using ArcanaDuel.App.Logic;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Render.Draw2D;
+using ArcanaDuel.Render.Windowing;
 using RogueRun = ArcanaDuel.Play.Roguelike.Run;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -16,13 +17,20 @@ internal sealed record MapNodeView(MapNode Node, Tappable Element, bool Clickabl
 /// The map of a floor, Slay-the-Spire style: the first row at the bottom, the boss at the top. Only the nodes <see cref="Runs.NextNodes"/> names can be
 /// entered; nodes already done and nodes off the path are drawn dimmer and do nothing. The page shows the run and asks; the router runs the event.
 /// The Backpack board opens <see cref="BackpackPopup"/> over the map. The Gl2D twin of the WPF <c>RunMapPage</c>.
-/// <para>Where the toolkit has no twin of what WPF uses: the map is a canvas in a <see cref="ScaleBox"/> that shrinks it to the room (a Viewbox that is DownOnly), the roads are one element
-/// of their own (there is no <c>Line</c>), a done node's tick is a drawn mark (the toolkit's text has no check sign), and the side board shrinks through a <see cref="ScaleBox"/> in a short window.</para>
+/// <para>Where the toolkit has no twin of what WPF uses: the map is a canvas in a <see cref="MapView"/> (the toolkit's <see cref="ScrollViewer"/> has no way to be put at an offset, which
+/// following the player needs): taller than the room, it scrolls by the wheel and a bar, is shrunk to the width when the window is narrower than it (WPF's DownOnly Viewbox), and opens
+/// where the player is. The roads are one element of their own (there is no <c>Line</c>), a done node's tick is a drawn mark (the toolkit's text has no check sign), and the side board shrinks
+/// through a <see cref="ScaleBox"/> in a short window.</para>
 /// </summary>
 internal sealed class RunMapPage : ScreenPage
 {
-    private const double ColumnWidth = 118, RowHeight = 52, NodeSize = 50, BossSize = 66, Pad = 52;
+    // Every size here is [ours] (0.8.4.2 C6 W-map, user: "events larger ... map scrolls up to the boss"), the same as the WPF page: about twice the first map's, the rows far enough apart that two rows never touch.
+    private const double ColumnWidth = 150, RowHeight = 130, NodeSize = 100, BossSize = 132, PadX = 70, PadY = 24;
     private const int Columns = 5;
+    /// <summary>The least a place is drawn across, at a window wide enough for the whole map (a narrower window shrinks the map to its width, never the height).</summary>
+    internal const double MinNodeSize = 96;
+    /// <summary>How far under the centre of the place the player stands on, the view reaches when it follows them (the place, its ring and a little road behind).</summary>
+    private const double FollowBelow = NodeSize / 2 + 24;
     private const double SideWidth = 340;
 
     private readonly RogueRun _run;
@@ -50,29 +58,35 @@ internal sealed class RunMapPage : ScreenPage
         body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
         body.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
         body.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(SideWidth)));
-        var map = new ScaleBox(RunParts.Fit) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 4, 8, 4), Child = DrawMap() };
-        body.Children.Add(map);
+        // Where the view goes on opening: the place the player stands on (the start: under row 1), a little road behind it at the bottom, the road ahead above.
+        int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
+        _view = new MapView(DrawMap(), CanvasWidth, CanvasHeight, CentreOf(hereRow, 0).Y + FollowBelow) { Margin = new Thickness(8, 4, 8, 4) };
+        body.Children.Add(_view);
         var side = ScaleBox.DownOnly();
         side.Child = Side();
         Grid.SetColumn(side, 1);
         body.Children.Add(side);
-        MapFit = map;
 
         RunParts.Rows(Body, RunParts.Head($"Floor {run.Arc}", null), body);
     }
 
     protected override void Leave() => Closed?.Invoke();
 
-    /// <summary>The box that shrinks the map to its room (for a test: how much, and where the map is).</summary>
-    internal ScaleBox MapFit { get; }
+    private readonly MapView _view;
     /// <summary>The Backpack board.</summary>
     internal ActionButton BackpackButton { get; private set; } = null!;
 
+    /// <summary>How wide and how tall the map is drawn, before it is fitted to the window's width.</summary>
+    private static double CanvasWidth => (Columns - 1) * ColumnWidth + 2 * PadX;
+    private static double CanvasHeight => (MapMaker.BossRow - 1) * RowHeight + BossSize + 2 * PadY;
+
+    /// <summary>The centre of a place on the map as drawn: the boss row at the top, row 1 at the bottom (row 0 is the road's start, one row under row 1).</summary>
+    private static Point CentreOf(int row, int column) => new(PadX + column * ColumnWidth, PadY + BossSize / 2 + (MapMaker.BossRow - row) * RowHeight);
+
     private Canvas DrawMap()
     {
-        int rows = MapMaker.BossRow;
-        var canvas = new Canvas { Width = Columns * ColumnWidth + 2 * Pad - ColumnWidth + 40, Height = (rows - 1) * RowHeight + BossSize + 2 * 18 };
-        Point Centre(MapNode n) => new(Pad + n.Column * ColumnWidth + 20, 18 + BossSize / 2 + (rows - n.Row) * RowHeight);
+        var canvas = new Canvas { Width = CanvasWidth, Height = CanvasHeight };
+        Point Centre(MapNode n) => CentreOf(n.Row, n.Column);
         var byId = _run.Map.Nodes.ToDictionary(n => n.Id);
         var done = _run.Done.ToHashSet();
 
@@ -85,7 +99,7 @@ internal sealed class RunMapPage : ScreenPage
                 var to = byId[id];
                 bool taken = done.Contains(from.Id) && done.Contains(to.Id);
                 bool open = !taken && ((_run.At is null && from.Row == 0) || _run.At == from.Id) && _next.Contains(to.Id);
-                var pen = new Pen(taken ? GlTheme.Brush(Sketch.Rim) : open ? GlTheme.Brush(Sketch.Edge) : faint, taken || open ? 5 : 3, LineCap.Round, LineJoin.Round);
+                var pen = new Pen(taken ? GlTheme.Brush(Sketch.Rim) : open ? GlTheme.Brush(Sketch.Edge) : faint, taken || open ? 8 : 5, LineCap.Round, LineJoin.Round);
                 roads.Add(Centre(from), Centre(to), pen);
             }
         canvas.Children.Add(roads);
@@ -107,18 +121,18 @@ internal sealed class RunMapPage : ScreenPage
     private Tappable Node(MapNode node, double size, bool clickable, bool done, bool here)
     {
         var inner = new Grid();
-        var picture = RunParts.Picture(node.Kind, _run.School, size * 0.62, dim: !clickable);
+        var picture = RunParts.Picture(node.Kind, _run.School, size * 0.56, dim: !clickable);
         (picture.HorizontalAlignment, picture.VerticalAlignment, picture.Margin) = (HorizontalAlignment.Center, VerticalAlignment.Top, new Thickness(0, size * 0.03, 0, 0));
         inner.Children.Add(picture);
         // The level sits inside the circle, under the drawing, so no two nodes of a column touch.
-        var level = PageParts.Label($"Lv {node.Level}", 13.5, clickable ? Sketch.Letters : Sketch.LettersDim, bold: true);
+        var level = PageParts.Label($"Lv {node.Level}", size * 0.22, clickable ? Sketch.Letters : Sketch.LettersDim, bold: true);
         (level.HorizontalAlignment, level.VerticalAlignment, level.Margin, level.IsHitTestVisible) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, new Thickness(0, 0, 0, size * 0.06), false);
         inner.Children.Add(level);
-        if (done) inner.Children.Add(new DoneMark(size * 0.42));
+        if (done) inner.Children.Add(new DoneMark(size * 0.34));
         // Its colours are set here, not when it is drawn, so a click can find it before the first frame.
         return new Place
         {
-            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Child = inner, BorderThickness = new Thickness(clickable ? 3.4 : 2),
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Child = inner, BorderThickness = new Thickness(clickable ? 5 : 3),
             Background = clickable ? GlTheme.Brush("#3c7a7b") : GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.7),
             BorderBrush = GlTheme.Brush(here ? Sketch.Edge : clickable ? Sketch.RimOver : "#3a6e6f"), Opacity = done ? 0.7 : clickable || here ? 1 : 0.85,
             ToolTip = $"{RunParts.KindName(node.Kind)}, level {node.Level}{(done ? " (done)" : "")}",
@@ -169,6 +183,21 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>The nodes as drawn, for a test.</summary>
     internal IReadOnlyList<MapNodeView> Nodes => _nodes;
 
+    /// <summary>How far the map is scrolled down from its top, in screen pixels (for a test; the bar and the wheel move it).</summary>
+    internal double ScrollOffset => _view.Offset;
+    /// <summary>The furthest the map scrolls (the bottom of the map in view).</summary>
+    internal double ScrollMost => _view.Most;
+    /// <summary>The thumb of the bar on the screen, as last drawn (empty before the first frame, or when the map fits).</summary>
+    internal Rect BarThumb => _view.ThumbRect;
+    /// <summary>The window onto the map, on the screen (the same coordinates as <see cref="NodeRect"/>).</summary>
+    internal Rect ViewRect => _view.Viewport;
+    /// <summary>Where a place is on the screen: in view when it lies inside <see cref="ViewRect"/>.</summary>
+    internal Rect NodeRect(int nodeId) => HoverTip.OnScreen(_nodes.First(n => n.Node.Id == nodeId).Element);
+    /// <summary>True when the whole of the place is in the window onto the map.</summary>
+    internal bool InView(int nodeId) { var (v, r) = (ViewRect, NodeRect(nodeId)); return r.Top >= v.Top - 0.5 && r.Bottom <= v.Bottom + 0.5 && r.Left >= v.Left - 0.5 && r.Right <= v.Right + 0.5; }
+    /// <summary>Scrolls as the bar or the wheel would, to this offset (held between 0 and <see cref="ScrollMost"/>) at the next layout.</summary>
+    internal void ScrollTo(double offset) => _view.ScrollTo(offset);
+
     /// <summary>A click on a node: goes on only if the node is one of the open ones.</summary>
     internal void Enter(int nodeId)
     {
@@ -199,6 +228,123 @@ internal sealed class RunMapPage : ScreenPage
         if (_popup is not { } popup) return;
         _popup = null;
         popup.Dismiss(Body);
+    }
+
+    /// <summary>
+    /// The window onto the map: the canvas (<c>natural</c> size) fitted to the width when the room is narrower (never made bigger), scrolled down by <see cref="Offset"/> screen pixels, with a wheel
+    /// and a bar on the right (drag the thumb, or click the track). The first time it has a size it scrolls so that <c>followBottom</c> (a y of the canvas as drawn) is the bottom edge of the view.
+    /// Hits are only taken inside the window (the content scrolled out of it must not catch a click meant for the head of the page) and are mapped back through the scale.
+    /// </summary>
+    private sealed class MapView : Element
+    {
+        private const double BarWidth = 14, WheelStep = 80;            // [ours]: a notch of the wheel is a little over half a row
+        private static readonly SolidColorBrush Track = GlTheme.Brush("#5a3a16"), Thumb = GlTheme.Brush("#9c8248");
+        private readonly Canvas canvas;
+        private readonly Size natural;
+        private double? followBottom;
+        private double k = 1, viewW, viewH;
+        private bool dragging;
+        private double dragFrom, dragOffset;
+        private Rect thumb;
+
+        public MapView(Canvas canvas, double width, double height, double followBottom)
+        {
+            this.canvas = canvas;
+            natural = new Size(width, height);
+            this.followBottom = followBottom;
+            AddChild(canvas);
+        }
+
+        public double Offset { get; private set; }
+        public Rect ThumbRect => thumb;
+        public double Most => Math.Max(0, natural.Height * k - viewH);
+        /// <summary>The window onto the map, without the bar.</summary>
+        public Rect Viewport => new(RenderBounds.X, RenderBounds.Y, viewW, viewH);
+
+        public override Rect? ClipToBounds => new Rect(RenderBounds.X, RenderBounds.Y, RenderBounds.Width, viewH);
+
+        public void ScrollTo(double offset)
+        {
+            Offset = Math.Clamp(offset, 0, Most);
+            OwnerHost?.InvalidateLayout();
+        }
+
+        protected override Size MeasureOverride(Size available)
+        {
+            canvas.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return new Size(double.IsInfinity(available.Width) ? natural.Width + BarWidth : available.Width, double.IsInfinity(available.Height) ? natural.Height : available.Height);
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            (viewW, viewH) = (Math.Max(0, finalSize.Width - BarWidth), finalSize.Height);
+            k = viewW > 0 ? Math.Clamp(viewW / natural.Width, 0.1, 1) : 1;      // a Viewbox that is DownOnly, for the width only
+            if (followBottom is { } bottom && viewH > 0)
+            {
+                followBottom = null;
+                Offset = bottom * k - viewH;
+            }
+            Offset = Math.Clamp(Offset, 0, Most);
+            canvas.RenderTransform = Math.Abs(k - 1) < 1e-9 ? null : Matrix2D.Scale((float)k, (float)k);
+            double x = RenderBounds.X + Math.Max(0, (viewW - natural.Width * k) / 2);
+            canvas.Arrange(new Rect(x, RenderBounds.Y - Offset, natural.Width, natural.Height));
+            return finalSize;
+        }
+
+        public override void OnRender(DrawingContext dc)
+        {
+            double content = natural.Height * k;
+            if (content <= viewH) { thumb = default; return; }
+            double trackX = RenderBounds.X + viewW;
+            dc.DrawRectangle(Track, null, new Rect(trackX, RenderBounds.Y, BarWidth, viewH));
+            double thumbH = Math.Max(24, viewH * viewH / content);
+            thumb = new Rect(trackX + 2, RenderBounds.Y + (Most > 0 ? Offset / Most * (viewH - thumbH) : 0), BarWidth - 4, thumbH);
+            dc.DrawRoundedRectangle(Thumb, null, thumb, 4, 4);
+        }
+
+        public override Element? HitTest(Point p)
+        {
+            if (Visibility != Visibility.Visible || !IsHitTestVisible || !new Rect(RenderBounds.X, RenderBounds.Y, RenderBounds.Width, viewH).Contains(p)) return null;
+            if (p.X < RenderBounds.X + viewW)
+            {
+                double ox = canvas.RenderBounds.X, oy = canvas.RenderBounds.Y;
+                if (canvas.HitTest(new Point(ox + (p.X - ox) / k, oy + (p.Y - oy) / k)) is { } hit && !ReferenceEquals(hit, canvas)) return hit;
+            }
+            return this;                                                  // the bar and the free ground between the places are the view's own: the wheel and the bar work anywhere over it
+        }
+
+        public override void OnMouseWheel(MouseWheelEventArgs e)
+        {
+            ScrollTo(Offset - e.Delta * WheelStep);
+            e.Handled = true;
+        }
+
+        public override void OnMouseDown(MouseButtonEventArgs e)
+        {
+            if (e.Button != MouseButton.Left || e.Position.X < RenderBounds.X + viewW || Most <= 0) return;
+            if (thumb.IsEmpty || !thumb.Contains(e.Position))              // a click on the track puts the thumb's middle there
+            {
+                double travel = Math.Max(1, viewH - Math.Max(24, viewH * viewH / (natural.Height * k)));
+                ScrollTo((e.Position.Y - RenderBounds.Y - thumb.Height / 2) / travel * Most);
+            }
+            (dragging, dragFrom, dragOffset) = (true, e.Position.Y, Offset);
+            e.Handled = true;
+        }
+
+        public override void OnMouseMove(MouseEventArgs e)
+        {
+            if (!dragging) return;
+            double travel = viewH - Math.Max(24, viewH * viewH / (natural.Height * k));
+            if (travel > 0 && Most > 0) ScrollTo(dragOffset + (e.Position.Y - dragFrom) / travel * Most);
+            e.Handled = true;
+        }
+
+        public override void OnMouseUp(MouseButtonEventArgs e)
+        {
+            if (!dragging || e.Button != MouseButton.Left) return;
+            dragging = false;
+            e.Handled = true;
+        }
     }
 
     /// <summary>A node's board: a click is a tap, and the tap says which node (the router decides whether it goes anywhere).</summary>

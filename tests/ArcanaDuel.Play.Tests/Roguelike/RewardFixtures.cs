@@ -25,6 +25,13 @@ internal static class Fx
         S("storm.made", "storm", 5) with { Fusion = new Fusion("storm.a", "storm.b", "storm") },   // only made in a duel, in no deck
     });
 
+    /// <summary>The real card file with the characters of the roguelike floors (C6) taken out, so the enemies of a run are plain computer wizards again: for the tests of
+    /// the seat rules that were written before the floors had their enemies. The tests of those enemies use the whole pack (RunEnemiesTests).</summary>
+    public static ContentPack NoEnemyContent { get; } = SampleContent.StarterPack with
+    {
+        Characters = SampleContent.StarterPack.Characters.Where(c => c.Roguelike is null).ToArray(),
+    };
+
     public static IEnumerable<string> Ids(IEnumerable<Spell> spells) => spells.Select(s => s.Id);
 
     public static Run RunOf(string school, int level, int health = 100, int seed = 77, long xp = 0, int gold = 0, int arc = 1) =>

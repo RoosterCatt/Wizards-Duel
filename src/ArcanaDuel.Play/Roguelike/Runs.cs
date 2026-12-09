@@ -14,11 +14,12 @@ public static class Runs
 
     /// <summary>
     /// The first state of a new run on <paramref name="floor"/> (1 to 5). The wizard is at the floor's start level (<see cref="Arc.StartLevel"/>: 1, 50, 100, 130, 170)
-    /// with full health, no XP, <see cref="StartGold"/> gold and no cards: <see cref="Run.Deck"/> is null (a ready-made deck is dealt for each fight until C6 gives
-    /// real start decks). The floor's map is made from the seed and the player is at its start (<see cref="Run.At"/> null). The floor's plain starting gear set (spec 5.4)
+    /// with full health, no XP, <see cref="StartGold"/> gold and no cards. <see cref="Run.Deck"/> is the school's start deck for that level (<see cref="StartDeck"/>) when a
+    /// <paramref name="pack"/> is given, else null (a ready-made deck is dealt for each fight: what a test without content, or a pack with no start deck, gets). The screens
+    /// always pass their pack. The floor's map is made from the seed and the player is at its start (<see cref="Run.At"/> null). The floor's plain starting gear set (spec 5.4)
     /// is C7's: the gear lists stay empty. Which floors a player may choose is <see cref="RunStore.StartableFloors"/>, the screen's to offer; this only builds.
     /// </summary>
-    public static Run New(int seed, string school, int floor)
+    public static Run New(int seed, string school, int floor, ContentPack? pack = null)
     {
         if (floor < 1 || floor > Arcs.All.Count) throw new ArgumentOutOfRangeException(nameof(floor), floor, "A floor is numbered 1 to 5.");
         if (!DuelSetup.Schools.Contains(school ?? "", StringComparer.OrdinalIgnoreCase)) throw new ArgumentException($"'{school}' is not one of the seven schools.", nameof(school));
@@ -26,9 +27,23 @@ public static class Runs
         return new Run(
             Seed: seed, School: school!, Arc: floor, Level: arc.StartLevel, Xp: 0,
             Health: WizardLevels.Exact(school!, arc.StartLevel).Health, Gold: StartGold,
-            Collection: new Dictionary<string, int>(), Deck: null,
+            Collection: new Dictionary<string, int>(), Deck: pack is null ? null : StartDeck(pack, school!, arc.StartLevel),
             GearWorn: Array.Empty<string>(), GearBag: Array.Empty<string>(),      // C7 puts the plain universal gear set here
             Map: MapMaker.Make(seed, arc), At: null, Done: Array.Empty<int>(), Version: Run.CurrentVersion);
+    }
+
+    /// <summary>The id of the start deck of a school at a floor's start level: <c>deck.rogue-start-fire</c> at level 1, <c>deck.rogue-start-fire-50</c> at 50 (100, 130, 170 alike).
+    /// Made by <c>tools/make-start-decks.py</c> into the card file; the ids are the same there.</summary>
+    public static string StartDeckId(string school, int startLevel) =>
+        startLevel <= 1 ? $"deck.rogue-start-{school.ToLowerInvariant()}" : $"deck.rogue-start-{school.ToLowerInvariant()}-{startLevel}";
+
+    /// <summary>The start deck of this school for a floor's start level, or null when the pack has none (the run then deals a ready-made deck for each fight).
+    /// Every card in it is at or below the level (<see cref="Spell.Level"/>), and its limits are the deck-limit ladder of that level (R6, ruling CH).</summary>
+    public static Deck? StartDeck(ContentPack pack, string school, int startLevel)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        string id = StartDeckId(school, startLevel);
+        return pack.Decks.FirstOrDefault(d => d.Id == id);
     }
 
     /// <summary>The nodes the player may enter now: at the floor's start the first row, else the nodes the node the player is on leads to (none after the boss).</summary>
@@ -89,19 +104,72 @@ public static class Runs
     }
 
     // ---- XP of a fight: content (C6) ----
-    // The XP an event and its enemies give is content, set by C6 and tuned at the balance stop (RunEvents). Until C6 puts it in the card file there is no number to
-    // read, and a screen must not make one up, so these three give 0: nothing levels yet. They are the ONE place C6 changes; the screens already call them.
+    // Every number here is [ours] and a first pass for the balance stop (C8): the research (docs/w101-reference/roguelike-progression.md) has the XP a level needs
+    // (RunXpTable) but nothing on what a fight pays. The aim: a run that wins the duel of every one of rows 1 to 14 reaches about level 45 (Arc.BossMinLevel) at the
+    // boss, as the map's levels rise three a row. A fight at level L therefore pays about FightFactor x (the XP of level L): the player is then about three levels
+    // up after each row. The formula is for seats that have no number of their own; a content character carries its own XP (card file, roguelike.xp), which is
+    // this formula at its level, and a test holds the two together.
 
-    /// <summary>The XP of the event itself (the node's). C6.</summary>
-    public static long EventXp(MapNode node) => 0;
+    /// <summary>[ours] A fight at level L pays about this many times the XP that level L needs, shared out over the seats of the fight. tools/make-arc1-roster.py has the same number.</summary>
+    public const double FightFactor = 3.8;
 
-    /// <summary>The XP of each enemy of this duel, in order (an elite seat will be worth more). The count is what gold is paid by. C6.</summary>
-    public static IReadOnlyList<long> EnemyXp(RunDuelPlan duel)
+    /// <summary>[ours] What a seat of this kind is worth against a regular one.</summary>
+    public static double KindFactor(RoguelikeKind kind) => kind switch
     {
-        ArgumentNullException.ThrowIfNull(duel);
-        return duel.Plan.SideB.Select(_ => 0L).ToArray();
+        RoguelikeKind.Regular => 1.0,
+        RoguelikeKind.Elite => 1.5,
+        RoguelikeKind.Miniboss => 2.5,
+        RoguelikeKind.Boss => 4.0,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a kind of enemy."),
+    };
+
+    /// <summary>
+    /// [ours] The XP of one enemy of this kind at this level: <see cref="FightFactor"/> x <see cref="KindFactor"/> x the XP the level needs, divided by the seats that fight
+    /// at that level (<see cref="RunDuels.EnemyCount"/> for a regular or elite; a miniboss and a boss fight alone, the XP of a boss node is its boss's and its elite's added),
+    /// rounded to the nearest 5, at least 5. The level is kept inside 1 to 180.
+    /// </summary>
+    public static long FormulaXp(RoguelikeKind kind, int level)
+    {
+        int at = Math.Clamp(level, 1, RunLevels.MaxLevel);
+        int seats = kind is RoguelikeKind.Regular or RoguelikeKind.Elite ? RunDuels.EnemyCount(at) : 1;
+        double xp = FightFactor * KindFactor(kind) * RunLevels.XpFor(at) / seats;
+        return Math.Max(5, (long)Math.Floor(xp / 5 + 0.5) * 5);
     }
 
-    /// <summary>The XP of one elite at this level (what a campfire's strengthen is worth twice). C6.</summary>
-    public static long EliteXp(int level) => 0;
+    /// <summary>[ours] The XP of the event itself, flat by the kind of node (the same for every level): the little a duel's own reward adds beside its enemies, which carry the
+    /// weight. A node without a fight pays nothing. A dungeon pays it for each of its three fights.</summary>
+    public static long EventXp(MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.Kind switch
+        {
+            EventKind.Duel => 10,
+            EventKind.PvPDuel => 15,
+            EventKind.Mystery => 10,
+            EventKind.Dungeon => 25,
+            EventKind.Boss => 100,
+            _ => 0,
+        };
+    }
+
+    /// <summary>The XP of each enemy of this duel, in order. A seat that is a content character pays that character's own XP (its card-file number; one without a
+    /// roguelike block is worth a regular of its level); a plain wizard pays <see cref="FormulaXp"/> at its level, as an elite where its slot rolled one. The count is what gold is paid by.</summary>
+    public static IReadOnlyList<long> EnemyXp(ContentPack pack, RunDuelPlan duel)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(duel);
+        return duel.Plan.SideB.Select((seat, i) =>
+        {
+            if (seat.Character is { } id)
+            {
+                var def = pack.CharacterById(id);
+                return def.Roguelike?.Xp ?? FormulaXp(RoguelikeKind.Regular, def.Build.Level);
+            }
+            bool elite = i < duel.EnemyElite.Count && duel.EnemyElite[i];
+            return FormulaXp(elite ? RoguelikeKind.Elite : RoguelikeKind.Regular, seat.Level ?? duel.Plan.Level);
+        }).ToArray();
+    }
+
+    /// <summary>[ours] The XP of one elite at this level (what a campfire's strengthen is worth twice): <see cref="FormulaXp"/> of an elite.</summary>
+    public static long EliteXp(int level) => FormulaXp(RoguelikeKind.Elite, level);
 }

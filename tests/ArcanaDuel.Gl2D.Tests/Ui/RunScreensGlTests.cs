@@ -609,6 +609,88 @@ public sealed class RunScreensGlTests : IDisposable
         Assert.NotEmpty(a.ButtonIds);
     });
 
+    /// <summary>One question-mark node for each story (the first node, counting from 0, whose roll is that story) in this run: the page of that node shows that story.</summary>
+    private static Dictionary<string, MapNode> StoryNodes(RogueRun run) =>
+        Enumerable.Range(0, 4000).Select(i => EventNode(EventKind.Mystery) with { Id = i })
+            .Select(n => (Node: n, Roll: Mystery.Roll(run, n))).Where(x => x.Roll.Kind == MysteryKind.Story)
+            .GroupBy(x => Stories.For(x.Roll).Id).ToDictionary(g => g.Key, g => g.First().Node);
+
+    [Fact]
+    public void Story_ShowsThreeChoices_AndEachChoiceGivesItsReward() => Quiet(() =>
+    {
+        var run = RunAt(12, gold: 5);
+        int max = WizardLevels.Exact("fire", 12).Health;
+        var nodes = StoryNodes(run);
+        Assert.Equal(Stories.All.Count, nodes.Count);                                     // every story can be reached by a question mark of this run
+        foreach (var (id, node) in nodes)
+        {
+            var page = new RunEventPage(run, node, Pack);
+            Mount(page);
+            var story = page.TheStory!;
+            Assert.Equal(id, story.Id);
+            Assert.Equal(MysteryKind.Story, page.Rolled!.Kind);
+            // The story's own words and exactly its three choices, each on a board with the choice's own label; no way on before a choice is made.
+            Assert.Contains(story.Intro, Words(page));
+            Assert.Equal(new[] { "StoryChoice_0", "StoryChoice_1", "StoryChoice_2" }, page.ButtonIds.Order());
+            Assert.Equal(story.Choices.Select(c => c.Label), Enumerable.Range(0, 3).Select(i => page.Button($"StoryChoice_{i}")!.Text));
+            Assert.Null(page.Button("EventContinue"));
+
+            // Each choice, on a page of its own, clicked: the run changes by that reward and nothing else (worked out here from the kind, not asked of Stories).
+            for (int i = 0; i < 3; i++)
+            {
+                var p = new RunEventPage(run, node, Pack);
+                var host = Mount(p);
+                StepResult? step = null;
+                p.Finished += s => step = s;
+                var choice = story.Choices[i];
+                Click(host, p.Button($"StoryChoice_{i}")!);
+                Frame(host);
+                Assert.Null(step);                                                         // the step ends with Continue, not with the click
+                Assert.Equal(new[] { "EventContinue" }, p.ButtonIds);
+                Assert.Contains(p.StoryGave!.Words, Words(p));
+                Click(host, p.Button("EventContinue")!);
+                var r = step!.Run;
+                string at = $"{id}/{i}";
+                Assert.Contains(node.Id, r.Done);
+                Assert.Equal(node.Id, r.At);
+                Assert.False(step.RunOver, at);
+                var n = (int)choice.Reward.Amount;
+                switch (choice.Reward.Kind)
+                {
+                    case StoryRewardKind.Nothing:
+                        Assert.Equal((5, run.Health, 12, 0L), (r.Gold, r.Health, r.Level, r.Xp));
+                        Assert.Empty(r.Collection);
+                        Assert.False(step.OffersReward, at);
+                        break;
+                    case StoryRewardKind.Gold:
+                        Assert.Equal(5 + n * (10 + 12), r.Gold);                           // one enemy's gold is 10 + the node's level
+                        Assert.Equal((run.Health, 12, 0L), (r.Health, r.Level, r.Xp));
+                        break;
+                    case StoryRewardKind.Xp:
+                        Assert.True(r.Xp > 0 || r.Level > 12, at);
+                        Assert.Equal(5, r.Gold);
+                        break;
+                    case StoryRewardKind.Heal:
+                        Assert.Equal(Math.Min(max, run.Health + (int)Math.Round(max * choice.Reward.Amount, MidpointRounding.AwayFromZero)), r.Health);
+                        Assert.Equal((5, 12, 0L), (r.Gold, r.Level, r.Xp));
+                        break;
+                    case StoryRewardKind.CardPick:
+                        Assert.True(step.OffersReward, at);                                // the router shows the card reward as it shows a win's
+                        Assert.Equal((5, run.Health), (r.Gold, r.Health));
+                        break;
+                    case StoryRewardKind.Pack:
+                        Assert.Equal(Rewards.PackSize, r.Collection.Values.Sum());
+                        Assert.Equal((5, run.Health), (r.Gold, r.Health));
+                        break;
+                }
+                // CONTROL: a second pick on a finished story changes nothing (the page does not give two rewards).
+                var before = p.StoryGave;
+                p.Choose((i + 1) % 3);
+                Assert.Same(before, p.StoryGave);
+            }
+        }
+    });
+
     [Fact]
     public void Dungeon_ShowsItsFirstFight_AndFightsGoThroughTheRouter() => Quiet(() =>
     {
@@ -767,5 +849,194 @@ public sealed class RunScreensGlTests : IDisposable
             Assert.StartsWith("rogue.", id);
             Assert.NotNull(CardArt.For(id, Palette.SchoolColour("fire")));
         }
+    });
+
+    // ---- the map that scrolls (0.8.4.2 C6, user: "events larger ... map scrolls up to the boss"): the screen only SHOWS what Runs.NextNodes decides ----
+
+    /// <summary>A run of floor 1 taken <paramref name="steps"/> steps up the map (always the first place offered), by Play's own rules.</summary>
+    private static RogueRun Climbed(int steps)
+    {
+        var run = Runs.New(7, "fire", 1);
+        for (int i = 0; i < steps; i++) run = RunEvents.Finished(run, Runs.NextNodes(run)[0]);
+        return run;
+    }
+
+    /// <summary>The page of the run, laid out and drawn once at this size (a frame draws the bar, whose thumb is then known).</summary>
+    private static (RunMapPage Map, UiHost Host) MapOf(RogueRun run, int w = W, int h = H)
+    {
+        var map = new RunMapPage(run, PlaySpeed.Normal);
+        return (map, Mount(map, w, h));
+    }
+
+    private static Point Middle(Rect r) => new(r.Left + r.Width / 2, r.Top + r.Height / 2);
+
+    private static int BossId(RogueRun run) => run.Map.Nodes.Single(n => n.Kind == EventKind.Boss).Id;
+
+    [Fact]
+    public void Map_Start_ViewSitsAtTheBottom_RowOneShown() => Quiet(() =>
+    {
+        var (map, host) = MapOf(Runs.New(7, "fire", 1));
+        Assert.True(map.ScrollMost > 0);                                                       // the map is taller than the view
+        Assert.Equal(map.ScrollMost, map.ScrollOffset, 0.5);                                   // the view is at the bottom
+        Assert.All(map.Nodes.Where(n => n.Node.Row == 1), n => Assert.True(map.InView(n.Node.Id), $"row 1 node {n.Node.Id} in view"));
+        Assert.DoesNotContain(map.Nodes, n => n.Node.Kind == EventKind.Boss && map.InView(n.Node.Id));      // the boss is far above, not in view yet
+        // CONTROL: scrolled to the top, the very same page shows the boss and NOT row 1 (so "in view" is not true of everything).
+        map.ScrollTo(0);
+        Frame(host);
+        Assert.Contains(map.Nodes, n => n.Node.Kind == EventKind.Boss && map.InView(n.Node.Id));
+        Assert.DoesNotContain(map.Nodes, n => n.Node.Row == 1 && map.InView(n.Node.Id));
+    });
+
+    [Fact]
+    public void Map_AfterAStep_NextNodesAndTheRoadAheadAreInView() => Quiet(() =>
+    {
+        // At every step of the floor, at the smallest window the game allows and at the usual ones: the place the player stands on and every place Play says is next lie inside the view.
+        foreach (var (w, h) in new[] { (1280, 720), (960, 600), (1920, 1080) })
+            for (int steps = 0; steps <= 14; steps++)
+            {
+                var run = Climbed(steps);
+                var (map, _) = MapOf(run, w, h);
+                var next = Runs.NextNodes(run);
+                Assert.NotEmpty(next);
+                Assert.All(next, n => Assert.True(map.InView(n.Id), $"{w}x{h}, after {steps} steps: next node {n.Id} (row {n.Row}) in view; offset {map.ScrollOffset} of {map.ScrollMost}"));
+                if (run.At is { } at) Assert.True(map.InView(at), $"{w}x{h}, after {steps} steps: the place the player stands on is in view");
+                // The road ahead: a place of the row after the next one is (at least half) in view while there is such a row.
+                if (steps <= 13)
+                    Assert.Contains(map.Nodes, n => n.Node.Row == next[0].Row + 1 && map.ViewRect.Contains(Middle(map.NodeRect(n.Node.Id))));
+                // The player stands in the LOWER part of the view, unless the top of the map (the boss) is already in view.
+                if (map.ScrollOffset > 0 && run.At is { } here)
+                    Assert.True(Middle(map.NodeRect(here)).Y - map.ViewRect.Top > map.ViewRect.Height / 2, $"{w}x{h}, after {steps} steps: the player's place is in the lower half");
+                // The screen shows, Play decides: the open places are Play's, wherever the view is.
+                var open = next.Select(n => n.Id).OrderBy(i => i).ToArray();
+                Assert.Equal(open, map.Nodes.Where(n => n.Clickable).Select(n => n.Node.Id).OrderBy(i => i));
+            }
+        // CONTROL: the same run in the same window with the view held at the bottom (as it was at the start) does NOT have its next places in view once the player is well up the map.
+        var high = Climbed(8);
+        var (low, host) = MapOf(high);
+        Assert.All(Runs.NextNodes(high), n => Assert.True(low.InView(n.Id)));
+        low.ScrollTo(low.ScrollMost);
+        Frame(host);
+        Assert.All(Runs.NextNodes(high), n => Assert.False(low.InView(n.Id), "with the view held at the bottom the next places are out of it"));
+    });
+
+    [Fact]
+    public void Map_AfterARealStep_InTheRouter_TheViewFollows() => Quiet(() =>
+    {
+        var router = Router();
+        var first = NewRun(router);
+        Assert.Equal(first.ScrollMost, first.ScrollOffset, 0.5);                       // opens at the bottom
+        var node = First(router.CurrentRun!);
+        EnterNode(first, node);
+        FleeFight(router);
+        var after = Expect<RunMapPage>(router, AppRouter.Route.RunMap);                 // the page the router makes after the step
+        Assert.NotEmpty(Runs.NextNodes(router.CurrentRun!));
+        Assert.All(Runs.NextNodes(router.CurrentRun!), n => Assert.True(after.InView(n.Id)));
+        Assert.True(after.InView(node.Id));                                            // and the place just taken
+        // CONTROL: the next places are in view because of the page, not by luck: the same page held at the top of the map has them out of view.
+        after.ScrollTo(0);
+        router.Host.Layout(W, H);
+        Assert.All(Runs.NextNodes(router.CurrentRun!), n => Assert.False(after.InView(n.Id)));
+    });
+
+    [Fact]
+    public void Map_Boss_ComesIntoViewAsThePlayerClimbs_AndByWheelAndBar() => Quiet(() =>
+    {
+        Assert.False(MapOf(Climbed(0)).Map.InView(BossId(Climbed(0))));                // at the start: out of view
+        Assert.False(MapOf(Climbed(6)).Map.InView(BossId(Climbed(6))));                // part way: still out of view
+        var near = Climbed(14);
+        Assert.True(MapOf(near).Map.InView(BossId(near)));                             // next to the boss: the boss row is in view, at the end of the climb
+
+        // Free scroll from the start, by the real mouse events: the wheel moves the view up a little each notch ...
+        var (map, host) = MapOf(Climbed(0));
+        var centre = Middle(map.ViewRect);
+        double before = map.ScrollOffset;
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseWheel, (int)centre.X, (int)centre.Y, Wheel: 1));
+        Frame(host);
+        Assert.True(map.ScrollOffset < before && map.ScrollOffset > before - 400, "a notch of the wheel up scrolls up by a little");
+        double afterOne = map.ScrollOffset;
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseWheel, (int)centre.X, (int)centre.Y, Wheel: -1));
+        Frame(host);
+        Assert.Equal(before, map.ScrollOffset, 0.5);                                   // CONTROL: a notch down undoes it (and the wheel at the bottom stays at the bottom)
+        Assert.True(afterOne < before);
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseWheel, (int)centre.X, (int)centre.Y, Wheel: -5));
+        Frame(host);
+        Assert.Equal(map.ScrollMost, map.ScrollOffset, 0.5);
+
+        // ... and the thumb of the bar is dragged to the top: the boss row is reached.
+        var thumb = map.BarThumb;
+        Assert.False(thumb.IsEmpty);                                                   // a bar to drag is there, drawn at the right of the map
+        Assert.True(thumb.Left >= map.ViewRect.Right);
+        var grab = Middle(thumb);
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)grab.X, (int)grab.Y));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)grab.X, (int)grab.Y, Button: MouseButton.Left));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)grab.X, (int)map.ViewRect.Top - 30));     // past the top: held at the top
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)grab.X, (int)map.ViewRect.Top - 30, Button: MouseButton.Left));
+        Frame(host);
+        Assert.Equal(0, map.ScrollOffset, 0.5);
+        Assert.True(map.InView(BossId(Climbed(0))), "free scroll reaches the boss row");
+        // A click on the track (not the thumb) jumps there: at the bottom end of the track it goes to the bottom.
+        var track = new Point(map.ViewRect.Right + 7, map.ViewRect.Bottom - 4);
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)track.X, (int)track.Y, Button: MouseButton.Left));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)track.X, (int)track.Y, Button: MouseButton.Left));
+        Frame(host);
+        Assert.Equal(map.ScrollMost, map.ScrollOffset, 0.5);
+        Assert.False(map.InView(BossId(Climbed(0))));
+        // The scroll did not change what Play opens.
+        Assert.Equal(Runs.NextNodes(Climbed(0)).Select(n => n.Id).OrderBy(i => i), map.Nodes.Where(n => n.Clickable).Select(n => n.Node.Id).OrderBy(i => i));
+    });
+
+    [Fact]
+    public void Map_ClicksLandOnTheNodeShown_NotOnOneScrolledAwayOverTheHead() => Quiet(() =>
+    {
+        // At the bottom of the map, with places scrolled out above the view, a click is taken by the place under the mouse, and a place out of the view takes none (it must not catch a click meant for the Menu board above the map).
+        foreach (var (w, h) in new[] { (1280, 720), (960, 600) })        // the second is fitted to the width: the hit goes back through the scale
+        {
+            var (map, host) = MapOf(Runs.New(7, "fire", 1), w, h);
+            foreach (var n in map.Nodes)
+            {
+                var r = map.NodeRect(n.Node.Id);
+                var c = Middle(r);
+                if (map.InView(n.Node.Id)) Assert.Same(n.Element, host.Root!.HitTest(c));               // a place in view is the one hit at its centre
+                else if (r.Intersect(map.ViewRect).IsEmpty) Assert.NotSame(n.Element, host.Root!.HitTest(c));    // a place scrolled right out is hit by nothing
+            }
+            Assert.Contains(map.Nodes, n => map.NodeRect(n.Node.Id).Intersect(map.ViewRect).IsEmpty);       // CONTROL: there ARE places scrolled out, so the second branch ran
+            // And a click on the open place in view is a choice (Play still says it is open).
+            Node(map);
+        }
+
+        static void Node(RunMapPage map)
+        {
+            MapNode? chosen = null;
+            map.NodeChosen += n => chosen = n;
+            map.Enter(map.Nodes.First(n => n.Clickable).Node.Id);
+            Assert.NotNull(chosen);
+        }
+    });
+
+    [Fact]
+    public void Map_Nodes_AreBig_Readable_AndNeverOverlap() => Quiet(() =>
+    {
+        foreach (var (w, h) in new[] { (1280, 720), (1920, 1080), (2560, 1040) })
+        {
+            var (map, _) = MapOf(Climbed(3), w, h);
+            foreach (var n in map.Nodes)
+            {
+                var r = map.NodeRect(n.Node.Id);
+                Assert.True(r.Width >= RunMapPage.MinNodeSize && r.Height >= RunMapPage.MinNodeSize, $"{w}x{h}: node {n.Node.Id} is {r.Width:0}x{r.Height:0} on screen");
+                var level = All<TextBlock>(n.Element).Single(t => t.Text.StartsWith("Lv "));
+                Assert.True(level.FontSize >= 18, $"{w}x{h}: 'Lv N' is {level.FontSize} high");     // easily read at 1280x720 (the first map's was 13.5, shrunk to ~10)
+            }
+            // Rows do not overlap: no two places' boxes share any area.
+            var rects = map.Nodes.Select(n => map.NodeRect(n.Node.Id)).ToArray();
+            for (int i = 0; i < rects.Length; i++)
+                for (int j = i + 1; j < rects.Length; j++)
+                {
+                    var overlap = rects[i].Intersect(rects[j]);
+                    Assert.True(overlap.IsEmpty || overlap.Width * overlap.Height < 1, $"{w}x{h}: nodes {i} and {j} overlap");
+                }
+        }
+        // CONTROL: in a window far narrower than the game allows the map is fitted to the width and the places shrink below the minimum, so the check does measure what is on screen.
+        var (squeezed, _) = MapOf(Climbed(3), 500, 720);
+        Assert.True(squeezed.NodeRect(squeezed.Nodes[0].Node.Id).Width < RunMapPage.MinNodeSize);
     });
 }

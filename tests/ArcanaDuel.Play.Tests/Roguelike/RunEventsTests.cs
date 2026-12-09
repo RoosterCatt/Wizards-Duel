@@ -8,7 +8,7 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 /// fire 415 / 437 / 459 at levels 1 / 2 / 3, XP to the next level 45 / 115 at levels 1 / 2 (see RunLevelsTests).</summary>
 public class RunEventsTests
 {
-    private static ContentPack Real => SampleContent.StarterPack;
+    private static ContentPack Real => Fx.NoEnemyContent;   // plain wizards: the dungeon rules of C4 (the floor's own enemies are RunEnemiesTests)
     private static MapNode Camp(int level, int id = 6) => Fx.Node(level, EventKind.Campfire, id);
 
     // ---- campfire ----

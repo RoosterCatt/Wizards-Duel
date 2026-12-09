@@ -55,7 +55,7 @@ public sealed partial class AppRouter
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
-            run = Runs.New(NewRunSeed(), school, floor);
+            run = Runs.New(NewRunSeed(), school, floor, Pack);
             if (SaveRun()) ShowRunMap();
             else Sketch.Ask(root, "Roguelike", "The new run could not be saved, so it will not be there to continue.", answered: _ => ShowRunMap());
         };
@@ -125,7 +125,7 @@ public sealed partial class AppRouter
             if (ended) return;
             ended = true;
             runFlee = null;
-            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(plan), over.After.Player.Health));
+            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(Pack, plan), over.After.Player.Health));
         }
         screen.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };
         screen.Ended += End;
