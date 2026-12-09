@@ -11,7 +11,7 @@ namespace ArcanaDuel.App.Ui;
 
 /// <summary>The window: it routes between the pages, owns the settings, the signed-in player, the duel session and the lobby, and
 /// turns an engine-thread error into a plain message and a log beside the settings.</summary>
-internal sealed class MainWindow : Window
+internal sealed partial class MainWindow : Window
 {
     private static ContentPack Pack => SampleContent.StarterPack;
 
@@ -97,6 +97,20 @@ internal sealed class MainWindow : Window
         if (Content is TitleScreen) return;
         if (_duel is { } duel && Content == duel)
         {
+            if (_runFlee is { } fleeRun)
+            {
+                // A fight of a roguelike run: leaving is fleeing it, and the run goes on from its map with the wounds kept.
+                bool wasPaused = false;
+                if (_session is { CanPause: true } && !duel.Paused) { duel.TogglePause(); wasPaused = true; }
+                if (!Sketch.Ask(this, "To the menu", duel.FleeWords ?? "Flee this fight?", "Flee", "Stay"))
+                {
+                    if (wasPaused) duel.TogglePause();
+                    return;
+                }
+                if (duel.Paused) duel.TogglePause();
+                fleeRun();
+                return;
+            }
             bool paused = false;
             if (duel.IsWatching)
             {
@@ -189,7 +203,8 @@ internal sealed class MainWindow : Window
         DisposeSession();
         var self = new ModesPerson(_player?.Name ?? "You", Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool : null,
             _player is null ? null : Badges.Worn(_player)?.Name, IsHost: false, IsMe: true);
-        var page = new ModesPage(null, self, Pack, _modeId);
+        _run = null;
+        var page = new ModesPage(null, self, Pack, _modeId, runSaved: _player is not null && RogueStore.Exists(_player.Name));
         page.ModeSelected += id => _modeId = id;
         page.BackPressed += ShowTitle;
         page.GoWanted += mode =>
@@ -200,6 +215,11 @@ internal sealed class MainWindow : Window
             {
                 if (_player is null) ShowSignIn(ShowTournament, ShowModes);
                 else ShowTournament();
+            }
+            else if (mode.Id == GameModes.Roguelike)
+            {
+                if (_player is null) ShowSignIn(ShowRogue, ShowModes);
+                else ShowRogue();
             }
         };
         page.BossesChosen += ShowBosses;
@@ -501,6 +521,7 @@ internal sealed class MainWindow : Window
 
     private void DisposeSession()
     {
+        _runFlee = null;
         _duel?.Stop();
         _duel = null;
         _session?.Dispose();

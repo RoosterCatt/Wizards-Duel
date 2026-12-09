@@ -35,10 +35,10 @@ public static class GameModes
         new(Bosses, "Boss fights",
             "Four wizards stand together against eight bosses.\nPick the standard fight or the hard challenge.\nThe computer plays the wizards you leave out.",
             "mode.bosses", Solo: true, InLobby: true, ComingSoonInLobby: false),
-        // Not startable alone yet: C5 (the run start) turns Solo on. Until then the screens grey it and start nothing. Never in a lobby (spec 5.3).
+        // Startable alone since C5 (the run screens). Never in a lobby (spec 5.3): there it shows grey, "coming soon".
         new(Roguelike, "Roguelike",
             "Climb five floors, each a map of branching paths and a boss at the top.\nYour wizard keeps its level, cards and gold from fight to fight.\nPlayed alone.",
-            "mode.roguelike", Solo: false, InLobby: false, ComingSoonInLobby: true),
+            "mode.roguelike", Solo: true, InLobby: false, ComingSoonInLobby: true),
     };
 
     /// <summary>The mode with this id, or null.</summary>

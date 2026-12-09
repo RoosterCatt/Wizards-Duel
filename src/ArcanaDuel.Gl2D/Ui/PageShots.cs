@@ -33,7 +33,10 @@ public static class PageShots
         "deck-editor", "deck-editor-versions", "deck-editor-minion-spells", "draft-create-deck", "draft-done-are-you-sure", "draft-deck-locked", "fusing-versions", "cards", "cards-signs", "replays", "others", "others-problem",
         "lobby-host", "lobby-host-no-hamachi", "lobby-guest", "lobby-boss-list", "lobby-boss", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "lobby-all-cards",
         "tournament-one-life", "tournament-three-lives", "tournament-random", "tournament-draft-ready", "tournament-draft-opened", "tournament-host", "tournament-guest",
-        "tournament-drawn", "tournament-round", "tournament-finished-duel", "tournament-over", "end-lobby",
+        "tournament-drawn", "tournament-round", "tournament-finished-duel", "tournament-over",
+        "run-start", "run-start-new-player", "run-map-start", "run-map", "run-map-backpack-gear", "run-map-backpack-deck", "run-map-backpack-settings", "run-map-backpack-save",
+        "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-mystery", "run-event-dungeon",
+        "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared", "end-lobby",
     };
 
     /// <summary>The addresses of the lobby pages: a Hamachi one and an Ethernet one, the same everywhere.</summary>
@@ -145,6 +148,7 @@ public static class PageShots
             "Nobody answers at 25.12.34.56. Is the host's lobby open, are you both in the same Hamachi network, and did the host let WizardsDuel through the Windows firewall?"));
         foreach (var page in LobbyPages(pack, decks)) yield return page;
         foreach (var page in TournamentPages(pack, decks)) yield return page;
+        foreach (var page in RunShots.Pages()) yield return page;
         yield return ("end-lobby", EndScene.WithCircle(new EndScreen(broken, fromLobby: true)));
     }
 

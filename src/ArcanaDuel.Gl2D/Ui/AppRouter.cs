@@ -17,7 +17,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// Esc and the Menu button go to the title as in WPF (in a duel or a lobby it is asked first, for leaving is fleeing it or ends being in the lobby); Esc on the title quits. Settings are read from the folder when the router is made and the last choices and the window size are saved by <see cref="SaveAndClose"/>.
 /// <para>The program feeds it the window: <see cref="Dispatch"/> each event, <see cref="Tick"/> each frame, <see cref="Render"/> to draw, and ends when <see cref="QuitRequested"/>.</para>
 /// </summary>
-public sealed class AppRouter
+public sealed partial class AppRouter
 {
     /// <summary>The pages that can be on the screen.</summary>
     public enum Route
@@ -26,6 +26,8 @@ public sealed class AppRouter
         Schools, Rules, Others, Cards, Decks, DeckEditor, Stats, Badges, Bosses, Replays, Lobby, Tournament, Draft,
         /// <summary>The mode selection page (0.8.4.2), alone or as the lobby's first page.</summary>
         Modes,
+        /// <summary>The pages of a roguelike run (0.8.4.2, C5): its start, the map of a floor, an event of a node, a card reward and the end of the run.</summary>
+        RunStart, RunMap, RunEvent, RunReward, RunOver,
     }
 
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -129,6 +131,11 @@ public sealed class AppRouter
         LobbyScreen => Route.Lobby,
         TournamentScreen => Route.Tournament,
         DraftPage => Route.Draft,
+        RunStartPage => Route.RunStart,
+        RunMapPage => Route.RunMap,
+        RunEventPage => Route.RunEvent,
+        RewardPickPage => Route.RunReward,
+        RunOverPage => Route.RunOver,
         _ => Route.ComingSoon,          // only the ComingSoon board itself (nothing in the routing makes it any more) or a page this router does not know
     };
 
@@ -232,6 +239,23 @@ public sealed class AppRouter
         if (current is TitleScreen) return;
         if (duel is { } screen && ReferenceEquals(current, screen))
         {
+            if (runFlee is { } fleeRun)
+            {
+                // A fight of a roguelike run: leaving is fleeing it, and the run goes on from its map with the wounds kept.
+                bool wasPaused = false;
+                if (session is { CanPause: true } && !screen.Paused) { screen.TogglePause(); wasPaused = true; }
+                Sketch.Ask(root, "To the menu", screen.FleeWords ?? "Flee this fight?", "Flee", "Stay", answered: yes =>
+                {
+                    if (!yes)
+                    {
+                        if (wasPaused && ReferenceEquals(duel, screen)) screen.TogglePause();
+                        return;
+                    }
+                    if (screen.Paused) screen.TogglePause();
+                    if (ReferenceEquals(duel, screen)) fleeRun();
+                });
+                return;
+            }
             if (screen.IsWatching)
             {
                 if (replaying) { LeaveToTitle(); return; }
@@ -278,6 +302,7 @@ public sealed class AppRouter
     /// <summary>Stops the duel screen and lets go of the session of the duel that was played (Show does it for every page but the duel).</summary>
     private void DisposeSession()
     {
+        runFlee = null;
         duel?.Stop();
         duel = null;
         session?.Dispose();
@@ -331,7 +356,8 @@ public sealed class AppRouter
         DisposeSession();
         var self = new ModesPerson(player?.Name ?? "You", Palette.IsMainSchool(lastChoices.PlayerSchool) ? lastChoices.PlayerSchool : null,
             player is null ? null : Badges.Worn(player)?.Name, IsHost: false, IsMe: true);
-        var page = new ModesPage(null, self, Pack, modeId);
+        run = null;
+        var page = new ModesPage(null, self, Pack, modeId, runSaved: player is not null && RogueStore.Exists(player.Name));
         page.ModeSelected += id => modeId = id;
         page.BackPressed += ShowTitle;
         page.GoWanted += mode =>
@@ -342,6 +368,11 @@ public sealed class AppRouter
             {
                 if (player is null) ShowSignIn(ShowTournament, ShowModes);
                 else ShowTournament();
+            }
+            else if (mode.Id == GameModes.Roguelike)
+            {
+                if (player is null) ShowSignIn(ShowRogue, ShowModes);
+                else ShowRogue();
             }
         };
         page.BossesChosen += ShowBosses;
