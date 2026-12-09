@@ -196,6 +196,7 @@ internal static class Shots
                 Page("lobby-all-cards", AloneScreen(cardsHost, decks));
                 Page("deck-editor-minion-spells", MinionSpells(w, h));
                 TournamentPages(Page, addresses, decks);
+                RunShots.Pages(Page);
                 Page("end-lobby", new EndScreen(broken, fromLobby: true));
             }
             foreach (var guest in crowdGuests) guest.Dispose();

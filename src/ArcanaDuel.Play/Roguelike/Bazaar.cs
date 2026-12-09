@@ -88,4 +88,68 @@ public static class Bazaar
         var spells = Rewards.Draw(Rewards.Eligible(pack, run.School, run.Level), SpellSlots, rng);
         return new BazaarStock(spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray(), Array.Empty<string>());
     }
+
+    // ---- the deals: the rules of buying, selling and rerolling. A screen listens; it asks here and shows what comes back. They use only the numbers above. ----
+
+    /// <summary>
+    /// What a deal gave back. <see cref="Run"/> is the run after it (the same run, untouched, when <see cref="Ok"/> is false); <see cref="Why"/> says in plain words
+    /// why a deal was refused (null when it went through). <see cref="Stock"/> is set by <see cref="Buy"/> only: the shelves after the sale (or the same shelves when refused).
+    /// </summary>
+    public sealed record Deal(Run Run, bool Ok, string? Why)
+    {
+        public BazaarStock? Stock { get; init; }
+    }
+
+    /// <summary>
+    /// Buy one copy of <paramref name="offer"/>'s spell. "Stock gone" is checked against <paramref name="stock"/>, the shelves the caller holds: the spell has to be on them
+    /// (matched by id, and the price paid is the shelf's own, never the caller's), and a sale takes it off, so the same offer can not be bought twice from one stock.
+    /// Refused: not on the shelves; gold less than the price. On success the price leaves <see cref="Run.Gold"/> and one copy joins <see cref="Run.Collection"/>
+    /// (on top of any copies already owned), and <see cref="Deal.Stock"/> is the shelves without it. The caller saves the run.
+    /// </summary>
+    public static Deal Buy(Run run, BazaarStock stock, BazaarOffer offer)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(stock);
+        ArgumentNullException.ThrowIfNull(offer);
+        int at = -1;
+        for (int i = 0; i < stock.Spells.Count && at < 0; i++)
+            if (stock.Spells[i].Spell.Id == offer.Spell.Id) at = i;
+        if (at < 0) return new Deal(run, false, $"'{offer.Spell.Id}' is not on sale (already bought, or not on these shelves).") { Stock = stock };
+        int price = stock.Spells[at].Price;
+        if (run.Gold < price) return new Deal(run, false, $"It costs {price} gold and you have {run.Gold}.") { Stock = stock };
+
+        var collection = new Dictionary<string, int>(run.Collection);
+        collection[offer.Spell.Id] = collection.GetValueOrDefault(offer.Spell.Id) + 1;
+        var left = new BazaarStock(stock.Spells.Where((_, i) => i != at).ToArray(), stock.Gear);
+        return new Deal(run with { Gold = run.Gold - price, Collection = collection }, true, null) { Stock = left };
+    }
+
+    /// <summary>
+    /// Sell one copy of <paramref name="spell"/> from the collection for <see cref="SpellSellPrice"/>. Refused: no copy owned; a spell with no level (it has no price, so no
+    /// sell price). On success one copy leaves <see cref="Run.Collection"/> (the entry goes when the last copy does) and the sell price joins <see cref="Run.Gold"/>.
+    /// A deck that holds the copy is the caller's to check (gear is C7's and not sold here).
+    /// </summary>
+    public static Deal Sell(Run run, Spell spell)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(spell);
+        if (run.Collection.GetValueOrDefault(spell.Id) < 1) return new Deal(run, false, $"You have no copy of '{spell.Id}' to sell.");
+        if (spell.Level is null) return new Deal(run, false, $"'{spell.Id}' has no level, so it has no price.");
+
+        var collection = new Dictionary<string, int>(run.Collection);
+        if (--collection[spell.Id] == 0) collection.Remove(spell.Id);
+        return new Deal(run with { Gold = run.Gold + SpellSellPrice(spell), Collection = collection }, true, null);
+    }
+
+    /// <summary>
+    /// Pay for a reroll: <see cref="RerollPrice"/>(<paramref name="rerollsHere"/>) leaves <see cref="Run.Gold"/>; refused when gold is short. Only gold moves here: the screen
+    /// counts its own rerolls and asks <see cref="Stock"/> for the new shelves with <paramref name="rerollsHere"/> + 1.
+    /// </summary>
+    public static Deal Reroll(Run run, int rerollsHere)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        int price = RerollPrice(rerollsHere);
+        if (run.Gold < price) return new Deal(run, false, $"A reroll costs {price} gold and you have {run.Gold}.");
+        return new Deal(run with { Gold = run.Gold - price }, true, null);
+    }
 }

@@ -218,9 +218,9 @@ public sealed class ModesPageTests : IDisposable
     });
 
     [Fact]
-    public void Roguelike_GreySolo_AndComingSoonInLobby() => Sta.Run(() =>
+    public void Roguelike_StartableSolo_AndComingSoonInLobby() => Sta.Run(() =>
     {
-        // Alone: the preview and the text show, the Go does not.
+        // Alone (C5): the preview and the text show, and the Go starts it.
         var solo = new ModesPage(null, Me, Pack);
         Sta.Layout(solo, 1280, 720);
         var started = new List<string>();
@@ -229,18 +229,18 @@ public sealed class ModesPageTests : IDisposable
         Assert.Equal("Roguelike", solo.CornerTitle);
         Assert.Equal("mode.roguelike", solo.PreviewId);
         Assert.NotEmpty(solo.AboutLines);
-        Assert.False(solo.GoButton.IsEnabled);
-        Assert.NotEqual("", solo.Note);                                                              // and says why
-        Assert.True(solo.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike).Pick.Opacity < 1);   // greyed in the list
-        solo.GoButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        Assert.Empty(started);                                                                       // nothing starts
-
-        // CONTROL: the Duel can be started with the same click.
-        solo.Select(GameModes.Duel);
         Assert.True(solo.GoButton.IsEnabled);
         Assert.Equal("", solo.Note);
+        Assert.Equal(1, solo.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike).Pick.Opacity);   // not greyed in the list
         solo.GoButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        Assert.Equal(new[] { "duel" }, started);
+        Assert.Equal(new[] { "roguelike" }, started);
+
+        // With a saved run the same Go says "Continue run"; the other modes keep "Go".
+        var saved = new ModesPage(null, Me, Pack, runSaved: true);
+        saved.Select(GameModes.Roguelike);
+        Assert.Equal("Continue run", saved.GoButton.Content);
+        saved.Select(GameModes.Duel);
+        Assert.Equal("Go", saved.GoButton.Content);
 
         // In a lobby: "Roguelike (coming soon)", greyed, and the host's Go is off too.
         using var host = HostLobbyNamed("Zed");

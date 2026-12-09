@@ -199,6 +199,14 @@ public sealed class DuelSession : IDisposable
         return Start(pack, BossFights.PlanFor(pack, choices), new Seat(0, 0), link: null);
     }
 
+    /// <summary>Builds the duel of a roguelike run (<c>RunDuels</c>: the player is place (0, 0), everybody else a computer) and starts the engine thread.</summary>
+    public static DuelSession Start(ContentPack pack, Roguelike.RunDuelPlan run)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(run);
+        return Start(pack, run.Plan, new Seat(0, 0), link: null);
+    }
+
     /// <summary>Builds the duel of a plan for the person in the place <paramref name="own"/> and starts the engine thread.</summary>
     internal static DuelSession Start(ContentPack pack, DuelPlan plan, Seat own, IDuelLink? link)
     {

@@ -28,6 +28,7 @@ public sealed class ModesPage : LobbyPage
     private readonly HostLobby? _host;
     private readonly ModesPerson? _self;                // alone: the only plate
     private readonly ContentPack? _pack;
+    private readonly bool _runSaved;                    // alone: the player has a saved roguelike run, so its Go says "Continue run"
     private string _selected;
 
     private readonly List<(GameMode Mode, PickButton Pick)> _picks = new();
@@ -54,8 +55,10 @@ public sealed class ModesPage : LobbyPage
     /// <param name="lobby">The lobby this page shows; null = alone (then <paramref name="self"/> is the only plate).</param>
     /// <param name="pack">The cards, for the list of boss fights alone.</param>
     /// <param name="selected">The mode picked first (the one last looked at); the Duel by default.</param>
-    public ModesPage(Lobby? lobby, ModesPerson? self, ContentPack? pack, string? selected = null, Func<IReadOnlyList<LocalAddress>>? findAddresses = null)
+    /// <param name="runSaved">Alone: a saved roguelike run is waiting, so the Roguelike's Go says "Continue run".</param>
+    public ModesPage(Lobby? lobby, ModesPerson? self, ContentPack? pack, string? selected = null, Func<IReadOnlyList<LocalAddress>>? findAddresses = null, bool runSaved = false)
     {
+        _runSaved = runSaved && lobby is null;
         if (lobby is null && self is null) throw new ArgumentException("Alone, the page needs the player.", nameof(self));
         (_lobby, _host, _self, _pack) = (lobby, lobby as HostLobby, self, pack);
         _selected = GameModes.Find(selected)?.Id ?? GameModes.Duel;
@@ -269,6 +272,7 @@ public sealed class ModesPage : LobbyPage
 
         // A mode that cannot be started here says so in the corner; a guest's Go says whose it is in its tip.
         string? grey = Available(mode) ? null : InLobby ? $"{mode.Title} is not ready for lobbies yet." : $"{mode.Title} is not ready to play yet.";
+        _go.Text = mode.Id == GameModes.Roguelike && _runSaved ? "Continue run" : "Go";
         _go.SetReason(grey ?? (_lobby is not null && _host is null ? $"Only {people.First(p => p.IsHost).Name} picks what to play." : null));
         PageParts.Say(_note, grey ?? "");
 

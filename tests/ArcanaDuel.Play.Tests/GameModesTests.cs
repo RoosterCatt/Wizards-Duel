@@ -47,7 +47,7 @@ public sealed class GameModesTests
         Assert.Equal("Roguelike", rogue.TitleIn(lobby: false));
         Assert.False(rogue.InLobby);
         Assert.True(rogue.ComingSoonInLobby);
-        Assert.False(rogue.Solo);                  // C5 turns it on
+        Assert.True(rogue.Solo);                   // C5 turned it on (the run screens); never in a lobby
 
         foreach (var m in GameModes.All.Where(m => m.Id != GameModes.Roguelike))
         {

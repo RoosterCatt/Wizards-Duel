@@ -25,6 +25,7 @@ public sealed class DeckEditor : ScreenPage
 
     private readonly DeckBook? _book;
     private readonly Action<Deck>? _save;
+    private readonly bool _schoolLocked;
     /// <summary>In a draft: how many of each card the player has out of their packs. Null = every card.</summary>
     private readonly IReadOnlyDictionary<string, int>? _pool;
     private readonly TextBlock _clock = PageParts.Text("", 20, Sketch.Letters, bold: true);
@@ -67,14 +68,16 @@ public sealed class DeckEditor : ScreenPage
     }
 
     /// <summary>A deck of a draft: only the cards of <paramref name="pool"/>, as often as they are there; <paramref name="save"/> gets every change.</summary>
-    public DeckEditor(ContentPack pack, Deck deck, int level, IReadOnlyDictionary<string, int> pool, Action<Deck> save)
-        : this(pack, deck, level, null, pool ?? throw new ArgumentNullException(nameof(pool)), save ?? throw new ArgumentNullException(nameof(save)))
+    /// <param name="schoolLocked">The wizard keeps its school (a roguelike run): no school buttons.</param>
+    public DeckEditor(ContentPack pack, Deck deck, int level, IReadOnlyDictionary<string, int> pool, Action<Deck> save, bool schoolLocked = false)
+        : this(pack, deck, level, null, pool ?? throw new ArgumentNullException(nameof(pool)), save ?? throw new ArgumentNullException(nameof(save)), schoolLocked)
     {
     }
 
-    private DeckEditor(ContentPack pack, Deck deck, int level, DeckBook? book, IReadOnlyDictionary<string, int>? pool, Action<Deck>? save)
+    private DeckEditor(ContentPack pack, Deck deck, int level, DeckBook? book, IReadOnlyDictionary<string, int>? pool, Action<Deck>? save, bool schoolLocked = false)
     {
         _level = level;
+        _schoolLocked = schoolLocked;
         (_book, _pool, _save) = (book, pool, save);
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));
         Deck = deck ?? throw new ArgumentNullException(nameof(deck));
@@ -95,7 +98,7 @@ public sealed class DeckEditor : ScreenPage
         var how = PageParts.Text("Click a card to put it in, right click to take it out.", 17, Palette.Paper);
         how.VerticalAlignment = VerticalAlignment.Center;
         how.Margin = new Thickness(20, 0, 0, 0);
-        if (pool is not null) how.Text = "Only the cards out of your packs. Click to put one in, right click to take it out.";
+        if (pool is not null) how.Text = schoolLocked ? "Only the cards in your collection. Click to put one in, right click to take it out." : "Only the cards out of your packs. Click to put one in, right click to take it out.";
         _clock.VerticalAlignment = VerticalAlignment.Center;
         _clock.Margin = new Thickness(20, 0, 0, 0);
         var menu = PageParts.MenuButton();
@@ -217,7 +220,7 @@ public sealed class DeckEditor : ScreenPage
     }
 
     /// <summary>The school buttons are there: in a draft, and for the player's own decks.</summary>
-    internal bool SchoolsChangeable => _pool is not null || _book is not null && _book.IsOwn(Deck);
+    internal bool SchoolsChangeable => !_schoolLocked && (_pool is not null || _book is not null && _book.IsOwn(Deck));
 
     /// <summary>The starting-pip-school picker (item 15) is shown when the wizard's level grants school pips. The archmastery rating (<see cref="WizardLevels.Archmastery"/>) is 1 below level 50
     /// and 0.8 x level from 50 up, never 0, so under the house rule (school pips at every level, banked as BJ) every level grants them, as in the WPF game.</summary>
@@ -427,7 +430,8 @@ public sealed class DeckEditor : ScreenPage
     {
         if (_pool is null) return null;
         int have = _pool.GetValueOrDefault(spell.Id), used = DeckRules.Copies(Deck, spell.Id, false) + DeckRules.Copies(Deck, spell.Id, true);
-        return used < have ? null : have == 1 ? "You got only one of this card out of your packs." : $"You got only {have} of this card out of your packs.";
+        var (own, from) = _schoolLocked ? ("have", "in your collection") : ("got", "out of your packs");
+        return used < have ? null : have == 1 ? $"You {own} only one of this card {from}." : $"You {own} only {have} of this card {from}.";
     }
 
     private void Take(Deck deck)

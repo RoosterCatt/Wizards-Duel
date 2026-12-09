@@ -1373,11 +1373,14 @@ public sealed class DuelScreen : ScreenPage
         OnPicked(_session.Pass(), "You cannot pass now.");
     }
 
+    /// <summary>What the Flee question says when this duel is a fight of a roguelike run (a flee there keeps your wounds and counts as no loss); null = the plain words.</summary>
+    internal string? FleeWords { get; set; }
+
     private void DoFlee()
     {
         Refocus();
         if (_session is null) return;
-        Sketch.Ask(Over, "Flee", "Flee the duel? This counts as a loss.", "Flee", "Stay", answered: yes =>
+        Sketch.Ask(Over, "Flee", FleeWords ?? "Flee the duel? This counts as a loss.", "Flee", "Stay", answered: yes =>
         {
             if (yes) _session?.Flee();
             Refocus();

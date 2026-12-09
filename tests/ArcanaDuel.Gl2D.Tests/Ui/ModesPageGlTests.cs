@@ -286,9 +286,9 @@ public sealed class ModesPageGlTests : IDisposable
     }
 
     [Fact]
-    public void Roguelike_GreySolo_AndComingSoonInLobby()
+    public void Roguelike_StartableSolo_AndComingSoonInLobby()
     {
-        // Alone: the preview and the text show, the Go does not.
+        // Alone (C5): the preview and the text show, and the Go starts it.
         var solo = new ModesPage(null, Me, Pack);
         var ui = Mount(solo);
         var started = new List<string>();
@@ -298,19 +298,22 @@ public sealed class ModesPageGlTests : IDisposable
         Assert.Equal("Roguelike", solo.CornerTitle);
         Assert.Equal("mode.roguelike", solo.PictureId);                                                      // the picture really drawn
         Assert.NotEmpty(solo.AboutLines);
-        Assert.False(solo.GoButton.IsEnabled);
-        Assert.NotEqual("", solo.Note);                                                                      // and says why
-        Assert.True(solo.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike).Pick.Opacity < 1);        // greyed in the list
-        Click(ui, solo.GoButton);
-        Assert.Empty(started);                                                                               // nothing starts
-
-        // CONTROL: the Duel can be started with the same click.
-        solo.Select(GameModes.Duel);
-        Frame(ui);
         Assert.True(solo.GoButton.IsEnabled);
         Assert.Equal("", solo.Note);
+        Assert.Equal(1, solo.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike).Pick.Opacity);        // not greyed in the list
         Click(ui, solo.GoButton);
-        Assert.Equal(new[] { "duel" }, started);
+        Assert.Equal(new[] { "roguelike" }, started);
+
+        // With a saved run the same Go says "Continue run"; the other modes keep "Go". CONTROL: without a saved run it says "Go".
+        Assert.Equal("Go", solo.GoButton.Text);
+        var saved = new ModesPage(null, Me, Pack, runSaved: true);
+        var savedUi = Mount(saved);
+        saved.Select(GameModes.Roguelike);
+        Frame(savedUi);
+        Assert.Equal("Continue run", saved.GoButton.Text);
+        saved.Select(GameModes.Duel);
+        Frame(savedUi);
+        Assert.Equal("Go", saved.GoButton.Text);
 
         // In a lobby: "Roguelike (coming soon)", greyed, and the host's Go is off too.
         var host = OpenHost("Zed");
