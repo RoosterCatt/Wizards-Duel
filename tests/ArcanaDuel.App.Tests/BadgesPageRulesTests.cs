@@ -25,8 +25,8 @@ public sealed class BadgesPageRulesTests
             var texts = Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
 
             Assert.Contains(BadgesPage.BadgeRulesText, texts);
-            Assert.Contains("Damage (so far: 12,345)", texts);           // the Gentle duel's 500,000 does not count
-            Assert.Contains("Healing (so far: 2,500)", texts);
+            Assert.Contains("Damage (best duel: 12,345)", texts);        // the Gentle duel's 500,000 does not count
+            Assert.Contains("Healing (best duel: 2,500)", texts);
             Assert.Contains("Unlocks the ember edge, a common trim, for every school.", texts);
             Assert.Contains("Unlocks the inferno edge, a rare trim, for every school.", texts);
             Assert.Contains("Unlocks the blaze edge, an uncommon trim, for every school.", texts);

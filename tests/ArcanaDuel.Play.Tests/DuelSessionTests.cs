@@ -196,6 +196,7 @@ public sealed class DuelSessionTests
         DuelStep.Reshuffled rs => new HashSet<Seat> { rs.Seat },
         DuelStep.Passed p => new HashSet<Seat> { p.Seat },
         DuelStep.StunBlocked sb => new HashSet<Seat> { sb.Seat },
+        DuelStep.OutOfCards oc => new HashSet<Seat> { oc.Seat },       // the knockout is made before this step is sent: its health change shows here
         DuelStep.Defeated d => new HashSet<Seat> { d.Seat },
         DuelStep.Revived r => new HashSet<Seat> { r.Seat },
         DuelStep.AuraEnded a => new HashSet<Seat> { a.Seat },

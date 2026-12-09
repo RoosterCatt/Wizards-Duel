@@ -20,6 +20,11 @@ public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRe
     /// <summary>The highest roguelike floor (1 to 5) this player has cleared, 0 for none. Kept here, outside the run save, so a lost run does not lose it.</summary>
     public int RogueFloorsCleared { get; init; }
 
+    /// <summary>The full sets of school gear this player has worn in a Roguelike run, as "school.level" keys such as "ice.50" (<see cref="Badges.GearSetKey"/>), in
+    /// the order first worn. Kept here, outside the run save, like <see cref="RogueFloorsCleared"/>, so a lost run does not lose it; only ever added to
+    /// (<see cref="PlayerStore.RecordGearSet"/>). A file from before this field has none.</summary>
+    public IReadOnlyList<string> GearSetsWorn { get; init; } = Array.Empty<string>();
+
     /// <summary>What a later version of the game saved here. All versions share the file, so it is written back as it was.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
 }
@@ -98,6 +103,15 @@ public sealed class PlayerStore
     /// saved one changes nothing.</summary>
     public Player SetRogueFloors(Player player, int floorsCleared, out bool saved) =>
         Change(player, now => now with { RogueFloorsCleared = Math.Max(now.RogueFloorsCleared, floorsCleared) }, out saved);
+
+    /// <summary>Saves that the player has worn the full set of this key ("school.level", <see cref="Badges.GearSetKey"/>), like a duel. Sets are never un-worn: a key
+    /// already there changes nothing, a new one is added after the others (case makes no difference).</summary>
+    public Player RecordGearSet(Player player, string key, out bool saved)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return Change(player, now => (now.GearSetsWorn ?? Array.Empty<string>()).Contains(key, StringComparer.OrdinalIgnoreCase)
+            ? now : now with { GearSetsWorn = (now.GearSetsWorn ?? Array.Empty<string>()).Append(key.ToLowerInvariant()).ToArray() }, out saved);
+    }
 
     private Player Change(Player player, Func<Player, Player> change, out bool saved)
     {

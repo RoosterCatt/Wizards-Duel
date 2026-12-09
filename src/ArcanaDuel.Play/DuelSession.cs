@@ -1107,6 +1107,8 @@ public sealed class DuelSession : IDisposable
                 return Finish(p.Combatant, (b, a) => new DuelStep.Passed(_seats.SeatOf(p.Combatant), p.Reason) { Before = b, After = a });
             case DuelEvent.StunBlocked sb:
                 return Finish(sb.Combatant, (b, a) => new DuelStep.StunBlocked(_seats.SeatOf(sb.Combatant)) { Before = b, After = a });
+            case DuelEvent.OutOfCards oc:
+                return Finish(oc.Combatant, (b, a) => new DuelStep.OutOfCards(_seats.SeatOf(oc.Combatant)) { Before = b, After = a });
             case DuelEvent.Defeated d:
                 return Finish(d.Combatant, (b, a) => new DuelStep.Defeated(_seats.SeatOf(d.Combatant)) { Before = b, After = a });
             case DuelEvent.Revived r:

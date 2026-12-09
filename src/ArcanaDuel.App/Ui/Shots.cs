@@ -153,7 +153,8 @@ internal static class Shots
                     School = "storm", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Hard, BadgeRules = 1, DamageDealt = 4_000, Healing = 4_000, ZeroHits = 1,
                 }).Append(new DuelRecord { School = "storm", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Gentle, BadgeRules = 1, DamageDealt = 900_000 });
                 Page("badges", new BadgesPage(new Player("RoosterCat", DateTime.UtcNow, badgeDuels.ToArray())
-                    { Badge = "damage.100000", Looks = new Dictionary<string, string> { ["storm"] = "look.heal.uncommon" } }, (p, b, l) => p));
+                    { Badge = "damage.100000", Looks = new Dictionary<string, string> { ["storm"] = "look.heal.uncommon" },
+                        RogueFloorsCleared = 2, GearSetsWorn = new[] { "storm.50" } }, (p, b, l) => p));       // 0.8.4.2: two arcs of the Roguelike and the storm set at level 50 earned, the rest locked
                 Page("boss-page", new BossPage(SampleContent.StarterPack, new BossChoices { School = "fire", Helpers = new[] { new ComputerPick(new Seat(0, 2), "storm") } }, decks)
                     .With(b => b.Choose(new Seat(0, 2))));
                 Page("boss-list-modes", new ModesPage(null, soloPerson, SampleContent.StarterPack).With(m => { m.Select(GameModes.Bosses); m.ShowBossList(); }));

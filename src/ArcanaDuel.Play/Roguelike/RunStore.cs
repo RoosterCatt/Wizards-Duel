@@ -1,3 +1,4 @@
+using ArcanaDuel.Content;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -47,12 +48,26 @@ public sealed class RunStore
             string temp = $"{path}.{Environment.ProcessId}.tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(run, Json));
             File.Move(temp, path, overwrite: true);
+            RecordSetWorn(player, run);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
+    }
+
+    /// <summary>[0.8.4.2, C9b] Both games save the run after every step and on Save, always into the folder of the player files, so this is the one place both reach:
+    /// a run that is saved wearing a full set of school gear puts that set in the player's file (<see cref="RunGear.RecordSetWorn"/>, the starter pack, as both games
+    /// play). Does nothing for a player with no file, for a run of another pack, or when the set is there already; never fails the save.</summary>
+    private void RecordSetWorn(string player, Run run)
+    {
+        try
+        {
+            var players = new PlayerStore(_folder);
+            if (players.Find(player) is { } found) RunGear.RecordSetWorn(players, found, run, SampleContent.StarterPack, out _);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>

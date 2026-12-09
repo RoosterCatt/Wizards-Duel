@@ -441,6 +441,14 @@ public sealed class Combatant
         if (Shape is not null) EndShape();
     }
 
+    /// <summary>Out of cards: down with no damage dealt, for good. Health to 0 and every effect gone like <see cref="TakeDamage"/>, and its guardian
+    /// is gone too, so <c>BringBack</c> cannot raise it: it has no cards to go on with (ours, question EW).</summary>
+    internal void KnockOut()
+    {
+        Guardian = 0.0;
+        TakeDamage(Health);
+    }
+
     // --- taunt, pacify, beguile, confuse, guardian ---
 
     /// <summary>Rounds that creatures go for this one first; below 0 rounds that they leave it alone. People choose for themselves.</summary>

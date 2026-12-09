@@ -70,15 +70,15 @@ public sealed class BadgeRulesTests
     [Fact]
     public void Damage_and_healing_count_up_to_a_million_with_a_common_uncommon_and_rare_trim()
     {
-        // 6,000 + 4,000 damage against Hard and people: 10,000. A Gentle duel of 900,000 does not count.
-        var p = With(Duel(OpponentKind.Hard, damage: 6_000), Duel(OpponentKind.People, damage: 4_000), Duel(OpponentKind.Gentle, damage: 900_000),
+        // The best duel counts (0.8.4.2): 6,000 and 10,000 damage against Hard and people make 10,000 as the best, not 16,000. A Gentle duel of 900,000 does not count.
+        var p = With(Duel(OpponentKind.Hard, damage: 6_000), Duel(OpponentKind.People, damage: 10_000), Duel(OpponentKind.Gentle, damage: 900_000),
             Duel(OpponentKind.Hard, DuelResult.Lost, healing: 1_000_000));
         var ids = Earned(p);
         Assert.Equal(10_000, Badges.DamageDone(p));
         Assert.Equal(1_000_000, Badges.HealingDone(p));
         Assert.Contains("damage.1000", ids);
         Assert.Contains("damage.10000", ids);
-        Assert.DoesNotContain("damage.50000", ids);                 // control: counting the Gentle duel would earn it
+        Assert.DoesNotContain("damage.50000", ids);                 // control: counting the Gentle duel (or the 16,000 of the two) would earn it
         foreach (int step in Badges.TotalSteps) Assert.Contains($"heal.{step}", ids);
 
         var looks = Badges.LooksFor(p, "ice").Select(l => l.Id).ToArray();
@@ -89,8 +89,8 @@ public sealed class BadgeRulesTests
         Assert.Contains("look.heal.rare", looks);
         Assert.Equal(new[] { "common", "uncommon", "rare" },
             new[] { "look.heal.common", "look.heal.uncommon", "look.heal.rare" }.Select(id => Badges.FindLook(id)!.Rarity));
-        Assert.Equal("Do 1,000,000 damage in all.", Badges.Find("damage.1000000")!.How);
-        Assert.Equal("Heal 1,000,000 in all.", Badges.Find("heal.1000000")!.How);
+        Assert.Equal("Do 1,000,000 damage in one duel.", Badges.Find("damage.1000000")!.How);
+        Assert.Equal("Heal 1,000,000 in one duel.", Badges.Find("heal.1000000")!.How);
     }
 
     [Fact]

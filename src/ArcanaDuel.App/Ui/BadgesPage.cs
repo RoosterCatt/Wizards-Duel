@@ -74,9 +74,11 @@ internal sealed class BadgesPage : Grid
         Section("Tournaments", Badges.All.Where(b => b.Id.StartsWith("tournament.", StringComparison.Ordinal)), earned, worn);
         foreach (var school in Palette.SchoolOrder)
             Section($"{Palette.SchoolName(school)} streaks (best so far: {Badges.BestStreak(_player, school)} in a row)", Badges.All.Where(b => b.School == school), earned, worn, school);
-        Section($"Damage (so far: {Badges.DamageDone(_player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("damage.", StringComparison.Ordinal)), earned, worn);
-        Section($"Healing (so far: {Badges.HealingDone(_player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("heal.", StringComparison.Ordinal)), earned, worn);
+        Section($"Damage (best duel: {Badges.DamageDone(_player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("damage.", StringComparison.Ordinal)), earned, worn);
+        Section($"Healing (best duel: {Badges.HealingDone(_player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("heal.", StringComparison.Ordinal)), earned, worn);
         Section("Feats", Badges.All.Where(b => b.Id.StartsWith("feat.", StringComparison.Ordinal)), earned, worn);
+        Section("Roguelike", Badges.All.Where(b => b.Id.StartsWith("rogue.", StringComparison.Ordinal)), earned, worn);
+        Section("Gear sets", Badges.All.Where(b => b.Id.StartsWith("gear.", StringComparison.Ordinal)), earned, worn);
         Trims();
     }
 

@@ -228,6 +228,16 @@ public class LogTextTests
     }
 
     [Fact]
+    public void Running_out_of_cards_is_said_in_the_full_log_and_the_short_one_just_before_the_knockout()
+    {
+        var v = V();
+        Assert.Equal(new[] { "Borin has run out of cards." }, Log(new DuelStep.OutOfCards(Borin) { Before = v, After = v }));
+        Assert.Equal(new[] { "Borin has run out of cards." }, Texts(LogText.Short(new DuelStep.OutOfCards(Borin) { Before = v, After = v })));
+        // Control: the step before it, a plain pass, stays out of the short log, so the line above is there because of the rule and not by default.
+        Assert.Empty(LogText.Short(new DuelStep.Passed(Borin, PassReason.NoCards) { Before = v, After = v }));
+    }
+
+    [Fact]
     public void Stun_block_defeat_revive_aura_and_prompt()
     {
         var v = V();

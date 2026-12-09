@@ -233,6 +233,7 @@ public sealed partial class DuelEngine
             if (duel.IsOver) break;
             if (actor.IsDefeated || !CanAct(duel, actor)) continue;
             if (duel.IsResting(actor)) { TickOverTimes(duel, actor, onEvent); HurtCheats(duel, onEvent); continue; }
+            if (KnockOutIfOutOfCards(actor, onEvent)) continue;
             AskPact(duel, actor, onEvent);
             if (!actor.IsDefeated) TickOverTimes(duel, actor, onEvent);
             HurtCheats(duel, onEvent);
@@ -259,7 +260,7 @@ public sealed partial class DuelEngine
     {
         var planned = new Dictionary<Combatant, DuelAction>();
         var inOrder = PlanFirst is { } first ? order.OrderBy(first).ToArray() : order;
-        var toPlan = inOrder.Where(c => !c.IsDefeated && !c.StunnedNextAction && c.AsMinion is null && !duel.IsResting(c)).ToArray();
+        var toPlan = inOrder.Where(c => !c.IsDefeated && !c.StunnedNextAction && c.AsMinion is null && !duel.IsResting(c) && !IsOutOfCards(c)).ToArray();
         OnPlanning?.Invoke(toPlan);
         foreach (var c in toPlan)
             planned[c] = Select(duel, c, controllers, onEvent);
@@ -270,6 +271,7 @@ public sealed partial class DuelEngine
             if (actor.IsDefeated || !CanAct(duel, actor)) continue;
             // 4 against 8: a team that rests does not cast, but what it carries still ticks: every round counts (ruling V).
             if (duel.IsResting(actor)) { TickOverTimes(duel, actor, onEvent); HurtCheats(duel, onEvent); continue; }
+            if (KnockOutIfOutOfCards(actor, onEvent)) continue;
             AskPact(duel, actor, onEvent);
             if (!actor.IsDefeated) TickOverTimes(duel, actor, onEvent);
             HurtCheats(duel, onEvent);
@@ -283,6 +285,24 @@ public sealed partial class DuelEngine
                 else onEvent?.Invoke(new DuelEvent.Passed(actor, PassReason.NothingPlanned));
             });
         }
+    }
+
+    /// <summary>Out of cards (user 2026-12-09): a wizard with no card in its hand, its main deck or its side deck. Creatures and minions have no hand
+    /// and never count. A wizard in a polymorphed shape is left alone: the shape's own piles are not the cards it brought, and it goes back to its own
+    /// at the end of the shape. Reads the piles only: no roll, so a duel that never gets here rolls as before.</summary>
+    private static bool IsOutOfCards(Combatant c) => c.AsMinion is null && c.Shape is null && c.Cards is { OutOfCards: true };
+
+    /// <summary>The start of a wizard's turn, once it is known to be its turn: out of cards means out of the duel. Both resolution loops call it, before
+    /// the pact, the over-times and the cast. It is no hit, so nobody is credited with it, its guardian does not bring it back
+    /// (<see cref="Combatant.KnockOut"/>), and its side plays on while another of them stands (<see cref="DuelState.IsOver"/>).
+    /// Sends <see cref="DuelEvent.OutOfCards"/> then <see cref="DuelEvent.Defeated"/>. True = the wizard is out and has no turn.</summary>
+    private static bool KnockOutIfOutOfCards(Combatant actor, Action<DuelEvent>? onEvent)
+    {
+        if (!IsOutOfCards(actor)) return false;
+        actor.KnockOut();
+        onEvent?.Invoke(new DuelEvent.OutOfCards(actor));
+        onEvent?.Invoke(new DuelEvent.Defeated(actor));
+        return true;
     }
 
     /// <summary>False for a minion that came this round or is gone.</summary>

@@ -69,7 +69,7 @@ public sealed partial class AppRouter
         DisposeSession();
         var page = new RunMapPage(run!, settings.Speed, Pack) { Save = SaveRun };
         page.NodeChosen += EnterNode;
-        page.RunChanged += changed => run = changed;                  // gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
+        page.RunChanged += changed => { run = changed; if (player is not null) player = RunGear.RecordSetWorn(players, player, changed, Pack, out _); };   // a full school set worn counts the moment it is put on (RunStore.Save records it too). Gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
         page.Closed += ShowModes;
         page.DeckEditWanted += ShowRunDeck;
         page.SaveQuitWanted += ShowModes;
