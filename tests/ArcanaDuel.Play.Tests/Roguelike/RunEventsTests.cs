@@ -123,12 +123,15 @@ public class RunEventsTests
     [Fact]
     public void Dungeon_Rewards_TwoGearPicks_SchoolSpellAtOrBelowLevel_PackOfChoice()
     {
-        // The hand-made pack, storm level 19: the school's best at or below 19 is storm.h; the pack is band 10 (f, f2, f3, g, h).
+        // The hand-made pack, storm level 19: the school's best at or below 19 is storm.h; the storm pack is band 10 (f, f2, f3, g, h). The kinds offered are the schools that have a card:
+        // storm, and fire (nothing in band 10, so its fallback is the nearest level below, fire.y); no enchant and no support card exists in this pack.
         var reward = RunEvents.DungeonRewards(Fx.RunOf("storm", 19), Fx.Node(19, EventKind.Dungeon, 11), Fx.Pack);
         Assert.Equal(2, reward.GearPicks.Count);     // two gear picks...
         Assert.All(reward.GearPicks, g => Assert.Empty(g));   // ...with nothing in them until C7
         Assert.Equal("storm.h", reward.SchoolSpell!.Id);
-        Assert.Equal(new[] { "storm.f", "storm.f2", "storm.f3", "storm.g", "storm.h" }, Fx.Ids(reward.Pack).Order());
+        Assert.Equal(new[] { "fire", "storm" }, reward.Packs.Select(p => p.Kind));
+        Assert.Equal(new[] { "storm.f", "storm.f2", "storm.f3", "storm.g", "storm.h" }, Fx.Ids(reward.Packs.Single(p => p.Kind == "storm").Cards).Order());
+        Assert.All(reward.Packs.Single(p => p.Kind == "fire").Cards, s => Assert.Equal("fire.y", s.Id));
 
         // The real card file at level 60, many dungeons: the spell is the player's school, at or below the level, the best one; the pack is 5 cards at or below it.
         for (int id = 1; id <= 40; id++)
@@ -137,14 +140,15 @@ public class RunEventsTests
             Assert.Equal("fire", r.SchoolSpell!.SchoolId);
             Assert.InRange(r.SchoolSpell.Level!.Value, 1, 60);
             Assert.Equal(Real.Spells.Where(s => s.SchoolId == "fire" && s.GoesInDecks && s.Level is >= 1 and <= 60).Max(s => s.Level), r.SchoolSpell.Level);
-            Assert.Equal(5, r.Pack.Count);
-            Assert.All(r.Pack, s => Assert.InRange(s.Level!.Value, 1, 60));
+            Assert.Equal(9, r.Packs.Count);      // the real card file has every kind at level 60
+            Assert.All(r.Packs, pk => Assert.Equal(5, pk.Cards.Count));
+            Assert.All(r.Packs.SelectMany(pk => pk.Cards), s => Assert.InRange(s.Level!.Value, 1, 60));
             Assert.Equal(2, r.GearPicks.Count);
         }
-        // CONTROL: a school with nothing gets no spell and no crash (life, level 1, the hand-made pack), and an empty pack comes with it.
+        // CONTROL: a school with nothing gets no spell and no crash (life, level 1, the hand-made pack); the kinds still come from every school (storm.a, storm.b, fire.x are level 1), none from life.
         var none = RunEvents.DungeonRewards(Fx.RunOf("life", 1), Fx.Node(1, EventKind.Dungeon, 2), Fx.Pack);
         Assert.Null(none.SchoolSpell);
-        Assert.Empty(none.Pack);
+        Assert.Equal(new[] { "fire", "storm" }, none.Packs.Select(p => p.Kind));
         Assert.Equal(2, none.GearPicks.Count);
     }
 
@@ -185,7 +189,7 @@ public class RunEventsTests
                 parts.Add(Mystery.Roll(run, node).ToString());
                 parts.Add(string.Join(",", RunEvents.DungeonFights(run, node, Real).Select(f => $"{f.Kind}:{f.Duel.Plan.Seed}:{string.Join("/", f.Duel.Plan.SideB.Select(s => s.School))}")));
                 var loot = RunEvents.DungeonRewards(run, node, Real);
-                parts.Add($"{loot.SchoolSpell?.Id}|{string.Join(",", Fx.Ids(loot.Pack))}");
+                parts.Add($"{loot.SchoolSpell?.Id}|{string.Join(";", loot.Packs.Select(p => p.Kind + "=" + string.Join(",", Fx.Ids(p.Cards))))}");
             }
             return string.Join(";", parts);
         }

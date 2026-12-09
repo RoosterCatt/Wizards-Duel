@@ -64,9 +64,14 @@ public static class Rewards
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(pack);
+        return PackFrom(Eligible(pack, run.School, run.Level), run.Level, seed);
+    }
+
+    /// <summary>The five cards of a pack out of the cards that may be given (already at or below <paramref name="level"/>): the band of the level, else the nearest level below, different cards first, then repeats.</summary>
+    private static IReadOnlyList<Spell> PackFrom(IReadOnlyList<Spell> eligible, int level, int seed)
+    {
         var rng = new SeededRandom(seed);
-        var eligible = Eligible(pack, run.School, run.Level);
-        int band = run.Level / PackBand * PackBand;
+        int band = level / PackBand * PackBand;
         var pool = eligible.Where(s => s.Level >= band).ToArray();
         if (pool.Length == 0 && eligible.Count > 0)
         {
@@ -77,6 +82,43 @@ public static class Rewards
         while (cards.Count < PackSize && pool.Length > 0)
             cards.Add(pool[(int)(rng.NextDouble() * pool.Length)]);
         return cards;
+    }
+
+    /// <summary>[ours, user 2026-12-09, banked EU] The kind id of the enchantment pack and of the support pack of a dungeon; the other seven kinds are the seven schools by id.</summary>
+    public const string EnchantKind = "enchant", SupportKind = "support";
+
+    /// <summary>[ours] The kinds of pack a cleared dungeon lets the player choose one of, in this order: the seven schools (all of them, whatever the player's school), Enchantment, Support.</summary>
+    public static IReadOnlyList<string> PackKinds { get; } = Spell.SevenSchools.Append(EnchantKind).Append(SupportKind).ToArray();
+
+    /// <summary>What a pack kind is called on a screen: the school's name, "Enchantment", "Support".</summary>
+    public static string PackKindName(string kind) => kind switch
+    {
+        EnchantKind => "Enchantment",
+        SupportKind => "Support",
+        _ => char.ToUpperInvariant(kind[0]) + kind[1..],
+    };
+
+    /// <summary>True when the card belongs in a pack of this kind: a school pack holds the cards of that school, Enchantment the cards that enchant (any school), Support the cards without a damage
+    /// or damage-over-time effect that are not enchants (any school; wards, charms, heals, globals, traps).</summary>
+    public static bool InPackKind(Spell spell, string kind) => kind switch
+    {
+        EnchantKind => spell.IsEnchant,
+        SupportKind => !spell.IsEnchant && !spell.AllEffects.Any(e => e is DamageEffect or DotEffect),
+        _ => string.Equals(spell.SchoolId, kind, StringComparison.OrdinalIgnoreCase),
+    };
+
+    /// <summary>
+    /// A pack of 5 cards of one kind (<see cref="PackKinds"/>) for the dungeon prize: like <see cref="Pack"/> (the band of the level, up to the run's level, the nearest level below when the band
+    /// has none, different cards first) but the pool is every rewardable card of the kind, <i>not</i> only the player's school: a card the school cannot deck still enters the collection.
+    /// A kind with no card at or below the level gives an empty pack (the dungeon then does not offer it).
+    /// </summary>
+    public static IReadOnlyList<Spell> PackOfKind(Run run, ContentPack pack, string kind, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentException.ThrowIfNullOrEmpty(kind);
+        var eligible = pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.Level is >= 1 && s.Level <= run.Level && InPackKind(s, kind)).ToArray();
+        return PackFrom(eligible, run.Level, seed);
     }
 
     /// <summary>The spell of the player's own school (not a universal one) at the run's level, or the nearest level below it; ties by the roll. Null when the school has none.</summary>
@@ -91,9 +133,9 @@ public static class Rewards
         return best[(int)(new SeededRandom(seed).NextDouble() * best.Length)];
     }
 
-    /// <summary>Every card that may be given to this school at this level, in the card file's order.</summary>
+    /// <summary>Every card that may be given to this school at this level, in the card file's order. An item card (<see cref="Spell.ItemOnly"/>, only gear grants it) is never one.</summary>
     internal static IReadOnlyList<Spell> Eligible(ContentPack pack, string school, int level) =>
-        pack.Spells.Where(s => s.GoesInDecks && s.Level is >= 1 && s.Level <= level && AllowedTo(s, school)).ToArray();
+        pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.Level is >= 1 && s.Level <= level && AllowedTo(s, school)).ToArray();
 
     /// <summary>The school's own cards, and universal ones: those of a school that is not one of the seven.</summary>
     private static bool AllowedTo(Spell spell, string school) =>

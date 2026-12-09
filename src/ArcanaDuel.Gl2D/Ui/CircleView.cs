@@ -54,6 +54,7 @@ public sealed class CircleView : Element
     private Rect ringBox;
     private double wideInset;
     private int level = WizardLevels.Default;
+    private Seat? playerSeat;
     private IReadOnlyCollection<Seat> targetable = Array.Empty<Seat>();
     private IReadOnlyCollection<Seat> picked = Array.Empty<Seat>();
     private Seat? acting;
@@ -180,14 +181,18 @@ public sealed class CircleView : Element
         this.targetable = targetable;
         this.picked = picked?.ToArray() ?? Array.Empty<Seat>();
         this.acting = acting;
-        ring.SetGlobal(view.Global is { } g ? CardArt.For(g.Family, Palette.SchoolColour(g.SchoolId)) : null);
+        ring.SetGlobal(view.Global is { } g ? CardArt.For(g.PictureKey, Palette.SchoolColour(g.SchoolId)) : null);
         var plans = extraPlans is not { Count: > 0 } ? view.Plans
             : view.Plans.Concat(extraPlans.Where(e => view.Plans.All(p => p.Seat != e.Seat))).ToArray();
         chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, this.sideSize, plans)).ToArray();
         level = view.Player.Level;
+        playerSeat = view.Player.Seat;
         RebuildChildren();
         Reposition();
     }
+
+    /// <summary>The looks of the gear the player's wizard wears (a run's fight, C7), drawn on its figure. Null = none (every other duel).</summary>
+    public IReadOnlyList<string>? PlayerGear { get; set; }
 
     /// <summary>Overrides a wizard's pose (for a cast). Pass null to clear back to stand/down.</summary>
     public void SetPose(Seat seat, Pose? pose)
@@ -276,7 +281,7 @@ public sealed class CircleView : Element
             Colour = colour,
             Shape = shape,
             SettleIcon = later ? IconKind.Waiting : SettleIconFor(spell),
-            Doodle = CardArt.For(spell.Family, colour, dim: fizzled),
+            Doodle = CardArt.For(spell.PictureKey, colour, dim: fizzled),
             Stun = stun,
             Crit = crit,
             Blocked = blocked,
@@ -461,6 +466,7 @@ public sealed class CircleView : Element
         {
             var fig = figures[chrome.Seat];
             fig.Set(chrome.SchoolId, chrome.ColourHex, FacingOf(chrome.Seat), PoseOf(chrome), chrome.Picture, chrome.IsFigure);
+            fig.Wearing = chrome.Seat == playerSeat ? PlayerGear : null;       // the gear of a run is worn by the player's wizard only
             fig.Opacity = chrome.Minion is { Arriving: true } ? 0.6 : 1;      // not really there before the next round
             signs[chrome.Seat].Set(chrome.Look, AtOnce, small: chrome is { Minion: not null, Shape: null });
         }

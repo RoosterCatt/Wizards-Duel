@@ -190,9 +190,32 @@ internal static class ContentPackMapper
             BlockChance = m?.BlockChance ?? 0.0,
             Pierce = m?.Pierce ?? 0.0,
             PowerPipChance = m?.PowerPipChance ?? 0.0,
-            Resist = m?.Resist is { } r ? new Dictionary<string, double>(r) : new Dictionary<string, double>(),
+            Resist = Copy(m?.Resist),
+            DamageBoost = m?.DamageBoost ?? 0.0,
+            HealingOut = m?.HealingOut ?? 0.0,
+            HealingIn = m?.HealingIn ?? 0.0,
+            StartingPips = m?.StartingPips ?? 0,
+            StartingPowerPips = m?.StartingPowerPips ?? 0,
+            DamageBySchool = Copy(m?.DamageBySchool),
+            AccuracyBySchool = Copy(m?.AccuracyBySchool),
+            CritBySchool = Copy(m?.CritBySchool),
+            BlockBySchool = Copy(m?.BlockBySchool),
+            PierceBySchool = Copy(m?.PierceBySchool),
+            MaxMana = m?.MaxMana ?? 0,
+            DeckSize = m?.DeckSize,
+            MaxCopies = m?.MaxCopies,
+            MaxSchoolCopies = m?.MaxSchoolCopies,
+            Sideboard = m?.Sideboard,
+            ItemCards = (m?.ItemCards ?? Array.Empty<DeckCardDto?>()).Select(c => (c!.Spell!, c.Copies!.Value)).ToList(),
+            Slot = g.Slot ?? "",
+            School = g.School ?? "",
+            SchoolOnly = g.SchoolOnly ?? false,
+            Level = g.Level ?? 0,
+            Look = g.Look ?? "",
         };
     }
+
+    private static Dictionary<string, double> Copy(IReadOnlyDictionary<string, double>? d) => d is null ? new Dictionary<string, double>() : new Dictionary<string, double>(d);
 
     private static Deck MapDeck(DeckDto? d) => new(
         d!.Id!,
@@ -247,6 +270,7 @@ internal static class ContentPackMapper
         SchoolPips = s.SchoolPips?.ToArray() ?? Array.Empty<string>(),
         ShadowPips = s.ShadowPips ?? 0,
         VersionOf = s.VersionOf, Version = s.Version, UsedUp = s.UsedUp ?? false,
+        ItemOnly = s.ItemOnly ?? false, LooksLike = s.LooksLike,
         Better = MapBetter(s.Better),
         Shares = s.Shares?.Select(x => new Share(x!.Effects!.Select(e => MapEffect(e!)).ToList())
             { CasterEffects = x.CasterEffects?.Select(e => MapEffect(e!)).ToList(), Better = MapBetter(x.Better) }).ToArray() ?? Array.Empty<Share>(),

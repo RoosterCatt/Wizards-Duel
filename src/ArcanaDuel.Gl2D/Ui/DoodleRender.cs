@@ -57,6 +57,15 @@ public static class DoodleRender
         return parts;
     }
 
+    /// <summary>The parts of a doodle as they are, moved by <paramref name="place"/> and not fitted to the card frame: for a drawing that draws them itself (the gear a wizard wears, in the
+    /// wizard's own frame). The twin of the WPF <c>Doodles.Parts</c>.</summary>
+    public static IReadOnlyList<DoodlePart> Parts(string id, string schoolColour, Matrix2D place)
+    {
+        var parts = new List<DoodlePart>();
+        Read(id, schoolColour, place, parts, 0);
+        return parts;
+    }
+
     /// <summary>
     /// Draw the parts as the WPF <c>DoodlePart.Draw</c> does: first the cream edge under everything (not for details), then the parts in order.
     /// <paramref name="dc"/> is already positioned: the doodle's 0,0 is the current origin.

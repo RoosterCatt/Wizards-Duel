@@ -465,7 +465,7 @@ public class W3ContentTests
     [Fact]
     public void Every_starter_spell_has_the_permission_recorded_in_card_sources()
     {
-        Assert.Equal(60 + 53 + 226 + 83 + 128 + 27 + 56 + 36 + 18 + 101 + 339, Starter.Spells.Count);
+        Assert.Equal(60 + 53 + 226 + 83 + 128 + 27 + 56 + 36 + 18 + 101 + 339 + ItemCardTests.ItemOnlySpells, Starter.Spells.Count);   // C7: + the item-only spells, at the end
         foreach (var s in Starter.Spells.Take(60))   // the 60 older cards; the 53 cards50 cards are pinned in Cards50CardTests
         {
             Assert.True(s.AllowedInPvE, s.Id);

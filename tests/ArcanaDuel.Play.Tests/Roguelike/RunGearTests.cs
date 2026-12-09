@@ -1,0 +1,677 @@
+using System.Security.Cryptography;
+using System.Text;
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play.Roguelike;
+
+namespace ArcanaDuel.Play.Tests.Roguelike;
+
+/// <summary>
+/// C7 W3: gear in a run. Worn gear reaches the duels of a run, a floor-2 start wears a plain universal level 50 set, the bazaar, a chest and a dungeon offer gear at or
+/// below the level band, and the item cards of worn gear are extra cards of the deck (uncounted, stacking, never enchanted). Every expected number is worked out by hand
+/// from the gear data (content/starter-pack.json, W2) or from the rule's own arithmetic, not read back from the code under test; each rule has a control that fails
+/// when the rule breaks.
+/// </summary>
+public class RunGearTests
+{
+    private static ContentPack Pack => SampleContent.StarterPack;
+
+    private static Run RunOf(string school, int level, int seed = 77, int health = 400, int arc = 1, params string[] worn) =>
+        Fx.RunOf(school, level, health: health, seed: seed, arc: arc) with { GearWorn = worn };
+
+    private static Gear G(string id, string slot, string school, bool schoolOnly, int level) =>
+        new(id, id) { Slot = slot, School = school, SchoolOnly = schoolOnly, Level = level };
+
+    private sealed class Rolls(params double[] values) : IRandom
+    {
+        private readonly Queue<double> _values = new(values);
+        public double NextDouble() => _values.Dequeue();
+    }
+
+    /// <summary>A controller that never plays a card: it looks at the first hand and passes.</summary>
+    private sealed class Peek : IDuelController
+    {
+        public IReadOnlyList<Card>? Hand;
+        public DuelAction SelectAction(DuelState duel, Combatant actor)
+        {
+            Hand ??= actor.Cards!.Hand.ToArray();
+            return DuelAction.Pass;
+        }
+    }
+
+    // ---- 1. gear into duels ----
+
+    [Fact]
+    public void AHatWithMaxHealth38_RaisesTheSeatsMaxHealthBy38()
+    {
+        // gear.scuffed-frost-cap: ice hat, level 5, maxHealth 38 (content/starter-pack.json). The wizard's own health is the level's (WizardLevels.Exact).
+        int own = WizardLevels.Exact("ice", 5).Health;
+        var plan = new DuelPlan(DuelFormat.PvE, 11, new[] { new SeatPlan("ice", "") { Level = 5, GearIds = new[] { "gear.scuffed-frost-cap" } } }, new[] { new SeatPlan("fire") });
+        var worn = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new Peek());
+        Assert.Equal(own + 38, worn.State.TeamA[0].MaxHealth);
+        Assert.Equal(own + 38, worn.State.TeamA[0].Health);          // no wound carried: full
+
+        // CONTROL: the same seat without gear has only the level's health (and an empty list is the same as none).
+        foreach (IReadOnlyList<string>? none in new IReadOnlyList<string>?[] { null, Array.Empty<string>() })
+        {
+            var bare = DuelSetup.Build(Pack, plan with { SideA = new[] { plan.SideA[0] with { GearIds = none } } }, new Seat(0, 0), _ => new Peek());
+            Assert.Equal(own, bare.State.TeamA[0].MaxHealth);
+        }
+    }
+
+    [Fact]
+    public void GearOnTheSyntheticSeatToo_AndAnUnknownIdIsLoud()
+    {
+        // The synthesised fallback wizard (a school with no level 50 character) also wears gear: here the plain path with a stat-free school list still builds a worn seat.
+        var plan = new DuelPlan(DuelFormat.PvE, 5, new[] { new SeatPlan("fire", "") { Level = 5, GearIds = new[] { "gear.scuffed-frost-cap" } } }, new[] { new SeatPlan("ice") });
+        Assert.Equal(WizardLevels.Exact("fire", 5).Health + 38, DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new Peek()).State.TeamA[0].MaxHealth);
+        var bad = plan with { SideA = new[] { plan.SideA[0] with { GearIds = new[] { "gear.no-such-thing" } } } };
+        Assert.Throws<KeyNotFoundException>(() => DuelSetup.Build(Pack, bad, new Seat(0, 0), _ => new Peek()));
+    }
+
+    [Fact]
+    public void ACharacterSeatKeepsItsOwnGear_TheSeatsGearIdsDoNotTouchIt()
+    {
+        var def = Pack.Characters.First(c => c.Roguelike is not null);
+        var plain = new DuelPlan(DuelFormat.PvE, 3, new[] { new SeatPlan("fire", "") }, new[] { new SeatPlan(def.Build.SchoolId) { Character = def.Id } });
+        var withIds = plain with { SideB = new[] { plain.SideB[0] with { GearIds = new[] { "gear.scuffed-frost-cap" } } } };
+        var a = DuelSetup.Build(Pack, plain, new Seat(0, 0), _ => new Peek()).State.TeamB[0];
+        var b = DuelSetup.Build(Pack, withIds, new Seat(0, 0), _ => new Peek()).State.TeamB[0];
+        Assert.Equal(def.Build.BaseMaxHealth, a.MaxHealth);              // CONTROL: the character is as authored...
+        Assert.Equal(a.MaxHealth, b.MaxHealth);                          // ...and the 38 is NOT added on top of it
+    }
+
+    [Fact]
+    public void TheWornGearReachesEveryDuelOfARun_AndOnlyThePlayersSeat()
+    {
+        string[] worn = { "gear.scuffed-frost-cap", "gear.grand-plain-stick" };
+        var run = RunOf("ice", 47, worn: worn);
+        var bare = RunOf("ice", 47);
+        var node = Fx.Node(40, EventKind.Duel, 5);
+        var qm = Fx.Node(40, EventKind.Mystery, 7);
+        var plans = new List<(string Name, RunDuelPlan Worn, RunDuelPlan Bare)>
+        {
+            ("regular", RunDuels.Duel(run, node, Pack), RunDuels.Duel(bare, node, Pack)),
+            ("pvp", RunDuels.Duel(run, Fx.Node(40, EventKind.PvPDuel, 6), Pack), RunDuels.Duel(bare, Fx.Node(40, EventKind.PvPDuel, 6), Pack)),
+            ("boss", RunDuels.Duel(run, Fx.Node(45, EventKind.Boss, 40), Pack), RunDuels.Duel(bare, Fx.Node(45, EventKind.Boss, 40), Pack)),
+            ("team", RunDuels.ForMystery(run, qm, Pack, new MysteryOutcome(MysteryKind.Team) { TeamSize = 3 }), RunDuels.ForMystery(bare, qm, Pack, new MysteryOutcome(MysteryKind.Team) { TeamSize = 3 })),
+            ("ambush", RunDuels.ForMystery(run, qm, Pack, new MysteryOutcome(MysteryKind.Ambush) { Enemies = 2 }), RunDuels.ForMystery(bare, qm, Pack, new MysteryOutcome(MysteryKind.Ambush) { Enemies = 2 })),
+            ("mystery pvp", RunDuels.ForMystery(run, qm, Pack, new MysteryOutcome(MysteryKind.PvP) { WizardLevel = 30 }), RunDuels.ForMystery(bare, qm, Pack, new MysteryOutcome(MysteryKind.PvP) { WizardLevel = 30 })),
+            ("miniboss", RunDuels.ForMystery(run, qm, Pack, new MysteryOutcome(MysteryKind.Miniboss)), RunDuels.ForMystery(bare, qm, Pack, new MysteryOutcome(MysteryKind.Miniboss))),
+        };
+        var dn = Fx.Node(40, EventKind.Dungeon, 9);
+        var wornFights = RunEvents.DungeonFights(run, dn, Pack);
+        var bareFights = RunEvents.DungeonFights(bare, dn, Pack);
+        for (int i = 0; i < 3; i++) plans.Add(($"dungeon {i}", wornFights[i].Duel, bareFights[i].Duel));
+
+        foreach (var (name, w, b) in plans)
+        {
+            Assert.True(worn.SequenceEqual(w.Plan.SideA[0].GearIds!), name);            // the player's seat wears it
+            Assert.All(w.Plan.SideA.Skip(1).Concat(w.Plan.SideB), s => Assert.Null(s.GearIds));   // nobody else does
+            Assert.Null(b.Plan.SideA[0].GearIds);                                        // CONTROL: no gear worn, no ids
+            Assert.Equal(b.Plan.Seed, w.Plan.Seed);                                      // and nothing else of the plan moves
+            Assert.Equal(b.EnemyElite, w.EnemyElite);
+            Assert.Equal(b.Plan.SideB, w.Plan.SideB);
+        }
+    }
+
+    // ---- the pinned control: a run duel with no gear rolls exactly as before ----
+
+    private static (string Summary, string Hash) Digest(Run run, RunDuelPlan duel)
+    {
+        var built = DuelSetup.Build(Pack, duel.Plan, new Seat(0, 0), _ => new DuelistAiController(Array.Empty<Spell>()));
+        var sb = new StringBuilder();
+        string summary = "";
+        var state = built.State;
+        new DuelEngine(new SeededRandom(built.Plan.Seed)).Run(state, built.Controllers, maxRounds: 60, format: built.Plan.Format, startingTeam: built.StartingTeam, onEvent: e =>
+        {
+            sb.Append(e.GetType().Name);
+            if (e is DuelEvent.SpellCast c)
+                sb.Append($" {c.Result.Caster.Name} {c.Card?.Spell.Id} {c.Result.Outcome} d{c.Result.TotalDamage} h{c.Result.TotalHealing}+{c.Result.CasterHealing}");
+            sb.Append(" |").Append(string.Join(",", state.TeamA.Concat(state.TeamB).Select(x => x.Health))).Append('\n');
+            if (e is DuelEvent.DuelOver o)
+                summary = $"{(o.Outcome.Winner is null ? "draw" : o.Outcome.Winner == state.TeamA ? "A" : "B")} r{o.Outcome.Rounds}";
+        });
+        return (summary, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..16]);
+    }
+
+    private static IEnumerable<(string Name, Run Run, RunDuelPlan Duel)> NoGearDuels()
+    {
+        var run = Fx.RunOf("fire", 43, health: 501, seed: 1);
+        yield return ("regular", run, RunDuels.Duel(run, Fx.Node(40, EventKind.Duel, 5), Pack));
+        yield return ("dungeon elite", run, RunEvents.DungeonFights(run, Fx.Node(40, EventKind.Dungeon, 9), Pack)[1].Duel);
+        yield return ("team", run, RunDuels.ForMystery(run, Fx.Node(40, EventKind.Mystery, 7), Pack, new MysteryOutcome(MysteryKind.Team) { TeamSize = 3 }));
+        var storm = Fx.RunOf("storm", 20, health: 300, seed: 9);
+        yield return ("pvp", storm, RunDuels.Duel(storm, Fx.Node(20, EventKind.PvPDuel, 4), Pack));
+        var late = Fx.RunOf("life", 97, health: 900, seed: 5, arc: 2);
+        yield return ("floor 2", late, RunDuels.Duel(late, Fx.Node(97, EventKind.Duel, 8), Pack));
+    }
+
+    [Fact]
+    public void ARunDuelWithNoGear_RollsExactlyAsBefore()
+    {
+        // MEASURED on the code before C7 W3 (DuelSetup, CardPiles and DuelSession as HEAD had them, the rest of the working tree as W2 left it): five full run duels,
+        // as a summary and a hash of every event with everybody's health after it. The same numbers come out with gear wired in and none worn.
+        var pinned = new[]
+        {
+            ("regular", "B r5", "3612678D71B7A5D8"), ("dungeon elite", "B r2", "17E9792AE739CEC6"), ("team", "A r8", "7939656013DAFCFC"),
+            ("pvp", "B r3", "010551EFEA231AD4"), ("floor 2", "B r7", "54915F71BED384B5"),
+        };
+        var got = NoGearDuels().Select(d => (d.Name, Digest: Digest(d.Run, d.Duel))).ToArray();
+        Assert.Equal(pinned.Select(p => p.Item1), got.Select(g => g.Name));
+        Assert.Equal(pinned.Select(p => (p.Item2, p.Item3)), got.Select(g => g.Digest));
+        // CONTROL: the digest sees a change (another seed of the same node is another duel).
+        var other = Fx.RunOf("fire", 43, health: 501, seed: 2);
+        Assert.NotEqual(got[0].Digest.Hash, Digest(other, RunDuels.Duel(other, Fx.Node(40, EventKind.Duel, 5), Pack)).Hash);
+    }
+
+    [Fact]
+    public void AnEmptyGearListIsTheSameDuelAsNone()
+    {
+        foreach (var (name, run, duel) in NoGearDuels())
+        {
+            var empty = duel.Plan with { SideA = duel.Plan.SideA.Select((s, i) => i == 0 ? s with { GearIds = Array.Empty<string>() } : s).ToArray() };
+            Assert.Equal(Digest(run, duel), Digest(run, duel with { Plan = empty }));
+        }
+        // CONTROL: a wand (a power pip and five item cards) really does change the same duel.
+        var (_, r, d) = NoGearDuels().First();
+        var wand = d.Plan with { SideA = new[] { d.Plan.SideA[0] with { GearIds = new[] { "gear.grand-plain-stick" } } } };
+        Assert.NotEqual(Digest(r, d).Hash, Digest(r, d with { Plan = wand }).Hash);
+    }
+
+    // ---- 2. the floor-2 start set ----
+
+    [Fact]
+    public void AFloor2Start_WearsTheUniversalLevel50Set_AFloor1StartWearsNothing()
+    {
+        var two = Runs.New(5, "fire", 2, Pack);
+        // Hand-worked from the gear data: the first universal level 50 piece of each of the eight slots (the "plain" ones).
+        Assert.Equal(new[]
+        {
+            "gear.grand-plain-helm", "gear.grand-plain-duster", "gear.grand-plain-wellies", "gear.grand-plain-stick",
+            "gear.grand-plain-cleaver", "gear.grand-plain-token", "gear.grand-plain-washer", "gear.grand-plain-portfolio",
+        }, two.GearWorn);
+        Assert.Equal(Array.Empty<string>(), two.GearBag);
+        var pieces = RunGear.Worn(two, Pack);
+        Assert.All(pieces, g => Assert.True(!g.SchoolOnly && g.Level == 50 && g.School == "universal"));
+        Assert.Equal(RunGear.Slots, pieces.Select(g => g.Slot));       // one per slot, in the slot order
+        Assert.All(pieces, g => Assert.True(RunGear.CanWear(two, g)));    // and the level 50 wizard may wear every one
+
+        // CONTROLS: a level 1 start, the floors with no data, and a start without a pack have no gear.
+        Assert.Empty(Runs.New(5, "fire", 1, Pack).GearWorn);
+        foreach (int floor in new[] { 3, 4, 5 }) Assert.Empty(Runs.New(5, "fire", floor, Pack).GearWorn);
+        Assert.Empty(Runs.New(5, "fire", 2).GearWorn);
+        Assert.Equal(RunGear.StartSet(Pack, 2), RunGear.StartSet(Pack, 2));      // deterministic: the same set every time, for every school
+        foreach (var school in DuelSetup.Schools) Assert.Equal(two.GearWorn, Runs.New(9, school, 2, Pack).GearWorn);
+    }
+
+    [Fact]
+    public void TheStartSetIsWornInTheFirstDuelOfFloor2()
+    {
+        var run = Runs.New(5, "ice", 2, Pack);
+        var node = run.Map.Nodes.First(n => n.Row == 1 && n.Kind == EventKind.Duel);
+        var plan = RunDuels.Duel(run, node, Pack);
+        Assert.Equal(run.GearWorn, plan.Plan.SideA[0].GearIds);
+        var player = DuelSetup.Build(Pack, plan.Plan, new Seat(0, 0), _ => new Peek()).State.TeamA[0];
+        // Hand-worked: the level's own health + the plain cleaver (260) + the plain washer (260).
+        Assert.Equal(WizardLevels.Exact("ice", 50).Health + 260 + 260, player.MaxHealth);
+    }
+
+    // ---- 5. the level band (one helper) ----
+
+    [Fact]
+    public void ThePoolIsTheBandOfTheEventLevel()
+    {
+        static int[] Levels(IReadOnlyList<Gear> pool) => pool.Select(g => g.Level).Distinct().Order().ToArray();
+        Assert.Empty(RunGear.Pool(Pack, "fire", 1));                                              // no piece below level 5
+        Assert.Empty(RunGear.Pool(Pack, "fire", 4));
+        Assert.Equal(new[] { 5 }, Levels(RunGear.Pool(Pack, "fire", 5)));
+        Assert.Equal(new[] { 5 }, Levels(RunGear.Pool(Pack, "fire", 9)));                         // band 0
+        Assert.Equal(new[] { 10 }, Levels(RunGear.Pool(Pack, "fire", 12)));                       // band 10, nothing above 12
+        Assert.Equal(new[] { 40, 45 }, Levels(RunGear.Pool(Pack, "fire", 47)));                   // band 40
+        Assert.Equal(new[] { 40, 45 }, Levels(RunGear.Pool(Pack, "fire", 49)));
+        Assert.Equal(new[] { 50 }, Levels(RunGear.Pool(Pack, "fire", 50)));                       // band 50
+        Assert.Equal(new[] { 50 }, Levels(RunGear.Pool(Pack, "fire", 97)));                       // the data stops at 50: the nearest level below the band
+        Assert.Equal(new[] { 50 }, Levels(RunGear.Pool(Pack, "fire", 180)));
+        // Only what the school may wear: its own and universal; never another school's, never the five hand-written pieces.
+        foreach (var school in DuelSetup.Schools)
+            Assert.All(RunGear.Pool(Pack, school, 50), g => Assert.True(!g.SchoolOnly || g.School == school));
+        Assert.Contains(RunGear.Pool(Pack, "fire", 50), g => g.SchoolOnly && g.School == "fire");     // CONTROL: school gear is in the pool
+        Assert.Contains(RunGear.Pool(Pack, "fire", 50), g => !g.SchoolOnly);
+        Assert.DoesNotContain(RunGear.Pool(Pack, "fire", 50), g => g.School == "ice");
+        Assert.DoesNotContain(RunGear.Pool(Pack, "fire", 180), g => g.Id == "gear.hearthwool-cowl" || g.Level < 1);
+    }
+
+    [Fact]
+    public void NoPieceEverExceedsTheEventLevel_InTheBazaarAChestOrADungeon()
+    {
+        int seen = 0, atTheLevel = 0;
+        foreach (var school in DuelSetup.Schools)
+            foreach (int level in new[] { 1, 4, 5, 9, 10, 23, 47, 50, 97, 180 })
+                foreach (int nodeLevel in new[] { 3, level, 200 })
+                    for (int seed = 1; seed <= 6; seed++)
+                    {
+                        var run = Fx.RunOf(school, level, seed: seed);
+                        var node = Fx.Node(nodeLevel, EventKind.Duel, 3 + seed);
+                        int cap = Math.Min(level, nodeLevel);
+                        Assert.Equal(cap, RunGear.EventLevel(run, node));
+                        var ids = RunGear.BazaarPieces(run, node, Pack, 0)
+                            .Concat(RunGear.BazaarPieces(run, node, Pack, 2))
+                            .Concat(RunGear.ChestPieces(run, node, Pack))
+                            .Concat(RunGear.DungeonPieces(run, node, Pack).SelectMany(p => p)).ToArray();
+                        foreach (var g in ids.Select(Pack.GearById))
+                        {
+                            Assert.True(g.Level <= cap, $"{g.Id} L{g.Level} above {cap}");
+                            Assert.True(RunGear.CanWear(run with { Level = Math.Max(level, g.Level) }, g));
+                            Assert.True(!g.SchoolOnly || g.School == school);
+                            seen++;
+                            if (g.Level == cap) atTheLevel++;
+                        }
+                    }
+        Assert.True(seen > 2000);          // CONTROL: the sweep really looked at pieces,
+        Assert.True(atTheLevel > 100);     // and reached the edge of the band, so "at or below" is not vacuous
+    }
+
+    // ---- 3. the bazaar ----
+
+    [Fact]
+    public void TheBazaarSells6PiecesAtOrBelowTheBand_Distinct_AndTheSameOnAReload()
+    {
+        var run = Fx.RunOf("fire", 47, seed: 31, gold: 5000);
+        var node = Fx.Node(47, EventKind.Bazaar, 12);
+        var stock = Bazaar.Stock(run, node, Pack);
+        Assert.Equal(Bazaar.GearSlots, stock.Gear.Count);
+        Assert.Equal(6, stock.Gear.Count);
+        Assert.Equal(6, stock.Gear.Distinct().Count());
+        Assert.All(stock.Gear.Select(Pack.GearById), g => Assert.True(g.Level is 40 or 45));      // the band of level 47
+        Assert.Equal(stock.Gear, Bazaar.Stock(run, node, Pack).Gear);                               // deterministic
+        Assert.NotEqual(stock.Gear, Bazaar.Stock(run, node, Pack, 1).Gear);                         // CONTROL: a reroll shows other shelves
+        Assert.NotEqual(stock.Gear, Bazaar.Stock(run with { Seed = 32 }, node, Pack).Gear);        // CONTROL: and another run another stock
+        // The spells of the same stock are exactly what they were: the gear roll has a seed of its own.
+        Assert.Equal(Bazaar.Stock(run, node, Fx.NoEnemyContent).Spells.Select(o => o.Spell.Id), stock.Spells.Select(o => o.Spell.Id));
+        // A pack with no gear sells none, and the five hand-written pieces are never for sale.
+        Assert.Empty(Bazaar.Stock(Fx.RunOf("storm", 10), Fx.Node(10, EventKind.Bazaar, 12), Fx.Pack).Gear);
+    }
+
+    [Fact]
+    public void SchoolGearCostsMoreThanUniversal_AndASaleReturns30Percent()
+    {
+        // Hand-worked: B = 10 + 5 x level; school gear x 1.5, half away from zero.
+        Gear Piece(bool school, int level) => G("g", "hat", school ? "fire" : "universal", school, level);
+        Assert.Equal(35, RunGear.Price(Piece(false, 5)));          // 10 + 25
+        Assert.Equal(53, RunGear.Price(Piece(true, 5)));           // 35 x 1.5 = 52.5 -> 53
+        Assert.Equal(260, RunGear.Price(Piece(false, 50)));        // 10 + 250
+        Assert.Equal(390, RunGear.Price(Piece(true, 50)));         // 260 x 1.5
+        Assert.Equal(353, RunGear.Price(Piece(true, 45)));         // 235 x 1.5 = 352.5 -> 353
+        // The sale: 30% of the value, half away from zero.
+        Assert.Equal(78, Bazaar.GearSellPrice(260));
+        Assert.Equal(117, Bazaar.GearSellPrice(390));
+        Assert.Equal(16, Bazaar.GearSellPrice(53));                // 15.9
+        Assert.Equal(11, Bazaar.GearSellPrice(35));                // 10.5 -> 11
+        // In the data: for every level, every school piece is dearer than every universal one.
+        foreach (var level in Pack.Gear.Where(RunGear.IsReal).Select(g => g.Level).Distinct())
+        {
+            var at = Pack.Gear.Where(g => RunGear.IsReal(g) && g.Level == level).ToArray();
+            Assert.True(at.Where(g => g.SchoolOnly).Min(RunGear.Price) > at.Where(g => !g.SchoolOnly).Max(RunGear.Price), $"level {level}");
+        }
+    }
+
+    [Fact]
+    public void BuyingAPieceTakesTheGold_TheShelfAndPutsItInTheBag_SellingPaysTheShare()
+    {
+        var run = Fx.RunOf("fire", 50, seed: 3, gold: 1000);
+        var stock = Bazaar.Stock(run, Fx.Node(50, EventKind.Bazaar, 12), Pack);
+        string id = stock.Gear[0];
+        int price = RunGear.Price(Pack.GearById(id));
+        var bought = Bazaar.BuyGear(run, stock, Pack, id);
+        Assert.True(bought.Ok);
+        Assert.Equal(1000 - price, bought.Run.Gold);
+        Assert.Equal(new[] { id }, bought.Run.GearBag);
+        Assert.DoesNotContain(id, bought.Stock!.Gear);
+        Assert.Equal(5, bought.Stock.Gear.Count);
+        // CONTROLS: not twice; not without the gold; not what is not on the shelves.
+        Assert.False(Bazaar.BuyGear(bought.Run, bought.Stock, Pack, id).Ok);
+        var poor = Bazaar.BuyGear(run with { Gold = price - 1 }, stock, Pack, id);
+        Assert.False(poor.Ok);
+        Assert.Empty(poor.Run.GearBag);
+        Assert.False(Bazaar.BuyGear(run, stock, Pack, "gear.grand-plain-helm" == id ? "gear.grand-plain-stick" : "gear.grand-plain-helm").Ok);
+        // Selling takes it out of the bag for 30% of its value; a piece that is not in the bag is not sold.
+        var sold = Bazaar.SellGear(bought.Run, Pack, id);
+        Assert.True(sold.Ok);
+        Assert.Equal(bought.Run.Gold + (int)Math.Round(price * 0.30, MidpointRounding.AwayFromZero), sold.Run.Gold);
+        Assert.Empty(sold.Run.GearBag);
+        Assert.False(Bazaar.SellGear(sold.Run, Pack, id).Ok);
+    }
+
+    [Fact]
+    public void TheGearRollsOfOneNodeArePinned_SoNoSeedPurposeEverMoves()
+    {
+        // MEASURED once (the rolls are the seed purposes bazaar-gear0, chest-gear, dungeon-gear0/1 of RunSeeds.For): a fire wizard of level 47, run seed 31, node 12 (level 47).
+        var run = Fx.RunOf("fire", 47, seed: 31);
+        var node = Fx.Node(47, EventKind.Bazaar, 12);
+        Assert.Equal(new[] { "gear.prized-wayfarer-paring-knife", "gear.heirloom-plain-mukluks", "gear.prized-cinder-visor", "gear.heirloom-plain-skewer", "gear.prized-kettle-paring-knife", "gear.prized-plain-bauble" }, RunGear.BazaarPieces(run, node, Pack, 0));
+        Assert.Equal(new[] { "gear.heirloom-cinder-gown", "gear.prized-cinder-shawl" }, RunGear.ChestPieces(run, node, Pack));
+        var d = RunGear.DungeonPieces(run, node, Pack);
+        Assert.Equal(new[] { "gear.heirloom-cinder-keyring", "gear.prized-sensible-dirk", "gear.heirloom-sensible-cheese-slicer" }, d[0]);
+        Assert.Equal(new[] { "gear.prized-wayfarer-wand", "gear.heirloom-sensible-loop", "gear.prized-wayfarer-deck" }, d[1]);
+    }
+
+    // ---- 4. chest and dungeon ----
+
+    [Fact]
+    public void TheWeightedDraw_SchoolIsRolledFirst_AndAnEmptyKindGivesWay()
+    {
+        var u1 = G("u1", "hat", "universal", false, 50); var u2 = G("u2", "hat", "universal", false, 50);
+        var s1 = G("s1", "hat", "fire", true, 50); var s2 = G("s2", "hat", "fire", true, 50);
+        var pool = new[] { u1, s1, u2, s2 };
+        // The first roll picks the kind (under 0.40 = school), the second the piece of that kind.
+        Assert.Equal(new[] { s2 }, RunGear.DrawWeighted(pool, 1, new Rolls(0.39, 0.5)));
+        Assert.Equal(new[] { u1 }, RunGear.DrawWeighted(pool, 1, new Rolls(0.40, 0.0)));         // 0.40 itself is universal
+        Assert.Equal(new[] { s1, u2 }, RunGear.DrawWeighted(pool, 2, new Rolls(0.0, 0.0, 0.9, 0.99)));
+        Assert.Equal(new[] { s1, s2 }, RunGear.DrawWeighted(pool, 2, new Rolls(0.1, 0.0, 0.1, 0.0)));     // a piece taken is not offered twice
+        Assert.Equal(new[] { u2 }, RunGear.DrawWeighted(new[] { u1, u2 }, 1, new Rolls(0.1, 0.5)));       // no school gear: the roll gives way
+        Assert.Equal(new[] { s2 }, RunGear.DrawWeighted(new[] { s1, s2 }, 1, new Rolls(0.9, 0.9)));
+        Assert.Equal(new[] { u1 }, RunGear.DrawWeighted(new[] { u1 }, 3, new Rolls(0.5, 0.0)));           // fewer than asked: what there is
+        Assert.Empty(RunGear.DrawWeighted(Array.Empty<Gear>(), 2, new Rolls()));
+    }
+
+    [Fact]
+    public void AChestOffers2Pieces_SchoolSlightlyRarerThanUniversal_AndTheSameOnAReload()
+    {
+        int school = 0, universal = 0;
+        for (int seed = 1; seed <= 1000; seed++)
+        {
+            var run = Fx.RunOf("fire", 50, seed: seed);
+            var node = Fx.Node(50, EventKind.Treasure, 6);
+            var chest = RunEvents.Chest(run, node, Pack);
+            Assert.Equal(RunEvents.ChestGearChoices, chest.GearPicks.Count);
+            Assert.Equal(2, chest.GearPicks.Distinct().Count());
+            Assert.True(chest.Step.OffersReward);
+            Assert.Equal(chest.GearPicks, RunEvents.Chest(run, node, Pack).GearPicks);                  // deterministic
+            foreach (var g in chest.GearPicks.Select(Pack.GearById)) if (g.SchoolOnly) school++; else universal++;
+        }
+        // 2000 pieces at 40% school: 800 +- 66 (3 sigma) = 734..866. A fair coin would be 1000: the school kind is rarer.
+        Assert.InRange(school, 734, 866);
+        Assert.True(school < universal);
+        // CONTROLS: without a pack there is nothing to pick (and the node is still finished); the old two-argument call is the same.
+        var none = RunEvents.Chest(Fx.RunOf("fire", 50), Fx.Node(50, EventKind.Treasure, 6));
+        Assert.Empty(none.GearPicks);
+        Assert.False(none.Step.OffersReward);
+        Assert.Contains(6, none.Step.Run.Done);
+        Assert.Empty(RunEvents.Chest(Fx.RunOf("fire", 3), Fx.Node(3, EventKind.Treasure, 6), Pack).GearPicks);   // below level 5 there is no gear to find
+    }
+
+    [Fact]
+    public void ADungeonOffersTwoPicksOf3_SchoolRarer_TheSameOnAReload_EachPickOnItsOwnRoll()
+    {
+        int school = 0, universal = 0, same = 0;
+        for (int seed = 1; seed <= 400; seed++)
+        {
+            var run = Fx.RunOf("storm", 50, seed: seed);
+            var node = Fx.Node(50, EventKind.Dungeon, 9);
+            var reward = RunEvents.DungeonRewards(run, node, Pack);
+            Assert.Equal(RunEvents.DungeonGearPicks, reward.GearPicks.Count);
+            Assert.All(reward.GearPicks, p =>
+            {
+                Assert.Equal(RunEvents.DungeonGearChoices, p.Count);
+                Assert.Equal(3, p.Distinct().Count());
+                foreach (var g in p.Select(Pack.GearById)) if (g.SchoolOnly) school++; else universal++;
+            });
+            var again = RunEvents.DungeonRewards(run, node, Pack).GearPicks;
+            Assert.True(reward.GearPicks.Zip(again).All(z => z.First.SequenceEqual(z.Second)));                                    // deterministic
+            if (reward.GearPicks[0].SequenceEqual(reward.GearPicks[1])) same++;
+        }
+        // 2400 pieces at 40% school: 960 +- 72 (3 sigma).
+        Assert.InRange(school, 888, 1032);
+        Assert.True(school < universal);
+        Assert.True(same < 20);                              // CONTROL: the two picks are rolled apart (the same list twice is rare, not always)
+        // The spell and the pack of a dungeon are the ones they were (their own seed purposes).
+        var r = Fx.RunOf("storm", 50, seed: 7);
+        var a = RunEvents.DungeonRewards(r, Fx.Node(50, EventKind.Dungeon, 9), Pack);
+        var b = RunEvents.DungeonRewards(r, Fx.Node(50, EventKind.Dungeon, 9), Fx.NoEnemyContent with { Gear = Array.Empty<Gear>() });
+        Assert.Equal(a.SchoolSpell?.Id, b.SchoolSpell?.Id);
+        Assert.Equal(a.Packs.Select(p => p.Kind + ":" + string.Join(",", Fx.Ids(p.Cards))), b.Packs.Select(p => p.Kind + ":" + string.Join(",", Fx.Ids(p.Cards))));
+        Assert.All(b.GearPicks, p => Assert.Empty(p));       // CONTROL: no gear in the pack, no gear in the picks
+    }
+
+    // ---- 6. item cards ----
+
+    private static (DuelSetup.Built Built, Peek Peek) OneDuel(IReadOnlyList<string>? gear, params (string Id, int Copies)[] deck)
+    {
+        var d = new Deck("test.deck", "test", "fire", deck.Select(c => new DeckCard(c.Id, c.Copies)).ToArray());
+        var plan = new DuelPlan(DuelFormat.PvE, 4, new[] { new SeatPlan("fire", "") { Deck = d, Level = 50, GearIds = gear } }, new[] { new SeatPlan("ice") });
+        var peek = new Peek();
+        var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => peek);
+        new DuelEngine(new SeededRandom(plan.Seed)).Run(built.State, built.Controllers, maxRounds: 1, format: plan.Format, startingTeam: built.StartingTeam);
+        return (built, peek);
+    }
+
+    [Fact]
+    public void ItemCardsAreExtraCardsOfTheMainDeck_NotInTheDeckAndNotCounted()
+    {
+        // gear.grand-frost-stick: a wand with 1 Death Shield (the numbers of OUR card, so it points at the pack spell) and 4 item-only 110-damage cards of its own. The deck is 2 cards; the duel's main deck is 2 + 5.
+        var deck = new Deck("test.deck", "test", "fire", new[] { new DeckCard("sun.pinch-of-salt", 1), new DeckCard("death.shroud-veil", 1) });
+        var (built, peek) = OneDuel(new[] { "gear.grand-frost-stick" }, ("sun.pinch-of-salt", 1), ("death.shroud-veil", 1));
+        var piles = built.State.TeamA[0].Cards!;
+        Assert.Equal(7, piles.MainCount + piles.Hand.Count);
+        Assert.Equal(2, DeckRules.Count(deck, false));                       // the deck itself is still 2 cards: the 5 are not in it
+        Assert.Equal(5, peek.Hand!.Count(c => c.IsItem));                    // five item cards...
+        Assert.Equal(2, peek.Hand!.Count(c => !c.IsItem));                   // ...beside the deck's own two
+        // STACKING: the item copy of Death Shield sits beside the deck's own copy: two of the same spell in one hand (an item copy is EXTRA).
+        Assert.Equal(2, peek.Hand!.Count(c => c.Spell.Id == "death.shroud-veil"));
+        Assert.Equal(1, peek.Hand!.Count(c => c.Spell.Id == "death.shroud-veil" && !c.IsItem));
+        // The four others are the item-only spell with ITS OWN numbers (110 damage, 0 pips), not any card of the deck.
+        Assert.Equal(4, peek.Hand!.Count(c => c.IsItem && c.Spell.Id == "item.ice.mitten-nip" && c.Spell.ItemOnly));
+        Assert.DoesNotContain(deck.Cards, c => c.SpellId.StartsWith("item.", StringComparison.Ordinal));
+        // CONTROL: no gear, no item cards.
+        var (bare, bp) = OneDuel(null, ("sun.pinch-of-salt", 1), ("death.shroud-veil", 1));
+        Assert.Equal(2, bare.State.TeamA[0].Cards!.MainCount + bare.State.TeamA[0].Cards!.Hand.Count);
+        Assert.DoesNotContain(bp.Hand!, c => c.IsItem);
+        // The ids of the deck's own cards are what they were (item cards come after the side deck's).
+        Assert.Equal(new[] { 1, 2 }, peek.Hand!.Where(c => !c.IsItem).Select(c => c.Id).Order());
+    }
+
+    [Fact]
+    public void TheEditorCanListTheItemCardsOfTheWornGear()
+    {
+        var run = Runs.New(5, "fire", 2, Pack);       // the plain set: the stick (5 x a 110 damage 0-pip card) and the token (Time of Legend at +35%, Humongofrog at 310-370): item-only spells of their own
+        Assert.Equal(new[] { ("item.myth.moral-thump", 5), ("item.myth.story-time", 1), ("item.myth.epic-stampede", 1) }, RunGear.ItemCards(run, Pack).Select(c => (c.Spell.Id, c.Copies)));
+        Assert.All(RunGear.ItemCards(run, Pack), c => Assert.True(c.Spell.ItemOnly));
+        Assert.Empty(RunGear.ItemCards(Runs.New(5, "fire", 1, Pack), Pack));       // CONTROL: nothing worn, nothing listed
+    }
+
+    [Fact]
+    public void AnItemCardOfZeroPipsCastsInARealDuelForExactlyTheNumbersItWasReadWith()
+    {
+        // gear.grand-plain-stick: 5 x item.myth.moral-thump (0 pips, 100% accuracy, 110 damage as read). Worn by a fire wizard (Moral Thump is a Myth card: the gear
+        // has no school pips and so no school bonus, no blade/ward/resist/charm on either side): the target loses exactly 110 and the wizard pays no pip (the first roll, the accuracy, is 0.0: a hit; the rest are 0.99: no critical, no block).
+        var (built, peek) = OneDuel(new[] { "gear.grand-plain-stick" }, ("sun.pinch-of-salt", 1), ("myth.dusk-flutter", 1));
+        var caster = built.State.TeamA[0];
+        var target = new Combatant("target", "ice", 5000);          // a plain target: the computer wizard of the duel has had its own turn and may have put a ward up
+        var item = peek.Hand!.First(c => c.IsItem && c.Spell.Id == "item.myth.moral-thump");
+        Assert.Equal(0, item.Spell.PipCost);
+        int pipsBefore = caster.Pips.Count, healthBefore = target.Health;
+        var result = new TurnResolver(new Rolls(new[] { 0.0 }.Concat(Enumerable.Repeat(0.99, 11)).ToArray())).Cast(new DuelState(new[] { caster }, new[] { target }), caster, item.Spell, target);
+        Assert.Equal(CastOutcome.Resolved, result.Outcome);
+        Assert.Equal(healthBefore - 110, target.Health);
+        Assert.Equal(110, result.DamageDealt);
+        Assert.Equal(pipsBefore, caster.Pips.Count);
+    }
+
+    [Fact]
+    public void ItemCardsDoNotCountTowardTheDeckLimit()
+    {
+        // A deck of exactly the standard size (60) plus the wand's 5: the main deck of the duel is 65, the deck is still 60 and "full" says the same as before.
+        var fire = Pack.Spells.Where(s => s.SchoolId == "fire" && s.GoesInDecks && s.Level is >= 1).Take(15).ToArray();
+        var deck = new Deck("test.deck", "test", "fire", fire.Select(s => new DeckCard(s.Id, 4)).ToArray());
+        Assert.Equal(60, DeckRules.Count(deck, false));
+        var (built, _) = OneDuel(new[] { "gear.grand-plain-stick" }, deck.Cards.Select(c => (c.SpellId, c.Copies)).ToArray());
+        var piles = built.State.TeamA[0].Cards!;
+        Assert.Equal(65, piles.MainCount + piles.Hand.Count);
+        Assert.Equal("The deck is full with 60 cards.", DeckRules.WhyNotAdd(deck, Pack.Spells.First(s => s.SchoolId == "ice" && s.GoesInDecks && s.MaxCopies is null), false));
+        // CONTROL: one card less in the deck and exactly one more fits: the 5 item cards took no room.
+        var fifty9 = DeckRules.Remove(deck, fire[0].Id, false);
+        Assert.Null(DeckRules.WhyNotAdd(fifty9, Pack.Spells.First(s => s.SchoolId == "ice" && s.GoesInDecks && s.MaxCopies is null), false));
+    }
+
+    [Fact]
+    public void ItemCardsCanNotBeEnchanted_TheDecksOwnCopyCan()
+    {
+        var (_, peek) = OneDuel(new[] { "gear.grand-frost-stick" }, ("sun.pinch-of-salt", 1), ("myth.dusk-flutter", 1));
+        var enchant = peek.Hand!.Single(c => c.Spell.Id == "sun.pinch-of-salt");
+        var own = peek.Hand!.Single(c => c.Spell.Id == "myth.dusk-flutter" && !c.IsItem);
+        var item = peek.Hand!.First(c => c.IsItem && c.Spell.ItemOnly);          // an item-only spell: it can not be enchanted either
+        Assert.NotNull(own.With(enchant));              // CONTROL: the same spell from the deck takes the enchant
+        Assert.Null(item.With(enchant));                // the item card does not
+        // And the same through what the screens see.
+        var enchantSpell = enchant.Spell;
+        Assert.NotNull(Enchanting.With(enchantSpell, new CardView(own.Id, own.Spell, false, true)));
+        // (A 0-pip card takes no damage enchant anyway, a rule of the enchant: so the item-only spell is tried as a 1-pip card, to show that the flag alone is what stops it.)
+        var onePip = item.Spell with { PipCost = 1 };
+        Assert.Null(Enchanting.With(enchantSpell, new CardView(item.Id, onePip, false, true) { IsItem = true }));
+        Assert.NotNull(Enchanting.With(enchantSpell, new CardView(item.Id, onePip, false, true)));       // CONTROL: the flag is what stops it
+    }
+
+    [Fact]
+    public void TheSessionViewMarksItemCards()
+    {
+        var d = new Deck("test.deck", "test", "fire", new[] { new DeckCard("sun.pinch-of-salt", 1), new DeckCard("myth.dusk-flutter", 1) });
+        var plan = new DuelPlan(DuelFormat.PvE, 4, new[] { new SeatPlan("fire", "") { Deck = d, Level = 50, GearIds = new[] { "gear.grand-plain-stick" } } }, new[] { new SeatPlan("ice") });
+        using var session = DuelSession.Start(Pack, new RunDuelPlan(plan, new[] { false }));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!session.IsChoosing)
+        {
+            Assert.Null(session.Error);
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "no turn");
+            if (session.TryTake() is { } step) session.Finished(step); else session.WaitForWork(25);
+        }
+        var hand = session.View.Hand;
+        Assert.Equal(7, hand.Count);
+        Assert.Equal(5, hand.Count(c => c.IsItem));
+        Assert.All(hand.Where(c => c.IsItem), c => Assert.Null(Enchanting.With(hand.First(h => h.Spell.IsEnchant).Spell, c)));
+        Assert.NotNull(Enchanting.With(hand.First(h => h.Spell.IsEnchant).Spell, hand.First(h => h.Spell.Id == "myth.dusk-flutter" && !h.IsItem)));   // CONTROL
+    }
+
+    // ---- the worn deck piece sets the deck editor's limits ----
+
+    [Fact]
+    public void NoDeckPieceWorn_TheLimitsAreToday()
+    {
+        var std = DeckLimits.Standard;
+        Assert.Equal((60, 4, 6, 25), (std.Cards, std.Copies, std.SchoolCopies, std.Treasure));
+        Assert.Equal(std, RunGear.DeckLimitsOf(Array.Empty<Gear>()));
+        Assert.Equal(std, RunGear.Limits(RunOf("fire", 50), Pack));
+        // A worn piece of another slot says nothing about the deck.
+        Assert.Equal(std, RunGear.Limits(RunOf("fire", 50, worn: "gear.grand-plain-helm"), Pack));
+    }
+
+    [Fact]
+    public void ADeckPieceSetsTheLimits_HighestWornWins_AMissingLimitStaysToday()
+    {
+        // gear.grand-plain-portfolio: 60 cards, 5 copies, 25 treasure, no school copies (so today's 6).
+        Assert.Equal(new DeckLimits(60, 5, 6, 25), RunGear.Limits(RunOf("fire", 50, worn: "gear.grand-plain-portfolio"), Pack));
+        // gear.prized-cinder-tin (fire, level 45): 60 cards, 4 copies, 7 school copies, 25 treasure: school copies RAISED from 6.
+        Assert.Equal(new DeckLimits(60, 4, 7, 25), RunGear.Limits(RunOf("fire", 50, worn: "gear.prized-cinder-tin"), Pack));
+        // gear.scuffed-plain-deck (level 5): 18 cards, 3 copies, 7 treasure: a small piece sets small limits (school copies unsaid: today's 6, never under the copies).
+        Assert.Equal(new DeckLimits(18, 3, 6, 7), RunGear.Limits(RunOf("fire", 50, worn: "gear.scuffed-plain-deck"), Pack));
+        // Highest wins: gilded-wayfarer-portfolio (50/4/_/20) with heirloom-plain-stack (50/5/_/20) gives 50 cards, 5 copies, 20 treasure.
+        var two = RunGear.DeckLimitsOf(new[] { Pack.GearById("gear.gilded-wayfarer-portfolio"), Pack.GearById("gear.heirloom-plain-stack") });
+        Assert.Equal(new DeckLimits(50, 5, 6, 20), two);
+    }
+
+    [Fact]
+    public void TheWornDeckPieceChangesWhatTheEditorAccepts_AndNotMoreThanItSays()
+    {
+        var fire = Pack.Spells.First(s => s.SchoolId == "fire" && s.GoesInDecks && s.MaxCopies is null);
+        var ice = Pack.Spells.First(s => s.SchoolId == "ice" && s.GoesInDecks && s.MaxCopies is null);
+        var deck = new Deck("test.deck", "test", "fire", new[] { new DeckCard(ice.Id, 4), new DeckCard(fire.Id, 6) });
+        var five = RunGear.DeckLimitsOf(new[] { Pack.GearById("gear.grand-plain-portfolio") });          // 5 copies
+        var seven = RunGear.DeckLimitsOf(new[] { Pack.GearById("gear.prized-cinder-tin") });             // 7 school copies
+        // A 5th card of another school: today no, with the portfolio yes. A 7th of the deck's own school: today no, with the tin yes.
+        Assert.NotNull(DeckRules.WhyNotAdd(deck, ice, false));
+        Assert.Null(DeckRules.WhyNotAdd(deck, ice, false, five));
+        Assert.NotNull(DeckRules.WhyNotAdd(deck, fire, false));
+        Assert.NotNull(DeckRules.WhyNotAdd(deck, fire, false, five));        // CONTROL: the portfolio says nothing about school copies
+        Assert.Null(DeckRules.WhyNotAdd(deck, fire, false, seven));
+        Assert.NotNull(DeckRules.WhyNotAdd(deck, ice, false, seven));        // CONTROL: and the tin nothing about the others
+        Assert.Equal(5, DeckRules.Copies(DeckRules.Add(deck, ice, false, five), ice.Id, false));
+        Assert.Equal(4, DeckRules.Copies(DeckRules.Add(deck, ice, false), ice.Id, false));        // no limits given = today's
+        // The size and the treasure limit: the small piece closes the deck at 18 cards and 7 treasure cards.
+        var small = RunGear.DeckLimitsOf(new[] { Pack.GearById("gear.scuffed-plain-deck") });
+        var full = new Deck("test.deck", "test", "fire", new[] { new DeckCard(fire.Id, 6), new DeckCard(ice.Id, 3), new DeckCard(Pack.Spells.First(s => s.SchoolId == "storm" && s.GoesInDecks && s.MaxCopies is null).Id, 3), new DeckCard(Pack.Spells.First(s => s.SchoolId == "death" && s.GoesInDecks && s.MaxCopies is null).Id, 3), new DeckCard(Pack.Spells.First(s => s.SchoolId == "life" && s.GoesInDecks && s.MaxCopies is null).Id, 3) });
+        Assert.Equal(18, DeckRules.Count(full, false));
+        Assert.Equal("The deck is full with 18 cards.", DeckRules.WhyNotAdd(full, Pack.Spells.First(s => s.SchoolId == "myth" && s.GoesInDecks && s.MaxCopies is null), false, small));
+        Assert.Null(DeckRules.WhyNotAdd(full, Pack.Spells.First(s => s.SchoolId == "myth" && s.GoesInDecks && s.MaxCopies is null), false));      // CONTROL: today it still fits
+    }
+
+    // ---- the small rules of wearing ----
+
+    [Fact]
+    public void WearingAPiece_SwapsTheSlotAndNeedsTheLevelAndTheSchool()
+    {
+        var run = Fx.RunOf("fire", 50);
+        run = RunGear.Take(RunGear.Take(run, "gear.grand-plain-helm"), "gear.scuffed-frost-cap");
+        Assert.Equal(new[] { "gear.grand-plain-helm", "gear.scuffed-frost-cap" }, run.GearBag);
+        var on = RunGear.Equip(run, Pack, "gear.grand-plain-helm");
+        Assert.True(on.Ok);
+        Assert.Equal(new[] { "gear.grand-plain-helm" }, on.Run.GearWorn);
+        Assert.Equal(new[] { "gear.scuffed-frost-cap" }, on.Run.GearBag);
+        // A fire wizard can not wear the ice cap (school gear of another school): refused, nothing moves. CONTROL: the plain helm went on.
+        var no = RunGear.Equip(on.Run, Pack, "gear.scuffed-frost-cap");
+        Assert.False(no.Ok);
+        Assert.Equal(on.Run, no.Run);
+        // Another hat in the same slot swaps: the worn one returns to the bag.
+        var heavy = RunGear.Take(on.Run, Pack.Gear.First(g => g.SchoolOnly && g.School == "fire" && g.Slot == "hat" && g.Level == 5).Id);
+        var swapped = RunGear.Equip(heavy, Pack, heavy.GearBag[^1]);
+        Assert.True(swapped.Ok);
+        Assert.Equal(new[] { heavy.GearBag[^1] }, swapped.Run.GearWorn);
+        Assert.Contains("gear.grand-plain-helm", swapped.Run.GearBag);
+        // A level 5 wizard can not wear a level 50 piece.
+        Assert.False(RunGear.Equip(RunGear.Take(Fx.RunOf("fire", 5), "gear.grand-plain-helm"), Pack, "gear.grand-plain-helm").Ok);
+        // Taking it off.
+        var off = RunGear.Unequip(on.Run, Pack, "gear.grand-plain-helm");
+        Assert.True(off.Ok);
+        Assert.Empty(off.Run.GearWorn);
+        Assert.False(RunGear.Unequip(off.Run, Pack, "gear.grand-plain-helm").Ok);
+    }
+
+    [Fact]
+    public void TheHealthOfTheGearIsKeptBetweenDuels_InAHealALevelUpAndTheEndOfADuel()
+    {
+        // A floor-2 start wears the plain cleaver (260) and the plain washer (260): the wizard starts at the level's health + 520, full.
+        var run = Runs.New(5, "ice", 2, Pack);
+        int own = WizardLevels.Exact("ice", 50).Health;
+        Assert.Equal(520, run.GearHealth);
+        Assert.Equal(own + 520, run.Health);
+        Assert.Equal(own + 520, RunGear.MaxHealth(run));
+        var node = Fx.Node(50, EventKind.Duel, 3);
+        // The end of a won duel keeps the health the wizard had, up to the new maximum (without the gear the same health is cut to the level's).
+        var won = RunEvents.AfterDuel(run, node, RunLevelsTests.Over(0, false), 0, new long[] { 0 }, healthLeft: own + 500);
+        Assert.Equal(own + 500, won.Run.Health);
+        var bare = Runs.New(5, "ice", 2) with { Health = own };
+        Assert.Equal(own, RunEvents.AfterDuel(bare, node, RunLevelsTests.Over(0, false), 0, new long[] { 0 }, healthLeft: own + 500).Run.Health);   // CONTROL: no gear, cut
+        // A campfire rest heals 60% of the maximum, the gear's health in it: from 100 health it is 100 + round(0.6 x (own + 520)), capped at the maximum.
+        var wounded = run with { Health = 100 };
+        int back = (int)Math.Round((own + 520) * 0.60m, MidpointRounding.AwayFromZero);
+        Assert.Equal(Math.Min(own + 520, 100 + back), RunEvents.Rest(wounded, node).Run.Health);
+        // A level-up keeps the SHARE: a full wizard is full at the next level, with the gear's health in both maxima.
+        var (up, levels) = RunLevels.Gain(run, RunLevels.XpFor(50));
+        Assert.Equal(new[] { 51 }, levels);
+        Assert.Equal(WizardLevels.Exact("ice", 51).Health + 520, up.Health);
+        Assert.Equal(WizardLevels.Exact("ice", 51).Health, RunLevels.Gain(bare with { Health = own }, RunLevels.XpFor(50)).Run.Health);          // CONTROL
+        // Wearing and taking off: the health moves with the gear.
+        var off = RunGear.Unequip(run, Pack, "gear.grand-plain-cleaver").Run;
+        Assert.Equal((260, own + 260), (off.GearHealth, off.Health));
+        var on = RunGear.Equip(off, Pack, "gear.grand-plain-cleaver").Run;
+        Assert.Equal((520, own + 520), (on.GearHealth, on.Health));
+        Assert.Equal(1, RunGear.Unequip(run with { Health = 100 }, Pack, "gear.grand-plain-washer").Run.Health);              // never under 1
+    }
+
+    [Fact]
+    public void TheMaxHealthOfAWornRun_IsTheLevelsAndTheGears()
+    {
+        var run = RunOf("ice", 50, worn: new[] { "gear.grand-plain-cleaver", "gear.grand-plain-washer" });
+        Assert.Equal(WizardLevels.Exact("ice", 50).Health + 520, RunGear.MaxHealth(run with { GearHealth = 520 }));      // 260 + 260
+        Assert.Equal(WizardLevels.Exact("ice", 50).Health, RunGear.MaxHealth(RunOf("ice", 50))); // CONTROL: nothing worn, nothing added
+    }
+}

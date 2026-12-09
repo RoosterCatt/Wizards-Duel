@@ -20,38 +20,35 @@ internal sealed class RunOverPage : ScreenPage
     public RunOverPage(RogueRun run, bool cleared, int floorsCleared)
     {
         Cleared = cleared;
-        var body = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 700, Margin = new Thickness(14, 0, 14, 16) };
-        Title = PageParts.Text(cleared ? $"Floor {run.Arc} cleared" : "The run is over", 34, Palette.Paper, 10, bold: true);
-        Title.HorizontalAlignment = HorizontalAlignment.Center;
-        body.Children.Add(Title);
-        var picture = RunParts.Picture(cleared ? EventKind.Boss : EventKind.Duel, run.School, 180, dim: !cleared);
-        (picture.HorizontalAlignment, picture.Margin) = (HorizontalAlignment.Center, new Thickness(0, 0, 0, 10));
-        body.Children.Add(picture);
-        // Two short lines, each centred: the toolkit's text has no centring of its own, so a wrapped paragraph would be left-aligned inside its block.
-        foreach (string line in cleared
-            ? new[] { $"The boss of floor {run.Arc} is down.", "You can start a new run on the next floor from the modes page." }
-            : new[] { $"Your {Palette.SchoolName(run.School)} wizard fell on floor {run.Arc}, at level {run.Level}.", "The run is gone, but the floors you cleared stay cleared." })
+        string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
+        string lead = cleared ? $"The boss of floor {run.Arc} is down. You can start a new run on the next floor from the modes page."
+            : $"Your {Palette.SchoolName(run.School)} wizard fell on floor {run.Arc}, at level {run.Level}. The run is gone, but the floors you cleared stay cleared.";
+        var content = new StackPanel();
+        content.Children.Add(PageParts.Text(floorsCleared == 0 ? "No floors cleared yet." : $"Floors cleared so far: {floorsCleared} of 5.", 22, Palette.Paper, 10, bold: true));
+        var floors = new StackPanel { Orientation = Orientation.Horizontal };
+        for (int n = 1; n <= 5; n++)
         {
-            var what = RunParts.Words(line, 18, Palette.Paper, 4);
-            what.HorizontalAlignment = HorizontalAlignment.Center;
-            body.Children.Add(what);
+            bool done = n <= floorsCleared;
+            floors.Children.Add(new StickerBorder
+            {
+                Child = PageParts.Text($"Floor {n}", 22, done ? Palette.Gold : PageParts.Quiet, 0, bold: done), Padding = new Thickness(18, 12, 18, 13), Margin = new Thickness(0, 0, 10, 0),
+                CornerRadius = new CornerRadius(10), Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, done ? 0.55 : 0.9),
+                BorderBrush = GlTheme.Brush(done ? Sketch.Rim : Sketch.RimDull), BorderThickness = new Thickness(done ? 3 : 2),
+            });
         }
-        var count = RunParts.Words(floorsCleared == 0 ? "No floors cleared yet." : $"Floors cleared so far: {floorsCleared} of 5.", 17, PageParts.Quiet, 18);
-        count.HorizontalAlignment = HorizontalAlignment.Center;
-        body.Children.Add(count);
-        ModesButton = PageParts.Button("Back to the modes", () => Closed?.Invoke(), primary: true);
-        ModesButton.FontSize = 21;
-        ModesButton.Padding = new Thickness(30, 8, 30, 10);
-        ModesButton.HorizontalAlignment = HorizontalAlignment.Center;
-        body.Children.Add(ModesButton);
-
-        RunParts.Rows(Body, RunParts.Head(cleared ? "Floor cleared" : "Run over", null), PageParts.Scroll(body, VerticalAlignment.Center));
+        content.Children.Add(floors);
+        Title = PageParts.Text(title, 34, Palette.Paper, 6, bold: true);
+        ModesButton = RunParts.Big("Back to the modes", () => Closed?.Invoke());
+        var board = RunParts.Standard(run, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, ModesButton, dim: !cleared, place: VerticalAlignment.Center);
+        FloorChips = floors;
+        RunParts.Rows(Body, RunParts.Head(cleared ? "Floor cleared" : "Run over", null), board);
     }
-
     protected override void Leave() => Closed?.Invoke();
 
     /// <summary>The "Back to the modes" board.</summary>
     internal ActionButton ModesButton { get; }
+    /// <summary>The five floor boards (the cleared ones marked).</summary>
+    internal StackPanel FloorChips { get; }
     /// <summary>The big words of the page.</summary>
     internal TextBlock Title { get; }
     internal bool Cleared { get; }

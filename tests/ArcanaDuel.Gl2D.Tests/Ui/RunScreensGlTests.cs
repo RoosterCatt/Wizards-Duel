@@ -585,11 +585,23 @@ public sealed class RunScreensGlTests : IDisposable
         Assert.Null(chest.Button("EventContinue"));                      // CONTROL: before it is opened there is only the Open board
         Click(chestHost, chest.Button("ChestOpen")!);
         Frame(chestHost);
-        Assert.Contains("gear comes with a later update", Words(chest));
+        Assert.Contains("The chest holds gear", Words(chest));                   // C7: it holds two pieces now; one is taken
         Assert.Null(closed);
-        Click(chestHost, chest.Button("EventContinue")!);
+        Click(chestHost, chest.Button("ChestGear_0")!);
         Assert.Contains(40, closed!.Run.Done);
         Assert.False(closed.OffersReward);
+        Assert.Single(closed.Run.GearBag);
+
+        // CONTROL: below level 5 there is no gear at all (the file starts at 5): the chest is empty, says so, and closes with Continue.
+        var empty = new RunEventPage(RunAt(4, 0), EventNode(EventKind.Treasure, level: 4), Pack);
+        var emptyHost = Mount(empty);
+        StepResult? shut = null;
+        empty.Finished += s => shut = s;
+        Click(emptyHost, empty.Button("ChestOpen")!);
+        Frame(emptyHost);
+        Assert.Contains("The chest is empty", Words(empty));
+        Click(emptyHost, empty.Button("EventContinue")!);
+        Assert.Contains(40, shut!.Run.Done);
     });
 
     [Fact]
@@ -747,7 +759,9 @@ public sealed class RunScreensGlTests : IDisposable
         var run = Runs.New(5, "fire", 1);
         var popup = new BackpackPopup(run, PlaySpeed.Normal);
         var host = Mount(popup);
-        Assert.Contains("Gear comes with a later update", Words(popup));
+        Assert.Contains("Nothing in the bag", Words(popup));                       // C7: a floor-1 wizard wears and carries nothing
+        Assert.Equal(8, popup.WornLines.Count);
+        Assert.All(popup.WornLines.Values, l => Assert.EndsWith(": nothing", l.Words));
         popup.Show(BackpackPopup.Tab.Deck);
         Frame(host);
         Assert.NotNull(popup.EditDeckButton);

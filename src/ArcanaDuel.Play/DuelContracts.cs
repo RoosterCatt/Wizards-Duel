@@ -72,7 +72,8 @@ public sealed record SeatPlan(string? School, string? Person = null, bool Easy =
     /// <summary>The health this wizard starts the duel with, from 1 to its maximum (a wound carried between steps of a run). null = full health as before.</summary>
     public int? StartHealth { get; init; }
 
-    /// <summary>The ids of the gear this wizard wears (Roguelike). Carried by the plan only: gear itself is wired in by C7, nothing reads it yet. null = none.</summary>
+    /// <summary>The ids of the gear this wizard wears (Roguelike, C7): <see cref="DuelSetup.Build"/> resolves them against the pack, so the wizard has their stats and
+    /// their item cards (extra cards of the main deck, beside the deck's own). A <see cref="Character"/> seat keeps its own gear and ignores this. null = none.</summary>
     public IReadOnlyList<string>? GearIds { get; init; }
 }
 
@@ -218,6 +219,9 @@ public sealed record CardView(int Id, Spell Spell, bool IsTreasure, bool CanPay)
 
     /// <summary>PvP allows it only to be fused: it cannot be cast or enchanted.</summary>
     public bool OnlyForFusing { get; init; }
+
+    /// <summary>An item card (C7): worn gear brought it into the deck. It is cast as any card but can not be enchanted.</summary>
+    public bool IsItem { get; init; }
 
     /// <summary>The pierce Fast PvP gives this card when it is cast (0.2), shown apart from the card; 0 when none.</summary>
     public double FastPierce { get; init; }

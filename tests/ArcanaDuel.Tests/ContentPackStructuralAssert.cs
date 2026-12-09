@@ -46,6 +46,28 @@ internal static class ContentPackStructuralAssert
         Assert.Equal(e.Pierce, a.Pierce);
         Assert.Equal(e.PowerPipChance, a.PowerPipChance);
         AssertResist(e.Resist, a.Resist);
+        // C7: every other field the gear data carries.
+        Assert.Equal(e.DamageBoost, a.DamageBoost);
+        Assert.Equal(e.HealingOut, a.HealingOut);
+        Assert.Equal(e.HealingIn, a.HealingIn);
+        Assert.Equal(e.StartingPips, a.StartingPips);
+        Assert.Equal(e.StartingPowerPips, a.StartingPowerPips);
+        AssertResist(e.DamageBySchool, a.DamageBySchool);
+        AssertResist(e.AccuracyBySchool, a.AccuracyBySchool);
+        AssertResist(e.CritBySchool, a.CritBySchool);
+        AssertResist(e.BlockBySchool, a.BlockBySchool);
+        AssertResist(e.PierceBySchool, a.PierceBySchool);
+        Assert.Equal(e.MaxMana, a.MaxMana);
+        Assert.Equal(e.DeckSize, a.DeckSize);
+        Assert.Equal(e.MaxCopies, a.MaxCopies);
+        Assert.Equal(e.MaxSchoolCopies, a.MaxSchoolCopies);
+        Assert.Equal(e.Sideboard, a.Sideboard);
+        Assert.Equal(e.ItemCards, a.ItemCards);
+        Assert.Equal(e.Slot, a.Slot);
+        Assert.Equal(e.School, a.School);
+        Assert.Equal(e.SchoolOnly, a.SchoolOnly);
+        Assert.Equal(e.Level, a.Level);
+        Assert.Equal(e.Look, a.Look);
     }
 
     private static void AssertDeck(Deck? e, Deck? a)

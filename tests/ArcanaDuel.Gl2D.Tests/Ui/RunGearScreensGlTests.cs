@@ -1,0 +1,701 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Gl2D.Ui;
+using ArcanaDuel.Play;
+using ArcanaDuel.Play.Roguelike;
+using ArcanaDuel.Render.Draw2D;
+using ArcanaDuel.Render.Windowing;
+using RogueRun = ArcanaDuel.Play.Roguelike.Run;
+
+namespace ArcanaDuel.Gl2D.Tests.Ui;
+
+/// <summary>The gear screens of a run (0.8.4.2, C7 W5) in the OpenGL toolkit, the Gl2D twin of the WPF <c>RunGearScreensTests</c>: the backpack's Gear tab (wear, take off, compare, sell), the deck
+/// editor's item-card row, the gear on the wizard's figure, and the bazaar, chest and dungeon picks. The screens only show what <see cref="RunGear"/>, <see cref="Bazaar"/> and <see cref="RunEvents"/>
+/// decide, so every number in a test is worked by hand from <c>content/starter-pack.json</c> (the pieces are named in the comments) and not read back from the code under test. No real window is
+/// shown: <see cref="Quiet"/> answers every question through <see cref="Sketch.Answer"/> on the thread of the test (the toolkit has no blocking box, but the answer is set all the same), and the
+/// clicks are the toolkit's own mouse events on a host drawn off screen. The tests that go through the router are in <c>RunScreensGlTests</c>.</summary>
+[Collection("GlSounds")]
+public sealed class RunGearScreensGlTests
+{
+    private const int W = 1280, H = 720;
+    private static readonly UiFonts Fonts = UiFonts.Lato();
+    private static ContentPack Pack => SampleContent.StarterPack;
+
+    private const string PlainHelm = "gear.grand-plain-helm";           // hat, universal, level 50: resist death 24%
+    private const string CinderHelm = "gear.grand-cinder-helm";         // hat, fire only, level 50: max health 180, fire critical 24%
+    private const string CinderStick = "gear.grand-cinder-stick";       // wand, fire only, level 50
+    private const string PlainStick = "gear.grand-plain-stick";         // wand, universal, level 50: item card item.myth.moral-thump x5 (item-only)
+    private const string Circlet = "gear.prized-plain-circlet";         // ring, universal, level 45: max health 176
+
+    private static void Quiet(Action body)
+    {
+        Sketch.Answer = _ => true;
+        try { body(); }
+        finally { Sketch.Answer = null; }
+    }
+
+    /// <summary>A fire wizard on floor 2: level 50, wearing the plain universal level 50 set, with these pieces in the bag and 240 gold.</summary>
+    private static RogueRun Geared(params string[] bag) => Runs.New(7, "fire", 2, Pack) with { GearBag = bag, Gold = 240 };
+
+    // ---- the harness: one page on its own, drawn off screen, clicked with the toolkit's own mouse events ----
+
+    private static UiHost Mount(Element page, int w = W, int h = H)
+    {
+        var host = new UiHost(Fonts) { Root = page };
+        Frame(host, w, h);
+        return host;
+    }
+
+    private static void Frame(UiHost host, int w = W, int h = H) => Draw2DSurface.RenderRgba(w, h, c => { host.Layout(w, h); host.Render(c); });
+
+    private static void Click(UiHost host, Element e)
+    {
+        var r = HoverTip.OnScreen(e);
+        var (x, y) = ((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, x, y));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, x, y, Button: MouseButton.Left));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, x, y, Button: MouseButton.Left));
+    }
+
+    private static void Move(UiHost host, int x, int y) => host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, x, y));
+
+    private static List<T> All<T>(Element e) where T : Element
+    {
+        var found = new List<T>();
+        void Walk(Element x)
+        {
+            if (x is T t) found.Add(t);
+            foreach (var c in x.VisualChildren) Walk(c);
+        }
+        Walk(e);
+        return found;
+    }
+
+    private static bool Inside(Rect outer, Rect r) => r.Left >= outer.Left - 0.5 && r.Right <= outer.Right + 0.5 && r.Top >= outer.Top - 0.5 && r.Bottom <= outer.Bottom + 0.5;
+
+    private static string Words(Element e) => string.Join("|", All<TextBlock>(e).Select(t => t.Text));
+
+    private static (BackpackPopup Popup, UiHost Host) OpenGear(RogueRun run, int width = W, int height = H)
+    {
+        var popup = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack);
+        return (popup, Mount(popup, width, height));
+    }
+
+    // ---- the backpack: wear and compare ----
+
+    [Fact]
+    public void Gear_Wear_SwapsTheWornSlot_TheCompareShowsEachStatChange_AndTheRunKeepsIt() => Quiet(() =>
+    {
+        var run = Geared(CinderHelm);
+        var (popup, host) = OpenGear(run);
+        var changed = new List<RogueRun>();
+        popup.RunChanged += changed.Add;
+        Assert.Equal("Hat: Grand Plain Helm", popup.WornLines["hat"].Words);
+        Assert.Equal(8, popup.WornLines.Count);                                      // one line a slot
+
+        // The compare: Plain Helm gives death resist 24%; Cinder Helm gives health 180 and fire critical 24% (the file). In the order of the listing: health, critical, resist.
+        popup.Select(CinderHelm);
+        Frame(host);
+        var lines = popup.CompareLines.ToList();
+        int health = lines.IndexOf("Health  0 to 180  (+180)"), crit = lines.IndexOf("Fire critical  0% to 24%  (+24%)"), resist = lines.IndexOf("Death resist  24% to 0%  (−24%)");
+        Assert.True(health >= 0 && crit > health && resist > crit, string.Join(" | ", lines));
+
+        Click(host, popup.WearButton(CinderHelm)!);                                  // a real click on the Wear board
+        Assert.Contains(CinderHelm, popup.Run.GearWorn);
+        Assert.DoesNotContain(PlainHelm, popup.Run.GearWorn);
+        Assert.Equal(new[] { PlainHelm }, popup.Run.GearBag);                        // the old hat went into the bag
+        Assert.Equal(run.GearHealth + 180, popup.Run.GearHealth);                    // +180 maximum health
+        Assert.Equal(run.Health + 180, popup.Run.Health);                            // and the wizard is as hurt as before: full stays full
+        Frame(host);
+        Assert.Equal("Hat: Grand Cinder Helm", popup.WornLines["hat"].Words);
+        Assert.Single(changed);                                                       // the router is told once, with the run as it now stands
+        Assert.Same(popup.Run, changed[0]);
+
+        // CONTROL: wearing the old hat again undoes every number.
+        popup.Equip(PlainHelm);
+        Frame(host);
+        Assert.Equal(run.GearHealth, popup.Run.GearHealth);
+        Assert.Equal("Hat: Grand Plain Helm", popup.WornLines["hat"].Words);
+    });
+
+    [Fact]
+    public void Gear_APieceAboveTheWizardsLevel_CanNotBeWorn_AndTheBoardSaysWhy() => Quiet(() =>
+    {
+        var run = Geared(CinderHelm) with { Level = 40 };                           // the helm asks for level 50
+        var (popup, host) = OpenGear(run);
+        var button = popup.WearButton(CinderHelm)!;
+        Assert.False(button.IsEnabled);
+        Assert.Contains("can not wear", (string)button.ToolTip!);
+        Click(host, button);                                                          // a click on the greyed board does nothing
+        popup.Equip(CinderHelm);                                                      // CONTROL: asked anyway, nothing moves
+        Assert.Equal(run.GearWorn, popup.Run.GearWorn);
+        Assert.Equal(run.GearBag, popup.Run.GearBag);
+        Assert.Contains("can not wear", popup.GearNote);
+        // The same wizard at level 50 may.
+        var (may, _) = OpenGear(run with { Level = 50 });
+        Assert.True(may.WearButton(CinderHelm)!.IsEnabled);
+    });
+
+    [Fact]
+    public void Gear_TakeOff_PutsThePieceInTheBag_AndTheHealthItGaveGoesWithIt() => Quiet(() =>
+    {
+        var run = Geared(Circlet);
+        var (popup, host) = OpenGear(run);
+        // The set's health is 520 (the file: 260 from the ring, Grand Plain Washer, and 260 from the rest). The circlet (+176) takes the ring's place: 520 - 260 + 176 = 436;
+        // taking it off leaves the rest, 260, and the washer is not worn again.
+        Assert.Equal(520, run.GearHealth);
+        popup.Equip(Circlet);
+        Assert.Equal(436, popup.Run.GearHealth);
+        Frame(host);
+        Assert.Equal("Ring: Prized Plain Circlet", popup.WornLines["ring"].Words);
+        Click(host, popup.TakeOffButton("ring")!);
+        Assert.Equal(260, popup.Run.GearHealth);
+        Frame(host);
+        Assert.Equal("Ring: nothing", popup.WornLines["ring"].Words);
+        Assert.Contains(Circlet, popup.Run.GearBag);
+        Assert.Null(popup.TakeOffButton("ring"));                                     // CONTROL: nothing worn there, nothing to take off
+    });
+
+    [Fact]
+    public void Gear_TheFigureWearsWhatIsWorn_AndTheHoverAndClickFillTheCompare() => Quiet(() =>
+    {
+        var (popup, host) = OpenGear(Geared(CinderHelm));
+        Assert.Equal(8, popup.Figure!.Wearing!.Count);                                // the start set: every slot has a look
+        Assert.Contains("Click a piece in the bag", popup.CompareLines[0]);           // nothing picked: the hint
+
+        // The mouse over the bag row (on its name, not on its boards) fills the compare, leaving it gives the hint back.
+        var row = HoverTip.OnScreen(popup.BagLines[CinderHelm].Row);
+        Move(host, (int)(row.X + 14), (int)(row.Y + row.Height / 2));
+        Assert.Equal("Grand Cinder Helm", popup.CompareLines[0]);
+        Assert.Contains("Against Grand Plain Helm:", popup.CompareLines);
+        Move(host, 3, 3);
+        Assert.Contains("Click a piece in the bag", popup.CompareLines[0]);
+
+        // The mouse over a WORN line shows that piece's own stats, "Worn now.", not a comparison.
+        var worn = HoverTip.OnScreen(popup.WornLines["hat"].Row);
+        Move(host, (int)(worn.X + 14), (int)(worn.Y + worn.Height / 2));
+        Assert.Equal("Grand Plain Helm", popup.CompareLines[0]);
+        Assert.Contains("Worn now.", popup.CompareLines);
+        Assert.Contains("Death resist  +24%", popup.CompareLines);
+        Move(host, 3, 3);
+
+        // A click on the row (not on a board) picks it: the compare stays when the mouse leaves.
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)(row.X + 14), (int)(row.Y + row.Height / 2)));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)(row.X + 14), (int)(row.Y + row.Height / 2), Button: MouseButton.Left));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)(row.X + 14), (int)(row.Y + row.Height / 2), Button: MouseButton.Left));
+        Frame(host);
+        Move(host, 3, 3);
+        Assert.Equal("Grand Cinder Helm", popup.CompareLines[0]);                     // picked, so still shown with the mouse away
+        Assert.Contains("Health  0 to 180  (+180)", popup.CompareLines);
+    });
+
+    // ---- the backpack: sell ----
+
+    [Fact]
+    public void Gear_Sell_Pays30PercentOfTheValue_AfterTheQuestion() => Quiet(() =>
+    {
+        // Cinder Stick is level 50 school gear: (10 + 5 x 50) x 1.5 = 390; 30% of that is 117. The circlet is level 45 universal: 235; 30% is 70.5, half away from zero 71.
+        var (popup, _) = OpenGear(Geared(CinderStick, Circlet));
+        var changed = new List<RogueRun>();
+        popup.RunChanged += changed.Add;
+        Sketch.Answer = _ => false;                                                   // "Keep it"
+        popup.Sell(CinderStick);
+        Assert.Equal(240, popup.Run.Gold);
+        Assert.Equal(new[] { CinderStick, Circlet }, popup.Run.GearBag);              // CONTROL: said no, nothing sold
+        Assert.Empty(changed);
+        Sketch.Answer = _ => true;
+        Assert.Equal("Sell 117", popup.SellButton(CinderStick)!.Text);
+        popup.Sell(CinderStick);
+        Assert.Equal(240 + 117, popup.Run.Gold);
+        Assert.Equal(new[] { Circlet }, popup.Run.GearBag);
+        Assert.Equal("You sold Grand Cinder Stick for 117 gold.", popup.GearNote);
+        popup.Sell(Circlet);
+        Assert.Equal(240 + 117 + 71, popup.Run.Gold);
+        Assert.Empty(popup.Run.GearBag);
+        Assert.Equal(2, changed.Count);
+        popup.Sell(PlainHelm);                                                        // CONTROL: a worn piece is not in the bag; it can not be sold from there
+        Assert.Equal(240 + 117 + 71, popup.Run.Gold);
+        Assert.Contains(PlainHelm, popup.Run.GearWorn);
+    });
+
+    [Fact]
+    public void Gear_Sell_OnTheMap_AsksOnAParchment_AndSellsOnlyWhenTheAnswerIsYes()
+    {
+        // No Quiet: the question is raised on the page as the toolkit does it (the answer comes later, by a click), so what is tested is the callback, not the hook.
+        Sketch.Answer = null;
+        var map = new RunMapPage(Geared(CinderStick), PlaySpeed.Normal, Pack);
+        var changed = new List<RogueRun>();
+        map.RunChanged += changed.Add;
+        var host = Mount(map);
+        map.OpenBackpack();
+        Frame(host);
+        var popup = map.Popup!;
+        Click(host, popup.SellButton(CinderStick)!);                                  // the Sell board of the bag line
+        Frame(host);
+        var ask = All<ActionButton>(map).Single(b => b.Text == "Sell");               // the parchment's own yes board
+        Assert.Contains("Sell Grand Cinder Stick for 117 gold?", Words(map));
+        Assert.Equal(240, popup.Run.Gold);                                            // nothing is sold before the answer
+        Click(host, All<ActionButton>(map).Single(b => b.Text == "Keep it"));
+        Frame(host);
+        Assert.Equal(240, popup.Run.Gold);                                            // CONTROL: "Keep it" sells nothing, and the parchment is gone
+        Assert.DoesNotContain("Sell Grand Cinder Stick for", Words(map));
+        Assert.Empty(changed);
+
+        Click(host, popup.SellButton(CinderStick)!);
+        Frame(host);
+        Click(host, All<ActionButton>(map).Single(b => b.Text == "Sell"));
+        Frame(host);
+        Assert.Equal(240 + 117, popup.Run.Gold);
+        Assert.Empty(popup.Run.GearBag);
+        Assert.Single(changed);                                                       // the page was told, with the run as it now stands
+        Assert.Equal(240 + 117, changed[0].Gold);
+        Assert.NotNull(ask);
+        Assert.Contains($"Health {changed[0].Health} of {RunGear.MaxHealth(changed[0])}", Words(map));      // and the side board of the map was drawn again from it
+    }
+
+    [Fact]
+    public void Gear_Tab_FitsAtThreeSizes_WithTheFigureTheWornPiecesAndTheBagInsideTheBoard() => Quiet(() =>
+    {
+        foreach (var (w, h) in new[] { (1280, 720), (1920, 1080), (2560, 1040) })
+        {
+            var (popup, host) = OpenGear(Geared(CinderHelm, CinderStick, Circlet), w, h);
+            popup.Select(CinderStick);
+            Frame(host, w, h);
+            var board = HoverTip.OnScreen(popup.Child!);
+            Assert.True(board.Left >= 0 && board.Right <= w && board.Top >= 0 && board.Bottom <= h, $"{w}x{h}: board {board}");
+            var figure = HoverTip.OnScreen(popup.Figure!);
+            var rows = popup.WornLines.Values.Select(l => HoverTip.OnScreen(l.Row)).ToArray();
+            var bag = popup.BagLines.Values.Select(l => HoverTip.OnScreen(l.Row)).ToArray();
+            Assert.Equal(8, rows.Length);
+            Assert.Equal(3, bag.Length);
+            Assert.All(rows.Concat(bag).Append(figure), r => Assert.True(Inside(board, r), $"{w}x{h}: {r} outside the board {board}"));
+            Assert.All(rows, r => Assert.False(!r.Intersect(figure).IsEmpty || bag.Any(b => !b.Intersect(r).IsEmpty), $"{w}x{h}: the worn lines overlap the figure or the bag"));
+            // The words of the compare are inside the board too, and the board is not wider than 1120 (as the WPF one) nor narrower than the window leaves room for.
+            Assert.All(All<TextBlock>(popup).Where(t => t.RenderBounds.Width > 0), t => Assert.True(Inside(board, HoverTip.OnScreen(t)), $"{w}x{h}: '{t.Text}' is outside the board"));
+            Assert.InRange(board.Width, Math.Min(1120, w - 48) - 1, 1121);
+        }
+    });
+
+    [Fact]
+    public void Gear_ALongBag_Scrolls_AndKeepsEveryRowInsideTheBoard() => Quiet(() =>
+    {
+        var long6 = new[] { CinderHelm, CinderStick, Circlet, PlainStick, "gear.grand-plain-duster", "gear.grand-plain-wellies" };
+        var (popup, host) = OpenGear(Geared(long6));
+        Assert.Equal(long6.Length, popup.BagLines.Count);
+        var board = HoverTip.OnScreen(popup.Child!);
+        Assert.True(board.Bottom <= H, $"board {board}");                              // six rows do not make the board taller than the window: the list scrolls
+        var scroll = All<ScrollViewer>(popup).Single();
+        Assert.True(scroll.Height < 6 * 39, "the list is shorter than its rows, so it scrolls");
+        Assert.Equal(4 * 39, scroll.Height);
+        Frame(host);
+        // CONTROL: with three pieces the list is as high as its rows and has nothing to scroll.
+        var (few, _) = OpenGear(Geared(CinderHelm, CinderStick, Circlet));
+        Assert.Equal(3 * 39, All<ScrollViewer>(few).Single().Height);
+    });
+
+    // ---- the deck editor's bottom row ----
+
+    private static DeckGear Hold(Func<RogueRun> read, Action<RogueRun> write) =>
+        new(() => RunGear.Limits(read(), Pack), () => RunGear.ItemCardSources(read(), Pack), id =>
+        {
+            var deal = RunGear.Unequip(read(), Pack, id);
+            if (deal.Ok) write(deal.Run);
+        });
+
+    [Fact]
+    public void DeckEditor_ItemCardRow_ListsTheWornGearsCards_ClickTakesThePieceOff_AndTheDeckSizeIgnoresThem() => Quiet(() =>
+    {
+        var current = Geared();
+        var deck = current.Deck!;
+        var editor = new DeckEditor(Pack, deck, 50, Runs.DeckPool(current, deck), _ => { }, schoolLocked: true, gear: Hold(() => current, r => current = r));
+        var host = Mount(editor);
+
+        // The start set: the wand brings Moral Thump x5 (item-only: 0 pips, 110 damage), the amulet Story Time x1 and Epic Stampede x1 (the file): three tiles, seven cards, none of them in the deck.
+        Assert.Equal(7, editor.ItemTiles.Sum(t => t.Copies));
+        Assert.Equal(new[] { "item.myth.moral-thump", "item.myth.story-time", "item.myth.epic-stampede" }, editor.ItemTiles.Select(t => t.Spell.Id));
+        Assert.All(editor.ItemTiles.Select(t => t.Spell.Id), id => Assert.NotNull(editor.ItemTileOf(id)));
+        int inDeck = DeckRules.Count(deck, false);
+        string size = $"{inDeck} of {DeckRules.MaxCards} cards";
+        Assert.Equal(size, editor.CountText);                                         // the size counts the deck's own cards only: 7 more did not move it
+        Assert.StartsWith("Item cards from your gear (7)", editor.ItemsHead);
+
+        // A click on an item card takes the piece that brings it off; its cards leave the row, and the deck itself is not touched.
+        Click(host, editor.ItemTileOf("item.myth.moral-thump")!);
+        Assert.DoesNotContain(PlainStick, current.GearWorn);
+        Assert.Contains(PlainStick, current.GearBag);
+        Frame(host);
+        Assert.Equal(2, editor.ItemTiles.Sum(t => t.Copies));
+        Assert.Null(editor.ItemTileOf("item.myth.moral-thump"));
+        Assert.Same(deck, editor.Deck);
+        Assert.Equal(inDeck, DeckRules.Count(editor.Deck, false));
+        Assert.Equal(size, editor.CountText);
+        Assert.StartsWith("Item cards from your gear (2)", editor.ItemsHead);
+    });
+
+    [Fact]
+    public void DeckEditor_UsesTheLimitsOfTheWornDeckPiece_AndNoGearLeavesTodaysLimits() => Quiet(() =>
+    {
+        var one = Pack.Spells.Where(s => s.GoesInDecks && s.Level == 1 && s.SchoolId == "fire").Take(2).ToArray();
+        var tiny = new Deck("t", "Tiny", "fire", new[] { new DeckCard(one[0].Id, 2) });
+        var pool = one.ToDictionary(s => s.Id, _ => 4);
+        // A deck that may hold 2 cards: it holds 2, so a third is refused and says why.
+        var small = new DeckGear(() => new DeckLimits(2, 4, 6, 25), () => Array.Empty<(Spell, int, Gear)>(), _ => { });
+        var editor = new DeckEditor(Pack, tiny, 50, pool, _ => { }, schoolLocked: true, gear: small);
+        Mount(editor);
+        editor.Click(one[1]);
+        Assert.Equal(2, DeckRules.Count(editor.Deck, false));
+        Assert.Equal("The deck is full with 2 cards.", editor.Hint);
+        Assert.Equal("2 of 2 cards", editor.CountText);
+        // CONTROL: the same deck with today's limits takes the third card.
+        var plain = new DeckEditor(Pack, tiny, 50, pool, _ => { }, schoolLocked: true, gear: new DeckGear(() => DeckLimits.Standard, () => Array.Empty<(Spell, int, Gear)>(), _ => { }));
+        Mount(plain);
+        plain.Click(one[1]);
+        Assert.Equal(3, DeckRules.Count(plain.Deck, false));
+        // And the editor of a deck with no gear (the draft's, the player's own) has no bottom row at all.
+        var none = new DeckEditor(Pack, tiny, 50, pool, _ => { }, schoolLocked: true);
+        Mount(none);
+        Assert.False(none.HasItemRow);
+        Assert.True(editor.HasItemRow);
+        Assert.Equal("", none.ItemsHead);
+    });
+
+    [Fact]
+    public void DeckEditor_ItemCardRow_FitsAtThreeSizes_AndStaysBelowTheCardsAndTheList() => Quiet(() =>
+    {
+        foreach (var (w, h) in new[] { (1280, 720), (1920, 1080), (2560, 1040) })
+        {
+            var current = Geared();
+            var deck = current.Deck!;
+            var editor = new DeckEditor(Pack, deck, 50, Runs.DeckPool(current, deck), _ => { }, schoolLocked: true, gear: Hold(() => current, r => current = r));
+            Mount(editor, w, h);
+            var tiles = editor.ItemTiles.Select(t => HoverTip.OnScreen(editor.ItemTileOf(t.Spell.Id)!)).ToArray();
+            Assert.Equal(3, tiles.Length);
+            Assert.All(tiles, t => Assert.True(t.Left >= 0 && t.Right <= w && t.Top >= 0 && t.Bottom <= h, $"{w}x{h}: tile {t} is outside the window"));
+            var cards = HoverTip.OnScreen(editor.Browser);
+            Assert.All(tiles, t => Assert.True(t.Top >= cards.Bottom - 0.5, $"{w}x{h}: the item row {t} overlaps the cards {cards}"));
+            for (int i = 0; i < tiles.Length; i++)
+                for (int j = i + 1; j < tiles.Length; j++)
+                    Assert.True(tiles[i].Intersect(tiles[j]).IsEmpty, $"{w}x{h}: item tiles {i} and {j} overlap");
+        }
+    });
+
+    // ---- the wizard in gear ----
+
+    private static byte[] Draw(IReadOnlyList<string>? wearing, string school = "fire", Pose pose = Pose.Stand)
+    {
+        const int w = 200, h = 320;
+        var fig = new WizardFigure { Width = w, Height = h };
+        fig.Set(school, Palette.SchoolColour(school), Facing.Away, pose);
+        fig.Wearing = wearing;
+        var root = new Canvas { Width = w, Height = h };
+        root.Children.Add(fig);
+        return FigureSheet.Render(root, w, h);
+    }
+
+    [Fact]
+    public void Figure_DrawsTheHatRobeBootsAndWand_AndTheOtherFourSlotsChangeNothing()
+    {
+        var bare = Draw(null);
+        foreach (string look in new[] { "gear.hat.fire", "gear.robe.fire", "gear.boots.fire", "gear.wand.fire", "gear.hat.universal" })
+            Assert.False(bare.SequenceEqual(Draw(new[] { look })), $"{look} changes the picture");
+        // The slots that do not show: athame, amulet, ring and deck draw nothing (a piece of them has no place on the figure).
+        Assert.True(bare.SequenceEqual(Draw(new[] { "gear.athame.fire", "gear.amulet.fire", "gear.ring.fire", "gear.deck.fire" })));
+        // CONTROL: a look with no drawing changes nothing either, two schools' hats are not the same hat, and taking the gear off gives the bare figure back (the drawing is kept by what is worn).
+        Assert.True(bare.SequenceEqual(Draw(new[] { "gear.hat.nonexistent" })));
+        Assert.False(Draw(new[] { "gear.hat.fire" }).SequenceEqual(Draw(new[] { "gear.hat.fire" }, school: "ice")));      // the school's colour
+        Assert.False(Draw(new[] { "gear.hat.fire" }).SequenceEqual(Draw(new[] { "gear.hat.ice" })));
+        Assert.True(bare.SequenceEqual(Draw(Array.Empty<string>())));
+        // In every pose: a worn hat changes the figure hit, cast and down too.
+        foreach (var pose in new[] { Pose.Cast, Pose.Hit, Pose.Down })
+            Assert.False(Draw(null, pose: pose).SequenceEqual(Draw(new[] { "gear.hat.fire", "gear.robe.fire", "gear.boots.fire" }, pose: pose)), pose.ToString());
+    }
+
+    [Fact]
+    public void Figure_AWornPieceReplacesTheFiguresOwn_NotDrawnOnTopOfIt()
+    {
+        // The hat of the figure is the school's own (a red cone for fire); the worn Fire hat is another drawing. If the worn one were drawn on top of the figure's own, the pixels the own hat
+        // covers and the worn one does not would stay painted: the two pictures below would then share every pixel the bare hat painted that the worn hat leaves open. They must not.
+        var bare = Draw(null);
+        var hat = Draw(new[] { "gear.hat.universal" });
+        int differ = 0;
+        for (int i = 0; i < bare.Length; i += 4) if (bare[i] != hat[i] || bare[i + 1] != hat[i + 1] || bare[i + 2] != hat[i + 2]) differ++;
+        Assert.True(differ > 400, $"{differ} pixels differ");
+        // The same worn hat is the same picture whatever else is worn on the other slots that do not show.
+        Assert.True(hat.SequenceEqual(Draw(new[] { "gear.hat.universal", "gear.ring.fire" })));
+        // The first piece of a slot is the one drawn (two hats: the first wins), and the order of the slots in the list does not matter.
+        Assert.True(Draw(new[] { "gear.hat.fire", "gear.hat.ice" }).SequenceEqual(Draw(new[] { "gear.hat.fire" })));
+        Assert.True(Draw(new[] { "gear.hat.fire", "gear.wand.ice" }).SequenceEqual(Draw(new[] { "gear.wand.ice", "gear.hat.fire" })));
+    }
+
+    [Fact]
+    public void Figure_EveryLookOfAVisibleSlotInTheCardFileHasADoodle()
+    {
+        var looks = Pack.Gear.Where(g => g.Slot is "hat" or "robe" or "boots" or "wand").Select(g => g.Look).Distinct().ToArray();
+        Assert.Equal(32, looks.Length);                                               // four slots, seven schools and the universal ones
+        Assert.All(looks, look => Assert.True(DoodleRender.Has(look), look));
+    }
+
+    // ---- the pages of an event ----
+
+    private static MapNode Node(EventKind kind, int level = 12) => new(40, 5, 2, kind, level, Array.Empty<int>());
+
+    private static RogueRun Wizard(int gold) => Runs.New(3, "fire", 1) with { Level = 12, Gold = gold };
+
+    private static int PriceOf(Gear piece) => (int)Math.Round((10m + 5m * piece.Level) * (piece.SchoolOnly ? 1.5m : 1m), MidpointRounding.AwayFromZero);
+
+    [Fact]
+    public void Bazaar_ShowsSixPiecesOfGear_BuyingTakesTheGoldAndFillsTheBag_SellingPays30Percent() => Quiet(() =>
+    {
+        var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack);
+        var host = Mount(page);
+        Assert.Equal(6, page.Stock.Gear.Count);                                       // user: 6 pieces
+        Assert.Equal(6, page.GearTiles.Count);
+        Assert.All(page.Stock.Gear, id => Assert.NotNull(page.Button($"BazaarBuyGear_{id}")));
+
+        string id = page.Stock.Gear[0];
+        var piece = Pack.GearById(id);
+        int price = PriceOf(piece);                                                    // (10 + 5 x level) x 1.5 for school gear: 60 or 90 at level 10
+        Assert.Contains(price, new[] { 60, 90 });
+        Assert.Equal($"Buy {price}", page.Button($"BazaarBuy" + $"Gear_{id}")!.Text);
+        Click(host, page.Button($"BazaarBuyGear_{id}")!);                              // a real click on its Buy board
+        Assert.Equal(1000 - price, page.Run.Gold);
+        Assert.Equal(new[] { id }, page.Run.GearBag);
+        Assert.Equal(5, page.Stock.Gear.Count);                                        // off the shelf
+        Frame(host);
+        Assert.Null(page.Button($"BazaarBuyGear_{id}"));
+        Assert.DoesNotContain(id, page.GearTiles.Keys.Where(k => page.Stock.Gear.Contains(k)));
+        Assert.Equal($"You bought {piece.Name}.", page.Note);
+
+        // It is for sale again in the "Sell your gear" list, for 30% of its price: 18 of 60, 27 of 90.
+        Assert.NotNull(page.Button($"BazaarSellGear_{id}"));
+        page.SellGear(id);
+        Assert.Equal(1000 - price + (int)Math.Round(price * 0.3m, MidpointRounding.AwayFromZero), page.Run.Gold);
+        Assert.Empty(page.Run.GearBag);
+        page.SellGear(id);                                                             // CONTROL: nothing left to sell
+        Assert.Equal(1000 - price + (int)Math.Round(price * 0.3m, MidpointRounding.AwayFromZero), page.Run.Gold);
+    });
+
+    [Fact]
+    public void Bazaar_PoorPlayerCanNotBuyAPiece_AndTheBoardSaysWhy() => Quiet(() =>
+    {
+        var page = new RunEventPage(Wizard(0), Node(EventKind.Bazaar), Pack);
+        Mount(page);
+        string id = page.Stock.Gear[0];
+        Assert.False(page.Button($"BazaarBuyGear_{id}")!.IsEnabled);
+        page.BuyGear(id);
+        Assert.Empty(page.Run.GearBag);
+        Assert.Equal(0, page.Run.Gold);
+        Assert.Contains("costs", page.Note);
+        Assert.Equal(6, page.Stock.Gear.Count);
+        Assert.True(page.Button("BazaarLeave")!.IsEnabled);                            // CONTROL: the leave board is not greyed, so the check can tell
+    });
+
+    [Fact]
+    public void Bazaar_TheRerollAndLeaveBoardsStayAtTheTop_AboveTheShelvesAndTheGear() => Quiet(() =>
+    {
+        foreach (var (w, h) in new[] { (1280, 720), (1920, 1080), (2560, 1040) })
+        {
+            var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack);
+            Mount(page, w, h);
+            var reroll = HoverTip.OnScreen(page.Button("BazaarReroll")!);
+            var leave = HoverTip.OnScreen(page.Button("BazaarLeave")!);
+            var firstTile = page.GearTiles.Values.Select(HoverTip.OnScreen).OrderBy(r => r.Top).First();
+            Assert.True(reroll.Bottom <= h && leave.Bottom <= h, $"{w}x{h}: the boards {reroll} {leave} are off the window");        // never scrolled off
+            Assert.True(reroll.Bottom <= firstTile.Top && leave.Bottom <= firstTile.Top, $"{w}x{h}: the boards are not above the gear {firstTile}");
+        }
+    });
+
+    [Fact]
+    public void Chest_ShowsTwoPieces_TakingOneGoesToTheBag_AndThereIsNoCardPickAfterIt() => Quiet(() =>
+    {
+        var page = new RunEventPage(Wizard(50), Node(EventKind.Treasure), Pack);
+        var host = Mount(page);
+        Assert.Null(page.Chest);
+        StepResult? step = null;
+        page.Finished += s => step = s;
+        Click(host, page.Button("ChestOpen")!);
+        Frame(host);
+        var picks = page.Chest!.GearPicks;
+        Assert.Equal(2, picks.Count);                                                  // user: 1 of 2
+        Assert.NotNull(page.Button("ChestGear_0"));
+        Assert.NotNull(page.Button("ChestGear_1"));
+        Assert.Equal(2, page.GearTiles.Count);
+        Assert.Contains("The chest holds gear", Words(page));
+        page.TakeChestGear("gear.not-offered");                                        // CONTROL: a piece that is not on offer is no way out
+        Assert.Null(step);
+        Click(host, page.Button("ChestGear_1")!);
+        Assert.Equal(new[] { picks[1] }, step!.Run.GearBag);                           // only the one taken
+        Assert.False(step.OffersReward);                                               // the gear IS the reward: no card pick follows
+        Assert.Contains(40, step.Run.Done);
+    });
+
+    [Fact]
+    public void Chest_BelowLevel5_IsEmpty_SaysSo_AndClosesWithContinue() => Quiet(() =>
+    {
+        var page = new RunEventPage(RunLevel4(), Node(EventKind.Treasure, level: 4), Pack);
+        var host = Mount(page);
+        StepResult? step = null;
+        page.Finished += s => step = s;
+        Click(host, page.Button("ChestOpen")!);
+        Frame(host);
+        Assert.Contains("The chest is empty", Words(page));                            // the gear file starts at level 5
+        Assert.Null(page.Button("ChestGear_0"));
+        Click(host, page.Button("EventContinue")!);
+        Assert.Contains(40, step!.Run.Done);
+        Assert.Empty(step.Run.GearBag);
+    });
+
+    private static RogueRun RunLevel4() => Runs.New(3, "fire", 1) with { Level = 4, Health = WizardLevels.Exact("fire", 4).Health - 100, Gold = 0 };
+
+    [Fact]
+    public void Dungeon_PrizeShowsTwoPicksOfThree_AndTheNodeEndsOnlyWhenBothAreTaken() => Quiet(() =>
+    {
+        var run = Wizard(50);
+        var page = new RunEventPage(run, Node(EventKind.Dungeon), Pack);
+        var host = Mount(page);
+        page.FightWanted += (_, _) => { };
+        StepResult? step = null;
+        page.Finished += s => step = s;
+        for (int fight = 0; fight < 3; fight++)
+        {
+            Frame(host);
+            Click(host, page.Button("EventFight")!);
+            page.FightEnded(new StepResult(run, RunOver: false, OffersReward: true));
+        }
+        Frame(host);
+        var gear = page.Prize!.GearPicks;
+        Assert.Equal(2, gear.Count);                                                   // user: 2 picks
+        Assert.All(gear, list => Assert.Equal(3, list.Count));                         // of 3 each
+        Assert.Equal(6, page.GearTiles.Count);
+        Assert.False(page.Button("EventTakePrize")!.IsEnabled);
+        page.TakePrize();
+        Assert.Null(step);                                                             // CONTROL: refused until a piece is taken from each list
+
+        page.ChoosePack("ice");                                                        // a pack kind is chosen too (the pack-choice tests below look at that part)
+        page.TakeDungeonGear(0, gear[0][1]);
+        page.TakeDungeonGear(0, gear[0][0]);                                           // CONTROL: a second piece from the same list is refused
+        Assert.Equal(gear[0][1], page.GearTaken[0]);
+        Frame(host);
+        Assert.False(page.Button("EventTakePrize")!.IsEnabled);                        // the second list is still open
+        Assert.Equal("Taken", page.Button($"DungeonGear_0_{gear[0][1]}")!.Text);
+        Assert.False(page.Button($"DungeonGear_0_{gear[0][0]}")!.IsEnabled);           // the others of a taken list are greyed
+        page.TakeDungeonGear(1, gear[1][2]);
+        Frame(host);
+        Assert.True(page.Button("EventTakePrize")!.IsEnabled);
+        Click(host, page.Button("EventTakePrize")!);
+        Assert.Equal(new[] { gear[0][1], gear[1][2] }, step!.Run.GearBag);
+    });
+
+    // ---- the dungeon prize: a pack of the player's choice of kind (W-packs, user 2026-12-09) ----
+
+    /// <summary>A dungeon page after its three fights (the player wins them all), mounted and drawn; <paramref name="step"/> is what the page finishes with.</summary>
+    private static (RunEventPage Page, UiHost Host) ClearedDungeon(RogueRun run, StepResult?[] step)
+    {
+        var page = new RunEventPage(run, Node(EventKind.Dungeon, run.Level), Pack);
+        var host = Mount(page);
+        page.FightWanted += (_, _) => { };
+        page.Finished += s => step[0] = s;
+        for (int fight = 0; fight < 3; fight++)
+        {
+            Frame(host);
+            Click(host, page.Button("EventFight")!);
+            page.FightEnded(new StepResult(run, RunOver: false, OffersReward: true));
+        }
+        Frame(host);
+        return (page, host);
+    }
+
+    [Fact]
+    public void DungeonPrize_ShowsAButtonForEachKindOfPack_AndTakingNeedsAKindChosen_AndGivesThatKindsCards() => Quiet(() =>
+    {
+        var run = Geared();                                                            // a fire wizard of level 50: all nine kinds exist
+        var step = new StepResult?[1];
+        var (page, host) = ClearedDungeon(run, step);
+        var prize = page.Prize!;
+        Assert.Equal(9, prize.Packs.Count);
+        Assert.Equal(prize.Packs.Select(p => $"DungeonPack_{p.Kind}"), page.ButtonIds.Where(i => i.StartsWith("DungeonPack_", StringComparison.Ordinal)));
+        Assert.Null(page.PackChosen);
+        Assert.Single(All<CardControl>(page));                                         // before the choice only the school spell is shown
+
+        // Both pieces of gear taken, no kind chosen: refused (the board is dimmed and TakePrize does nothing).
+        for (int k = 0; k < prize.GearPicks.Count; k++) page.TakeDungeonGear(k, prize.GearPicks[k][0]);
+        Frame(host);
+        Assert.False(page.Button("EventTakePrize")!.IsEnabled);
+        Assert.Equal("Pick a kind of pack first.", page.Button("EventTakePrize")!.ToolTip);
+        page.TakePrize();
+        Assert.Null(step[0]);
+
+        // A fire wizard takes a MYTH pack by clicking its board: the preview is the 5 myth cards and the school spell, the board is the picked one.
+        Click(host, page.Button("DungeonPack_myth")!);
+        Frame(host);
+        Assert.Equal("myth", page.PackChosen);
+        Assert.True(page.Button("DungeonPack_myth")!.Picked);
+        Assert.False(page.Button("DungeonPack_ice")!.Picked);
+        var myth = prize.Packs.Single(p => p.Kind == "myth");
+        Assert.Equal(6, All<CardControl>(page).Count);                                 // the school spell and the 5 cards of the kind
+        Assert.All(myth.Cards, s => Assert.Equal("myth", s.SchoolId));
+        Assert.True(page.Button("EventTakePrize")!.IsEnabled);
+
+        // Nothing is in the run before the prize is taken: the page's run is the run it had, the page has not finished (a quit now loses nothing).
+        Assert.Equal(run.Collection, page.Run.Collection);
+        Assert.Null(step[0]);
+
+        // Changing the mind is free until the prize is taken: death instead of myth.
+        Click(host, page.Button("DungeonPack_death")!);
+        Frame(host);
+        Assert.Equal("death", page.PackChosen);
+        var death = prize.Packs.Single(p => p.Kind == "death");
+        Click(host, page.Button("EventTakePrize")!);
+        var got = step[0]!.Run.Collection;
+        Assert.All(prize.CardsFor("death"), s => Assert.True(got.ContainsKey(s.Id), s.Id));     // preview == taken
+        Assert.All(myth.Cards.Where(s => !death.Cards.Contains(s) && !run.Collection.ContainsKey(s.Id)), s => Assert.False(got.ContainsKey(s.Id), s.Id));    // CONTROL: the other kind was not given
+        Assert.False(step[0]!.OffersReward);
+    });
+
+    [Fact]
+    public void DungeonPrize_BelowLevel50HasNoEnchantmentKind_AndAKindNotOfferedCanNotBeChosen() => Quiet(() =>
+    {
+        var run = Runs.New(3, "fire", 1) with { Level = 30 };
+        var (page, _) = ClearedDungeon(run, new StepResult?[1]);
+        Assert.Equal(8, page.Prize!.Packs.Count);                                      // MEASURED: the enchantment cards are level 50 ones
+        Assert.Null(page.Button("DungeonPack_enchant"));
+        page.ChoosePack("enchant");
+        Assert.Null(page.PackChosen);                                                  // CONTROL: refused, as is a made-up kind
+        page.ChoosePack("sun");
+        Assert.Null(page.PackChosen);
+        Assert.NotNull(page.Button("DungeonPack_support"));
+        page.ChoosePack("support");
+        Assert.Equal("support", page.PackChosen);
+    });
+
+    [Fact]
+    public void EventPages_WithGear_FitTheWindowAtThreeSizes_NoTileOffTheSides() => Quiet(() =>
+    {
+        foreach (var (w, h) in new[] { (1280, 720), (1920, 1080), (2560, 1040) })
+        {
+            var chest = new RunEventPage(Wizard(50), Node(EventKind.Treasure), Pack);
+            var host = Mount(chest, w, h);
+            Click(host, chest.Button("ChestOpen")!);
+            Frame(host, w, h);
+            Assert.All(chest.GearTiles.Values.Select(HoverTip.OnScreen), t => Assert.True(t.Left >= 0 && t.Right <= w, $"{w}x{h}: chest tile {t}"));
+            var bazaar = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack);
+            Mount(bazaar, w, h);
+            Assert.All(bazaar.GearTiles.Values.Select(HoverTip.OnScreen), t => Assert.True(t.Left >= 0 && t.Right <= w, $"{w}x{h}: bazaar tile {t}"));
+        }
+    });
+
+    // ---- what the pages say of health ----
+
+    [Fact]
+    public void TheHealthLineCountsTheHealthOfTheWornGear() => Quiet(() =>
+    {
+        var run = Geared();
+        Assert.True(run.GearHealth > 0);                                               // the start set carries health
+        Assert.Equal($"Level 50, health {run.Health} of {run.Health}, 240 gold", RunParts.Standing(run));       // a full wizard is full, not "of" the level's own maximum
+        Assert.Equal(WizardLevels.Exact("fire", 50).Health + run.GearHealth, RunParts.MaxHealth(run));         // the level's own, and the gear's
+        // CONTROL: a wizard with no gear has the level's own maximum.
+        var bare = Runs.New(7, "fire", 1);
+        Assert.Equal(WizardLevels.Exact("fire", bare.Level).Health, RunParts.MaxHealth(bare));
+    });
+}

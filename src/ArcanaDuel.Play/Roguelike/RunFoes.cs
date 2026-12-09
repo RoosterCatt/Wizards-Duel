@@ -1,0 +1,44 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+
+namespace ArcanaDuel.Play.Roguelike;
+
+/// <summary>One wizard of a fight as an event page shows it before the fight (0.8.4.2, C7 event pages): who it is and what it is. Nothing here is rolled or decided: it is read
+/// from the plan the fight will be played with.</summary>
+/// <param name="School">The school of the wizard (always one of the seven or shadow for a character; a plain wizard has its dealt school).</param>
+/// <param name="Level">The level it is built at: a character's own, else the seat's exact level, else the plan's.</param>
+/// <param name="Name">The character's own name, or null for a plain computer wizard (the page says "Fire wizard"; a plain wizard's first and last name are given when the duel is built).</param>
+/// <param name="CharacterId">The id of the character of the card file, or null. A character may have a drawing of its own under this id.</param>
+/// <param name="Kind">What a character is to a run (regular, elite, miniboss, boss), or null for a plain wizard.</param>
+/// <param name="Elite">True for an elite: a character of the elite kind, or a plain wizard whose slot rolled an elite (<see cref="RunDuelPlan.EnemyElite"/>).</param>
+public sealed record FightSeatInfo(string School, int Level, string? Name, string? CharacterId, RoguelikeKind? Kind, bool Elite);
+
+/// <summary>Read-only views of a <see cref="RunDuelPlan"/> for the event pages: the enemies of side B and the computer teammates of side A. The screens only show them.</summary>
+public static class RunFoes
+{
+    /// <summary>The enemies of the fight, in the order of the plan (side B).</summary>
+    public static IReadOnlyList<FightSeatInfo> Foes(RunDuelPlan fight, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(fight);
+        ArgumentNullException.ThrowIfNull(pack);
+        return fight.Plan.SideB.Select((seat, i) => Info(fight.Plan, seat, i < fight.EnemyElite.Count && fight.EnemyElite[i], pack)).ToArray();
+    }
+
+    /// <summary>The computer teammates of the player (side A after the player, who is always the first seat). Empty for a lone player.</summary>
+    public static IReadOnlyList<FightSeatInfo> Mates(RunDuelPlan fight, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(fight);
+        ArgumentNullException.ThrowIfNull(pack);
+        return fight.Plan.SideA.Skip(1).Select(seat => Info(fight.Plan, seat, false, pack)).ToArray();
+    }
+
+    private static FightSeatInfo Info(DuelPlan plan, SeatPlan seat, bool elite, ContentPack pack)
+    {
+        if (seat.Character is { } id && pack.Characters.FirstOrDefault(c => c.Id == id) is { } def)
+        {
+            var kind = def.Roguelike?.Kind;
+            return new FightSeatInfo(def.Build.SchoolId, def.Build.Level, def.Build.Name, id, kind, kind == RoguelikeKind.Elite);
+        }
+        return new FightSeatInfo(seat.School ?? "", seat.Level ?? plan.Level, null, null, null, elite);
+    }
+}

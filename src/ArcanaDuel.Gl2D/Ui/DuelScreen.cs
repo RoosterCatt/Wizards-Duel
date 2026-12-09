@@ -1373,6 +1373,9 @@ public sealed class DuelScreen : ScreenPage
         OnPicked(_session.Pass(), "You cannot pass now.");
     }
 
+    /// <summary>The looks of the gear the player's wizard wears in a run's fight (C7); drawn on its figure. Set before <see cref="Begin"/>.</summary>
+    internal IReadOnlyList<string>? PlayerGear { get => _circle.PlayerGear; set => _circle.PlayerGear = value; }
+
     /// <summary>What the Flee question says when this duel is a fight of a roguelike run (a flee there keeps your wounds and counts as no loss); null = the plain words.</summary>
     internal string? FleeWords { get; set; }
 

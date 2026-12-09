@@ -60,8 +60,9 @@ internal sealed partial class MainWindow
     private void ShowRunMap(BackpackPopup.Tab? backpack = null)
     {
         DisposeSession();
-        var page = new RunMapPage(_run!, _settings.Speed) { Save = SaveRun };
+        var page = new RunMapPage(_run!, _settings.Speed, Pack) { Save = SaveRun };
         page.NodeChosen += EnterNode;
+        page.RunChanged += run => _run = run;                         // gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
         page.Closed += ShowModes;
         page.DeckEditWanted += ShowRunDeck;
         page.SaveQuitWanted += ShowModes;
@@ -75,7 +76,13 @@ internal sealed partial class MainWindow
     {
         var run = _run!;
         var deck = run.Deck ?? DeckRules.Ready(Pack, run.School, DuelFormat.PvE, run.Level).FirstOrDefault() ?? _decks!.Chosen(run.School);
-        var editor = new DeckEditor(Pack, deck, run.Level, Runs.DeckPool(run, deck), made => _run = Runs.WithDeck(_run!, made), schoolLocked: true);
+        // The worn gear: the deck piece sets the limits, the item cards of the pieces fill the bottom row, and a click on one takes its piece off.
+        var gear = new DeckGear(() => RunGear.Limits(_run!, Pack), () => RunGear.ItemCardSources(_run!, Pack), id =>
+        {
+            var deal = RunGear.Unequip(_run!, Pack, id);
+            if (deal.Ok) _run = deal.Run;
+        });
+        var editor = new DeckEditor(Pack, deck, run.Level, Runs.DeckPool(run, deck), made => _run = Runs.WithDeck(_run!, made), schoolLocked: true, gear: gear);
         editor.Closed += () => ShowRunMap(BackpackPopup.Tab.Deck);
         Content = editor;
     }
@@ -108,7 +115,7 @@ internal sealed partial class MainWindow
         }
         _session = session;
         session.HoldPicks = session.CanPause;
-        var duel = _duel = new DuelScreen { FleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card." };
+        var duel = _duel = new DuelScreen { FleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card.", PlayerGear = RunGear.Worn(run(), Pack).Select(g => g.Look).ToArray() };
         DuelStep.DuelOver? seen = null;
         bool ended = false;
         void End(DuelStep.DuelOver over)
@@ -144,7 +151,7 @@ internal sealed partial class MainWindow
     private void ShowRewards(IReadOnlyList<RewardOffer> offers, int at)
     {
         if (at >= offers.Count) { FinishStep(); return; }
-        var page = new RewardPickPage(offers[at], _run!.Level);
+        var page = new RewardPickPage(offers[at], _run!.Level, _run);
         page.Taken += cards =>
         {
             _run = Runs.WithCards(_run!, cards);

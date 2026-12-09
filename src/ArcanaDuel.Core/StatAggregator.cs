@@ -9,10 +9,12 @@ public static class StatAggregator
     /// Aggregates <paramref name="baseStats"/> with a level bonus and every gear piece.
     /// <list type="bullet">
     /// <item>Level: <c>MaxHealth += (level - 1) * healthPerLevel</c>; nothing else scales with level.</item>
-    /// <item>Gear: all pieces sum additively (Resist sums per school); starting pips pass through from base.</item>
-    /// <item>Clamp (after summing): CritChance, BlockChance, PowerPipChance, Pierce and each Resist entry to [0,1];
-    /// MaxHealth floored at 1. <b>AccuracyBonus is deliberately UNCLAMPED</b>: it is a flat offset on spell
-    /// accuracy, not a probability, so values outside [0,1] are meaningful.</item>
+    /// <item>Gear: all pieces sum additively (Resist and the per-school damage / accuracy / crit / block / pierce sum per school); starting pips
+    /// and power pips, damage boost and healing out / in add to the base.</item>
+    /// <item>Clamp (after summing): CritChance, BlockChance, PowerPipChance, Pierce and each Resist, crit, block and pierce entry to [0,1];
+    /// MaxHealth floored at 1. <b>AccuracyBonus (and the per-school accuracy) is deliberately UNCLAMPED</b>: it is a flat offset on spell
+    /// accuracy, not a probability, so values outside [0,1] are meaningful. DamageBoost, HealingOut and HealingIn (flat and per school)
+    /// are not clamped either, as they never were.</item>
     /// </list>
     /// Inputs are not mutated.
     /// </summary>
@@ -30,6 +32,19 @@ public static class StatAggregator
         double pierce = baseStats.Pierce;
         double powerPip = baseStats.PowerPipChance;
         var resist = new Dictionary<string, double>(baseStats.Resist);
+        long pips = baseStats.StartingPips, powerPips = baseStats.StartingPowerPips;
+        double damage = baseStats.DamageBoost, healOut = baseStats.HealingOut, healIn = baseStats.HealingIn;
+        var damageBy = new Dictionary<string, double>(baseStats.DamageBySchool);
+        var accBy = new Dictionary<string, double>(baseStats.AccuracyBySchool);
+        var critBy = new Dictionary<string, double>(baseStats.CritBySchool);
+        var blockBy = new Dictionary<string, double>(baseStats.BlockBySchool);
+        var pierceBy = new Dictionary<string, double>(baseStats.PierceBySchool);
+
+        static void Add(Dictionary<string, double> into, IReadOnlyDictionary<string, double> from)
+        {
+            foreach (var (school, value) in from)
+                into[school] = into.TryGetValue(school, out var cur) ? cur + value : value;
+        }
 
         // gear (additive)
         foreach (var g in gear)
@@ -40,24 +55,38 @@ public static class StatAggregator
             block += g.BlockChance;
             pierce += g.Pierce;
             powerPip += g.PowerPipChance;
-            foreach (var (school, value) in g.Resist)
-                resist[school] = resist.TryGetValue(school, out var cur) ? cur + value : value;
+            pips += g.StartingPips;
+            powerPips += g.StartingPowerPips;
+            damage += g.DamageBoost;
+            healOut += g.HealingOut;
+            healIn += g.HealingIn;
+            Add(resist, g.Resist);
+            Add(damageBy, g.DamageBySchool);
+            Add(accBy, g.AccuracyBySchool);
+            Add(critBy, g.CritBySchool);
+            Add(blockBy, g.BlockBySchool);
+            Add(pierceBy, g.PierceBySchool);
         }
 
         // clamp
         foreach (var school in resist.Keys.ToArray())
             resist[school] = Clamp01(resist[school]);
+        foreach (var by in new[] { critBy, blockBy, pierceBy })
+            foreach (var school in by.Keys.ToArray())
+                by[school] = Clamp01(by[school]);
 
         return new EffectiveStats(
             MaxHealth: (int)Math.Clamp(maxHealth, 1L, int.MaxValue),
-            StartingPips: baseStats.StartingPips,
-            StartingPowerPips: baseStats.StartingPowerPips,
+            StartingPips: (int)Math.Clamp(pips, int.MinValue, int.MaxValue),
+            StartingPowerPips: (int)Math.Clamp(powerPips, int.MinValue, int.MaxValue),
             AccuracyBonus: acc,
             CritChance: Clamp01(crit),
             BlockChance: Clamp01(block),
             Pierce: Clamp01(pierce),
             PowerPipChance: Clamp01(powerPip),
-            Resist: resist);
+            Resist: resist,
+            DamageBoost: damage, HealingOut: healOut, HealingIn: healIn,
+            DamageBySchool: damageBy, AccuracyBySchool: accBy, CritBySchool: critBy, BlockBySchool: blockBy, PierceBySchool: pierceBy);
     }
 
     private static double Clamp01(double v) => Math.Clamp(v, 0.0, 1.0);

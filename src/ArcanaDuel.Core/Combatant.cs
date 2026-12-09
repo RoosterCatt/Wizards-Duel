@@ -168,6 +168,30 @@ public sealed class Combatant
     public double HealingOut { get; init; }
     public double HealingIn { get; init; }
 
+    /// <summary>The parts of damage, accuracy, critical chance, block chance and armor piercing that only count for a spell of one school
+    /// (school id to additive amount; gear brings them, <see cref="Gear.DamageBySchool"/>). Empty = nothing, so a wizard without such gear
+    /// is exactly the one with only the flat numbers above.</summary>
+    public IReadOnlyDictionary<string, double> DamageBySchool { get; init; } = NoSchools;
+    public IReadOnlyDictionary<string, double> AccuracyBySchool { get; init; } = NoSchools;
+    public IReadOnlyDictionary<string, double> CritBySchool { get; init; } = NoSchools;
+    public IReadOnlyDictionary<string, double> BlockBySchool { get; init; } = NoSchools;
+    public IReadOnlyDictionary<string, double> PierceBySchool { get; init; } = NoSchools;
+
+    private static readonly IReadOnlyDictionary<string, double> NoSchools = new Dictionary<string, double>();
+
+    private static double Plus(double flat, IReadOnlyDictionary<string, double> by, string school) =>
+        by.Count == 0 ? flat : flat + (by.TryGetValue(school, out var v) ? v : 0.0);
+
+    /// <summary>The damage boost for a spell cast as this school: the flat one for every school plus the one of that school.</summary>
+    public double DamageBoostFor(string school) => Plus(DamageBoost, DamageBySchool, school);
+
+    /// <summary>The same for accuracy, critical chance, block chance and armor piercing. A polymorphed wizard has none of the per-school parts,
+    /// as it has none of the flat accuracy and pierce of its own body (<see cref="Shape"/>).</summary>
+    public double AccuracyBonusFor(string school) => Shape is null ? Plus(AccuracyBonus, AccuracyBySchool, school) : AccuracyBonus;
+    public double CritChanceFor(string school) => Shape is null ? Plus(CritChance, CritBySchool, school) : CritChance;
+    public double BlockChanceFor(string school) => Shape is null ? Plus(BlockChance, BlockBySchool, school) : BlockChance;
+    public double PierceFor(string school) => Shape is null ? Plus(Pierce, PierceBySchool, school) : Pierce;
+
     /// <summary>A stun does nothing to it (the eight of the 4 against 8 boss fight, boss-4v8.md rule 8).</summary>
     public bool StunImmune { get; init; }
 

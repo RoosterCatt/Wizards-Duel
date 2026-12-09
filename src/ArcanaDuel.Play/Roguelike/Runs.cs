@@ -16,20 +16,23 @@ public static class Runs
     /// The first state of a new run on <paramref name="floor"/> (1 to 5). The wizard is at the floor's start level (<see cref="Arc.StartLevel"/>: 1, 50, 100, 130, 170)
     /// with full health, no XP, <see cref="StartGold"/> gold and no cards. <see cref="Run.Deck"/> is the school's start deck for that level (<see cref="StartDeck"/>) when a
     /// <paramref name="pack"/> is given, else null (a ready-made deck is dealt for each fight: what a test without content, or a pack with no start deck, gets). The screens
-    /// always pass their pack. The floor's map is made from the seed and the player is at its start (<see cref="Run.At"/> null). The floor's plain starting gear set (spec 5.4)
-    /// is C7's: the gear lists stay empty. Which floors a player may choose is <see cref="RunStore.StartableFloors"/>, the screen's to offer; this only builds.
+    /// always pass their pack. The floor's map is made from the seed and the player is at its start (<see cref="Run.At"/> null). The floor's plain starting gear set (spec 5.4,
+    /// C7): a start on floor 2 wears the plain universal level 50 set (<see cref="RunGear.StartSet"/>); a start on floor 1 wears nothing, and floors 3 to 5 have no set yet
+    /// (no data for levels 100, 130 and 170: C9). Without a <paramref name="pack"/> there is no gear either. Which floors a player may choose is <see cref="RunStore.StartableFloors"/>, the screen's to offer; this only builds.
     /// </summary>
     public static Run New(int seed, string school, int floor, ContentPack? pack = null)
     {
         if (floor < 1 || floor > Arcs.All.Count) throw new ArgumentOutOfRangeException(nameof(floor), floor, "A floor is numbered 1 to 5.");
         if (!DuelSetup.Schools.Contains(school ?? "", StringComparer.OrdinalIgnoreCase)) throw new ArgumentException($"'{school}' is not one of the seven schools.", nameof(school));
         var arc = Arcs.All[floor - 1];
+        var gear = pack is null ? Array.Empty<string>() : RunGear.StartSet(pack, floor);
+        int gearHealth = pack is null ? 0 : DuelSetup.GearOf(pack, gear).Sum(g => g.MaxHealth);
         return new Run(
             Seed: seed, School: school!, Arc: floor, Level: arc.StartLevel, Xp: 0,
-            Health: WizardLevels.Exact(school!, arc.StartLevel).Health, Gold: StartGold,
+            Health: WizardLevels.Exact(school!, arc.StartLevel).Health + gearHealth, Gold: StartGold,
             Collection: new Dictionary<string, int>(), Deck: pack is null ? null : StartDeck(pack, school!, arc.StartLevel),
-            GearWorn: Array.Empty<string>(), GearBag: Array.Empty<string>(),      // C7 puts the plain universal gear set here
-            Map: MapMaker.Make(seed, arc), At: null, Done: Array.Empty<int>(), Version: Run.CurrentVersion);
+            GearWorn: gear, GearBag: Array.Empty<string>(),
+            Map: MapMaker.Make(seed, arc), At: null, Done: Array.Empty<int>(), Version: Run.CurrentVersion) { GearHealth = gearHealth };
     }
 
     /// <summary>The id of the start deck of a school at a floor's start level: <c>deck.rogue-start-fire</c> at level 1, <c>deck.rogue-start-fire-50</c> at 50 (100, 130, 170 alike).

@@ -10,6 +10,7 @@ namespace ArcanaDuel.App.Ui;
 /// <summary>
 /// A card reward after a win or a level: one card of up to three to take, or a whole pack to keep. Fewer than three cards shows what there is, and none shows a
 /// note and goes on. The cards are chosen by <see cref="RunRewards"/>; this page shows them and says which were taken (<see cref="Taken"/>), the window adds them.
+/// The page is one framed board (0.8.4.2, C7): the drawing and the wizard on the left (the wizard when the page is given the run), the words, the cards and the button on the right.
 /// </summary>
 internal sealed class RewardPickPage : Grid
 {
@@ -21,17 +22,16 @@ internal sealed class RewardPickPage : Grid
     public event Action? Closed;
 
     /// <param name="level">The wizard's level, which the cards are shown at.</param>
-    public RewardPickPage(RewardOffer offer, int level)
+    /// <param name="run">The run, for the wizard shown beside the cards; without it only the drawing is shown.</param>
+    public RewardPickPage(RewardOffer offer, int level, Run? run = null)
     {
         _offer = offer;
         string title = offer.IsPack ? "A pack of cards" : offer.ForLevel is { } l ? $"Level {l} reached" : "Victory";
-        var body = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(14, 0, 14, 16) };
-        body.Children.Add(RunParts.Words(offer.Cards.Count == 0 ? "There is no card to give your wizard right now."
-            : offer.IsPack ? "Every card of the pack is yours." : offer.Cards.Count < 3 ? "These are the cards there are. Take one." : "Take one of these cards.", 19, Palette.Paper, 12)
-            .With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
+        string lead = offer.Cards.Count == 0 ? "There is no card to give your wizard right now."
+            : offer.IsPack ? "Every card of the pack is yours." : offer.Cards.Count < 3 ? "These are the cards there are. Take one." : "Take one of these cards.";
 
-        var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        double scale = offer.IsPack ? 0.72 : 0.92;
+        var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        double scale = offer.IsPack ? 0.7 : 0.92;
         for (int i = 0; i < offer.Cards.Count; i++)
         {
             var spell = offer.Cards[i];
@@ -46,17 +46,13 @@ internal sealed class RewardPickPage : Grid
             }
             row.Children.Add(column);
         }
-        body.Children.Add(row);
 
+        UIElement? actions = null;
         if (offer.IsPack || offer.Cards.Count == 0)
-        {
-            var go = PageParts.Button(offer.IsPack ? "Take them all" : "Continue", offer.IsPack ? "RewardTakeAll" : "RewardContinue", () => Taken?.Invoke(offer.Cards), primary: true);
-            go.HorizontalAlignment = HorizontalAlignment.Center;
-            go.Margin = new Thickness(0, 10, 0, 0);
-            body.Children.Add(go);
-        }
+            actions = RunParts.Big(offer.IsPack ? "Take them all" : "Continue", offer.IsPack ? "RewardTakeAll" : "RewardContinue", () => Taken?.Invoke(offer.Cards));
 
-        RunParts.Rows(this, RunParts.Head(title, null), PageParts.Scroll(body, VerticalAlignment.Center));
+        var kind = offer.IsPack ? EventKind.Treasure : EventKind.Duel;
+        RunParts.Rows(this, RunParts.Head(title, null), RunParts.Standard(run, kind, title, lead, row, actions));
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 

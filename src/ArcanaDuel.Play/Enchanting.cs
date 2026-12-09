@@ -14,7 +14,7 @@ public static class Enchanting
     }
 
     /// <summary>The card with this enchant on it, or null when it does not fit.</summary>
-    public static Spell? With(Spell enchant, CardView on) => on.IsTreasure || on.OnlyForFusing ? null : ((EnchantEffect)enchant.Effects[0]).On(on.Spell);
+    public static Spell? With(Spell enchant, CardView on) => on.IsTreasure || on.IsItem || on.OnlyForFusing ? null : ((EnchantEffect)enchant.Effects[0]).On(on.Spell);
 }
 
 /// <summary>What one side sees of an effect that the other one cloaked: that it is there, nothing else.</summary>

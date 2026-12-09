@@ -382,7 +382,8 @@ public sealed class WrapPanel : Panel
             if (child.Visibility == Visibility.Collapsed) { child.Arrange(new Rect(RenderBounds.X, RenderBounds.Y, 0, 0)); continue; }
             double m = h ? child.DesiredSize.Width : child.DesiredSize.Height;
             double c = h ? child.DesiredSize.Height : child.DesiredSize.Width;
-            if (main - mainStart + m > limit && main > mainStart)
+            // 0.8.4.2 (C7): a tiny rounding of a long sum at a fractional place (a board centred in a wide window) must not push the last item of a full line down: the used length is a sum of the items alone, as in the measure, and a hair's room is allowed.
+            if (main - mainStart > 0 && main - mainStart + m > limit + 0.001)
             {
                 main = mainStart; cross += lineCross; lineCross = 0;
             }

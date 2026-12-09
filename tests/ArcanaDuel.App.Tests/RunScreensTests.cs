@@ -391,11 +391,24 @@ public sealed class RunScreensTests : IDisposable
         chest.Finished += s => closed = s;
         Button(chest, "ChestOpen").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Sta.Layout(chest, 1280, 720);
-        Assert.Contains(Sta.Descendants(chest).OfType<TextBlock>(), t => t.Text.Contains("gear comes with a later update"));
+        Assert.Contains(Sta.Descendants(chest).OfType<TextBlock>(), t => t.Text.Contains("The chest holds gear"));      // C7: it holds two pieces now; one is taken
         Assert.Null(closed);
-        Button(chest, "EventContinue").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Button(chest, "ChestGear_0").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Contains(40, closed!.Run.Done);
         Assert.False(closed.OffersReward);
+        Assert.Single(closed.Run.GearBag);
+
+        // CONTROL: below level 5 there is no gear at all (the file starts at 5): the chest is empty, says so, and closes with Continue.
+        var empty = new RunEventPage(RunAt(4, 0), EventNode(EventKind.Treasure, level: 4), Pack);
+        Sta.Layout(empty, 1280, 720);
+        StepResult? shut = null;
+        empty.Finished += s => shut = s;
+        Button(empty, "ChestOpen").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Sta.Layout(empty, 1280, 720);
+        Assert.Contains(Sta.Descendants(empty).OfType<TextBlock>(), t => t.Text.Contains("The chest is empty"));
+        Button(empty, "EventContinue").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Contains(40, shut!.Run.Done);
+        Assert.Empty(shut.Run.GearBag);
     });
 
     [Fact]
@@ -533,7 +546,9 @@ public sealed class RunScreensTests : IDisposable
         var run = Runs.New(5, "fire", 1);
         var popup = new BackpackPopup(run, PlaySpeed.Normal);
         Sta.Layout(popup, 1280, 720);
-        Assert.Contains(Sta.Descendants(popup).OfType<TextBlock>(), t => t.Text.Contains("Gear comes with a later update"));
+        Assert.Contains(Sta.Descendants(popup).OfType<TextBlock>(), t => t.Text.StartsWith("Nothing in the bag", StringComparison.Ordinal));      // C7: a floor-1 wizard wears and carries nothing
+        Assert.Equal(8, Sta.Descendants(popup).OfType<FrameworkElement>().Count(e => AutomationProperties.GetAutomationId(e).StartsWith("GearWorn_", StringComparison.Ordinal)));
+        Assert.All(Sta.Descendants(popup).OfType<FrameworkElement>().Where(e => AutomationProperties.GetAutomationId(e).StartsWith("GearWorn_", StringComparison.Ordinal)), e => Assert.EndsWith(": nothing", AutomationProperties.GetName(e)));
         popup.Show(BackpackPopup.Tab.Settings);
         Sta.Layout(popup, 1280, 720);
         var words = string.Join("|", Sta.Descendants(popup).OfType<TextBlock>().Select(t => t.Text));

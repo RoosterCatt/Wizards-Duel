@@ -36,7 +36,7 @@ public static class RunLevels
         while (level < MaxLevel && held >= XpFor(level))
         {
             held -= XpFor(level);
-            health = KeepShare(run.School, health, level, level + 1);
+            health = KeepShare(run.School, health, level, level + 1, run.GearHealth);
             level++;
             reached.Add(level);
         }
@@ -45,10 +45,10 @@ public static class RunLevels
 
     /// <summary>The health at <paramref name="to"/> that is the same share of the maximum as <paramref name="health"/> is at <paramref name="from"/>.
     /// Whole-number arithmetic, half rounds up (away from zero, the numbers are positive).</summary>
-    internal static int KeepShare(string school, int health, int from, int to)
+    internal static int KeepShare(string school, int health, int from, int to, int gearHealth = 0)
     {
-        int oldMax = WizardLevels.Exact(school, from).Health;
-        int newMax = WizardLevels.Exact(school, to).Health;
+        int oldMax = WizardLevels.Exact(school, from).Health + gearHealth;
+        int newMax = WizardLevels.Exact(school, to).Health + gearHealth;
         long scaled = (2L * health * newMax + oldMax) / (2L * oldMax);
         return (int)Math.Clamp(scaled, 1, newMax);
     }

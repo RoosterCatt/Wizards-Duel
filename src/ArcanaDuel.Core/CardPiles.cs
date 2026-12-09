@@ -21,17 +21,22 @@ public sealed class Card
     /// <summary>It can be cast as it is, when its wizard can pay for it.</summary>
     public bool IsCastable => !Spell.IsEnchant && !OnlyForFusing;
 
+    /// <summary>An item card (C7): a copy that a worn piece of gear brings into the main deck, beside the deck's own cards. It is cast like any card but
+    /// can not be enchanted (user ruling 2026-12-07), the same way a treasure card or a fuse-only card can not.</summary>
+    public bool IsItem { get; }
+
     private readonly Spell _printed;
 
-    internal Card(int id, Spell spell, bool isTreasure)
+    internal Card(int id, Spell spell, bool isTreasure, bool isItem = false)
     {
         Id = id;
         Spell = _printed = spell;
         IsTreasure = isTreasure;
+        IsItem = isItem;
     }
 
     /// <summary>This card with that enchant on it, or null when it does not fit.</summary>
-    public Spell? With(Card enchant) => IsTreasure || OnlyForFusing || enchant.Spell.Effects[0] is not EnchantEffect e ? null : e.On(Spell);
+    public Spell? With(Card enchant) => IsTreasure || IsItem || OnlyForFusing || enchant.Spell.Effects[0] is not EnchantEffect e ? null : e.On(Spell);
 
     internal void Put(Card enchant, Spell made) => (Enchant, Spell) = (enchant, made);
 
@@ -68,14 +73,19 @@ public sealed class CardPiles
     private int _lastId;
 
     /// <summary>Makes one card per list entry. <paramref name="wizardLevel"/> is checked against
-    /// <see cref="Spell.PvPLevel"/> in PvP. <paramref name="fusions"/>: the cards this wizard knows how to make out of two others.</summary>
-    public CardPiles(IReadOnlyList<Spell> mainDeck, IReadOnlyList<Spell> sideDeck, int wizardLevel, IReadOnlyList<Spell>? fusions = null, int firstId = 1)
+    /// <see cref="Spell.PvPLevel"/> in PvP. <paramref name="fusions"/>: the cards this wizard knows how to make out of two others.
+    /// <paramref name="itemCards"/> (C7): one extra <see cref="Card.IsItem"/> card per entry, joined to the END of the main deck with the ids after the side deck's,
+    /// so every other card keeps its place and its id; none = the piles as before.</summary>
+    public CardPiles(IReadOnlyList<Spell> mainDeck, IReadOnlyList<Spell> sideDeck, int wizardLevel, IReadOnlyList<Spell>? fusions = null, int firstId = 1,
+        IReadOnlyList<Spell>? itemCards = null)
     {
         ArgumentNullException.ThrowIfNull(mainDeck);
         ArgumentNullException.ThrowIfNull(sideDeck);
         _wizardLevel = wizardLevel;
         _main = mainDeck.Select((s, i) => new Card(firstId + i, s, isTreasure: false)).ToList();
         _side = sideDeck.Select((s, i) => new Card(firstId + mainDeck.Count + i, s, isTreasure: true)).ToList();
+        int after = firstId + mainDeck.Count + sideDeck.Count;
+        _main.AddRange((itemCards ?? Array.Empty<Spell>()).Select((s, i) => new Card(after + i, s, isTreasure: false, isItem: true)));
         _lastId = firstId - 1 + _main.Count + _side.Count;
         _fusions = (fusions ?? Array.Empty<Spell>()).Where(s => s.Fusion is not null).ToList();
     }

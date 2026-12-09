@@ -92,7 +92,7 @@ public static class EncounterBuilder
     private static IReadOnlyList<Spell> AiCandidates(ContentPack pack, CharacterDef character) =>
         character.Build.Deck is { } deck
             ? deck.Cards.Select(c => pack.Spell(c.SpellId)).ToList()
-            : pack.Spells.Where(s => s.GoesInDecks).ToArray();
+            : pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly).ToArray();
 
     private static IDuelController PlayerController(
         EncounterDef encounter, EncounterSlot slot, IReadOnlyDictionary<string, IDuelController>? playerControllers)

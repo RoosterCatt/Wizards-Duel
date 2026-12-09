@@ -1,15 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
+using ArcanaDuel.Render.Windowing;
 using RogueRun = ArcanaDuel.Play.Roguelike.Run;
 
 namespace ArcanaDuel.Gl2D.Ui;
 
-/// <summary>The roguelike run pages for <c>--shot</c>: a floor part way through, a bazaar, a campfire and the rest, each on a run made by Play. The same names and states as the WPF <c>RunShots</c>.</summary>
+/// <summary>The roguelike run pages for <c>--shot</c>: a floor part way through, a bazaar, a campfire and the rest, each on a run made by Play. The same names and states as the WPF <c>RunShots</c>.
+/// The gear pages (the backpack's Gear tab, the deck editor with its item cards, the bazaar, a chest and a dungeon prize) are on a floor-2 run that wears the start set and carries a few more
+/// pieces in its bag.</summary>
 internal static class RunShots
 {
     public static IEnumerable<(string Name, Element Page)> Pages()
@@ -36,17 +40,52 @@ internal static class RunShots
         }
         yield return ("run-map-mid", new RunMapPage(Climbed(8), PlaySpeed.Normal));
         yield return ("run-map-boss", new RunMapPage(Climbed(14), PlaySpeed.Normal));
-        foreach (var (name, tab) in new[] { ("gear", BackpackPopup.Tab.Gear), ("deck", BackpackPopup.Tab.Deck), ("settings", BackpackPopup.Tab.Settings), ("save", BackpackPopup.Tab.Save) })
+        // Gear: a level-50 fire wizard in the floor-2 start set, with a school hat, robe and wand and a universal ring in the bag (the first in each case that the card file has).
+        var geared = Runs.New(7, "fire", 2, pack);
+        Gear First(string slot, bool school, int level) => pack.Gear.First(g => RunGear.IsReal(g) && g.Slot == slot && g.Level == level && g.SchoolOnly == school && RunGear.FitsSchool(g, "fire"));
+        var bag = new[] { First("hat", true, 50), First("robe", true, 50), First("wand", true, 50), First("ring", false, 45) };
+        geared = geared with { GearBag = bag.Select(g => g.Id).ToArray(), Gold = 240 };
+        foreach (var (name, tab) in new[] { ("gear-empty", BackpackPopup.Tab.Gear), ("gear", BackpackPopup.Tab.Gear), ("gear-hat", BackpackPopup.Tab.Gear), ("deck", BackpackPopup.Tab.Deck), ("settings", BackpackPopup.Tab.Settings), ("save", BackpackPopup.Tab.Save) })
         {
-            var map = new RunMapPage(mid, PlaySpeed.Normal);
+            var map = new RunMapPage(name == "gear" || name == "gear-hat" ? geared : mid, PlaySpeed.Normal, pack);
             map.OpenBackpack(tab);
+            if (name == "gear") map.Popup!.Select(bag[2].Id);
+            if (name == "gear-hat") map.Popup!.Select(bag[0].Id);
             yield return ($"run-map-backpack-{name}", map);
+            if (name == "gear-hat")
+            {
+                yield return ("run-gear-figures", GearFigures());
+                var deck = geared.Deck ?? DeckRules.Ready(pack, "fire", DuelFormat.PvE, geared.Level).First();
+                yield return ("run-deck-editor-gear", new DeckEditor(pack, deck, geared.Level, Runs.DeckPool(geared, deck), _ => { }, schoolLocked: true,
+                    gear: new DeckGear(() => RunGear.Limits(geared, pack), () => RunGear.ItemCardSources(geared, pack), _ => { })));
+            }
         }
 
         MapNode At(EventKind kind) => new(40, 5, 2, kind, mid.Level, Array.Empty<int>());
         yield return ("run-event-bazaar", new RunEventPage(mid, At(EventKind.Bazaar), pack));
         yield return ("run-event-campfire", new RunEventPage(mid, At(EventKind.Campfire), pack));
         yield return ("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
+        MapNode AtLevel50(EventKind kind) => At(kind) with { Level = geared.Level };       // the gear run's own level, so its pieces are level 50 ones
+        yield return ("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack));
+        var opened = new RunEventPage(geared, AtLevel50(EventKind.Treasure), pack);
+        Press(opened.Button("ChestOpen"));
+        yield return ("run-event-chest-open", opened);
+        RunEventPage ClearedDungeon()
+        {
+            var cleared = new RunEventPage(geared, AtLevel50(EventKind.Dungeon), pack);
+            for (int fight = 0; fight < 3; fight++)
+            {
+                Press(cleared.Button("EventFight"));
+                cleared.FightEnded(new StepResult(geared, RunOver: false, OffersReward: true));
+            }
+            return cleared;
+        }
+        yield return ("run-event-dungeon-prize", ClearedDungeon());
+        // The same prize with a kind of pack chosen (a fire wizard takes an Ice pack: the cards of another school) and one piece of gear taken.
+        var chosen = ClearedDungeon();
+        chosen.ChoosePack("ice");
+        chosen.TakeDungeonGear(0, chosen.Prize!.GearPicks[0][0]);
+        yield return ("run-event-dungeon-prize-picked", chosen);
         yield return ("run-event-mystery", new RunEventPage(mid, At(EventKind.Mystery), pack));
         MapNode StoryAt() => Enumerable.Range(41, 400).Select(i => At(EventKind.Mystery) with { Id = i }).First(n => Mystery.Roll(mid, n).Kind == MysteryKind.Story);
         yield return ("run-event-story", new RunEventPage(mid, StoryAt(), pack));
@@ -54,12 +93,53 @@ internal static class RunShots
         told.Choose(1);
         yield return ("run-event-story-told", told);
         yield return ("run-event-dungeon", new RunEventPage(mid, At(EventKind.Dungeon), pack));
+        // Every kind of fight a question mark can be, a dungeon part way through (the same states as the WPF set).
+        MapNode MysteryOf(Func<MysteryOutcome, bool> kind) => Enumerable.Range(41, 800).Select(i => At(EventKind.Mystery) with { Id = i }).First(n => kind(Mystery.Roll(mid, n)));
+        yield return ("run-event-mystery-ambush", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Ambush), pack));
+        yield return ("run-event-mystery-team", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Team && o.TeamSize == 3), pack));
+        yield return ("run-event-mystery-pvp", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.PvP), pack));
+        yield return ("run-event-mystery-miniboss", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Miniboss), pack));
+        var inDungeon = new RunEventPage(mid, At(EventKind.Dungeon), pack);
+        Press(inDungeon.Button("EventFight"));
+        inDungeon.FightEnded(new StepResult(mid, RunOver: false, OffersReward: true));
+        yield return ("run-event-dungeon-elite", inDungeon);
 
-        yield return ("run-reward-pick", new RewardPickPage(new RewardOffer(false, cards.Take(3).ToArray(), null), mid.Level));
-        yield return ("run-reward-level", new RewardPickPage(new RewardOffer(false, cards.Skip(3).Take(3).ToArray(), 12), mid.Level));
-        yield return ("run-reward-pack", new RewardPickPage(new RewardOffer(true, cards.Take(5).ToArray(), null), mid.Level));
-        yield return ("run-reward-none", new RewardPickPage(new RewardOffer(false, Array.Empty<Spell>(), null), mid.Level));
+        yield return ("run-reward-pick", new RewardPickPage(new RewardOffer(false, cards.Take(3).ToArray(), null), mid.Level, mid));
+        yield return ("run-reward-level", new RewardPickPage(new RewardOffer(false, cards.Skip(3).Take(3).ToArray(), 12), mid.Level, mid));
+        yield return ("run-reward-pack", new RewardPickPage(new RewardOffer(true, cards.Take(5).ToArray(), null), mid.Level, mid));
+        yield return ("run-reward-none", new RewardPickPage(new RewardOffer(false, Array.Empty<Spell>(), null), mid.Level, mid));
         yield return ("run-over", new RunOverPage(mid, cleared: false, floorsCleared: 1));
         yield return ("run-floor-cleared", new RunOverPage(mid, cleared: true, floorsCleared: 1));
+    }
+
+    /// <summary>Every school's wizard in the hat, robe, boots and wand of its own school's gear, and one in the plain universal set, in a row (the looks of the gear data).</summary>
+    private static Element GearFigures()
+    {
+        var row = new Grid { Background = Sketch.Felt, VerticalAlignment = VerticalAlignment.Center };
+        row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        var looks = new[] { "fire", "ice", "storm", "myth", "life", "death", "balance", "universal" };
+        for (int i = 0; i < looks.Length; i++)
+        {
+            string look = looks[i], school = look == "universal" ? "fire" : look;
+            row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+            var figure = new WizardFigure { Width = 150, Height = 240, HorizontalAlignment = HorizontalAlignment.Center };
+            figure.Set(school, Palette.SchoolColour(school), Facing.Away, Pose.Stand);
+            figure.Wearing = new[] { "hat", "robe", "boots", "wand" }.Select(slot => $"gear.{slot}.{look}").ToArray();
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            stack.Children.Add(figure);
+            var label = PageParts.Text(look == "universal" ? "Plain set" : Palette.SchoolName(school), 18, Palette.Paper, bold: true);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            stack.Children.Add(label);
+            Grid.SetColumn(stack, i);
+            row.Children.Add(stack);
+        }
+        return row;
+    }
+
+    /// <summary>Presses a board of a page (its own handler runs, as a click would: a board answers Enter as it answers a click).</summary>
+    private static void Press(ActionButton? button)
+    {
+        if (button is null) throw new InvalidOperationException("No such board on the page.");
+        button.OnKeyDown(new KeyEventArgs(Key.Enter));
     }
 }

@@ -52,6 +52,7 @@ internal sealed class CircleView : Canvas
         set { if (Math.Abs(value - _wideInset) < 0.5) return; _wideInset = Math.Max(0, value); Reposition(); }
     }
     private int _level = WizardLevels.Default;
+    private Seat? _playerSeat;
     private IReadOnlyCollection<Seat> _targetable = Array.Empty<Seat>();
     private IReadOnlyCollection<Seat> _picked = Array.Empty<Seat>();
     private Seat? _acting;
@@ -112,12 +113,13 @@ internal sealed class CircleView : Canvas
         _targetable = targetable;
         _picked = picked?.ToArray() ?? Array.Empty<Seat>();
         _acting = acting;
-        _ring.SetGlobal(view.Global is { } g ? Doodles.For(g.Family, Palette.SchoolColour(g.SchoolId)) : null);
+        _ring.SetGlobal(view.Global is { } g ? Doodles.For(g.PictureKey, Palette.SchoolColour(g.SchoolId)) : null);
         // item 12a(a): a remote teammate's arrived-but-not-yet-planned pick is overlaid on top of the formal plans; a seat already in Plans wins.
         var plans = extraPlans is not { Count: > 0 } ? view.Plans
             : view.Plans.Concat(extraPlans.Where(e => view.Plans.All(p => p.Seat != e.Seat))).ToArray();
         _chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, _sideSize, plans)).ToArray();
         _level = view.Player.Level;
+        _playerSeat = view.Player.Seat;
         RebuildChildren();
         Reposition();
     }
@@ -129,6 +131,9 @@ internal sealed class CircleView : Canvas
         if (_figures.TryGetValue(seat, out var fig) && _chromes.FirstOrDefault(c => c.Seat == seat) is { } ch)
             fig.Set(ch.SchoolId, ch.ColourHex, FacingOf(seat), PoseOf(ch), ch.Picture, ch.IsFigure);
     }
+
+    /// <summary>The looks of the gear the player's wizard wears (a run's fight, C7), drawn on its figure. Null = none (every other duel).</summary>
+    public IReadOnlyList<string>? PlayerGear { get; set; }
 
     public void SetPreview(string title, IReadOnlyList<string> lines)
     {
@@ -270,6 +275,7 @@ internal sealed class CircleView : Canvas
         {
             var fig = _figures[chrome.Seat];
             fig.Set(chrome.SchoolId, chrome.ColourHex, FacingOf(chrome.Seat), PoseOf(chrome), chrome.Picture, chrome.IsFigure);
+            fig.Wearing = chrome.Seat == _playerSeat ? PlayerGear : null;       // the gear of a run is worn by the player's wizard only
             fig.Opacity = chrome.Minion is { Arriving: true } ? 0.6 : 1;      // not really there before the next round
             var signs = _signs[chrome.Seat];
             signs.Set(chrome.Look, AtOnce, small: chrome is { Minion: not null, Shape: null });
@@ -681,7 +687,7 @@ internal sealed class CircleView : Canvas
             Colour = colour,
             Shape = shape,
             SettleIcon = later ? IconKind.Waiting : SettleIconFor(spell),
-            Doodle = Doodles.For(spell.Family, colour, dim: fizzled),
+            Doodle = Doodles.For(spell.PictureKey, colour, dim: fizzled),
             Stun = stun,
             Crit = crit,
             Blocked = blocked,

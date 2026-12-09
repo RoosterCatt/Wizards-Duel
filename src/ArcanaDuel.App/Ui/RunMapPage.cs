@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 
@@ -28,7 +29,10 @@ internal sealed class RunMapPage : Grid
     /// <summary>How far under the centre of the place the player stands on, the view reaches when it follows them (the place, its ring and a little road behind).</summary>
     private const double FollowBelow = NodeSize / 2 + 24;
 
-    private readonly Run _run;
+    private Run _run;
+    private readonly ContentPack? _pack;
+    private readonly Grid _body;
+    private Border _side;
     private readonly PlaySpeed _speed;
     private readonly List<MapNodeView> _nodes = new();
     private readonly HashSet<int> _next;
@@ -43,15 +47,17 @@ internal sealed class RunMapPage : Grid
     public event Action? DeckEditWanted;
     public event Action? SaveQuitWanted;
     public event Action<PlaySpeed>? SpeedChosen;
+    /// <summary>The backpack changed the gear: the run as it is now (the window keeps and saves it).</summary>
+    public event Action<Run>? RunChanged;
     /// <summary>The window's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
 
-    public RunMapPage(Run run, PlaySpeed speed)
+    public RunMapPage(Run run, PlaySpeed speed, ContentPack? pack = null)
     {
-        (_run, _speed) = (run, speed);
+        (_run, _speed, _pack) = (run, speed, pack);
         _next = Runs.NextNodes(run).Select(n => n.Id).ToHashSet();
 
-        var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
+        var body = _body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
         // The map is taller than the room: it scrolls, and only the width is fitted (a Viewbox that is DownOnly given no height shrinks the map to the width and nothing else).
@@ -62,7 +68,7 @@ internal sealed class RunMapPage : Grid
         // Where the view goes on opening: the place the player stands on (the start: under row 1), a little road behind it at the bottom, the road ahead above.
         int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
         _scroll.Follow(CentreOf(hereRow, 0).Y + FollowBelow);
-        var side = Side();
+        var side = _side = Side();
         SetColumn(side, 1);
         body.Children.Add(side);
 
@@ -235,8 +241,18 @@ internal sealed class RunMapPage : Grid
     internal void OpenBackpack(BackpackPopup.Tab tab)
     {
         if (_popup is not null) return;
-        var popup = new BackpackPopup(_run, _speed, tab) { Save = () => Save?.Invoke() ?? false };
+        var popup = new BackpackPopup(_run, _speed, tab, _pack) { Save = () => Save?.Invoke() ?? false };
         popup.Closed += CloseBackpack;
+        popup.RunChanged += r =>
+        {
+            // The gear changed the wizard (its health at most): the side board says so; the map itself does not change.
+            _run = r;
+            _body.Children.Remove(_side);
+            _side = Side();
+            SetColumn(_side, 1);
+            _body.Children.Add(_side);
+            RunChanged?.Invoke(r);
+        };
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();
         popup.QuitWanted += () => SaveQuitWanted?.Invoke();
         popup.SpeedChosen += s => SpeedChosen?.Invoke(s);

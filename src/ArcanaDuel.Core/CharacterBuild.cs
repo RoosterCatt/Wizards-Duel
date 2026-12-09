@@ -60,7 +60,7 @@ public sealed record CharacterBuild(string Name, string SchoolId)
     {
         var baseStats = new EffectiveStats(
             BaseMaxHealth, BaseStartingPips, BaseStartingPowerPips, BaseAccuracyBonus,
-            BaseCritChance, BaseBlockChance, BasePierce, BasePowerPipChance, BaseResist);
+            BaseCritChance, BaseBlockChance, BasePierce, BasePowerPipChance, BaseResist, BaseDamageBoost, BaseHealingOut, BaseHealingIn);
 
         var s = StatAggregator.Aggregate(baseStats, Level, HealthPerLevel, Gear);
 
@@ -80,7 +80,9 @@ public sealed record CharacterBuild(string Name, string SchoolId)
             cards)
         {
             Level = Level, Archmastery = Archmastery, DeckFullness = DeckFullness, FirstPipSchool = FirstPipSchool,
-            DamageBoost = BaseDamageBoost, HealingOut = BaseHealingOut, HealingIn = BaseHealingIn,
+            DamageBoost = s.DamageBoost, HealingOut = s.HealingOut, HealingIn = s.HealingIn,
+            DamageBySchool = s.DamageBySchool, AccuracyBySchool = s.AccuracyBySchool, CritBySchool = s.CritBySchool,
+            BlockBySchool = s.BlockBySchool, PierceBySchool = s.PierceBySchool,
             StunImmune = StunImmune, Unbeguilable = Unbeguilable, Cheats = Cheats,
         };
     }

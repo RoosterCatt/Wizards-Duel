@@ -193,7 +193,9 @@ public class StartDecksTests
         // The deck is the pack's deck, nothing else of the run changed against a run without a pack.
         var bare = Runs.New(7, school, floor);
         Assert.Null(bare.Deck);                                                         // CONTROL: no pack, no deck: the screens' fallback (a ready-made deck is dealt)
-        Assert.Equal((bare.Seed, bare.School, bare.Arc, bare.Level, bare.Xp, bare.Health, bare.Gold), (run.Seed, run.School, run.Arc, run.Level, run.Xp, run.Health, run.Gold));
+        // (C7: a floor 2 start also wears the plain level 50 set, whose cleaver and washer give 260 + 260 health: the run starts with that much more of it.)
+        Assert.Equal((bare.Seed, bare.School, bare.Arc, bare.Level, bare.Xp, bare.Health + run.GearHealth, bare.Gold), (run.Seed, run.School, run.Arc, run.Level, run.Xp, run.Health, run.Gold));
+        Assert.Equal(floor == 2 ? 520 : 0, run.GearHealth);
         Assert.Equal(bare.Map.Nodes.Select(n => (n.Id, n.Row, n.Kind, n.Level)), run.Map.Nodes.Select(n => (n.Id, n.Row, n.Kind, n.Level)));
         Assert.Empty(run.Collection);
         // The school-match rule of WithDeck still holds: the own deck goes in, another school's does not.
@@ -236,7 +238,9 @@ public class StartDecksTests
                 Assert.Same(run.Deck, plan.SideA[0].Deck);
                 var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new GreedyAiController(Array.Empty<Spell>()));
                 var me = built.State.TeamA[0];
-                Assert.Equal((DeckRules.Count(run.Deck!, false), DeckRules.Count(run.Deck!, true)), (me.Cards!.MainCount + me.Cards.Hand.Count, me.Cards.SideCount));
+                // (C7: the plain set of a floor 2 start brings 7 item cards beside the deck's own: the wand's 5 and the amulet's 2.)
+                int items = floor == 2 ? 7 : 0;
+                Assert.Equal((DeckRules.Count(run.Deck!, false) + items, DeckRules.Count(run.Deck!, true)), (me.Cards!.MainCount + me.Cards.Hand.Count, me.Cards.SideCount));
                 var end = new DuelEngine(new SeededRandom(5)).Run(built.State, built.Controllers, DuelSession.MaxRounds, plan.Format, built.StartingTeam);
                 Assert.True(end.Rounds > 0, $"{school} floor {floor}");
             }

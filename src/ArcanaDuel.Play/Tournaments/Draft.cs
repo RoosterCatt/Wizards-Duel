@@ -98,7 +98,7 @@ public static class Draft
     /// <summary>The cards that can be in a pack at all: cards that go in decks (shadow and astral ones too, as any wizard may have them), with all
     /// versions as one card.</summary>
     private static IEnumerable<Spell> Cards(ContentPack pack) =>
-        pack.Spells.Where(s => s.GoesInDecks && s.VersionOf is null && s.AllowedInPvE && pack.Schools.Any(k => k.Id == s.SchoolId));
+        pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.VersionOf is null && s.AllowedInPvE && pack.Schools.Any(k => k.Id == s.SchoolId));
 
     /// <summary>The highest level of a card in a basic pack.</summary>
     public const int BasicLevel = 50;

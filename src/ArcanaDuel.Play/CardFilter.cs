@@ -55,10 +55,12 @@ public sealed class CardFilter
     private readonly ILookup<string, Spell> _families;
     private readonly bool _stacks;
 
+    /// <param name="spells">The cards to browse. An item card (<see cref="Spell.ItemOnly"/>: only gear grants it) is never listed: it is not a card one can own or put in a deck.</param>
     /// <param name="stacks">All versions of a card count as one, and the first that fits is shown for it.</param>
     public CardFilter(IEnumerable<Spell> spells, bool stacks = false)
     {
         ArgumentNullException.ThrowIfNull(spells);
+        spells = spells.Where(s => !s.ItemOnly);
         _stacks = stacks;
         _families = spells.OrderBy(s => s.Version, StringComparer.Ordinal).ToLookup(s => s.Family);
         // A version stands beside its card, whatever it costs.

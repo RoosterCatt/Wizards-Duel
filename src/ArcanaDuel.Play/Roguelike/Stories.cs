@@ -19,6 +19,14 @@ public sealed record StoryReward(StoryRewardKind Kind, decimal Amount = 0)
     public static StoryReward Gold(int enemies) => new(StoryRewardKind.Gold, enemies);
     public static StoryReward Xp(int enemies) => new(StoryRewardKind.Xp, enemies);
     public static StoryReward Heal(decimal share) => new(StoryRewardKind.Heal, share);
+
+    /// <summary>The kind of reward in two or three words, for a page that shows what a choice gave ("Gold", "Experience", "Health", "A card to pick", "A pack of cards", "Nothing").
+    /// Wording only: what the choice gave, and how much, is in <see cref="StoryResult.Words"/>.</summary>
+    public string Name => Kind switch
+    {
+        StoryRewardKind.Gold => "Gold", StoryRewardKind.Xp => "Experience", StoryRewardKind.Heal => "Health", StoryRewardKind.CardPick => "A card to pick",
+        StoryRewardKind.Pack => "A pack of cards", _ => "Nothing",
+    };
 }
 
 /// <summary>One of a story's three choices: the line on its button, what the story says happens, and the reward.</summary>

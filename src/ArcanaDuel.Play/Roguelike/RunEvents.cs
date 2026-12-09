@@ -13,8 +13,8 @@ public sealed record StepResult(Run Run, bool RunOver, bool OffersReward)
     public IReadOnlyList<int> LevelsReached { get; init; } = Array.Empty<int>();
 }
 
-/// <summary>A chest: the step (the node is finished) and the gear pieces to pick one of. Gear is C7's: the list is empty until then, and then
-/// <see cref="StepResult.OffersReward"/> is false (nothing to pick).</summary>
+/// <summary>A chest: the step (the node is finished) and the gear pieces to pick one of (<see cref="RunEvents.ChestGearChoices"/>, ids). With no gear to offer the list is
+/// empty and <see cref="StepResult.OffersReward"/> is false (nothing to pick).</summary>
 public sealed record ChestResult(StepResult Step, IReadOnlyList<string> GearPicks);
 
 /// <summary>Who a fight of a dungeon is against. <see cref="Miniboss"/>: the floor's content miniboss is in the seat (the plan's elite flag is false for it).</summary>
@@ -23,10 +23,25 @@ public enum FightKind { Regular, Elite, Miniboss }
 /// <summary>One fight of a dungeon: who it is against, and its plan.</summary>
 public sealed record DungeonFight(FightKind Kind, RunDuelPlan Duel);
 
-/// <summary>What a cleared dungeon gives: <see cref="GearPicks"/> is two picks, each a list of gear ids to take one of (empty lists until C7), the best spell of
-/// the school at or below the level (null if the school has none), and a pack. "A pack of your choice": pack kinds come later (user), so for now there is
-/// one kind and this is it.</summary>
-public sealed record DungeonReward(IReadOnlyList<IReadOnlyList<string>> GearPicks, Spell? SchoolSpell, IReadOnlyList<Spell> Pack);
+/// <summary>One kind of pack a dungeon offers: its id (<see cref="Rewards.PackKinds"/>), its name on a screen, and the 5 cards it holds (the preview, and exactly what taking it gives).</summary>
+public sealed record DungeonPack(string Kind, string Name, IReadOnlyList<Spell> Cards);
+
+/// <summary>What a cleared dungeon gives: <see cref="GearPicks"/> is two picks, each a list of gear ids to take one of (empty lists when the pack has no gear to offer), the best spell of
+/// the school at or below the level (null if the school has none), and the kinds of pack to choose ONE of (user 2026-12-09: <see cref="Packs"/>, up to nine,
+/// never an empty one). Nothing is given before the player takes the prize (<see cref="CardsFor"/> is what that step gives).</summary>
+public sealed record DungeonReward(IReadOnlyList<IReadOnlyList<string>> GearPicks, Spell? SchoolSpell, IReadOnlyList<DungeonPack> Packs)
+{
+    /// <summary>The spell cards the prize gives when the player chose this kind of pack: the school spell and the 5 cards of the kind; none when the kind is not offered.</summary>
+    public IReadOnlyList<Spell> CardsFor(string kind)
+    {
+        var chosen = Packs.FirstOrDefault(p => p.Kind == kind);
+        if (chosen is null) return Array.Empty<Spell>();
+        var cards = new List<Spell>();
+        if (SchoolSpell is { } s) cards.Add(s);
+        cards.AddRange(chosen.Cards);
+        return cards;
+    }
+}
 
 /// <summary>The steps of a run, one after the other: what an event does to the run. (The XP of an event and of its enemies are given by the
 /// caller: their values are content, not rules.)</summary>
@@ -64,7 +79,7 @@ public static class RunEvents
         if (!fled && outcome.Winner != 0) return new StepResult(run, RunOver: true, OffersReward: false);
 
         // Win and flee both carry the player's health at the end of the duel into the run (a fled player stays wounded).
-        int max = WizardLevels.Exact(run.School, run.Level).Health;
+        int max = RunGear.MaxHealth(run);
         var done = Finished(run, node) with { Health = healthLeft is { } left ? Math.Clamp(left, 1, max) : run.Health };
         if (fled) return new StepResult(done, RunOver: false, OffersReward: false);
 
@@ -91,7 +106,7 @@ public static class RunEvents
     internal static Run Heal(Run run, decimal share)
     {
         ArgumentNullException.ThrowIfNull(run);
-        int max = WizardLevels.Exact(run.School, run.Level).Health;
+        int max = RunGear.MaxHealth(run);
         int back = (int)Math.Round(max * share, MidpointRounding.AwayFromZero);
         return run with { Health = Math.Min(max, run.Health + back) };
     }
@@ -113,13 +128,14 @@ public static class RunEvents
         return new StepResult(gained, RunOver: false, OffersReward: false) { LevelsReached = levels };
     }
 
-    /// <summary>A treasure chest: 1 gear piece of 2 to pick (school or universal, school slightly rarer: C7). The shape only: no gear exists yet, so the picks are empty.</summary>
-    public static ChestResult Chest(Run run, MapNode node)
+    /// <summary>A treasure chest: 1 gear piece of 2 to pick (the wizard's school or universal, school slightly rarer: <see cref="RunGear.ChestPieces"/>, at or below the level
+    /// band). Without a <paramref name="pack"/> there is no gear to offer and the picks are empty.</summary>
+    public static ChestResult Chest(Run run, MapNode node, ContentPack? pack = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
-        var picks = Array.Empty<string>();   // C7 fills ChestGearChoices pieces here
-        return new ChestResult(new StepResult(Finished(run, node), RunOver: false, OffersReward: picks.Length > 0), picks);
+        IReadOnlyList<string> picks = pack is null ? Array.Empty<string>() : RunGear.ChestPieces(run, node, pack);
+        return new ChestResult(new StepResult(Finished(run, node), RunOver: false, OffersReward: picks.Count > 0), picks);
     }
 
     /// <summary>
@@ -138,16 +154,18 @@ public static class RunEvents
         };
     }
 
-    /// <summary>What the dungeon gives after the third fight (call it with the run as it is then: the level may have risen). Gear is C7's, so the two picks are empty.</summary>
+    /// <summary>What the dungeon gives after the third fight (call it with the run as it is then: the level may have risen). Two gear picks of 3 (<see cref="RunGear.DungeonPieces"/>), the school
+    /// spell, and a pack of each kind of <see cref="Rewards.PackKinds"/> that has a card (each rolled apart: the purpose is <c>"dungeon-pack-" + kind</c>). The player picks one kind.</summary>
     public static DungeonReward DungeonRewards(Run run, MapNode node, ContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(pack);
-        var gear = Enumerable.Range(0, DungeonGearPicks).Select(_ => (IReadOnlyList<string>)Array.Empty<string>()).ToArray();   // C7 fills DungeonGearChoices pieces each
-        return new DungeonReward(gear,
-            Rewards.SchoolSpell(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, "dungeon-spell")),
-            Rewards.Pack(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, "dungeon-pack")));
+        var packs = Rewards.PackKinds
+            .Select(kind => new DungeonPack(kind, Rewards.PackKindName(kind), Rewards.PackOfKind(run, pack, kind, RunSeeds.For(run.Seed, run.Arc, node.Id, "dungeon-pack-" + kind))))
+            .Where(p => p.Cards.Count > 0).ToArray();
+        return new DungeonReward(RunGear.DungeonPieces(run, node, pack),
+            Rewards.SchoolSpell(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, "dungeon-spell")), packs);
     }
 
     /// <summary>The run with this node as the one the player is on and finished. A step that has nothing to wait for (campfire, chest) does it itself; the bazaar and a

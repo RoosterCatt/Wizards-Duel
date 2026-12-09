@@ -144,7 +144,7 @@ internal static class ContentPackValidator
         var spellIds = ValidateSpells(pack, schoolIds, errors);
         ValidateMinions(pack, schoolIds, spellIds, errors);
         ValidateShapes(pack, schoolIds, spellIds, errors);
-        var gearIds = ValidateGear(pack, schoolIds, errors);
+        var gearIds = ValidateGear(pack, schoolIds, spellIds, errors);
         var bossSpellIds = ValidateBossSpells(pack, schoolIds, spellIds, errors);
         var deckIds = ValidateDecks(pack, schoolIds, spellIds.Concat(bossSpellIds).ToHashSet(), errors);
         var characterIds = ValidateCharacters(pack, schoolIds, gearIds, deckIds, spellIds.Concat(bossSpellIds).ToHashSet(), errors);
@@ -238,6 +238,7 @@ internal static class ContentPackValidator
             }
 
         ValidateVersions(pack.Spells, errors);
+        ValidateLooksLike(pack.Spells, errors);
         ValidateFusions(pack.Spells, schoolIds, spellIds, errors);
         return spellIds;
     }
@@ -382,6 +383,19 @@ internal static class ContentPackValidator
         }
     }
 
+    /// <summary>A card that wears another's drawing (<c>looksLike</c>, C7 item cards) names a spell that is there, is not itself, and has a drawing of its own (no <c>looksLike</c>, no version).</summary>
+    private static void ValidateLooksLike(IReadOnlyList<SpellDto?> spells, List<string> errors)
+    {
+        var byId = spells.Where(s => s is { Id: not null }).GroupBy(s => s!.Id!).ToDictionary(g => g.Key, g => g.First()!);
+        foreach (var spell in spells.OfType<SpellDto>().Where(s => s.LooksLike is not null))
+        {
+            string label = $"spell '{spell.Id}'";
+            if (!byId.TryGetValue(spell.LooksLike!, out var other)) { errors.Add($"{label}: unknown spell '{spell.LooksLike}' in looksLike"); continue; }
+            if (other.Id == spell.Id) errors.Add($"{label}: a card cannot look like itself");
+            else if (other.LooksLike is not null || other.VersionOf is not null) errors.Add($"{label}: '{spell.LooksLike}' has no drawing of its own (it looks like another card or is a version)");
+        }
+    }
+
     /// <summary>Two cards there are, one school there is, and only one thing that the two become for it, or versions of one.</summary>
     private static void ValidateFusions(IReadOnlyList<SpellDto?> spells, HashSet<string> schoolIds, HashSet<string> spellIds, List<string> errors)
     {
@@ -515,12 +529,17 @@ internal static class ContentPackValidator
         }
     }
 
+    /// <summary>The slots a piece of gear can be worn in (the <c>slot</c> of a gear entry).</summary>
+    internal static readonly IReadOnlyList<string> GearSlots = new[] { "hat", "robe", "boots", "wand", "athame", "ring", "amulet", "deck" };
+
     /// <summary>
     /// Gear (optional list; absent/null = none). Each chance/pierce/resist modifier must be within
     /// [-1, 1]. <c>maxHealth</c> and <c>accuracyBonus</c> are deliberately NOT range-checked:
-    /// maxHealth can be large and accuracyBonus is unclamped by the stat-aggregator pin.
+    /// maxHealth can be large and accuracyBonus is unclamped by the stat-aggregator pin. The C7 fields: a slot is one of <see cref="GearSlots"/>,
+    /// a school "universal" or declared, the per-school maps name declared schools (crit, block and pierce within [-1, 1] like the flat ones),
+    /// the pips, mana and deck numbers are not below 0, and an item card names a pack spell with copies >= 1.
     /// </summary>
-    private static HashSet<string> ValidateGear(ContentPackDto pack, HashSet<string> schoolIds, List<string> errors)
+    private static HashSet<string> ValidateGear(ContentPackDto pack, HashSet<string> schoolIds, HashSet<string> spellIds, List<string> errors)
     {
         var gearIds = new HashSet<string>();
         if (pack.Gear is null) return gearIds;
@@ -539,6 +558,13 @@ internal static class ContentPackValidator
             else if (!gearIds.Add(gear.Id)) errors.Add($"{label}: duplicate gear id '{gear.Id}'");
             if (Blank(gear.Name)) errors.Add($"{label}: missing required field 'name'");
 
+            if (gear.Slot is not null && !GearSlots.Contains(gear.Slot))
+                errors.Add($"{label}: unknown slot '{gear.Slot}' (only {string.Join(", ", GearSlots)})");
+            if (gear.School is not null && gear.School != "universal" && pack.Schools is not null && !schoolIds.Contains(gear.School))
+                errors.Add($"{label}: unknown school '{gear.School}' (a declared school, or 'universal')");
+            if (gear.Level is < 0) errors.Add($"{label}: level must be >= 0 (was {gear.Level})");
+            if (gear.Look is not null && Blank(gear.Look)) errors.Add($"{label}: look must not be blank");
+
             var m = gear.Modifiers;
             if (m is null) continue;   // absent modifiers = a neutral piece
 
@@ -547,16 +573,55 @@ internal static class ContentPackValidator
             CheckUnit(label, "pierce", m.Pierce, errors);
             CheckUnit(label, "powerPipChance", m.PowerPipChance, errors);
 
-            if (m.Resist is null) continue;
-            foreach (var (school, amount) in m.Resist)
+            CheckNotBelowZero(label, "startingPips", m.StartingPips, errors);
+            CheckNotBelowZero(label, "startingPowerPips", m.StartingPowerPips, errors);
+            CheckNotBelowZero(label, "maxMana", m.MaxMana, errors);
+            CheckNotBelowZero(label, "deckSize", m.DeckSize, errors);
+            CheckNotBelowZero(label, "maxCopies", m.MaxCopies, errors);
+            CheckNotBelowZero(label, "maxSchoolCopies", m.MaxSchoolCopies, errors);
+            CheckNotBelowZero(label, "sideboard", m.Sideboard, errors);
+
+            if (m.ItemCards is not null)
             {
-                if (!schoolIds.Contains(school))
-                    errors.Add($"{label}: unknown resist school '{school}'");
-                CheckUnit(label, $"resist '{school}'", amount, errors);
+                for (var k = 0; k < m.ItemCards.Count; k++)
+                {
+                    var card = m.ItemCards[k];
+                    var cardLabel = $"{label} itemCards[{k}]";
+                    if (card is null) { errors.Add($"{cardLabel}: entry is null"); continue; }
+                    if (Blank(card.Spell)) errors.Add($"{cardLabel}: missing required field 'spell'");
+                    else if (!spellIds.Contains(card.Spell)) errors.Add($"{cardLabel}: unknown spell '{card.Spell}'");
+                    if (card.Copies is null) errors.Add($"{cardLabel}: missing required field 'copies'");
+                    else if (card.Copies < 1) errors.Add($"{cardLabel}: copies must be >= 1 (was {card.Copies}) for spell '{card.Spell}'");
+                }
             }
+
+            CheckSchoolMap(label, "resist", m.Resist, schoolIds, true, errors);
+            CheckSchoolMap(label, "damageBySchool", m.DamageBySchool, schoolIds, false, errors);
+            CheckSchoolMap(label, "accuracyBySchool", m.AccuracyBySchool, schoolIds, false, errors);
+            CheckSchoolMap(label, "critBySchool", m.CritBySchool, schoolIds, true, errors);
+            CheckSchoolMap(label, "blockBySchool", m.BlockBySchool, schoolIds, true, errors);
+            CheckSchoolMap(label, "pierceBySchool", m.PierceBySchool, schoolIds, true, errors);
         }
 
         return gearIds;
+    }
+
+    /// <summary>A per-school gear map: every key a declared school; when <paramref name="unit"/>, every amount within [-1, 1] (resist keeps its older wording).</summary>
+    private static void CheckSchoolMap(string label, string field, IReadOnlyDictionary<string, double>? map, HashSet<string> schoolIds, bool unit, List<string> errors)
+    {
+        if (map is null) return;
+        var what = field == "resist" ? "resist school" : $"{field} school";
+        foreach (var (school, amount) in map)
+        {
+            if (!schoolIds.Contains(school))
+                errors.Add($"{label}: unknown {what} '{school}'");
+            if (unit) CheckUnit(label, $"{field} '{school}'", amount, errors);
+        }
+    }
+
+    private static void CheckNotBelowZero(string label, string field, int? value, List<string> errors)
+    {
+        if (value is < 0) errors.Add($"{label}: {field} must be >= 0 (was {value})");
     }
 
     private static void CheckUnit(string label, string field, double? value, List<string> errors)

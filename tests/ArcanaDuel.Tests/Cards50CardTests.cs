@@ -187,7 +187,7 @@ public class Cards50CardTests
         Assert.Single(Pack.Spells, s => s.Name == "Ward Breach" && s.VersionOf is null);
         Assert.Equal("balance", Pack.Spell("balance.triune-edge").SchoolId);
         Assert.Equal("myth", Pack.Spell("myth.ward-breach").SchoolId);
-        Assert.Equal(Pack.Spells.Count(s => s.VersionOf is null), Pack.Spells.Select(s => s.Name).Distinct().Count());
+        Assert.Equal(Pack.Spells.Count(s => s.VersionOf is null && !s.ItemOnly), Pack.Spells.Where(s => !s.ItemOnly).Select(s => s.Name).Distinct().Count());       // C7: an item card has the name of its card
     }
 
     // ---- the drain, as behaviour: the four pack cards heal the caster for EXACTLY half of the damage dealt ----------------------

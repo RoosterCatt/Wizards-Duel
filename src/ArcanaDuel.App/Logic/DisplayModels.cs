@@ -242,7 +242,7 @@ public static class DisplayModels
             card.Id, info.Title, info.SchoolId, Palette.SchoolColour(info.SchoolId), info.Cost, info.Kind,
             info.Lines.Select(l => l.Text).ToArray(), info.Accuracy, info.Where, info.CopyLimit,
             card.IsTreasure, card.CanPay && !card.OnlyForFusing, info.KindIcon,
-            Standard: spell.AllowedInPvE, Advanced: spell.AllowedInPvP, AdvancedLevel: spell.PvPLevel, SpellId: spell.Family,
+            Standard: spell.AllowedInPvE, Advanced: spell.AllowedInPvP, AdvancedLevel: spell.PvPLevel, SpellId: spell.PictureKey,
             TooHigh: DeckRules.IsAbove(spell, level))
         {
             SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, FastPierce = card.FastPierce,

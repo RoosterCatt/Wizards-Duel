@@ -29,6 +29,33 @@ internal sealed class WizardFigure : FrameworkElement
 
     public WizardFigure() => IsHitTestVisible = false;
 
+    private IReadOnlyList<string> _wearing = Array.Empty<string>();
+
+    /// <summary>The looks (<c>gear.hat.fire</c>, the <c>Look</c> of each worn piece, C7) of the gear this wizard wears. Only the hat, robe, boots and wand show on the figure; a piece
+    /// that is worn in another slot, or has no drawing, changes nothing. Empty = the wizard as it always was.</summary>
+    public IReadOnlyList<string>? Wearing
+    {
+        get => _wearing;
+        set
+        {
+            value ??= Array.Empty<string>();
+            if (_wearing.SequenceEqual(value)) return;
+            _wearing = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Draws the worn piece of this slot where the figure's own is, and says whether there was one (then the figure's own is left out). <paramref name="place"/> moves it in the
+    /// 100 x 160 frame.</summary>
+    private bool Wear(string slot, Matrix place)
+    {
+        string? key = _wearing.FirstOrDefault(k => k.StartsWith("gear." + slot + ".", StringComparison.Ordinal));
+        if (key is null || Minion is not null) return false;
+        if (Doodles.Parts(key, _school == "death" ? "#8a8fb0" : _colour, place) is not { } parts) return false;
+        _parts.AddRange(parts);
+        return true;
+    }
+
     /// <summary>The id of the minion that stands here, or of what a wizard turned into. Null for a wizard.</summary>
     internal string? Minion { get; private set; }
 
@@ -191,12 +218,15 @@ internal sealed class WizardFigure : FrameworkElement
         Dot(far.X, far.Y, 4.0, Skin(), Ink, 1.5);
 
         // A bell of a robe with a wobbly hem, one flat shade on the far side, a rope belt and two hem spots.
-        Shape("M42 73 Q39 98 28 121 Q35 127 42 122 Q50 128 58 122 Q65 127 72 120 Q61 98 58 73 Q50 77 42 73 Z", robe, 2.0);
-        Detail("M42 74 Q39 98 29 121 Q35 126 40 123 Q45 99 47 76 Z", shade);
-        DetailLine("M37 99 Q50 105 63 98", 3.0, trim);
-        DetailLine("M58 101 Q61 107 59 112", 2.2, trim);
-        DetailDot(51, 115, 2.6, trim);
-        DetailDot(64, 114, 2.2, trim);
+        if (!Wear("robe", Matrix.Identity))
+        {
+            Shape("M42 73 Q39 98 28 121 Q35 127 42 122 Q50 128 58 122 Q65 127 72 120 Q61 98 58 73 Q50 77 42 73 Z", robe, 2.0);
+            Detail("M42 74 Q39 98 29 121 Q35 126 40 123 Q45 99 47 76 Z", shade);
+            DetailLine("M37 99 Q50 105 63 98", 3.0, trim);
+            DetailLine("M58 101 Q61 107 59 112", 2.2, trim);
+            DetailDot(51, 115, 2.6, trim);
+            DetailDot(64, 114, 2.2, trim);
+        }
 
         if (_pose == Pose.Down) return;
 
@@ -218,8 +248,11 @@ internal sealed class WizardFigure : FrameworkElement
         }
     }
 
-    private void Shoe(double x, double y, string colour) =>
+    private void Shoe(double x, double y, string colour)
+    {
+        if (Wear("boots", new Matrix(1, 0, 0, 1, x, y))) return;
         Shape(FormattableString.Invariant($"M{x - 4} {y + 3.4} Q{x - 5} {y - 3} {x} {y - 2.6} Q{x + 9} {y - 2} {x + 9} {y + 3.4} Z"), colour, 1.7);
+    }
 
     // ---- the head ----
 
@@ -349,6 +382,7 @@ internal sealed class WizardFigure : FrameworkElement
 
     private void Hat()
     {
+        if (Wear("hat", Matrix.Identity)) return;
         string hat = _school == "death" ? "#4d4f69" : Mix(_colour, "#241a30", 0.82);
         string trim = Trim();
         const string seat = "Q50 37 34 45 Z";       // where every crown sits on the brim
@@ -405,6 +439,7 @@ internal sealed class WizardFigure : FrameworkElement
 
     private void Sign(double x, double y, double s)
     {
+        if (Wear("wand", new Matrix(s, 0, 0, s, x, y))) return;
         string P(string path)      // a path drawn round 0,0, moved to the staff's tip
         {
             var g = Geometry.Parse(path).Clone();

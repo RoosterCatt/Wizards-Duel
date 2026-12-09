@@ -26,4 +26,9 @@ public sealed record Run(
 {
     /// <summary>The save format of this build; a run with another version can not be loaded.</summary>
     public const int CurrentVersion = 1;
+
+    /// <summary>The health the worn gear adds to the level's maximum (C7). Kept by <see cref="RunGear"/> whenever the worn gear changes, so every ceiling of the run's health
+    /// (a heal, the end of a duel, a level-up) is <c>WizardLevels.Exact(...).Health + GearHealth</c> and the health the gear gives is not lost between duels. 0 = no gear,
+    /// and a save from before gear has none: the run is as it was.</summary>
+    public int GearHealth { get; init; }
 }
