@@ -3,6 +3,14 @@ using ArcanaDuel.Core;
 
 namespace ArcanaDuel.Play;
 
+/// <summary>What a deck may hold: the cards of the main deck, copies of one card, copies of one card of the deck's own school, and the treasure cards.
+/// <see cref="Standard"/> is what <see cref="DeckRules"/> has always allowed; the worn deck piece of a run sets others (<c>RunGear.DeckLimitsOf</c>, C7).
+/// Item cards of worn gear are never counted against any of them.</summary>
+public sealed record DeckLimits(int Cards, int Copies, int SchoolCopies, int Treasure)
+{
+    public static readonly DeckLimits Standard = new(DeckRules.MaxCards, DeckRules.MaxCopies, DeckRules.MaxSchoolCopies, DeckRules.MaxTreasure);
+}
+
 /// <summary>What a deck may hold, at every level: the numbers of the "Advanced" decks that Wizard101 gives every level 50 wizard
 /// (60 cards, 4 of one spell, 6 of one spell of the deck's school, 25 treasure cards). Every change to a deck gives a new one.</summary>
 public static class DeckRules
@@ -120,9 +128,12 @@ public static class DeckRules
     private static bool IsOf(string spellId, string family) => spellId.StartsWith(family, StringComparison.Ordinal)
         && (spellId.Length == family.Length || spellId.Length == family.Length + 2 && spellId[family.Length] == '.');
 
-    /// <summary>The most copies of this spell in the main deck, all its versions together.</summary>
-    public static int CopyLimit(Deck deck, Spell spell) =>
-        Math.Min(spell.MaxCopies ?? int.MaxValue, Same(spell.SchoolId, deck.School) ? MaxSchoolCopies : MaxCopies);
+    /// <summary>The most copies of this spell in the main deck, all its versions together. <paramref name="limits"/>: the limits of a run with a deck piece worn (null = today's).</summary>
+    public static int CopyLimit(Deck deck, Spell spell, DeckLimits? limits = null)
+    {
+        limits ??= DeckLimits.Standard;
+        return Math.Min(spell.MaxCopies ?? int.MaxValue, Same(spell.SchoolId, deck.School) ? limits.SchoolCopies : limits.Copies);
+    }
 
     /// <summary>The cards of both piles that a wizard of this level may not use in this kind of duel. They are left out when one starts.</summary>
     public static IReadOnlyList<Spell> NotAllowed(ContentPack pack, Deck deck, DuelFormat format, int level)
@@ -168,21 +179,23 @@ public static class DeckRules
 
     // ---- changing ----
 
-    /// <summary>Why one more copy does not fit, or null.</summary>
-    public static string? WhyNotAdd(Deck deck, Spell spell, bool treasure)
+    /// <summary>Why one more copy does not fit, or null. <paramref name="limits"/>: the limits of a run with a deck piece worn (null = today's). Item cards of gear
+    /// are never in the deck, so they never count here.</summary>
+    public static string? WhyNotAdd(Deck deck, Spell spell, bool treasure, DeckLimits? limits = null)
     {
+        limits ??= DeckLimits.Standard;
         if (spell is { GoesInDecks: false, Fusion: { } f }) return $"It is made in a duel, out of {f.NameA} and {f.NameB}.";
-        if (treasure) return Count(deck, true) >= MaxTreasure ? $"There is room for {MaxTreasure} treasure cards." : null;
-        int most = CopyLimit(deck, spell);
+        if (treasure) return Count(deck, true) >= limits.Treasure ? $"There is room for {limits.Treasure} treasure cards." : null;
+        int most = CopyLimit(deck, spell, limits);
         if (FamilyCopies(deck, spell.Family, false) >= most)
             return most == 1 ? "Only one of these fits in a deck."
                 : $"A deck holds {most} of one {(Same(spell.SchoolId, deck.School) ? "card of its own school" : "card of another school")}{(spell.Letter is null ? "" : ", all versions together")}.";
-        return Count(deck, false) >= MaxCards ? $"The deck is full with {MaxCards} cards." : null;
+        return Count(deck, false) >= limits.Cards ? $"The deck is full with {limits.Cards} cards." : null;
     }
 
     /// <summary>The deck with one more copy, or the same deck when it does not fit.</summary>
-    public static Deck Add(Deck deck, Spell spell, bool treasure) =>
-        WhyNotAdd(deck, spell, treasure) is null ? Change(deck, spell.Id, treasure, 1) : deck;
+    public static Deck Add(Deck deck, Spell spell, bool treasure, DeckLimits? limits = null) =>
+        WhyNotAdd(deck, spell, treasure, limits) is null ? Change(deck, spell.Id, treasure, 1) : deck;
 
     /// <summary>The deck with one copy less, or the same deck when there is none.</summary>
     public static Deck Remove(Deck deck, string spellId, bool treasure) =>
@@ -195,19 +208,20 @@ public static class DeckRules
         ? Math.Min(FamilyCopies(deck, f.A, false), FamilyCopies(deck, f.B, false)) : 0;
 
     /// <summary>Why one more of each of the two does not fit, or null.</summary>
-    public static string? WhyNotAddFusion(ContentPack pack, Deck deck, Spell made)
+    public static string? WhyNotAddFusion(ContentPack pack, Deck deck, Spell made, DeckLimits? limits = null)
     {
+        limits ??= DeckLimits.Standard;
         if (made.Fusion is not { } f) return "It is not made out of two others.";
         if (!Same(f.School, deck.School)) return $"Only {TextBits.School(f.School)} wizards can make it.";
-        if (Count(deck, false) + 2 > MaxCards) return $"The deck is full with {MaxCards} cards.";
+        if (Count(deck, false) + 2 > limits.Cards) return $"The deck is full with {limits.Cards} cards.";
         foreach (var spell in new[] { pack.Spell(f.A), pack.Spell(f.B) })
-            if (WhyNotAdd(deck, spell, false) is { } why) return $"{spell.Name}: {why}";
+            if (WhyNotAdd(deck, spell, false, limits) is { } why) return $"{spell.Name}: {why}";
         return null;
     }
 
     /// <summary>The deck with one more of each of the two, or the same deck when they do not both fit.</summary>
-    public static Deck AddFusion(ContentPack pack, Deck deck, Spell made) => WhyNotAddFusion(pack, deck, made) is null
-        ? Add(Add(deck, pack.Spell(made.Fusion!.A), false), pack.Spell(made.Fusion.B), false) : deck;
+    public static Deck AddFusion(ContentPack pack, Deck deck, Spell made, DeckLimits? limits = null) => WhyNotAddFusion(pack, deck, made, limits) is null
+        ? Add(Add(deck, pack.Spell(made.Fusion!.A), false, limits), pack.Spell(made.Fusion.B), false, limits) : deck;
 
     /// <summary>The deck with one less of each of the two, or the same deck when it does not hold both.</summary>
     public static Deck RemoveFusion(Deck deck, Spell made) => Fusions(deck, made) > 0

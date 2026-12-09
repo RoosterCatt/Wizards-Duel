@@ -1,0 +1,242 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+
+namespace ArcanaDuel.Play.Roguelike;
+
+/// <summary>
+/// Gear in a run (C7): which pieces may appear, what a floor-2 wizard starts with, what a piece costs, the picks of a chest and a dungeon, what the worn
+/// deck piece lets the deck editor hold, and the small rules of wearing. A screen asks here and shows what comes back.
+/// <para><b>The level band</b> (one helper, <see cref="Pool"/>): only a piece whose level is at or below the event's level (<see cref="EventLevel"/>) ever shows up,
+/// and, like a pack (<see cref="Rewards.Pack"/>), one in the band, the level rounded down to <see cref="Rewards.PackBand"/>; a band with nothing in it gives the pieces of
+/// the nearest level below it (the gear data stops at level 50, so every higher floor offers level 50 pieces). Only pieces the run's school may wear are in it: universal
+/// pieces and the school's own. The five hand-written pieces of the card file have no slot and no level, so they are never offered.</para>
+/// <para>Every roll comes from <see cref="RunSeeds.For"/> with a purpose of its own, so no earlier seed moves.</para>
+/// </summary>
+public static class RunGear
+{
+    /// <summary>[ours] The chance that a chest or dungeon piece is school gear: 40% against 60% universal, so a school piece is a little rarer than a universal one
+    /// (a category with nothing in it gives way to the other). Listed for C8.</summary>
+    public const double SchoolChance = 0.40;
+
+    /// <summary>[ours] School gear costs this many times a universal piece of the same level. Listed for C8.</summary>
+    public const decimal SchoolPriceFactor = 1.5m;
+
+    /// <summary>[ours] The floor whose start gets the plain universal set, and the level of that set (floors 3 to 5 have no data: C9, DT).</summary>
+    public const int StartSetFloor = 2, StartSetLevel = 50;
+
+    /// <summary>The slots, in the order a set is listed.</summary>
+    public static readonly IReadOnlyList<string> Slots = new[] { "hat", "robe", "boots", "wand", "athame", "amulet", "ring", "deck" };
+
+    // ---- the level band: ONE helper for the bazaar, chests, dungeons and the start set ----
+
+    /// <summary>The level an event's gear is cut by: the node's level, and never above the wizard's own (a piece the wizard could not wear is no prize).</summary>
+    public static int EventLevel(Run run, MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        return Math.Min(run.Level, node.Level);
+    }
+
+    /// <summary>True for a piece of the gear data: it has a slot and a level (the hand-written pieces of the card file do not).</summary>
+    public static bool IsReal(Gear gear) => gear.Slot.Length > 0 && gear.Level >= 1;
+
+    /// <summary>True when a wizard of this school may wear the piece: a universal one, or one of its own school.</summary>
+    public static bool FitsSchool(Gear gear, string school) =>
+        !gear.SchoolOnly || string.Equals(gear.School, school, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The pieces an event of this level may show a wizard of this school, in the card file's order (see the class text).</summary>
+    public static IReadOnlyList<Gear> Pool(ContentPack pack, string school, int level)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        var eligible = pack.Gear.Where(g => IsReal(g) && g.Level <= level && FitsSchool(g, school)).ToArray();
+        int band = level / Rewards.PackBand * Rewards.PackBand;
+        var pool = eligible.Where(g => g.Level >= band).ToArray();
+        if (pool.Length == 0 && eligible.Length > 0)
+        {
+            int nearest = eligible.Max(g => g.Level);
+            pool = eligible.Where(g => g.Level == nearest).ToArray();
+        }
+        return pool;
+    }
+
+    // ---- what a piece costs ----
+
+    /// <summary>[ours] What a piece is worth: round((<see cref="Bazaar.PriceBase"/> + <see cref="Bazaar.PricePerLevel"/> x its level) x 1.5 for school gear), half away from
+    /// zero: the shape of <see cref="Bazaar.SpellPrice"/> on the piece's level, school gear dearer by <see cref="SchoolPriceFactor"/>. A piece is sold for
+    /// <see cref="Bazaar.GearSellShare"/> of this (<see cref="Bazaar.GearSellPrice(int)"/>).</summary>
+    public static int Price(Gear gear)
+    {
+        ArgumentNullException.ThrowIfNull(gear);
+        decimal b = Bazaar.PriceBase + Bazaar.PricePerLevel * gear.Level;
+        return (int)Math.Round(gear.SchoolOnly ? b * SchoolPriceFactor : b, MidpointRounding.AwayFromZero);
+    }
+
+    // ---- the rolls ----
+
+    /// <summary>Up to <paramref name="count"/> different pieces of the pool, every one equally likely (the bazaar: school gear is dearer, not rarer).</summary>
+    internal static IReadOnlyList<Gear> Draw(IReadOnlyList<Gear> pool, int count, IRandom rng)
+    {
+        var left = pool.ToList();
+        var picked = new List<Gear>();
+        while (picked.Count < count && left.Count > 0)
+        {
+            int i = (int)(rng.NextDouble() * left.Count);
+            picked.Add(left[i]);
+            left.RemoveAt(i);
+        }
+        return picked;
+    }
+
+    /// <summary>Up to <paramref name="count"/> different pieces, each first rolled school (<see cref="SchoolChance"/>) or universal, then a piece of that kind.
+    /// A kind with nothing left gives way to the other one.</summary>
+    internal static IReadOnlyList<Gear> DrawWeighted(IReadOnlyList<Gear> pool, int count, IRandom rng)
+    {
+        var school = pool.Where(g => g.SchoolOnly).ToList();
+        var universal = pool.Where(g => !g.SchoolOnly).ToList();
+        var picked = new List<Gear>();
+        while (picked.Count < count && (school.Count > 0 || universal.Count > 0))
+        {
+            bool wantSchool = rng.NextDouble() < SchoolChance;
+            var from = wantSchool ? (school.Count > 0 ? school : universal) : (universal.Count > 0 ? universal : school);
+            int i = (int)(rng.NextDouble() * from.Count);
+            picked.Add(from[i]);
+            from.RemoveAt(i);
+        }
+        return picked;
+    }
+
+    /// <summary>The gear a bazaar at this node sells after <paramref name="rerollsHere"/> rerolls: <see cref="Bazaar.GearSlots"/> pieces of the band, ids. Purpose
+    /// <c>bazaar-gear{n}</c>, beside the spells' <c>bazaar{n}</c>.</summary>
+    public static IReadOnlyList<string> BazaarPieces(Run run, MapNode node, ContentPack pack, int rerollsHere)
+    {
+        var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"bazaar-gear{rerollsHere}"));
+        return Draw(Pool(pack, run.School, EventLevel(run, node)), Bazaar.GearSlots, rng).Select(g => g.Id).ToArray();
+    }
+
+    /// <summary>The pieces of a chest, one of which may be taken (<see cref="RunEvents.ChestGearChoices"/>). Purpose <c>chest-gear</c>.</summary>
+    public static IReadOnlyList<string> ChestPieces(Run run, MapNode node, ContentPack pack)
+    {
+        var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "chest-gear"));
+        return DrawWeighted(Pool(pack, run.School, EventLevel(run, node)), RunEvents.ChestGearChoices, rng).Select(g => g.Id).ToArray();
+    }
+
+    /// <summary>The picks of a dungeon: <see cref="RunEvents.DungeonGearPicks"/> lists of <see cref="RunEvents.DungeonGearChoices"/> pieces, one to take from each. Purpose
+    /// <c>dungeon-gear{pick}</c>. A dungeon is paid after its third fight, so the wizard's level may have risen by then: <paramref name="run"/> is as it is then.</summary>
+    public static IReadOnlyList<IReadOnlyList<string>> DungeonPieces(Run run, MapNode node, ContentPack pack)
+    {
+        var pool = Pool(pack, run.School, EventLevel(run, node));
+        return Enumerable.Range(0, RunEvents.DungeonGearPicks).Select(k =>
+            (IReadOnlyList<string>)DrawWeighted(pool, RunEvents.DungeonGearChoices, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"dungeon-gear{k}")))
+                .Select(g => g.Id).ToArray()).ToArray();
+    }
+
+    // ---- the start set ----
+
+    /// <summary>[ours] The plain universal set a floor's start gives: for floor <see cref="StartSetFloor"/>, one universal piece of level <see cref="StartSetLevel"/> for each
+    /// of the eight slots (the first one in the card file, which is the "plain" one); empty for every other floor. Floors 3 to 5 would get 100, 130 and 170 sets: there is
+    /// no data for them (C9, DT). A slot the pack has no such piece for is left out.</summary>
+    public static IReadOnlyList<string> StartSet(ContentPack pack, int floor)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        if (floor != StartSetFloor) return Array.Empty<string>();
+        return Slots.Select(slot => pack.Gear.FirstOrDefault(g => IsReal(g) && !g.SchoolOnly && g.Level == StartSetLevel && g.Slot == slot))
+            .Where(g => g is not null).Select(g => g!.Id).ToArray();
+    }
+
+    // ---- worn gear ----
+
+    /// <summary>The run's worn gear as the pack has it, in the order worn. An id the pack does not know throws.</summary>
+    public static IReadOnlyList<Gear> Worn(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        return DuelSetup.GearOf(pack, run.GearWorn);
+    }
+
+    /// <summary>The item cards the worn gear brings into the deck (C7), spell by spell with the copies each piece gives, for the deck editor's bottom row. They are extra
+    /// cards: never in the <see cref="Run.Deck"/>, never counted against its limits, never enchanted (<see cref="DuelSetup.ItemCardsOf"/> puts them in the main deck of a duel).</summary>
+    public static IReadOnlyList<(Spell Spell, int Copies)> ItemCards(Run run, ContentPack pack) =>
+        Worn(run, pack).SelectMany(g => g.ItemCards).Select(ic => (pack.Spell(ic.SpellId), ic.Copies)).ToArray();
+
+    /// <summary>[W4, read-only] <see cref="ItemCards"/> with the piece that brings each one, so the deck editor can say where a card comes from and take that piece off when the card is
+    /// clicked. No rule: the same pieces and copies as <see cref="ItemCards"/>, in the same order.</summary>
+    public static IReadOnlyList<(Spell Spell, int Copies, Gear Piece)> ItemCardSources(Run run, ContentPack pack) =>
+        Worn(run, pack).SelectMany(g => g.ItemCards.Select(ic => (pack.Spell(ic.SpellId), ic.Copies, g))).ToArray();
+
+    /// <summary>The worn gear's ids for a seat of a plan: null when nothing is worn (a plan with no gear is the plan it always was).</summary>
+    internal static IReadOnlyList<string>? WornIds(Run run) => run.GearWorn is { Count: > 0 } worn ? worn : null;
+
+    /// <summary>The wizard's maximum health, in a duel and between duels: the level's own and <see cref="Run.GearHealth"/>, the health of the worn gear.</summary>
+    public static int MaxHealth(Run run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return WizardLevels.Exact(run.School, run.Level).Health + run.GearHealth;
+    }
+
+    /// <summary>[ours] The run wearing exactly these pieces: <see cref="Run.GearHealth"/> follows them, and the health moves with it, as much as the gear's health changed
+    /// (put a +260 piece on and the wizard has 260 more, take it off and 260 less, never under 1 or over the new maximum), so a wounded wizard stays as wounded.</summary>
+    private static Run Wearing(Run run, ContentPack pack, IReadOnlyList<string> worn, IReadOnlyList<string> bag)
+    {
+        int gear = DuelSetup.GearOf(pack, worn).Sum(g => g.MaxHealth);
+        var moved = run with { GearWorn = worn, GearBag = bag, GearHealth = gear };
+        return moved with { Health = Math.Clamp(run.Health + gear - run.GearHealth, 1, MaxHealth(moved)) };
+    }
+
+    /// <summary>The limits of the run's deck editor: today's caps unless a deck piece is worn, then <see cref="DeckLimitsOf"/>.</summary>
+    public static DeckLimits Limits(Run run, ContentPack pack) => DeckLimitsOf(Worn(run, pack));
+
+    /// <summary>[ours, DR] What the worn DECK-slot gear sets: for each of the four limits the highest number any worn deck piece gives; a limit no deck piece says
+    /// anything about stays today's (<see cref="DeckLimits.Standard"/>). No deck piece worn = exactly <see cref="DeckLimits.Standard"/>. A piece that gives copies
+    /// but no school copies never leaves the school limit below the copies.</summary>
+    public static DeckLimits DeckLimitsOf(IEnumerable<Gear> worn)
+    {
+        var decks = worn.Where(g => g.Slot == "deck").ToArray();
+        int Best(Func<Gear, int?> read, int fallback) => decks.Select(read).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(fallback).Max();
+        var std = DeckLimits.Standard;
+        int copies = Best(g => g.MaxCopies, std.Copies);
+        return new DeckLimits(Best(g => g.DeckSize, std.Cards), copies, Math.Max(Best(g => g.MaxSchoolCopies, std.SchoolCopies), copies), Best(g => g.Sideboard, std.Treasure));
+    }
+
+    // ---- the small rules of having gear: the bag, wearing, selling ----
+
+    /// <summary>True when the wizard may wear the piece: its level is at or below the wizard's and, for school gear, the school is the wizard's.</summary>
+    public static bool CanWear(Run run, Gear gear) => IsReal(gear) && gear.Level <= run.Level && FitsSchool(gear, run.School);
+
+    /// <summary>The run with the piece in its bag (a pick of a chest or a dungeon). It is the caller's to save.</summary>
+    public static Run Take(Run run, string gearId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentException.ThrowIfNullOrEmpty(gearId);
+        return run with { GearBag = run.GearBag.Append(gearId).ToArray() };
+    }
+
+    /// <summary>Wear a piece of the bag: the piece worn in the same slot goes back into the bag. Refused: it is not in the bag; the wizard may not wear it.</summary>
+    public static Bazaar.Deal Equip(Run run, ContentPack pack, string gearId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        int at = run.GearBag.ToList().IndexOf(gearId);
+        if (at < 0) return new Bazaar.Deal(run, false, $"'{gearId}' is not in the bag.");
+        var gear = pack.GearById(gearId);
+        if (!CanWear(run, gear)) return new Bazaar.Deal(run, false, $"A level {run.Level} {run.School} wizard can not wear '{gear.Name}'.");
+        var bag = run.GearBag.ToList();
+        bag.RemoveAt(at);
+        var worn = new List<string>();
+        foreach (var id in run.GearWorn)
+            if (pack.GearById(id).Slot == gear.Slot) bag.Add(id); else worn.Add(id);
+        worn.Add(gearId);
+        return new Bazaar.Deal(Wearing(run, pack, worn, bag), true, null);
+    }
+
+    /// <summary>Take a worn piece off into the bag. Refused when it is not worn.</summary>
+    public static Bazaar.Deal Unequip(Run run, ContentPack pack, string gearId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        int at = run.GearWorn.ToList().IndexOf(gearId);
+        if (at < 0) return new Bazaar.Deal(run, false, $"'{gearId}' is not worn.");
+        var worn = run.GearWorn.ToList();
+        worn.RemoveAt(at);
+        return new Bazaar.Deal(Wearing(run, pack, worn, run.GearBag.Append(gearId).ToArray()), true, null);
+    }
+}

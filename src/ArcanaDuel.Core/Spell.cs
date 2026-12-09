@@ -167,6 +167,18 @@ public sealed record Spell
     /// <summary>The same for a spell and all its versions: they share the copies a deck may hold, and each of them can be fused as that spell.</summary>
     public string Family => VersionOf ?? Id;
 
+    /// <summary>An item card (C7, user 2026-12-08: it keeps its own numbers, beside the regular and the treasure card of the same spell): only gear grants it. It is in no
+    /// deck, no treasure, no shop, no reward, no draft and no enemy's fallback deck, it is not listed beside the cards one can own, and it is never enchanted (in a duel its
+    /// <see cref="Card.IsItem"/> says so). A card that is not item-only is a normal card.</summary>
+    public bool ItemOnly { get; init; }
+
+    /// <summary>The id of the spell whose drawing this one wears, so a card with numbers of its own needs no new drawing. Not a version: copy limits, fusing and the letter are
+    /// not shared (use <see cref="VersionOf"/> for that). Null = it has its own drawing, that of <see cref="Family"/>.</summary>
+    public string? LooksLike { get; init; }
+
+    /// <summary>The id of the drawing of this card (<c>doodles.txt</c>): <see cref="LooksLike"/> when it has one, else <see cref="Family"/>.</summary>
+    public string PictureKey => LooksLike ?? Family;
+
     /// <summary>A used copy is out for this duel: a reshuffle does not bring it back.</summary>
     public bool UsedUp { get; init; }
 

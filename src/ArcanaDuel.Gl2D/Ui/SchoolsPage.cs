@@ -85,7 +85,7 @@ public sealed class SchoolsPage : ScreenPage
 
     /// <summary>How often the school's own hits land: the accuracy most of its damage cards have.</summary>
     internal static double Accuracy(ContentPack pack, string school) =>
-        pack.Spells.Where(s => s.SchoolId == school && s.IsDamaging && s.GoesInDecks && s.Version is null && s.PipCost > 0)
+        pack.Spells.Where(s => s.SchoolId == school && s.IsDamaging && s.GoesInDecks && !s.ItemOnly && s.Version is null && s.PipCost > 0)
             .GroupBy(s => s.Accuracy).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault(1.0);
 
     protected override void Leave() => Closed?.Invoke();

@@ -7,7 +7,8 @@ namespace ArcanaDuel.App.Ui;
 
 /// <summary>
 /// The end of a run: lost (the save is gone, the floors cleared before are kept) or a floor cleared (its boss is down: the save is gone, the next floor is open to
-/// start). It only tells; the window has already done the deleting and the keeping.
+/// start). It only tells; the window has already done the deleting and the keeping. One framed board (0.8.4.2, C7): the drawing and the wizard on the left, the words
+/// and the five floors (cleared ones filled) on the right.
 /// </summary>
 internal sealed class RunOverPage : Grid
 {
@@ -18,23 +19,31 @@ internal sealed class RunOverPage : Grid
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
     public RunOverPage(Run run, bool cleared, int floorsCleared)
     {
-        var body = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 700, Margin = new Thickness(14, 0, 14, 16) };
-        body.Children.Add(PageParts.Text(cleared ? $"Floor {run.Arc} cleared" : "The run is over", 34, Palette.Paper, 10, bold: true).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
-        body.Children.Add(RunParts.Picture(cleared ? EventKind.Boss : EventKind.Duel, run.School, 180, dim: !cleared)
-            .With(p => { p.HorizontalAlignment = HorizontalAlignment.Center; p.Margin = new Thickness(0, 0, 0, 10); }));
-        body.Children.Add(RunParts.Words(cleared
+        string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
+        string lead = cleared
             ? $"The boss of floor {run.Arc} is down. You can start a new run on the next floor from the modes page."
-            : $"Your {Palette.SchoolName(run.School)} wizard fell on floor {run.Arc}, at level {run.Level}. The run is gone, but the floors you cleared stay cleared.", 18, Palette.Paper, 10)
-            .With(t => t.TextAlignment = TextAlignment.Center));
-        body.Children.Add(RunParts.Words(floorsCleared == 0 ? "No floors cleared yet." : $"Floors cleared so far: {floorsCleared} of 5.", 17, PageParts.Quiet, 18)
-            .With(t => t.TextAlignment = TextAlignment.Center));
-        var back = PageParts.Button("Back to the modes", "RunOverModes", () => Closed?.Invoke(), primary: true);
-        back.FontSize = 21;
-        back.Padding = new Thickness(30, 8, 30, 10);
-        back.HorizontalAlignment = HorizontalAlignment.Center;
-        body.Children.Add(back);
+            : $"Your {Palette.SchoolName(run.School)} wizard fell on floor {run.Arc}, at level {run.Level}. The run is gone, but the floors you cleared stay cleared.";
 
-        RunParts.Rows(this, RunParts.Head(cleared ? "Floor cleared" : "Run over", null), PageParts.Scroll(body, VerticalAlignment.Center));
+        var content = new StackPanel();
+        content.Children.Add(PageParts.Text(floorsCleared == 0 ? "No floors cleared yet." : $"Floors cleared so far: {floorsCleared} of 5.", 21, Palette.Paper, 10, bold: true));
+        var floors = new StackPanel { Orientation = Orientation.Horizontal };
+        for (int floor = 1; floor <= 5; floor++)
+        {
+            bool on = floor <= floorsCleared;
+            var tile = new StickerBorder
+            {
+                Child = PageParts.Text($"Floor {floor}", 18, on ? Palette.Gold : PageParts.Quiet, 0, bold: on).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center; }),
+                Width = 112, Height = 64, Margin = new Thickness(0, 0, 12, 0), CornerRadius = new CornerRadius(10),
+                Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, on ? 0.55 : 0.9), BorderBrush = Theme.Brush(on ? Sketch.Rim : Sketch.RimDull), BorderThickness = new Thickness(on ? 3 : 2),
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(tile, $"Floor_{floor}");
+            floors.Children.Add(tile);
+        }
+        content.Children.Add(floors);
+        var back = RunParts.Big("Back to the modes", "RunOverModes", () => Closed?.Invoke());
+
+        RunParts.Rows(this, RunParts.Head(cleared ? "Floor cleared" : "Run over", null),
+            RunParts.Standard(run, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, back, dim: !cleared));
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 }

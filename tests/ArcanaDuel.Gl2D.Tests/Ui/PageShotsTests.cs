@@ -21,8 +21,9 @@ public sealed class PageShotsTests
     /// <summary>The states made for the four fixes of 2026-12-06 (draft "Create deck", a boss lobby, the lobby's "All cards" board, a minion's spells in the deck editor).</summary>
     private static readonly string[] NewStates = { "draft-create-deck", "lobby-boss", "lobby-all-cards", "deck-editor-minion-spells",
         "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "modes-solo", "modes-lobby16", "modes-roguelike-solo", "lobby-boss-list", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "tournament-draft-ready", "tournament-draft-opened", "draft-done-are-you-sure", "draft-deck-locked",
-        "run-start", "run-start-new-player", "run-map-start", "run-map", "run-map-mid", "run-map-boss", "run-map-backpack-gear", "run-map-backpack-deck", "run-map-backpack-settings", "run-map-backpack-save",
-        "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-mystery", "run-event-story", "run-event-story-told", "run-event-dungeon",
+        "run-start", "run-start-new-player", "run-map-start", "run-map", "run-map-mid", "run-map-boss",
+        "run-map-backpack-gear-empty", "run-map-backpack-gear", "run-map-backpack-gear-hat", "run-gear-figures", "run-deck-editor-gear", "run-map-backpack-deck", "run-map-backpack-settings", "run-map-backpack-save",
+        "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-bazaar-gear", "run-event-chest-open", "run-event-dungeon-prize", "run-event-dungeon-prize-picked", "run-event-mystery", "run-event-story", "run-event-story-told", "run-event-dungeon", "run-event-mystery-ambush", "run-event-mystery-team", "run-event-mystery-pvp", "run-event-mystery-miniboss", "run-event-dungeon-elite",
         "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared" };
 
     /// <summary>How near two sequential in-process renders must be. Across separate processes every picture is byte-for-byte identical (measured: all 93 <c>--shot</c> PNGs

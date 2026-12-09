@@ -820,6 +820,9 @@ internal sealed class DuelScreen : Grid
     internal (string Words, int Seconds) TurnClockShown => (_turnClock.Visibility == Visibility.Visible ? _turnClock.Words : "", _turnClock.SecondsLeft);
     internal HealthBall Ball => _ball;
     internal CircleView Circle => _circle;
+
+    /// <summary>The looks of the gear the player's wizard wears in a run's fight (C7); drawn on its figure. Set before <see cref="Begin"/>.</summary>
+    internal IReadOnlyList<string>? PlayerGear { get => _circle.PlayerGear; set => _circle.PlayerGear = value; }
     internal HandBar Hand => _hand;
     internal bool CastShown => _cast.Visibility == Visibility.Visible;
     internal bool CancelShown => _cancel.Visibility == Visibility.Visible;

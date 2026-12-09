@@ -1266,7 +1266,7 @@ public sealed class DuelSession : IDisposable
             foreach (var card in piles.Hand)
                 hand.Add(new CardView(card.Id, Shown(card.Spell), card.IsTreasure, _player.Pips.CanAfford(card.Spell))
                 {
-                    EnchantName = card.Enchant?.Spell.Name, OnlyForFusing = card.OnlyForFusing,
+                    EnchantName = card.Enchant?.Spell.Name, OnlyForFusing = card.OnlyForFusing, IsItem = card.IsItem,
                     FastPierce = _state.FastPvP && card.Spell.HurtsAnybody ? DuelState.FastPierce : 0.0,
                 });
             foreach (var card in piles.Hand)

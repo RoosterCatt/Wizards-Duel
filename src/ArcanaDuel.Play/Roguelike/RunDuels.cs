@@ -37,7 +37,7 @@ public static class RunDuels
     internal static RunDuelPlan? Boss(Run run, MapNode node, ContentPack pack)
     {
         if (RunEnemies.BossSeats(pack, Arcs.For(run.Arc)) is not { } seats) return null;
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health } };
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run) } };
         var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id }).ToList();
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
         // The boss is the first seat; every seat beside it is an elite.
@@ -58,7 +58,7 @@ public static class RunDuels
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(pack);
 
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health } };
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run) } };
         // Teammates (a team duel): computer wizards of the PLAYER's level on side A after the player (place 1 on), each school rolled apart ("mateschool{j}")
         // from the enemies' ("enemyschool{i}"). Full health, a deck dealt below like an enemy's. The player is always seat 0.
         for (int j = 0; j < teammates; j++)

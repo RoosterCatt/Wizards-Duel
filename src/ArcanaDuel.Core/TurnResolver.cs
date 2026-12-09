@@ -142,7 +142,7 @@ public sealed class TurnResolver
 
         // 2. Accuracy check (fizzle keeps pips). Exactly one roll per committed cast. The attempt uses up accuracy charms.
         double roll = _rng.NextDouble();
-        double effAccuracy = spell.Accuracy + caster.AccuracyBonus + Sum(Stat.Accuracy, duel, caster, spell.SchoolId)
+        double effAccuracy = spell.Accuracy + caster.AccuracyBonusFor(spell.SchoolId) + Sum(Stat.Accuracy, duel, caster, spell.SchoolId)
             + caster.ConsumeCharms(Stat.Accuracy, spell.SchoolId).Sum();
         if (!(roll < effAccuracy))
         {
@@ -292,8 +292,8 @@ public sealed class TurnResolver
         (double Factor, double Pierce, string School) Charms(string school) =>
             (used ??= caster.ConsumeDamageCharms(spell.SelfHits.Concat(spell.AllEffects).Concat(cast.Stronger?.Effects ?? Array.Empty<SpellEffect>()).Select(spell.DamageSchool).OfType<string>()))[school];
         string castAs = caster.TurnedByAura(spell.SchoolId, incoming: false);       // an aura that turns the school turns it before it adds to it
-        double outgoing = Factor(Stat.Damage, duel, caster, castAs) * (1.0 + caster.DamageBoost) * (1.0 + duel.FastBoost);
-        double pierce = caster.Pierce + spell.Pierce + Sum(Stat.Pierce, duel, caster, castAs) + (duel.FastPvP ? DuelState.FastPierce : 0.0);
+        double outgoing = Factor(Stat.Damage, duel, caster, castAs) * (1.0 + caster.DamageBoostFor(castAs)) * (1.0 + duel.FastBoost);
+        double pierce = caster.PierceFor(castAs) + spell.Pierce + Sum(Stat.Pierce, duel, caster, castAs) + (duel.FastPvP ? DuelState.FastPierce : 0.0);
 
         // C3: one shared range roll iff the cast carries a ranged (min<max) damage effect. Fixed damage rolls nothing.
         bool hasRange = spell.SelfHits.Concat(spell.AllEffects).Any(e => e is DamageEffect { IsRange: true });
@@ -301,7 +301,7 @@ public sealed class TurnResolver
 
         // C4: one crit roll iff landed, has a direct damage effect, and the chance is above 0.
         bool isCrit = false;
-        double critChance = caster.CritChance + Sum(Stat.Critical, duel, caster, spell.SchoolId);
+        double critChance = caster.CritChanceFor(spell.SchoolId) + Sum(Stat.Critical, duel, caster, spell.SchoolId);
         if (damaging && critChance > 0.0)
             isCrit = _rng.NextDouble() < critChance;
 
@@ -344,7 +344,7 @@ public sealed class TurnResolver
                 cast.On = target;
 
                 // C5: block is per target (only when this damaging cast crit and the target can block).
-                double block = target.BlockChance + target.AuraSum(Stat.Block, spell.SchoolId);
+                double block = target.BlockChanceFor(spell.SchoolId) + target.AuraSum(Stat.Block, spell.SchoolId);
                 if (hits && isCrit && so.Blocked is null && block > 0.0)
                     so.Blocked = _rng.NextDouble() < block;
                 double critFactor = (isCrit && so.Blocked != true) ? CritMultiplier : 1.0;

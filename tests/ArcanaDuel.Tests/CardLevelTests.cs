@@ -36,7 +36,8 @@ public class CardLevelTests
         var withPvp = Pack.Spells.Where(s => s.PvPLevel is not null).ToList();
         Assert.Equal(358, Research.Count);
         Assert.Equal(261, Research.Values.Count(r => r.Level is not null));
-        Assert.Equal(Pack.Spells.Count, withPvp.Count + Research.Count);
+        Assert.Equal(Pack.Spells.Count(s => !s.ItemOnly), withPvp.Count + Research.Count);       // C7: an item card has neither (it has no level box)
+        Assert.All(Pack.Spells.Where(s => s.ItemOnly), s => Assert.Null(s.Level));
         Assert.All(Research.Keys, id => Assert.Null(Pack.Spell(id).PvPLevel));
 
         // A pvpLevel is the level (and Level is not a different number).

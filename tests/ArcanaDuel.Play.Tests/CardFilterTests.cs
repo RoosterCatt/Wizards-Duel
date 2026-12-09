@@ -93,8 +93,10 @@ public class CardFilterTests
     [Fact]
     public void Every_card_of_the_pack_is_listed_once_and_is_in_exactly_one_kind()
     {
-        var spells = SampleContent.StarterPack.Spells;
-        var filter = new CardFilter(spells);
+        // C7: an item card (only gear grants it) is no card to browse, so the browser lists the pack's cards without the 78 item-only spells.
+        var spells = SampleContent.StarterPack.Spells.Where(s => !s.ItemOnly).ToArray();
+        Assert.Equal(1127, spells.Length);
+        var filter = new CardFilter(SampleContent.StarterPack.Spells);          // the whole pack goes in, the item-only spells do not come out
         Assert.Equal(spells.Select(s => s.Id).Order(), filter.Apply(new CardQuery()).Select(s => s.Id).Order());
         var byGroup = Enum.GetValues<CardGroup>().SelectMany(g => filter.Apply(new CardQuery { Groups = new[] { g } })).Select(s => s.Id);
         Assert.Equal(spells.Select(s => s.Id).Order(), byGroup.Order());

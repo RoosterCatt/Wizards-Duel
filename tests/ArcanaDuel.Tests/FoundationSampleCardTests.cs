@@ -106,7 +106,7 @@ public class FoundationSampleCardTests
     {
         var newIds = NewCards().Select(c => (string)c[0]).ToList();
         Assert.Equal(20, newIds.Count);
-        Assert.Equal(18 + 20 + 21 + 1 + 53 + 226 + 83 + 128 + 27 + 56 + 36 + 18 + 101 + 339, Pack.Spells.Count);   // 18 pinned legacy + 20 W1 + 21 W2 school charms/wards (13 Phase C + 8 revision 1) + the W3 Reshuffle card + the 53 cards50 cards (section 4)
+        Assert.Equal(18 + 20 + 21 + 1 + 53 + 226 + 83 + 128 + 27 + 56 + 36 + 18 + 101 + 339 + ItemCardTests.ItemOnlySpells, Pack.Spells.Count);   // C7: + the item-only spells (only gear grants them), at the end; 18 pinned legacy + 20 W1 + 21 W2 school charms/wards (13 Phase C + 8 revision 1) + the W3 Reshuffle card + the 53 cards50 cards (section 4)
         Assert.Equal(newIds.Count, newIds.Distinct().Count());
 
         var bySchool = newIds.GroupBy(id => id.Split('.')[0]).ToDictionary(g => g.Key, g => g.Count());

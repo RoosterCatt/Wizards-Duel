@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
@@ -54,6 +55,188 @@ internal static class RunParts
         return card;
     }
 
+    /// <summary>A piece of gear as a small board: its name, slot, level and school, its stats (at most <paramref name="lines"/> lines, then "and N more"), the deck line and item
+    /// cards of the piece, and <paramref name="button"/> under them when there is one (Buy, Take). The words come from <see cref="GearText"/>.</summary>
+    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(PageParts.Text(piece.Name, 16 * text, Palette.Paper, 1, bold: true).With(t => t.TextWrapping = TextWrapping.Wrap));
+        string school = piece.SchoolOnly ? $"{Palette.SchoolName(piece.School)} only" : "any school";
+        stack.Children.Add(PageParts.Text($"{GearText.SlotName(piece.Slot)}, level {piece.Level}, {school}", 13 * text, PageParts.Quiet, 3));
+        var rows = GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").ToList();
+        if (GearText.DeckLine(piece) is { } deck) rows.Add(deck);
+        rows.AddRange(GearText.Cards(piece, pack).Select(c => $"Item card: {c}"));
+        foreach (string row in rows.Take(lines)) stack.Children.Add(PageParts.Text(row, 13 * text, Palette.Paper, 1).With(t => t.TextWrapping = TextWrapping.Wrap));
+        if (rows.Count > lines) stack.Children.Add(PageParts.Text($"and {rows.Count - lines} more", 12 * text, PageParts.Quiet, 1));
+        if (button is not null)
+        {
+            button.HorizontalAlignment = HorizontalAlignment.Center;
+            button.Margin = new Thickness(0, 6, 0, 0);
+            stack.Children.Add(button);
+        }
+        var tile = new StickerBorder
+        {
+            Child = stack, Width = width, Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(4), CornerRadius = new CornerRadius(10),
+            Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(tile, $"Gear_{piece.Id}");
+        return tile;
+    }
+
+    // ---- the stage of an event page (C7): one framed board, laid out at a fixed size and scaled to the window ----
+
+    /// <summary>[ours] The size the board of an event page is laid out at. <see cref="Stage"/> scales it to the room of the window (up to <see cref="MostScale"/> times, down to fit).</summary>
+    public const double StageWidth = 1200, StageHeight = 620;
+
+    /// <summary>[ours] The most a stage grows on a big window.</summary>
+    public const double MostScale = 1.7;
+
+    /// <summary>The framed board of an event page with <paramref name="content"/> in it, in a box that scales it as large as the room allows (the words, pictures and buttons together).</summary>
+    public static Viewbox Stage(UIElement content, double width = StageWidth, double height = StageHeight)
+    {
+        var board = new StickerBorder
+        {
+            Child = content, Width = width, Height = height, Padding = new Thickness(26, 20, 26, 22), CornerRadius = new CornerRadius(14),
+            Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+        };
+        return new Viewbox
+        {
+            Child = board, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.Both, MaxWidth = width * MostScale, MaxHeight = height * MostScale,
+            Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+    }
+
+    /// <summary>The wizard's standing as a block: level, a health bar, health and gold.</summary>
+    public static StackPanel Wizard(Run run, double width)
+    {
+        int max = MaxHealth(run);
+        var stack = new StackPanel { Width = width, HorizontalAlignment = HorizontalAlignment.Center };
+        stack.Children.Add(PageParts.Text($"Your {Palette.SchoolName(run.School)} wizard", 17, PageParts.Quiet, 2));
+        stack.Children.Add(PageParts.Text($"Level {run.Level}", 26, Palette.Paper, 4, bold: true));
+        var bar = new Grid { Height = 14, Margin = new Thickness(0, 0, 0, 4) };
+        bar.Children.Add(new Border { Background = Theme.Brush(Palette.FeltDeep), BorderBrush = Theme.Brush(Sketch.RimDull), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(7) });
+        bar.Children.Add(new Border
+        {
+            Background = Theme.Brush("#5fae5a"), CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(1.5),
+            Width = Math.Max(0, (width - 3) * Math.Clamp(max <= 0 ? 0 : (double)run.Health / max, 0, 1)),
+        });
+        stack.Children.Add(bar);
+        stack.Children.Add(PageParts.Text($"Health {run.Health} of {max}", 19, Palette.Paper, 2));
+        stack.Children.Add(PageParts.Text($"{run.Gold} gold", 21, Palette.Gold, 0, bold: true));
+        return stack;
+    }
+
+    /// <summary>The usual event board: the event's drawing large on the left with the wizard under it, and on the right the <paramref name="title"/>, a <paramref name="lead"/> line,
+    /// the <paramref name="content"/> (in the middle) and the <paramref name="actions"/> (at the bottom).</summary>
+    public static Viewbox Standard(Run? run, EventKind kind, string title, string? lead, UIElement content, UIElement? actions = null, string? school = null, bool dim = false, VerticalAlignment place = VerticalAlignment.Center)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(390) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 28, 0) };
+        left.Children.Add(Picture(kind, run?.School ?? school ?? "fire", 360, dim).With(p => { p.HorizontalAlignment = HorizontalAlignment.Center; p.Margin = new Thickness(0, 0, 0, 20); }));
+        if (run is not null) left.Children.Add(Wizard(run, 330));
+        grid.Children.Add(left);
+
+        var right = new Grid();
+        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var head = new StackPanel();
+        head.Children.Add(PageParts.Text(title, 34, Palette.Paper, 6, bold: true).With(t => t.TextWrapping = TextWrapping.Wrap));
+        if (lead is not null) head.Children.Add(Words(lead, 21, Palette.Paper, 10)); else head.Margin = new Thickness(0, 0, 0, 14);
+        right.Children.Add(head);
+        if (content is FrameworkElement fe) fe.VerticalAlignment = place;
+        Grid.SetRow(content, 1);
+        right.Children.Add(content);
+        if (actions is not null)
+        {
+            Grid.SetRow(actions, 2);
+            right.Children.Add(actions);
+        }
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(right);
+        return Stage(grid);
+    }
+
+    /// <summary>The big button of an event board (Fight, Continue, Open the chest).</summary>
+    public static ActionButton Big(string text, string id, Action click, bool primary = true)
+    {
+        var b = PageParts.Button(text, id, click, primary);
+        b.FontSize = 22;
+        b.Padding = new Thickness(30, 9, 30, 11);
+        b.HorizontalAlignment = HorizontalAlignment.Left;
+        b.Margin = new Thickness(0, 6, 14, 0);
+        return b;
+    }
+
+    /// <summary>What a fight's wizard is called on a tag: the kind of a character, else elite or regular.</summary>
+    public static string TagOf(FightSeatInfo seat) => seat.Kind switch
+    {
+        RoguelikeKind.Boss => "Boss", RoguelikeKind.Miniboss => "Miniboss", RoguelikeKind.Elite => "Elite", RoguelikeKind.Regular => "Regular", _ => seat.Elite ? "Elite" : "Regular",
+    };
+
+    /// <summary>The name a fight's wizard is shown under: the character's own, else "Fire wizard".</summary>
+    public static string NameOf(FightSeatInfo seat) => seat.Name ?? $"{Palette.SchoolName(seat.School)} wizard";
+
+    /// <summary>One wizard of a fight as a small board: its picture (the character's own drawing, else the mark of its school), name, level and tag.</summary>
+    public static StickerBorder FoeTile(FightSeatInfo seat, double width, string tag, string id, bool slim = false)
+    {
+        double pw = slim ? 64 : width - 28, ph = pw * Doodles.FrameHeight / Doodles.FrameWidth;
+        var stack = new StackPanel();
+        UIElement picture;
+        if (seat.CharacterId is { } character && Doodles.Has(character))
+            picture = new CardPicture { Width = pw, Height = ph }.With(p => p.Set(Doodles.For(character, Palette.SchoolColour(seat.School))));
+        else
+            picture = new Grid { Width = pw, Height = ph, Children = { CardBrowser.SchoolMark(seat.School, ph * 0.86).With(m => { m.Margin = new Thickness(0); m.HorizontalAlignment = HorizontalAlignment.Center; }) } };
+        string name = NameOf(seat);
+        string tagColour = tag is "Elite" or "Miniboss" or "Boss" ? Palette.Gold : PageParts.Quiet;
+        UIElement inside = stack;
+        if (slim)
+        {
+            // Beside each other: the picture, then the name, and the level with the tag under it.
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            words.Children.Add(PageParts.Text(name, 18, Palette.Paper, 0, bold: true).With(t => t.TextTrimming = TextTrimming.CharacterEllipsis));
+            words.Children.Add(PageParts.Text($"Level {seat.Level}", 16, tagColour, 0));
+            inside = new StackPanel { Orientation = Orientation.Horizontal, Children = { picture, words } };
+        }
+        else
+        {
+            stack.Children.Add(picture);
+            stack.Children.Add(PageParts.Text(name, 18, Palette.Paper, 1, bold: true).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 6, 0, 1); }));
+            stack.Children.Add(PageParts.Text($"Level {seat.Level}", 17, Palette.Paper, 0).With(t => t.TextAlignment = TextAlignment.Center));
+            stack.Children.Add(PageParts.Text(tag, 15, tagColour, 0).With(t => t.TextAlignment = TextAlignment.Center));
+        }
+        var tile = new StickerBorder
+        {
+            Child = inside, Width = width, Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(5), CornerRadius = new CornerRadius(10),
+            Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(tile, id);
+        System.Windows.Automation.AutomationProperties.SetName(tile, name);
+        return tile;
+    }
+
+    /// <summary>Who is in a fight: the player's side (the player and any computer teammates, when there are some) and the enemies, as boards in rows.</summary>
+    public static StackPanel Seats(Run run, IReadOnlyList<FightSeatInfo> mates, IReadOnlyList<FightSeatInfo> foes)
+    {
+        double width = foes.Count > 3 ? 168 : foes.Count == 1 ? 280 : foes.Count == 2 ? 214 : 200;
+        var stack = new StackPanel();
+        if (mates.Count > 0)
+        {
+            stack.Children.Add(PageParts.Text("Your side", 19, Palette.Paper, 2, bold: true));
+            var side = new WrapPanel();
+            side.Children.Add(FoeTile(new FightSeatInfo(run.School, run.Level, "You", null, null, false), 238, "your wizard", "Mate_You", slim: true));
+            for (int i = 0; i < mates.Count; i++) side.Children.Add(FoeTile(mates[i], 238, "teammate", $"Mate_{i}", slim: true));
+            stack.Children.Add(side);
+        }
+        stack.Children.Add(PageParts.Text(foes.Count == 1 ? "Your enemy" : "Your enemies", 19, Palette.Paper, 2, bold: true).With(t => { if (mates.Count > 0) t.Margin = new Thickness(0, 8, 0, 2); }));
+        var row = new WrapPanel();
+        for (int i = 0; i < foes.Count; i++) row.Children.Add(FoeTile(foes[i], width, TagOf(foes[i]), $"Foe_{i}"));
+        stack.Children.Add(row);
+        return stack;
+    }
+
     public static string KindName(EventKind kind) => kind switch
     {
         EventKind.Duel => "Duel", EventKind.PvPDuel => "PvP duel", EventKind.Mystery => "Mystery", EventKind.Bazaar => "Bazaar",
@@ -74,7 +257,7 @@ internal static class RunParts
         return picture;
     }
 
-    public static int MaxHealth(Run run) => WizardLevels.Exact(run.School, run.Level).Health;
+    public static int MaxHealth(Run run) => RunGear.MaxHealth(run);
 
     /// <summary>"Level 12, health 500 of 600, 40 gold".</summary>
     public static string Standing(Run run) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {run.Gold} gold";

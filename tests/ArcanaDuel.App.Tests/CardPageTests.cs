@@ -16,15 +16,19 @@ public class CardPageTests
 
     private static IReadOnlyList<Spell> Pack => SampleContent.StarterPack.Spells;
 
-    /// <summary>What the list shows: one card for all versions of it.</summary>
-    private static IReadOnlyList<Spell> Stacks => Pack.Where(s => s.Version is null).ToArray();
+    /// <summary>C7 ruling (recorded): the "All cards" list does NOT show the item cards (the 78 item-only spells, granted by gear alone): they are no cards to own or to put in a deck.
+    /// The page is still opened with the whole pack, so that the list's own filter is what leaves them out. (The large card of any spell, an item card too, is still drawn.)</summary>
+    private static IReadOnlyList<Spell> Listed => Pack.Where(s => !s.ItemOnly).ToArray();
 
-    private static int Families(Func<Spell, bool> fits) => Pack.Where(fits).Select(s => s.Family).Distinct().Count();
+    /// <summary>What the list shows: one card for all versions of it.</summary>
+    private static IReadOnlyList<Spell> Stacks => Listed.Where(s => s.Version is null).ToArray();
+
+    private static int Families(Func<Spell, bool> fits) => Listed.Where(fits).Select(s => s.Family).Distinct().Count();
 
     /// <summary>Made-up cards: the pack's own again and again under new names.</summary>
     private static Spell[] Many(int count) => Enumerable.Range(0, count).Select(i =>
     {
-        var s = Pack[i % Pack.Count];
+        var s = Listed[i % Listed.Count];
         return new Spell($"{s.Id}.{i}", $"{s.Name} {i}", s.SchoolId, s.PipCost, s.Accuracy, s.Mode, s.Effects) { CasterEffects = s.CasterEffects };
     }).ToArray();
 
@@ -163,7 +167,7 @@ public class CardPageTests
             var page = Open(Pack, 1280, 720);
             // A fusion belongs to its own school and to the one whose wizards make it.
             int fire = Families(s => s.SchoolId == "fire" || (!s.GoesInDecks && s.Fusion!.School == "fire")), star = Families(s => s.SchoolId == "star");
-            Assert.True(Says(page, $"{Stacks.Count} cards, and {Pack.Count - Stacks.Count} other versions of them"));
+            Assert.True(Says(page, $"{Stacks.Count} cards, and {Listed.Count - Stacks.Count} other versions of them"));
             Press(page, Key.End);
 
             Click(Pick(page, "Fire"));

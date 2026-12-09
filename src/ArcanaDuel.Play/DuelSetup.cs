@@ -218,9 +218,10 @@ internal static class DuelSetup
                 var exact = seats[i].Level is int lv ? WizardLevels.Exact(school, lv) : null;
                 // Health and power pips are the chart's; archmastery is never 0 (user, question BO): 1.0 below level 50, the chart's 0.8 x level from 50 on.
                 if (exact is not null) exact = exact with { Archmastery = seats[i].Level < 50 ? 1.0 : exact.Archmastery };
-                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact);
+                // GearIds (C7): the worn gear of this seat, resolved against the pack; none = the wizard is built exactly as before.
+                var gear = GearOf(pack, seats[i].GearIds);
+                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
-                // GearIds: carried by the plan, nothing reads it yet; C7 wires gear in here.
                 levels[c] = seatLevel;
                 if (seats[i].Person is not null) controllers[c] = person(new Seat(team, i));
                 else
@@ -295,8 +296,19 @@ internal static class DuelSetup
 
     private static readonly WizardStats Default = new();
 
-    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats, WizardLevels.LevelStats? exact = null)
+    /// <summary>The gear of these ids, in order (a seat's worn gear). An id the pack does not know throws, like <see cref="ContentPack.GearById"/>.</summary>
+    internal static IReadOnlyList<Gear> GearOf(ContentPack pack, IReadOnlyList<string>? ids) =>
+        ids is null or { Count: 0 } ? Array.Empty<Gear>() : ids.Select(pack.GearById).ToArray();
+
+    /// <summary>The extra cards worn gear brings into the main deck (C7): one spell per copy, in the order of the gear. They are cards of the PACK (DW).
+    /// Never part of the deck itself, so they are not counted against its size limit (<see cref="DeckRules"/>) and a copy beside the deck's own copies of the same spell stacks.</summary>
+    internal static IReadOnlyList<Spell> ItemCardsOf(ContentPack pack, IReadOnlyList<Gear> gear) =>
+        gear.SelectMany(g => g.ItemCards).SelectMany(ic => Enumerable.Repeat(pack.Spell(ic.SpellId), ic.Copies)).ToArray();
+
+    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats, WizardLevels.LevelStats? exact = null, IReadOnlyList<Gear>? gear = null)
     {
+        gear ??= Array.Empty<Gear>();
+        var items = ItemCardsOf(pack, gear);
         // The school the player chose to start collecting pips for (user, 0.8.4.1, item 15), if valid; else null so PipSchoolFor works it out.
         string? firstPip = IsMainSchool(chosen?.FirstPipSchool) ? chosen!.FirstPipSchool : null;
         if (UseRealCharacters && RealLevel50(pack, school) is { Build.Deck: { } first } character)
@@ -304,25 +316,29 @@ internal static class DuelSetup
             // The school's own wizard, with the health and power pips of this level. Its cards: the person's, or a ready-made deck.
             var ready = chosen is null ? DeckRules.RandomPool(pack, school, format, level, side, enemies, Array.Empty<Deck>()) : Array.Empty<Deck>();
             var deck = DeckRules.FillUp(pack, chosen ?? (ready.Count > 0 ? ready[pick.Next(ready.Count)] : first), format, level);
-            var realPiles = new CardPiles(Expand(pack, deck.Cards), Expand(pack, deck.SideCards), level, pack.FusionsOf(school));
-            return stats.On(character.Build with
+            var realPiles = new CardPiles(Expand(pack, deck.Cards), Expand(pack, deck.SideCards), level, pack.FusionsOf(school), itemCards: items);
+            var real = stats.On(character.Build with
             {
                 Deck = deck, Level = level, BaseMaxHealth = exact?.Health ?? WizardLevels.Health(school, level), BasePowerPipChance = exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
-                Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(realPiles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, Expand(pack, deck.Cards)),
-            }).Build(realPiles);
+                Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(realPiles.MainCount - items.Count), FirstPipSchool = firstPip ?? PipSchoolFor(school, Expand(pack, deck.Cards)),
+            });
+            // Worn gear joins the character's own (C7); none leaves the build as it was.
+            if (gear.Count > 0) real = real with { Gear = real.Gear.Concat(gear).ToArray() };
+            return real.Build(realPiles);
         }
 
         // Fallback: a synthesised wizard with an in-memory deck (a school with no real char, or no deck).
         var (main, siders, warn) = BuildDeck(pack, school, format, level);
         if (warn is not null) warnings.Add(warn);
 
-        var piles = new CardPiles(main, siders, level, pack.FusionsOf(school));
+        var piles = new CardPiles(main, siders, level, pack.FusionsOf(school), itemCards: items);
         string name = $"{given} {Surnames.GetValueOrDefault(school, "Vale")}";
-        if (!stats.IsDefault)
+        if (!stats.IsDefault || gear.Count > 0)
             return stats.On(new CharacterBuild(name, school)
             {
                 Level = level, BaseMaxHealth = exact?.Health ?? WizardLevels.Health(school, level), BasePowerPipChance = exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
-                Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
+                Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount - items.Count), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
+                Gear = gear,
             }).Build(piles);
         return new Combatant(
             name,
@@ -347,7 +363,7 @@ internal static class DuelSetup
 
     /// <summary>The pack's spells of a school that are legal in this format for a wizard of this level, in pack order.</summary>
     private static List<Spell> LegalSchoolSpells(ContentPack pack, string school, DuelFormat format, int level) =>
-        pack.Spells.Where(s => s.SchoolId == school && s.GoesInDecks && DeckRules.IsAllowed(s, format, level)).ToList();
+        pack.Spells.Where(s => s.SchoolId == school && s.GoesInDecks && !s.ItemOnly && DeckRules.IsAllowed(s, format, level)).ToList();
 
     /// <summary>
     /// Assembles a starter-limit deck for a school: up to 3 copies of each attack and up to 2 of each

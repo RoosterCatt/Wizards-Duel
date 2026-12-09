@@ -117,7 +117,7 @@ public class CardFaceTests
     public void The_words_of_a_busy_card_grow_the_words_and_shrink_the_picture()
     {
         // A fusion with four lines of text: the letters step down and the picture gets small, but nothing leaves the card.
-        var busy = Spells.Skip(Spells.Count - 12).First(s => s.Name == "Gorilla Lost the Crown");
+        var busy = Spells.Where(s => !s.ItemOnly).TakeLast(12).First(s => s.Name == "Gorilla Lost the Crown");
         var card = Card(Face(busy));
         var plain = Card(Face(Fire()));
         var host = new UiHost { Root = card };

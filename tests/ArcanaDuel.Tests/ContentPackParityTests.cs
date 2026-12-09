@@ -81,6 +81,7 @@ public class ContentPackParityTests
         Assert.Equal(e.AllowedInPvP, a.AllowedInPvP);
         Assert.Equal(e.PvPLevel, a.PvPLevel);
         Assert.Equal(e.MaxCopies, a.MaxCopies);
+        Assert.Equal((e.ItemOnly, e.LooksLike), (a.ItemOnly, a.LooksLike));        // C7 item cards
 
         Assert.Equal(e.Effects.Count, a.Effects.Count);
         for (var k = 0; k < e.Effects.Count; k++)
@@ -188,7 +189,7 @@ public class ContentPackParityTests
         Assert.Equal("Starter Pack", pack.Name);
         Assert.Equal(ContentPack.OriginalAuthored, pack.Provenance);
         Assert.Equal(11, pack.Schools.Count);          // W1: all eleven schools
-        Assert.Equal(18 + 20 + 21 + 1 + 53 + 226 + 83 + 128 + 27 + 56 + 36 + 18 + 101 + 339, pack.Spells.Count); // the 226 cards of version 0.6 (Cards226Tests) after the 18 pinned legacy spells + 20 W1 sample cards + 21 W2 school charms/wards (13 Phase C + 8 revision 1) + the W3 Reshuffle card + the 53 cards of the cards50 spec (section 4)
+        Assert.Equal(18 + 20 + 21 + 1 + 53 + 226 + 83 + 128 + 27 + 56 + 36 + 18 + 101 + 339 + ItemCardTests.ItemOnlySpells, pack.Spells.Count); // C7: + the item-only spells (only gear grants them), at the end; the 226 cards of version 0.6 (Cards226Tests) after the 18 pinned legacy spells + 20 W1 sample cards + 21 W2 school charms/wards (13 Phase C + 8 revision 1) + the W3 Reshuffle card + the 53 cards of the cards50 spec (section 4)
     }
 
     [Fact]

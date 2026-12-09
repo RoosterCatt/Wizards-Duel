@@ -6,20 +6,20 @@ namespace ArcanaDuel.Play.Roguelike;
 /// <summary>One spell for sale and what it costs.</summary>
 public sealed record BazaarOffer(Spell Spell, int Price);
 
-/// <summary>What a bazaar sells: spells now, <see cref="Gear"/> (ids) when gear exists (C7), so it is empty until then.</summary>
+/// <summary>What a bazaar sells: spells, and <see cref="Gear"/> (ids, <see cref="Bazaar.GearSlots"/> of them, none when the pack has no gear to offer; the price of a piece is <see cref="RunGear.Price"/>).</summary>
 public sealed record BazaarStock(IReadOnlyList<BazaarOffer> Spells, IReadOnlyList<string> Gear);
 
 /// <summary>
 /// The bazaar (spec 5.6): spells at or below the player's level (same rule as <see cref="Rewards"/>), prices mostly by the spell's level and a little by
-/// its pips, a reroll that costs more each time, selling, and a heal on arrival. Gear is not here yet: <see cref="BazaarStock.Gear"/> is empty and a
-/// gear's value is given by the caller when C7 has it. Every roll comes from <see cref="RunSeeds.For"/>.
+/// its pips, a reroll that costs more each time, selling, and a heal on arrival. Gear (C7): <see cref="GearSlots"/> pieces at or below the level band
+/// (<see cref="RunGear.Pool"/>), school gear dearer (<see cref="RunGear.Price"/>), sold back for <see cref="GearSellShare"/>. Every roll comes from <see cref="RunSeeds.For"/>.
 /// </summary>
 public static class Bazaar
 {
     /// <summary>[ours] Spells in a bazaar's stock.</summary>
     public const int SpellSlots = 6;
 
-    /// <summary>[user] Gear pieces in a bazaar's stock (spec 5.6; none until C7).</summary>
+    /// <summary>[user] Gear pieces in a bazaar's stock (spec 5.6).</summary>
     public const int GearSlots = 6;
 
     /// <summary>[ours] The price before pips: this plus <see cref="PricePerLevel"/> for each level of the spell.</summary>
@@ -86,7 +86,7 @@ public static class Bazaar
         ArgumentNullException.ThrowIfNull(pack);
         var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"bazaar{rerollsHere}"));
         var spells = Rewards.Draw(Rewards.Eligible(pack, run.School, run.Level), SpellSlots, rng);
-        return new BazaarStock(spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray(), Array.Empty<string>());
+        return new BazaarStock(spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray(), RunGear.BazaarPieces(run, node, pack, rerollsHere));
     }
 
     // ---- the deals: the rules of buying, selling and rerolling. A screen listens; it asks here and shows what comes back. They use only the numbers above. ----
@@ -125,9 +125,40 @@ public static class Bazaar
     }
 
     /// <summary>
+    /// Buy a piece of gear of the shelves: its id has to be in <paramref name="stock"/>'s gear and the price (<see cref="RunGear.Price"/>) is the pack's, never the caller's.
+    /// Refused: not on the shelves; gold less than the price. On success the price leaves <see cref="Run.Gold"/>, the piece joins <see cref="Run.GearBag"/> and
+    /// <see cref="Deal.Stock"/> is the shelves without it.
+    /// </summary>
+    public static Deal BuyGear(Run run, BazaarStock stock, ContentPack pack, string gearId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(stock);
+        ArgumentNullException.ThrowIfNull(pack);
+        if (!stock.Gear.Contains(gearId)) return new Deal(run, false, $"'{gearId}' is not on sale (already bought, or not on these shelves).") { Stock = stock };
+        int price = RunGear.Price(pack.GearById(gearId));
+        if (run.Gold < price) return new Deal(run, false, $"It costs {price} gold and you have {run.Gold}.") { Stock = stock };
+        var left = new BazaarStock(stock.Spells, stock.Gear.Where(id => id != gearId).ToArray());
+        return new Deal(RunGear.Take(run, gearId) with { Gold = run.Gold - price }, true, null) { Stock = left };
+    }
+
+    /// <summary>
+    /// Sell a piece of gear of the bag (a worn piece is taken off first) for <see cref="GearSellPrice(int)"/> of its <see cref="RunGear.Price"/>. Refused: it is not in the bag.
+    /// </summary>
+    public static Deal SellGear(Run run, ContentPack pack, string gearId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        int at = run.GearBag.ToList().IndexOf(gearId);
+        if (at < 0) return new Deal(run, false, $"'{gearId}' is not in the bag.");
+        var bag = run.GearBag.ToList();
+        bag.RemoveAt(at);
+        return new Deal(run with { Gold = run.Gold + GearSellPrice(RunGear.Price(pack.GearById(gearId))), GearBag = bag }, true, null);
+    }
+
+    /// <summary>
     /// Sell one copy of <paramref name="spell"/> from the collection for <see cref="SpellSellPrice"/>. Refused: no copy owned; a spell with no level (it has no price, so no
     /// sell price). On success one copy leaves <see cref="Run.Collection"/> (the entry goes when the last copy does) and the sell price joins <see cref="Run.Gold"/>.
-    /// A deck that holds the copy is the caller's to check (gear is C7's and not sold here).
+    /// A deck that holds the copy is the caller's to check (gear is sold by <see cref="SellGear"/>).
     /// </summary>
     public static Deal Sell(Run run, Spell spell)
     {

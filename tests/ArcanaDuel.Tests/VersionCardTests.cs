@@ -233,7 +233,8 @@ public class VersionCardTests
     {
         Assert.Equal((203, 68), (Versions.GroupBy(v => v.VersionOf).Count(g => g.Count() == 1), Versions.GroupBy(v => v.VersionOf).Count(g => g.Count() == 2)));
         Assert.Equal([53, 49, 45, 49, 48, 48, 47], Schools.Select(s => Versions.Count(v => v.SchoolId == s)));
-        Assert.Equal(Pack.Spells.Skip(788), Versions);       // at the end, so what was saved before still finds its cards
+        Assert.Equal(Pack.Spells.Skip(788).Take(Versions.Count()), Versions);       // after the cards, so what was saved before still finds its cards
+        Assert.All(Pack.Spells.Skip(788 + Versions.Count()), s => Assert.True(s.ItemOnly, s.Id));       // C7: only the item-only spells come after them
         foreach (var v in Versions)
         {
             var card = Pack.Spell(v.VersionOf!);

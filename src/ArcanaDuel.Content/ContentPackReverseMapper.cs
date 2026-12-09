@@ -67,7 +67,8 @@ internal static class ContentPackReverseMapper
             x.CasterEffects?.Select(e => (EffectDto?)ToDto(e)).ToList(), ToDto(x.Better))).ToList(),
         s.ShadowPips > 0 ? s.ShadowPips : null,
         s.VersionOf, s.Version, s.UsedUp ? true : null,
-        s.IsX && !s.Summons.Any() ? s.MostPips : null);
+        s.IsX && !s.Summons.Any() ? s.MostPips : null,
+        s.ItemOnly ? true : null, s.LooksLike);
 
     private static BetterDto? ToDto(Better? b) => b is null ? null
         : new BetterDto(b.Needs.Select(ToDto).ToList(), b.Effects.Select(e => (EffectDto?)ToDto(e)).ToList(), b.One ? true : null, Parts(b.Also));
@@ -186,11 +187,28 @@ internal static class ContentPackReverseMapper
         new(type, amount, percent, perTick, ticks, outgoingPercent, incomingPercent, rounds, kind, min, max,
             schools is { Count: > 0 } ? schools.ToList() : null, drain);
 
+    // The C7 gear fields are written only when the piece sets them (a neutral value is left out), so an older piece writes exactly as before.
     private static GearDto ToDto(Gear g) => new(
         g.Id,
         g.Name,
         new GearModifiersDto(g.MaxHealth, g.AccuracyBonus, g.CritChance, g.BlockChance, g.Pierce, g.PowerPipChance,
-            new Dictionary<string, double>(g.Resist)));
+            new Dictionary<string, double>(g.Resist),
+            g.DamageBoost != 0 ? g.DamageBoost : null,
+            g.HealingOut != 0 ? g.HealingOut : null,
+            g.HealingIn != 0 ? g.HealingIn : null,
+            g.StartingPips != 0 ? g.StartingPips : null,
+            g.StartingPowerPips != 0 ? g.StartingPowerPips : null,
+            g.MaxMana != 0 ? g.MaxMana : null,
+            g.DeckSize, g.MaxCopies, g.MaxSchoolCopies, g.Sideboard,
+            g.ItemCards.Count > 0 ? g.ItemCards.Select(c => (DeckCardDto?)new DeckCardDto(c.SpellId, c.Copies)).ToList() : null,
+            Some(g.DamageBySchool), Some(g.AccuracyBySchool), Some(g.CritBySchool), Some(g.BlockBySchool), Some(g.PierceBySchool)),
+        g.Slot.Length > 0 ? g.Slot : null,
+        g.School.Length > 0 ? g.School : null,
+        g.SchoolOnly ? true : null,
+        g.Level != 0 ? g.Level : null,
+        g.Look.Length > 0 ? g.Look : null);
+
+    private static Dictionary<string, double>? Some(IReadOnlyDictionary<string, double> d) => d.Count > 0 ? new Dictionary<string, double>(d) : null;
 
     private static DeckDto ToDto(Deck d) => new(
         d.Id,

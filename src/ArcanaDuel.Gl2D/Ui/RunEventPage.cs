@@ -26,6 +26,8 @@ internal sealed class RunEventPage : ScreenPage
     private readonly Border _headHolder = new();
     private readonly Dictionary<string, ActionButton> _buttons = new();
     private readonly Dictionary<string, ActionButton> _building = new();      // the boards of the view being built: they are the page's own when it is shown
+    private readonly Dictionary<string, Element> _tiles = new();                // the gear tiles of the view shown (by piece id; in a dungeon prize the same piece may be on one list only)
+    private readonly Dictionary<string, Element> _tilesBuilding = new();
     private string _heading;
 
     // Bazaar
@@ -46,6 +48,11 @@ internal sealed class RunEventPage : ScreenPage
 
     // Chest
     private ChestResult? _chest;
+
+    // Dungeon prize: what it gives, and the gear piece taken from each of its picks (null = not yet)
+    private DungeonReward? _prize;
+    private string?[] _gearTaken = Array.Empty<string?>();
+    private string? _packKind;                  // the kind of pack the player chose (Rewards.PackKinds id); null = not yet. Held only here: nothing is in the run until TakePrize.
 
     /// <summary>The event is over: the step to go on with (its run has the node finished, or the run is over).</summary>
     public event Action<StepResult>? Finished;
@@ -83,7 +90,16 @@ internal sealed class RunEventPage : ScreenPage
     internal int Rerolls => _rerolls;
     internal string Note => _note;
     internal BazaarStock Stock => _stock;
+    /// <summary>The chest once opened: its step and the gear to pick from.</summary>
+    internal ChestResult? Chest => _chest;
+    /// <summary>The prize of a cleared dungeon, and the piece picked from each list so far.</summary>
+    internal DungeonReward? Prize => _prize;
+    internal IReadOnlyList<string?> GearTaken => _gearTaken;
+    /// <summary>The kind of pack chosen so far (null = none yet).</summary>
+    internal string? PackChosen => _packKind;
     internal int DungeonFightNumber => _fightNo + 1;
+    /// <summary>The gear tiles the page shows now (the "Gear_&lt;id&gt;" boards of WPF), by piece id.</summary>
+    internal IReadOnlyDictionary<string, Element> GearTiles => _tiles;
 
     /// <summary>The board of the page the WPF game gives this automation id ("CampRest", "CampStrengthen", "ChestOpen", "EventContinue", "EventFight", "EventTakePrize", "BazaarBuy_0",
     /// "BazaarReroll", "BazaarLeave", "BazaarSell_&lt;spell id&gt;"), or null when the page shows none.</summary>
@@ -97,34 +113,52 @@ internal sealed class RunEventPage : ScreenPage
         return button;
     }
 
+    // The wizards of a fight as the page shows them (Foe_0, Mate_You, Mate_0 ... as the WPF automation ids), and the steps of a dungeon.
+    private readonly Dictionary<string, Element> _seatTiles = new();
+    private readonly Dictionary<string, Element> _seatTilesBuilding = new();
+    private readonly List<Element> _steps = new();
+
+    /// <summary>The boards of the wizards the page shows for a fight, by the name the WPF game gives them: <c>Foe_0</c>, <c>Mate_You</c>, <c>Mate_0</c>.</summary>
+    internal IReadOnlyDictionary<string, Element> SeatTiles => _seatTiles;
+    /// <summary>The three step boards of a dungeon page, in order (none on another page).</summary>
+    internal IReadOnlyList<Element> DungeonSteps => _steps;
+    /// <summary>The words that name what the told story gave ("Experience"), or null before a choice.</summary>
+    internal TextBlock? RewardText { get; private set; }
+    /// <summary>All the words on the page now (for a test to read what is shown).</summary>
+    internal IEnumerable<string> Words() => AllWords(_view);
+
+    private static IEnumerable<string> AllWords(Element root)
+    {
+        if (root is TextBlock t) yield return t.Text;
+        foreach (var child in root.VisualChildren)
+            foreach (string w in AllWords(child)) yield return w;
+    }
+
     private void Show(Element body, string? heading = null)
     {
         if (heading is not null) _heading = heading;
         _buttons.Clear();
         foreach (var (id, button) in _building) _buttons[id] = button;
         _building.Clear();
+        _tiles.Clear();
+        foreach (var (id, tile) in _tilesBuilding) _tiles[id] = tile;
+        _tilesBuilding.Clear();
+        _seatTiles.Clear();
+        foreach (var (id, tile) in _seatTilesBuilding) _seatTiles[id] = tile;
+        _seatTilesBuilding.Clear();
         var head = RunParts.Head(_heading, null);
         var standing = PageParts.Text($"   {RunParts.Standing(_run)}", 17, PageParts.Quiet);
         standing.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(standing);
         _headHolder.Child = head;
-        _view.Child = PageParts.Scroll(body, VerticalAlignment.Top);
+        _view.Child = body;
         OwnerHost?.InvalidateLayout();
     }
 
-    private static StackPanel Column() => new() { HorizontalAlignment = HorizontalAlignment.Center, MinWidth = 700, MaxWidth = 900, Margin = new Thickness(14, 6, 14, 16) };
-
-    private static ActionButton Go(string text, Action click, bool primary = true)
-    {
-        var b = PageParts.Button(text, click, primary);
-        b.FontSize = 20;
-        b.Padding = new Thickness(26, 8, 26, 10);
-        b.HorizontalAlignment = HorizontalAlignment.Left;
-        b.Margin = new Thickness(0, 6, 12, 6);
-        return b;
-    }
-
     private StepResult Done(RogueRun run) => new(run, RunOver: false, OffersReward: false);
+
+    /// <summary>A Big board that the page can be asked for by its WPF id.</summary>
+    private ActionButton BigNamed(string id, string text, Action click, bool primary = true) => Named(id, RunParts.Big(text, click, primary));
 
     // ---- a question mark ----
 
@@ -142,7 +176,7 @@ internal sealed class RunEventPage : ScreenPage
                     case EventKind.Campfire: ShowCampfire("Mystery: a campfire"); break;
                     case EventKind.Treasure: ShowChest("Mystery: a chest"); break;
                     default:
-                        ShowFight("Mystery: a fight", kind == EventKind.PvPDuel ? "A wizard steps out and challenges you." : "Enemies bar the road.", RunDuels.Duel(_run, _node, _pack));
+                        ShowFight("Mystery: a fight", kind == EventKind.PvPDuel ? "A wizard steps out and challenges you." : "Enemies bar the road.", RunDuels.Duel(_run, _node, _pack), kind);
                         break;
                 }
                 break;
@@ -157,7 +191,7 @@ internal sealed class RunEventPage : ScreenPage
                     MysteryKind.Ambush => $"An ambush! {outcome.Enemies} enemies leap out at you.",
                     _ => "A miniboss blocks the road.",
                 };
-                ShowFight("Mystery", words, RunDuels.ForMystery(_run, node, _pack, outcome));
+                ShowFight("Mystery", words, RunDuels.ForMystery(_run, node, _pack, outcome), EventKind.Mystery);
                 break;
         }
     }
@@ -165,21 +199,29 @@ internal sealed class RunEventPage : ScreenPage
     // ---- a story ----
 
     /// <summary>The story the question mark rolled: its words and its three choices (<c>StoryChoice_0</c> to <c>StoryChoice_2</c>). The page only shows it and passes the click:
-    /// <see cref="Stories.Resolve"/> gives the reward, and <c>EventContinue</c> then ends the event with the step it made.</summary>
+    /// <see cref="Stories.Resolve"/> gives the reward, and <c>EventContinue</c> then ends the event with the step it made. What a choice gives is not told before it is chosen (C6): the page
+    /// shows it afterwards.</summary>
     private void ShowStory(MysteryOutcome outcome)
     {
         var story = Stories.For(outcome);
         _story = story;
-        var col = Column();
-        col.MinWidth = 900;                     // the story and what came of it stand in the same place
-        col.Children.Add(PageParts.Text(story.Title, 23, Palette.Paper, 6, bold: true));
-        col.Children.Add(RunParts.Words(story.Intro, 19, Palette.Paper, 12));
+        var choices = new StackPanel();
+        var ask = PageParts.Text("What do you do?", 21, Palette.Paper, 6, bold: true);
+        choices.Children.Add(ask);
         for (int i = 0; i < story.Choices.Count; i++)
         {
             int at = i;
-            col.Children.Add(Named($"StoryChoice_{i}", Go(story.Choices[i].Label, () => Choose(at), primary: false)));
+            var b = Named($"StoryChoice_{i}", RunParts.Big(story.Choices[i].Label, () => Choose(at), primary: false));
+            b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            b.Margin = new Thickness(0, 6, 0, 6);
+            b.FontSize = 26;
+            b.Padding = new Thickness(30, 28, 30, 30);
+            choices.Children.Add(b);
         }
-        Show(col, "Mystery: a story");
+        var surprise = PageParts.Text("You find out what it gives when you choose.", 16, PageParts.Quiet, 0);
+        surprise.Margin = new Thickness(0, 6, 0, 0);
+        choices.Children.Add(surprise);
+        Show(RunParts.Standard(_run, EventKind.Mystery, story.Title, story.Intro, choices, place: VerticalAlignment.Top), "Mystery: a story");
     }
 
     /// <summary>The player picks one of the story's three choices: the reward is given by <see cref="Stories.Resolve"/>, and what happened is shown.</summary>
@@ -187,21 +229,39 @@ internal sealed class RunEventPage : ScreenPage
     {
         if (_story is null || _storyResult is not null || choice < 0 || choice >= _story.Choices.Count) return;
         _storyResult = Stories.Resolve(_run, _node, _pack, _outcome!.StorySeed, choice);
-        var col = Column();
-        col.MinWidth = 900;
-        col.Children.Add(PageParts.Text(_story.Title, 23, Palette.Paper, 6, bold: true));
-        col.Children.Add(RunParts.Words(_story.Choices[choice].Label, 18, PageParts.Quiet, 6));
-        col.Children.Add(RunParts.Words(_storyResult.Words, 19, Palette.Paper, 12));
-        col.Children.Add(Named("EventContinue", Go("Continue", () => Finished?.Invoke(_storyResult.Step))));
-        Show(col, "Mystery: a story");
+        var told = new StackPanel();
+        // The three choices again, the one taken marked: what you did, and what came of it under it.
+        for (int i = 0; i < _story.Choices.Count; i++)
+        {
+            bool taken = i == choice;
+            told.Children.Add(new StickerBorder
+            {
+                Child = PageParts.Text(_story.Choices[i].Label, 22, taken ? Palette.Gold : PageParts.Quiet, 0, bold: taken), Padding = new Thickness(18, 12, 18, 13), Margin = new Thickness(0, 0, 0, 9),
+                CornerRadius = new CornerRadius(9), Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, taken ? 0.55 : 0.9),
+                BorderBrush = GlTheme.Brush(taken ? Sketch.Rim : Sketch.RimDull), BorderThickness = new Thickness(taken ? 3 : 2),
+            });
+        }
+        var words = RunParts.Words(_storyResult.Words, 24, Palette.Paper, 14);
+        words.Margin = new Thickness(0, 10, 0, 16);
+        told.Children.Add(words);
+        var reward = new StackPanel { Orientation = Orientation.Horizontal };
+        reward.Children.Add(PageParts.Text("Reward: ", 22, PageParts.Quiet, 0));
+        RewardText = PageParts.Text(_story.Choices[choice].Reward.Name, 24, Palette.Gold, 0, bold: true);
+        reward.Children.Add(RewardText);
+        told.Children.Add(new StickerBorder
+        {
+            Child = reward, Padding = new Thickness(18, 10, 18, 12), HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(10),
+            Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = GlTheme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+        });
+        var go = BigNamed("EventContinue", "Continue", () => Finished?.Invoke(_storyResult.Step));
+        Show(RunParts.Standard(_run, EventKind.Mystery, _story.Title, null, told, go, place: VerticalAlignment.Top), "Mystery: a story");
     }
 
-    private void ShowFight(string heading, string words, RunDuelPlan plan)
+    private void ShowFight(string heading, string words, RunDuelPlan plan, EventKind picture)
     {
-        var col = Column();
-        col.Children.Add(RunParts.Words(words, 20, Palette.Paper, 10));
-        col.Children.Add(Named("EventFight", Go("Fight", () => { _fighting = true; FightWanted?.Invoke(plan, _node); })));
-        Show(col, heading);
+        var seats = RunParts.Seats(_run, RunFoes.Mates(plan, _pack), RunFoes.Foes(plan, _pack), _seatTilesBuilding);
+        var fight = BigNamed("EventFight", "Fight", () => { _fighting = true; FightWanted?.Invoke(plan, _node); });
+        Show(RunParts.Standard(_run, picture, heading, words, seats, fight), heading);
     }
 
     /// <summary>The router played the fight this page asked for; <paramref name="step"/> is what <see cref="RunEvents.AfterDuel"/> made of it.</summary>
@@ -217,70 +277,275 @@ internal sealed class RunEventPage : ScreenPage
 
     // ---- a dungeon ----
 
+    private static readonly string[] FightNames = { "Regular enemies", "Elite enemies", "The miniboss" };
+
+    private static int NameIndex(FightKind kind) => kind switch { FightKind.Regular => 0, FightKind.Elite => 1, _ => 2 };
+
     private void ShowDungeon()
     {
         var fight = _fights![_fightNo];
-        string who = fight.Kind switch { FightKind.Regular => "Regular enemies", FightKind.Elite => "Elite enemies", _ => "The miniboss" };
-        var col = Column();
-        col.Children.Add(RunParts.Words($"Fight {_fightNo + 1} of {_fights.Count}: {who}.", 21, Palette.Paper, 6));
-        col.Children.Add(RunParts.Words("Your health carries from fight to fight. The dungeon is saved only when you finish it: leave in the middle and you start it again.", 16, PageParts.Quiet, 10));
-        col.Children.Add(Named("EventFight", Go("Fight", () => { _fighting = true; FightWanted?.Invoke(fight.Duel, _node); })));
-        Show(col, "Dungeon");
+        var content = new StackPanel();
+        var steps = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+        _steps.Clear();
+        for (int i = 0; i < _fights.Count; i++)
+        {
+            int n = i;
+            bool now = n == _fightNo, done = n < _fightNo;
+            var words = PageParts.Text($"{n + 1}. {FightNames[NameIndex(_fights[i].Kind)]}{(done ? " (won)" : "")}", 17, now ? Palette.Gold : done ? PageParts.Quiet : Palette.Paper, 0, bold: now);
+            var step = new StickerBorder
+            {
+                Child = words, Padding = new Thickness(14, 6, 14, 7), Margin = new Thickness(0, 0, 10, 0), CornerRadius = new CornerRadius(9),
+                Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, now ? 0.55 : 0.9), BorderBrush = GlTheme.Brush(now ? Sketch.Rim : Sketch.RimDull), BorderThickness = new Thickness(now ? 3 : 2),
+            };
+            _steps.Add(step);
+            steps.Children.Add(step);
+        }
+        content.Children.Add(steps);
+        content.Children.Add(RunParts.Seats(_run, Array.Empty<FightSeatInfo>(), RunFoes.Foes(fight.Duel, _pack), _seatTilesBuilding));
+        var prize = RunParts.Words($"Prize for clearing all {_fights.Count}: {RunEvents.DungeonGearPicks} picks of gear ({RunEvents.DungeonGearChoices} pieces each), the best spell of your school you can use, and a pack of cards of the kind you choose.", 16, PageParts.Quiet, 0);
+        prize.Margin = new Thickness(0, 6, 0, 4);
+        content.Children.Add(prize);
+        var go = BigNamed("EventFight", "Fight", () => { _fighting = true; FightWanted?.Invoke(fight.Duel, _node); });
+        Show(RunParts.Standard(_run, EventKind.Dungeon, $"Dungeon: fight {_fightNo + 1} of {_fights.Count}",
+            $"{FightNames[NameIndex(fight.Kind)]}. Your health carries from fight to fight. The dungeon is saved only when you finish it: leave in the middle and you start it again.", content, go), "Dungeon");
     }
 
     private void ShowDungeonPrize()
     {
-        var prize = RunEvents.DungeonRewards(_run, _node, _pack);
+        var prize = _prize ??= RunEvents.DungeonRewards(_run, _node, _pack);
+        if (_gearTaken.Length != prize.GearPicks.Count) _gearTaken = new string?[prize.GearPicks.Count];
         var cards = new List<Spell>();
-        if (prize.SchoolSpell is { } s) cards.Add(s);
-        cards.AddRange(prize.Pack);
-        var col = Column();
-        col.Children.Add(RunParts.Words("The dungeon is cleared. Your prize: the best spell of your school you can use, and a pack of cards.", 20, Palette.Paper, 10));
-        col.Children.Add(RunParts.Rows(cards.Select(card => RunParts.Card(card, _run.Level, 0.62)), 6));
-        col.Children.Add(RunParts.Words("Gear to pick from comes with a later update.", 15, PageParts.Quiet, 6));
-        col.Children.Add(Named("EventTakePrize", Go("Take the prize", () =>
+        if (_packKind is { } kind) cards.AddRange(prize.CardsFor(kind));        // the school spell and the chosen pack: exactly what TakePrize gives
+        else if (prize.SchoolSpell is { } s) cards.Add(s);
+
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        root.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        root.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
+
+        var top = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        top.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        top.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        top.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+        top.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        var picture = RunParts.Picture(EventKind.Dungeon, _run.School, 200);
+        picture.Margin = new Thickness(0, 0, 24, 0);
+        top.Children.Add(picture);
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(PageParts.Text("The dungeon is cleared", 34, Palette.Paper, 6, bold: true));
+        words.Children.Add(RunParts.Words("Your prize: the best spell of your school you can use, a pack of cards of the kind you choose, and two pieces of gear to choose.", 20, Palette.Paper, 8));
+        words.Children.Add(PageParts.Text("Pick one kind of pack: you keep all 5 of its cards, of any school.", 17, Palette.Gold, 4, bold: true));
+        var kinds = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var packKind in prize.Packs)
         {
-            var run = Runs.WithCards(_run, cards);
-            Finished?.Invoke(new StepResult(run, RunOver: false, OffersReward: false) { LevelsReached = _levels.ToArray() });
-        })));
-        Show(col, "Dungeon cleared");
+            string id = packKind.Kind;
+            var b = PageParts.Button(packKind.Name, () => ChoosePack(id));
+            b.FontSize = 16;
+            b.Padding = new Thickness(14, 3, 14, 4);
+            b.Margin = new Thickness(0, 0, 8, 6);
+            b.Picked = id == _packKind;
+            Named($"DungeonPack_{id}", b);
+            kinds.Children.Add(b);
+        }
+        words.Children.Add(kinds);
+        words.Children.Add(PageParts.Text(RunParts.Standing(_run), 17, PageParts.Quiet, 0));
+        Grid.SetColumn(words, 1);
+        top.Children.Add(words);
+        var prizeButton = BigNamed("EventTakePrize", "Take the prize", TakePrize);
+        prizeButton.VerticalAlignment = VerticalAlignment.Center;
+        prizeButton.SetReason(PrizeRefusal());
+        Grid.SetColumn(prizeButton, 2);
+        top.Children.Add(prizeButton);
+        root.Children.Add(top);
+
+        var cardBox = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+        cardBox.Children.Add(PageParts.Text(_packKind is { } shown ? $"Spells you take: the best of your school, and the {Rewards.PackKindName(shown)} pack" : "Spells you take: the best of your school; pick a kind of pack above to see its 5 cards", 17, Palette.Paper, 2, bold: true));
+        var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var card in cards) row.Children.Add(RunParts.Card(card, _run.Level, 0.85));
+        if (_packKind is null)
+            for (int i = 0; i < Rewards.PackSize; i++)       // the five places of the pack, hidden until a kind is chosen (the page does not jump when one is)
+            {
+                var mark = PageParts.Text("?", 70, PageParts.Quiet, 0, bold: true);
+                (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+                row.Children.Add(new StickerBorder
+                {
+                    Child = mark, Width = 150, Height = 226, Margin = new Thickness(4), CornerRadius = new CornerRadius(10),
+                    Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = GlTheme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+                });
+            }
+        cardBox.Children.Add(row);
+        Grid.SetRow(cardBox, 1);
+        root.Children.Add(cardBox);
+
+        var picks = new Grid();
+        picks.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        for (int k = 0; k < prize.GearPicks.Count; k++) picks.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+        for (int k = 0; k < prize.GearPicks.Count; k++)
+        {
+            var list = prize.GearPicks[k];
+            if (list.Count == 0) continue;
+            int pick = k;
+            string taken = _gearTaken[k] is { } t ? $"You took {_pack.GearById(t).Name}." : "Take one.";
+            var column = new StackPanel();
+            var label = PageParts.Text($"Gear, pick {k + 1} of {prize.GearPicks.Count}. {taken}", 17, Palette.Paper, 2, bold: true);
+            label.TextWrapping = TextWrapping.Wrap;
+            column.Children.Add(label);
+            var tiles = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+            foreach (var id in list)
+            {
+                var piece = _pack.GearById(id);
+                var take = PageParts.Button(_gearTaken[k] == id ? "Taken" : "Take", () => TakeDungeonGear(pick, id));
+                take.FontSize = 15;
+                take.Padding = new Thickness(14, 3, 14, 4);
+                take.SetReason(_gearTaken[k] is null ? null : _gearTaken[k] == id ? "You took this one." : "You took another piece from this list.");
+                Named($"DungeonGear_{k}_{id}", take);
+                var tile = RunParts.GearTile(piece, _pack, take, lines: 5, width: 215);
+                _tilesBuilding[id] = tile;
+                tiles.Children.Add(tile);
+            }
+            column.Children.Add(tiles);
+            Grid.SetColumn(column, k);
+            picks.Children.Add(column);
+        }
+        Grid.SetRow(picks, 2);
+        root.Children.Add(picks);
+        Show(RunParts.Stage(root, 1480, 780), "Dungeon cleared");
+    }
+
+    /// <summary>Takes one piece from the list of a pick (one piece for each list; a taken list does not change).</summary>
+    internal void TakeDungeonGear(int pick, string gearId)
+    {
+        if (_prize is null || pick < 0 || pick >= _prize.GearPicks.Count || _gearTaken[pick] is not null || !_prize.GearPicks[pick].Contains(gearId)) return;
+        _gearTaken[pick] = gearId;
+        ShowDungeonPrize();
+    }
+
+    /// <summary>Chooses the kind of pack (one of the kinds the prize offers; the choice may change until the prize is taken). Nothing goes into the run here.</summary>
+    internal void ChoosePack(string kind)
+    {
+        if (_prize is null || !_prize.Packs.Any(p => p.Kind == kind)) return;
+        _packKind = kind;
+        ShowDungeonPrize();
+    }
+
+    /// <summary>Why the prize can not be taken yet (null = it can): a kind of pack is chosen, and a piece is taken from each list of gear.</summary>
+    private string? PrizeRefusal() =>
+        _prize is null ? "There is no prize yet."
+        : _prize.Packs.Count > 0 && _packKind is null ? "Pick a kind of pack first."
+        : Enumerable.Range(0, _prize.GearPicks.Count).Any(k => _prize.GearPicks[k].Count > 0 && _gearTaken[k] is null) ? "Take a piece from each list of gear first."
+        : null;
+
+    /// <summary>The prize: the cards (the school spell and the chosen kind of pack), and the pieces taken, into the run; ends the dungeon. Refused until a kind of pack is chosen
+    /// and each list has a piece taken. This is the ONE place the run is given anything (the dungeon saves only when it ends), so a quit during the choice loses nothing.</summary>
+    internal void TakePrize()
+    {
+        if (PrizeRefusal() is not null) return;
+        var run = Runs.WithCards(_run, _packKind is { } kind ? _prize!.CardsFor(kind) : _prize!.SchoolSpell is { } own ? new[] { own } : Array.Empty<Spell>());
+        foreach (var id in _gearTaken) if (id is not null) run = RunGear.Take(run, id);
+        Finished?.Invoke(new StepResult(run, RunOver: false, OffersReward: false) { LevelsReached = _levels.ToArray() });
     }
 
     // ---- a campfire ----
 
+    /// <summary>One choice of the fire as a board: its name, what it does in words and numbers, and its board (button) under them.</summary>
+    private static StickerBorder Option(string name, string does, string numbers, ActionButton button)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(PageParts.Text(name, 26, Palette.Paper, 6, bold: true));
+        stack.Children.Add(RunParts.Words(does, 19, Palette.Paper, 8));
+        stack.Children.Add(RunParts.Words(numbers, 21, Palette.Gold, 12));
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        stack.Children.Add(button);
+        return new StickerBorder
+        {
+            Child = stack, Padding = new Thickness(18, 14, 18, 16), Margin = new Thickness(0, 0, 14, 0), CornerRadius = new CornerRadius(12),
+            Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = GlTheme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+        };
+    }
+
     private void ShowCampfire(string? heading = null)
     {
-        var col = Column();
-        var picture = RunParts.Picture(EventKind.Campfire, _run.School, 200);
-        picture.HorizontalAlignment = HorizontalAlignment.Left;
-        col.Children.Add(picture);
-        col.Children.Add(RunParts.Words($"You rest at the fire. Health {_run.Health} of {RunParts.MaxHealth(_run)}.", 20, Palette.Paper, 10));
-        var rest = Go("Rest: health +60%", () => Finished?.Invoke(RunEvents.Rest(_run, _node)));
-        var train = Go("Strengthen: the XP of two elites", () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level))), primary: false);
-        col.Children.Add(Named("CampRest", rest));
-        col.Children.Add(Named("CampStrengthen", train));
-        Show(col, heading ?? "Campfire");
+        var rest = RunEvents.Rest(_run, _node);
+        int back = rest.Run.Health - _run.Health;
+        long xp = RunEvents.StrengthenElites * Runs.EliteXp(_node.Level);
+        var train = RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level));
+        string reach = train.LevelsReached.Count == 0 ? "" : $" You reach level {train.LevelsReached[^1]}.";
+
+        var restButton = BigNamed("CampRest", "Rest", () => Finished?.Invoke(RunEvents.Rest(_run, _node)));
+        restButton.Margin = new Thickness(0);
+        var restBoard = Option("Rest", $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.",
+            back > 0 ? $"+{back} health, to {rest.Run.Health} of {RunParts.MaxHealth(_run)}" : "You are not hurt: it changes nothing.", restButton);
+        var trainButton = BigNamed("CampStrengthen", "Strengthen", () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level))), primary: false);
+        trainButton.Margin = new Thickness(0);
+        var trainBoard = Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and any level it reaches brings a card.",
+            $"+{xp} XP.{reach}", trainButton);
+        var options = new Grid();
+        options.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
+        options.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+        options.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+        trainBoard.Margin = new Thickness(0);
+        restBoard.VerticalAlignment = trainBoard.VerticalAlignment = VerticalAlignment.Stretch;
+        Grid.SetColumn(trainBoard, 1);
+        options.Children.Add(restBoard);
+        options.Children.Add(trainBoard);
+        Show(RunParts.Standard(_run, EventKind.Campfire, heading ?? "Campfire", "You rest at the fire. Choose one: you cannot do both.", options, place: VerticalAlignment.Stretch), heading ?? "Campfire");
     }
 
     // ---- a chest ----
 
     private void ShowChest(string? heading = null)
     {
-        var col = Column();
-        var picture = RunParts.Picture(EventKind.Treasure, _run.School, 200);
-        picture.HorizontalAlignment = HorizontalAlignment.Left;
-        col.Children.Add(picture);
+        Element content;
+        Element? actions = null;
+        string lead;
         if (_chest is null)
         {
-            col.Children.Add(RunParts.Words("A treasure chest.", 20, Palette.Paper, 10));
-            col.Children.Add(Named("ChestOpen", Go("Open the chest", () => { _chest = RunEvents.Chest(_run, _node); ShowChest(heading); })));
+            lead = $"A treasure chest. Inside is gear: one piece, to pick out of {RunEvents.ChestGearChoices}, for your school or for any school.";
+            var hidden = new StackPanel { Orientation = Orientation.Horizontal };
+            for (int i = 0; i < RunEvents.ChestGearChoices; i++)
+            {
+                var mark = PageParts.Text("?", 80, PageParts.Quiet, 0, bold: true);
+                (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+                hidden.Children.Add(new StickerBorder
+                {
+                    Child = mark, Width = 230, Height = 190, Margin = new Thickness(0, 0, 16, 0), CornerRadius = new CornerRadius(12),
+                    Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = GlTheme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+                });
+            }
+            content = hidden;
+            actions = BigNamed("ChestOpen", "Open the chest", () => { _chest = RunEvents.Chest(_run, _node, _pack); ShowChest(heading); });
+        }
+        else if (_chest.GearPicks.Count == 0)
+        {
+            lead = "The chest is empty: there was no gear for you at this level.";
+            content = new StackPanel();
+            actions = BigNamed("EventContinue", "Continue", () => Finished?.Invoke(_chest.Step));
         }
         else
         {
-            col.Children.Add(RunParts.Words(_chest.GearPicks.Count == 0 ? "The chest holds nothing to wear yet: gear comes with a later update." : "The chest holds gear.", 20, Palette.Paper, 10));
-            col.Children.Add(Named("EventContinue", Go("Continue", () => Finished?.Invoke(_chest.Step))));
+            lead = "The chest holds gear. Take one piece.";
+            var tiles = new StackPanel { Orientation = Orientation.Horizontal };
+            for (int i = 0; i < _chest.GearPicks.Count; i++)
+            {
+                string id = _chest.GearPicks[i];
+                var take = PageParts.Button("Take", () => TakeChestGear(id));
+                take.FontSize = 17;
+                take.Padding = new Thickness(20, 4, 20, 5);
+                Named($"ChestGear_{i}", take);
+                var tile = RunParts.GearTile(_pack.GearById(id), _pack, take, lines: 9, width: 360, text: 1.5);
+                _tilesBuilding[id] = tile;
+                tiles.Children.Add(tile);
+            }
+            content = tiles;
         }
-        Show(col, heading ?? "Chest");
+        Show(RunParts.Standard(_run, EventKind.Treasure, heading ?? "Chest", lead, content, actions), heading ?? "Chest");
+    }
+
+    /// <summary>Takes one of the chest's pieces into the bag and ends the event. The chest is a gear pick, not a card reward: its step does not offer a card.</summary>
+    internal void TakeChestGear(string gearId)
+    {
+        if (_chest is null || !_chest.GearPicks.Contains(gearId)) return;
+        Finished?.Invoke(new StepResult(RunGear.Take(_chest.Step.Run, gearId), RunOver: false, OffersReward: false));
     }
 
     // ---- the bazaar ----
@@ -311,6 +576,22 @@ internal sealed class RunEventPage : ScreenPage
         ShowBazaar();
     }
 
+    internal void BuyGear(string gearId)
+    {
+        var deal = Bazaar.BuyGear(_run, _stock, _pack, gearId);
+        _note = deal.Ok ? $"You bought {_pack.GearById(gearId).Name}." : deal.Why ?? "";
+        if (deal.Ok) (_run, _stock) = (deal.Run, deal.Stock!);
+        ShowBazaar();
+    }
+
+    internal void SellGear(string gearId)
+    {
+        var deal = Bazaar.SellGear(_run, _pack, gearId);
+        _note = deal.Ok ? $"You sold {_pack.GearById(gearId).Name} for {Bazaar.GearSellPrice(RunGear.Price(_pack.GearById(gearId)))} gold." : deal.Why ?? "";
+        if (deal.Ok) _run = deal.Run;
+        ShowBazaar();
+    }
+
     internal void Reroll()
     {
         var deal = Bazaar.Reroll(_run, _rerolls);
@@ -326,23 +607,59 @@ internal sealed class RunEventPage : ScreenPage
     /// <summary>Leaves the bazaar (the "Leave the bazaar" board): the node is finished.</summary>
     internal void LeaveBazaar() => Finished?.Invoke(Done(RunEvents.Finished(_run, _node)));
 
+    /// <summary>The bazaar: a bar on top (the drawing, what you have, Reroll and Leave), the spells and the gear for sale under it, and the sale of your own cards and gear on the right.</summary>
     private void ShowBazaar(string? heading = null)
     {
         _heading = heading ?? _heading;
-        var grid = new Grid { Margin = new Thickness(10, 4, 10, 12) };
-        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));      // a grid with only a star row has no height of its own in the toolkit
-        grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
-        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(SellWidth)));
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        root.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
+
+        // The bar: the drawing, the wizard's standing and the note, and the two buttons.
+        var bar = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        bar.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+        bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        var picture = RunParts.Picture(EventKind.Bazaar, _run.School, 150);
+        picture.Margin = new Thickness(0, 0, 22, 0);
+        bar.Children.Add(picture);
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(PageParts.Text(_heading, 32, Palette.Paper, 2, bold: true));
+        words.Children.Add(PageParts.Text($"For sale. You have {_run.Gold} gold.", 21, Palette.Paper, 2));
+        words.Children.Add(PageParts.Text($"Level {_run.Level}, health {_run.Health} of {RunParts.MaxHealth(_run)}", 17, PageParts.Quiet, 2));
+        words.Children.Add(RunParts.Words(_note, 17, PageParts.Quiet, 0));
+        Grid.SetColumn(words, 1);
+        bar.Children.Add(words);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        int price = Bazaar.RerollPrice(_rerolls);
+        var reroll = PageParts.Button($"Reroll the shelves ({price} gold)", Reroll);
+        reroll.FontSize = 19;
+        reroll.SetReason(_run.Gold >= price ? null : $"A reroll costs {price} gold.");
+        actions.Children.Add(reroll);
+        var leave = RunParts.Big("Leave the bazaar", LeaveBazaar);
+        (leave.Margin, leave.FontSize, leave.Padding) = (new Thickness(14, 0, 0, 0), 19, new Thickness(20, 8, 20, 9));
+        actions.Children.Add(leave);
+        Grid.SetColumn(actions, 2);
+        bar.Children.Add(actions);
+        root.Children.Add(bar);
+
+        var main = new Grid();
+        main.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
+        main.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+        main.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(310)));
+        Grid.SetRow(main, 1);
+        root.Children.Add(main);
 
         var shop = new StackPanel();
-        shop.Children.Add(PageParts.Text($"For sale. You have {_run.Gold} gold.", 20, Palette.Paper, 6, bold: true));
-        var shelves = new WrapPanel();
         var buttons = new List<(string Id, ActionButton Button)>();
+        shop.Children.Add(PageParts.Text("Spells", 19, Palette.Paper, 0, bold: true));
+        var shelves = new WrapPanel();
         for (int i = 0; i < _stock.Spells.Count; i++)
         {
             var offer = _stock.Spells[i];
-            var column = new StackPanel { Margin = new Thickness(2, 0, 2, 8) };
-            column.Children.Add(RunParts.Card(offer.Spell, _run.Level, 0.72));
+            var column = new StackPanel { Margin = new Thickness(2, 0, 2, 4) };
+            column.Children.Add(RunParts.Card(offer.Spell, _run.Level, 0.8));
             int at = i;
             var buy = PageParts.Button($"Buy {offer.Price}", () => Buy(at));
             buy.HorizontalAlignment = HorizontalAlignment.Center;
@@ -351,19 +668,29 @@ internal sealed class RunEventPage : ScreenPage
             buttons.Add(($"BazaarBuy_{i}", buy));
             shelves.Children.Add(column);
         }
-        if (_stock.Spells.Count == 0) shop.Children.Add(RunParts.Words("The shelves are empty.", 17, PageParts.Quiet));
+        if (_stock.Spells.Count == 0) shelves.Children.Add(RunParts.Words("The shelves are empty.", 17, PageParts.Quiet));
         shop.Children.Add(shelves);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 4) };
-        int price = Bazaar.RerollPrice(_rerolls);
-        var reroll = PageParts.Button($"Reroll the shelves ({price} gold)", Reroll);
-        reroll.SetReason(_run.Gold >= price ? null : $"A reroll costs {price} gold.");
-        actions.Children.Add(reroll);
-        var leave = Go("Leave the bazaar", LeaveBazaar);
-        (leave.Margin, leave.FontSize, leave.Padding) = (new Thickness(14, 0, 0, 0), 19, new Thickness(18, 8, 18, 9));
-        actions.Children.Add(leave);
-        shop.Children.Add(actions);
-        shop.Children.Add(RunParts.Words(_note, 16, PageParts.Quiet, 4));
-        grid.Children.Add(shop);
+        var gearHead = PageParts.Text("Gear", 19, Palette.Paper, 0, bold: true);
+        gearHead.Margin = new Thickness(0, 6, 0, 0);
+        shop.Children.Add(gearHead);
+        var pieces = new WrapPanel();
+        foreach (var id in _stock.Gear)
+        {
+            var piece = _pack.GearById(id);
+            int cost = RunGear.Price(piece);
+            string captured = id;
+            var buy = PageParts.Button($"Buy {cost}", () => BuyGear(captured));
+            buy.FontSize = 15;
+            buy.Padding = new Thickness(14, 3, 14, 4);
+            buy.SetReason(_run.Gold >= cost ? null : $"It costs {cost} gold.");
+            buttons.Add(($"BazaarBuyGear_{id}", buy));
+            var tile = RunParts.GearTile(piece, _pack, buy, lines: 4, width: 170);
+            _tilesBuilding[id] = tile;
+            pieces.Children.Add(tile);
+        }
+        if (_stock.Gear.Count == 0) pieces.Children.Add(RunParts.Words("No gear on the shelves.", 16, PageParts.Quiet));
+        shop.Children.Add(pieces);
+        main.Children.Add(shop);
 
         var sell = new StackPanel();
         sell.Children.Add(PageParts.Text("Sell your cards", 19, Palette.Paper, 4, bold: true));
@@ -380,19 +707,34 @@ internal sealed class RunEventPage : ScreenPage
             DockPanel.SetDock(btn, Dock.Right);
             line.Children.Add(btn);
             buttons.Add(($"BazaarSell_{id}", btn));
-            string words = $"{spell!.Name} x{Runs.FreeCopies(_run, id)}";
-            line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(words, 16, Palette.Paper), words, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
+            string label = $"{spell!.Name} x{Runs.FreeCopies(_run, id)}";
+            line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(label, 16, Palette.Paper), label, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
             sell.Children.Add(line);
         }
-        // The list scrolls past 420 high. The toolkit's scroll box is as high as it is offered, so it is given the height of its content (up to that most).
-        sell.Measure(new Size(SellWidth, double.PositiveInfinity));
-        var scroll = new ScrollViewer { Content = sell, Height = Math.Min(SellMost, sell.DesiredSize.Height) };
-        var sellBoard = RunParts.Board(scroll);
+        if (_run.GearBag.Count > 0)
+        {
+            var head = PageParts.Text("Sell your gear", 19, Palette.Paper, 4, bold: true);
+            head.Margin = new Thickness(0, 10, 0, 4);
+            sell.Children.Add(head);
+            foreach (var id in _run.GearBag)
+            {
+                var piece = _pack.GearById(id);
+                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+                string captured = id;
+                var btn = PageParts.Button($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", () => SellGear(captured));
+                btn.FontSize = 15;
+                btn.Padding = new Thickness(10, 3, 10, 4);
+                DockPanel.SetDock(btn, Dock.Right);
+                line.Children.Add(btn);
+                buttons.Add(($"BazaarSellGear_{id}", btn));
+                line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(piece.Name, 16, Palette.Paper), piece.Name, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
+                sell.Children.Add(line);
+            }
+        }
+        var sellBoard = RunParts.Board(new ScrollViewer { Content = sell });
         Grid.SetColumn(sellBoard, 1);
-        sellBoard.VerticalAlignment = VerticalAlignment.Top;
-        grid.Children.Add(sellBoard);
-        Show(grid);
-        grid.HorizontalAlignment = HorizontalAlignment.Stretch;           // a grid with a star column has no width of its own, so it is not centred but fills the page
+        main.Children.Add(sellBoard);
+        Show(RunParts.Stage(root, 1440, 780));
         _buttons["BazaarReroll"] = reroll;
         _buttons["BazaarLeave"] = leave;
         foreach (var (id, button) in buttons) _buttons[id] = button;

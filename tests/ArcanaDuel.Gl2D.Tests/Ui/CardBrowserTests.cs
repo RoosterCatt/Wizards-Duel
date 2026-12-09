@@ -128,7 +128,7 @@ public class CardBrowserTests
         var stacked = Browser(out _);
         Assert.Null(Find<PickButton>(plain));
         Assert.True(plain.Total > stacked.Total, "versions are cards of their own without the filter");
-        Assert.Equal(Spells.Count, plain.Total);
+        Assert.Equal(Spells.Count(s => !s.ItemOnly), plain.Total);       // C7: the 78 item-only cards (granted by gear alone) are no cards of the browser
     }
 
     // ---------------------------------------------------------------- virtualization

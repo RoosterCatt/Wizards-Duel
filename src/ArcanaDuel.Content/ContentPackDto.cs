@@ -42,9 +42,10 @@ public sealed record SchoolDto(string? Id, string? Name, string? Opposes = null,
 
 /// <summary>
 /// <c>{ id, name, school, pipCost, accuracy, targetMode, effects[], pve?, pvp?, pvpLevel?, casterEffects?[], maxCopies?, also?[],
-/// selfHits?[], x?, schoolPips?[], better?, fusion?, shares?[], shadowPips?, versionOf?, version?, usedUp? }</c>. The rest after <c>effects</c> is optional (absent = allowed in PvE, allowed in PvP, no PvP level, nothing lands on the caster, no card
+/// selfHits?[], x?, schoolPips?[], better?, fusion?, shares?[], shadowPips?, versionOf?, version?, usedUp?, itemOnly?, looksLike? }</c>. The rest after <c>effects</c> is optional (absent = allowed in PvE, allowed in PvP, no PvP level, nothing lands on the caster, no card
 /// limit on copies in a main deck, no further parts, no damage to the caster, not an X card, no school pips needed,
-/// nothing it does instead, not made out of two other cards, no version of another card, comes back with a reshuffle).
+/// nothing it does instead, not made out of two other cards, no version of another card, comes back with a reshuffle). <c>itemOnly</c> (C7): only gear grants the card
+/// (never in a deck, treasure, shop, reward or draft); <c>looksLike</c> (a spell id): it wears that spell's drawing, which is not a version of it. Absent = a normal card with its own drawing.
 /// </summary>
 public sealed record SpellDto(
     string? Id,
@@ -70,7 +71,9 @@ public sealed record SpellDto(
     string? VersionOf = null,
     string? Version = null,
     bool? UsedUp = null,
-    int? MostPips = null);
+    int? MostPips = null,
+    bool? ItemOnly = null,
+    string? LooksLike = null);
 
 /// <summary><c>{ effects, casterEffects?, better? }</c>: what a card on <c>selectedEnemies</c> or <c>selectedAllies</c> does when it lands on two, three or four. Absent <c>casterEffects</c> =
 /// those of the card; absent <c>better</c> = none.</summary>
@@ -173,13 +176,27 @@ public sealed record EnchantDto(
 /// <summary><c>{ stat, percent, school?, incoming?, to? }</c>: one change an aura or a global makes. <c>to</c> goes with the stat <c>turn</c>.</summary>
 public sealed record ModifierDto(string? Stat, double? Percent, string? School = null, bool? Incoming = null, string? To = null);
 
-/// <summary><c>{ id, name, modifiers? }</c>. Absent <c>modifiers</c> = a neutral (all-zero) piece.</summary>
-public sealed record GearDto(string? Id, string? Name, GearModifiersDto? Modifiers);
+/// <summary>
+/// <c>{ id, name, modifiers?, slot?, school?, schoolOnly?, level?, look? }</c>. Absent <c>modifiers</c> = a neutral (all-zero) piece. The other five say where
+/// it is worn and found: <c>slot</c> (hat, robe, boots, wand, athame, ring, amulet, deck), <c>school</c> ("universal" or a declared school), <c>schoolOnly</c> (only
+/// that school may wear it), <c>level</c> (the step it belongs to) and <c>look</c> (the key of its drawing). All optional (absent = the piece says nothing).
+/// </summary>
+public sealed record GearDto(
+    string? Id,
+    string? Name,
+    GearModifiersDto? Modifiers,
+    string? Slot = null,
+    string? School = null,
+    bool? SchoolOnly = null,
+    int? Level = null,
+    string? Look = null);
 
 /// <summary>
-/// Gear stat bonuses; every field optional (absent = neutral 0 / empty). <c>resist</c> maps a
-/// school id to an additive amount. Note <c>UnmappedMemberHandling.Disallow</c> does not reach
-/// into dictionary contents, so resist keys are checked against declared schools by the validator.
+/// Gear stat bonuses; every field optional (absent = neutral 0 / empty). Percent stats are FRACTIONS (0.12 = 12%). <c>resist</c> and the five <c>...BySchool</c>
+/// maps give a school id an additive amount (met only by a spell of that school; the flat fields count for every school). Note
+/// <c>UnmappedMemberHandling.Disallow</c> does not reach into dictionary contents, so those keys are checked against declared schools by the validator.
+/// <c>maxMana</c> is stored and has no effect; <c>deckSize</c>, <c>maxCopies</c>, <c>maxSchoolCopies</c> and <c>sideboard</c> are what a deck piece sets for the
+/// deck editor; <c>itemCards</c> are the extra cards the piece brings (<c>{ spell, copies }</c>).
 /// </summary>
 public sealed record GearModifiersDto(
     int? MaxHealth,
@@ -188,7 +205,23 @@ public sealed record GearModifiersDto(
     double? BlockChance,
     double? Pierce,
     double? PowerPipChance,
-    IReadOnlyDictionary<string, double>? Resist);
+    IReadOnlyDictionary<string, double>? Resist,
+    double? DamageBoost = null,
+    double? HealingOut = null,
+    double? HealingIn = null,
+    int? StartingPips = null,
+    int? StartingPowerPips = null,
+    int? MaxMana = null,
+    int? DeckSize = null,
+    int? MaxCopies = null,
+    int? MaxSchoolCopies = null,
+    int? Sideboard = null,
+    IReadOnlyList<DeckCardDto?>? ItemCards = null,
+    IReadOnlyDictionary<string, double>? DamageBySchool = null,
+    IReadOnlyDictionary<string, double>? AccuracyBySchool = null,
+    IReadOnlyDictionary<string, double>? CritBySchool = null,
+    IReadOnlyDictionary<string, double>? BlockBySchool = null,
+    IReadOnlyDictionary<string, double>? PierceBySchool = null);
 
 /// <summary>
 /// <c>{ id, name, school, cards[], sideDeck?[], maxCards?, maxCopies?, maxTreasure?, maxSchoolCopies?, about? }</c>. Everything

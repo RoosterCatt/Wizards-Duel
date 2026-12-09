@@ -1,7 +1,9 @@
 using System.Windows;
+using ArcanaDuel.App.Logic;
 using ArcanaDuel.App.Ui;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
+using ArcanaDuel.Play;
 
 namespace ArcanaDuel.App.Tests;
 
@@ -19,7 +21,7 @@ public class DoodleTests
             // The cards that other cards turn into are in nobody's card list, but they stand in a hand all the same.
             var changed = pack.Spells.SelectMany(s => s.Effects).OfType<EnchantEffect>().Where(e => e.Into is not null).Select(e => e.Into!.Id).ToArray();
             Assert.Equal(7, changed.Length);
-            foreach (string id in pack.Spells.Select(s => s.Family).Distinct().Concat(changed))
+            foreach (string id in pack.Spells.Select(s => s.PictureKey).Distinct().Concat(changed))
             {
                 Assert.True(Doodles.Has(id), $"{id} has no picture in doodles.txt");
                 foreach (bool dim in new[] { false, true })
@@ -30,6 +32,24 @@ public class DoodleTests
             }
         });
     }
+
+    /// <summary>C7: an item-only card has no drawing of its own, it wears the picture of the card it looks like, and the face of a card says that picture.</summary>
+    [Fact]
+    public void An_item_only_card_wears_the_picture_of_the_card_it_looks_like() => Sta.Run(() =>
+    {
+        var pack = SampleContent.StarterPack;
+        var items = pack.Spells.Where(s => s.ItemOnly).ToArray();
+        Assert.Equal(78, items.Length);
+        foreach (var s in items)
+        {
+            Assert.False(Doodles.Has(s.Id), $"{s.Id} should have no drawing of its own");
+            Assert.True(Doodles.Has(s.PictureKey), $"{s.Id} looks like {s.LooksLike}, which has no picture");
+            Assert.Equal(s.LooksLike, DisplayModels.Face(new CardView(1, s, false, true), 50).SpellId);
+        }
+        // CONTROL: a card that looks like no other one is drawn by its own family, and a version by its card.
+        var plain = pack.Spell("fire.spark");
+        Assert.Equal(plain.Family, DisplayModels.Face(new CardView(1, plain, false, true), 50).SpellId);
+    });
 
     /// <summary>The spells only bosses have (0.8.3) are in no card list either, but a boss casts them in front of everybody.</summary>
     [Fact]

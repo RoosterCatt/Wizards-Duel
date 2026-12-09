@@ -7,8 +7,14 @@ using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.App.Ui;
+
+/// <summary>What a run's deck editor knows of the worn gear (C7): the limits the worn deck piece sets (<see cref="RunGear.Limits"/>), the item cards the pieces bring, each with the piece
+/// that brings it (<see cref="RunGear.ItemCardSources"/>), and what a click on one does: it takes that piece off (<see cref="RunGear.Unequip"/>), so its item cards leave the deck.
+/// All three are asked again each time the editor is drawn, so they follow the run.</summary>
+internal sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string> TakeOff);
 
 /// <summary>Changes one of the player's own decks. All cards are on the left: a click puts one in, a right click takes one out. A card with several versions shows them first. The list
 /// on the right is the pile that clicks go to, the main deck or the treasure cards. Every change is saved at once.</summary>
@@ -19,6 +25,10 @@ internal sealed class DeckEditor : Grid
     private readonly DeckBook? _book;
     private readonly Action<Deck>? _save;
     private readonly bool _schoolLocked;
+    /// <summary>In a run: the worn gear (limits, and the item cards of the bottom row). Null elsewhere.</summary>
+    private readonly DeckGear? _gear;
+    private readonly WrapPanel _items = new();
+    private readonly TextBlock _itemsHead = PageParts.Text("", 16, Palette.Paper, 4, bold: true);
     /// <summary>In a draft: how many of each card the player has out of their packs. Null = every card.</summary>
     private readonly IReadOnlyDictionary<string, int>? _pool;
     private readonly TextBlock _clock = PageParts.Text("", 20, Sketch.Letters, bold: true);
@@ -61,15 +71,17 @@ internal sealed class DeckEditor : Grid
 
     /// <summary>A deck of a draft: only the cards of <paramref name="pool"/>, as often as they are there; <paramref name="save"/> gets every change.</summary>
     /// <param name="schoolLocked">The wizard keeps its school (a roguelike run): no school buttons.</param>
-    public DeckEditor(ContentPack pack, Deck deck, int level, IReadOnlyDictionary<string, int> pool, Action<Deck> save, bool schoolLocked = false)
-        : this(pack, deck, level, null, pool ?? throw new ArgumentNullException(nameof(pool)), save ?? throw new ArgumentNullException(nameof(save)), schoolLocked)
+    /// <param name="gear">A run's worn gear: its limits replace the fixed ones and its item cards show in a row along the bottom (null = no gear, as before).</param>
+    public DeckEditor(ContentPack pack, Deck deck, int level, IReadOnlyDictionary<string, int> pool, Action<Deck> save, bool schoolLocked = false, DeckGear? gear = null)
+        : this(pack, deck, level, null, pool ?? throw new ArgumentNullException(nameof(pool)), save ?? throw new ArgumentNullException(nameof(save)), schoolLocked, gear)
     {
     }
 
-    private DeckEditor(ContentPack pack, Deck deck, int level, DeckBook? book, IReadOnlyDictionary<string, int>? pool, Action<Deck>? save, bool schoolLocked = false)
+    private DeckEditor(ContentPack pack, Deck deck, int level, DeckBook? book, IReadOnlyDictionary<string, int>? pool, Action<Deck>? save, bool schoolLocked = false, DeckGear? gear = null)
     {
         _level = level;
         _schoolLocked = schoolLocked;
+        _gear = gear;
         (_book, _pool, _save) = (book, pool, save);
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));
         Deck = deck ?? throw new ArgumentNullException(nameof(deck));
@@ -77,6 +89,7 @@ internal sealed class DeckEditor : Grid
         Background = Sketch.Felt;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        if (gear is not null) RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideWidth) });
 
@@ -113,7 +126,15 @@ internal sealed class DeckEditor : Grid
         SetColumn(side, 1);
         Children.Add(side);
 
-        SetRowSpan(_minions, 2);
+        if (gear is not null)
+        {
+            var bottom = ItemBoard();
+            SetRow(bottom, 2);
+            SetColumnSpan(bottom, 2);
+            Children.Add(bottom);
+        }
+
+        SetRowSpan(_minions, RowDefinitions.Count);
         SetColumnSpan(_minions, 2);
         _minions.MouseLeftButtonDown += (_, e) => { HideMinions(); e.Handled = true; };
         _minions.MouseRightButtonDown += (_, e) => { HideMinions(); e.Handled = true; };
@@ -144,6 +165,12 @@ internal sealed class DeckEditor : Grid
     internal VersionChoice Versions => _versions;
     /// <summary>The cards of the minions of a card are over the page (the "Spells" button of a card in the list).</summary>
     internal bool MinionsShown => _minions.Visibility == Visibility.Visible;
+
+    /// <summary>The limits of this deck: today's, or what the worn deck piece of a run sets.</summary>
+    private DeckLimits Limits => _gear?.Limits() ?? DeckLimits.Standard;
+
+    /// <summary>The tiles of the bottom row, for a test: the item card of each, how many copies the gear gives.</summary>
+    internal IReadOnlyList<(Spell Spell, int Copies, Gear Piece)> ItemTiles => _gear?.Items() ?? Array.Empty<(Spell, int, Gear)>();
 
     /// <summary>The time left in a draft, in the head of the page.</summary>
     internal string Clock { get => _clock.Text; set => _clock.Text = value; }
@@ -330,7 +357,7 @@ internal sealed class DeckEditor : Grid
     {
         if (!_versions.IsOpen) return;
         var spell = _versions.Shown[0];
-        int most = DeckRules.CopyLimit(Deck, spell);
+        int most = DeckRules.CopyLimit(Deck, spell, Limits);
         _versions.Words = _hint.Text.Length > 0 ? _hint.Text
             : !spell.GoesInDecks ? $"Made out of {spell.Fusion!.NameA} and {spell.Fusion.NameB}. A click puts in both, and you choose the version when you fuse them."
             : _treasure ? "Click one to put it in, right click to take it out."
@@ -342,9 +369,10 @@ internal sealed class DeckEditor : Grid
     {
         // One that is made out of two others: the deck gets one of each.
         bool fusion = !spell.GoesInDecks && !_treasure;
-        _hint.Text = (fusion ? DeckRules.WhyNotAddFusion(_pack, Deck, spell) : WhyNotFromPool(spell) ?? DeckRules.WhyNotAdd(Deck, spell, _treasure)) ?? "";
+        var limits = Limits;
+        _hint.Text = (fusion ? DeckRules.WhyNotAddFusion(_pack, Deck, spell, limits) : WhyNotFromPool(spell) ?? DeckRules.WhyNotAdd(Deck, spell, _treasure, limits)) ?? "";
         if (_hint.Text.Length > 0) { ShowVersions(); return; }
-        Take(fusion ? DeckRules.AddFusion(_pack, Deck, spell) : DeckRules.Add(Deck, spell, _treasure));
+        Take(fusion ? DeckRules.AddFusion(_pack, Deck, spell, limits) : DeckRules.Add(Deck, spell, _treasure, limits));
         Refresh();
     }
 
@@ -390,7 +418,7 @@ internal sealed class DeckEditor : Grid
             return $"{used} of {_pool.GetValueOrDefault(spell.Id)}";
         }
         int copies = DeckRules.FamilyCopies(Deck, spell.Family, _treasure);
-        return copies == 0 ? null : _treasure ? $"{copies}" : $"{copies} of {DeckRules.CopyLimit(Deck, spell)}";
+        return copies == 0 ? null : _treasure ? $"{copies}" : $"{copies} of {DeckRules.CopyLimit(Deck, spell, Limits)}";
     }
 
     private void Refresh()
@@ -412,8 +440,8 @@ internal sealed class DeckEditor : Grid
         _mainPick.On = !_treasure;
         _sidePick.On = _treasure;
         _count.Text = _treasure
-            ? $"{DeckRules.Count(Deck, true)} of {DeckRules.MaxTreasure} treasure cards"
-            : $"{DeckRules.Count(Deck, false)} of {DeckRules.MaxCards} cards";
+            ? $"{DeckRules.Count(Deck, true)} of {Limits.Treasure} treasure cards"
+            : $"{DeckRules.Count(Deck, false)} of {Limits.Cards} cards";
 
         _rows.Children.Clear();
         var pile = DeckRules.Pile(Deck, _treasure);
@@ -429,6 +457,81 @@ internal sealed class DeckEditor : Grid
 
         _browser.RefreshBadges();
         ShowVersions();
+        RefreshItems();
+    }
+
+    // ---- the item cards of the worn gear: the bottom row (C7) ----
+
+    private Border ItemBoard()
+    {
+        var scroll = new ScrollViewer { Content = _items, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 118, Focusable = false };
+        var panel = new StackPanel();
+        panel.Children.Add(_itemsHead);
+        panel.Children.Add(scroll);
+        var board = new Border
+        {
+            Child = panel, Margin = new Thickness(20, 0, 12, 12), Padding = new Thickness(14, 8, 8, 6), CornerRadius = new CornerRadius(12),
+            Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush("#3a6e6f"), BorderThickness = new Thickness(1.4),
+        };
+        AutomationProperties.SetAutomationId(board, "ItemCards");
+        return board;
+    }
+
+    /// <summary>Draws the bottom row again from what the gear brings now. The cards of it are no part of the deck: they are not counted, not enchanted, and a card of the same spell in
+    /// the deck is another copy beside it.</summary>
+    private void RefreshItems()
+    {
+        if (_gear is null) return;
+        var items = _gear.Items();
+        int cards = items.Sum(i => i.Copies);
+        _itemsHead.Text = items.Count == 0 ? "Item cards from your gear: none. A wand or an amulet can bring some."
+            : $"Item cards from your gear ({cards}): not counted in the deck's {Limits.Cards}. Click one to take off the piece that brings it.";
+        _items.Children.Clear();
+        foreach (var (spell, copies, piece) in items) _items.Children.Add(ItemTile(spell, copies, piece));
+    }
+
+    private Border ItemTile(Spell spell, int copies, Gear piece)
+    {
+        var mark = CardBrowser.SchoolMark(spell.SchoolId, 22);
+        mark.VerticalAlignment = VerticalAlignment.Center;
+        int inDeck = DeckRules.FamilyCopies(Deck, spell.Family, false);
+        var name = PageParts.Text(spell.Letter is null ? spell.Name : $"{spell.Name} {spell.Letter}", 15, Palette.Paper, bold: true);
+        name.TextWrapping = TextWrapping.NoWrap;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        var number = PageParts.Text($"x{copies}", 16, Sketch.Letters, bold: true);
+        number.Margin = new Thickness(8, 0, 0, 0);
+        var from = PageParts.Text(inDeck > 0 ? $"{piece.Name}; {inDeck} more in the deck" : piece.Name, 12, PageParts.Quiet);
+        from.TextWrapping = TextWrapping.NoWrap;
+        from.TextTrimming = TextTrimming.CharacterEllipsis;
+        var words = new StackPanel { Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(name);
+        words.Children.Add(from);
+        var line = new DockPanel { Width = 250 };
+        DockPanel.SetDock(mark, Dock.Left);
+        DockPanel.SetDock(number, Dock.Right);
+        number.VerticalAlignment = VerticalAlignment.Center;
+        line.Children.Add(mark);
+        line.Children.Add(number);
+        line.Children.Add(words);
+        var tile = new Border
+        {
+            Child = line, Background = Theme.FeltDeep, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 8, 6), Cursor = Cursors.Hand,
+            ToolTip = $"From {piece.Name}. Click to take that piece off: its item cards leave the deck.",
+        };
+        AutomationProperties.SetAutomationId(tile, $"ItemCard_{spell.Id}");
+        AutomationProperties.SetName(tile, $"{spell.FullName}, {copies} from {piece.Name}");
+        tile.MouseLeftButtonDown += (_, e) => { TakeOffItem(piece.Id); e.Handled = true; };
+        CardBrowser.ShowCardOnHover(tile, spell, _level);
+        return tile;
+    }
+
+    /// <summary>A click on an item card of the bottom row: the piece that brings it comes off, so its item cards leave the deck. Nothing in the deck itself changes.</summary>
+    internal void TakeOffItem(string pieceId)
+    {
+        if (_gear is null) return;
+        _gear.TakeOff(pieceId);
+        _hint.Text = "";
+        Refresh();
     }
 
     private Border Row(Spell spell, int copies)

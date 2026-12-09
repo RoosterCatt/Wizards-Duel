@@ -13,7 +13,7 @@ public class Cards226Tests
     private static readonly ContentPack Pack = SampleContent.StarterPack;
 
     /// <summary>The cards without their other versions (<see cref="VersionTests"/>).</summary>
-    private static readonly Spell[] Cards = Pack.Spells.Where(s => s.VersionOf is null).ToArray();
+    private static readonly Spell[] Cards = Pack.Spells.Where(s => s.VersionOf is null && !s.ItemOnly).ToArray();       // C7: an item card has the name of the card it is another number set of
 
     private static readonly string[] Table = ReadTable("Cards226.txt").Concat(ReadTable("Cards83.txt")).Concat(ReadTable("Cards128.txt")).Concat(ReadTable("Cards27.txt")).Concat(ReadTable("Cards56.txt")).Concat(ReadTable("Cards36.txt")).Concat(ReadTable("Cards18.txt")).Concat(ReadTable("Cards101.txt")).ToArray();
 
@@ -213,8 +213,8 @@ public class Cards226Tests
     public void Every_id_is_its_school_and_its_name_and_no_two_cards_share_either()
     {
         Assert.Equal(788, Cards.Length);
-        Assert.Equal(788 + 339, Pack.Spells.Select(s => s.Id).Distinct().Count());
-        Assert.Equal(788, Pack.Spells.Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(788 + 339 + ItemCardTests.ItemOnlySpells, Pack.Spells.Select(s => s.Id).Distinct().Count());        // C7: the item-only spells have ids of their own
+        Assert.Equal(788, Pack.Spells.Where(s => !s.ItemOnly).Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());     // and their names are those of a card (ItemCardTests pins that)
         foreach (var s in Cards.Skip(113))
             Assert.Equal($"{s.SchoolId}.{s.Name.ToLowerInvariant().Replace("'", "").Replace(' ', '-')}", s.Id);
     }

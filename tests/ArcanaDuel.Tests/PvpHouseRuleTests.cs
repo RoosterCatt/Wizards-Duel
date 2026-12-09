@@ -67,7 +67,7 @@ public sealed class PvpHouseRuleTests
     [Fact]
     public void PvP_bans_only_cards_that_hit_every_enemy()
     {
-        var banned = Pack.Spells.Where(s => !s.AllowedInPvP).ToArray();
+        var banned = Pack.Spells.Where(s => !s.AllowedInPvP && !s.ItemOnly).ToArray();       // C7: an item card keeps the PvP ban of its card (5 of them), but is no card one brings
         Assert.Equal(34 + 20 + 1 + 16 + 3, banned.Length);      // the last 3: versions that hit everybody
         Assert.All(banned, s => Assert.True(HitsEveryEnemy(s), s.Id));
         Assert.All(AllowedByUs, id => Assert.Equal((true, null), (Pack.Spell(id).AllowedInPvP, Pack.Spell(id).PvPLevel)));

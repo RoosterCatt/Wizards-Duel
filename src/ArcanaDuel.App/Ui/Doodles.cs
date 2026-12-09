@@ -98,6 +98,20 @@ internal static class Doodles
         return Cache[key] = group;
     }
 
+    private static readonly Dictionary<(string Id, string Colour, Matrix Place), IReadOnlyList<DoodlePart>> PartCache = new();
+
+    /// <summary>The parts of a doodle as they are, moved by <paramref name="place"/> and not fitted to the card frame: for a drawing that draws them itself (the gear a
+    /// wizard wears, in the wizard's own frame). Null when there is no such doodle.</summary>
+    public static IReadOnlyList<DoodlePart>? Parts(string name, string schoolColour, Matrix place)
+    {
+        if (!Has(name)) return null;
+        var key = (name, schoolColour, place);
+        if (PartCache.TryGetValue(key, out var done)) return done;
+        var parts = new List<DoodlePart>();
+        Read(name, schoolColour, place, 0, parts, 0);
+        return PartCache[key] = parts;
+    }
+
     /// <summary>How far a sign in the text of a card goes to each side of its middle, its edge with it.</summary>
     public const double SignReach = 21;
 

@@ -25,6 +25,9 @@ internal sealed class PartScale : Element
 
     public Func<Size, Size, double> Rule { get; set; }
 
+    /// <summary>Draw the scaled child in the middle of the room the box is given (0.8.4.2, C7: an event page is stretched over the room and its board centred in it); off, it sits at the top left.</summary>
+    public bool Centre { get; set; }
+
     /// <summary>The scale in force after the last measure/arrange.</summary>
     public double Factor => k;
 
@@ -50,7 +53,8 @@ internal sealed class PartScale : Element
     {
         k = Clean(Rule(finalSize, natural));
         child.RenderTransform = k == 1 ? null : Matrix2D.Scale((float)k, (float)k);
-        child.Arrange(new Rect(RenderBounds.X, RenderBounds.Y, natural.Width, natural.Height));
+        double dx = Centre ? Math.Max(0, (finalSize.Width - natural.Width * k) / 2) : 0, dy = Centre ? Math.Max(0, (finalSize.Height - natural.Height * k) / 2) : 0;
+        child.Arrange(new Rect(RenderBounds.X + dx, RenderBounds.Y + dy, natural.Width, natural.Height));
         return finalSize;
     }
 

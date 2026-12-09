@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Render.Draw2D;
@@ -33,7 +34,9 @@ internal sealed class RunMapPage : ScreenPage
     private const double FollowBelow = NodeSize / 2 + 24;
     private const double SideWidth = 340;
 
-    private readonly RogueRun _run;
+    private RogueRun _run;
+    private readonly ContentPack? _pack;
+    private readonly ScaleBox _side;
     private readonly PlaySpeed _speed;
     private readonly List<MapNodeView> _nodes = new();
     private readonly HashSet<int> _next;
@@ -46,12 +49,14 @@ internal sealed class RunMapPage : ScreenPage
     public event Action? DeckEditWanted;
     public event Action? SaveQuitWanted;
     public event Action<PlaySpeed>? SpeedChosen;
+    /// <summary>The backpack changed the gear: the run as it is now (the router keeps and saves it).</summary>
+    public event Action<RogueRun>? RunChanged;
     /// <summary>The router's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
 
-    public RunMapPage(RogueRun run, PlaySpeed speed)
+    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null)
     {
-        (_run, _speed) = (run, speed);
+        (_run, _speed, _pack) = (run, speed, pack);
         _next = Runs.NextNodes(run).Select(n => n.Id).ToHashSet();
 
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -62,7 +67,7 @@ internal sealed class RunMapPage : ScreenPage
         int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
         _view = new MapView(DrawMap(), CanvasWidth, CanvasHeight, CentreOf(hereRow, 0).Y + FollowBelow) { Margin = new Thickness(8, 4, 8, 4) };
         body.Children.Add(_view);
-        var side = ScaleBox.DownOnly();
+        var side = _side = ScaleBox.DownOnly();
         side.Child = Side();
         Grid.SetColumn(side, 1);
         body.Children.Add(side);
@@ -214,8 +219,16 @@ internal sealed class RunMapPage : ScreenPage
     internal void OpenBackpack(BackpackPopup.Tab tab)
     {
         if (_popup is not null) return;
-        var popup = new BackpackPopup(_run, _speed, tab) { Save = () => Save?.Invoke() ?? false };
+        var popup = new BackpackPopup(_run, _speed, tab, _pack) { Save = () => Save?.Invoke() ?? false };
         popup.Closed += CloseBackpack;
+        popup.RunChanged += r =>
+        {
+            // The gear changed the wizard (its health at most): the side board says so; the map itself does not change.
+            _run = r;
+            _side.Child = Side();
+            OwnerHost?.InvalidateLayout();
+            RunChanged?.Invoke(r);
+        };
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();
         popup.QuitWanted += () => SaveQuitWanted?.Invoke();
         popup.SpeedChosen += s => SpeedChosen?.Invoke(s);

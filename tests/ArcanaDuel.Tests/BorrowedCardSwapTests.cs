@@ -66,7 +66,7 @@ public class BorrowedCardSwapTests
     {
         foreach (var old in new[] { "fire.ignite", "fire.war-fervor", "ice.mend", "ice.rejuvenate", "storm.shatter-ward", "storm.still-air", "storm.smothering-air" })
             Assert.DoesNotContain(Pack.Spells, s => s.Id == old);
-        Assert.Equal(60 + 53 + 226 + 83 + 128 + 27 + 56 + 36 + 18 + 101 + 339, Pack.Spells.Count);   // the 60 older cards stay; the cards50 spec (section 4) adds 53
+        Assert.Equal(60 + 53 + 226 + 83 + 128 + 27 + 56 + 36 + 18 + 101 + 339 + ItemCardTests.ItemOnlySpells, Pack.Spells.Count);   // C7: + the item-only spells (only gear grants them), at the end; the 60 older cards stay; the cards50 spec (section 4) adds 53
     }
 
     [Fact]

@@ -2,39 +2,52 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.App.Sound;
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.App.Ui;
 
 /// <summary>
-/// The backpack of a run, a popup over the map (never in a duel): Gear (empty until gear exists), Deck, Settings (sound, music and speed: the Sandbox Options
-/// do not apply in a run) and Save. It shows and asks; the window saves, so <see cref="Save"/> is the window's own save and its answer is shown here.
+/// The backpack of a run, a popup over the map (never in a duel): Gear (the worn pieces on the wizard, the bag, equip, compare and sell), Deck, Settings (sound, music
+/// and speed: the Sandbox Options do not apply in a run) and Save. It shows and asks; <see cref="RunGear"/> and <see cref="Bazaar"/> decide every change of the gear and
+/// the window saves, so <see cref="Save"/> is the window's own save and its answer is shown here.
 /// </summary>
 internal sealed class BackpackPopup : Grid
 {
     public enum Tab { Gear, Deck, Settings, Save }
 
-    private readonly Run _run;
+    private Run _run;
+    private readonly ContentPack _pack;
+    private readonly StickerBorder _board;
     private PlaySpeed _speed;
     private Tab _tab = Tab.Gear;
     private readonly List<(Tab Tab, StartScreen.PickButton Pick)> _tabs = new();
     private readonly ContentControl _content = new() { Focusable = false };
     private readonly TextBlock _saveNote = RunParts.Words("", 16, PageParts.Quiet, 4);
+    private TextBlock _gearNote = RunParts.Words("", 15, PageParts.Quiet, 2);          // both are built again with each drawing of the gear tab (an element has one parent)
+    private StackPanel _compare = new() { MinHeight = 140 };
+    private string _gearNoteText = "";
+    private string? _selected;                     // the bag piece picked for the compare panel
 
     public event Action? Closed;
     public event Action? DeckEditWanted;
     /// <summary>Saved and quit: leave the run for the modes page.</summary>
     public event Action? QuitWanted;
     public event Action<PlaySpeed>? SpeedChosen;
+    /// <summary>The gear changed (a piece put on, taken off or sold): the run as it is now. The window keeps and saves it.</summary>
+    public event Action<Run>? RunChanged;
     /// <summary>The window's save of the run; false when it could not be written.</summary>
     public Func<bool>? Save { get; set; }
 
-    public BackpackPopup(Run run, PlaySpeed speed, Tab first = Tab.Gear)
+    public BackpackPopup(Run run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null)
     {
         (_run, _speed, _tab) = (run, speed, first);
+        _pack = pack ?? SampleContent.StarterPack;
         Background = Theme.Brush("#cc0d2527");
         MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == this) { Closed?.Invoke(); e.Handled = true; } };
         AutomationProperties.SetAutomationId(this, "Backpack_Popup");
@@ -58,8 +71,7 @@ internal sealed class BackpackPopup : Grid
         _content.MinHeight = 250;
         panel.Children.Add(_content);
 
-        var board = RunParts.Board(panel, new Thickness(24));
-        board.Width = 720;
+        var board = _board = RunParts.Board(panel, new Thickness(24));
         board.Padding = new Thickness(26, 18, 26, 20);
         board.HorizontalAlignment = HorizontalAlignment.Center;
         board.VerticalAlignment = VerticalAlignment.Center;
@@ -76,6 +88,10 @@ internal sealed class BackpackPopup : Grid
     internal void Show(Tab tab)
     {
         _tab = tab;
+        // The gear tab is wide (the figure, the worn pieces and the bag side by side); the others are a narrow board.
+        _board.HorizontalAlignment = tab == Tab.Gear ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        _board.Width = tab == Tab.Gear ? double.NaN : 720;
+        _board.MaxWidth = tab == Tab.Gear ? 1120 : double.PositiveInfinity;
         foreach (var (t, pick) in _tabs) pick.On = t == tab;
         _content.Content = tab switch
         {
@@ -86,14 +102,204 @@ internal sealed class BackpackPopup : Grid
         };
     }
 
-    private static UIElement GearTab() => new StackPanel
+    // ---- the gear tab ----
+
+    /// <summary>The run as it is now (a piece put on or sold changes it).</summary>
+    internal Run Run => _run;
+    internal string GearNote => _gearNoteText;
+    /// <summary>The ids of the bag, in order.</summary>
+    internal IReadOnlyList<string> Bag => _run.GearBag;
+    /// <summary>The words of the compare panel: the piece, what it changes against the one worn in its slot, one line each.</summary>
+    internal IReadOnlyList<string> CompareLines => _compare.Children.OfType<TextBlock>().Select(t => t.Text).ToArray();
+
+    private IReadOnlyList<Gear> WornPieces => RunGear.Worn(_run, _pack);
+
+    private UIElement GearTab()
     {
-        Children =
+        var worn = WornPieces;
+        _compare = new StackPanel { MinHeight = 140 };
+        _gearNote = RunParts.Words(_gearNoteText, 15, PageParts.Quiet, 2);
+        var grid = new Grid { MinHeight = 300 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(176) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
+
+        // The wizard with the pieces that show on it, and where the wizard stands.
+        var me = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+        var figure = new WizardFigure { Width = 124, Height = 198, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 6), Wearing = worn.Select(g => g.Look).ToArray() };
+        figure.Set(_run.School, Palette.SchoolColour(_run.School), Facing.Away, Pose.Stand);
+        AutomationProperties.SetAutomationId(figure, "GearWizard");
+        me.Children.Add(figure);
+        me.Children.Add(RunParts.Words($"{Palette.SchoolName(_run.School)} wizard", 17, Palette.Paper, 1).With(t => { t.FontWeight = FontWeights.Bold; t.HorizontalAlignment = HorizontalAlignment.Center; }));
+        me.Children.Add(RunParts.Words($"Level {_run.Level}", 16, PageParts.Quiet, 1).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
+        me.Children.Add(RunParts.Words($"Health {_run.Health} of {RunGear.MaxHealth(_run)}", 16, PageParts.Quiet, 1).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
+        me.Children.Add(RunParts.Words($"{_run.Gold} gold", 16, PageParts.Quiet, 0).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
+        grid.Children.Add(me);
+
+        // What is worn: one line for each slot.
+        var wornColumn = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
+        wornColumn.Children.Add(PageParts.Text("Worn", 19, Palette.Paper, 4, bold: true));
+        foreach (string slot in RunGear.Slots)
         {
-            RunParts.Words("Gear comes with a later update.", 19, Palette.Paper, 8),
-            RunParts.Words("Nothing to wear or carry yet: your wizard goes into every fight with its own spells alone.", 16, PageParts.Quiet),
-        },
-    };
+            var piece = worn.FirstOrDefault(g => g.Slot == slot);
+            wornColumn.Children.Add(WornRow(slot, piece));
+        }
+        Grid.SetColumn(wornColumn, 1);
+        grid.Children.Add(wornColumn);
+
+        // The bag, and the compare panel under it.
+        var bagColumn = new StackPanel();
+        bagColumn.Children.Add(PageParts.Text($"Bag ({_run.GearBag.Count})", 19, Palette.Paper, 4, bold: true));
+        var rows = new StackPanel();
+        foreach (var id in _run.GearBag) rows.Children.Add(BagRow(_pack.GearById(id)));
+        if (_run.GearBag.Count == 0) rows.Children.Add(RunParts.Words("Nothing in the bag. Chests, dungeons and the bazaar give gear.", 15, PageParts.Quiet, 4));
+        bagColumn.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 152, Focusable = false, Margin = new Thickness(0, 0, 0, 8) });
+        bagColumn.Children.Add(_compare);
+        bagColumn.Children.Add(_gearNote);
+        Grid.SetColumn(bagColumn, 2);
+        grid.Children.Add(bagColumn);
+
+        Preview(_selected is { } s && _run.GearBag.Contains(s) ? _pack.GearById(s) : null);
+        return grid;
+    }
+
+    private Border WornRow(string slot, Gear? piece)
+    {
+        var line = new DockPanel { Height = 32 };
+        var kind = PageParts.Text(GearText.SlotName(slot), 15, PageParts.Quiet).With(t => { t.Width = 66; t.VerticalAlignment = VerticalAlignment.Center; });
+        line.Children.Add(kind);
+        if (piece is not null)
+        {
+            var off = PageParts.Button("Take off", $"GearTakeOff_{slot}", () => TakeOff(piece.Id));
+            off.FontSize = 14;
+            off.Padding = new Thickness(10, 2, 10, 3);
+            DockPanel.SetDock(off, Dock.Right);
+            line.Children.Add(off);
+        }
+        line.Children.Add(PageParts.Text(piece?.Name ?? "nothing", 16, piece is null ? PageParts.Quiet : Palette.Paper, bold: piece is not null)
+            .With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
+        var row = new Border { Child = line, Background = Theme.FeltDeep, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 0, 4, 0), Margin = new Thickness(0, 0, 0, 4) };
+        AutomationProperties.SetAutomationId(row, $"GearWorn_{slot}");
+        AutomationProperties.SetName(row, piece is null ? $"{GearText.SlotName(slot)}: nothing" : $"{GearText.SlotName(slot)}: {piece.Name}");
+        if (piece is not null)
+        {
+            row.MouseEnter += (_, _) => Preview(piece);
+            row.MouseLeave += (_, _) => Preview(_selected is { } s && _run.GearBag.Contains(s) ? _pack.GearById(s) : null);
+        }
+        return row;
+    }
+
+    private Border BagRow(Gear piece)
+    {
+        var line = new DockPanel { Height = 32 };
+        int price = Bazaar.GearSellPrice(RunGear.Price(piece));
+        var sell = PageParts.Button($"Sell {price}", $"GearSell_{piece.Id}", () => Sell(piece.Id));
+        var equip = PageParts.Button("Wear", $"GearEquip_{piece.Id}", () => Equip(piece.Id), primary: true);
+        foreach (var b in new[] { sell, equip })
+        {
+            b.FontSize = 14;
+            b.Padding = new Thickness(10, 2, 10, 3);
+            b.Margin = new Thickness(4, 0, 0, 0);
+            DockPanel.SetDock(b, Dock.Right);
+            line.Children.Add(b);
+        }
+        equip.SetReason(RunGear.CanWear(_run, piece) ? null : RunGear.Equip(_run, _pack, piece.Id).Why);
+        line.Children.Add(PageParts.Text(GearText.SlotName(piece.Slot), 14, PageParts.Quiet).With(t => { t.Width = 58; t.VerticalAlignment = VerticalAlignment.Center; }));
+        line.Children.Add(PageParts.Text(piece.Name, 16, Palette.Paper, bold: true)
+            .With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
+        bool picked = _selected == piece.Id;
+        var row = new Border
+        {
+            Child = line, Background = picked ? Theme.Brush("#2f6162") : Theme.FeltDeep, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 0, 4, 0), Margin = new Thickness(0, 0, 6, 4),
+            Cursor = Cursors.Hand, BorderBrush = picked ? Theme.Brush(Sketch.Edge) : Brushes.Transparent, BorderThickness = new Thickness(1.5),
+        };
+        AutomationProperties.SetAutomationId(row, $"GearBag_{piece.Id}");
+        AutomationProperties.SetName(row, $"{GearText.SlotName(piece.Slot)}: {piece.Name}");
+        row.MouseEnter += (_, _) => Preview(piece);
+        row.MouseLeave += (_, _) => Preview(_selected is { } s && _run.GearBag.Contains(s) ? _pack.GearById(s) : null);
+        row.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource is not ActionButton) { Select(piece.Id); e.Handled = true; } };
+        return row;
+    }
+
+    /// <summary>Picks a piece of the bag for the compare panel (a click on its row).</summary>
+    internal void Select(string gearId)
+    {
+        if (!_run.GearBag.Contains(gearId)) return;
+        _selected = gearId;
+        _gearNoteText = "";
+        if (_tab == Tab.Gear) Show(Tab.Gear);
+    }
+
+    /// <summary>Fills the compare panel. A bag piece: what it changes against the piece worn in its slot (each stat before, after and the change). A worn piece: its own stats.
+    /// Null: a hint. The numbers come from <see cref="GearText"/>, the one place that reads them off the piece.</summary>
+    internal void Preview(Gear? piece)
+    {
+        _compare.Children.Clear();
+        if (piece is null)
+        {
+            _compare.Children.Add(RunParts.Words("Click a piece in the bag to see what it changes. Wear puts it on in its slot; the piece that was there goes into the bag.", 15, PageParts.Quiet, 2));
+            return;
+        }
+        bool isWorn = _run.GearWorn.Contains(piece.Id) && !_run.GearBag.Contains(piece.Id);
+        var sameSlot = WornPieces.FirstOrDefault(g => g.Slot == piece.Slot);
+        _compare.Children.Add(PageParts.Text(piece.Name, 18, Palette.Paper, 0, bold: true).With(t => t.TextWrapping = TextWrapping.Wrap));
+        string school = piece.SchoolOnly ? $"{Palette.SchoolName(piece.School)} only" : "any school";
+        _compare.Children.Add(PageParts.Text($"{GearText.SlotName(piece.Slot)}, level {piece.Level}, {school}", 14, PageParts.Quiet, 3));
+        if (isWorn)
+        {
+            _compare.Children.Add(PageParts.Text("Worn now.", 15, PageParts.Quiet, 2));
+            foreach (var stat in GearText.Stats(piece)) _compare.Children.Add(StatLine($"{stat.Label}  {stat.Text}", PageParts.Quiet));
+        }
+        else
+        {
+            _compare.Children.Add(PageParts.Text(sameSlot is null ? $"Nothing is worn in the {piece.Slot} slot." : $"Against {sameSlot.Name}:", 15, PageParts.Quiet, 2));
+            var changes = GearText.Compare(sameSlot, piece);
+            foreach (var c in changes)
+                _compare.Children.Add(StatLine($"{c.Label}  {c.BeforeText} to {c.AfterText}  ({c.Text})", c.Better ? "#8fd06a" : PageParts.Bad));
+            if (changes.Count == 0) _compare.Children.Add(StatLine("No difference in the stats.", PageParts.Quiet));
+        }
+        if (GearText.DeckLine(piece) is { } deck) _compare.Children.Add(StatLine(deck, Palette.Paper));
+        foreach (var card in GearText.Cards(piece, _pack)) _compare.Children.Add(StatLine($"Item card: {card}", Palette.Paper));
+    }
+
+    private static TextBlock StatLine(string text, string colour) => PageParts.Text(text, 15, colour, 1).With(t => t.TextWrapping = TextWrapping.Wrap);
+
+    /// <summary>Wears a piece of the bag; the one worn in its slot goes into the bag. <see cref="RunGear.Equip"/> says no (too low a level, another school's piece) and why.</summary>
+    internal void Equip(string gearId)
+    {
+        var deal = RunGear.Equip(_run, _pack, gearId);
+        Settle(deal, deal.Ok ? $"You put on {_pack.GearById(gearId).Name}." : null);
+        if (deal.Ok) _selected = null;
+        if (_tab == Tab.Gear) Show(Tab.Gear);
+    }
+
+    /// <summary>Takes a worn piece off into the bag.</summary>
+    internal void TakeOff(string gearId)
+    {
+        var deal = RunGear.Unequip(_run, _pack, gearId);
+        Settle(deal, deal.Ok ? $"You took off {_pack.GearById(gearId).Name}." : null);
+        if (_tab == Tab.Gear) Show(Tab.Gear);
+    }
+
+    /// <summary>Sells a piece of the bag for the share <see cref="Bazaar.SellGear"/> pays, after the player says yes.</summary>
+    internal void Sell(string gearId)
+    {
+        var piece = _pack.GearById(gearId);
+        int price = Bazaar.GearSellPrice(RunGear.Price(piece));
+        if (!Sketch.Ask(Window.GetWindow(this), "Sell", $"Sell {piece.Name} for {price} gold?", "Sell", "Keep it")) return;
+        var deal = Bazaar.SellGear(_run, _pack, gearId);
+        Settle(deal, deal.Ok ? $"You sold {piece.Name} for {price} gold." : null);
+        if (deal.Ok && _selected == gearId && !_run.GearBag.Contains(gearId)) _selected = null;
+        if (_tab == Tab.Gear) Show(Tab.Gear);
+    }
+
+    private void Settle(Bazaar.Deal deal, string? said)
+    {
+        _gearNoteText = _gearNote.Text = deal.Ok ? said ?? "" : deal.Why ?? "";
+        if (!deal.Ok) return;
+        _run = deal.Run;
+        RunChanged?.Invoke(_run);
+    }
 
     private UIElement DeckTab()
     {

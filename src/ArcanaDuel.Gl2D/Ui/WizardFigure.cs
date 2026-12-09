@@ -24,13 +24,30 @@ public sealed class WizardFigure : Element
     private const double Limb = 3.1;
 
     private static readonly SolidColorBrush Shadow = new(Color.Parse("#0a1a1b")) { Opacity = 0.42 };
-    private static readonly ConcurrentDictionary<(string School, string Colour, Pose Pose), IReadOnlyList<Layer>> WizardCache = new();
+    private static readonly ConcurrentDictionary<(string School, string Colour, Pose Pose, string Worn), IReadOnlyList<Layer>> WizardCache = new();
+    /// <summary>The four slots that show on a figure (the others have no place on it), in the order the cache key lists them.</summary>
+    private static readonly string[] WornSlots = { "hat", "robe", "boots", "wand" };
     private static readonly ConcurrentDictionary<(string Id, string Colour, Pose Pose, bool IsShape), IReadOnlyList<Layer>> MinionCache = new();
 
     /// <summary>One drawing of parts under one transform (the parts' halo goes under all of them, as one <c>DoodlePart.Draw</c> of WPF).</summary>
     private sealed record Layer(Matrix2D Transform, IReadOnlyList<DoodlePart> Parts);
 
     public WizardFigure() => IsHitTestVisible = false;
+
+    private IReadOnlyList<string> wearing = Array.Empty<string>();
+    private string worn = "";
+
+    /// <summary>The looks (<c>gear.hat.fire</c>, the <c>Look</c> of each worn piece, C7) of the gear this wizard wears. Only the hat, robe, boots and wand show on the figure; a piece worn in
+    /// another slot, or with no drawing, changes nothing. Empty = the wizard as it always was. The twin of the WPF <c>WizardFigure.Wearing</c>.</summary>
+    public IReadOnlyList<string>? Wearing
+    {
+        get => wearing;
+        set
+        {
+            wearing = value ?? Array.Empty<string>();
+            worn = string.Join("|", WornSlots.Select(slot => wearing.FirstOrDefault(k => k.StartsWith("gear." + slot + ".", StringComparison.Ordinal)) ?? ""));
+        }
+    }
 
     /// <summary>The school the figure is drawn for (the hat, hair, face and staff).</summary>
     public string School { get; private set; } = "fire";
@@ -77,7 +94,7 @@ public sealed class WizardFigure : Element
         {
             // The ground shadow stays put; the body moves for the pose.
             dc.DrawEllipse(Shadow, null, new Point(50, 155), Pose == Pose.Down ? 42 : 25, 5.5);
-            DrawLayers(dc, WizardCache.GetOrAdd((School, ColourHex, Pose), k => BuildWizard(k.School, k.Colour, k.Pose)));
+            DrawLayers(dc, WizardCache.GetOrAdd((School, ColourHex, Pose, worn), k => BuildWizard(k.School, k.Colour, k.Pose, k.Worn)));
         }
 
         dc.Pop();
@@ -113,10 +130,10 @@ public sealed class WizardFigure : Element
 
     // ---- a wizard ----
 
-    private static IReadOnlyList<Layer> BuildWizard(string school, string colour, Pose pose)
+    private static IReadOnlyList<Layer> BuildWizard(string school, string colour, Pose pose, string worn)
     {
         var layers = new List<Layer>();
-        var p = new Painter(school, colour, pose);
+        var p = new Painter(school, colour, pose, worn.Split('|', StringSplitOptions.RemoveEmptyEntries));
         switch (pose)
         {
             case Pose.Down:
@@ -233,11 +250,21 @@ public sealed class WizardFigure : Element
     {
         private readonly string school, colour;
         private readonly Pose pose;
+        private readonly string[] worn;
         private List<DoodlePart> parts = new();
         private Matrix2D place = Matrix2D.Identity;
         private double placeScale = 1;
 
-        public Painter(string school, string colour, Pose pose) => (this.school, this.colour, this.pose) = (school, colour, pose);
+        public Painter(string school, string colour, Pose pose, string[]? worn = null) => (this.school, this.colour, this.pose, this.worn) = (school, colour, pose, worn ?? Array.Empty<string>());
+
+        /// <summary>Draws the worn piece of this slot where the figure's own is, and says whether there was one (then the figure's own is left out). <paramref name="at"/> moves it in the 100 x 160 frame.</summary>
+        private bool Wear(string slot, Matrix2D at)
+        {
+            string? key = worn.FirstOrDefault(k => k.StartsWith("gear." + slot + ".", StringComparison.Ordinal));
+            if (key is null || !DoodleRender.Has(key)) return false;
+            parts.AddRange(DoodleRender.Parts(key, school == "death" ? "#8a8fb0" : colour, at));
+            return true;
+        }
 
         /// <summary>What was collected, handed over; the painter starts a new list.</summary>
         public IReadOnlyList<DoodlePart> Take()
@@ -279,12 +306,15 @@ public sealed class WizardFigure : Element
             Dot(far.X, far.Y, 4.0, Skin(), Ink, 1.5);
 
             // A bell of a robe with a wobbly hem, one flat shade on the far side, a rope belt and two hem spots.
-            Shape("M42 73 Q39 98 28 121 Q35 127 42 122 Q50 128 58 122 Q65 127 72 120 Q61 98 58 73 Q50 77 42 73 Z", robe, 2.0);
-            Detail("M42 74 Q39 98 29 121 Q35 126 40 123 Q45 99 47 76 Z", shade);
-            DetailLine("M37 99 Q50 105 63 98", 3.0, trim);
-            DetailLine("M58 101 Q61 107 59 112", 2.2, trim);
-            DetailDot(51, 115, 2.6, trim);
-            DetailDot(64, 114, 2.2, trim);
+            if (!Wear("robe", Matrix2D.Identity))
+            {
+                Shape("M42 73 Q39 98 28 121 Q35 127 42 122 Q50 128 58 122 Q65 127 72 120 Q61 98 58 73 Q50 77 42 73 Z", robe, 2.0);
+                Detail("M42 74 Q39 98 29 121 Q35 126 40 123 Q45 99 47 76 Z", shade);
+                DetailLine("M37 99 Q50 105 63 98", 3.0, trim);
+                DetailLine("M58 101 Q61 107 59 112", 2.2, trim);
+                DetailDot(51, 115, 2.6, trim);
+                DetailDot(64, 114, 2.2, trim);
+            }
 
             if (pose == Pose.Down) return;
 
@@ -306,8 +336,11 @@ public sealed class WizardFigure : Element
             }
         }
 
-        private void Shoe(double x, double y, string trim) =>
+        private void Shoe(double x, double y, string trim)
+        {
+            if (Wear("boots", Matrix2D.Translate((float)x, (float)y))) return;
             Shape(FormattableString.Invariant($"M{x - 4} {y + 3.4} Q{x - 5} {y - 3} {x} {y - 2.6} Q{x + 9} {y - 2} {x + 9} {y + 3.4} Z"), trim, 1.7);
+        }
 
         // ---- the head ----
 
@@ -437,6 +470,7 @@ public sealed class WizardFigure : Element
 
         public void Hat()
         {
+            if (Wear("hat", Matrix2D.Identity)) return;
             string hat = school == "death" ? "#4d4f69" : Mix(colour, "#241a30", 0.82);
             string trim = Trim();
             const string seat = "Q50 37 34 45 Z";       // where every crown sits on the brim
@@ -494,6 +528,7 @@ public sealed class WizardFigure : Element
         /// <summary>The school's sign, drawn round 0,0 and moved to the staff's tip: the parts take that place, and their pen widths (in frame pixels) are divided by its size.</summary>
         private void Sign(double x, double y, double s)
         {
+            if (Wear("wand", new Matrix2D((float)s, 0, 0, (float)s, (float)x, (float)y))) return;
             place = Matrix2D.Multiply(Matrix2D.Scale((float)s, (float)s), Matrix2D.Translate((float)x, (float)y));
             placeScale = s;
             try
