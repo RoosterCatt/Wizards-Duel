@@ -12,7 +12,8 @@ namespace ArcanaDuel.Play;
 public static class LogText
 {
     /// <summary>The lines for the duel log on the screen (user, 2026-12-05): only the spells and what they did in damage and healing, damage
-    /// and healing over time, who is defeated or back, and the end. No pips, draws, discards, effects or passes.</summary>
+    /// and healing over time, who is defeated or back, and the end. No pips, draws, discards or effects. A pass IS said (user 2026-12-09, P1 note 11:
+    /// "the combat log should say if someone passes", every mode): a wizard that chose to pass, had nothing to cast, or lost the turn to a stun.</summary>
     public static IReadOnlyList<LogLine> Short(DuelStep step)
     {
         ArgumentNullException.ThrowIfNull(step);
@@ -25,6 +26,8 @@ public static class LogText
                 return lines;
             }
             case DuelStep.OverTimeTicked or DuelStep.OutOfCards or DuelStep.Defeated or DuelStep.Revived or DuelStep.DuelOver or DuelStep.PersonLeft:
+                return For(step);
+            case DuelStep.Passed:
                 return For(step);
             case DuelStep.PactTurned { Damage: > 0 }:
                 return For(step);

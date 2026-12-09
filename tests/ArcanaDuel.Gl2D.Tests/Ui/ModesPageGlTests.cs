@@ -499,7 +499,7 @@ public sealed class ModesPageGlTests : IDisposable
         var third = Router("three", "Odo");
         Join(third, host, guest);
         ClickButton(host, "Back");
-        Expect<TitleScreen>(host, AppRouter.Route.Title);                                                    // the host to the title (D2)
+        Expect<OthersPage>(host, AppRouter.Route.Others);                                                    // the host to Play with others, where it opened the lobby (D2, P1 note 10: it was the title)
         Assert.Null(host.Lobby);
         Assert.True(Pump(() => third.CurrentRoute == AppRouter.Route.Others && ((OthersPage)third.Current).Problem == "The host closed the lobby.", 10, host, third),
             $"{third.CurrentRoute}");                                                                        // the guest goes to Play with others with the message
@@ -517,6 +517,96 @@ public sealed class ModesPageGlTests : IDisposable
         Expect<OthersPage>(guest, AppRouter.Route.Others);
         Assert.IsType<LobbyScreen>(host.Current);
         Assert.NotNull(host.Lobby);
+    }
+
+    // ---------------------------------------------------------------- P1 note 10: Back in the lobby flow never jumps to the main menu (user, 2026-12-09)
+    // Every path of Back, reproduced one by one: solo (Title -> Play), a hosted lobby (Play with others -> Open a lobby) and a joined one.
+
+    [Fact]
+    public void Back_Solo_EveryPageGoesBackToWhereItCameFrom_AndTheModesPageToTheTitle()
+    {
+        var router = Router("here");
+        ClickButton(router, "Play");
+        Expect<ModesPage>(router, AppRouter.Route.Modes);
+
+        // Each mode's own page: Back is the modes page (never the title), with that mode still picked.
+        PickMode(router, "duel");
+        ClickButton(router, "Go");
+        Expect<StartScreen>(router, AppRouter.Route.Start);
+        ClickButton(router, "Back");
+        Assert.Equal("duel", Expect<ModesPage>(router, AppRouter.Route.Modes).SelectedMode);
+
+        PickMode(router, "tournament");
+        ClickButton(router, "Go");
+        Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
+        ClickButton(router, "Back");
+        Assert.Equal("tournament", Expect<ModesPage>(router, AppRouter.Route.Modes).SelectedMode);
+
+        PickMode(router, "bosses");
+        ClickButton(router, "Go");
+        Assert.True(Expect<ModesPage>(router, AppRouter.Route.Modes).BossListOpen);
+        ClickButton(router, "Choose");
+        Expect<BossPage>(router, AppRouter.Route.Bosses);
+        ClickButton(router, "Back");
+        Assert.Equal("bosses", Expect<ModesPage>(router, AppRouter.Route.Modes).SelectedMode);
+
+        // The modes page itself: Back is where Play was pressed, the title.
+        ClickButton(router, "Back");
+        Expect<TitleScreen>(router, AppRouter.Route.Title);
+        // CONTROL: the title is not where every Back lands: the three pages above all stopped on the modes page first (asserted above), and Play still opens the modes page.
+        ClickButton(router, "Play");
+        Expect<ModesPage>(router, AppRouter.Route.Modes);
+    }
+
+    [Fact]
+    public void Back_HostedLobby_ModesPage_ClosesTheLobby_AndGoesToPlayWithOthers_NotTheTitle()
+    {
+        var router = Router("here");
+        ClickButton(router, "Play with others");
+        ClickButton(router, "Open a lobby");
+        Expect<ModesPage>(router, AppRouter.Route.Modes);
+        Assert.NotNull(router.Lobby);
+
+        ClickButton(router, "Back");                                                                         // the lobby's page, "Back": where the player came through
+        var others = Expect<OthersPage>(router, AppRouter.Route.Others);
+        Assert.Null(router.Lobby);                                                                           // the host's lobby is closed (the C3 rule stays)
+        Assert.Equal("", others.Problem);                                                                    // no "host closed" message for the host: it was their own wish
+
+        // The Back of that page is the title, where Play with others was opened (control: the chain is Title -> Others -> Lobby, and Back walks it backwards one step at a time).
+        ClickButton(router, "Back");
+        Expect<TitleScreen>(router, AppRouter.Route.Title);
+    }
+
+    [Fact]
+    public void Back_HostedLobby_SubSteps_GoToTheModesPage_TheLobbyStays_AndGuestsFollow()
+    {
+        var (host, guest) = Joined("Zed", "Ben");
+        Assert.True(Pump(() => ((HostLobby)host.Lobby!).State.People.Count == 2 && guest.Lobby!.State.People.Count == 2, 10, host, guest));
+        foreach (var (mode, step) in new[] { ("duel", LobbyStep.Duel), ("tournament", LobbyStep.Tournament), ("bosses", LobbyStep.Bosses) })
+        {
+            HostGoes(host, mode, guest);
+            Assert.True(Pump(() => ((HostLobby)host.Lobby!).State.Step == step && guest.Lobby!.State.Step == step, 10, host, guest), $"{mode}: both on the page");
+            Assert.IsNotType<ModesPage>(host.Current);
+            ClickButton(host, host.Current is LobbyScreen { OpenBossList: not null } ? "Close" : "Back");     // the boss list's Close is its Back
+            Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Modes && guest.CurrentRoute == AppRouter.Route.Modes, 10, host, guest), $"{mode}: Back goes to the modes page, for the guest too ({host.CurrentRoute}, {guest.CurrentRoute})");
+            Assert.Equal(LobbyStep.Modes, ((HostLobby)host.Lobby!).State.Step);
+            Assert.NotNull(host.Lobby);                                                                      // not closed, not the title or Play with others
+            Assert.NotNull(guest.Lobby);
+        }
+    }
+
+    [Fact]
+    public void Back_Guest_OnTheModesPage_LeavesToPlayWithOthers_AndTheHostStaysOnItsModesPage()
+    {
+        var (host, guest) = Joined("Zed", "Ben");
+        ClickButton(guest, "Back");
+        Expect<OthersPage>(guest, AppRouter.Route.Others);                                                   // Play with others, where the guest joined from; not the title
+        Assert.Null(guest.Lobby);
+        Assert.True(Pump(() => ((HostLobby)host.Lobby!).State.People.Count == 1, 10, host, guest), "the host sees them go");
+        Expect<ModesPage>(host, AppRouter.Route.Modes);
+        // The guest's Back there is the title (the page was opened from it).
+        ClickButton(guest, "Back");
+        Expect<TitleScreen>(guest, AppRouter.Route.Title);
     }
 
     [Fact]

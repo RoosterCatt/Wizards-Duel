@@ -158,8 +158,10 @@ internal static class DuelSetup
     }
 
     /// <summary>Gives every computer wizard, and the people <paramref name="random"/> says yes to, a school if it has none yet and a random deck:
-    /// ready-made or one of <paramref name="homeMade"/>. Only the computer that makes the plan knows those decks, so they go into the plan.</summary>
-    public static DuelPlan DealRandomDecks(ContentPack pack, DuelPlan plan, IReadOnlyList<Deck> homeMade, Func<Seat, bool> random)
+    /// ready-made or one of <paramref name="homeMade"/>. Only the computer that makes the plan knows those decks, so they go into the plan.
+    /// <paramref name="enemyCardLevelCap"/> (P1 note 2, the plain wizards of a PvP event of a run): the wizards of side B hold only cards of that level or lower, see
+    /// <see cref="DeckRules.CappedPool"/>; the pool is cut before the roll, so a seat still takes exactly one roll. null = no cap, the deck is dealt as always.</summary>
+    public static DuelPlan DealRandomDecks(ContentPack pack, DuelPlan plan, IReadOnlyList<Deck> homeMade, Func<Seat, bool> random, int? enemyCardLevelCap = null)
     {
         var pick = new Random(unchecked(plan.Seed * 31 + 17));      // a row of its own, so the schools of a seed stay what they were
         SeatPlan[] Side(int team, IReadOnlyList<SeatPlan> seats, int enemies) => seats.Select((seat, i) =>
@@ -167,6 +169,7 @@ internal static class DuelSetup
             if (seat.Character is not null || seat.Deck is not null || (seat.Person is not null && !random(new Seat(team, i)))) return seat;
             string school = Resolve(seat.School, pick);
             var pool = DeckRules.RandomPool(pack, school, plan.Format, plan.Level, seats.Count, enemies, homeMade, plan.PetPlaces);
+            if (team == 1 && enemyCardLevelCap is int cap) pool = DeckRules.CappedPool(pack, pool, school, plan.Format, plan.Level, cap);
             return seat with { School = school, Deck = pool.Count > 0 ? pool[pick.Next(pool.Count)] : null };
         }).ToArray();
         return plan with { SideA = Side(0, plan.SideA, plan.SideB.Count), SideB = Side(1, plan.SideB, plan.SideA.Count) };
@@ -203,9 +206,9 @@ internal static class DuelSetup
             {
                 if (seats[i].Character is { } id)
                 {
-                    // A boss: as the card file has it, no dice rolled for it.
+                    // A boss: as the card file has it, no dice rolled for it. A run's enemy (P1 note 3) caps its authored deck to the node level, its boss spells excepted.
                     var def = pack.Characters.First(ch => ch.Id == id);
-                    var boss = CharacterOf(pack, def);
+                    var boss = CharacterOf(pack, def, seats[i].CardLevelCap);
                     levels[boss] = def.Build.Level;
                     controllers[boss] = new DuelistAiController(LegalSchoolSpells(pack, def.Build.SchoolId, plan.Format, def.Build.Level));
                     if (team != own.Team) opponentKind = "duelist";
@@ -249,11 +252,13 @@ internal static class DuelSetup
         plan.SideA.Concat(plan.SideB).All(s => s?.Character is null
             || (s.Person is null && pack.Characters.Any(c => c.Id == s.Character && c.Build.Deck is not null)));
 
-    /// <summary>A character of the card file with its own deck (main and side), its own level and numbers.</summary>
-    private static Combatant CharacterOf(ContentPack pack, CharacterDef def)
+    /// <summary>A character of the card file with its own deck (main and side), its own level and numbers. <paramref name="cardLevelCap"/> (P1 note 3, a run's PvE enemy):
+    /// cap its authored deck to cards at or below that level, its own boss spells excepted (<see cref="DeckRules.CapCharacterDeck"/>); null = its deck as authored.</summary>
+    private static Combatant CharacterOf(ContentPack pack, CharacterDef def, int? cardLevelCap = null)
     {
-        var build = def.Build;
-        var deck = build.Deck!;
+        // The deck the character fights with (P1 note 3: capped to the node level for a run's enemy): used both for the drawn cards (CardPiles below) and the build's own Deck metadata.
+        var deck = cardLevelCap is int cap ? DeckRules.CapCharacterDeck(pack, def.Build.Deck!, cap) : def.Build.Deck!;
+        var build = def.Build with { Deck = deck };
         // A boss's deck may hold the spells only bosses have.
         List<Spell> Cards(IReadOnlyList<DeckCard> cards) => cards.SelectMany(c => Enumerable.Repeat(pack.AnySpell(c.SpellId) ?? pack.Spell(c.SpellId), c.Copies)).ToList();
         var main = Cards(deck.Cards);

@@ -233,8 +233,9 @@ public class LogTextTests
         var v = V();
         Assert.Equal(new[] { "Borin has run out of cards." }, Log(new DuelStep.OutOfCards(Borin) { Before = v, After = v }));
         Assert.Equal(new[] { "Borin has run out of cards." }, Texts(LogText.Short(new DuelStep.OutOfCards(Borin) { Before = v, After = v })));
-        // Control: the step before it, a plain pass, stays out of the short log, so the line above is there because of the rule and not by default.
-        Assert.Empty(LogText.Short(new DuelStep.Passed(Borin, PassReason.NoCards) { Before = v, After = v }));
+        // Control: a step the short log leaves out stays out, so the line above is there because of the rule and not by default. (A plain pass used to be this control;
+        // since P1 note 11 the short log says passes too: PassLogTests.)
+        Assert.Empty(LogText.Short(new DuelStep.PipGained(Borin, false) { Before = v, After = v }));
     }
 
     [Fact]

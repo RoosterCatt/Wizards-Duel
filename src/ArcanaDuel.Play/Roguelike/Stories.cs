@@ -156,7 +156,7 @@ public static class Stories
     /// <see cref="StepResult.OffersReward"/> (the window shows it as it shows a win's); a pack is <see cref="Rewards.Pack"/>, all five cards kept (<see cref="Runs.WithCards"/>).
     /// The node is finished in every case.
     /// </summary>
-    public static StoryResult Resolve(Run run, MapNode node, ContentPack pack, int storySeed, int choice)
+    public static StoryResult Resolve(Run run, MapNode node, ContentPack pack, int storySeed, int choice, bool addToDeck = false)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -188,7 +188,7 @@ public static class Stories
             case StoryRewardKind.Pack:
                 var cards = Rewards.Pack(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, "story-pack"));
                 string names = cards.Count == 0 ? " No card fits you yet." : $" {cards.Count} cards join your collection: {string.Join(", ", cards.Select(c => c.Name))}.";
-                return new StoryResult(Plain(Runs.WithCards(done, cards)), picked.Result + names, cards);
+                return new StoryResult(Plain(Runs.GainCards(done, cards, pack, addToDeck)), picked.Result + names, cards);
             default:
                 throw new ArgumentOutOfRangeException(nameof(reward), reward.Kind, "Not a reward of a story.");
         }

@@ -162,22 +162,23 @@ public class RunDuelsTests
         }
     }
 
-    [Theory]
-    [InlineData(1, 1)]
-    [InlineData(9, 1)]
-    [InlineData(10, 2)]
-    [InlineData(95, 2)]
-    public void Enemies_OneBelow10_TwoFrom10(int level, int enemies)
+    [Fact]
+    public void Enemies_OneBelowN_TwoFromN()
     {
-        foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel })
-        {
-            var plan = RunDuels.Duel(RunAt(level, 400), Node(level, kind), Pack).Plan;
-            Assert.Equal(enemies, plan.SideB.Count);
-            Assert.Single(plan.SideA);
-            Assert.All(plan.SideB, s => Assert.Equal(level, s.Level));
-        }
-        // CONTROL: the two sides of the line differ.
-        Assert.NotEqual(RunDuels.Duel(RunAt(9, 400), Node(9), Pack).Plan.SideB.Count, RunDuels.Duel(RunAt(10, 400), Node(10), Pack).Plan.SideB.Count);
+        // [user] One enemy below RunDuels.TwoEnemiesFromLevel, two from it. The threshold is a user lever (P1 Wave 3, now 20): the test reads the constant so it never hardcodes the number.
+        int n = RunDuels.TwoEnemiesFromLevel;
+        foreach (int level in new[] { 1, n - 1, n, n + 50 })
+            foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel })
+            {
+                var plan = RunDuels.Duel(RunAt(level, 400), Node(level, kind), Pack).Plan;
+                Assert.Equal(RunDuels.EnemyCount(level), plan.SideB.Count);           // the public rule
+                Assert.Equal(level < n ? 1 : 2, plan.SideB.Count);                    // one below, two from
+                Assert.Single(plan.SideA);
+                Assert.All(plan.SideB, s => Assert.Equal(level, s.Level));
+            }
+        // CONTROL: one below the threshold has fewer enemies than at it.
+        Assert.NotEqual(RunDuels.Duel(RunAt(n - 1, 400), Node(n - 1), Pack).Plan.SideB.Count,
+                        RunDuels.Duel(RunAt(n, 400), Node(n), Pack).Plan.SideB.Count);
     }
 
     [Fact]

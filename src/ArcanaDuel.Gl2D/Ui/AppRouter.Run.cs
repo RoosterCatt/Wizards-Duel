@@ -67,13 +67,14 @@ public sealed partial class AppRouter
     private void ShowRunMap(BackpackPopup.Tab? backpack = null)
     {
         DisposeSession();
-        var page = new RunMapPage(run!, settings.Speed, Pack) { Save = SaveRun };
+        var page = new RunMapPage(run!, settings.Speed, Pack, settings.AddWonCardsToDeck) { Save = SaveRun };
         page.NodeChosen += EnterNode;
         page.RunChanged += changed => { run = changed; if (player is not null) player = RunGear.RecordSetWorn(players, player, changed, Pack, out _); };   // a full school set worn counts the moment it is put on (RunStore.Save records it too). Gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
         page.Closed += ShowModes;
         page.DeckEditWanted += ShowRunDeck;
         page.SaveQuitWanted += ShowModes;
         page.SpeedChosen += speed => Remember(settings with { Speed = speed });
+        page.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on });      // P1 note 7: saved with the settings
         Show(page);
         if (backpack is { } tab) page.OpenBackpack(tab);
     }
@@ -89,7 +90,7 @@ public sealed partial class AppRouter
         {
             var deal = RunGear.Unequip(run!, Pack, id);
             if (deal.Ok) run = deal.Run;
-        });
+        }, Clear: () => run = Runs.ClearDeck(run!, Pack));
         var editor = new DeckEditor(Pack, deck, r.Level, Runs.DeckPool(r, deck), made => run = Runs.WithDeck(run!, made), schoolLocked: true, gear: gear);
         editor.Closed += () => ShowRunMap(BackpackPopup.Tab.Deck);
         Show(editor);
@@ -97,12 +98,14 @@ public sealed partial class AppRouter
 
     private void EnterNode(MapNode node)
     {
+        // A fight never starts with an empty deck (P1 note 5): it would be lost on the first turn (out of cards). The map stays and says why.
+        if (Runs.WhyNoFight(run!, node, Pack) is { } why) { Sketch.Ask(root, "Empty deck", why); return; }
         if (node.Kind is EventKind.Duel or EventKind.PvPDuel or EventKind.Boss)
         {
             PlayRunFight(RunDuels.Duel(run!, node, Pack), node, () => run!, step => AfterStep(node, step));
             return;
         }
-        var page = new RunEventPage(run!, node, Pack);
+        var page = new RunEventPage(run!, node, Pack) { AddWonCardsToDeck = settings.AddWonCardsToDeck };
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Show(page); page.FightEnded(step); });
         page.Finished += step => AfterStep(node, step);
         page.Closed += ShowModes;
@@ -162,7 +165,7 @@ public sealed partial class AppRouter
         var page = new RewardPickPage(offers[at], run!.Level, run);
         page.Taken += cards =>
         {
-            run = Runs.WithCards(run!, cards);
+            run = Runs.GainCards(run!, cards, Pack, settings.AddWonCardsToDeck);      // the setting "Add won cards to my deck" (P1 note 7)
             ShowRewards(offers, at + 1);
         };
         page.Closed += ShowModes;

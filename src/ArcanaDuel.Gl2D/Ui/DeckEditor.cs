@@ -14,7 +14,8 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// <summary>What a run's deck editor knows of the worn gear (C7): the limits the worn deck piece sets (<see cref="RunGear.Limits"/>), the item cards the pieces bring, each with the piece
 /// that brings it (<see cref="RunGear.ItemCardSources"/>), and what a click on one does: it takes that piece off (<see cref="RunGear.Unequip"/>), so its item cards leave the deck.
 /// All three are asked again each time the editor is drawn, so they follow the run. The Gl2D twin of the WPF <c>DeckGear</c>.</summary>
-public sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string> TakeOff);
+/// <param name="Clear">The Clear button (P1 note 5): the router clears the run's deck, the item cards' gear and puts the cards back in the collection (<see cref="Runs.ClearDeck"/>).</param>
+public sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string> TakeOff, Action? Clear = null);
 
 /// <summary>
 /// Changes one of the player's own decks. All cards are on the left: a click puts one in, a right click takes one out. A card with several versions shows them first. The list
@@ -50,6 +51,8 @@ public sealed class DeckEditor : ScreenPage
     private readonly TextBlock _hint = PageParts.Text("", 15);
     private readonly StackPanel _rows = new();
     private readonly StackPanel _foot = new();
+    /// <summary>"Clear" (user 2026-12-09, P1 note 5): the deck goes to 0 cards, main, treasure and item cards, after one question.</summary>
+    private ActionButton? _clear;
     private readonly VersionChoice _versions = new();
     private readonly Dictionary<string, (ActionButton Less, ActionButton More)> _buttons = new();
     private readonly Dictionary<string, ActionButton> _spellsButtons = new();
@@ -344,6 +347,7 @@ public sealed class DeckEditor : ScreenPage
         top.Children.Add(_hint);
 
         var scroll = PageParts.Scroll(_rows, VerticalAlignment.Top);
+        scroll.ClipHitTest = true;                      // the rows scrolled out of sight must not take the clicks meant for the Clear button below the list
         _rows.HorizontalAlignment = HorizontalAlignment.Stretch;
 
         var panel = new DockPanel();
@@ -469,6 +473,30 @@ public sealed class DeckEditor : ScreenPage
         return used < have ? null : have == 1 ? $"You {own} only one of this card {from}." : $"You {own} only {have} of this card {from}.";
     }
 
+    /// <summary>The Clear button of the page (a new one with each drawing of the foot).</summary>
+    internal ActionButton? ClearButton { get; private set; }
+
+    /// <summary>What there is to clear: a card in the main deck or the treasure pile, or an item card of the worn gear.</summary>
+    internal bool HasCards => DeckRules.Count(Deck, false) > 0 || DeckRules.Count(Deck, true) > 0 || (_gear?.Items().Count ?? 0) > 0;
+
+    /// <summary>The Clear button: asks once (the answer comes to the callback), then <see cref="ClearAll"/>.</summary>
+    internal void AskClear()
+    {
+        if (!HasCards) return;
+        string words = _gear is null
+            ? "Take every card out of this deck, the main cards and the treasure cards? The deck will have no cards."
+            : "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection, and the gear that brings item cards goes to your bag. A deck with no cards cannot fight.";
+        Sketch.Ask(Over, "Clear the deck", words, "Clear", "Keep it", answered: yes => { if (yes) ClearAll(); });
+    }
+
+    /// <summary>The deck goes to 0 cards. In a run the router puts the cards back in the collection and the item cards' gear in the bag first (<see cref="DeckGear.Clear"/>).</summary>
+    internal void ClearAll()
+    {
+        _gear?.Clear?.Invoke();
+        Take(DeckRules.Clear(Deck));
+        Refresh();
+    }
+
     private void Take(Deck deck)
     {
         Deck = deck;
@@ -524,6 +552,13 @@ public sealed class DeckEditor : ScreenPage
         pvp.Margin = new Thickness(0, 10, 6, 0);
         _foot.Children.Add(pvp);
         if (_book is { IsSaved: false }) _foot.Children.Add(PageParts.Text("This deck could not be saved on this computer.", 15, PageParts.Bad));
+        _clear = ClearButton = PageParts.Button("Clear", AskClear);
+        _clear.FontSize = 16;
+        _clear.Padding = new Thickness(14, 5, 14, 6);
+        _clear.Margin = new Thickness(0, 12, 0, 0);
+        _clear.HorizontalAlignment = HorizontalAlignment.Left;
+        _clear.SetReason(HasCards ? null : "There is nothing in the deck to clear.");
+        _foot.Children.Add(_clear);
 
         _browser.RefreshBadges();
         ShowVersions();

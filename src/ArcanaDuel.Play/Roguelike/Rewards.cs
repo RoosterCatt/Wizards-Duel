@@ -47,13 +47,80 @@ public static class Rewards
         return chance > 0 && new SeededRandom(RunSeeds.For(seed, run.Arc, 0, "packdrops")).NextDouble() < chance;
     }
 
-    /// <summary>Up to 3 different cards the player may take one of: rewardable, <c>Level</c> at or below the run's level, of the run's school or universal.</summary>
+    /// <summary>[ours, P1 note 12, banked] With an enchantment card to be had, the special slot of a pick is one: this share of the time, a support card the rest.</summary>
+    public const double SpecialEnchantChance = 0.50;
+
+    /// <summary>[ours, P1 note 12, banked] The special support card is one of the player's own school this share of the time, a <see cref="IsUniversalCharm"/> the rest.</summary>
+    public const double SpecialOwnSchoolChance = 0.80;
+
+    /// <summary>
+    /// Up to 3 different cards the player may take one of: rewardable, <c>Level</c> at or below the run's level, of the run's school or universal (<see cref="Eligible"/>).
+    /// One of them is the SPECIAL slot, a support or enchantment card (P1 note 12, user 2026-12-09): when an enchantment card is eligible, an enchantment
+    /// <see cref="SpecialEnchantChance"/> of the time and a support card the rest; else always a support card. The support card is <see cref="SpecialOwnSchoolChance"/> of the time
+    /// one of the player's own school, the rest a <see cref="IsUniversalCharm"/>; an empty one gives way to the other, and when there is no support card at all the slot is an
+    /// ordinary eligible card. The other two are drawn from the rest of the eligible cards as before. Fewer than three eligible cards give what there is.
+    /// Every roll comes from the one <paramref name="seed"/>, in a fixed order (what kind of special card, which pool, which card, then the other cards, then the place of the special
+    /// one in the row), so a reload gives the same cards. Packs and the dungeon's school spell do not use this.
+    /// </summary>
     public static IReadOnlyList<Spell> CardPick(Run run, ContentPack pack, int seed)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(pack);
-        return Draw(Eligible(pack, run.School, run.Level), PickSize, new SeededRandom(seed));
+        var eligible = Eligible(pack, run.School, run.Level);
+        if (eligible.Count == 0) return Array.Empty<Spell>();
+        var rng = new SeededRandom(seed);
+        var special = Special(run, eligible, rng);
+        var cards = Draw(eligible.Where(s => !ReferenceEquals(s, special)).ToArray(), PickSize - 1, rng).ToList();
+        cards.Insert((int)(rng.NextDouble() * (cards.Count + 1)), special);
+        return cards;
     }
+
+    /// <summary>The special card of <see cref="CardPick"/> for this seed (what a test measures); null when nothing is eligible.</summary>
+    internal static Spell? SpecialCard(Run run, ContentPack pack, int seed)
+    {
+        var eligible = Eligible(pack, run.School, run.Level);
+        return eligible.Count == 0 ? null : Special(run, eligible, new SeededRandom(seed));
+    }
+
+    /// <summary>Rolls the special card out of the eligible cards (not empty): three rolls, always, whatever the pools hold, so the rest of the pick never depends on which way it went.</summary>
+    private static Spell Special(Run run, IReadOnlyList<Spell> eligible, IRandom rng)
+    {
+        double kind = rng.NextDouble(), pool = rng.NextDouble(), at = rng.NextDouble();
+        var enchants = eligible.Where(s => s.IsEnchant).ToArray();
+        var support = eligible.Where(s => InPackKind(s, SupportKind)).ToArray();
+        var own = support.Where(s => string.Equals(s.SchoolId, run.School, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var charms = support.Where(IsUniversalCharm).ToArray();
+
+        Spell[] from;
+        if (enchants.Length > 0 && kind < SpecialEnchantChance) from = enchants;
+        else
+        {
+            var (first, second) = pool < SpecialOwnSchoolChance ? (own, charms) : (charms, own);
+            from = first.Length > 0 ? first : second;
+        }
+        if (from.Length == 0) from = eligible.ToArray();      // no support or enchantment card to be had: an ordinary card
+        return from[(int)(at * from.Length)];
+    }
+
+    /// <summary>[ours, P1 note 12] A "universal" trap, blade, weakness or shield: a card that costs at most one pip (<see cref="Spell.PipCost"/>) and holds nothing but those four, each either
+    /// not tied to a school (<c>Schools</c> empty: it works against, or boosts, every school) or on a card of a school that is not one of the seven (astral and shadow cards, which any wizard may have).</summary>
+    public static bool IsUniversalCharm(Spell spell)
+    {
+        if (spell.PipCost > 1) return false;
+        var effects = spell.AllEffects.ToArray();
+        if (effects.Length == 0) return false;
+        bool universalSchool = !Spell.SevenSchools.Contains(spell.SchoolId, StringComparer.OrdinalIgnoreCase);
+        return effects.All(e => e switch
+        {
+            TrapEffect t => universalSchool || NoSchool(t.Schools),
+            BladeEffect b => universalSchool || NoSchool(b.Schools),
+            WeaknessEffect w => universalSchool || NoSchool(w.Schools),
+            ShieldEffect s => universalSchool || NoSchool(s.Schools),
+            _ => false,
+        });
+    }
+
+    private static bool NoSchool(IReadOnlyList<string>? schools) => schools is null || schools.Count == 0;
 
     /// <summary>
     /// A pack of 5 cards, all kept. The band is the level rounded down to 10 (level 47: band 40): the pack holds cards whose level is in the band, up to the

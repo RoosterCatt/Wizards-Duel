@@ -75,6 +75,11 @@ public sealed record SeatPlan(string? School, string? Person = null, bool Easy =
     /// <summary>The ids of the gear this wizard wears (Roguelike, C7): <see cref="DuelSetup.Build"/> resolves them against the pack, so the wizard has their stats and
     /// their item cards (extra cards of the main deck, beside the deck's own). A <see cref="Character"/> seat keeps its own gear and ignores this. null = none.</summary>
     public IReadOnlyList<string>? GearIds { get; init; }
+
+    /// <summary>[P1 note 3, user 2026-12-09] For a PvE <see cref="Character"/> enemy seat of a run: the level its authored deck is capped to (the node/event level), so the enemy
+    /// fields only cards at or below the fight's level, like the player's deck (<see cref="DeckRules.CapCharacterDeck"/>; its own boss spells excepted). null = uncapped, as before
+    /// (also row-1 nodes, which are exempt). Ignored for a non-character seat (a plain wizard's cap is <see cref="DuelSetup.DealRandomDecks"/>'s <c>enemyCardLevelCap</c>).</summary>
+    public int? CardLevelCap { get; init; }
 }
 
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and

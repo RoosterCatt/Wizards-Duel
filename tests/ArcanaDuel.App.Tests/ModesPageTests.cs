@@ -444,7 +444,7 @@ public sealed class ModesPageTests : IDisposable
         SignIn(third, "Odo");
         Join(third, host);
         Press(host, "Back");
-        Page<TitleScreen>(host);                                                                     // the host to the title (D2)
+        Page<OthersPage>(host);                                                                      // the host to Play with others, where it opened the lobby (D2, P1 note 10: it was the title)
         Assert.Null(host.Lobby);
         Assert.True(Sta.Pump(() => third.Content is OthersPage { Problem: "The host closed the lobby." }, Wait), "the guest goes to Play with others with the message");
         Assert.Null(third.Lobby);
@@ -466,6 +466,116 @@ public sealed class ModesPageTests : IDisposable
             Page<OthersPage>(guest);
             Assert.IsType<LobbyScreen>(host.Content);
             Assert.NotNull(host.Lobby);
+        }
+        finally
+        {
+            guest.SaveAndClose();
+            host.SaveAndClose();
+        }
+    });
+
+    // ---- P1 note 10: Back in the lobby flow never jumps to the main menu (user, 2026-12-09) ----
+    // Every path of Back, reproduced one by one: solo (Title -> Play), a hosted lobby (Play with others -> Open a lobby) and a joined one.
+
+    [Fact]
+    public void Back_Solo_EveryPageGoesBackToWhereItCameFrom_AndTheModesPageToTheTitle() => Sta.Run(() =>
+    {
+        var window = Open("here", title: true);
+        Press(window, "TitlePlay");
+        SignIn(window, "RoosterCat");
+        Page<ModesPage>(window);
+
+        // Each mode's own page: Back is the modes page (never the title), with that mode still picked.
+        TapOn(window, "Mode_duel");
+        Press(window, "ModesGo");
+        Page<StartScreen>(window);
+        Press(window, "Back");
+        Assert.Equal("duel", Page<ModesPage>(window).SelectedMode);
+
+        TapOn(window, "Mode_tournament");
+        Press(window, "ModesGo");
+        Page<TournamentScreen>(window);
+        Press(window, "Back");
+        Assert.Equal("tournament", Page<ModesPage>(window).SelectedMode);
+
+        TapOn(window, "Mode_bosses");
+        Press(window, "ModesGo");
+        Assert.True(Page<ModesPage>(window).BossListOpen);
+        Press(window, "BossListChoose4v8");
+        Page<BossPage>(window);
+        Press(window, "Back");
+        Assert.Equal("bosses", Page<ModesPage>(window).SelectedMode);
+
+        // The modes page itself: Back is where Play was pressed, the title.
+        Press(window, "Back");
+        Page<TitleScreen>(window);
+        // CONTROL: the title is not where every Back lands: the three pages above all stopped on the modes page first (asserted above), and Play still opens the modes page.
+        Press(window, "TitlePlay");
+        Page<ModesPage>(window);
+        window.SaveAndClose();
+    });
+
+    [Fact]
+    public void Back_HostedLobby_ModesPage_ClosesTheLobby_AndGoesToPlayWithOthers_NotTheTitle() => Sta.Run(() =>
+    {
+        var window = Open("here");
+        SignIn(window, "RoosterCat");
+        ToOthers(window);
+        Press(window, "OpenLobby");
+        Page<ModesPage>(window);
+        Assert.NotNull(window.Lobby);
+
+        Press(window, "Back");                                                                       // the lobby's page, "Back": where the player came through
+        Page<OthersPage>(window);
+        Assert.Null(window.Lobby);                                                                   // the host's lobby is closed (the C3 rule stays)
+        Assert.Equal("", Page<OthersPage>(window).Problem);                                          // no "host closed" message for the host: it was their own wish
+
+        // The Back of that page is the title, where Play with others was opened (control: the chain is Title -> Others -> Lobby, and Back walks it backwards one step at a time).
+        Press(window, "Back");
+        Page<TitleScreen>(window);
+        window.SaveAndClose();
+    });
+
+    [Fact]
+    public void Back_HostedLobby_SubSteps_GoToTheModesPage_TheLobbyStays_AndGuestsFollow() => Sta.Run(() =>
+    {
+        var (host, guest) = Joined("one", "two", "Zed", "Ben");
+        try
+        {
+            Assert.True(Sta.Pump(() => ((HostLobby)host.Lobby!).State.People.Count == 2, Wait));
+            foreach (var (mode, step) in new[] { ("duel", LobbyStep.Duel), ("tournament", LobbyStep.Tournament), ("bosses", LobbyStep.Bosses) })
+            {
+                HostGoes(host, mode);
+                Assert.True(Sta.Pump(() => ((HostLobby)host.Lobby!).State.Step == step && guest.Lobby!.State.Step == step, Wait), $"{mode}: both on the page");
+                Assert.IsNotType<ModesPage>(host.Content);
+                Press(host, host.Content is LobbyScreen { OpenBossList: not null } ? "BossListClose" : "Back");   // the boss list's Close is its Back
+                Assert.True(Sta.Pump(() => host.Content is ModesPage && guest.Content is ModesPage, Wait), $"{mode}: Back goes to the modes page, for the guest too");
+                Assert.Equal(LobbyStep.Modes, ((HostLobby)host.Lobby!).State.Step);
+                Assert.NotNull(host.Lobby);                                                          // not closed, not the title or Play with others
+                Assert.NotNull(guest.Lobby);
+            }
+        }
+        finally
+        {
+            guest.SaveAndClose();
+            host.SaveAndClose();
+        }
+    });
+
+    [Fact]
+    public void Back_Guest_OnTheModesPage_LeavesToPlayWithOthers_AndTheHostStaysOnItsModesPage() => Sta.Run(() =>
+    {
+        var (host, guest) = Joined("one", "two", "Zed", "Ben");
+        try
+        {
+            Press(guest, "Back");
+            Page<OthersPage>(guest);                                                                 // Play with others, where the guest joined from; not the title
+            Assert.Null(guest.Lobby);
+            Assert.True(Sta.Pump(() => ((HostLobby)host.Lobby!).State.People.Count == 1, Wait), "the host sees them go");
+            Page<ModesPage>(host);
+            // The guest's Back there is the title (the page was opened from it).
+            Press(guest, "Back");
+            Page<TitleScreen>(guest);
         }
         finally
         {

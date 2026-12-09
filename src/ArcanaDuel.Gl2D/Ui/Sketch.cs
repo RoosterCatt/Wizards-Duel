@@ -102,7 +102,8 @@ public static class Sketch
         ArgumentNullException.ThrowIfNull(over);
         if (Answer is { } hook)
         {
-            answered?.Invoke(hook(text));
+            bool said = hook(text);                      // always heard, with or without a callback (a message with no callback is recorded by a test too)
+            answered?.Invoke(said);
             return;
         }
         new AskOverlay(over, title, text, yes, no, answered).Show();

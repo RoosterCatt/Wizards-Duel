@@ -16,8 +16,8 @@ public sealed record RunDuelPlan(DuelPlan Plan, IReadOnlyList<bool> EnemyElite);
 /// </summary>
 public static class RunDuels
 {
-    /// <summary>[user] One enemy below this level, two from it.</summary>
-    public const int TwoEnemiesFromLevel = 10;
+    /// <summary>[user] One enemy below this level, two from it. (P1 Wave 3: the user moved this from 10 to 20 — "lets try row 8" — so two enemies start at Arc 1 row 8, node level 22.)</summary>
+    public const int TwoEnemiesFromLevel = 20;
 
     /// <summary>[ours] The chance that an enemy slot is an elite.</summary>
     public const double EliteChance = 0.08;
@@ -38,7 +38,8 @@ public static class RunDuels
     {
         if (RunEnemies.BossSeats(pack, Arcs.For(run.Arc)) is not { } seats) return null;
         var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run) } };
-        var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id }).ToList();
+        // [P1 note 3] The boss and its elite field only cards at or below the node level (their own boss spells excepted): the boss node is always above level 1, so never exempt.
+        var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level }).ToList();
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
         // The boss is the first seat; every seat beside it is an elite.
         return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), seats.Select((_, i) => i > 0).ToArray());
@@ -84,7 +85,8 @@ public static class RunDuels
                 if (RunEnemies.Pick(pack, run.Arc, level, wanted, roll, seated) is { } id)
                 {
                     seated.Add(id);
-                    seat = new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id };
+                    // [P1 note 3] A PvE enemy character fields only cards at or below the fight's level, like the player's deck; row-1 nodes (level 1) are EXEMPT so row 1 is as C8.
+                    seat = new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = level > 1 ? level : null };
                 }
             }
             sideB.Add(seat);
@@ -93,7 +95,8 @@ public static class RunDuels
         // The sandbox is left at its defaults on purpose: Stats null, FastPvP false, PetPlaces false.
         var plan = new DuelPlan(format, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
         // Random decks for the computers only (enemies, and teammates of a team duel): the player's seat has a person, and "no" keeps it as the run has it.
-        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), elite);
+        // The plain wizards of a PvP event (a PvPDuel node, a question mark's PvP wizard) hold only cards up to the event's level (P1 note 2); PvE enemies are dealt as before.
+        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), elite);
     }
 
     /// <summary>The duel of a question mark that turned into a fight (<paramref name="outcome"/> from <see cref="Mystery.Roll"/>), so a screen never seats anybody itself:

@@ -61,10 +61,10 @@ public class RunLevelsTests : IDisposable
     [Fact]
     public void Win_GivesEventPlusEnemyXp()
     {
-        // 20 for the event + 10 + 5 for two enemies = 35: below the 45 of level 1, so only Xp moves. Gold: (10 + 1) for each of 2 enemies = 22.
+        // 20 for the event + 10 + 5 for two enemies = 35: below the 45 of level 1, so only Xp moves. Gold: (10 + 1) for each of 2 enemies x 1.2 (P1 note 9) = 26.4 -> 26.
         var run = RunAt("fire", 1, 100);
         var win = RunEvents.AfterDuel(run, Node(1), Won, 20, new long[] { 10, 5 });
-        Assert.Equal((1, 35L, 22), (win.Run.Level, win.Run.Xp, win.Run.Gold));
+        Assert.Equal((1, 35L, 26), (win.Run.Level, win.Run.Xp, win.Run.Gold));
         Assert.True(win.OffersReward);
         Assert.False(win.RunOver);
         Assert.Empty(win.LevelsReached);
@@ -98,15 +98,16 @@ public class RunLevelsTests : IDisposable
     [Fact]
     public void Gold_PerEnemy_PvPPaysMore_RoundsAwayFromZero()
     {
+        // Every win's gold carries the x1.2 multiplier (P1 note 9), rounded half away from zero.
         long[] one = { 1 }, two = { 1, 1 };
         int Gold(EventKind kind, int level, long[] enemies) => RunEvents.AfterDuel(RunAt("fire", 1, 100), Node(level, kind), Won, 0, enemies).Run.Gold;
-        Assert.Equal(15, Gold(EventKind.Duel, 5, one));        // 10 + 5
-        Assert.Equal(44, Gold(EventKind.Duel, 12, two));       // (10 + 12) x 2
-        Assert.Equal(66, Gold(EventKind.PvPDuel, 12, two));    // 44 x 1.5
-        Assert.Equal(23, Gold(EventKind.PvPDuel, 5, one));     // 15 x 1.5 = 22.5: half goes away from zero (banker's rounding would say 22)
+        Assert.Equal(18, Gold(EventKind.Duel, 5, one));        // (10 + 5) x 1.2 = 18
+        Assert.Equal(53, Gold(EventKind.Duel, 12, two));       // (10 + 12) x 2 x 1.2 = 52.8 -> 53
+        Assert.Equal(79, Gold(EventKind.PvPDuel, 12, two));    // (10 + 12) x 2 x 1.5 x 1.2 = 79.2 -> 79
+        Assert.Equal(27, Gold(EventKind.PvPDuel, 5, one));     // 15 x 1.5 x 1.2 = 27
         Assert.Equal(0, Gold(EventKind.Duel, 5, Array.Empty<long>()));   // control: no enemy, no gold
         // Gold adds to what the run held.
-        Assert.Equal(115, RunEvents.AfterDuel(RunAt("fire", 1, 100, gold: 100), Node(5), Won, 0, one).Run.Gold);
+        Assert.Equal(118, RunEvents.AfterDuel(RunAt("fire", 1, 100, gold: 100), Node(5), Won, 0, one).Run.Gold);   // 100 + 18
     }
 
     // ---- a flee ----
@@ -134,7 +135,7 @@ public class RunLevelsTests : IDisposable
         }
         // Control: the same duel won changes XP and gold too (flee gave none); 10 + 2 XP, no level-up, so the health left is the health.
         var win = RunEvents.AfterDuel(run, Node(2), Won, 1, new long[] { 1 }, healthLeft: 123);
-        Assert.Equal((12L, 123, 19), (win.Run.Xp, win.Run.Health, win.Run.Gold));   // gold 7 + (10 + 2) for one enemy
+        Assert.Equal((12L, 123, 21), (win.Run.Xp, win.Run.Health, win.Run.Gold));   // gold 7 held + round((10 + 2) x 1.2) = 7 + 14 = 21
         // A node that is already in Done is not listed twice.
         var again = RunEvents.AfterDuel(Stepped(run), Node(2), Fled, 0, Array.Empty<long>());
         Assert.Equal(new[] { 3 }, again.Run.Done);

@@ -49,6 +49,7 @@ internal static class RunShots
         page("run-deck-editor-gear", new DeckEditor(pack, deck, geared.Level, Runs.DeckPool(geared, deck), _ => { }, schoolLocked: true,
             gear: new DeckGear(() => RunGear.Limits(geared, pack), () => RunGear.ItemCardSources(geared, pack), _ => { })));
         page("run-map-backpack-deck", new RunMapPage(mid, PlaySpeed.Normal).With(m => m.OpenBackpack(BackpackPopup.Tab.Deck)));
+        page("run-map-backpack-deck-empty", new RunMapPage(Runs.ClearDeck(geared, pack), PlaySpeed.Normal, pack).With(m => m.OpenBackpack(BackpackPopup.Tab.Deck)));      // P1 note 5: Clear dimmed, the empty-deck words
         page("run-map-backpack-settings", new RunMapPage(mid, PlaySpeed.Normal).With(m => m.OpenBackpack(BackpackPopup.Tab.Settings)));
         page("run-map-backpack-save", new RunMapPage(mid, PlaySpeed.Normal).With(m => m.OpenBackpack(BackpackPopup.Tab.Save)));
 

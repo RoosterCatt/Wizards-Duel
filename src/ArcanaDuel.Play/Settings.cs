@@ -74,6 +74,11 @@ public sealed record Settings
     /// off with the "Do not show again" box in that popup.</summary>
     public bool WarnOnDraftDone { get; init; } = true;
 
+    /// <summary>"Add won cards to my deck" (user, 0.8.4.2, P1 note 7), in the Backpack's Settings tab of a roguelike run. True (the default, also for an old save with no such
+    /// field) = a card won (a pick, a pack, a dungeon prize, a bazaar buy) joins the run's deck when its limits allow it, else only the collection; false = collection only
+    /// (<see cref="Roguelike.Runs.GainCards"/>). Changes the state of a run, never a roll.</summary>
+    public bool AddWonCardsToDeck { get; init; } = true;
+
     /// <summary>Reads the settings in <paramref name="folder"/>. Never throws.</summary>
     public static Settings Load(string folder)
     {
@@ -121,6 +126,7 @@ public sealed record Settings
             ["lastPlayer"] = LastPlayer,
             ["lastAddress"] = LastAddress,
             ["warnOnDraftDone"] = WarnOnDraftDone,
+            ["addWonCardsToDeck"] = AddWonCardsToDeck,
             ["rules"] = new JsonObject
             {
                 ["pveSeconds"] = Rules.PvESeconds, ["pvpSeconds"] = Rules.PvPSeconds, ["fastPvp"] = Rules.FastPvP,
@@ -236,6 +242,7 @@ public sealed record Settings
             Volume = Loud("volume", defaults.Volume), MusicVolume = Loud("music", defaults.MusicVolume),
             LastPlayer = Str(root, "lastPlayer"), LastAddress = Str(root, "lastAddress"),
             WarnOnDraftDone = Bool(root, "warnOnDraftDone") ?? defaults.WarnOnDraftDone,
+            AddWonCardsToDeck = Bool(root, "addWonCardsToDeck") ?? defaults.AddWonCardsToDeck,
         };
     }
 

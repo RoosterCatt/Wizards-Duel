@@ -57,7 +57,13 @@ public static class DeckRules
         if (full.Cards.Count == 0) return deck;
         double more = Math.Max(1, WizardLevels.Health(deck.School, level) / (double)WizardLevels.Health(deck.School, WizardLevels.Default));
         if (more == 1 && full.Cards.Count == deck.Cards.Count) return deck;
+        return Refill(pack, deck, full, more);
+    }
 
+    /// <summary><paramref name="full"/> (<paramref name="deck"/> with some cards left out) with more copies of the cards it has left: up to <paramref name="more"/> times the attacks and the cards
+    /// <paramref name="deck"/> had (at least <see cref="FullEnough"/> cards), as far as the limits for copies go.</summary>
+    private static Deck Refill(ContentPack pack, Deck deck, Deck full, double more)
+    {
         var spells = full.Cards.Select(c => pack.Spell(c.SpellId)).ToArray();
         int Attacks(Deck d) => d.Cards.Where(c => pack.Spell(c.SpellId).IsDamaging).Sum(c => c.Copies);
         int Target(int cards) => Math.Min(MaxCards, Math.Max((int)Math.Ceiling(cards * more), cards));
@@ -104,6 +110,66 @@ public static class DeckRules
         bool petPlaces = false) =>
         Ready(pack, school, format, level).Where(d => (enemies > 1 || !HitsEverybody(pack, d)) && (petPlaces || side < DuelState.Places || !BringsMinions(pack, d)))
             .Concat(homeMade.Where(d => Same(d.School, school) && IsFine(pack, d) && CanBePlayed(pack, d, format, level))).ToArray();
+
+    /// <summary>[user 2026-12-09, P1 note 2] The cards of the deck a wizard of an event of level <paramref name="cap"/> may hold: those whose <see cref="Spell.Level"/> is at or below it (a card with no level box number
+    /// is kept, as it is today: there is nothing to compare) and that the format allows at <paramref name="level"/>, main and treasure cards. A main deck that lost cards gets more copies of its others like
+    /// <see cref="FillUp"/>. Null when no main card is left. The deck keeps its id and name.</summary>
+    public static Deck? CapToLevel(ContentPack pack, Deck deck, DuelFormat format, int level, int cap)
+    {
+        bool Fits(Spell s) => (s.Level is null || s.Level <= cap) && IsAllowed(s, format, level);
+        DeckCard[] Keep(IReadOnlyList<DeckCard> cards) => cards.Where(c => Fits(pack.Spell(c.SpellId))).ToArray();
+        var capped = deck with { Cards = Keep(deck.Cards), SideCards = Keep(deck.SideCards) };
+        if (capped.Cards.Count == 0) return null;
+        return capped.Cards.Count == deck.Cards.Count ? capped : Refill(pack, deck, capped, 1);
+    }
+
+    /// <summary>[user 2026-12-09, P1 note 2] The decks a computer wizard of an event of level <paramref name="cap"/> draws from: each deck of <paramref name="pool"/> (a <see cref="RandomPool"/> of
+    /// <paramref name="school"/>) as <see cref="CapToLevel"/> makes it, those that can still be played (<see cref="CanBePlayed"/>), in the pool's order. When none can, one deck of the school's own
+    /// cards up to the cap, in the shape of the starter deck (up to 3 of each attack and 2 of each other card, 14 cards). When even that cannot be played (a school with almost no card that low),
+    /// the deck with the most cards, whatever it holds; an empty list only when nothing at or below the cap is left at all (the caller then deals as it always did).</summary>
+    public static IReadOnlyList<Deck> CappedPool(ContentPack pack, IReadOnlyList<Deck> pool, string school, DuelFormat format, int level, int cap)
+    {
+        var capped = pool.Select(d => CapToLevel(pack, d, format, level, cap)).Where(d => d is not null).Select(d => d!).ToArray();
+        var playable = capped.Where(d => CanBePlayed(pack, d, format, level)).ToArray();
+        if (playable.Length > 0) return playable;
+        var legal = pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && Same(s.SchoolId, school) && (s.Level is null || s.Level <= cap) && IsAllowed(s, format, level)).ToArray();
+        var starter = New(ReadyMade + school + "-starter", "Starter", school);
+        foreach (var spell in legal.Where(s => s.IsDamaging).Concat(legal.Where(s => !s.IsDamaging)))
+            for (int i = 0, copies = spell.IsDamaging ? 3 : 2; i < copies && Count(starter, false) < FullEnough; i++)
+                starter = Add(starter, spell, false);
+        if (CanBePlayed(pack, starter, format, level)) return new[] { starter };
+        var most = capped.Append(starter).OrderByDescending(d => Count(d, false)).First();
+        return Count(most, false) > 0 ? new[] { most } : Array.Empty<Deck>();
+    }
+
+    /// <summary>[P1 note 3, user 2026-12-09] A content enemy CHARACTER's authored deck (<see cref="RunEnemies"/>), capped to its cards whose <see cref="Spell.Level"/> is at or below
+    /// <paramref name="cap"/> (the node/event level) the way the player's deck is capped: a card with no level box number is kept (there is nothing to compare), and the enemy's OWN
+    /// boss spells (<see cref="ContentPack.BossSpells"/>) are kept whatever their level (a boss keeps its <c>bossSpells</c>). A main deck that lost cards gets more copies of its
+    /// others (like <see cref="CapToLevel"/>, so the enemy still fields a full deck, only of lower-level cards). Nothing above the cap is ever added. Returns the deck unchanged when
+    /// nothing is above the cap, and the uncapped deck as a defensive fallback if the cap would leave no main card at all (better a full deck than an at-once out-of-cards loss).</summary>
+    public static Deck CapCharacterDeck(ContentPack pack, Deck deck, int cap)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(deck);
+        bool Keep(DeckCard c)
+        {
+            var s = pack.AnySpell(c.SpellId);
+            if (s is null) return true;                                  // an id the pack does not know: leave it, as CapToLevel does for a missing level
+            if (pack.BossSpells.Any(b => b.Id == s.Id)) return true;     // the boss's own spells are never capped
+            return s.Level is null or <= 0 || s.Level <= cap;            // no level box number (null or 0) is never "above"
+        }
+        var keptMain = deck.Cards.Where(Keep).ToArray();
+        var keptSide = deck.SideCards.Where(Keep).ToArray();
+        if (keptMain.Length == deck.Cards.Count && keptSide.Length == deck.SideCards.Count) return deck;
+        if (keptMain.Length == 0) return deck;                           // nothing at or below the cap: leave the deck whole rather than hand an empty one
+        // Set the boss's own spells aside: Refill resolves cards with pack.Spell, which does not know boss spells, so they must not be in the deck it tops up. They go back after.
+        bool IsBoss(DeckCard c) => pack.BossSpells.Any(b => b.Id == c.SpellId);
+        var bossMain = keptMain.Where(IsBoss).ToArray();
+        var plainKept = deck with { Cards = keptMain.Where(c => !IsBoss(c)).ToArray(), SideCards = keptSide };
+        var plainAll = deck with { Cards = deck.Cards.Where(c => !IsBoss(c)).ToArray(), SideCards = deck.SideCards };
+        var refilled = plainKept.Cards.Count == 0 ? plainKept : Refill(pack, plainAll, plainKept, 1);
+        return bossMain.Length == 0 ? refilled : refilled with { Cards = refilled.Cards.Concat(bossMain).ToArray() };
+    }
 
     /// <summary>False for a deck somebody has only just begun: the cards allowed in this kind of duel have to fill one hand and hold an attack.</summary>
     public static bool CanBePlayed(ContentPack pack, Deck deck, DuelFormat format, int level)
@@ -200,6 +266,13 @@ public static class DeckRules
     /// <summary>The deck with one copy less, or the same deck when there is none.</summary>
     public static Deck Remove(Deck deck, string spellId, bool treasure) =>
         Copies(deck, spellId, treasure) > 0 ? Change(deck, spellId, treasure, -1) : deck;
+
+    /// <summary>The deck with no cards at all, main and treasure (user 2026-12-09, P1 note 5: the Clear button). Its name, school, limits and starting pip school stay.</summary>
+    public static Deck Clear(Deck deck)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        return deck with { Cards = Array.Empty<DeckCard>(), SideCards = Array.Empty<DeckCard>() };
+    }
 
     // ---- a card that is made out of two others: the deck holds the two ----
 

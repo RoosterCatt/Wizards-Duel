@@ -15,8 +15,9 @@ public sealed class TakeBackTests
 {
     private static ContentPack Pack => SampleContent.StarterPack;
 
+    // Two wizards on the side: take back needs a side of 2 or more (P1 note 4; a lone wizard's pick locks on the click, see TakeBackSideSizeTests).
     private static DuelChoices Choices(int seed) =>
-        new() { Format = DuelFormat.PvE, SideSize = 1, Seed = seed, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" };
+        new() { Format = DuelFormat.PvE, SideSize = 2, Seed = seed, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" };
 
     private static readonly Seat Own = new(0, 0);
 
@@ -25,7 +26,7 @@ public sealed class TakeBackTests
     {
         using var s = DuelSession.Start(Pack, Choices(seed: 13));
         s.HoldPicks = true;
-        Assert.True(s.CanTakeBack, "single-player PvE with HoldPicks on should allow take-back.");
+        Assert.True(s.CanTakeBack, "single-player PvE with HoldPicks on and two wizards on the side should allow take-back.");
         AdvanceToChoose(s);
 
         var (id, target) = PickCastable(s.View);

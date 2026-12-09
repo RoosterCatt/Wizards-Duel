@@ -5592,7 +5592,7 @@
     { "id": "rogue.gravel-sphinx-intern", "name": "Gravel Sphinx Intern", "school": "ice", "level": 13,
       "base": { "maxHealth": 310, "powerPipChance": 0.12, "resist": { "ice": 0.2 } },
       "deck": "deck.rogue.gravel-sphinx-intern",
-      "roguelike": { "kind": "regular", "arc": 1, "xp": 4900, "bandFrom": 11, "bandTo": 15 } },
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 9805, "bandFrom": 11, "bandTo": 15 } },
     { "id": "rogue.thundercloud-doorman", "name": "Thundercloud Doorman", "school": "storm", "level": 20,
       "base": { "maxHealth": 525, "powerPipChance": 0.18, "resist": { "storm": 0.2 } },
       "deck": "deck.rogue.thundercloud-doorman",

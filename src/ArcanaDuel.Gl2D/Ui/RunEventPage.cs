@@ -33,6 +33,7 @@ internal sealed class RunEventPage : ScreenPage
     // Bazaar
     private BazaarStock _stock = new(Array.Empty<BazaarOffer>(), Array.Empty<string>());
     private int _rerolls;
+    private bool _potionBought;                 // the full-health potion is one a visit, gone across rerolls once bought (P1 note 8)
     private string _note = "";
 
     // Mystery
@@ -59,6 +60,9 @@ internal sealed class RunEventPage : ScreenPage
     /// <summary>Play this fight: the plan, and the node it is for (the node's kind says PvE or PvP).</summary>
     public event Action<RunDuelPlan, MapNode>? FightWanted;
     public event Action? Closed;
+
+    /// <summary>The setting "Add won cards to my deck" (P1 note 7): the router sets it from the settings; a card bought, a story's pack and a dungeon's prize go into the deck too when it is on and the limits allow.</summary>
+    internal bool AddWonCardsToDeck { get; set; } = true;
 
     public RunEventPage(RogueRun run, MapNode node, ContentPack pack)
     {
@@ -228,7 +232,7 @@ internal sealed class RunEventPage : ScreenPage
     internal void Choose(int choice)
     {
         if (_story is null || _storyResult is not null || choice < 0 || choice >= _story.Choices.Count) return;
-        _storyResult = Stories.Resolve(_run, _node, _pack, _outcome!.StorySeed, choice);
+        _storyResult = Stories.Resolve(_run, _node, _pack, _outcome!.StorySeed, choice, AddWonCardsToDeck);
         var told = new StackPanel();
         // The three choices again, the one taken marked: what you did, and what came of it under it.
         for (int i = 0; i < _story.Choices.Count; i++)
@@ -301,7 +305,7 @@ internal sealed class RunEventPage : ScreenPage
             steps.Children.Add(step);
         }
         content.Children.Add(steps);
-        content.Children.Add(RunParts.Seats(_run, Array.Empty<FightSeatInfo>(), RunFoes.Foes(fight.Duel, _pack), _seatTilesBuilding));
+        content.Children.Add(RunParts.Seats(_run, Array.Empty<FightSeatInfo>(), RunFoes.Foes(fight.Duel, _pack), _seatTilesBuilding, soloWidth: 236));
         var prize = RunParts.Words($"Prize for clearing all {_fights.Count}: {RunEvents.DungeonGearPicks} picks of gear ({RunEvents.DungeonGearChoices} pieces each), the best spell of your school you can use, and a pack of cards of the kind you choose.", 16, PageParts.Quiet, 0);
         prize.Margin = new Thickness(0, 6, 0, 4);
         content.Children.Add(prize);
@@ -440,7 +444,7 @@ internal sealed class RunEventPage : ScreenPage
     internal void TakePrize()
     {
         if (PrizeRefusal() is not null) return;
-        var run = Runs.WithCards(_run, _packKind is { } kind ? _prize!.CardsFor(kind) : _prize!.SchoolSpell is { } own ? new[] { own } : Array.Empty<Spell>());
+        var run = Runs.GainCards(_run, _packKind is { } kind ? _prize!.CardsFor(kind) : _prize!.SchoolSpell is { } own ? new[] { own } : Array.Empty<Spell>(), _pack, AddWonCardsToDeck);
         foreach (var id in _gearTaken) if (id is not null) run = RunGear.Take(run, id);
         Finished?.Invoke(new StepResult(run, RunOver: false, OffersReward: false) { LevelsReached = _levels.ToArray() });
     }
@@ -553,14 +557,22 @@ internal sealed class RunEventPage : ScreenPage
     private void Arrive()
     {
         _run = Bazaar.Arrive(_run);
-        _stock = Bazaar.Stock(_run, _node, _pack, 0);
+        _stock = Bazaar.Stock(_run, _node, _pack, 0, _potionBought);
+    }
+
+    internal void BuyPotion()
+    {
+        var deal = Bazaar.BuyPotion(_run, _stock);
+        _note = deal.Ok ? "You drank the potion and are back to full health." : deal.Why ?? "";
+        if (deal.Ok) { (_run, _stock) = (deal.Run, deal.Stock!); _potionBought = true; }
+        ShowBazaar();
     }
 
     internal void Buy(int index)
     {
         if (index < 0 || index >= _stock.Spells.Count) return;
         var offer = _stock.Spells[index];
-        var deal = Bazaar.Buy(_run, _stock, offer);
+        var deal = Bazaar.Buy(_run, _stock, offer, _pack, AddWonCardsToDeck);
         _note = deal.Ok ? $"You bought {offer.Spell.Name}." : deal.Why ?? "";
         if (deal.Ok) (_run, _stock) = (deal.Run, deal.Stock!);
         ShowBazaar();
@@ -599,7 +611,7 @@ internal sealed class RunEventPage : ScreenPage
         if (deal.Ok)
         {
             _run = deal.Run;
-            _stock = Bazaar.Stock(_run, _node, _pack, ++_rerolls);
+            _stock = Bazaar.Stock(_run, _node, _pack, ++_rerolls, _potionBought);
         }
         ShowBazaar();
     }
@@ -632,6 +644,15 @@ internal sealed class RunEventPage : ScreenPage
         Grid.SetColumn(words, 1);
         bar.Children.Add(words);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        ActionButton? buyPotion = null;
+        if (_stock.Potion is int potion)
+        {
+            buyPotion = PageParts.Button($"Full-health potion ({potion} gold)", BuyPotion);
+            buyPotion.FontSize = 19;
+            buyPotion.Margin = new Thickness(0, 0, 14, 0);
+            buyPotion.SetReason(_run.Gold >= potion ? null : $"The potion costs {potion} gold.");
+            actions.Children.Add(buyPotion);
+        }
         int price = Bazaar.RerollPrice(_rerolls);
         var reroll = PageParts.Button($"Reroll the shelves ({price} gold)", Reroll);
         reroll.FontSize = 19;
@@ -737,6 +758,7 @@ internal sealed class RunEventPage : ScreenPage
         Show(RunParts.Stage(root, 1440, 780));
         _buttons["BazaarReroll"] = reroll;
         _buttons["BazaarLeave"] = leave;
+        if (buyPotion is not null) _buttons["BazaarPotion"] = buyPotion;
         foreach (var (id, button) in buttons) _buttons[id] = button;
     }
 }

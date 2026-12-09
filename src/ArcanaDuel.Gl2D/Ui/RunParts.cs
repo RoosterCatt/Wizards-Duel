@@ -268,9 +268,9 @@ internal static class RunParts
 
     /// <summary>Who is in a fight: the player's side (the player and any computer teammates, when there are some) and the enemies, as boards in rows. <paramref name="tiles"/> gets each
     /// tile under its name (<c>Foe_0</c>, <c>Mate_You</c>, <c>Mate_0</c> ... as the WPF automation ids).</summary>
-    public static StackPanel Seats(RogueRun run, IReadOnlyList<FightSeatInfo> mates, IReadOnlyList<FightSeatInfo> foes, IDictionary<string, Element> tiles)
+    public static StackPanel Seats(RogueRun run, IReadOnlyList<FightSeatInfo> mates, IReadOnlyList<FightSeatInfo> foes, IDictionary<string, Element> tiles, double soloWidth = 280)
     {
-        double width = foes.Count > 3 ? 168 : foes.Count == 1 ? 280 : foes.Count == 2 ? 214 : 200;
+        double width = foes.Count > 3 ? 168 : foes.Count == 1 ? soloWidth : foes.Count == 2 ? 214 : 200;
         var stack = new StackPanel();
         if (mates.Count > 0)
         {

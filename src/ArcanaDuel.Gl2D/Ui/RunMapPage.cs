@@ -38,6 +38,7 @@ internal sealed class RunMapPage : ScreenPage
     private readonly ContentPack? _pack;
     private readonly ScaleBox _side;
     private readonly PlaySpeed _speed;
+    private bool _addWon;
     private readonly List<MapNodeView> _nodes = new();
     private readonly HashSet<int> _next;
     private BackpackPopup? _popup;
@@ -49,14 +50,16 @@ internal sealed class RunMapPage : ScreenPage
     public event Action? DeckEditWanted;
     public event Action? SaveQuitWanted;
     public event Action<PlaySpeed>? SpeedChosen;
+    /// <summary>The backpack's setting "Add won cards to my deck" was changed (P1 note 7): the router saves it.</summary>
+    public event Action<bool>? AddWonChosen;
     /// <summary>The backpack changed the gear: the run as it is now (the router keeps and saves it).</summary>
     public event Action<RogueRun>? RunChanged;
     /// <summary>The router's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
 
-    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null)
+    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true)
     {
-        (_run, _speed, _pack) = (run, speed, pack);
+        (_run, _speed, _pack, _addWon) = (run, speed, pack, addWonToDeck);
         _next = Runs.NextNodes(run).Select(n => n.Id).ToHashSet();
 
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -219,7 +222,7 @@ internal sealed class RunMapPage : ScreenPage
     internal void OpenBackpack(BackpackPopup.Tab tab)
     {
         if (_popup is not null) return;
-        var popup = new BackpackPopup(_run, _speed, tab, _pack) { Save = () => Save?.Invoke() ?? false };
+        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon) { Save = () => Save?.Invoke() ?? false };
         popup.Closed += CloseBackpack;
         popup.RunChanged += r =>
         {
@@ -232,6 +235,7 @@ internal sealed class RunMapPage : ScreenPage
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();
         popup.QuitWanted += () => SaveQuitWanted?.Invoke();
         popup.SpeedChosen += s => SpeedChosen?.Invoke(s);
+        popup.AddWonChosen += on => { _addWon = on; AddWonChosen?.Invoke(on); };
         _popup = popup;
         popup.ShowOver(Body);
     }
