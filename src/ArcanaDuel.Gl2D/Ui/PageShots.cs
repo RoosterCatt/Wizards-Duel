@@ -123,7 +123,7 @@ public static class PageShots
         yield return ("sign-in", new SignInPage(store, player));
         yield return ("stats", new StatsPage(player, pack.Spells));
         yield return ("stats-empty", new StatsPage(store.Find("ben")!, pack.Spells));
-        yield return ("badges", new BadgesPage(player, (who, badge, looks) => who));
+        yield return ("badges", new BadgesPage(player with { RogueFloorsCleared = 2, GearSetsWorn = new[] { "fire.50" } }, (who, badge, looks) => who));   // 0.8.4.2: two arcs of the Roguelike and the fire set at level 50 earned, the rest locked
         yield return ("decks", new DeckPage(decks, pack, "fire", WizardLevels.Default));
         yield return ("decks-ready-made", new DeckPage(decks, pack, "storm", 20));
         yield return ("deck-editor", new DeckEditor(decks, pack, fire, WizardLevels.Default));

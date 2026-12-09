@@ -739,4 +739,38 @@ public sealed class RunScreensTests : IDisposable
         after.ScrollTo(0);
         Assert.All(Runs.NextNodes(window.CurrentRun!), n => Assert.False(after.InView(n.Id)));
     });
+
+    /// <summary>The eight school-only pieces of a school at level 50, one a slot (the data has a school piece in every slot).</summary>
+    private static string[] FullSet(string school) =>
+        RunGear.Slots.Select(slot => Pack.Gear.First(g => g.SchoolOnly && g.Slot == slot && g.Level == 50 && string.Equals(g.School, school, StringComparison.OrdinalIgnoreCase)).Id).ToArray();
+
+    [Fact]
+    public void Equipping_the_eighth_school_piece_records_the_gear_set_at_once_and_earns_its_badge() => Quiet(() =>
+    {
+        // 0.8.4.2 C8 W3: the set is recorded when it is put on, not only at the next save, so a run lost in the first fight after wearing it still counts.
+        var window = Open();
+        ToModes(window);
+        var set = FullSet("fire");
+        var run = Runs.New(11, "fire", 2, Pack) with { GearBag = set };
+        foreach (var id in set.Take(7)) run = RunGear.Equip(run, Pack, id).Run;                  // seven of the eight on; the eighth waits in the bag
+        Assert.Null(RunGear.FullSchoolSetWorn(run, Pack));
+        Assert.True(window.Rogue.Save("Tester", run));
+        var file = new PlayerStore(Path.Combine(_root, "here", "players"));
+        Assert.Empty(file.Find("Tester")!.GearSetsWorn);
+        GoRogue(window);
+        Page<RunMapPage>(window);
+
+        Press(window, "Backpack");
+        Press(window, $"GearEquip_{set[7]}");
+        Assert.Equal("fire.50", RunGear.FullSchoolSetWorn(window.CurrentRun!, Pack));
+        Assert.Equal(new[] { "fire.50" }, window.Player!.GearSetsWorn);                           // the window's player knows it ...
+        Assert.Equal(new[] { "fire.50" }, file.Find("Tester")!.GearSetsWorn);                     // ... and so does the file
+        Assert.Contains("gear.fire.50", Badges.EarnedBy(file.Find("Tester")!).Select(b => b.Id));
+        // The run on disk is still the one with seven pieces: nothing saved the run, so this was the equip, not RunStore.Save.
+        Assert.True(window.Rogue.TryLoad("Tester", out var onDisk, out _));
+        Assert.Null(RunGear.FullSchoolSetWorn(onDisk!, Pack));
+
+        // CONTROL: the file was empty with seven pieces on (above), and no other school's set was recorded.
+        Assert.DoesNotContain("gear.ice.50", Badges.EarnedBy(file.Find("Tester")!).Select(b => b.Id));
+    });
 }

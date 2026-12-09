@@ -24,7 +24,7 @@ public static class LogText
                 AddCast(c, () => new Line(step), l => lines.Add(l.Done()), brief: true);
                 return lines;
             }
-            case DuelStep.OverTimeTicked or DuelStep.Defeated or DuelStep.Revived or DuelStep.DuelOver or DuelStep.PersonLeft:
+            case DuelStep.OverTimeTicked or DuelStep.OutOfCards or DuelStep.Defeated or DuelStep.Revived or DuelStep.DuelOver or DuelStep.PersonLeft:
                 return For(step);
             case DuelStep.PactTurned { Damage: > 0 }:
                 return For(step);
@@ -135,6 +135,10 @@ public static class LogText
 
             case DuelStep.StunBlocked s:
                 Add(New().Who(s.Seat).Text("'s stun block stops a stun."));
+                break;
+
+            case DuelStep.OutOfCards o:
+                Add(New().Who(o.Seat).Text(" has run out of cards.", LogRole.Emphasis));
                 break;
 
             case DuelStep.Defeated d:

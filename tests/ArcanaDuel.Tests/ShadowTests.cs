@@ -8,10 +8,14 @@ public class ShadowTests
     private static Spell Card(string id, TargetMode mode, SpellEffect[] effects, SpellEffect[]? self = null, int shadow = 0, int pips = 0) =>
         new(id, id, "fire", pips, 1.0, mode, effects) { CasterEffects = self ?? [], ShadowPips = shadow };
 
+    /// <summary>One treasure card nobody ever draws. Out of cards is a loss (2026-12-09): a wizard that casts all its cards and plays on would be knocked out, and
+    /// these rules are about shadow, not about running dry, so every wizard keeps this one in its side deck. It is never drawn, so no roll and no hand changes.</summary>
+    private static readonly Spell Reserve = new("reserve", "reserve", "fire", 0, 1.0, TargetMode.Self, [new HealEffect(0)]);
+
     private static Combatant With(int shadow, params Spell[] cards) => With("wizard", shadow, cards);
     private static Combatant With(string name, int shadow, params Spell[] cards)
     {
-        var c = new Combatant(name, "fire", 1000, cards: cards.Length == 0 ? null : new CardPiles(cards, [], 1));
+        var c = new Combatant(name, "fire", 1000, cards: cards.Length == 0 ? null : new CardPiles(cards, [Reserve], 1));
         for (int i = 0; i < shadow; i++) c.Pips.AddShadow();
         return c;
     }

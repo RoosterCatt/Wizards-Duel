@@ -62,7 +62,7 @@ internal sealed partial class MainWindow
         DisposeSession();
         var page = new RunMapPage(_run!, _settings.Speed, Pack) { Save = SaveRun };
         page.NodeChosen += EnterNode;
-        page.RunChanged += run => _run = run;                         // gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
+        page.RunChanged += run => { _run = run; if (_player is not null) _player = RunGear.RecordSetWorn(_players, _player, run, Pack, out _); };   // a full school set worn counts the moment it is put on (RunStore.Save records it too). Gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
         page.Closed += ShowModes;
         page.DeckEditWanted += ShowRunDeck;
         page.SaveQuitWanted += ShowModes;

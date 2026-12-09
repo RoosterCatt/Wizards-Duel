@@ -253,8 +253,8 @@ public class LaneVPagesTests
         Assert.Contains("Unlocks the silver edge for every school.", texts);
         // Update 0.8.4.1, items 4 and 4a: which duels count, the damage and healing ladders, and how rare their trims are.
         Assert.Contains(BadgesPage.BadgeRulesText, texts);
-        Assert.Contains(texts, t => t.StartsWith("Damage (so far: ", StringComparison.Ordinal));
-        Assert.Contains(texts, t => t.StartsWith("Healing (so far: ", StringComparison.Ordinal));
+        Assert.Contains(texts, t => t.StartsWith("Damage (best duel: ", StringComparison.Ordinal));
+        Assert.Contains(texts, t => t.StartsWith("Healing (best duel: ", StringComparison.Ordinal));
         Assert.Contains("Unlocks the ember edge, a common trim, for every school.", texts);
         Assert.Contains("Unlocks the radiant edge, a rare trim, for every school.", texts);
         Assert.Contains("Unlocks the bloom edge, an uncommon trim, for every school.", texts);

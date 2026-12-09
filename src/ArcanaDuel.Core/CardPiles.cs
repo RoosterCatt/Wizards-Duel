@@ -93,6 +93,12 @@ public sealed class CardPiles
     public int MainCount => _main.Count;
     public int SideCount => _side.Count;
 
+    /// <summary>No card in the hand, none in the main deck and none in the side (treasure) deck: the wizard has nothing left to play. That is the
+    /// whole out-of-cards test (user 2026-12-09, "out of cards is a loss"): the discard pile is not counted, because only a Reshuffle card IN THE
+    /// HAND can bring it back (a cast Reshuffle goes out of the duel for good, <see cref="Landed"/>), so an empty hand means no reshuffle is
+    /// possible and "a reshuffle still possible counts as having cards" is already honoured. Read only, no roll.</summary>
+    public bool OutOfCards => _hand.Count == 0 && _main.Count == 0 && _side.Count == 0;
+
     // Each read is a fresh copy, so a caller can discard while looping over the hand.
     public IReadOnlyList<Card> Hand => _hand.ToArray();
 

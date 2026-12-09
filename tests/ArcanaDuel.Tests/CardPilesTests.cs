@@ -327,15 +327,17 @@ public class CardPilesTests
     public void Plain_spell_casts_use_an_ordinary_copy_first_then_treasure_then_pass()
     {
         // Round 1 draws the treasure copy into the hand ahead of the ordinary one (which fizzled back and was redrawn).
+        // A spare treasure card "reserve" stays in the side deck (out of cards is a loss, 2026-12-09: without it round 4 would never be reached). The treasure
+        // draw now picks of two cards, so it takes one more roll first: 0.0 is index 0, the treasure copy of s.
         var s = Skill("s", accuracy: 0.5);
-        var cards = Piles([s], [s]);
+        var cards = Piles([s], [s, Skill("reserve")]);
         var wizard = Wizard(cards);
         var plain = DuelAction.Cast(new Spell("s", "other object, same id", "fire", 9, 0.0, new DamageEffect(1)));
         var events = Solo(wizard, new Play((_, c) => { c.DrawTreasure(out Card? _); return plain; }, (_, c) =>
         {
             Assert.Equal(new[] { true, false }, c.Hand.Select(x => x.IsTreasure));
             return plain;
-        }, (_, _) => plain, (_, _) => plain), 4, 0.9, 0.0, 0.0);
+        }, (_, _) => plain, (_, _) => plain), 4, 0.0, 0.9, 0.0, 0.0);
         Assert.Equal(new[] { false, false, true }, events.OfType<DuelEvent.SpellCast>().Select(e => e.Card!.IsTreasure));
         Assert.All(events.OfType<DuelEvent.SpellCast>(), e => Assert.Same(s, e.Result.Spell));   // the card's own spell
         Assert.Equal(new[] { PassReason.NotInHand }, Passes(events, wizard));
@@ -344,7 +346,8 @@ public class CardPilesTests
     [Fact]
     public void An_empty_hand_passes_and_the_duel_goes_on()
     {
-        var wizard = Wizard(Piles([]));
+        // One treasure card nobody draws stays in the side deck: with nothing anywhere the wizard is out (2026-12-09, OutOfCardsTests), not asked to pass.
+        var wizard = Wizard(Piles([], [Skill("reserve")]));
         var foe = Wizard(null, "foe");
         var events = Solo(wizard, new Play(Pass, Pass), 2);
         Assert.Equal(new[] { PassReason.NoCards, PassReason.NoCards }, Passes(events, wizard));

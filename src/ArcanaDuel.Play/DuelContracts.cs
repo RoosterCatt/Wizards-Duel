@@ -347,6 +347,8 @@ public abstract record DuelStep
     }
     public sealed record Passed(Seat Seat, PassReason Reason) : DuelStep;
     public sealed record StunBlocked(Seat Seat) : DuelStep;
+    /// <summary>The wizard began its turn with no card left anywhere, so it is out. Comes just before its <see cref="Defeated"/>.</summary>
+    public sealed record OutOfCards(Seat Seat) : DuelStep;
     public sealed record Defeated(Seat Seat) : DuelStep;
     public sealed record Revived(Seat Seat) : DuelStep;
     public sealed record AuraEnded(Seat Seat) : DuelStep

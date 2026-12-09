@@ -163,6 +163,43 @@ public static class RunGear
     public static IReadOnlyList<(Spell Spell, int Copies, Gear Piece)> ItemCardSources(Run run, ContentPack pack) =>
         Worn(run, pack).SelectMany(g => g.ItemCards.Select(ic => (pack.Spell(ic.SpellId), ic.Copies, g))).ToArray();
 
+    // ---- a full set of school gear (0.8.4.2, C9b) ----
+
+    /// <summary>[ours, EX] What a SET is. A "level-L set of school S" is wearing, in EVERY standard slot (<see cref="Slots"/>) for which the gear data has a school-only piece
+    /// of school S at level L, a school-only piece of school S at level L. The slots come from the data, not from a list: at level 50 every school has a school-only piece
+    /// for all eight slots (hat, robe, boots, wand, athame, amulet, ring, deck), with more than one to choose from in the athame and ring slots, and any of them counts
+    /// (a school has up to 3 athames and 3 rings at level 50, and a wizard wears one of each). A universal piece, a piece of another level or a piece of another
+    /// school breaks the set, and so does an empty slot. Only the levels of <see cref="Badges.GearSetLevels"/> are asked about (50, 100, 150, 180); the data has gear for
+    /// level 50 only, so that is the only set there is now, and when C9 adds gear for the others they need no new rule.</summary>
+    public static string? FullSchoolSetWorn(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        // An id the pack does not know is a piece that is not a school piece: it breaks the set, it does not throw.
+        var worn = run.GearWorn.Select(id => pack.Gear.FirstOrDefault(g => g.Id == id)).Where(g => g is not null && IsReal(g)).Select(g => g!).ToArray();
+        foreach (var piece in worn.Where(g => g.SchoolOnly && g.School.Length > 0 && Array.IndexOf(Badges.GearSetLevels, g.Level) >= 0))
+        {
+            var slots = Slots.Where(slot => pack.Gear.Any(g => IsReal(g) && g.SchoolOnly && g.Level == piece.Level && g.Slot == slot
+                && string.Equals(g.School, piece.School, StringComparison.OrdinalIgnoreCase))).ToArray();
+            if (slots.All(slot => worn.Any(w => w.SchoolOnly && w.Slot == slot && w.Level == piece.Level
+                    && string.Equals(w.School, piece.School, StringComparison.OrdinalIgnoreCase))))
+                return Badges.GearSetKey(piece.School, piece.Level);
+        }
+        return null;
+    }
+
+    /// <summary>Records the full set the run wears, if it wears one, with the player (<see cref="PlayerStore.RecordGearSet"/>): gives the player as they are now, and
+    /// <paramref name="saved"/> says the player's file was written (false when there is no full set, it was recorded already, or the file could not be written).
+    /// <see cref="RunStore.Save"/> calls it for both games after every save of a run; a screen may call it itself when gear is put on.</summary>
+    public static Player RecordSetWorn(PlayerStore players, Player player, Run run, ContentPack pack, out bool saved)
+    {
+        ArgumentNullException.ThrowIfNull(players);
+        ArgumentNullException.ThrowIfNull(player);
+        saved = false;
+        if (FullSchoolSetWorn(run, pack) is not { } key || (player.GearSetsWorn ?? Array.Empty<string>()).Contains(key, StringComparer.OrdinalIgnoreCase)) return player;
+        return players.RecordGearSet(player, key, out saved);
+    }
+
     /// <summary>The worn gear's ids for a seat of a plan: null when nothing is worn (a plan with no gear is the plan it always was).</summary>
     internal static IReadOnlyList<string>? WornIds(Run run) => run.GearWorn is { Count: > 0 } worn ? worn : null;
 

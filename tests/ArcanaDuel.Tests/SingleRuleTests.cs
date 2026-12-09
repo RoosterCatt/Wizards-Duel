@@ -7,7 +7,11 @@ namespace ArcanaDuel.Tests;
 public class SingleRuleTests
 {
     private static Spell Card(string id, TargetMode mode, params SpellEffect[] effects) => new(id, id, "fire", 0, 1.0, mode, effects);
-    private static Combatant With(string name, params Spell[] cards) => new(name, "fire", 1000, cards: cards.Length == 0 ? null : new CardPiles(cards, [], 1));
+    /// <summary>One treasure card nobody ever draws. Out of cards is a loss (2026-12-09): a wizard that casts all its cards and plays on would be knocked out, and
+    /// these rules are about taunts, guardians and shapes, not about running dry, so every wizard keeps this one in its side deck. It is never drawn, so no roll and no hand changes.</summary>
+    private static readonly Spell Reserve = new("reserve", "reserve", "fire", 0, 1.0, TargetMode.Self, [new HealEffect(0)]);
+
+    private static Combatant With(string name, params Spell[] cards) => new(name, "fire", 1000, cards: cards.Length == 0 ? null : new CardPiles(cards, [Reserve], 1));
 
     /// <summary>One round or more with these people on side A (first) and B.</summary>
     private static List<DuelEvent> Go(Combatant[] a, Combatant[] b, Dictionary<Combatant, IDuelController> who, int rounds, params double[] rolls) =>
@@ -198,7 +202,7 @@ public class SingleRuleTests
     {
         var me = new Combatant("me", "fire", 1000, pierce: 0.5, cards: new CardPiles([Card("be", TargetMode.Self, new ShapeEffect(Rock, 2)), W3Kit.Skill("mine")], [], 1));
         var bolt = new Spell("bolt", "bolt", "storm", 0, 1.0, TargetMode.SingleEnemy, [new DamageEffect(300)]);
-        var foe = new Combatant("foe", "fire", 1000, resist: new Dictionary<string, double> { ["ice"] = 0.5 }, cards: new CardPiles([W3Kit.Hit, bolt], [], 1));
+        var foe = new Combatant("foe", "fire", 1000, resist: new Dictionary<string, double> { ["ice"] = 0.5 }, cards: new CardPiles([W3Kit.Hit, bolt], [Reserve], 1));   // the spare card: it casts both and is then asked to pass in round 4, not knocked out
         var seen = new List<string>();
         W3Kit.Go(new DuelState([me], [foe]), new Dictionary<Combatant, IDuelController>
         {

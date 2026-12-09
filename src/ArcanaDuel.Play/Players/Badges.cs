@@ -2,14 +2,25 @@ using System.Globalization;
 
 namespace ArcanaDuel.Play;
 
-/// <summary>What badges are worked out from: a player's duels and tournaments, oldest first.</summary>
-public sealed record BadgeHistory(IReadOnlyList<DuelRecord> Duels, IReadOnlyList<TournamentRecord> Tournaments);
+/// <summary>What badges are worked out from: a player's duels and tournaments (oldest first), and two facts that belong to the Roguelike and
+/// are kept in the player's file outside any run save, so a lost or deleted run never takes them away: the floors cleared and the sets of gear
+/// worn. They are not split by the counting rules (the Roguelike has no Gentle and Hard), so the history that counts now and the one from
+/// before the update carry the same two values (<see cref="Badges.Counting"/>, <see cref="Badges.FromBefore"/>).</summary>
+/// <param name="RogueFloorsCleared">The highest Roguelike floor (1 to 5) the player has cleared, 0 for none (<see cref="Player.RogueFloorsCleared"/>).</param>
+/// <param name="GearSetsWorn">The full sets of school gear the player has worn, as "school.level" such as "ice.50" (<see cref="Player.GearSetsWorn"/>); null for none.</param>
+public sealed record BadgeHistory(IReadOnlyList<DuelRecord> Duels, IReadOnlyList<TournamentRecord> Tournaments, int RogueFloorsCleared = 0,
+    IReadOnlyList<string>? GearSetsWorn = null)
+{
+    /// <summary>True when the player has worn the full set of this key ("school.level", see <see cref="Badges.GearSetKey"/>).</summary>
+    public bool WoreSet(string key) => GearSetsWorn?.Contains(key, StringComparer.OrdinalIgnoreCase) == true;
+}
 
 /// <summary>A title a player earns and wears under their name, one at a time (user, 2026-12-05, items 15 and 15a). As in Wizard101 a badge is a
 /// title for something done: their duel badges come for tournament wins (1 and 10) and for a duel rank that climbs
 /// (https://wiki.wizard101central.com/wiki/Basic:Badges, read 2026-12-05 from a search extract). Ours copy that shape with our own names:
-/// a rank for wins, tournament wins, a streak for each school, damage and healing over all duels, and a few feats. Everything is worked out
-/// from the duels a player has, so nothing is stored but the badge worn.</summary>
+/// a rank for wins, tournament wins, a streak for each school, the most damage and the most healing in one duel, and a few feats, and (0.8.4.2) a
+/// badge for each Roguelike floor cleared and for a whole run, and one for each full set of school gear worn. Everything is worked out from what
+/// a player has (their duels, tournaments, floors cleared and sets worn), so nothing is stored but the badge worn.</summary>
 /// <param name="School">The school it is for, or null for any.</param>
 /// <param name="Rule">Whether a history earns it.</param>
 /// <param name="Look">The plate trim it unlocks, or null.</param>
@@ -44,12 +55,33 @@ public static class Badges
 
     public static readonly int[] StreakSteps = { 5, 25, 100 };
 
-    /// <summary>The steps of the damage and the healing badges, over every duel that counts (user, 0.8.4.1, item 4a). The third, fifth and
-    /// seventh unlock a common, an uncommon and a rare trim.</summary>
+    /// <summary>The steps of the damage and the healing badges: the most done in ONE duel, the best of the duels that count (user, 0.8.4.1, item 4a;
+    /// 0.8.4.2: the best duel counts, not the total of all). The third, fifth and seventh unlock a common, an uncommon and a rare trim.</summary>
     public static readonly int[] TotalSteps = { 1_000, 3_000, 10_000, 50_000, 100_000, 500_000, 1_000_000 };
 
     private static readonly string[] DamageNames = { "Bruiser", "Brawler", "Wrecking Ball", "Siege Engine", "Avalanche", "Cataclysm", "World Breaker" };
     private static readonly string[] HealingNames = { "Bandage Bearer", "Field Medic", "Mender", "Lifeline", "Wellspring", "Miracle Worker", "Fountain of Life" };
+
+    /// <summary>The names of the badges for clearing arc 1 to 5 of the Roguelike (0.8.4.2). Our own, none of them the name of a Wizard101 world.</summary>
+    private static readonly string[] ArcNames = { "Cellar Crawler", "Stairwell Sprinter", "Deep Delver", "Abyss Walker", "Last Stair Standing" };
+
+    /// <summary>The levels of the gear-set badges (0.8.4.2). Only level 50 has gear in the data now; the others wait for it (C9).</summary>
+    public static readonly int[] GearSetLevels = { 50, 100, 150, 180 };
+
+    /// <summary>The names of each school's four gear-set badges, one for each of <see cref="GearSetLevels"/>.</summary>
+    private static readonly Dictionary<string, string[]> SetNames = new()
+    {
+        ["fire"] = new[] { "Cinder Couture", "Ember Ensemble", "Blaze Regalia", "Phoenix Panoply" },
+        ["ice"] = new[] { "Frostbitten Finery", "Glacier Getup", "Blizzard Regalia", "Absolute Zero Attire" },
+        ["storm"] = new[] { "Gust Garb", "Thunder Threads", "Tempest Regalia", "Cyclone Couture" },
+        ["myth"] = new[] { "Fable Fit", "Legend Livery", "Saga Regalia", "Epic Ensemble" },
+        ["life"] = new[] { "Sprout Suit", "Grove Garb", "Bloom Regalia", "Eden Ensemble" },
+        ["death"] = new[] { "Gloom Garb", "Bone Livery", "Grave Regalia", "Reaper Ensemble" },
+        ["balance"] = new[] { "Scale Suit", "Ledger Livery", "Equilibrium Regalia", "Harmony Ensemble" },
+    };
+
+    /// <summary>The key a full set of school gear is kept under in <see cref="Player.GearSetsWorn"/> and asked for by its badge: "ice.50".</summary>
+    public static string GearSetKey(string school, int level) => $"{school.ToLowerInvariant()}.{level}";
 
     /// <summary>The trim each step of <see cref="TotalSteps"/> unlocks, by its place there.</summary>
     private static readonly Dictionary<int, string> TrimAt = new() { [2] = "common", [4] = "uncommon", [6] = "rare" };
@@ -68,12 +100,15 @@ public static class Badges
     /// Gentle ones. A stronger level, when there is one, counts too.</summary>
     public static BadgeHistory Counting(Player player) => new(
         player.Duels.Where(d => d.Opponent != OpponentKind.Gentle).ToArray(),
-        (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle != true).ToArray());
+        (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle != true).ToArray(),
+        player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
 
-    /// <summary>The duels and tournaments played before update 0.8.4.1, when every duel counted. The badges they earned stay.</summary>
+    /// <summary>The duels and tournaments played before update 0.8.4.1, when every duel counted. The badges they earned stay. The floors cleared and
+    /// the sets worn are the same as in <see cref="Counting"/>: the Roguelike was never split by the counting rules.</summary>
     public static BadgeHistory FromBefore(Player player) => new(
         player.Duels.Where(d => d.BadgeRules == 0).ToArray(),
-        (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle is null).ToArray());
+        (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle is null).ToArray(),
+        player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
 
     public static IReadOnlyList<Badge> EarnedBy(Player player)
     {
@@ -111,11 +146,15 @@ public static class Badges
         return best;
     }
 
-    /// <summary>All the damage the player's wizards did, in the duels that count now.</summary>
-    public static long DamageDone(Player player) => Counting(player).Duels.Sum(d => (long)d.DamageDealt);
+    /// <summary>The most damage the player's wizards did in ONE duel, of the duels that count now (0 for none): the number the damage badges climb with.</summary>
+    public static long DamageDone(Player player) => MostDamage(Counting(player));
 
-    /// <summary>All the healing the player's wizards did, in the duels that count now.</summary>
-    public static long HealingDone(Player player) => Counting(player).Duels.Sum(d => (long)d.Healing);
+    /// <summary>The most healing the player's wizards did in ONE duel, of the duels that count now (0 for none): the number the healing badges climb with.</summary>
+    public static long HealingDone(Player player) => MostHealing(Counting(player));
+
+    private static long MostDamage(BadgeHistory h) => h.Duels.Select(d => (long)d.DamageDealt).DefaultIfEmpty(0).Max();
+
+    private static long MostHealing(BadgeHistory h) => h.Duels.Select(d => (long)d.Healing).DefaultIfEmpty(0).Max();
 
     private static int Wins(BadgeHistory h) => h.Duels.Count(d => d.Result == DuelResult.Won);
 
@@ -145,6 +184,8 @@ public static class Badges
         looks.Add(new("look.heal.common", "Sprout edge", null, "#5fbf6a", null, "common"));
         looks.Add(new("look.heal.uncommon", "Bloom edge", null, "#4fe08a", "#f7f3a8", "uncommon"));
         looks.Add(new("look.heal.rare", "Radiant edge", null, "#7dffc0", "#fff7d6", "rare"));
+        // The edge of a whole Roguelike run cleared (0.8.4.2).
+        looks.Add(new("look.run", "Delver's edge", null, "#8fd6c2", "#f2e29b"));
         return looks;
     }
 
@@ -173,18 +214,37 @@ public static class Badges
                     h => BestStreak(h, school) >= step, i == StreakSteps.Length - 1 ? $"look.{school}" : null));
             }
 
-        // Damage and healing over every duel that counts, healing as much as damage (user, 0.8.4.1, item 4a).
+        // Damage and healing: the most in one duel of the duels that count, healing as much as damage (user, 0.8.4.1, item 4a; 0.8.4.2: best single duel).
         for (int i = 0; i < TotalSteps.Length; i++)
         {
             long step = TotalSteps[i];
             string? rarity = TrimAt.GetValueOrDefault(i);
             string? damageTrim = rarity is null ? null : $"look.damage.{rarity}";
             string? healTrim = rarity is null ? null : $"look.heal.{rarity}";
-            all.Add(new($"damage.{step}", DamageNames[i], $"Do {Number(step)} damage in all.", null,
-                h => h.Duels.Sum(d => (long)d.DamageDealt) >= step, damageTrim));
-            all.Add(new($"heal.{step}", HealingNames[i], $"Heal {Number(step)} in all.", null,
-                h => h.Duels.Sum(d => (long)d.Healing) >= step, healTrim));
+            all.Add(new($"damage.{step}", DamageNames[i], $"Do {Number(step)} damage in one duel.", null,
+                h => MostDamage(h) >= step, damageTrim));
+            all.Add(new($"heal.{step}", HealingNames[i], $"Heal {Number(step)} in one duel.", null,
+                h => MostHealing(h) >= step, healTrim));
         }
+
+        // The Roguelike (0.8.4.2): a badge for each arc cleared (arc N is cleared when the floors cleared reach N) and one for all five. Only arc 1 can be
+        // cleared now; the rest wait for their floors. Only the whole run unlocks a trim, the Delver's edge; the arc badges have none.
+        for (int arc = 1; arc <= ArcNames.Length; arc++)
+        {
+            int n = arc;
+            all.Add(new($"rogue.arc.{n}", ArcNames[n - 1], $"Clear arc {n} of the Roguelike.", null, h => h.RogueFloorsCleared >= n));
+        }
+        all.Add(new("rogue.run", "Run Conqueror", $"Clear all {ArcNames.Length} arcs of the Roguelike.", null, h => h.RogueFloorsCleared >= ArcNames.Length, "look.run"));
+
+        // A full set of one school's gear worn in a Roguelike run, for each school and each level (0.8.4.2). The set is told in RunGear.FullSchoolSetWorn.
+        // They carry no school or trim: the badges page lists the streaks of a school by Badge.School, and these are not streaks.
+        foreach (var school in SchoolOrder)
+            for (int i = 0; i < GearSetLevels.Length; i++)
+            {
+                int level = GearSetLevels[i];
+                string key = GearSetKey(school, level), name = char.ToUpperInvariant(school[0]) + school[1..];
+                all.Add(new($"gear.{key}", SetNames[school][i], $"Wear a full set of level {level} {name} gear in the Roguelike.", null, h => h.WoreSet(key)));
+            }
 
         // A few feats.
         all.Add(new("feat.hit1000", "Heavy Hitter", "Do 1,000 damage or more to one wizard with one spell.", null, h => h.Duels.Any(d => d.BiggestHit >= 1000)));

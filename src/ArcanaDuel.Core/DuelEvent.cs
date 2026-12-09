@@ -97,6 +97,10 @@ public abstract record DuelEvent
 
     public sealed record StunBlocked(Combatant Combatant) : DuelEvent;
 
+    /// <summary>A wizard began its turn with no card in its hand, its main deck or its side deck, so it is out (<see cref="CardPiles.OutOfCards"/>).
+    /// Sent just before its <see cref="Defeated"/>, after the knockout was made. It was no one's hit: nobody is credited with it.</summary>
+    public sealed record OutOfCards(Combatant Combatant) : DuelEvent;
+
     public sealed record Defeated(Combatant Combatant) : DuelEvent;
 
     public sealed record Revived(Combatant Combatant) : DuelEvent;

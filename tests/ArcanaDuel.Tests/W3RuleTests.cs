@@ -155,7 +155,7 @@ public class W3RuleTests
         // Four rounds of the same cast at a foe with 1000 health. The wizard has a single Hit card: it lands in round 1 and
         // is then in the discard pile, so rounds 2-4 pass (1 roll, 900 left). The creature has no hand: 4 rolls, 600 left.
         var foe = Wizard(null, "foe");
-        var wizard = Wizard(Piles([Hit]));
+        var wizard = Wizard(Piles([Hit], [Skill("reserve")]));   // + a spare treasure card nobody draws: out of cards is a loss (2026-12-09)
         var cast = DuelAction.Cast(Hit, foe);
         var events = Run(wizard, new W3Kit.Old(cast, cast, cast, cast), foe, new W3Kit.Old(), 4, DuelFormat.PvE, 0.0);
         Assert.Single(events.OfType<DuelEvent.SpellCast>());
@@ -614,7 +614,7 @@ public class W3RuleTests
     {
         // One card. The same action object is returned in rounds 1 and 2. Round 1 casts (roll 0.0); in round 2 the card
         // is in the discard pile, so it is a pass and uses no roll.
-        var cards = Piles([Skill("only")]);
+        var cards = Piles([Skill("only")], [Skill("reserve")]);   // + a spare treasure card nobody draws: out of cards is a loss (2026-12-09)
         var wizard = Wizard(cards);
         DuelAction? plan = null;
         var events = Solo(wizard, new W3Kit.Play(
@@ -801,12 +801,14 @@ public class W3RuleTests
         // Hand: ordinary s (id 1), treasure s (id 2, drawn in round 1; one card left, no roll). The controller only ever
         // names the spell. Rounds 1 and 2 cast the ordinary and then the treasure copy (rolls 0.0, 0.0); in round 3 neither
         // is left, so it is a pass with no roll.
+        // A spare treasure card "reserve" stays in the side deck (out of cards is a loss, 2026-12-09: without it round 3 would never be reached). It is never
+        // cast, and the treasure draw now picks of two cards, so it takes one more roll: 0.0 is index 0, the treasure copy of s.
         var s = Skill("s");
-        var cards = Piles([s], [s]);
+        var cards = Piles([s], [s, Skill("reserve")]);
         var wizard = Wizard(cards);
         var plain = DuelAction.Cast(s);
         var events = Solo(wizard, new W3Kit.Play(
-            (_, c) => { c.DrawTreasure(out Card? _); return plain; }, (_, _) => plain, (_, _) => plain), 3, 0.0, 0.0);
+            (_, c) => { c.DrawTreasure(out Card? _); return plain; }, (_, _) => plain, (_, _) => plain), 3, 0.0, 0.0, 0.0);
         Assert.Equal(new[] { 1, 2 }, events.OfType<DuelEvent.SpellCast>().Select(e => e.Card!.Id));
         Assert.Equal(new[] { PassReason.NotInHand }, Passes(events, wizard));
         Assert.Equal("1", Nums(cards.DiscardPile));
