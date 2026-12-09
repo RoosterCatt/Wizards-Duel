@@ -404,6 +404,7 @@ decks, and exposed as `pack.Characters` / `pack.CharacterById(id)` (a `Character
 | `gear` | array of string | optional; each entry must be the `id` of gear in this pack (order is kept) |
 | `deck` | string | optional; must be the `id` of a deck in this pack (absent = a deckless combatant: any spell) |
 | `overrides` | object | optional (see below) |
+| `roguelike` | object | optional (see "Enemies of a roguelike run"); absent = the character is no enemy of a run |
 
 `base` and `overrides` share one stat shape; every field is optional except `base.maxHealth`.
 
@@ -430,6 +431,13 @@ Deliberately lenient: a character's `school` is not cross-checked against its de
 `healthPerLevel` is not range-checked. Load-time checks cover impossible values only: `level >= 1`,
 `maxHealth >= 1`, and pips `>= 0` (each error names the character, for example
 `character 'char.full': overrides.startingPips must be >= 0 (was -1)`).
+
+### Enemies of a roguelike run
+
+A character with a `roguelike` block is an enemy of a floor of a roguelike run (C6 of 0.8.4.2; the 17 `rogue.*` characters of floor 1). `ArcanaDuel.Play`'s `RunEnemies` picks the seats of a fight from them.
+`{ "kind": "regular", "arc": 1, "xp": 435, "bandFrom": 1, "bandTo": 3 }`: `kind` is `regular`, `elite`, `miniboss` or `boss`; `arc` the floor, 1 to 5; `xp` what a win over it gives (at least 1);
+`bandFrom` / `bandTo` (both or neither, `bandFrom` at least 1, `bandTo` not below it; neither = the character's own `level`) the levels of the floor's map it is met at. The character is always built at its OWN `level` and
+`base.maxHealth`, wherever on the map it stands. The block maps to `CharacterDef.Roguelike` (`RoguelikeInfo`) and is written back by the writer; every character without it is as before.
 
 ## Encounters
 

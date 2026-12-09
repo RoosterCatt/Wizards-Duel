@@ -139,8 +139,8 @@ public class RunsTests
     {
         var duel = RunDuels.Duel(Fx.RunOf("storm", 12), Fx.Node(12), Fx.Pack);
         Assert.Equal(2, duel.Plan.SideB.Count);                     // level 12: two enemies
-        Assert.Equal(2, Runs.EnemyXp(duel).Count);
-        var step = RunEvents.AfterDuel(Fx.RunOf("storm", 12), Fx.Node(12), RunLevelsTests.Over(0, false), Runs.EventXp(Fx.Node(12)), Runs.EnemyXp(duel));
+        Assert.Equal(2, Runs.EnemyXp(Fx.Pack, duel).Count);
+        var step = RunEvents.AfterDuel(Fx.RunOf("storm", 12), Fx.Node(12), RunLevelsTests.Over(0, false), Runs.EventXp(Fx.Node(12)), Runs.EnemyXp(Fx.Pack, duel));
         Assert.Equal((10 + 12) * 2, step.Run.Gold);                 // 22 gold for each of the two
     }
 }

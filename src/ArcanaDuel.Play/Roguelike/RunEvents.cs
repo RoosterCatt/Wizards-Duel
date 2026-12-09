@@ -17,7 +17,7 @@ public sealed record StepResult(Run Run, bool RunOver, bool OffersReward)
 /// <see cref="StepResult.OffersReward"/> is false (nothing to pick).</summary>
 public sealed record ChestResult(StepResult Step, IReadOnlyList<string> GearPicks);
 
-/// <summary>Who a fight of a dungeon is against. <see cref="Miniboss"/>: C6 puts a content miniboss in the seat (the plan's elite flag is false for it).</summary>
+/// <summary>Who a fight of a dungeon is against. <see cref="Miniboss"/>: the floor's content miniboss is in the seat (the plan's elite flag is false for it).</summary>
 public enum FightKind { Regular, Elite, Miniboss }
 
 /// <summary>One fight of a dungeon: who it is against, and its plan.</summary>
@@ -134,7 +134,7 @@ public static class RunEvents
         {
             new DungeonFight(FightKind.Regular, RunDuels.Against(run, node, pack, enemies, 0.0, DuelFormat.PvE, ":regular")),
             new DungeonFight(FightKind.Elite, RunDuels.Against(run, node, pack, enemies, 1.0, DuelFormat.PvE, ":elite")),
-            new DungeonFight(FightKind.Miniboss, RunDuels.Against(run, node, pack, 1, 0.0, DuelFormat.PvE, ":miniboss")),
+            new DungeonFight(FightKind.Miniboss, RunDuels.Against(run, node, pack, 1, 0.0, DuelFormat.PvE, ":miniboss", kind: FightKind.Miniboss)),
         };
     }
 

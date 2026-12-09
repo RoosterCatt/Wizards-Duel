@@ -136,7 +136,9 @@ internal static class ContentPackMapper
             PowerPipChanceOverride = o?.PowerPipChance,
             ResistOverride = o?.Resist is { } ro ? new Dictionary<string, double>(ro) : null,
         };
-        return new CharacterDef(c.Id!, build);
+        return new CharacterDef(c.Id!, build, c.Roguelike is { } r
+            ? new RoguelikeInfo(Enum.Parse<RoguelikeKind>(r.Kind!, ignoreCase: true), r.Arc!.Value, r.Xp!.Value, r.BandFrom ?? build.Level, r.BandTo ?? build.Level)
+            : null);
     }
 
     private static Cheat MapCheat(CheatDto c, Func<string, Spell> spell) => new()

@@ -34,8 +34,8 @@ public static class PageShots
         "lobby-host", "lobby-host-no-hamachi", "lobby-guest", "lobby-boss-list", "lobby-boss", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "lobby-all-cards",
         "tournament-one-life", "tournament-three-lives", "tournament-random", "tournament-draft-ready", "tournament-draft-opened", "tournament-host", "tournament-guest",
         "tournament-drawn", "tournament-round", "tournament-finished-duel", "tournament-over",
-        "run-start", "run-start-new-player", "run-map-start", "run-map", "run-map-backpack-gear", "run-map-backpack-deck", "run-map-backpack-settings", "run-map-backpack-save",
-        "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-mystery", "run-event-dungeon",
+        "run-start", "run-start-new-player", "run-map-start", "run-map", "run-map-mid", "run-map-boss", "run-map-backpack-gear", "run-map-backpack-deck", "run-map-backpack-settings", "run-map-backpack-save",
+        "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-mystery", "run-event-story", "run-event-story-told", "run-event-dungeon",
         "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared", "end-lobby",
     };
 

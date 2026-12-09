@@ -226,7 +226,14 @@ public sealed record CharacterDto(
     CharacterStatsDto? Overrides,
     bool? StunImmune = null,
     bool? Unbeguilable = null,
-    IReadOnlyList<CheatDto?>? Cheats = null);
+    IReadOnlyList<CheatDto?>? Cheats = null,
+    RoguelikeDto? Roguelike = null);
+
+/// <summary>
+/// <c>{ kind, arc, xp, bandFrom?, bandTo? }</c> on a character that is an enemy of a roguelike run. <c>kind</c>: regular, elite, miniboss, boss. <c>arc</c> 1 to 5, <c>xp</c> the XP
+/// a win over it gives. <c>bandFrom</c> / <c>bandTo</c> (both or neither; neither = the character's own level) are the map levels it is met at.
+/// </summary>
+public sealed record RoguelikeDto(string? Kind, int? Arc, long? Xp, int? BandFrom = null, int? BandTo = null);
 
 /// <summary>
 /// A boss's cheat (0.8.3, boss-4v8.md part C): <c>{ when, round?, every?, by?, kind?, spell?, onMe?, onOthers?, casterHas?, below?, chance?,

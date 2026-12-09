@@ -61,8 +61,8 @@ public class Cards50DeckTests
     [Fact]
     public void The_pack_ships_exactly_these_seven_wizards_after_the_five_older_characters()
     {
-        Assert.Equal(12, Pack.Characters.Count(c => !c.Id.StartsWith("boss.", StringComparison.Ordinal)));   // the bosses of 0.8.3 come after them
-        Assert.All(Pack.Characters.Skip(12), c => Assert.StartsWith("boss.", c.Id));
+        Assert.Equal(12, Pack.Characters.Count(c => !c.Id.StartsWith("boss.", StringComparison.Ordinal) && !c.Id.StartsWith("rogue.", StringComparison.Ordinal)));   // the bosses of 0.8.3 and the 17 enemies of the first floor (C6) come after them
+        Assert.All(Pack.Characters.Skip(12), c => Assert.True(c.Id.StartsWith("boss.", StringComparison.Ordinal) || c.Id.StartsWith("rogue.", StringComparison.Ordinal), c.Id));
         Assert.Equal(new[] { "char.barnaby-toastwick", "char.philomena-mittenshaw", "char.quentin-kettledrum", "char.odalys-pennywhistle",
                              "char.hortensia-buttercrumb", "char.mortimer-sconeworth", "char.tobias-pennyweight" },
                      Pack.Characters.Skip(5).Take(7).Select(c => c.Id));

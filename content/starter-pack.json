@@ -3205,6 +3205,353 @@
       "about": "Hides, then heals everybody a lot.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
       "cards": [ { "spell": "death.playing-dead", "copies": 2 }, { "spell": "life.thorn-edge", "copies": 2 }, { "spell": "life.bramble-snare", "copies": 2 }, { "spell": "life.springwell", "copies": 2 }, { "spell": "life.group-hug", "copies": 2 }, { "spell": "life.gentle-rain", "copies": 2 }, { "spell": "life.pocket-nurse", "copies": 2 }, { "spell": "life.acorn-squire", "copies": 2 }, { "spell": "life.heartwood-surge", "copies": 2 }, { "spell": "life.orchard-warden", "copies": 2 }, { "spell": "life.wildbloom-burst", "copies": 2 }, { "spell": "life.moss-mattress", "copies": 2 }, { "spell": "life.evergreen-mantle", "copies": 2 }, { "spell": "life.quiet-garden", "copies": 2 }, { "spell": "life.spare-life-in-the-drawer", "copies": 2 }, { "spell": "boss.masked-peck", "copies": 2 }, { "spell": "life.rhino-in-a-flower-crown", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue-start-fire", "name": "Fire Start Deck", "school": "fire",
+      "about": "The first deck of a new fire wizard: three of the school's first spell and one of each other school's.",
+      "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
+      "cards": [ { "spell": "fire.spark", "copies": 3 }, { "spell": "ice.sleet-mite", "copies": 1 }, { "spell": "storm.static-newt", "copies": 1 }, { "spell": "myth.dusk-flutter", "copies": 1 }, { "spell": "life.thistle-kit", "copies": 1 }, { "spell": "death.gloom-prick", "copies": 1 }, { "spell": "balance.abacus-beetle", "copies": 1 } ],
+      "sideDeck": [ { "spell": "fire.flare-edge", "copies": 1 }, { "spell": "balance.threefold-ward", "copies": 1 }, { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-fire-50", "name": "Fire Start Deck 50", "school": "fire",
+      "about": "The deck a level 50 fire wizard starts a floor with.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 30,
+      "cards": [ { "spell": "fire.spark", "copies": 4 }, { "spell": "fire.scorch-lance", "copies": 4 }, { "spell": "fire.cinder-strike", "copies": 4 }, { "spell": "fire.borrowed-warmth", "copies": 4 }, { "spell": "fire.kiln-sentinel", "copies": 4 }, { "spell": "fire.bickering-hot-dogs", "copies": 4 }, { "spell": "fire.burnt-popcorn", "copies": 4 }, { "spell": "fire.ember-plume", "copies": 4 }, { "spell": "fire.melted-umbrella", "copies": 4 }, { "spell": "fire.return-to-sender", "copies": 4 }, { "spell": "fire.triple-tinder", "copies": 4 }, { "spell": "fire.greasy-beetle", "copies": 4 }, { "spell": "fire.hot-wire-edge", "copies": 4 }, { "spell": "fire.kilnback-rhino", "copies": 4 }, { "spell": "fire.warm-milk-for-a-friend", "copies": 4 } ],
+      "sideDeck": [ { "spell": "fire.hot-wire-edge", "copies": 1 }, { "spell": "fire.triple-tinder", "copies": 1 }, { "spell": "fire.kindled-snare", "copies": 1 }, { "spell": "fire.hearthguard", "copies": 1 }, { "spell": "fire.slakeplate", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-fire-100", "name": "Fire Start Deck 100", "school": "fire",
+      "about": "The deck a level 100 fire wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "fire.scorch-lance", "copies": 4 }, { "spell": "fire.cinder-strike", "copies": 4 }, { "spell": "fire.borrowed-warmth", "copies": 4 }, { "spell": "fire.kiln-sentinel", "copies": 4 }, { "spell": "fire.bickering-hot-dogs", "copies": 4 }, { "spell": "fire.ember-plume", "copies": 4 }, { "spell": "fire.greasy-beetle", "copies": 4 }, { "spell": "fire.kilnback-rhino", "copies": 4 }, { "spell": "fire.stolen-blanket", "copies": 4 }, { "spell": "fire.kebab-skewer", "copies": 4 }, { "spell": "fire.short-circuit-gloom", "copies": 4 }, { "spell": "fire.cinder-skull-edge", "copies": 4 }, { "spell": "fire.popcorn-volcano", "copies": 4 }, { "spell": "fire.kitchen-fire", "copies": 4 }, { "spell": "fire.meteor-delivery", "copies": 4 }, { "spell": "fire.recycled-armor", "copies": 4 } ],
+      "sideDeck": [ { "spell": "fire.cinder-skull-edge", "copies": 1 }, { "spell": "fire.chili-pepper-edge", "copies": 1 }, { "spell": "fire.oven-door", "copies": 1 }, { "spell": "fire.hot-sand-snare", "copies": 1 }, { "spell": "fire.steam-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-fire-130", "name": "Fire Start Deck 130", "school": "fire",
+      "about": "The deck a level 130 fire wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "fire.scorch-lance", "copies": 4 }, { "spell": "fire.cinder-strike", "copies": 4 }, { "spell": "fire.borrowed-warmth", "copies": 4 }, { "spell": "fire.kiln-sentinel", "copies": 4 }, { "spell": "fire.bickering-hot-dogs", "copies": 4 }, { "spell": "fire.ember-plume", "copies": 4 }, { "spell": "fire.greasy-beetle", "copies": 4 }, { "spell": "fire.kilnback-rhino", "copies": 4 }, { "spell": "fire.stolen-blanket", "copies": 4 }, { "spell": "fire.kebab-skewer", "copies": 4 }, { "spell": "fire.short-circuit-gloom", "copies": 4 }, { "spell": "fire.cinder-skull-edge", "copies": 4 }, { "spell": "fire.popcorn-volcano", "copies": 4 }, { "spell": "fire.kitchen-fire", "copies": 4 }, { "spell": "fire.meteor-delivery", "copies": 4 }, { "spell": "fire.recycled-armor", "copies": 4 } ],
+      "sideDeck": [ { "spell": "fire.cinder-skull-edge", "copies": 1 }, { "spell": "fire.chili-pepper-edge", "copies": 1 }, { "spell": "fire.oven-door", "copies": 1 }, { "spell": "fire.hot-sand-snare", "copies": 1 }, { "spell": "fire.steam-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-fire-170", "name": "Fire Start Deck 170", "school": "fire",
+      "about": "The deck a level 170 fire wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "fire.cinder-strike", "copies": 4 }, { "spell": "fire.borrowed-warmth", "copies": 4 }, { "spell": "fire.kiln-sentinel", "copies": 4 }, { "spell": "fire.bickering-hot-dogs", "copies": 4 }, { "spell": "fire.greasy-beetle", "copies": 4 }, { "spell": "fire.kilnback-rhino", "copies": 4 }, { "spell": "fire.stolen-blanket", "copies": 4 }, { "spell": "fire.kebab-skewer", "copies": 4 }, { "spell": "fire.short-circuit-gloom", "copies": 4 }, { "spell": "fire.cinder-skull-edge", "copies": 4 }, { "spell": "fire.popcorn-volcano", "copies": 4 }, { "spell": "fire.kitchen-fire", "copies": 4 }, { "spell": "fire.meteor-delivery", "copies": 4 }, { "spell": "fire.recycled-armor", "copies": 4 }, { "spell": "fire.marshmallow-cannon", "copies": 4 }, { "spell": "fire.grill-crocodile", "copies": 4 } ],
+      "sideDeck": [ { "spell": "fire.cinder-skull-edge", "copies": 1 }, { "spell": "fire.chili-pepper-edge", "copies": 1 }, { "spell": "fire.oven-door", "copies": 1 }, { "spell": "fire.hot-sand-snare", "copies": 1 }, { "spell": "fire.steam-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-ice", "name": "Ice Start Deck", "school": "ice",
+      "about": "The first deck of a new ice wizard: three of the school's first spell and one of each other school's.",
+      "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
+      "cards": [ { "spell": "ice.sleet-mite", "copies": 3 }, { "spell": "fire.spark", "copies": 1 }, { "spell": "storm.static-newt", "copies": 1 }, { "spell": "myth.dusk-flutter", "copies": 1 }, { "spell": "life.thistle-kit", "copies": 1 }, { "spell": "death.gloom-prick", "copies": 1 }, { "spell": "balance.abacus-beetle", "copies": 1 } ],
+      "sideDeck": [ { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.ice-cream-headache", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 }, { "spell": "ice.sapping-mist", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-ice-50", "name": "Ice Start Deck 50", "school": "ice",
+      "about": "The deck a level 50 ice wizard starts a floor with.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 30,
+      "cards": [ { "spell": "ice.sleet-mite", "copies": 4 }, { "spell": "ice.icicle-eel", "copies": 4 }, { "spell": "ice.rimeball-lob", "copies": 4 }, { "spell": "ice.hoarbank-sentinel", "copies": 4 }, { "spell": "ice.glacier-ram", "copies": 4 }, { "spell": "ice.complaint-igloo", "copies": 3 }, { "spell": "ice.rat-with-an-icicle", "copies": 4 }, { "spell": "ice.rime-edge", "copies": 3 }, { "spell": "ice.rimefang-boar", "copies": 4 }, { "spell": "ice.swords-into-snowmen", "copies": 3 }, { "spell": "ice.tidewall", "copies": 3 }, { "spell": "ice.sticky-fingered-walrus", "copies": 4 }, { "spell": "ice.frostplow-ox", "copies": 4 }, { "spell": "ice.penguin-with-a-fan", "copies": 4 }, { "spell": "ice.sleet-edge", "copies": 4 }, { "spell": "ice.snowman-disguise", "copies": 4 } ],
+      "sideDeck": [ { "spell": "ice.sleet-edge", "copies": 1 }, { "spell": "ice.rime-edge", "copies": 1 }, { "spell": "ice.tidewall", "copies": 1 }, { "spell": "ice.snow-fort", "copies": 1 }, { "spell": "ice.bastion-pane", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-ice-100", "name": "Ice Start Deck 100", "school": "ice",
+      "about": "The deck a level 100 ice wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "ice.sleet-mite", "copies": 4 }, { "spell": "ice.icicle-eel", "copies": 4 }, { "spell": "ice.rimeball-lob", "copies": 4 }, { "spell": "ice.hoarbank-sentinel", "copies": 4 }, { "spell": "ice.glacier-ram", "copies": 4 }, { "spell": "ice.rat-with-an-icicle", "copies": 4 }, { "spell": "ice.sticky-fingered-walrus", "copies": 4 }, { "spell": "ice.frostplow-ox", "copies": 4 }, { "spell": "ice.penguin-with-a-fan", "copies": 4 }, { "spell": "ice.popsicle-skewer", "copies": 4 }, { "spell": "ice.microwave-dinner-snare", "copies": 4 }, { "spell": "ice.shivering-ghost-edge", "copies": 4 }, { "spell": "ice.snowman-with-a-fuse", "copies": 4 }, { "spell": "ice.cold-front", "copies": 4 }, { "spell": "ice.icicle-recycling", "copies": 4 }, { "spell": "ice.knitting-yeti", "copies": 4 } ],
+      "sideDeck": [ { "spell": "ice.microwave-dinner-snare", "copies": 1 }, { "spell": "ice.shivering-ghost-edge", "copies": 1 }, { "spell": "ice.snowdrop-edge", "copies": 1 }, { "spell": "ice.cold-cash-snare", "copies": 1 }, { "spell": "ice.snow-queen-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-ice-130", "name": "Ice Start Deck 130", "school": "ice",
+      "about": "The deck a level 130 ice wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "ice.sleet-mite", "copies": 4 }, { "spell": "ice.icicle-eel", "copies": 4 }, { "spell": "ice.rimeball-lob", "copies": 4 }, { "spell": "ice.hoarbank-sentinel", "copies": 4 }, { "spell": "ice.glacier-ram", "copies": 4 }, { "spell": "ice.rat-with-an-icicle", "copies": 4 }, { "spell": "ice.sticky-fingered-walrus", "copies": 4 }, { "spell": "ice.frostplow-ox", "copies": 4 }, { "spell": "ice.penguin-with-a-fan", "copies": 4 }, { "spell": "ice.popsicle-skewer", "copies": 4 }, { "spell": "ice.microwave-dinner-snare", "copies": 4 }, { "spell": "ice.shivering-ghost-edge", "copies": 4 }, { "spell": "ice.snowman-with-a-fuse", "copies": 4 }, { "spell": "ice.cold-front", "copies": 4 }, { "spell": "ice.icicle-recycling", "copies": 4 }, { "spell": "ice.knitting-yeti", "copies": 4 } ],
+      "sideDeck": [ { "spell": "ice.microwave-dinner-snare", "copies": 1 }, { "spell": "ice.shivering-ghost-edge", "copies": 1 }, { "spell": "ice.snowdrop-edge", "copies": 1 }, { "spell": "ice.cold-cash-snare", "copies": 1 }, { "spell": "ice.snow-queen-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-ice-170", "name": "Ice Start Deck 170", "school": "ice",
+      "about": "The deck a level 170 ice wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "ice.sleet-mite", "copies": 4 }, { "spell": "ice.icicle-eel", "copies": 4 }, { "spell": "ice.rimeball-lob", "copies": 4 }, { "spell": "ice.hoarbank-sentinel", "copies": 4 }, { "spell": "ice.glacier-ram", "copies": 4 }, { "spell": "ice.rat-with-an-icicle", "copies": 4 }, { "spell": "ice.sticky-fingered-walrus", "copies": 4 }, { "spell": "ice.penguin-with-a-fan", "copies": 4 }, { "spell": "ice.popsicle-skewer", "copies": 4 }, { "spell": "ice.microwave-dinner-snare", "copies": 4 }, { "spell": "ice.shivering-ghost-edge", "copies": 4 }, { "spell": "ice.snowman-with-a-fuse", "copies": 4 }, { "spell": "ice.cold-front", "copies": 4 }, { "spell": "ice.icicle-recycling", "copies": 4 }, { "spell": "ice.knitting-yeti", "copies": 4 }, { "spell": "ice.sneezing-lion", "copies": 4 } ],
+      "sideDeck": [ { "spell": "ice.microwave-dinner-snare", "copies": 1 }, { "spell": "ice.shivering-ghost-edge", "copies": 1 }, { "spell": "ice.snowdrop-edge", "copies": 1 }, { "spell": "ice.cold-cash-snare", "copies": 1 }, { "spell": "ice.snow-queen-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-storm", "name": "Storm Start Deck", "school": "storm",
+      "about": "The first deck of a new storm wizard: three of the school's first spell and one of each other school's.",
+      "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
+      "cards": [ { "spell": "storm.static-newt", "copies": 3 }, { "spell": "fire.spark", "copies": 1 }, { "spell": "ice.sleet-mite", "copies": 1 }, { "spell": "myth.dusk-flutter", "copies": 1 }, { "spell": "life.thistle-kit", "copies": 1 }, { "spell": "death.gloom-prick", "copies": 1 }, { "spell": "balance.abacus-beetle", "copies": 1 } ],
+      "sideDeck": [ { "spell": "balance.threefold-ward", "copies": 1 }, { "spell": "fire.flare-edge", "copies": 1 }, { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-storm-50", "name": "Storm Start Deck 50", "school": "storm",
+      "about": "The deck a level 50 storm wizard starts a floor with.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 30,
+      "cards": [ { "spell": "storm.static-newt", "copies": 4 }, { "spell": "storm.cutting-wind", "copies": 4 }, { "spell": "storm.squall-ray", "copies": 4 }, { "spell": "storm.lodestone-sentinel", "copies": 4 }, { "spell": "storm.charged-front", "copies": 3 }, { "spell": "storm.mystery-switch", "copies": 4 }, { "spell": "storm.tempest-crab", "copies": 4 }, { "spell": "storm.three-loose-wires", "copies": 3 }, { "spell": "storm.battery-breakfast", "copies": 3 }, { "spell": "storm.angry-broom", "copies": 4 }, { "spell": "storm.borrowed-battery", "copies": 4 }, { "spell": "storm.volt-heron", "copies": 4 }, { "spell": "storm.windy-side-up", "copies": 3 }, { "spell": "storm.big-fluffy-headphones", "copies": 4 }, { "spell": "storm.man-yelling-at-cloud", "copies": 4 }, { "spell": "storm.stormlight-keeper", "copies": 4 } ],
+      "sideDeck": [ { "spell": "storm.battery-breakfast", "copies": 1 }, { "spell": "storm.charged-front", "copies": 1 }, { "spell": "storm.three-loose-wires", "copies": 1 }, { "spell": "storm.arc-edge", "copies": 1 }, { "spell": "storm.snare-gust", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-storm-100", "name": "Storm Start Deck 100", "school": "storm",
+      "about": "The deck a level 100 storm wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "storm.squall-ray", "copies": 4 }, { "spell": "storm.lodestone-sentinel", "copies": 4 }, { "spell": "storm.mystery-switch", "copies": 4 }, { "spell": "storm.tempest-crab", "copies": 4 }, { "spell": "storm.angry-broom", "copies": 4 }, { "spell": "storm.man-yelling-at-cloud", "copies": 4 }, { "spell": "storm.stormlight-keeper", "copies": 4 }, { "spell": "storm.lightning-with-poor-aim", "copies": 4 }, { "spell": "storm.thunder-pigeon", "copies": 4 }, { "spell": "storm.umbrella-skewer", "copies": 4 }, { "spell": "storm.burnt-fuse-snare", "copies": 4 }, { "spell": "storm.ghost-ship-edge", "copies": 4 }, { "spell": "storm.planet-with-a-temper", "copies": 4 }, { "spell": "storm.shark-in-a-bathtub", "copies": 4 }, { "spell": "storm.fear-of-thunder", "copies": 4 }, { "spell": "storm.passive-aggressive-cloud", "copies": 4 } ],
+      "sideDeck": [ { "spell": "storm.burnt-fuse-snare", "copies": 1 }, { "spell": "storm.ghost-ship-edge", "copies": 1 }, { "spell": "storm.lily-pad-edge", "copies": 1 }, { "spell": "storm.foot-bath", "copies": 1 }, { "spell": "storm.hailstone-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-storm-130", "name": "Storm Start Deck 130", "school": "storm",
+      "about": "The deck a level 130 storm wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "storm.squall-ray", "copies": 4 }, { "spell": "storm.lodestone-sentinel", "copies": 4 }, { "spell": "storm.mystery-switch", "copies": 4 }, { "spell": "storm.tempest-crab", "copies": 4 }, { "spell": "storm.angry-broom", "copies": 4 }, { "spell": "storm.man-yelling-at-cloud", "copies": 4 }, { "spell": "storm.lightning-with-poor-aim", "copies": 4 }, { "spell": "storm.thunder-pigeon", "copies": 4 }, { "spell": "storm.umbrella-skewer", "copies": 4 }, { "spell": "storm.burnt-fuse-snare", "copies": 4 }, { "spell": "storm.ghost-ship-edge", "copies": 4 }, { "spell": "storm.planet-with-a-temper", "copies": 4 }, { "spell": "storm.shark-in-a-bathtub", "copies": 4 }, { "spell": "storm.fear-of-thunder", "copies": 4 }, { "spell": "storm.passive-aggressive-cloud", "copies": 4 }, { "spell": "storm.moody-river", "copies": 4 } ],
+      "sideDeck": [ { "spell": "storm.burnt-fuse-snare", "copies": 1 }, { "spell": "storm.ghost-ship-edge", "copies": 1 }, { "spell": "storm.lily-pad-edge", "copies": 1 }, { "spell": "storm.foot-bath", "copies": 1 }, { "spell": "storm.hailstone-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-storm-170", "name": "Storm Start Deck 170", "school": "storm",
+      "about": "The deck a level 170 storm wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "storm.squall-ray", "copies": 4 }, { "spell": "storm.lodestone-sentinel", "copies": 4 }, { "spell": "storm.mystery-switch", "copies": 4 }, { "spell": "storm.tempest-crab", "copies": 4 }, { "spell": "storm.angry-broom", "copies": 4 }, { "spell": "storm.lightning-with-poor-aim", "copies": 4 }, { "spell": "storm.umbrella-skewer", "copies": 4 }, { "spell": "storm.burnt-fuse-snare", "copies": 4 }, { "spell": "storm.ghost-ship-edge", "copies": 4 }, { "spell": "storm.planet-with-a-temper", "copies": 4 }, { "spell": "storm.shark-in-a-bathtub", "copies": 4 }, { "spell": "storm.fear-of-thunder", "copies": 4 }, { "spell": "storm.passive-aggressive-cloud", "copies": 4 }, { "spell": "storm.moody-river", "copies": 4 }, { "spell": "storm.thunder-soup", "copies": 4 }, { "spell": "storm.thunder-frog", "copies": 4 } ],
+      "sideDeck": [ { "spell": "storm.burnt-fuse-snare", "copies": 1 }, { "spell": "storm.ghost-ship-edge", "copies": 1 }, { "spell": "storm.lily-pad-edge", "copies": 1 }, { "spell": "storm.foot-bath", "copies": 1 }, { "spell": "storm.hailstone-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-myth", "name": "Myth Start Deck", "school": "myth",
+      "about": "The first deck of a new myth wizard: three of the school's first spell and one of each other school's.",
+      "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 3 }, { "spell": "fire.spark", "copies": 1 }, { "spell": "ice.sleet-mite", "copies": 1 }, { "spell": "storm.static-newt", "copies": 1 }, { "spell": "life.thistle-kit", "copies": 1 }, { "spell": "death.gloom-prick", "copies": 1 }, { "spell": "balance.abacus-beetle", "copies": 1 } ],
+      "sideDeck": [ { "spell": "balance.threefold-ward", "copies": 1 }, { "spell": "fire.flare-edge", "copies": 1 }, { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-myth-50", "name": "Myth Start Deck 50", "school": "myth",
+      "about": "The deck a level 50 myth wizard starts a floor with.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 30,
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 5 }, { "spell": "myth.rockjaw-brute", "copies": 5 }, { "spell": "myth.fabled-hammerfall", "copies": 5 }, { "spell": "myth.inkstone-sentinel", "copies": 5 }, { "spell": "myth.opera-high-note", "copies": 4 }, { "spell": "myth.bull-without-a-china-shop", "copies": 4 }, { "spell": "myth.imaginary-friends-fault", "copies": 4 }, { "spell": "myth.mysterious-paw-print", "copies": 4 }, { "spell": "myth.trojan-rubber-duck", "copies": 4 }, { "spell": "myth.twice-told-knight", "copies": 5 }, { "spell": "myth.cairn-crush", "copies": 5 }, { "spell": "myth.eureka-edge", "copies": 5 }, { "spell": "myth.violin-mouse", "copies": 5 } ],
+      "sideDeck": [ { "spell": "myth.eureka-edge", "copies": 1 }, { "spell": "myth.three-wild-rumors", "copies": 1 }, { "spell": "myth.duct-tape", "copies": 1 }, { "spell": "myth.fablewall", "copies": 1 }, { "spell": "myth.mosaic-edge", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-myth-100", "name": "Myth Start Deck 100", "school": "myth",
+      "about": "The deck a level 100 myth wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 5 }, { "spell": "myth.rockjaw-brute", "copies": 5 }, { "spell": "myth.fabled-hammerfall", "copies": 4 }, { "spell": "myth.inkstone-sentinel", "copies": 5 }, { "spell": "myth.twice-told-knight", "copies": 4 }, { "spell": "myth.cairn-crush", "copies": 4 }, { "spell": "myth.violin-mouse", "copies": 4 }, { "spell": "myth.stormy-night-gloom", "copies": 4 }, { "spell": "myth.story-skewer", "copies": 4 }, { "spell": "myth.campfire-story-snare", "copies": 4 }, { "spell": "myth.hula-hoop-planet", "copies": 4 }, { "spell": "myth.sad-ending-edge", "copies": 4 }, { "spell": "myth.blame-the-cat", "copies": 4 }, { "spell": "myth.once-upon-a-time", "copies": 4 }, { "spell": "myth.turkey-with-a-grudge", "copies": 5 } ],
+      "sideDeck": [ { "spell": "myth.campfire-story-snare", "copies": 1 }, { "spell": "myth.sad-ending-edge", "copies": 1 }, { "spell": "myth.beanstalk-edge", "copies": 1 }, { "spell": "myth.moral-lesson-snare", "copies": 1 }, { "spell": "myth.yeti-rumor-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-myth-130", "name": "Myth Start Deck 130", "school": "myth",
+      "about": "The deck a level 130 myth wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 4 }, { "spell": "myth.rockjaw-brute", "copies": 4 }, { "spell": "myth.fabled-hammerfall", "copies": 4 }, { "spell": "myth.inkstone-sentinel", "copies": 4 }, { "spell": "myth.twice-told-knight", "copies": 4 }, { "spell": "myth.cairn-crush", "copies": 4 }, { "spell": "myth.violin-mouse", "copies": 4 }, { "spell": "myth.stormy-night-gloom", "copies": 4 }, { "spell": "myth.story-skewer", "copies": 4 }, { "spell": "myth.campfire-story-snare", "copies": 4 }, { "spell": "myth.hula-hoop-planet", "copies": 4 }, { "spell": "myth.sad-ending-edge", "copies": 4 }, { "spell": "myth.blame-the-cat", "copies": 4 }, { "spell": "myth.once-upon-a-time", "copies": 4 }, { "spell": "myth.turkey-with-a-grudge", "copies": 4 }, { "spell": "myth.grandma-moves-in", "copies": 4 } ],
+      "sideDeck": [ { "spell": "myth.campfire-story-snare", "copies": 1 }, { "spell": "myth.sad-ending-edge", "copies": 1 }, { "spell": "myth.beanstalk-edge", "copies": 1 }, { "spell": "myth.moral-lesson-snare", "copies": 1 }, { "spell": "myth.yeti-rumor-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-myth-170", "name": "Myth Start Deck 170", "school": "myth",
+      "about": "The deck a level 170 myth wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 4 }, { "spell": "myth.rockjaw-brute", "copies": 4 }, { "spell": "myth.fabled-hammerfall", "copies": 4 }, { "spell": "myth.inkstone-sentinel", "copies": 4 }, { "spell": "myth.violin-mouse", "copies": 4 }, { "spell": "myth.stormy-night-gloom", "copies": 4 }, { "spell": "myth.story-skewer", "copies": 4 }, { "spell": "myth.campfire-story-snare", "copies": 4 }, { "spell": "myth.hula-hoop-planet", "copies": 4 }, { "spell": "myth.sad-ending-edge", "copies": 4 }, { "spell": "myth.blame-the-cat", "copies": 4 }, { "spell": "myth.once-upon-a-time", "copies": 4 }, { "spell": "myth.turkey-with-a-grudge", "copies": 4 }, { "spell": "myth.grandma-moves-in", "copies": 4 }, { "spell": "myth.viking-book-club", "copies": 4 }, { "spell": "myth.know-it-all-ibis", "copies": 4 } ],
+      "sideDeck": [ { "spell": "myth.campfire-story-snare", "copies": 1 }, { "spell": "myth.sad-ending-edge", "copies": 1 }, { "spell": "myth.beanstalk-edge", "copies": 1 }, { "spell": "myth.moral-lesson-snare", "copies": 1 }, { "spell": "myth.yeti-rumor-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-life", "name": "Life Start Deck", "school": "life",
+      "about": "The first deck of a new life wizard: three of the school's first spell and one of each other school's.",
+      "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
+      "cards": [ { "spell": "life.thistle-kit", "copies": 3 }, { "spell": "fire.spark", "copies": 1 }, { "spell": "ice.sleet-mite", "copies": 1 }, { "spell": "storm.static-newt", "copies": 1 }, { "spell": "myth.dusk-flutter", "copies": 1 }, { "spell": "death.gloom-prick", "copies": 1 }, { "spell": "balance.abacus-beetle", "copies": 1 } ],
+      "sideDeck": [ { "spell": "balance.threefold-ward", "copies": 1 }, { "spell": "fire.flare-edge", "copies": 1 }, { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-life-50", "name": "Life Start Deck 50", "school": "life",
+      "about": "The deck a level 50 life wizard starts a floor with.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 30,
+      "cards": [ { "spell": "life.thistle-kit", "copies": 4 }, { "spell": "life.acorn-squire", "copies": 4 }, { "spell": "life.bramble-lash", "copies": 4 }, { "spell": "life.topiary-sentinel", "copies": 4 }, { "spell": "life.heartwood-surge", "copies": 4 }, { "spell": "life.snail-with-a-plan", "copies": 4 }, { "spell": "life.mossback-bear", "copies": 4 }, { "spell": "life.orchard-warden", "copies": 4 }, { "spell": "life.weeds-into-tea", "copies": 4 }, { "spell": "life.moths-in-the-medicine-cabinet", "copies": 4 }, { "spell": "life.cucumbers-on-your-eyes", "copies": 4 }, { "spell": "life.ladybug-parade", "copies": 4 }, { "spell": "life.overgrown-lawn", "copies": 4 }, { "spell": "life.potato-battery-edge", "copies": 4 }, { "spell": "life.quiet-garden", "copies": 4 } ],
+      "sideDeck": [ { "spell": "life.potato-battery-edge", "copies": 1 }, { "spell": "life.moths-in-the-medicine-cabinet", "copies": 1 }, { "spell": "life.tip-jar-fairy", "copies": 1 }, { "spell": "life.thorn-edge", "copies": 1 }, { "spell": "life.apple-a-day", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-life-100", "name": "Life Start Deck 100", "school": "life",
+      "about": "The deck a level 100 life wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "life.thistle-kit", "copies": 4 }, { "spell": "life.acorn-squire", "copies": 4 }, { "spell": "life.bramble-lash", "copies": 4 }, { "spell": "life.topiary-sentinel", "copies": 4 }, { "spell": "life.heartwood-surge", "copies": 4 }, { "spell": "life.snail-with-a-plan", "copies": 4 }, { "spell": "life.mossback-bear", "copies": 4 }, { "spell": "life.orchard-warden", "copies": 4 }, { "spell": "life.ladybug-parade", "copies": 4 }, { "spell": "life.garden-skewer", "copies": 4 }, { "spell": "life.forgetful-oak", "copies": 4 }, { "spell": "life.hot-pepper-snare", "copies": 4 }, { "spell": "life.mushroom-edge", "copies": 4 }, { "spell": "life.deep-breath", "copies": 4 }, { "spell": "life.lemons-into-lemonade", "copies": 4 }, { "spell": "life.salad-bar-goat", "copies": 4 } ],
+      "sideDeck": [ { "spell": "life.hot-pepper-snare", "copies": 1 }, { "spell": "life.mushroom-edge", "copies": 1 }, { "spell": "life.balanced-diet-edge", "copies": 1 }, { "spell": "life.frozen-peas-snare", "copies": 1 }, { "spell": "life.talking-tree-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-life-130", "name": "Life Start Deck 130", "school": "life",
+      "about": "The deck a level 130 life wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "life.thistle-kit", "copies": 4 }, { "spell": "life.acorn-squire", "copies": 4 }, { "spell": "life.bramble-lash", "copies": 4 }, { "spell": "life.topiary-sentinel", "copies": 4 }, { "spell": "life.heartwood-surge", "copies": 4 }, { "spell": "life.snail-with-a-plan", "copies": 4 }, { "spell": "life.mossback-bear", "copies": 4 }, { "spell": "life.orchard-warden", "copies": 4 }, { "spell": "life.ladybug-parade", "copies": 4 }, { "spell": "life.garden-skewer", "copies": 4 }, { "spell": "life.forgetful-oak", "copies": 4 }, { "spell": "life.hot-pepper-snare", "copies": 4 }, { "spell": "life.mushroom-edge", "copies": 4 }, { "spell": "life.deep-breath", "copies": 4 }, { "spell": "life.lemons-into-lemonade", "copies": 4 }, { "spell": "life.salad-bar-goat", "copies": 4 } ],
+      "sideDeck": [ { "spell": "life.hot-pepper-snare", "copies": 1 }, { "spell": "life.mushroom-edge", "copies": 1 }, { "spell": "life.balanced-diet-edge", "copies": 1 }, { "spell": "life.frozen-peas-snare", "copies": 1 }, { "spell": "life.talking-tree-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-life-170", "name": "Life Start Deck 170", "school": "life",
+      "about": "The deck a level 170 life wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "life.thistle-kit", "copies": 4 }, { "spell": "life.acorn-squire", "copies": 4 }, { "spell": "life.bramble-lash", "copies": 4 }, { "spell": "life.topiary-sentinel", "copies": 4 }, { "spell": "life.heartwood-surge", "copies": 4 }, { "spell": "life.snail-with-a-plan", "copies": 4 }, { "spell": "life.mossback-bear", "copies": 4 }, { "spell": "life.orchard-warden", "copies": 4 }, { "spell": "life.ladybug-parade", "copies": 4 }, { "spell": "life.garden-skewer", "copies": 4 }, { "spell": "life.forgetful-oak", "copies": 4 }, { "spell": "life.hot-pepper-snare", "copies": 4 }, { "spell": "life.mushroom-edge", "copies": 4 }, { "spell": "life.deep-breath", "copies": 4 }, { "spell": "life.lemons-into-lemonade", "copies": 4 }, { "spell": "life.salad-bar-goat", "copies": 4 } ],
+      "sideDeck": [ { "spell": "life.hot-pepper-snare", "copies": 1 }, { "spell": "life.mushroom-edge", "copies": 1 }, { "spell": "life.balanced-diet-edge", "copies": 1 }, { "spell": "life.frozen-peas-snare", "copies": 1 }, { "spell": "life.talking-tree-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-death", "name": "Death Start Deck", "school": "death",
+      "about": "The first deck of a new death wizard: three of the school's first spell and one of each other school's.",
+      "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
+      "cards": [ { "spell": "death.gloom-prick", "copies": 3 }, { "spell": "fire.spark", "copies": 1 }, { "spell": "ice.sleet-mite", "copies": 1 }, { "spell": "storm.static-newt", "copies": 1 }, { "spell": "myth.dusk-flutter", "copies": 1 }, { "spell": "life.thistle-kit", "copies": 1 }, { "spell": "balance.abacus-beetle", "copies": 1 } ],
+      "sideDeck": [ { "spell": "death.sniffly-heart", "copies": 1 }, { "spell": "death.three-day-flu", "copies": 1 }, { "spell": "balance.threefold-ward", "copies": 1 }, { "spell": "fire.flare-edge", "copies": 1 }, { "spell": "ice.hailcloak", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-death-50", "name": "Death Start Deck 50", "school": "death",
+      "about": "The deck a level 50 death wizard starts a floor with.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 30,
+      "cards": [ { "spell": "death.gloom-prick", "copies": 4 }, { "spell": "death.marrow-leech", "copies": 4 }, { "spell": "death.hollow-dirge", "copies": 4 }, { "spell": "death.gravestone-sentinel", "copies": 4 }, { "spell": "death.just-a-little-sip", "copies": 4 }, { "spell": "death.moth-eaten-regent", "copies": 4 }, { "spell": "death.cat-from-the-crypt", "copies": 4 }, { "spell": "death.cursed-discount", "copies": 3 }, { "spell": "death.graveyard-overtime", "copies": 3 }, { "spell": "death.rain-on-your-parade", "copies": 3 }, { "spell": "death.sold-my-spleen", "copies": 3 }, { "spell": "death.drowned-pirate-edge", "copies": 4 }, { "spell": "death.invisible-at-parties", "copies": 4 }, { "spell": "death.midnight-usher", "copies": 4 }, { "spell": "death.overtime-ghost", "copies": 4 }, { "spell": "death.pity-party", "copies": 4 } ],
+      "sideDeck": [ { "spell": "death.drowned-pirate-edge", "copies": 1 }, { "spell": "death.cursed-discount", "copies": 1 }, { "spell": "death.false-epitaph", "copies": 1 }, { "spell": "death.ill-omen", "copies": 1 }, { "spell": "death.shroud-veil", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-death-100", "name": "Death Start Deck 100", "school": "death",
+      "about": "The deck a level 100 death wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "death.gloom-prick", "copies": 4 }, { "spell": "death.marrow-leech", "copies": 4 }, { "spell": "death.hollow-dirge", "copies": 4 }, { "spell": "death.gravestone-sentinel", "copies": 4 }, { "spell": "death.just-a-little-sip", "copies": 4 }, { "spell": "death.moth-eaten-regent", "copies": 4 }, { "spell": "death.cat-from-the-crypt", "copies": 4 }, { "spell": "death.midnight-usher", "copies": 4 }, { "spell": "death.overtime-ghost", "copies": 4 }, { "spell": "death.crypt-skewer", "copies": 4 }, { "spell": "death.ashtray-snare", "copies": 4 }, { "spell": "death.demoted-planet", "copies": 4 }, { "spell": "death.dinosaur-alarm-clock", "copies": 4 }, { "spell": "death.book-of-old-grudges", "copies": 4 }, { "spell": "death.get-worse-soon-card", "copies": 4 }, { "spell": "death.mortal-snare", "copies": 4 } ],
+      "sideDeck": [ { "spell": "death.mortal-snare", "copies": 1 }, { "spell": "death.ashtray-snare", "copies": 1 }, { "spell": "death.weeping-willow-edge", "copies": 1 }, { "spell": "death.cold-grave-snare", "copies": 1 }, { "spell": "death.last-will-edge", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-death-130", "name": "Death Start Deck 130", "school": "death",
+      "about": "The deck a level 130 death wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "death.gloom-prick", "copies": 4 }, { "spell": "death.marrow-leech", "copies": 4 }, { "spell": "death.hollow-dirge", "copies": 4 }, { "spell": "death.gravestone-sentinel", "copies": 4 }, { "spell": "death.just-a-little-sip", "copies": 4 }, { "spell": "death.moth-eaten-regent", "copies": 4 }, { "spell": "death.cat-from-the-crypt", "copies": 4 }, { "spell": "death.midnight-usher", "copies": 4 }, { "spell": "death.overtime-ghost", "copies": 4 }, { "spell": "death.crypt-skewer", "copies": 4 }, { "spell": "death.ashtray-snare", "copies": 4 }, { "spell": "death.demoted-planet", "copies": 4 }, { "spell": "death.dinosaur-alarm-clock", "copies": 4 }, { "spell": "death.book-of-old-grudges", "copies": 4 }, { "spell": "death.get-worse-soon-card", "copies": 4 }, { "spell": "death.mortal-snare", "copies": 4 } ],
+      "sideDeck": [ { "spell": "death.mortal-snare", "copies": 1 }, { "spell": "death.ashtray-snare", "copies": 1 }, { "spell": "death.weeping-willow-edge", "copies": 1 }, { "spell": "death.cold-grave-snare", "copies": 1 }, { "spell": "death.last-will-edge", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-death-170", "name": "Death Start Deck 170", "school": "death",
+      "about": "The deck a level 170 death wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "death.gloom-prick", "copies": 4 }, { "spell": "death.marrow-leech", "copies": 4 }, { "spell": "death.hollow-dirge", "copies": 4 }, { "spell": "death.gravestone-sentinel", "copies": 4 }, { "spell": "death.just-a-little-sip", "copies": 4 }, { "spell": "death.moth-eaten-regent", "copies": 4 }, { "spell": "death.cat-from-the-crypt", "copies": 4 }, { "spell": "death.crypt-skewer", "copies": 4 }, { "spell": "death.ashtray-snare", "copies": 4 }, { "spell": "death.demoted-planet", "copies": 4 }, { "spell": "death.dinosaur-alarm-clock", "copies": 4 }, { "spell": "death.book-of-old-grudges", "copies": 4 }, { "spell": "death.get-worse-soon-card", "copies": 4 }, { "spell": "death.mortal-snare", "copies": 4 }, { "spell": "death.overdue-librarian", "copies": 4 }, { "spell": "death.good-boy-of-the-tomb", "copies": 4 } ],
+      "sideDeck": [ { "spell": "death.mortal-snare", "copies": 1 }, { "spell": "death.ashtray-snare", "copies": 1 }, { "spell": "death.weeping-willow-edge", "copies": 1 }, { "spell": "death.cold-grave-snare", "copies": 1 }, { "spell": "death.last-will-edge", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-balance", "name": "Balance Start Deck", "school": "balance",
+      "about": "The first deck of a new balance wizard: three of the school's first spell and one of each other school's.",
+      "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
+      "cards": [ { "spell": "balance.abacus-beetle", "copies": 3 }, { "spell": "fire.spark", "copies": 1 }, { "spell": "ice.sleet-mite", "copies": 1 }, { "spell": "storm.static-newt", "copies": 1 }, { "spell": "myth.dusk-flutter", "copies": 1 }, { "spell": "life.thistle-kit", "copies": 1 }, { "spell": "death.gloom-prick", "copies": 1 } ],
+      "sideDeck": [ { "spell": "balance.threefold-ward", "copies": 1 }, { "spell": "fire.flare-edge", "copies": 1 }, { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-balance-50", "name": "Balance Start Deck 50", "school": "balance",
+      "about": "The deck a level 50 balance wizard starts a floor with.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 30,
+      "cards": [ { "spell": "balance.abacus-beetle", "copies": 4 }, { "spell": "balance.lopsided-ledger", "copies": 4 }, { "spell": "balance.dune-skipper", "copies": 4 }, { "spell": "balance.weathervane-golem", "copies": 4 }, { "spell": "balance.three-sided-coin", "copies": 4 }, { "spell": "balance.speeding-ticket", "copies": 4 }, { "spell": "balance.clockwork-arbiter", "copies": 4 }, { "spell": "balance.coupon-exchange", "copies": 4 }, { "spell": "balance.garage-sale", "copies": 4 }, { "spell": "balance.smaller-problems", "copies": 4 }, { "spell": "balance.spare-change", "copies": 4 }, { "spell": "balance.watered-down-compliment", "copies": 4 }, { "spell": "balance.whoopee-cushion", "copies": 4 }, { "spell": "balance.three-headed-argument", "copies": 4 }, { "spell": "balance.scalebearer-titan", "copies": 4 } ],
+      "sideDeck": [ { "spell": "balance.threefold-edge", "copies": 1 }, { "spell": "balance.triune-edge", "copies": 1 }, { "spell": "balance.audit-mark", "copies": 1 }, { "spell": "balance.even-edge", "copies": 1 }, { "spell": "balance.threefold-snare", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-balance-100", "name": "Balance Start Deck 100", "school": "balance",
+      "about": "The deck a level 100 balance wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "balance.lopsided-ledger", "copies": 4 }, { "spell": "balance.dune-skipper", "copies": 4 }, { "spell": "balance.weathervane-golem", "copies": 4 }, { "spell": "balance.three-sided-coin", "copies": 4 }, { "spell": "balance.speeding-ticket", "copies": 4 }, { "spell": "balance.clockwork-arbiter", "copies": 4 }, { "spell": "balance.luxury-tax", "copies": 4 }, { "spell": "balance.merry-go-mower", "copies": 4 }, { "spell": "balance.copied-homework", "copies": 4 }, { "spell": "balance.threefold-skewer", "copies": 4 }, { "spell": "balance.thunder-through-a-megaphone", "copies": 4 }, { "spell": "balance.triad-skewer", "copies": 4 }, { "spell": "balance.bear-with-a-long-story", "copies": 4 }, { "spell": "balance.equal-opportunity", "copies": 4 }, { "spell": "balance.fortune-cookie", "copies": 4 }, { "spell": "balance.suspicious-silhouette", "copies": 4 } ],
+      "sideDeck": [ { "spell": "balance.suspicious-silhouette", "copies": 1 }, { "spell": "balance.lucky-lamp", "copies": 1 }, { "spell": "balance.threefold-edge", "copies": 1 }, { "spell": "balance.triune-edge", "copies": 1 }, { "spell": "balance.audit-mark", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-balance-130", "name": "Balance Start Deck 130", "school": "balance",
+      "about": "The deck a level 130 balance wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "balance.lopsided-ledger", "copies": 4 }, { "spell": "balance.dune-skipper", "copies": 4 }, { "spell": "balance.weathervane-golem", "copies": 4 }, { "spell": "balance.three-sided-coin", "copies": 4 }, { "spell": "balance.speeding-ticket", "copies": 4 }, { "spell": "balance.clockwork-arbiter", "copies": 4 }, { "spell": "balance.luxury-tax", "copies": 4 }, { "spell": "balance.merry-go-mower", "copies": 4 }, { "spell": "balance.copied-homework", "copies": 4 }, { "spell": "balance.threefold-skewer", "copies": 4 }, { "spell": "balance.thunder-through-a-megaphone", "copies": 4 }, { "spell": "balance.triad-skewer", "copies": 4 }, { "spell": "balance.bear-with-a-long-story", "copies": 4 }, { "spell": "balance.equal-opportunity", "copies": 4 }, { "spell": "balance.fortune-cookie", "copies": 4 }, { "spell": "balance.suspicious-silhouette", "copies": 4 } ],
+      "sideDeck": [ { "spell": "balance.suspicious-silhouette", "copies": 1 }, { "spell": "balance.lucky-lamp", "copies": 1 }, { "spell": "balance.threefold-edge", "copies": 1 }, { "spell": "balance.triune-edge", "copies": 1 }, { "spell": "balance.audit-mark", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue-start-balance-170", "name": "Balance Start Deck 170", "school": "balance",
+      "about": "The deck a level 170 balance wizard starts a floor with.",
+      "maxCards": 64, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 36,
+      "cards": [ { "spell": "balance.lopsided-ledger", "copies": 4 }, { "spell": "balance.dune-skipper", "copies": 4 }, { "spell": "balance.weathervane-golem", "copies": 4 }, { "spell": "balance.three-sided-coin", "copies": 4 }, { "spell": "balance.speeding-ticket", "copies": 4 }, { "spell": "balance.clockwork-arbiter", "copies": 4 }, { "spell": "balance.luxury-tax", "copies": 4 }, { "spell": "balance.copied-homework", "copies": 4 }, { "spell": "balance.threefold-skewer", "copies": 4 }, { "spell": "balance.thunder-through-a-megaphone", "copies": 4 }, { "spell": "balance.triad-skewer", "copies": 4 }, { "spell": "balance.bear-with-a-long-story", "copies": 4 }, { "spell": "balance.equal-opportunity", "copies": 4 }, { "spell": "balance.fortune-cookie", "copies": 4 }, { "spell": "balance.suspicious-silhouette", "copies": 4 }, { "spell": "balance.undecided-lizard", "copies": 4 } ],
+      "sideDeck": [ { "spell": "balance.suspicious-silhouette", "copies": 1 }, { "spell": "balance.lucky-lamp", "copies": 1 }, { "spell": "balance.threefold-edge", "copies": 1 }, { "spell": "balance.triune-edge", "copies": 1 }, { "spell": "balance.audit-mark", "copies": 1 } ]
+    },
+    {
+      "id": "deck.rogue.wandering-dust-bunny", "name": "Wandering Dust Bunny (enemy deck)", "school": "death",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "death.three-day-flu", "copies": 4 }, { "spell": "death.gloom-prick", "copies": 3 }, { "spell": "death.sniffly-heart", "copies": 3 } ]
+    },
+    {
+      "id": "deck.rogue.candlewick-scout", "name": "Candlewick Scout (enemy deck)", "school": "fire",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "fire.flare-edge", "copies": 4 }, { "spell": "fire.spark", "copies": 3 }, { "spell": "fire.scorch-lance", "copies": 3 } ]
+    },
+    {
+      "id": "deck.rogue.one-eyed-hall-monitor", "name": "One-Eyed Hall Monitor (enemy deck)", "school": "myth",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 3 }, { "spell": "myth.rockjaw-brute", "copies": 3 }, { "spell": "myth.troll-temp-agency", "copies": 2 }, { "spell": "myth.hollow-snare", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.gravel-sphinx-intern", "name": "Gravel Sphinx Intern (enemy deck)", "school": "ice",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "ice.hailcloak", "copies": 2 }, { "spell": "ice.hoarfrost-snare", "copies": 2 }, { "spell": "ice.ice-cream-headache", "copies": 2 }, { "spell": "ice.look-over-there", "copies": 2 }, { "spell": "ice.restoring-veil", "copies": 2 }, { "spell": "ice.sapping-mist", "copies": 2 }, { "spell": "ice.sleet-mite", "copies": 2 }, { "spell": "ice.icicle-eel", "copies": 2 }, { "spell": "ice.rimeball-lob", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.thundercloud-doorman", "name": "Thundercloud Doorman (enemy deck)", "school": "storm",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "storm.static-newt", "copies": 2 }, { "spell": "storm.cutting-wind", "copies": 2 }, { "spell": "storm.bolt-buckler", "copies": 2 }, { "spell": "storm.flat-battery", "copies": 2 }, { "spell": "storm.squall-ray", "copies": 2 }, { "spell": "storm.arc-edge", "copies": 2 }, { "spell": "storm.elevator-music", "copies": 2 }, { "spell": "storm.leaky-faucet", "copies": 2 }, { "spell": "storm.lodestone-sentinel", "copies": 2 }, { "spell": "storm.snare-gust", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.sleepy-pickpocket", "name": "Sleepy Pickpocket (enemy deck)", "school": "balance",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "balance.abacus-beetle", "copies": 2 }, { "spell": "balance.lopsided-ledger", "copies": 2 }, { "spell": "balance.dune-skipper", "copies": 2 }, { "spell": "balance.audit-mark", "copies": 2 }, { "spell": "balance.coach-crocodile", "copies": 2 }, { "spell": "balance.even-edge", "copies": 2 }, { "spell": "balance.spare-hands", "copies": 1 }, { "spell": "balance.tally-reset", "copies": 1 }, { "spell": "balance.weathervane-golem", "copies": 2 }, { "spell": "balance.team-building-exercise", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.flaming-courier", "name": "Flaming Courier (enemy deck)", "school": "fire",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "fire.spark", "copies": 2 }, { "spell": "fire.scorch-lance", "copies": 2 }, { "spell": "fire.cinder-strike", "copies": 2 }, { "spell": "fire.borrowed-warmth", "copies": 2 }, { "spell": "fire.very-bad-dog", "copies": 2 }, { "spell": "fire.glass-of-warm-milk", "copies": 2 }, { "spell": "fire.kiln-sentinel", "copies": 2 }, { "spell": "fire.kindled-snare", "copies": 2 }, { "spell": "fire.fired-over-lunch", "copies": 2 }, { "spell": "fire.grumpy-campfire", "copies": 2 }, { "spell": "fire.heat-wave", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.pebble-pirate", "name": "Pebble Pirate (enemy deck)", "school": "life",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "life.thistle-kit", "copies": 2 }, { "spell": "life.acorn-squire", "copies": 2 }, { "spell": "life.bramble-lash", "copies": 2 }, { "spell": "life.topiary-sentinel", "copies": 2 }, { "spell": "life.evergreen-mantle", "copies": 2 }, { "spell": "life.heartwood-surge", "copies": 2 }, { "spell": "life.night-light", "copies": 2 }, { "spell": "life.snail-with-a-plan", "copies": 2 }, { "spell": "life.tip-jar-fairy", "copies": 2 }, { "spell": "life.count-to-ten", "copies": 2 }, { "spell": "life.mossback-bear", "copies": 2 }, { "spell": "life.orchard-warden", "copies": 2 }, { "spell": "life.twin-seed-pods", "copies": 2 }, { "spell": "life.weeds-into-tea", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.tin-foil-knight", "name": "Tin-Foil Knight (enemy deck)", "school": "ice",
+      "about": "A small, grumpy thing of the first floor.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "ice.sleet-mite", "copies": 2 }, { "spell": "ice.icicle-eel", "copies": 2 }, { "spell": "ice.rimeball-lob", "copies": 2 }, { "spell": "ice.hoarbank-sentinel", "copies": 2 }, { "spell": "ice.broken-heater", "copies": 2 }, { "spell": "ice.glacier-ram", "copies": 2 }, { "spell": "ice.melted-for-a-good-cause", "copies": 2 }, { "spell": "ice.complaint-igloo", "copies": 2 }, { "spell": "ice.rat-with-an-icicle", "copies": 2 }, { "spell": "ice.rime-edge", "copies": 2 }, { "spell": "ice.rimefang-boar", "copies": 2 }, { "spell": "ice.swords-into-snowmen", "copies": 2 }, { "spell": "ice.tidewall", "copies": 2 }, { "spell": "ice.sticky-fingered-walrus", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.honking-bugle", "name": "Honking Bugle (enemy deck)", "school": "myth",
+      "about": "A tougher thing of the first floor, with its own idea of how to win.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 3 }, { "spell": "myth.rockjaw-brute", "copies": 3 }, { "spell": "myth.troll-temp-agency", "copies": 2 }, { "spell": "myth.hollow-snare", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.tea-kettle-tyrant", "name": "Tea-Kettle Tyrant (enemy deck)", "school": "balance",
+      "about": "A tougher thing of the first floor, with its own idea of how to win.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "balance.abacus-beetle", "copies": 2 }, { "spell": "balance.lopsided-ledger", "copies": 2 }, { "spell": "balance.dune-skipper", "copies": 2 }, { "spell": "balance.audit-mark", "copies": 2 }, { "spell": "balance.coach-crocodile", "copies": 2 }, { "spell": "balance.even-edge", "copies": 2 }, { "spell": "balance.spare-hands", "copies": 1 }, { "spell": "balance.tally-reset", "copies": 1 }, { "spell": "balance.weathervane-golem", "copies": 2 }, { "spell": "balance.team-building-exercise", "copies": 2 }, { "spell": "balance.three-sided-coin", "copies": 2 }, { "spell": "balance.speeding-ticket", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.rented-spook", "name": "Rented Spook (enemy deck)", "school": "death",
+      "about": "A tougher thing of the first floor, with its own idea of how to win.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "death.gloom-prick", "copies": 2 }, { "spell": "death.marrow-leech", "copies": 2 }, { "spell": "death.hollow-dirge", "copies": 2 }, { "spell": "death.gravestone-sentinel", "copies": 2 }, { "spell": "death.just-a-little-sip", "copies": 2 }, { "spell": "death.moth-eaten-regent", "copies": 2 }, { "spell": "death.cat-from-the-crypt", "copies": 2 }, { "spell": "death.cursed-discount", "copies": 2 }, { "spell": "death.graveyard-overtime", "copies": 2 }, { "spell": "death.ossuary-blow", "copies": 2 }, { "spell": "death.rain-on-your-parade", "copies": 2 }, { "spell": "death.rusty-compliments", "copies": 2 }, { "spell": "death.sneeze-in-the-soup", "copies": 2 }, { "spell": "death.sold-my-spleen", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.the-late-missus-drudge", "name": "The Late Missus Drudge (enemy deck)", "school": "life",
+      "about": "The boss's ghost wife. She floats in with a casserole and keeps scolding him.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "life.thistle-kit", "copies": 2 }, { "spell": "life.acorn-squire", "copies": 2 }, { "spell": "life.bramble-lash", "copies": 2 }, { "spell": "life.topiary-sentinel", "copies": 2 }, { "spell": "life.heartwood-surge", "copies": 2 }, { "spell": "life.night-light", "copies": 2 }, { "spell": "life.snail-with-a-plan", "copies": 2 }, { "spell": "life.tip-jar-fairy", "copies": 2 }, { "spell": "life.count-to-ten", "copies": 2 }, { "spell": "life.mossback-bear", "copies": 2 }, { "spell": "life.orchard-warden", "copies": 2 }, { "spell": "life.twin-seed-pods", "copies": 2 }, { "spell": "life.weeds-into-tea", "copies": 2 }, { "spell": "life.moths-in-the-medicine-cabinet", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.lord-deadly-berry", "name": "Lord Deadly Berry (enemy deck)", "school": "death",
+      "about": "A big thing of the first floor. It does not like visitors.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "death.three-day-flu", "copies": 2 }, { "spell": "death.gloom-prick", "copies": 2 }, { "spell": "death.sniffly-heart", "copies": 2 }, { "spell": "death.marrow-leech", "copies": 2 }, { "spell": "death.grave-edge", "copies": 2 }, { "spell": "death.restless-plate", "copies": 2 }, { "spell": "death.dull-scythe", "copies": 2 }, { "spell": "death.hollow-dirge", "copies": 2 }, { "spell": "death.shroud-veil", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.dr-von-sparkenstein", "name": "Dr. Von Sparkenstein (enemy deck)", "school": "storm",
+      "about": "A big thing of the first floor. It does not like visitors.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "storm.static-newt", "copies": 2 }, { "spell": "storm.cutting-wind", "copies": 2 }, { "spell": "storm.squall-ray", "copies": 2 }, { "spell": "storm.arc-edge", "copies": 2 }, { "spell": "storm.elevator-music", "copies": 2 }, { "spell": "storm.lodestone-sentinel", "copies": 2 }, { "spell": "storm.borrowed-his-batteries", "copies": 2 }, { "spell": "storm.bad-weather", "copies": 2 }, { "spell": "storm.charged-front", "copies": 2 }, { "spell": "storm.mystery-switch", "copies": 2 }, { "spell": "storm.tempest-crab", "copies": 2 }, { "spell": "storm.three-loose-wires", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.scales-of-justice-sphinx", "name": "Scales-of-Justice Sphinx (enemy deck)", "school": "balance",
+      "about": "A big thing of the first floor. It does not like visitors.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "balance.abacus-beetle", "copies": 2 }, { "spell": "balance.lopsided-ledger", "copies": 2 }, { "spell": "balance.dune-skipper", "copies": 2 }, { "spell": "balance.weathervane-golem", "copies": 2 }, { "spell": "balance.three-sided-coin", "copies": 2 }, { "spell": "balance.speeding-ticket", "copies": 2 }, { "spell": "balance.clockwork-arbiter", "copies": 2 }, { "spell": "balance.coupon-exchange", "copies": 2 }, { "spell": "balance.garage-sale", "copies": 2 }, { "spell": "balance.mystery-roommate", "copies": 2 }, { "spell": "balance.smaller-problems", "copies": 2 }, { "spell": "balance.spare-change", "copies": 2 }, { "spell": "balance.watered-down-compliment", "copies": 2 }, { "spell": "balance.three-headed-argument", "copies": 2 } ]
+    },
+    {
+      "id": "deck.rogue.grimble-drudge", "name": "Grimble Drudge (enemy deck)", "school": "death",
+      "about": "The master of the first floor. A hollow-eyed necromancer in a too-big crown.",
+      "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
+      "cards": [ { "spell": "death.gloom-prick", "copies": 2 }, { "spell": "death.marrow-leech", "copies": 2 }, { "spell": "death.hollow-dirge", "copies": 2 }, { "spell": "death.gravestone-sentinel", "copies": 2 }, { "spell": "death.just-a-little-sip", "copies": 2 }, { "spell": "death.moth-eaten-regent", "copies": 2 }, { "spell": "death.cat-from-the-crypt", "copies": 2 }, { "spell": "death.cursed-discount", "copies": 2 }, { "spell": "death.graveyard-overtime", "copies": 2 }, { "spell": "death.ossuary-blow", "copies": 2 }, { "spell": "death.rain-on-your-parade", "copies": 2 }, { "spell": "death.rusty-compliments", "copies": 2 }, { "spell": "death.sneeze-in-the-soup", "copies": 2 }, { "spell": "death.sold-my-spleen", "copies": 2 } ]
     }
   ],
   "characters": [
@@ -3331,7 +3678,75 @@
       "cheats": [
         { "when": "casts", "kind": "blade", "onOthers": true, "change": { "factor": 0.5, "schools": ["balance"] } },
         { "when": "roundEnd", "round": 5, "every": 5, "says": "Stand back, everybody. Here comes the dawn!" },
-        { "when": "roundStart", "round": 6, "every": 5, "casts": ["boss.dawn-charge"], "on": "enemies" } ] }
+        { "when": "roundStart", "round": 6, "every": 5, "casts": ["boss.dawn-charge"], "on": "enemies" } ] },
+    { "id": "rogue.wandering-dust-bunny", "name": "Wandering Dust Bunny", "school": "death", "level": 2,
+      "base": { "maxHealth": 55, "powerPipChance": 0 },
+      "deck": "deck.rogue.wandering-dust-bunny",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 435, "bandFrom": 1, "bandTo": 3 } },
+    { "id": "rogue.candlewick-scout", "name": "Candlewick Scout", "school": "fire", "level": 6,
+      "base": { "maxHealth": 150, "powerPipChance": 0, "resist": { "fire": 0.1 } },
+      "deck": "deck.rogue.candlewick-scout",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 2545, "bandFrom": 4, "bandTo": 8 } },
+    { "id": "rogue.one-eyed-hall-monitor", "name": "One-Eyed Hall Monitor", "school": "myth", "level": 8,
+      "base": { "maxHealth": 235, "powerPipChance": 0, "resist": { "myth": 0.1 } },
+      "deck": "deck.rogue.one-eyed-hall-monitor",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 4410, "bandFrom": 6, "bandTo": 9 } },
+    { "id": "rogue.gravel-sphinx-intern", "name": "Gravel Sphinx Intern", "school": "ice", "level": 13,
+      "base": { "maxHealth": 310, "powerPipChance": 0.12, "resist": { "ice": 0.2 } },
+      "deck": "deck.rogue.gravel-sphinx-intern",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 4900, "bandFrom": 11, "bandTo": 15 } },
+    { "id": "rogue.thundercloud-doorman", "name": "Thundercloud Doorman", "school": "storm", "level": 20,
+      "base": { "maxHealth": 525, "powerPipChance": 0.18, "resist": { "storm": 0.2 } },
+      "deck": "deck.rogue.thundercloud-doorman",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 10945, "bandFrom": 17, "bandTo": 22 } },
+    { "id": "rogue.sleepy-pickpocket", "name": "Sleepy Pickpocket", "school": "balance", "level": 25,
+      "base": { "maxHealth": 525, "powerPipChance": 0.21, "resist": { "balance": 0.3 } },
+      "deck": "deck.rogue.sleepy-pickpocket",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 16415, "bandFrom": 22, "bandTo": 27 } },
+    { "id": "rogue.flaming-courier", "name": "Flaming Courier", "school": "fire", "level": 34,
+      "base": { "maxHealth": 625, "powerPipChance": 0.28, "resist": { "fire": 0.4 } },
+      "deck": "deck.rogue.flaming-courier",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 32405, "bandFrom": 31, "bandTo": 36 } },
+    { "id": "rogue.pebble-pirate", "name": "Pebble Pirate", "school": "life", "level": 41,
+      "base": { "maxHealth": 785, "powerPipChance": 0.33 },
+      "deck": "deck.rogue.pebble-pirate",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 50065, "bandFrom": 38, "bandTo": 44 } },
+    { "id": "rogue.tin-foil-knight", "name": "Tin-Foil Knight", "school": "ice", "level": 48,
+      "base": { "maxHealth": 845, "powerPipChance": 0.39, "resist": { "ice": 0.4 } },
+      "deck": "deck.rogue.tin-foil-knight",
+      "roguelike": { "kind": "regular", "arc": 1, "xp": 75955, "bandFrom": 45, "bandTo": 50 } },
+    { "id": "rogue.honking-bugle", "name": "Honking Bugle", "school": "myth", "level": 8,
+      "base": { "maxHealth": 285, "powerPipChance": 0, "resist": { "myth": 0.1 } },
+      "deck": "deck.rogue.honking-bugle",
+      "roguelike": { "kind": "elite", "arc": 1, "xp": 6610, "bandFrom": 6, "bandTo": 10 } },
+    { "id": "rogue.tea-kettle-tyrant", "name": "Tea-Kettle Tyrant", "school": "balance", "level": 29,
+      "base": { "maxHealth": 675, "powerPipChance": 0.24 },
+      "deck": "deck.rogue.tea-kettle-tyrant",
+      "roguelike": { "kind": "elite", "arc": 1, "xp": 34355, "bandFrom": 26, "bandTo": 32 } },
+    { "id": "rogue.rented-spook", "name": "Rented Spook", "school": "death", "level": 45,
+      "base": { "maxHealth": 890, "startingPips": 1, "powerPipChance": 0.36, "resist": { "death": 0.4 } },
+      "deck": "deck.rogue.rented-spook",
+      "roguelike": { "kind": "elite", "arc": 1, "xp": 98355, "bandFrom": 40, "bandTo": 50 } },
+    { "id": "rogue.the-late-missus-drudge", "name": "The Late Missus Drudge", "school": "life", "level": 45,
+      "base": { "maxHealth": 2400, "startingPips": 1, "powerPipChance": 0.3, "resist": { "life": 0.8 } },
+      "deck": "deck.rogue.the-late-missus-drudge",
+      "roguelike": { "kind": "elite", "arc": 1, "xp": 98355, "bandFrom": 45, "bandTo": 45 } },
+    { "id": "rogue.lord-deadly-berry", "name": "Lord Deadly Berry", "school": "death", "level": 12,
+      "base": { "maxHealth": 690, "powerPipChance": 0.12, "resist": { "death": 0.5 } },
+      "deck": "deck.rogue.lord-deadly-berry",
+      "roguelike": { "kind": "miniboss", "arc": 1, "xp": 21425, "bandFrom": 10, "bandTo": 14 } },
+    { "id": "rogue.dr-von-sparkenstein", "name": "Dr. Von Sparkenstein", "school": "storm", "level": 31,
+      "base": { "maxHealth": 1600, "powerPipChance": 0.26, "resist": { "storm": 0.8 } },
+      "deck": "deck.rogue.dr-von-sparkenstein",
+      "roguelike": { "kind": "miniboss", "arc": 1, "xp": 131290, "bandFrom": 28, "bandTo": 34 } },
+    { "id": "rogue.scales-of-justice-sphinx", "name": "Scales-of-Justice Sphinx", "school": "balance", "level": 43,
+      "base": { "maxHealth": 2800, "powerPipChance": 0.35 },
+      "deck": "deck.rogue.scales-of-justice-sphinx",
+      "roguelike": { "kind": "miniboss", "arc": 1, "xp": 295310, "bandFrom": 40, "bandTo": 46 } },
+    { "id": "rogue.grimble-drudge", "name": "Grimble Drudge, Master of Slightly Dead Things", "school": "death", "level": 45, "stunImmune": true, "unbeguilable": true,
+      "base": { "maxHealth": 8000, "startingPips": 1, "powerPipChance": 0.8, "resist": { "death": 0.8 } },
+      "deck": "deck.rogue.grimble-drudge",
+      "roguelike": { "kind": "boss", "arc": 1, "xp": 524550, "bandFrom": 45, "bandTo": 45 } }
   ],
   "encounters": [
     { "id": "enc.training-yard", "name": "Training Yard",

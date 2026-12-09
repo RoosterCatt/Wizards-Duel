@@ -3,14 +3,16 @@ using ArcanaDuel.Core;
 
 namespace ArcanaDuel.Play.Roguelike;
 
-/// <summary>A duel of a run: the plan, and for each enemy of side B (in order) whether the slot rolled an elite. C6 turns the flag into a content elite;
-/// until then an elite seat is the same wizard as any other of its level.</summary>
+/// <summary>A duel of a run: the plan, and for each enemy of side B (in order) whether the slot rolled an elite. A seat with a content character (C6) is that
+/// character; the flag then says which kind of character the slot asked for (an elite seat is an elite character).</summary>
 public sealed record RunDuelPlan(DuelPlan Plan, IReadOnlyList<bool> EnemyElite);
 
 /// <summary>
 /// Turns a step of a run into a <see cref="DuelPlan"/>. The player's seat takes the run's school, exact level, health and deck; the enemies are computer
-/// wizards of the node's level. The Sandbox options are never read: no wizard stats, no Fast PvP, no pet places. Every roll comes from
-/// <see cref="RunSeeds.For"/>, so the same run and node always give the same plan.
+/// wizards of the node's level, or, in a floor that has its enemies in the card file (<see cref="RunEnemies"/>), those characters (C6): a regular seat is a regular
+/// character, an elite seat an elite one, a miniboss a miniboss, and the boss node seats the floor's boss. A PvP opponent is always a plain wizard (ruling CV).
+/// The Sandbox options are never read: no wizard stats, no Fast PvP, no pet places. Every roll comes from <see cref="RunSeeds.For"/>, so the same run and node
+/// always give the same plan.
 /// </summary>
 public static class RunDuels
 {
@@ -27,14 +29,30 @@ public static class RunDuels
     public static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack) => Duel(run, node, pack, EliteChance);
 
     internal static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack, double eliteChance) =>
-        Against(run, node, pack, EnemyCount(node.Level), eliteChance,
-            node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE);
+        node.Kind == EventKind.Boss && Boss(run, node, pack) is { } boss ? boss
+            : Against(run, node, pack, EnemyCount(node.Level), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE);
+
+    /// <summary>The duel of a floor's boss node: the floor's boss and the elite beside it (<see cref="RunEnemies.BossSeats(Arc)"/>), PvE, at the node's level (the characters
+    /// have their own). Null when the floor has no boss characters in the pack.</summary>
+    internal static RunDuelPlan? Boss(Run run, MapNode node, ContentPack pack)
+    {
+        if (RunEnemies.BossSeats(pack, Arcs.For(run.Arc)) is not { } seats) return null;
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health } };
+        var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id }).ToList();
+        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
+        // The boss is the first seat; every seat beside it is an elite.
+        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), seats.Select((_, i) => i > 0).ToArray());
+    }
 
     /// <summary>The duel against <paramref name="enemies"/> computer wizards of the node's level (also for the later events that need another number).
     /// An elite replaces its slot: the seat count is always <paramref name="enemies"/>. <paramref name="stage"/> is added to every seed purpose: it
-    /// is empty for the node's own duel and names the fight of an event with several (a dungeon), so they do not all roll the same wizards.</summary>
+    /// is empty for the node's own duel and names the fight of an event with several (a dungeon), so they do not all roll the same wizards.
+    /// In a floor with its enemies in the card file (C6), a PvE fight against the node's level seats characters of the floor: <see cref="FightKind.Miniboss"/> a miniboss,
+    /// else each seat a regular or, where its slot rolled an elite, an elite (<see cref="RunEnemies.Pick"/>, its own seed purpose <c>rogue{i}{stage}</c>). The rolls of the
+    /// school, the elite flag, the teammates and the duel are the same as before, so nothing else in the plan moves. A PvP fight and a fight at another level
+    /// (<paramref name="enemyLevel"/>) stay plain wizards.</summary>
     internal static RunDuelPlan Against(Run run, MapNode node, ContentPack pack, int enemies, double eliteChance, DuelFormat format, string stage = "",
-        int teammates = 0, int? enemyLevel = null)
+        int teammates = 0, int? enemyLevel = null, FightKind kind = FightKind.Regular)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -52,11 +70,24 @@ public static class RunDuels
         int level = enemyLevel ?? node.Level;
         var sideB = new List<SeatPlan>();
         var elite = new List<bool>();
+        var seated = new List<string>();
+        bool real = format == DuelFormat.PvE && enemyLevel is null;     // a PvP opponent stays a plain wizard
         for (int i = 0; i < enemies; i++)
         {
             double school = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"enemyschool{i}{stage}")).NextDouble();
-            sideB.Add(new SeatPlan(DuelSetup.Schools[(int)(school * DuelSetup.Schools.Count)]) { Level = level });
+            var seat = new SeatPlan(DuelSetup.Schools[(int)(school * DuelSetup.Schools.Count)]) { Level = level };
             elite.Add(new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"elite{i}{stage}")).NextDouble() < eliteChance);
+            if (real)
+            {
+                var wanted = kind == FightKind.Miniboss ? RoguelikeKind.Miniboss : elite[i] ? RoguelikeKind.Elite : RoguelikeKind.Regular;
+                double roll = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"rogue{i}{stage}")).NextDouble();
+                if (RunEnemies.Pick(pack, run.Arc, level, wanted, roll, seated) is { } id)
+                {
+                    seated.Add(id);
+                    seat = new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id };
+                }
+            }
+            sideB.Add(seat);
         }
 
         // The sandbox is left at its defaults on purpose: Stats null, FastPvP false, PetPlaces false.
@@ -68,10 +99,10 @@ public static class RunDuels
     /// <summary>The duel of a question mark that turned into a fight (<paramref name="outcome"/> from <see cref="Mystery.Roll"/>), so a screen never seats anybody itself:
     /// <list type="bullet">
     /// <item><b>Team</b>: <see cref="MysteryOutcome.TeamSize"/> a side, PvE. The player (seat 0, the run's school, level and health) and TeamSize - 1 computer teammates of the
-    /// player's level on side A; TeamSize enemies of the node's level on side B. Teammates and enemies have random schools, all plain synthesized wizards until C6 (ruling CV).</item>
-    /// <item><b>Ambush</b>: the lone player against <see cref="MysteryOutcome.Enemies"/> enemies of the node's level, PvE ("elite chance as usual").</item>
+    /// player's level on side A (plain wizards with random schools, ruling CV); TeamSize enemies of the node's level on side B (the floor's characters).</item>
+    /// <item><b>Ambush</b>: the lone player against <see cref="MysteryOutcome.Enemies"/> enemies of the node's level (the floor's characters), PvE ("elite chance as usual").</item>
     /// <item><b>PvP</b>: the lone player against ONE enemy at <see cref="MysteryOutcome.WizardLevel"/> (not the node's level), PvP format.</item>
-    /// <item><b>Miniboss</b>: one enemy slot, never flagged elite (C6 puts the content miniboss there), PvE.</item>
+    /// <item><b>Miniboss</b>: one enemy slot, never flagged elite, the floor's content miniboss (a plain wizard in a floor without one), PvE.</item>
     /// </list>
     /// Event and Story are not fights of this kind and throw <see cref="ArgumentException"/>: an Event is the node of its own <see cref="MysteryOutcome.Event"/> (the caller
     /// plays it as that event: a Duel or PvPDuel needs a node with that kind, <see cref="Duel"/> reads it from the node), a Story is C6's text with three choices.
@@ -86,7 +117,7 @@ public static class RunDuels
             MysteryKind.Team => Against(run, node, pack, outcome.TeamSize, eliteChance, DuelFormat.PvE, teammates: outcome.TeamSize - 1),
             MysteryKind.Ambush => Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE),
             MysteryKind.PvP => Against(run, node, pack, 1, eliteChance, DuelFormat.PvPAlternating, enemyLevel: outcome.WizardLevel),
-            MysteryKind.Miniboss => Against(run, node, pack, 1, 0.0, DuelFormat.PvE),
+            MysteryKind.Miniboss => Against(run, node, pack, 1, 0.0, DuelFormat.PvE, kind: FightKind.Miniboss),
             _ => throw new ArgumentException($"A '{outcome.Kind}' outcome is not a fight of its own.", nameof(outcome)),
         };
     }

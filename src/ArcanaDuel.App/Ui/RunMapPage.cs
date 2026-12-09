@@ -20,14 +20,21 @@ internal sealed record MapNodeView(MapNode Node, FrameworkElement Element, bool 
 /// </summary>
 internal sealed class RunMapPage : Grid
 {
-    private const double ColumnWidth = 118, RowHeight = 52, NodeSize = 50, BossSize = 66, Pad = 52;
+    // Every size here is [ours] (0.8.4.2 C6 W-map, user: "events larger ... map scrolls up to the boss"): about twice the first map's, the rows far enough apart that two rows never touch.
+    private const double ColumnWidth = 150, RowHeight = 130, NodeSize = 100, BossSize = 132, PadX = 70, PadY = 24;
     private const int Columns = 5;
+    /// <summary>The least a place is drawn across, at a window wide enough for the whole map (a narrower window shrinks the map to its width, never the height).</summary>
+    internal const double MinNodeSize = 96;
+    /// <summary>How far under the centre of the place the player stands on, the view reaches when it follows them (the place, its ring and a little road behind).</summary>
+    private const double FollowBelow = NodeSize / 2 + 24;
 
     private readonly Run _run;
     private readonly PlaySpeed _speed;
     private readonly List<MapNodeView> _nodes = new();
     private readonly HashSet<int> _next;
     private BackpackPopup? _popup;
+    private readonly Canvas _canvas;
+    private readonly MapScroll _scroll;
 
     /// <summary>The player chose a node they may enter.</summary>
     public event Action<MapNode>? NodeChosen;
@@ -47,8 +54,14 @@ internal sealed class RunMapPage : Grid
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
-        var map = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = DrawMap(), Margin = new Thickness(8, 4, 8, 4) };
-        body.Children.Add(map);
+        // The map is taller than the room: it scrolls, and only the width is fitted (a Viewbox that is DownOnly given no height shrinks the map to the width and nothing else).
+        _canvas = DrawMap();
+        var fit = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _canvas, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
+        _scroll = new MapScroll() { Content = fit, VerticalScrollBarVisibility = ScrollBarVisibility.Visible, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(8, 4, 8, 4) };
+        body.Children.Add(_scroll);
+        // Where the view goes on opening: the place the player stands on (the start: under row 1), a little road behind it at the bottom, the road ahead above.
+        int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
+        _scroll.Follow(CentreOf(hereRow, 0).Y + FollowBelow);
         var side = Side();
         SetColumn(side, 1);
         body.Children.Add(side);
@@ -57,11 +70,17 @@ internal sealed class RunMapPage : Grid
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 
+    /// <summary>How wide and how tall the map is drawn, before it is fitted to the window's width.</summary>
+    private static double CanvasWidth => (Columns - 1) * ColumnWidth + 2 * PadX;
+    private static double CanvasHeight => (MapMaker.BossRow - 1) * RowHeight + BossSize + 2 * PadY;
+
+    /// <summary>The centre of a place on the map as drawn: the boss row at the top, row 1 at the bottom (row 0 is the road's start, one row under row 1).</summary>
+    private static Point CentreOf(int row, int column) => new(PadX + column * ColumnWidth, PadY + BossSize / 2 + (MapMaker.BossRow - row) * RowHeight);
+
     private Canvas DrawMap()
     {
-        int rows = MapMaker.BossRow;
-        var canvas = new Canvas { Width = Columns * ColumnWidth + 2 * Pad - ColumnWidth + 40, Height = (rows - 1) * RowHeight + BossSize + 2 * 18 };
-        Point Centre(MapNode n) => new(Pad + n.Column * ColumnWidth + 20, 18 + BossSize / 2 + (rows - n.Row) * RowHeight);
+        var canvas = new Canvas { Width = CanvasWidth, Height = CanvasHeight };
+        Point Centre(MapNode n) => CentreOf(n.Row, n.Column);
         var byId = _run.Map.Nodes.ToDictionary(n => n.Id);
         var done = _run.Done.ToHashSet();
 
@@ -75,7 +94,7 @@ internal sealed class RunMapPage : Grid
                 var (a, b) = (Centre(from), Centre(to));
                 canvas.Children.Add(new Line
                 {
-                    X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, StrokeThickness = taken ? 5 : open ? 5 : 3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                    X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, StrokeThickness = taken || open ? 8 : 5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
                     Stroke = Theme.Brush(taken ? Sketch.Rim : open ? Sketch.Edge : "#4b7f80"), Opacity = taken || open ? 1 : 0.8,
                 });
             }
@@ -97,22 +116,22 @@ internal sealed class RunMapPage : Grid
     private FrameworkElement Node(MapNode node, double size, bool clickable, bool done, bool here)
     {
         var inner = new Grid();
-        inner.Children.Add(RunParts.Picture(node.Kind, _run.School, size * 0.62, dim: !clickable).With(p => { p.HorizontalAlignment = HorizontalAlignment.Center; p.VerticalAlignment = VerticalAlignment.Top; p.Margin = new Thickness(0, size * 0.03, 0, 0); }));
+        inner.Children.Add(RunParts.Picture(node.Kind, _run.School, size * 0.56, dim: !clickable).With(p => { p.HorizontalAlignment = HorizontalAlignment.Center; p.VerticalAlignment = VerticalAlignment.Top; p.Margin = new Thickness(0, size * 0.03, 0, 0); }));
         // The level sits inside the circle, under the drawing, so no two nodes of a column touch.
         inner.Children.Add(new TextBlock
         {
-            Text = $"Lv {node.Level}", FontFamily = Theme.Body, FontSize = 13.5, FontWeight = FontWeights.Bold, Foreground = Theme.Brush(clickable ? Sketch.Letters : Sketch.LettersDim),
+            Text = $"Lv {node.Level}", FontFamily = Theme.Body, FontSize = size * 0.22, FontWeight = FontWeights.Bold, Foreground = Theme.Brush(clickable ? Sketch.Letters : Sketch.LettersDim),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, size * 0.06), IsHitTestVisible = false,
         });
         if (done)
             inner.Children.Add(new TextBlock
             {
-                Text = "✓", FontSize = size * 0.5, FontWeight = FontWeights.Bold, Foreground = Theme.Brush(Palette.Gold), HorizontalAlignment = HorizontalAlignment.Right,
+                Text = "✓", FontSize = size * 0.4, FontWeight = FontWeights.Bold, Foreground = Theme.Brush(Palette.Gold), HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -size * 0.06, 2, 0), IsHitTestVisible = false,
             });
         var holder = new StickerBorder
         {
-            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Child = inner, BorderThickness = new Thickness(clickable ? 3.4 : 2),
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Child = inner, BorderThickness = new Thickness(clickable ? 5 : 3),
             Background = clickable ? Theme.Brush("#3c7a7b") : Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.7),
             BorderBrush = Theme.Brush(here ? Sketch.Edge : clickable ? Sketch.RimOver : "#3a6e6f"), Opacity = done ? 0.7 : clickable || here ? 1 : 0.85,
             Cursor = clickable ? Cursors.Hand : Cursors.Arrow,
@@ -156,6 +175,49 @@ internal sealed class RunMapPage : Grid
 
     /// <summary>The nodes as drawn, for a test.</summary>
     internal IReadOnlyList<MapNodeView> Nodes => _nodes;
+
+    /// <summary>How far the map is scrolled down from its top, in screen pixels (for a test; the bar and the wheel move it).</summary>
+    internal double ScrollOffset => _scroll.VerticalOffset;
+    /// <summary>The furthest the map scrolls (the bottom of the map in view).</summary>
+    internal double ScrollMost => _scroll.ScrollableHeight;
+    /// <summary>The window onto the map, in the map box's own coordinates (the same as <see cref="NodeRect"/> uses).</summary>
+    internal Rect ViewRect => new(0, 0, _scroll.ViewportWidth, _scroll.ViewportHeight);
+    /// <summary>Where a place is, in the same coordinates as <see cref="ViewRect"/>: in view when it lies inside that.</summary>
+    internal Rect NodeRect(int nodeId)
+    {
+        var element = _nodes.First(n => n.Node.Id == nodeId).Element;
+        return element.TransformToAncestor(_scroll).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    }
+    /// <summary>True when the whole of the place is in the window onto the map.</summary>
+    internal bool InView(int nodeId) { var (v, r) = (ViewRect, NodeRect(nodeId)); return r.Top >= v.Top - 0.5 && r.Bottom <= v.Bottom + 0.5 && r.Left >= v.Left - 0.5 && r.Right <= v.Right + 0.5; }
+    /// <summary>Scrolls as the bar or the wheel would, to this offset (held between 0 and <see cref="ScrollMost"/>).</summary>
+    internal void ScrollTo(double offset)
+    {
+        _scroll.ScrollToVerticalOffset(offset);
+        _scroll.UpdateLayout();
+    }
+
+    /// <summary>The window onto the map: a ScrollViewer (the wheel and the bar are WPF's own) that, the first time it has a size, scrolls to follow the player.</summary>
+    private sealed class MapScroll : ScrollViewer
+    {
+        private double? _followBottom;
+
+        /// <summary>The map's y (as drawn, before it is fitted to the width) that is to be the bottom edge of the view once there is a view.</summary>
+        public void Follow(double bottom) => _followBottom = bottom;
+
+        protected override Size ArrangeOverride(Size arrangeSize)
+        {
+            var size = base.ArrangeOverride(arrangeSize);
+            if (_followBottom is { } bottom && arrangeSize.Height > 0 && arrangeSize.Width > SystemParameters.VerticalScrollBarWidth)
+            {
+                // The viewport's own numbers are not out until the layout is over, so work from the size given: the bar takes its width off the map's, and the map is fitted to what is left.
+                _followBottom = null;
+                double scale = Math.Min(1, (arrangeSize.Width - SystemParameters.VerticalScrollBarWidth) / CanvasWidth);
+                ScrollToVerticalOffset(Math.Max(0, bottom * scale - arrangeSize.Height));
+            }
+            return size;
+        }
+    }
 
     /// <summary>A click on a node: goes on only if the node is one of the open ones.</summary>
     internal void Enter(int nodeId)

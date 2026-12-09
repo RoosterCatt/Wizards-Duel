@@ -11,7 +11,7 @@ internal static class RunShots
     public static void Pages(Action<string, FrameworkElement> page)
     {
         var pack = SampleContent.StarterPack;
-        var fresh = Runs.New(7, "fire", 1);
+        var fresh = Runs.New(7, "fire", 1, pack);
 
         // Four steps up the first floor, taking the first open place each time: a road behind, a road ahead.
         var mid = fresh;
@@ -23,6 +23,15 @@ internal static class RunShots
         page("run-start-new-player", new RunStartPage(0, null));
         page("run-map-start", new RunMapPage(fresh, PlaySpeed.Normal));
         page("run-map", new RunMapPage(mid, PlaySpeed.Normal));
+        // The view follows the player: part way up the floor (8 steps), and next to the boss (14 steps: the boss row and the road to it in view).
+        Run Climbed(int steps)
+        {
+            var run = fresh;
+            for (int i = 0; i < steps; i++) run = RunEvents.Finished(run, Runs.NextNodes(run)[0]);
+            return mid with { At = run.At, Done = run.Done };
+        }
+        page("run-map-mid", new RunMapPage(Climbed(8), PlaySpeed.Normal));
+        page("run-map-boss", new RunMapPage(Climbed(14), PlaySpeed.Normal));
         page("run-map-backpack-gear", new RunMapPage(mid, PlaySpeed.Normal).With(m => m.OpenBackpack(BackpackPopup.Tab.Gear)));
         page("run-map-backpack-deck", new RunMapPage(mid, PlaySpeed.Normal).With(m => m.OpenBackpack(BackpackPopup.Tab.Deck)));
         page("run-map-backpack-settings", new RunMapPage(mid, PlaySpeed.Normal).With(m => m.OpenBackpack(BackpackPopup.Tab.Settings)));
@@ -33,6 +42,11 @@ internal static class RunShots
         page("run-event-campfire", new RunEventPage(mid, At(EventKind.Campfire), pack));
         page("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
         page("run-event-mystery", new RunEventPage(mid, At(EventKind.Mystery), pack));
+        MapNode StoryAt() => Enumerable.Range(41, 400).Select(i => At(EventKind.Mystery) with { Id = i }).First(n => Mystery.Roll(mid, n).Kind == MysteryKind.Story);
+        page("run-event-story", new RunEventPage(mid, StoryAt(), pack));
+        var told = new RunEventPage(mid, StoryAt(), pack);
+        told.Choose(1);
+        page("run-event-story-told", told);
         page("run-event-dungeon", new RunEventPage(mid, At(EventKind.Dungeon), pack));
 
         var pick = new RewardOffer(false, cards.Take(3).ToArray(), null);

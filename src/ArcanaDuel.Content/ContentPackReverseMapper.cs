@@ -227,7 +227,10 @@ internal static class ContentPackReverseMapper
                 : null,
             b.StunImmune ? true : null,
             b.Unbeguilable ? true : null,
-            b.Cheats.Count == 0 ? null : b.Cheats.Select(c => (CheatDto?)ToDto(c)).ToList());
+            b.Cheats.Count == 0 ? null : b.Cheats.Select(c => (CheatDto?)ToDto(c)).ToList(),
+            def.Roguelike is { } rg
+                ? new RoguelikeDto(Camel(rg.Kind), rg.Arc, rg.Xp, rg.BandFrom == b.Level && rg.BandTo == b.Level ? null : rg.BandFrom, rg.BandFrom == b.Level && rg.BandTo == b.Level ? null : rg.BandTo)
+                : null);
     }
 
     private static CheatDto ToDto(Cheat c) => new(
