@@ -16,7 +16,7 @@
 !/tools/publish-linux.ps1
 !/tools/linux/
 
-# Docs: only the three spellement files the tests read.
+# Docs: only the files the tests read.
 !/docs/
 /docs/*
 !/docs/spellements/
@@ -24,6 +24,10 @@
 !/docs/spellements/list.json
 !/docs/spellements/shares.txt
 !/docs/spellements/read/
+# The card-level research file the card-level tests embed (a fresh clone does not build without it).
+!/docs/w101-reference/
+/docs/w101-reference/*
+!/docs/w101-reference/roguelike-card-levels.json
 
 # Build output, never.
 bin/
