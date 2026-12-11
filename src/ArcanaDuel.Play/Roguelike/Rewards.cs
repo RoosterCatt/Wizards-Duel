@@ -102,6 +102,52 @@ public static class Rewards
         return from[(int)(at * from.Length)];
     }
 
+    /// <summary>
+    /// [rule 9, user 2026-12-10, level-ups ONLY] The up-to-three cards a LEVEL-UP offers the player one of, in order: LEFT a random Universal card (a card of a school that is not one
+    /// of the seven — the cards the no-file game treats as universal — eligible at its lane 0..N); MIDDLE the highest-lane own-school spell (ties broken by the roll); RIGHT a random
+    /// own-school spell that is not the middle one. A slot with no card of its own to fill it is filled by another random own-school spell not already taken; a slot that still has
+    /// nothing is left out, so a pick may hold fewer than three. Rolls come from the one <paramref name="seed"/> (the caller makes it with purpose <c>levelreward{level}</c>) in a
+    /// fixed order — LEFT's universal roll, MIDDLE's tie roll, RIGHT's roll, then the fills in slot order (left, middle, right) for the empty ones; a slot whose source pool is empty
+    /// consumes no roll — so a reload gives the same cards. A win's own reward is unchanged (<see cref="CardPick"/>). Works with and without a pool file: without one, Universal is the
+    /// same non-seven-school set and the lane is the card's own level.
+    /// </summary>
+    public static IReadOnlyList<Spell> LevelUpPick(Run run, ContentPack pack, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var eligible = Eligible(pack, run.School, run.Level);
+        var universal = eligible.Where(s => !Spell.SevenSchools.Contains(s.SchoolId, StringComparer.OrdinalIgnoreCase)).ToArray();
+        var own = eligible.Where(s => string.Equals(s.SchoolId, run.School, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var rng = new SeededRandom(seed);
+
+        Spell? left = universal.Length > 0 ? universal[(int)(rng.NextDouble() * universal.Length)] : null;
+        Spell? middle = null;
+        if (own.Length > 0)
+        {
+            int top = own.Max(s => s.Level!.Value);
+            var best = own.Where(s => s.Level == top).ToArray();
+            middle = best[(int)(rng.NextDouble() * best.Length)];
+        }
+        var rest = own.Where(s => !ReferenceEquals(s, middle)).ToArray();
+        Spell? right = rest.Length > 0 ? rest[(int)(rng.NextDouble() * rest.Length)] : null;
+
+        // Assemble left, middle, right in order; an empty slot takes another random own-school spell not already chosen or reserved by the other slots (so no card is offered twice).
+        var reserved = new[] { left, middle, right }.Where(s => s is not null).Select(s => s!).ToList();
+        var cards = new List<Spell>();
+        foreach (var slot in new[] { left, middle, right })
+        {
+            var pick = slot;
+            if (pick is null)
+            {
+                var free = own.Where(s => !reserved.Any(r => ReferenceEquals(r, s))).ToArray();
+                pick = free.Length > 0 ? free[(int)(rng.NextDouble() * free.Length)] : null;
+                if (pick is not null) reserved.Add(pick);
+            }
+            if (pick is not null) cards.Add(pick);
+        }
+        return cards;
+    }
+
     /// <summary>[ours, P1 note 12] A "universal" trap, blade, weakness or shield: a card that costs at most one pip (<see cref="Spell.PipCost"/>) and holds nothing but those four, each either
     /// not tied to a school (<c>Schools</c> empty: it works against, or boosts, every school) or on a card of a school that is not one of the seven (astral and shadow cards, which any wizard may have).</summary>
     public static bool IsUniversalCharm(Spell spell)
@@ -184,6 +230,14 @@ public static class Rewards
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentException.ThrowIfNullOrEmpty(kind);
+        if (RunPools.Of(pack) is { } pools)
+        {
+            // [file] A school kind = that school's spell pool (lanes 1..N); Enchantment/Support = every card of that kind in ANY spell pool (the seven and universal), at its lowest lane.
+            Func<Spell, int?> lane = kind is EnchantKind or SupportKind
+                ? s => InPackKind(s, kind) ? pools.AnySpellLane(s.Id) : null
+                : s => pools.SchoolPoolLane(kind, s.Id);
+            return PackFrom(FromPools(pack, lane, run.Level), run.Level, seed);
+        }
         var eligible = pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.Level is >= 1 && s.Level <= run.Level && InPackKind(s, kind)).ToArray();
         return PackFrom(eligible, run.Level, seed);
     }
@@ -200,9 +254,23 @@ public static class Rewards
         return best[(int)(new SeededRandom(seed).NextDouble() * best.Length)];
     }
 
-    /// <summary>Every card that may be given to this school at this level, in the card file's order. An item card (<see cref="Spell.ItemOnly"/>, only gear grants it) is never one.</summary>
+    /// <summary>Every card that may be given to this school at this level, in the card file's order. An item card (<see cref="Spell.ItemOnly"/>, only gear grants it) is never one.
+    /// With a pool file (<see cref="RunPools"/>): the cards in <c>spells.pools[school]</c> and <c>spells.universal</c> at lanes 1..N, each re-levelled to its lane (the school pool wins
+    /// when a card sits in both). Without it: today's rule (the card's own level, the school's own cards and universal ones).</summary>
     internal static IReadOnlyList<Spell> Eligible(ContentPack pack, string school, int level) =>
-        pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.Level is >= 1 && s.Level <= level && AllowedTo(s, school)).ToArray();
+        RunPools.Of(pack) is { } pools
+            ? FromPools(pack, s => pools.SpellLane(school, s.Id), level)
+            : pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.Level is >= 1 && s.Level <= level && AllowedTo(s, school)).ToArray();
+
+    /// <summary>The rewardable cards whose <paramref name="lane"/> is a level 0..<paramref name="level"/>, each re-levelled to its lane (so the pack band and <see cref="SchoolSpell"/> top go
+    /// by the lane, not the card's own level). Card-file order (the pack is walked in order). Lane 0 IS given (user ruling 2026-12-10, rule 1): a card the file places at lane 0 —
+    /// a blank-level card — is eligible alongside the rest.</summary>
+    private static IReadOnlyList<Spell> FromPools(ContentPack pack, Func<Spell, int?> lane, int level) =>
+        pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly)
+            .Select(s => (Spell: s, Lane: lane(s)))
+            .Where(t => t.Lane is int l && l >= 0 && l <= level)
+            .Select(t => t.Spell with { Level = t.Lane })
+            .ToArray();
 
     /// <summary>The school's own cards, and universal ones: those of a school that is not one of the seven.</summary>
     private static bool AllowedTo(Spell spell, string school) =>

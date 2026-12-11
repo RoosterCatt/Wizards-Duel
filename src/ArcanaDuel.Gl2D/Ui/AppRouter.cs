@@ -77,6 +77,7 @@ public sealed partial class AppRouter
     public AppRouter(string? folder = null, bool title = true, string? version = null)
     {
         this.folder = folder ?? GlAppPaths.Folder;
+        if (this.folder == GlAppPaths.Folder) ArcanaDuel.Play.Roguelike.RunPools.EnsureGameFolder();   // Documents\WizardsDuel for the website's "Push to game"; never writes the file
         this.version = version ?? AppVersion;
         players = new PlayerStore(Path.Combine(this.folder, "players"));
         replays = new ReplayBook(Path.Combine(this.folder, "replays"));

@@ -499,8 +499,8 @@ internal sealed class RunEventPage : Grid
     {
         if (_pack.AnySpell(spellId) is not { } spell) return;
         if (Runs.FreeCopies(_run, spellId) < 1) { _note = $"Every copy of {spell.Name} you own is in your deck."; ShowBazaar(); return; }
-        var deal = Bazaar.Sell(_run, spell);
-        _note = deal.Ok ? $"You sold {spell.Name} for {Bazaar.SpellSellPrice(spell)} gold." : deal.Why ?? "";
+        var deal = Bazaar.Sell(_run, spell, _pack);
+        _note = deal.Ok ? $"You sold {spell.Name} for {Bazaar.SpellSellPrice(_run, _pack, spell)} gold." : deal.Why ?? "";
         if (deal.Ok) _run = deal.Run;
         ShowBazaar();
     }
@@ -623,7 +623,7 @@ internal sealed class RunEventPage : Grid
         {
             var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
             string captured = id;
-            var btn = PageParts.Button($"Sell {Bazaar.SpellSellPrice(spell!)}", $"BazaarSell_{id}", () => Sell(captured));
+            var btn = PageParts.Button($"Sell {Bazaar.SpellSellPrice(_run, _pack, spell!)}", $"BazaarSell_{id}", () => Sell(captured));
             btn.FontSize = 15;
             btn.Padding = new Thickness(10, 3, 10, 4);
             DockPanel.SetDock(btn, Dock.Right);

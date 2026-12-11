@@ -302,18 +302,18 @@ public class RunGearTests
     [Fact]
     public void SchoolGearCostsMoreThanUniversal_AndASaleReturns30Percent()
     {
-        // Hand-worked: B = 10 + 5 x level; school gear x 1.5, half away from zero.
+        // Hand-worked (formula A, user 2026-12-10): (8 + 3 x level) x 1.2; school gear x 1.3 more; rounded once, half away from zero.
         Gear Piece(bool school, int level) => G("g", "hat", school ? "fire" : "universal", school, level);
-        Assert.Equal(35, RunGear.Price(Piece(false, 5)));          // 10 + 25
-        Assert.Equal(53, RunGear.Price(Piece(true, 5)));           // 35 x 1.5 = 52.5 -> 53
-        Assert.Equal(260, RunGear.Price(Piece(false, 50)));        // 10 + 250
-        Assert.Equal(390, RunGear.Price(Piece(true, 50)));         // 260 x 1.5
-        Assert.Equal(353, RunGear.Price(Piece(true, 45)));         // 235 x 1.5 = 352.5 -> 353
+        Assert.Equal(28, RunGear.Price(Piece(false, 5)));          // 23 x 1.2 = 27.6 -> 28
+        Assert.Equal(36, RunGear.Price(Piece(true, 5)));           // 23 x 1.56 = 35.88 -> 36
+        Assert.Equal(190, RunGear.Price(Piece(false, 50)));        // 158 x 1.2 = 189.6 -> 190
+        Assert.Equal(246, RunGear.Price(Piece(true, 50)));         // 158 x 1.56 = 246.48 -> 246
+        Assert.Equal(223, RunGear.Price(Piece(true, 45)));         // 143 x 1.56 = 223.08 -> 223
         // The sale: 30% of the value, half away from zero.
-        Assert.Equal(78, Bazaar.GearSellPrice(260));
-        Assert.Equal(117, Bazaar.GearSellPrice(390));
-        Assert.Equal(16, Bazaar.GearSellPrice(53));                // 15.9
-        Assert.Equal(11, Bazaar.GearSellPrice(35));                // 10.5 -> 11
+        Assert.Equal(57, Bazaar.GearSellPrice(190));
+        Assert.Equal(74, Bazaar.GearSellPrice(246));               // 73.8
+        Assert.Equal(11, Bazaar.GearSellPrice(36));                // 10.8
+        Assert.Equal(8, Bazaar.GearSellPrice(28));                 // 8.4
         // In the data: for every level, every school piece is dearer than every universal one.
         foreach (var level in Pack.Gear.Where(RunGear.IsReal).Select(g => g.Level).Distinct())
         {

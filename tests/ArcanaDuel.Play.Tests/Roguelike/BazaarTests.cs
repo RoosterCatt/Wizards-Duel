@@ -5,7 +5,7 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Tests.Roguelike;
 
 /// <summary>
-/// Task 6 of C4, the bazaar. Price = round(B x (0.9 + 0.1 x pips / 4)), B = 10 + 5 x level, half away from zero, with pips = plain + school + shadow pips on the
+/// Task 6 of C4, the bazaar. Price = round(B x (0.9 + 0.1 x pips / 4)), B = 4 + 2 x level (formula A, user 2026-12-10), half away from zero, with pips = plain + school + shadow pips on the
 /// card's face. Health numbers from the level chart (storm 400 at level 1, 1233 at 50, 2133 at 100; as in RunDuelsTests).
 /// </summary>
 public class BazaarTests
@@ -36,22 +36,23 @@ public class BazaarTests
     [Fact]
     public void Bazaar_PriceMostlyLevel()
     {
-        // By hand. Level 10: B = 60. 4 pips: 60 x 1.00 = 60. 2 pips (1 + a school pip): 60 x 0.95 = 57. 1 pip: 60 x 0.925 = 55.5 -> 56. 0 pips: 54.
-        Assert.Equal(60, Bazaar.SpellPrice(Card(10, 4)));
-        Assert.Equal(57, Bazaar.SpellPrice(Card(10, 1, schoolPips: 1)));
-        Assert.Equal(56, Bazaar.SpellPrice(Card(10, 1)));
-        Assert.Equal(54, Bazaar.SpellPrice(Card(10, 0)));
-        // Level 2: B = 20, 1 pip: 20 x 0.925 = 18.5 -> 19 (half goes away from zero; rounding to even would say 18).
-        Assert.Equal(19, Bazaar.SpellPrice(Card(2, 1)));
-        // Level 1, 4 pips: B = 15, price 15. Level 20, 3 pips: B = 110 x 0.975 = 107.25 -> 107; a shadow pip counts like any other (2 + 1 = 3).
-        Assert.Equal(15, Bazaar.SpellPrice(Card(1, 4)));
-        Assert.Equal(107, Bazaar.SpellPrice(Card(20, 3)));
-        Assert.Equal(107, Bazaar.SpellPrice(Card(20, 2, shadowPips: 1)));
-        // Level 10, 8 pips: 60 x 1.1 = 66.
-        Assert.Equal(66, Bazaar.SpellPrice(Card(10, 8)));
+        // By hand (formula A). Level 10: B = 24. 4 pips: 24 x 1.00 = 24. 2 pips (1 + a school pip): 24 x 0.95 = 22.8 -> 23. 1 pip: 24 x 0.925 = 22.2 -> 22. 0 pips: 21.6 -> 22.
+        Assert.Equal(24, Bazaar.SpellPrice(Card(10, 4)));
+        Assert.Equal(23, Bazaar.SpellPrice(Card(10, 1, schoolPips: 1)));
+        Assert.Equal(22, Bazaar.SpellPrice(Card(10, 1)));
+        Assert.Equal(22, Bazaar.SpellPrice(Card(10, 0)));
+        // Level 8: B = 20, 1 pip: 20 x 0.925 = 18.5 -> 19 (half goes away from zero; rounding to even would say 18). Level 2, 1 pip: 8 x 0.925 = 7.4 -> 7.
+        Assert.Equal(19, Bazaar.SpellPrice(Card(8, 1)));
+        Assert.Equal(7, Bazaar.SpellPrice(Card(2, 1)));
+        // Level 1, 4 pips: B = 6, price 6. Level 20, 3 pips: B = 44 x 0.975 = 42.9 -> 43; a shadow pip counts like any other (2 + 1 = 3).
+        Assert.Equal(6, Bazaar.SpellPrice(Card(1, 4)));
+        Assert.Equal(43, Bazaar.SpellPrice(Card(20, 3)));
+        Assert.Equal(43, Bazaar.SpellPrice(Card(20, 2, shadowPips: 1)));
+        // Level 10, 8 pips: 24 x 1.1 = 26.4 -> 26.
+        Assert.Equal(26, Bazaar.SpellPrice(Card(10, 8)));
 
-        // Mostly by level: ten levels more is worth far more than every pip the card can have. A level 10 card of 0 pips (54) costs less than a level 11 one of 0 pips (B = 65, 65 x 0.9 = 58.5 -> 59)...
-        Assert.Equal(59, Bazaar.SpellPrice(Card(11, 0)));
+        // Mostly by level: twenty levels more is worth more than every pip the card can have. A level 11 card of 0 pips: B = 26, 26 x 0.9 = 23.4 -> 23.
+        Assert.Equal(23, Bazaar.SpellPrice(Card(11, 0)));
         for (int level = 1; level < 170; level++)
         {
             Assert.True(Bazaar.SpellPrice(Card(level + 1, 0)) > Bazaar.SpellPrice(Card(level, 0)));       // price rises with level
@@ -60,7 +61,7 @@ public class BazaarTests
         // ...and the pips are about a tenth: 0 to 4 pips moves the price by 10% of B (rounded), no more.
         foreach (int level in new[] { 1, 10, 50, 100, 180 })
         {
-            decimal b = 10 + 5 * level;
+            decimal b = 4 + 2 * level;
             Assert.InRange(Bazaar.SpellPrice(Card(level, 4)) - Bazaar.SpellPrice(Card(level, 0)), (int)Math.Floor(b * 0.1m), (int)Math.Ceiling(b * 0.1m));
         }
         // CONTROL: pips do matter (otherwise the formula would be the level alone).
@@ -97,8 +98,8 @@ public class BazaarTests
         var stock = Bazaar.Stock(Fx.RunOf("storm", 4), node, Fx.Pack);
         Assert.Equal(new[] { "storm.a", "storm.b", "storm.c", "sun.u" }, stock.Spells.Select(o => o.Spell.Id).Order());
         Assert.All(stock.Spells, o => Assert.Equal(Bazaar.SpellPrice(o.Spell), o.Price));
-        // The prices by hand: pip cost 1, no school pips: level 1 -> 15 x 0.925 = 13.875 -> 14; level 3 -> 25 x 0.925 = 23.125 -> 23; level 4 -> 30 x 0.925 = 27.75 -> 28.
-        Assert.Equal(new[] { ("storm.a", 14), ("storm.b", 14), ("storm.c", 23), ("sun.u", 28) }, stock.Spells.Select(o => (o.Spell.Id, o.Price)).Order());
+        // The prices by hand (formula A): pip cost 1, no school pips: level 1 -> 6 x 0.925 = 5.55 -> 6; level 3 -> 10 x 0.925 = 9.25 -> 9; level 4 -> 12 x 0.925 = 11.1 -> 11.
+        Assert.Equal(new[] { ("storm.a", 6), ("storm.b", 6), ("storm.c", 9), ("sun.u", 11) }, stock.Spells.Select(o => (o.Spell.Id, o.Price)).Order());
         Assert.Empty(stock.Gear);   // gear is C7's
 
         // At most 6 spells; level 50 of the real file has more than that.
@@ -148,20 +149,21 @@ public class BazaarTests
     }
 
     [Fact]
-    public void Sell_ThirtyAndTenPercent()
+    public void Sell_ThirtyAndTwentyPercent()
     {
         // Gear: 30% of its value. 100 -> 30; 15 -> 4.5 -> 5 (half away from zero; rounding to even would say 4); 0 -> 0.
         Assert.Equal(30, Bazaar.GearSellPrice(100));
         Assert.Equal(5, Bazaar.GearSellPrice(15));
         Assert.Equal(0, Bazaar.GearSellPrice(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => Bazaar.GearSellPrice(-1));
-        // Spells: 10% of the price. Level 10, 4 pips costs 60 -> 6. Level 3, 4 pips costs 25 -> 2.5 -> 3 (even would say 2). Level 20, 3 pips costs 107 -> 10.7 -> 11.
-        Assert.Equal(6, Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 10, 4)));
-        Assert.Equal(3, Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 3, 4)));
-        Assert.Equal(11, Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 20, 3)));
-        // CONTROL: the same value pays three times as much as gear as it does as a spell (gear value 60 vs a spell priced 60).
+        // Spells: 20% of the price (user 2026-12-10: a 10 gold spell sells for 2). Level 3, 4 pips costs 10 -> 2. Level 10, 4 pips costs 24 -> 4.8 -> 5. Level 20, 3 pips costs 43 -> 8.6 -> 9.
+        Assert.Equal(2, Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 3, 4)));
+        Assert.Equal(5, Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 10, 4)));
+        Assert.Equal(9, Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 20, 3)));
+        // CONTROL: the same value pays more as gear than as a spell (gear value 60 -> 18; a spell priced 60, level 28 with 4 pips, -> 12).
+        Assert.Equal(60, Bazaar.SpellPrice(Fx.S("storm.t", "storm", 28, 4)));
         Assert.Equal(18, Bazaar.GearSellPrice(60));
-        Assert.Equal(6, Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 10, 4)));
-        Assert.True(Bazaar.GearSellPrice(60) > Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 10, 4)));
+        Assert.Equal(12, Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 28, 4)));
+        Assert.True(Bazaar.GearSellPrice(60) > Bazaar.SpellSellPrice(Fx.S("storm.t", "storm", 28, 4)));
     }
 }

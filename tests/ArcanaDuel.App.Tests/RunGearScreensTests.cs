@@ -141,7 +141,7 @@ public sealed class RunGearScreensTests
     [Fact]
     public void Gear_Sell_Pays30PercentOfTheValue_AfterTheQuestion() => Quiet(() =>
     {
-        // Cinder Stick is level 50 school gear: (10 + 5 x 50) x 1.5 = 390; 30% of that is 117. The circlet is level 45 universal: 235; 30% is 70.5, half away from zero 71.
+        // Formula A: Cinder Stick is level 50 school gear: (8 + 3 x 50) x 1.2 x 1.3 = 246.48, 246; 30% of that is 73.8, 74. The circlet is level 45 universal: (8 + 3 x 45) x 1.2 = 171.6, 172; 30% is 51.6, 52.
         var popup = OpenGear(Geared(CinderStick, Circlet));
         var changed = new List<Run>();
         popup.RunChanged += changed.Add;
@@ -152,15 +152,15 @@ public sealed class RunGearScreensTests
         Assert.Empty(changed);
         Sketch.Answer = _ => true;
         popup.Sell(CinderStick);
-        Assert.Equal(240 + 117, popup.Run.Gold);
+        Assert.Equal(240 + 74, popup.Run.Gold);
         Assert.Equal(new[] { Circlet }, popup.Run.GearBag);
-        Assert.Equal("You sold Grand Cinder Stick for 117 gold.", popup.GearNote);
+        Assert.Equal("You sold Grand Cinder Stick for 74 gold.", popup.GearNote);
         popup.Sell(Circlet);
-        Assert.Equal(240 + 117 + 71, popup.Run.Gold);
+        Assert.Equal(240 + 74 + 52, popup.Run.Gold);
         Assert.Empty(popup.Run.GearBag);
         Assert.Equal(2, changed.Count);
         popup.Sell(PlainHelm);                                                       // CONTROL: a worn piece is not in the bag; it can not be sold from there
-        Assert.Equal(240 + 117 + 71, popup.Run.Gold);
+        Assert.Equal(240 + 74 + 52, popup.Run.Gold);
         Assert.Contains(PlainHelm, popup.Run.GearWorn);
     });
 
@@ -314,7 +314,7 @@ public sealed class RunGearScreensTests
 
     private static Run Wizard(int gold) => Runs.New(3, "fire", 1) with { Level = 12, Gold = gold };
 
-    private static int PriceOf(Gear piece) => (int)Math.Round((10m + 5m * piece.Level) * (piece.SchoolOnly ? 1.5m : 1m), MidpointRounding.AwayFromZero);
+    private static int PriceOf(Gear piece) => (int)Math.Round((8m + 3m * piece.Level) * 1.2m * (piece.SchoolOnly ? 1.3m : 1m), MidpointRounding.AwayFromZero);
 
     [Fact]
     public void Bazaar_ShowsSixPiecesOfGear_BuyingTakesTheGoldAndFillsTheBag_SellingPays30Percent() => Quiet(() =>
@@ -327,8 +327,8 @@ public sealed class RunGearScreensTests
 
         string id = page.Stock.Gear[0];
         var piece = Pack.GearById(id);
-        int price = PriceOf(piece);                                                   // (10 + 5 x level) x 1.5 for school gear: 60 or 90 at level 10
-        Assert.Contains(price, new[] { 60, 90 });
+        int price = PriceOf(piece);                                                   // formula A, (8 + 3 x level) x 1.2, x 1.3 for school gear: 46 or 59 at level 10
+        Assert.Contains(price, new[] { 46, 59 });
         page.BuyGear(id);
         Assert.Equal(1000 - price, page.Run.Gold);
         Assert.Equal(new[] { id }, page.Run.GearBag);
@@ -337,7 +337,7 @@ public sealed class RunGearScreensTests
         Assert.False(Has(page, $"BazaarBuyGear_{id}"));
         Assert.Equal($"You bought {piece.Name}.", page.Note);
 
-        // It is for sale again in the "Sell your gear" list, for 30% of its price: 18 of 60, 27 of 90.
+        // It is for sale again in the "Sell your gear" list, for 30% of its price: 14 of 46, 18 of 59.
         Assert.True(Has(page, $"BazaarSellGear_{id}"));
         page.SellGear(id);
         Assert.Equal(1000 - price + (int)Math.Round(price * 0.3m, MidpointRounding.AwayFromZero), page.Run.Gold);
