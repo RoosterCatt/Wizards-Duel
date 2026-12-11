@@ -44,6 +44,7 @@ internal sealed partial class MainWindow : Window
     public MainWindow(string? folder = null, bool title = false)
     {
         _folder = folder ?? AppPaths.Folder;
+        if (_folder == AppPaths.Folder) ArcanaDuel.Play.Roguelike.RunPools.EnsureGameFolder();   // Documents\WizardsDuel for the website's "Push to game"; never writes the file
         _players = new PlayerStore(Path.Combine(_folder, "players"));
         _replays = new ReplayBook(Path.Combine(_folder, "replays"));
         _settings = Settings.Load(_folder);

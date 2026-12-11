@@ -27,10 +27,17 @@ public static class Bazaar
     /// <summary>[user] Gear pieces in a bazaar's stock (spec 5.6).</summary>
     public const int GearSlots = 6;
 
-    /// <summary>[ours] The price before pips: this plus <see cref="PricePerLevel"/> for each level of the spell.</summary>
-    public const int PriceBase = 10;
+    /// <summary>[user 2026-12-10, formula A] The price before pips: this plus <see cref="PricePerLevel"/> for each level of the spell (was 10 + 5 x level).</summary>
+    public const int PriceBase = 4;
 
-    public const int PricePerLevel = 5;
+    /// <summary>[user 2026-12-10, formula A] What each level of a spell adds to its base price.</summary>
+    public const int PricePerLevel = 2;
+
+    /// <summary>[ours, P1 note 8] The base B of the potion price: this plus <see cref="PotionPerLevel"/> x level. Kept at the old bazaar base (10 + 5 x level) when spells got cheaper (2026-12-10).</summary>
+    public const int PotionBase = 10;
+
+    /// <summary>[ours, P1 note 8] What each level adds to the potion's base B.</summary>
+    public const int PotionPerLevel = 5;
 
     /// <summary>[ours] The first reroll costs this; each one after it this much more.</summary>
     public const int RerollStep = 20;
@@ -38,31 +45,56 @@ public static class Bazaar
     /// <summary>[ours] Selling gear pays this share of its value.</summary>
     public const decimal GearSellShare = 0.30m;
 
-    /// <summary>[ours] Selling a spell pays this share of its price.</summary>
-    public const decimal SpellSellShare = 0.10m;
+    /// <summary>[user 2026-12-10] Selling a spell pays this share of its price: a 10 gold spell sells for 2 (was 10%).</summary>
+    public const decimal SpellSellShare = 0.20m;
 
     /// <summary>[ours] Arriving heals this share of the maximum health.</summary>
     public const decimal ArriveHeal = 0.20m;
 
-    /// <summary>[ours, P1 note 8, user 2026-12-09] The full-restore potion costs this many times the bazaar base B (= 10 + 5 x level), so 2B = 20 + 10 x level.</summary>
+    /// <summary>[ours, P1 note 8, user 2026-12-09] The full-restore potion costs this many times its base B (= <see cref="PotionBase"/> + <see cref="PotionPerLevel"/> x level = 10 + 5 x level), so 2B = 20 + 10 x level.</summary>
     public const int PotionPriceFactor = 2;
 
     /// <summary>[P1 note 8] What the full-health potion costs at this run level: <see cref="PotionPriceFactor"/> x B = 20 + 10 x level.</summary>
-    public static int PotionPrice(int level) => PotionPriceFactor * (PriceBase + PricePerLevel * level);
+    public static int PotionPrice(int level) => PotionPriceFactor * (PotionBase + PotionPerLevel * level);
+
+    /// <summary>[user 2026-12-10] On top of the base price: this for a spell that hits all enemies, this again for one with a trap or a blade, this again for a card in the Universal
+    /// bazaar, and <see cref="UniversalAlsoSchoolSurcharge"/> more there when a school's bazaar holds it too. The AoE and trap/blade ones apply always (even with no file); the two
+    /// Universal ones only come from a pool file.</summary>
+    public const int AoeSurcharge = 10, TrapBladeSurcharge = 10, UniversalSurcharge = 10, UniversalAlsoSchoolSurcharge = 5;
 
     /// <summary>The pips a card shows on its face: plain pips, school pips and shadow pips, one each.</summary>
     internal static int Pips(Spell spell) => spell.PipCost + spell.SchoolPips.Count + spell.ShadowPips;
 
+    /// <summary>[user 2026-12-10] The spell hits every enemy at once (its primary <see cref="Spell.Mode"/>): +<see cref="AoeSurcharge"/>.</summary>
+    internal static bool IsAoe(Spell spell) => spell.Mode == TargetMode.AllEnemies;
+
+    /// <summary>[user 2026-12-10] The spell leaves a trap or a blade anywhere in <see cref="Spell.AllEffects"/>: +<see cref="TrapBladeSurcharge"/>.</summary>
+    internal static bool HasTrapOrBlade(Spell spell) => spell.AllEffects.Any(e => e is TrapEffect or BladeEffect);
+
+    /// <summary>round(B x (0.9 + 0.1 x pips / 4)), B = 4 + 2 x <paramref name="level"/>, half away from zero: the website's lanePrice base. The surcharges are added on top by the caller.</summary>
+    private static int Base(int level, int pips) => (int)Math.Round((PriceBase + PricePerLevel * level) * (0.9m + 0.1m * pips / 4m), MidpointRounding.AwayFromZero);
+
     /// <summary>
-    /// [ours] round(B x (0.9 + 0.1 x pips / 4)), B = 10 + 5 x the spell's level, half away from zero. So a spell is 90% of B with no pips and B at 4 pips: the
-    /// level sets the price and the pips move it about a tenth. A spell with no level has no price (it is never for sale).
+    /// [user 2026-12-10, formula A] round(B x (0.9 + 0.1 x pips / 4)), B = 4 + 2 x the spell's level, half away from zero, then +<see cref="AoeSurcharge"/> for an AoE and
+    /// +<see cref="TrapBladeSurcharge"/> for a trap or a blade (both always, with or without a file). So the level sets the price and the pips move it about a tenth. A spell with no
+    /// level has no price (it is never for sale). A pool file prices a card by the level of its bazaar lane instead, with the Universal surcharges too (<see cref="EntryPrice"/>).
     /// </summary>
     public static int SpellPrice(Spell spell)
     {
         ArgumentNullException.ThrowIfNull(spell);
         int level = spell.Level ?? throw new ArgumentException($"'{spell.Id}' has no level, so it has no price.", nameof(spell));
-        decimal b = PriceBase + PricePerLevel * level;
-        return (int)Math.Round(b * (0.9m + 0.1m * Pips(spell) / 4m), MidpointRounding.AwayFromZero);
+        return Base(level, Pips(spell)) + (IsAoe(spell) ? AoeSurcharge : 0) + (HasTrapOrBlade(spell) ? TrapBladeSurcharge : 0);
+    }
+
+    /// <summary>[file] The price of a bazaar entry at a given lane and pool ("universal" or a school id): the lane sets B, the AoE and trap/blade surcharges apply, the Universal pool adds
+    /// its own (+5 more when a school bazaar holds the card too), and a hand-set price for that one lane replaces the whole computed price. Mirrors the website's <c>lanePrice</c>.</summary>
+    internal static int EntryPrice(Spell spell, int lane, string pool, RunPools pools)
+    {
+        if (pools.Price(pool, lane, spell.Id) is int set) return set;
+        int p = Base(lane, Pips(spell)) + (IsAoe(spell) ? AoeSurcharge : 0) + (HasTrapOrBlade(spell) ? TrapBladeSurcharge : 0);
+        if (string.Equals(pool, "universal", StringComparison.OrdinalIgnoreCase))
+            p += UniversalSurcharge + (pools.AnySchoolBazaarHolds(spell.Id) ? UniversalAlsoSchoolSurcharge : 0);
+        return p;
     }
 
     /// <summary>[ours] What a reroll costs when the player has already rerolled <paramref name="rerollsHere"/> times in this bazaar: 20 x (n + 1).</summary>
@@ -72,8 +104,29 @@ public static class Bazaar
         return RerollStep * (rerollsHere + 1);
     }
 
-    /// <summary>What a spell sells for: 10% of its price, half away from zero.</summary>
+    /// <summary>What a spell sells for with no pool file in play: 20% of its price (<see cref="SpellSellShare"/>), half away from zero.</summary>
     public static int SpellSellPrice(Spell spell) => (int)Math.Round(SpellPrice(spell) * SpellSellShare, MidpointRounding.AwayFromZero);
+
+    /// <summary>[rule 5] What a spell sells for in the player's bazaar: 20% of the price the card has in that school's bazaar (its school entry, else its universal entry, else the no-file
+    /// price with the surcharges), half away from zero. Without a pool file this is <see cref="SpellSellPrice(Spell)"/>.</summary>
+    public static int SpellSellPrice(Run run, ContentPack pack, Spell spell)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(spell);
+        return (int)Math.Round(PriceInPlayerBazaar(run, pack, spell) * SpellSellShare, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>The price the card carries in the player's bazaar for selling (rule 5): its school-bazaar lane if it has one, else its universal-bazaar lane, else the no-file price.</summary>
+    private static int PriceInPlayerBazaar(Run run, ContentPack pack, Spell spell)
+    {
+        if (RunPools.Of(pack) is { } pools)
+        {
+            if (pools.BazaarSchoolLane(run.School, spell.Id) is int sl) return EntryPrice(spell, sl, run.School, pools);
+            if (pools.BazaarUniversalLane(spell.Id) is int ul) return EntryPrice(spell, ul, "universal", pools);
+        }
+        return SpellPrice(spell);
+    }
 
     /// <summary>What a piece of gear sells for: 30% of its <paramref name="value"/> (the content's number), half away from zero.</summary>
     public static int GearSellPrice(int value)
@@ -98,9 +151,52 @@ public static class Bazaar
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(pack);
         var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"bazaar{rerollsHere}"));
-        var spells = Rewards.Draw(Rewards.Eligible(pack, run.School, run.Level), SpellSlots, rng);
-        return new BazaarStock(spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray(), RunGear.BazaarPieces(run, node, pack, rerollsHere))
+        IReadOnlyList<BazaarOffer> offers;
+        if (RunPools.Of(pack) is { } pools)
+        {
+            // [file, rule 3/10] The entries are bazaar.pools[school] and bazaar.universal at lanes 0..N (lane 0 may be sold). A card the player's school bazaar AND the Universal bazaar both
+            // hold is TWO entries: the school one and the dearer Universal one (rule 4's +10 +5) may both be on the shelves, and buying one (Buy matches by id, taking the first on the
+            // shelf) leaves the other. The price is by the entry's lane and pool.
+            offers = DrawOffers(BazaarEntries(pack, pools, run.School, run.Level), SpellSlots, rng);
+        }
+        else
+        {
+            var spells = Rewards.Draw(Rewards.Eligible(pack, run.School, run.Level), SpellSlots, rng);
+            offers = spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray();
+        }
+        return new BazaarStock(offers, RunGear.BazaarPieces(run, node, pack, rerollsHere))
             { Potion = potionBought ? null : PotionPrice(run.Level) };
+    }
+
+    /// <summary>[file, rule 3/10] The spells a school's bazaar may sell at this level: for each card, its school-bazaar entry when that bazaar holds it at a lane 0..N (re-levelled to its lane,
+    /// priced as a school entry) AND its Universal-bazaar entry when the Universal bazaar holds it at a lane 0..N (priced as a universal entry) — a card in both gives BOTH entries, the
+    /// school one first. Card-file order.</summary>
+    private static IReadOnlyList<BazaarOffer> BazaarEntries(ContentPack pack, RunPools pools, string school, int level)
+    {
+        var offers = new List<BazaarOffer>();
+        foreach (var s in pack.Spells)
+        {
+            if (pools.BazaarSchoolLane(school, s.Id) is int sl && sl >= 0 && sl <= level)
+                offers.Add(new BazaarOffer(s with { Level = sl }, EntryPrice(s, sl, school, pools)));
+            if (pools.BazaarUniversalLane(s.Id) is int ul && ul >= 0 && ul <= level)
+                offers.Add(new BazaarOffer(s with { Level = ul }, EntryPrice(s, ul, "universal", pools)));
+        }
+        return offers;
+    }
+
+    /// <summary>Up to <paramref name="count"/> different entries (by position, so two entries of one card may both be drawn), each draw taking one out — the same roll pattern as
+    /// <see cref="Rewards.Draw"/>, over bazaar offers rather than spells (offers can share an id, which a by-id map could not).</summary>
+    private static IReadOnlyList<BazaarOffer> DrawOffers(IReadOnlyList<BazaarOffer> pool, int count, IRandom rng)
+    {
+        var left = pool.ToList();
+        var picked = new List<BazaarOffer>();
+        while (picked.Count < count && left.Count > 0)
+        {
+            int i = (int)(rng.NextDouble() * left.Count);
+            picked.Add(left[i]);
+            left.RemoveAt(i);
+        }
+        return picked;
     }
 
     // ---- the deals: the rules of buying, selling and rerolling. A screen listens; it asks here and shows what comes back. They use only the numbers above. ----
@@ -188,9 +284,10 @@ public static class Bazaar
     /// <summary>
     /// Sell one copy of <paramref name="spell"/> from the collection for <see cref="SpellSellPrice"/>. Refused: no copy owned; a spell with no level (it has no price, so no
     /// sell price). On success one copy leaves <see cref="Run.Collection"/> (the entry goes when the last copy does) and the sell price joins <see cref="Run.Gold"/>.
-    /// A deck that holds the copy is the caller's to check (gear is sold by <see cref="SellGear"/>).
+    /// A deck that holds the copy is the caller's to check (gear is sold by <see cref="SellGear"/>). With a <paramref name="pack"/> the sell price is the one in the player's bazaar
+    /// (rule 5, <see cref="SpellSellPrice(Run, ContentPack, Spell)"/>); without it, the no-file price (<see cref="SpellSellPrice(Spell)"/>).
     /// </summary>
-    public static Deal Sell(Run run, Spell spell)
+    public static Deal Sell(Run run, Spell spell, ContentPack? pack = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(spell);
@@ -199,7 +296,8 @@ public static class Bazaar
 
         var collection = new Dictionary<string, int>(run.Collection);
         if (--collection[spell.Id] == 0) collection.Remove(spell.Id);
-        return new Deal(run with { Gold = run.Gold + SpellSellPrice(spell), Collection = collection }, true, null);
+        int paid = pack is null ? SpellSellPrice(spell) : SpellSellPrice(run, pack, spell);
+        return new Deal(run with { Gold = run.Gold + paid, Collection = collection }, true, null);
     }
 
     /// <summary>

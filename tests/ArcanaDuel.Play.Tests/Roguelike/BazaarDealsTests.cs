@@ -12,8 +12,8 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 public class BazaarDealsTests
 {
     private static readonly Spell A = Fx.S("storm.a", "storm", 1);      // price 14, sells for 1
-    private static readonly Spell C = Fx.S("storm.c", "storm", 3);      // price 23, sells for 2
-    private static readonly Spell U = Fx.S("sun.u", "sun", 4);          // price 28, sells for 3
+    private static readonly Spell C = Fx.S("storm.c", "storm", 3);      // price 9 (formula A: 10 x 0.925 = 9.25), sells for 2 (1.8)
+    private static readonly Spell U = Fx.S("sun.u", "sun", 4);          // price 11 (12 x 0.925 = 11.1), sells for 2 (2.2)
 
     private static BazaarStock Shelves() =>
         new(new[] { new BazaarOffer(A, 14), new BazaarOffer(C, 23), new BazaarOffer(U, 28) }, Array.Empty<string>());
@@ -132,7 +132,7 @@ public class BazaarDealsTests
     // ---- sell ----
 
     [Fact]
-    public void Sell_PaysTenPercent_TakesOneCopy_DropsTheKeyAtZero()
+    public void Sell_PaysTwentyPercent_TakesOneCopy_DropsTheKeyAtZero()
     {
         // Two copies of storm.c (sells for 2): 10 -> 12 with one copy left, then 14 and the key is gone.
         var run = Rich(10, ("storm.c", 2), ("sun.u", 1));
@@ -151,8 +151,10 @@ public class BazaarDealsTests
         Assert.False(two.Run.Collection.ContainsKey("storm.c"));                 // dropped at 0, not kept as 0
         Assert.Equal(new[] { ("sun.u", 1) }, two.Run.Collection.Select(p => (p.Key, p.Value)));
 
-        // CONTROL: sun.u (level 4, price 28) sells for 3, not 2.
-        Assert.Equal(13, Bazaar.Sell(run, U).Run.Gold);
+        // CONTROL: the pay is the sold card's own: a level 25 card (54 x 0.925 = 49.95 -> 50) sells for 10, not 2.
+        var z = Fx.S("storm.z", "storm", 25);
+        Assert.Equal(50, Bazaar.SpellPrice(z));
+        Assert.Equal(20, Bazaar.Sell(Rich(10, ("storm.z", 1)), z).Run.Gold);
     }
 
     [Fact]

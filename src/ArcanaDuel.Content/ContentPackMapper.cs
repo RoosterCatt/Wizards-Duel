@@ -179,7 +179,7 @@ internal static class ContentPackMapper
         : string.Equals(kind, "player", StringComparison.OrdinalIgnoreCase) ? ControllerKind.Player
         : throw new InvalidOperationException($"Unvalidated controller kind '{kind}'.");
 
-    private static Gear MapGear(GearDto? g)
+    internal static Gear MapGear(GearDto? g)
     {
         var m = g!.Modifiers;   // null => all neutral (Core Gear defaults)
         return new Gear(g.Id!, g.Name!)

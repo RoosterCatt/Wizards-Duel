@@ -30,6 +30,35 @@ public sealed partial class AppRouter
     /// <summary>Where a new run's seed comes from: any number, so every run has a map of its own. Tests set it.</summary>
     internal Func<int> NewRunSeed { get; set; } = () => Random.Shared.Next();
 
+    private ContentPack? runPack;           // the base pack with the pool file applied (last good read), or null when there is no file
+    private long runPackStamp;              // the write time (ticks) of the file the last read was made from
+
+    /// <summary>
+    /// The content pack the run's pages use: the starter pack with the roguelike pool file (<see cref="RunPools"/>) applied, re-read only when the file's write time changes. A
+    /// broken or absent file keeps the last good read (or the plain pack) and logs one line. Only the real game reads the global file; a test's own folder means no file.
+    /// </summary>
+    private ContentPack RunPack
+    {
+        get
+        {
+            if (folder != GlAppPaths.Folder) return Pack;   // tests: never read the global pools file
+            try
+            {
+                string path = RunPools.DefaultPath;
+                if (!File.Exists(path)) { runPack = null; runPackStamp = 0; return Pack; }
+                long stamp = File.GetLastWriteTimeUtc(path).Ticks;
+                if (runPack is null || stamp != runPackStamp)
+                {
+                    runPackStamp = stamp;
+                    if (RunPools.Load(path) is { } pools) runPack = RunPools.Apply(Pack, pools);
+                    else GlAppPaths.LogError("roguelike-pools.json could not be read; keeping the last pools.", new InvalidOperationException(path));
+                }
+                return runPack ?? Pack;
+            }
+            catch (Exception ex) { GlAppPaths.LogError("roguelike-pools.json", ex); return runPack ?? Pack; }
+        }
+    }
+
     /// <summary>"Go" of the Roguelike on the modes page: continue the saved run, or start a new one.</summary>
     private void ShowRogue()
     {
@@ -55,7 +84,7 @@ public sealed partial class AppRouter
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
-            run = Runs.New(NewRunSeed(), school, floor, Pack);
+            run = Runs.New(NewRunSeed(), school, floor, RunPack);
             if (SaveRun()) ShowRunMap();
             else Sketch.Ask(root, "Roguelike", "The new run could not be saved, so it will not be there to continue.", answered: _ => ShowRunMap());
         };
@@ -67,9 +96,9 @@ public sealed partial class AppRouter
     private void ShowRunMap(BackpackPopup.Tab? backpack = null)
     {
         DisposeSession();
-        var page = new RunMapPage(run!, settings.Speed, Pack, settings.AddWonCardsToDeck) { Save = SaveRun };
+        var page = new RunMapPage(run!, settings.Speed, RunPack, settings.AddWonCardsToDeck) { Save = SaveRun };
         page.NodeChosen += EnterNode;
-        page.RunChanged += changed => { run = changed; if (player is not null) player = RunGear.RecordSetWorn(players, player, changed, Pack, out _); };   // a full school set worn counts the moment it is put on (RunStore.Save records it too). Gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
+        page.RunChanged += changed => { run = changed; if (player is not null) player = RunGear.RecordSetWorn(players, player, changed, RunPack, out _); };   // a full school set worn counts the moment it is put on (RunStore.Save records it too). Gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
         page.Closed += ShowModes;
         page.DeckEditWanted += ShowRunDeck;
         page.SaveQuitWanted += ShowModes;
@@ -84,14 +113,14 @@ public sealed partial class AppRouter
     {
         var r = run!;
         if (decks is null) OpenDecks();
-        var deck = r.Deck ?? DeckRules.Ready(Pack, r.School, DuelFormat.PvE, r.Level).FirstOrDefault() ?? decks!.Chosen(r.School);
+        var deck = r.Deck ?? DeckRules.Ready(RunPack, r.School, DuelFormat.PvE, r.Level).FirstOrDefault() ?? decks!.Chosen(r.School);
         // The worn gear: the deck piece sets the limits, the item cards of the pieces fill the bottom row, and a click on one takes its piece off.
-        var gear = new DeckGear(() => RunGear.Limits(run!, Pack), () => RunGear.ItemCardSources(run!, Pack), id =>
+        var gear = new DeckGear(() => RunGear.Limits(run!, RunPack), () => RunGear.ItemCardSources(run!, RunPack), id =>
         {
-            var deal = RunGear.Unequip(run!, Pack, id);
+            var deal = RunGear.Unequip(run!, RunPack, id);
             if (deal.Ok) run = deal.Run;
-        }, Clear: () => run = Runs.ClearDeck(run!, Pack));
-        var editor = new DeckEditor(Pack, deck, r.Level, Runs.DeckPool(r, deck), made => run = Runs.WithDeck(run!, made), schoolLocked: true, gear: gear);
+        }, Clear: () => run = Runs.ClearDeck(run!, RunPack));
+        var editor = new DeckEditor(RunPack, deck, r.Level, Runs.DeckPool(r, deck), made => run = Runs.WithDeck(run!, made), schoolLocked: true, gear: gear);
         editor.Closed += () => ShowRunMap(BackpackPopup.Tab.Deck);
         Show(editor);
     }
@@ -99,13 +128,13 @@ public sealed partial class AppRouter
     private void EnterNode(MapNode node)
     {
         // A fight never starts with an empty deck (P1 note 5): it would be lost on the first turn (out of cards). The map stays and says why.
-        if (Runs.WhyNoFight(run!, node, Pack) is { } why) { Sketch.Ask(root, "Empty deck", why); return; }
+        if (Runs.WhyNoFight(run!, node, RunPack) is { } why) { Sketch.Ask(root, "Empty deck", why); return; }
         if (node.Kind is EventKind.Duel or EventKind.PvPDuel or EventKind.Boss)
         {
-            PlayRunFight(RunDuels.Duel(run!, node, Pack), node, () => run!, step => AfterStep(node, step));
+            PlayRunFight(RunDuels.Duel(run!, node, RunPack), node, () => run!, step => AfterStep(node, step));
             return;
         }
-        var page = new RunEventPage(run!, node, Pack) { AddWonCardsToDeck = settings.AddWonCardsToDeck };
+        var page = new RunEventPage(run!, node, RunPack) { AddWonCardsToDeck = settings.AddWonCardsToDeck };
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Show(page); page.FightEnded(step); });
         page.Finished += step => AfterStep(node, step);
         page.Closed += ShowModes;
@@ -118,7 +147,7 @@ public sealed partial class AppRouter
     {
         DisposeSession();
         DuelSession started;
-        try { started = DuelSession.Start(Pack, plan); }
+        try { started = DuelSession.Start(RunPack, plan); }
         catch (Exception ex)
         {
             Fail("Could not start the fight.", ex);
@@ -126,7 +155,7 @@ public sealed partial class AppRouter
         }
         session = started;
         started.HoldPicks = started.CanPause;
-        var screen = duel = new DuelScreen { FleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card.", PlayerGear = RunGear.Worn(current(), Pack).Select(g => g.Look).ToArray() };
+        var screen = duel = new DuelScreen { FleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card.", PlayerGear = RunGear.Worn(current(), RunPack).Select(g => g.Look).ToArray() };
         if (DuelClock is { } clock) screen.Clock = clock;
         DuelStep.DuelOver? seen = null;
         bool ended = false;
@@ -135,7 +164,7 @@ public sealed partial class AppRouter
             if (ended) return;
             ended = true;
             runFlee = null;
-            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(Pack, plan), over.After.Player.Health));
+            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(RunPack, plan), over.After.Player.Health));
         }
         screen.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };
         screen.Ended += End;
@@ -156,7 +185,7 @@ public sealed partial class AppRouter
     {
         if (step.RunOver) { EndRun(cleared: false); return; }
         run = step.Run;
-        ShowRewards(RunRewards.For(node, step, Pack), 0);
+        ShowRewards(RunRewards.For(node, step, RunPack), 0);
     }
 
     private void ShowRewards(IReadOnlyList<RewardOffer> offers, int at)
@@ -165,7 +194,7 @@ public sealed partial class AppRouter
         var page = new RewardPickPage(offers[at], run!.Level, run);
         page.Taken += cards =>
         {
-            run = Runs.GainCards(run!, cards, Pack, settings.AddWonCardsToDeck);      // the setting "Add won cards to my deck" (P1 note 7)
+            run = Runs.GainCards(run!, cards, RunPack, settings.AddWonCardsToDeck);      // the setting "Add won cards to my deck" (P1 note 7)
             ShowRewards(offers, at + 1);
         };
         page.Closed += ShowModes;
