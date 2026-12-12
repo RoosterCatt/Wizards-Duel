@@ -12,10 +12,12 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.App.Ui;
 
 /// <summary>What a run's deck editor knows of the worn gear (C7): the limits the worn deck piece sets (<see cref="RunGear.Limits"/>), the item cards the pieces bring, each with the piece
-/// that brings it (<see cref="RunGear.ItemCardSources"/>), and what a click on one does: it takes that piece off (<see cref="RunGear.Unequip"/>), so its item cards leave the deck.
-/// All three are asked again each time the editor is drawn, so they follow the run.</summary>
+/// that brings it (<see cref="RunGear.ItemCardSources"/>), and what a click on one does (U11): it switches that card off (or back on) for the deck (<see cref="RunGear.SwitchItemCard"/>),
+/// and the piece that brings it STAYS worn, so its stats stay. All of them are asked again each time the editor is drawn, so they follow the run.</summary>
+/// <param name="Switch">A click on an item card: the piece that brings it and the card (the spell id). The window switches it with <see cref="RunGear.SwitchItemCard"/>.</param>
+/// <param name="IsOff">Whether that piece's card is switched off now (<see cref="RunGear.IsItemCardOff"/>). Null = none are.</param>
 /// <param name="Clear">The Clear button (P1 note 5): the window clears the run's deck, the item cards' gear and puts the cards back in the collection (<see cref="Runs.ClearDeck"/>).</param>
-internal sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string> TakeOff, Action? Clear = null);
+internal sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string, string> Switch, Action? Clear = null, Func<string, string, bool>? IsOff = null);
 
 /// <summary>Changes one of the player's own decks. All cards are on the left: a click puts one in, a right click takes one out. A card with several versions shows them first. The list
 /// on the right is the pile that clicks go to, the main deck or the treasure cards. Every change is saved at once.</summary>
@@ -411,7 +413,10 @@ internal sealed class DeckEditor : Grid
     }
 
     /// <summary>What there is to clear: a card in the main deck or the treasure pile, or an item card of the worn gear.</summary>
-    internal bool HasCards => DeckRules.Count(Deck, false) > 0 || DeckRules.Count(Deck, true) > 0 || (_gear?.Items().Count ?? 0) > 0;
+    internal bool HasCards => DeckRules.Count(Deck, false) > 0 || DeckRules.Count(Deck, true) > 0 || (_gear?.Items().Any(i => !IsOff(i)) ?? false);
+
+    /// <summary>[U11] True when this item card is switched off: it stays in the row, but is not in the deck.</summary>
+    private bool IsOff((Spell Spell, int Copies, Gear Piece) item) => _gear?.IsOff?.Invoke(item.Piece.Id, item.Spell.Id) ?? false;
 
     /// <summary>The Clear button: asks once, then <see cref="ClearAll"/>.</summary>
     private void AskClear()
@@ -515,14 +520,14 @@ internal sealed class DeckEditor : Grid
     {
         if (_gear is null) return;
         var items = _gear.Items();
-        int cards = items.Sum(i => i.Copies);
+        int cards = items.Where(i => !IsOff(i)).Sum(i => i.Copies);
         _itemsHead.Text = items.Count == 0 ? "Item cards from your gear: none. A wand or an amulet can bring some."
-            : $"Item cards from your gear ({cards}): not counted in the deck's {Limits.Cards}. Click one to take off the piece that brings it.";
+            : $"Item cards from your gear ({cards}): not counted in the deck's {Limits.Cards}. Click one to take it out of the deck (the gear stays on); click it again to put it back.";
         _items.Children.Clear();
-        foreach (var (spell, copies, piece) in items) _items.Children.Add(ItemTile(spell, copies, piece));
+        foreach (var item in items) _items.Children.Add(ItemTile(item.Spell, item.Copies, item.Piece, IsOff(item)));
     }
 
-    private Border ItemTile(Spell spell, int copies, Gear piece)
+    private Border ItemTile(Spell spell, int copies, Gear piece, bool off)
     {
         var mark = CardBrowser.SchoolMark(spell.SchoolId, 22);
         mark.VerticalAlignment = VerticalAlignment.Center;
@@ -532,7 +537,7 @@ internal sealed class DeckEditor : Grid
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         var number = PageParts.Text($"x{copies}", 16, Sketch.Letters, bold: true);
         number.Margin = new Thickness(8, 0, 0, 0);
-        var from = PageParts.Text(inDeck > 0 ? $"{piece.Name}; {inDeck} more in the deck" : piece.Name, 12, PageParts.Quiet);
+        var from = PageParts.Text((off ? "Out of the deck. " : "") + (inDeck > 0 ? $"{piece.Name}; {inDeck} more in the deck" : piece.Name), 12, PageParts.Quiet);
         from.TextWrapping = TextWrapping.NoWrap;
         from.TextTrimming = TextTrimming.CharacterEllipsis;
         var words = new StackPanel { Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -547,21 +552,22 @@ internal sealed class DeckEditor : Grid
         line.Children.Add(words);
         var tile = new Border
         {
-            Child = line, Background = Theme.FeltDeep, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 8, 6), Cursor = Cursors.Hand,
-            ToolTip = $"From {piece.Name}. Click to take that piece off: its item cards leave the deck.",
+            Child = line, Background = Theme.FeltDeep, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 8, 6), Cursor = Cursors.Hand, Opacity = off ? 0.45 : 1,
+            ToolTip = off ? $"From {piece.Name}, which stays on. This card is out of the deck: click to put it back." : $"From {piece.Name}. Click to take this card out of the deck: {piece.Name} stays on.",
         };
         AutomationProperties.SetAutomationId(tile, $"ItemCard_{spell.Id}");
-        AutomationProperties.SetName(tile, $"{spell.FullName}, {copies} from {piece.Name}");
-        tile.MouseLeftButtonDown += (_, e) => { TakeOffItem(piece.Id); e.Handled = true; };
+        AutomationProperties.SetName(tile, $"{spell.FullName}, {copies} from {piece.Name}{(off ? ", out of the deck" : "")}");
+        tile.MouseLeftButtonDown += (_, e) => { SwitchItem(piece.Id, spell.Id); e.Handled = true; };
         CardBrowser.ShowCardOnHover(tile, spell, _level);
         return tile;
     }
 
-    /// <summary>A click on an item card of the bottom row: the piece that brings it comes off, so its item cards leave the deck. Nothing in the deck itself changes.</summary>
-    internal void TakeOffItem(string pieceId)
+    /// <summary>A click on an item card of the bottom row (U11): that card leaves the deck, or comes back if it was out. The piece that brings it STAYS worn (its stats stay) and nothing in
+    /// the deck itself changes.</summary>
+    internal void SwitchItem(string pieceId, string spellId)
     {
         if (_gear is null) return;
-        _gear.TakeOff(pieceId);
+        _gear.Switch(pieceId, spellId);
         _hint.Text = "";
         Refresh();
     }

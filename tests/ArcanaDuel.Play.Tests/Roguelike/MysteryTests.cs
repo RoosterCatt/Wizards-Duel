@@ -7,7 +7,15 @@ public class MysteryTests
 {
     /// <summary>Outcomes of many question marks: the node ids and run seeds both vary.</summary>
     private static IEnumerable<MysteryOutcome> Rolls(int level = 50, int count = 20000) =>
-        Enumerable.Range(0, count).Select(i => Mystery.Roll(Fx.RunOf("storm", level, seed: i / 40), Fx.Node(level, EventKind.Mystery, i % 40)));
+        Enumerable.Range(0, count).Select(i => Mystery.Roll(Fx.RunOf("storm", level, seed: i / 40), At(3, level, i % 40)));
+
+    /// <summary>A question mark of this row and level (Fx.Node is on row 2, where no chest may be: E2/U3).</summary>
+    private static MapNode At(int row, int level, int id) => new(id, row, 1, EventKind.Mystery, level, Array.Empty<int>());
+
+    /// <summary>The events many question marks of this row and level turn into.</summary>
+    private static EventKind[] EventsAt(int row, int level, int count = 20000) =>
+        Enumerable.Range(0, count).Select(i => Mystery.Roll(Fx.RunOf("storm", level, seed: i / 40), At(row, level, i % 40)))
+            .Where(r => r.Kind == MysteryKind.Event).Select(r => r.Event!.Value).ToArray();
 
     [Fact]
     public void Mystery_NeverBossOrDungeon()
@@ -25,6 +33,28 @@ public class MysteryTests
         Assert.All(rolls.Where(r => r.Kind != MysteryKind.Event), r => Assert.Null(r.Event));
         // CONTROL: the map does hold dungeons (a node of this kind is real), so the draw leaving them out is the rule at work.
         Assert.Contains(Enumerable.Range(1, 200).SelectMany(seed => MapMaker.Make(seed, Arcs.For(1)).Nodes), n => n.Kind == EventKind.Dungeon);
+    }
+
+    [Fact]
+    public void Mystery_NoChestOnRows1And2_OrBelowLevel5_ButOneFromRow3()
+    {
+        // CONTROL (not vacuous): a question mark on row 3 at level 7 (arc 1's row 3) does turn into a chest, about 7 in 75 of its events (weights 45+8+8+7+7 = 75).
+        var allowed = EventsAt(3, 7);
+        int chests = allowed.Count(e => e == EventKind.Treasure);
+        Assert.InRange(chests, 600, 1100);          // ~8000 events x 7/75 = ~750
+        // Row 2 (level 4 in arc 1): both rules say no. Row 2 at a high level: the row rule alone. Row 3 at level 4: the level rule alone. Row 1 too.
+        foreach (var (row, level) in new[] { (2, 4), (2, 50), (3, 4), (1, 1) })
+        {
+            var events = EventsAt(row, level, 8000);
+            Assert.True(events.Length > 2000, $"row {row} level {level}: only {events.Length} events");   // plenty of other events, so no chest is not luck
+            Assert.DoesNotContain(EventKind.Treasure, events);
+            // The other four events still come, so the filter took out only the chest.
+            Assert.Equal(new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Bazaar, EventKind.Campfire }.Order(), events.Distinct().Order());
+        }
+        // Only the Event outcome is touched: the kinds of the outcomes roll the same whatever the node (one draw each, the events' draw comes after).
+        var kindsAt3 = Enumerable.Range(0, 4000).Select(i => Mystery.Roll(Fx.RunOf("storm", 50, seed: i / 40), At(3, 50, i % 40)).Kind).ToArray();
+        var kindsAt2 = Enumerable.Range(0, 4000).Select(i => Mystery.Roll(Fx.RunOf("storm", 50, seed: i / 40), At(2, 50, i % 40)).Kind).ToArray();
+        Assert.Equal(kindsAt3, kindsAt2);
     }
 
     [Fact]

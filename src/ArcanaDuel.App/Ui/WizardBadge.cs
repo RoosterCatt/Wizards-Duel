@@ -151,9 +151,11 @@ internal sealed class WizardBadge : StackPanel
         Width = width;
         PlateSize = size;
         bool back = Role == PlateRole.Back;
-        // First names only where there is no room for more, as in Wizard101. "Sir" alone would say nothing, so a minion keeps all of its name.
-        string name = w.Minion is null ? w.Name.Split(' ')[0] : w.Name;
+        // First names only where there is no room for more, as in Wizard101. "Sir" alone would say nothing, so a minion keeps all of its name, and so does a wizard whose
+        // first word is only "The" or a title or whose name has a subtitle (U13, PlateName): too long for a line, such a name goes in lines on a taller plate.
+        string name = PlateName.Shown(w.Name, w.Minion is not null);
         _plate.BandReserve = back ? SpellsRoom * size : 0;
+        _plate.Wide = width;
         _plate.Set(w, name, w.Minion is null ? (w.IsResting && !w.IsDefeated ? "rests" : "") : size < 1 || back ? w.ShortPipNote : w.PipNote, _acting, _targetable, IsPicked, size, sliver: back);
         _head.RowDefinitions[1].Height = new GridLength(Role == PlateRole.Front ? NamePlate.Band * size : 0);
         if (Role != PlateRole.Alone)

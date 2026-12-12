@@ -31,4 +31,10 @@ public sealed record Run(
     /// (a heal, the end of a duel, a level-up) is <c>WizardLevels.Exact(...).Health + GearHealth</c> and the health the gear gives is not lost between duels. 0 = no gear,
     /// and a save from before gear has none: the run is as it was.</summary>
     public int GearHealth { get; init; }
+
+    /// <summary>[U11, ours] The item cards of the worn gear the player has taken out of the deck in the deck editor, by key (<see cref="RunGear.ItemKey"/>: the piece and the card): the piece STAYS
+    /// worn, its stats still apply, only that card is not dealt into the duel (<see cref="RunGear.ItemCards"/>, <see cref="SeatPlan.ItemCardsOff"/>). Empty = every item card of the gear is in the
+    /// deck, as before, and a save from before this field has none. A key whose piece is no longer worn is dropped when the gear changes (<see cref="RunGear.Equip"/>, <see cref="RunGear.Unequip"/>),
+    /// so a piece put on again brings all its cards. Not part of the save <see cref="CurrentVersion"/>: an old save loads with the empty list.</summary>
+    public IReadOnlyList<string> ItemCardsOff { get; init; } = Array.Empty<string>();
 }

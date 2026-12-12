@@ -223,7 +223,7 @@ internal static class DuelSetup
                 if (exact is not null) exact = exact with { Archmastery = seats[i].Level < 50 ? 1.0 : exact.Archmastery };
                 // GearIds (C7): the worn gear of this seat, resolved against the pack; none = the wizard is built exactly as before.
                 var gear = GearOf(pack, seats[i].GearIds);
-                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear);
+                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
                 // [E1/U30] Extra starting pips of the plan (an ambush's player seat): only the player seat ever carries > 0, so every other seat is built as before.
                 if (seats[i].ExtraStartingPips > 0) c.GrantStartingPips(seats[i].ExtraStartingPips);
@@ -308,14 +308,16 @@ internal static class DuelSetup
         ids is null or { Count: 0 } ? Array.Empty<Gear>() : ids.Select(pack.GearById).ToArray();
 
     /// <summary>The extra cards worn gear brings into the main deck (C7): one spell per copy, in the order of the gear. They are cards of the PACK (DW).
-    /// Never part of the deck itself, so they are not counted against its size limit (<see cref="DeckRules"/>) and a copy beside the deck's own copies of the same spell stacks.</summary>
-    internal static IReadOnlyList<Spell> ItemCardsOf(ContentPack pack, IReadOnlyList<Gear> gear) =>
-        gear.SelectMany(g => g.ItemCards).SelectMany(ic => Enumerable.Repeat(pack.Spell(ic.SpellId), ic.Copies)).ToArray();
+    /// Never part of the deck itself, so they are not counted against its size limit (<see cref="DeckRules"/>) and a copy beside the deck's own copies of the same spell stacks.
+    /// [U11] <paramref name="off"/>: the item cards the player switched off (<see cref="Roguelike.RunGear.ItemKey"/>) are left out; the gear itself is worn whole either way.</summary>
+    internal static IReadOnlyList<Spell> ItemCardsOf(ContentPack pack, IReadOnlyList<Gear> gear, IReadOnlyCollection<string>? off = null) =>
+        gear.SelectMany(g => g.ItemCards.Where(ic => off is not { Count: > 0 } || !off.Contains(Roguelike.RunGear.ItemKey(g.Id, ic.SpellId))))
+            .SelectMany(ic => Enumerable.Repeat(pack.Spell(ic.SpellId), ic.Copies)).ToArray();
 
-    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats, WizardLevels.LevelStats? exact = null, IReadOnlyList<Gear>? gear = null)
+    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats, WizardLevels.LevelStats? exact = null, IReadOnlyList<Gear>? gear = null, IReadOnlyCollection<string>? itemsOff = null)
     {
         gear ??= Array.Empty<Gear>();
-        var items = ItemCardsOf(pack, gear);
+        var items = ItemCardsOf(pack, gear, itemsOff);
         // The school the player chose to start collecting pips for (user, 0.8.4.1, item 15), if valid; else null so PipSchoolFor works it out.
         string? firstPip = IsMainSchool(chosen?.FirstPipSchool) ? chosen!.FirstPipSchool : null;
         if (UseRealCharacters && RealLevel50(pack, school) is { Build.Deck: { } first } character)

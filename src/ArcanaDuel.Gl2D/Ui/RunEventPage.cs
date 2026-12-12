@@ -54,6 +54,7 @@ internal sealed class RunEventPage : ScreenPage
     private DungeonReward? _prize;
     private string?[] _gearTaken = Array.Empty<string?>();
     private string? _packKind;                  // the kind of pack the player chose (Rewards.PackKinds id); null = not yet. Held only here: nothing is in the run until TakePrize.
+    private CardDestination? _prizeDest;        // U36: where the prize cards go (Collection/MainDeck/Treasure); starts as the AddWonCardsToDeck setting says
 
     /// <summary>The event is over: the step to go on with (its run has the node finished, or the run is over).</summary>
     public event Action<StepResult>? Finished;
@@ -314,9 +315,16 @@ internal sealed class RunEventPage : ScreenPage
             $"{FightNames[NameIndex(fight.Kind)]}. Your health carries from fight to fight. The dungeon is saved only when you finish it: leave in the middle and you start it again.", content, go), "Dungeon");
     }
 
+    /// <summary>The destination of a dungeon prize (U36): the prize cards go there, starts as the "Add won cards to my deck" setting says.</summary>
+    internal CardDestination PrizeDestination => _prizeDest ??= Runs.DefaultDestination(AddWonCardsToDeck);
+
+    /// <summary>Chooses where the dungeon prize cards go (U36); the choice may change until the prize is taken.</summary>
+    internal void ChoosePrizeDestination(CardDestination dest) { _prizeDest = dest; ShowDungeonPrize(); }
+
     private void ShowDungeonPrize()
     {
         var prize = _prize ??= RunEvents.DungeonRewards(_run, _node, _pack);
+        _prizeDest ??= Runs.DefaultDestination(AddWonCardsToDeck);
         if (_gearTaken.Length != prize.GearPicks.Count) _gearTaken = new string?[prize.GearPicks.Count];
         var cards = new List<Spell>();
         if (_packKind is { } kind) cards.AddRange(prize.CardsFor(kind));        // the school spell and the chosen pack: exactly what TakePrize gives
@@ -363,7 +371,34 @@ internal sealed class RunEventPage : ScreenPage
         root.Children.Add(top);
 
         var cardBox = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-        cardBox.Children.Add(PageParts.Text(_packKind is { } shown ? $"Spells you take: the best of your school, and the {Rewards.PackKindName(shown)} pack" : "Spells you take: the best of your school; pick a kind of pack above to see its 5 cards", 17, Palette.Paper, 2, bold: true));
+        // The card-box header line carries both the "Spells you take" caption and the 3-way destination choice, so the choice adds no new row to an already-full board (App twin uses a DockPanel; this toolkit has no DockPanel, so a two-column Grid).
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var caption = PageParts.Text(_packKind is { } shown ? $"Spells you take: the best of your school, and the {Rewards.PackKindName(shown)} pack" : "Spells you take: the best of your school; pick a kind of pack above to see its 5 cards", 17, Palette.Paper, 2, bold: true);
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(caption, 0);
+        header.Children.Add(caption);
+        var dests = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var (dest, label, id) in new[]
+        {
+            (CardDestination.Collection, "Collection", "DungeonDest_Collection"),
+            (CardDestination.MainDeck, "Main deck", "DungeonDest_MainDeck"),
+            (CardDestination.Treasure, "Treasure", "DungeonDest_Treasure"),
+        })
+        {
+            var d = dest;
+            var b = PageParts.Button(label, () => ChoosePrizeDestination(d));
+            b.FontSize = 13;
+            b.Padding = new Thickness(9, 1, 9, 2);
+            b.Margin = new Thickness(0, 0, 6, 0);
+            b.Picked = dest == PrizeDestination;
+            Named(id, b);
+            dests.Children.Add(b);
+        }
+        Grid.SetColumn(dests, 1);
+        header.Children.Add(dests);
+        cardBox.Children.Add(header);
         var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
         foreach (var card in cards) row.Children.Add(RunParts.Card(card, _run.Level, 0.85));
         if (_packKind is null)
@@ -378,6 +413,15 @@ internal sealed class RunEventPage : ScreenPage
                 });
             }
         cardBox.Children.Add(row);
+        var prizeWhy = cards.Select(c => (Card: c, Why: Runs.WhyStays(_run, c, PrizeDestination, _pack))).Where(x => x.Why is not null)
+            .Select(x => $"{x.Card.Name}: {x.Why}").Distinct().ToArray();
+        if (prizeWhy.Length > 0)
+        {
+            var note = PageParts.Text($"Stays in your collection — {string.Join(" ", prizeWhy)}", 15, Palette.Gold, 0);
+            note.TextWrapping = TextWrapping.Wrap;
+            note.Margin = new Thickness(0, 4, 0, 0);
+            cardBox.Children.Add(note);
+        }
         Grid.SetRow(cardBox, 1);
         root.Children.Add(cardBox);
 
@@ -444,7 +488,7 @@ internal sealed class RunEventPage : ScreenPage
     internal void TakePrize()
     {
         if (PrizeRefusal() is not null) return;
-        var run = Runs.GainCards(_run, _packKind is { } kind ? _prize!.CardsFor(kind) : _prize!.SchoolSpell is { } own ? new[] { own } : Array.Empty<Spell>(), _pack, AddWonCardsToDeck);
+        var run = Runs.GainCards(_run, _packKind is { } kind ? _prize!.CardsFor(kind) : _prize!.SchoolSpell is { } own ? new[] { own } : Array.Empty<Spell>(), _pack, PrizeDestination);
         foreach (var id in _gearTaken) if (id is not null) run = RunGear.Take(run, id);
         Finished?.Invoke(new StepResult(run, RunOver: false, OffersReward: false) { LevelsReached = _levels.ToArray() });
     }
@@ -504,7 +548,7 @@ internal sealed class RunEventPage : ScreenPage
         string lead;
         if (_chest is null)
         {
-            lead = $"A treasure chest. Inside is gear: one piece, to pick out of {RunEvents.ChestGearChoices}, for your school or for any school.";
+            lead = $"A treasure chest. Inside is gear: one piece, to pick out of {RunEvents.ChestGearChoices}, for your school or for any school. It also gives you {RunEvents.ChestXp(_node.Level)} XP.";
             var hidden = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i = 0; i < RunEvents.ChestGearChoices; i++)
             {
@@ -521,13 +565,13 @@ internal sealed class RunEventPage : ScreenPage
         }
         else if (_chest.GearPicks.Count == 0)
         {
-            lead = "The chest is empty: there was no gear for you at this level.";
+            lead = $"The chest is empty: there was no gear for you at this level. You still gain {RunEvents.ChestXp(_node.Level)} XP.{ChestReach()}";
             content = new StackPanel();
             actions = BigNamed("EventContinue", "Continue", () => Finished?.Invoke(_chest.Step));
         }
         else
         {
-            lead = "The chest holds gear. Take one piece.";
+            lead = $"The chest holds gear. Take one piece. You gain {RunEvents.ChestXp(_node.Level)} XP.{ChestReach()}";
             var tiles = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i = 0; i < _chest.GearPicks.Count; i++)
             {
@@ -545,11 +589,14 @@ internal sealed class RunEventPage : ScreenPage
         Show(RunParts.Standard(_run, EventKind.Treasure, heading ?? "Chest", lead, content, actions), heading ?? "Chest");
     }
 
-    /// <summary>Takes one of the chest's pieces into the bag and ends the event. The chest is a gear pick, not a card reward: its step does not offer a card.</summary>
+    /// <summary>What the chest's XP reached, for its page (E2/U8): the last level, and that each level brings a card pick after the gear. Empty when no level was reached.</summary>
+    private string ChestReach() => _chest is null || _chest.Step.LevelsReached.Count == 0 ? "" : $" You reach level {_chest.Step.LevelsReached[^1]}: a card pick for each level comes after the gear.";
+
+    /// <summary>Takes one of the chest's pieces into the bag and ends the event. The chest is a gear pick, not a card reward: its step does not offer a card, but the levels its XP reached go on (E2/U8): <c>RunRewards.For</c> then offers the level-up picks after the gear.</summary>
     internal void TakeChestGear(string gearId)
     {
         if (_chest is null || !_chest.GearPicks.Contains(gearId)) return;
-        Finished?.Invoke(new StepResult(RunGear.Take(_chest.Step.Run, gearId), RunOver: false, OffersReward: false));
+        Finished?.Invoke(new StepResult(RunGear.Take(_chest.Step.Run, gearId), RunOver: false, OffersReward: false) { LevelsReached = _chest.Step.LevelsReached });
     }
 
     // ---- the bazaar ----

@@ -77,11 +77,8 @@ public sealed class ClearDeckGlTests : IDisposable
     }
 
     private static DeckGear Hold(Func<RogueRun> read, Action<RogueRun> write) =>
-        new(() => RunGear.Limits(read(), Pack), () => RunGear.ItemCardSources(read(), Pack), id =>
-        {
-            var deal = RunGear.Unequip(read(), Pack, id);
-            if (deal.Ok) write(deal.Run);
-        }, Clear: () => write(Runs.ClearDeck(read(), Pack)));
+        new(() => RunGear.Limits(read(), Pack), () => RunGear.ItemCardSources(read(), Pack), (piece, card) => write(RunGear.SwitchItemCard(read(), Pack, piece, card)),
+            Clear: () => write(Runs.ClearDeck(read(), Pack)), IsOff: (piece, card) => RunGear.IsItemCardOff(read(), piece, card));
 
     // ---- the saved-deck editor ----
 

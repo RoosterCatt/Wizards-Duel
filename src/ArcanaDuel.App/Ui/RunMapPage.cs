@@ -47,6 +47,8 @@ internal sealed class RunMapPage : Grid
     /// <summary>The backpack's wishes, passed on as they are.</summary>
     public event Action? DeckEditWanted;
     public event Action? SaveQuitWanted;
+    /// <summary>The backpack's End Run was confirmed (U17): the window gives the run up.</summary>
+    public event Action? EndRunWanted;
     public event Action<PlaySpeed>? SpeedChosen;
     /// <summary>The backpack's setting "Add won cards to my deck" was changed (P1 note 7): the window saves it.</summary>
     public event Action<bool>? AddWonChosen;
@@ -258,6 +260,7 @@ internal sealed class RunMapPage : Grid
         };
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();
         popup.QuitWanted += () => SaveQuitWanted?.Invoke();
+        popup.EndRunWanted += () => EndRunWanted?.Invoke();
         popup.SpeedChosen += s => SpeedChosen?.Invoke(s);
         popup.AddWonChosen += on => { _addWon = on; AddWonChosen?.Invoke(on); };
         SetRowSpan(popup, RowDefinitions.Count);

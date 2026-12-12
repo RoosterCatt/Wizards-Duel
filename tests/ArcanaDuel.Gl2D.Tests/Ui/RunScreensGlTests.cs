@@ -318,6 +318,81 @@ public sealed class RunScreensGlTests : IDisposable
     });
 
     [Fact]
+    public void EndRun_AsksFirst_ThenDeletesTheSave_AndShowsTheRunStartForANewRun_WithNoFloorCredit() => Quiet(() =>
+    {
+        var router = Router();
+        var map = NewRun(router, "fire");
+        Assert.True(router.Rogue.Exists("Tester"));                    // a run is saved from its start
+        ClickButton(router, "Backpack");
+        var popup = Expect<RunMapPage>(router, AppRouter.Route.RunMap).Popup!;
+        popup.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Save).Pick.Tap();
+        router.Host.Layout(W, H);
+        Assert.Equal("End Run", popup.EndRunButton!.Text);
+
+        // Said no: the question was asked (once, in these words), and NOTHING happened - the run, the save and the map are as they were. (Fails if the confirm is skipped.)
+        var asked = new List<string>();
+        Sketch.Answer = text => { asked.Add(text); return false; };
+        ClickButton(router, "End Run");
+        Assert.Equal(new[] { BackpackPopup.EndRunWords }, asked);
+        Assert.Equal(AppRouter.Route.RunMap, router.CurrentRoute);
+        Assert.True(router.Rogue.Exists("Tester"));
+        Assert.NotNull(router.CurrentRun);
+
+        // Said yes: the save is deleted (fails if it is not), the run is gone and the run-start page is on the screen.
+        Sketch.Answer = text => { asked.Add(text); return true; };
+        ClickButton(router, "End Run");
+        Assert.Equal(2, asked.Count);
+        var start = Expect<RunStartPage>(router, AppRouter.Route.RunStart);
+        Assert.False(router.Rogue.Exists("Tester"));
+        Assert.Null(router.CurrentRun);
+        // An abandon is no win: no floor is credited, so a new player still starts on floor 1 only (a cleared floor 1 would offer floor 2 too).
+        Assert.Equal(new[] { 1 }, start.Floors);
+
+        // It is a NEW run: choose a school, start, and the same path as any first run gives a map and a save again.
+        start.ChooseSchool("ice");
+        ClickButton(router, "Start the run");
+        Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        Assert.Equal("ice", router.CurrentRun!.School);
+        Assert.True(router.Rogue.Exists("Tester"));
+    });
+
+    [Fact]
+    public void DeckEditor_ItemCardClick_InTheRealRouter_SwitchesTheCardOffAndTheStickStaysWorn_AndTheBackpackSaveKeepsIt() => Quiet(() =>
+    {
+        var router = Router();
+        ToModes(router);
+        var geared = Runs.New(7, "fire", 2, Pack);                      // floor 2: the plain level 50 set is worn (the stick brings Moral Thump x5)
+        Assert.Contains("gear.grand-plain-stick", geared.GearWorn);
+        Assert.True(router.Rogue.Save("Tester", geared));
+        GoRogue(router);
+        var map = Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        ClickButton(router, "Backpack");
+        map.Popup!.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Deck).Pick.Tap();
+        router.Host.Layout(W, H);
+        ClickButton(router, "Edit deck");
+        var editor = Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
+        Assert.StartsWith("Item cards from your gear (7)", editor.ItemsHead);
+
+        ClickElement(router, editor.ItemTileOf("item.myth.moral-thump")!);
+        var run = router.CurrentRun!;
+        Assert.Equal(new[] { RunGear.ItemKey("gear.grand-plain-stick", "item.myth.moral-thump") }, run.ItemCardsOff);
+        Assert.Equal(geared.GearWorn, run.GearWorn);                    // CONTROL (today's code took the stick off): worn gear and bag are as they were
+        Assert.Equal(geared.GearBag, run.GearBag);
+        router.Host.Layout(W, H);
+        Assert.StartsWith("Item cards from your gear (2)", editor.ItemsHead);
+
+        // Back to the map, Save: the file holds the switch, and a load brings it back.
+        ClickButton(router, "Done");
+        var back = Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        back.Popup!.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Save).Pick.Tap();
+        router.Host.Layout(W, H);
+        ClickButton(router, "Save");
+        Assert.True(router.Rogue.TryLoad("Tester", out var saved, out _));
+        Assert.Equal(run.ItemCardsOff, saved!.ItemCardsOff);
+        Assert.Equal(2, RunGear.ItemCards(saved, Pack).Sum(c => c.Copies));
+    });
+
+    [Fact]
     public void Flee_BackToMapWithHealth() => Quiet(() =>
     {
         var router = Router();

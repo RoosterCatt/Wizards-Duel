@@ -131,14 +131,26 @@ public static class RunEvents
         return new StepResult(gained, RunOver: false, OffersReward: false) { LevelsReached = levels };
     }
 
-    /// <summary>A treasure chest: 1 gear piece of 2 to pick (the wizard's school or universal, school slightly rarer: <see cref="RunGear.ChestPieces"/>, at or below the level
-    /// band). Without a <paramref name="pack"/> there is no gear to offer and the picks are empty.</summary>
+    /// <summary>[user 2026-12-12, E2/U8] A treasure chest gives this share of what a regular single-enemy duel at its node pays (<see cref="Runs.FightXp"/> of the node's level, without the
+    /// flat <see cref="Runs.EventXp"/>): less than battling, but a chest is no longer only gear.</summary>
+    public const decimal ChestXpShare = 0.30m;
+
+    /// <summary>The XP a chest at a node of this level gives: <see cref="ChestXpShare"/> x <see cref="Runs.FightXp"/>, rounded half away from zero (the fight total is a multiple of 5, so 30% of
+    /// it is a half whenever it is an odd multiple: 5 gives 2 (1.5 rounds to 2), 15 gives 5 (4.5 rounds to 5)).</summary>
+    public static long ChestXp(int level) => (long)Math.Round(ChestXpShare * Runs.FightXp(level), MidpointRounding.AwayFromZero);
+
+    /// <summary>A treasure chest: the node is finished, the wizard gains <see cref="ChestXp"/> of the node's level (through <see cref="RunLevels.Gain"/>, exactly as <see cref="Strengthen"/>: the levels
+    /// it reaches are in <see cref="StepResult.LevelsReached"/>, one card offer each), and there is 1 gear piece of 2 to pick (the wizard's school or universal, school slightly rarer:
+    /// <see cref="RunGear.ChestPieces"/>, at or below the level band). The gear is cut by the level the wizard has on arriving, before the chest's XP is gained. Without a
+    /// <paramref name="pack"/> there is no gear to offer and the picks are empty. <see cref="StepResult.OffersReward"/> is about the gear pick only; the level-up picks follow it from
+    /// <see cref="StepResult.LevelsReached"/> (a screen that takes the gear must pass them on).</summary>
     public static ChestResult Chest(Run run, MapNode node, ContentPack? pack = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
         IReadOnlyList<string> picks = pack is null ? Array.Empty<string>() : RunGear.ChestPieces(run, node, pack);
-        return new ChestResult(new StepResult(Finished(run, node), RunOver: false, OffersReward: picks.Count > 0), picks);
+        var (gained, levels) = RunLevels.Gain(Finished(run, node), ChestXp(node.Level));
+        return new ChestResult(new StepResult(gained, RunOver: false, OffersReward: picks.Count > 0) { LevelsReached = levels }, picks);
     }
 
     /// <summary>
@@ -151,8 +163,9 @@ public static class RunEvents
         int enemies = RunDuels.EnemyCount(run, node);
         return new[]
         {
-            new DungeonFight(FightKind.Regular, RunDuels.Against(run, node, pack, enemies, 0.0, DuelFormat.PvE, ":regular")),
-            new DungeonFight(FightKind.Elite, RunDuels.Against(run, node, pack, enemies, 1.0, DuelFormat.PvE, ":elite")),
+            // [E1/U12 XP1] The regular and elite fights seat EnemyCount enemies, so their XP rescales to the historic total; the miniboss seats one and is left as before.
+            new DungeonFight(FightKind.Regular, RunDuels.Against(run, node, pack, enemies, 0.0, DuelFormat.PvE, ":regular") with { ScalesXpToHistoricSeats = true }),
+            new DungeonFight(FightKind.Elite, RunDuels.Against(run, node, pack, enemies, 1.0, DuelFormat.PvE, ":elite") with { ScalesXpToHistoricSeats = true }),
             new DungeonFight(FightKind.Miniboss, RunDuels.Against(run, node, pack, 1, 0.0, DuelFormat.PvE, ":miniboss", kind: FightKind.Miniboss)),
         };
     }

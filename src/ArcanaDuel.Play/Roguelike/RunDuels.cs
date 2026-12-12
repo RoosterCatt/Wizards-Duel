@@ -5,7 +5,14 @@ namespace ArcanaDuel.Play.Roguelike;
 
 /// <summary>A duel of a run: the plan, and for each enemy of side B (in order) whether the slot rolled an elite. A seat with a content character (C6) is that
 /// character; the flag then says which kind of character the slot asked for (an elite seat is an elite character).</summary>
-public sealed record RunDuelPlan(DuelPlan Plan, IReadOnlyList<bool> EnemyElite);
+public sealed record RunDuelPlan(DuelPlan Plan, IReadOnlyList<bool> EnemyElite)
+{
+    /// <summary>[E1/U12 XP1, user ruling 2026-12-11] True for any roguelike fight whose seat count came from <see cref="RunDuels.EnemyCount"/> (the PvE Duel node, the PvPDuel node,
+    /// and a dungeon's regular and elite fights). Since that count can differ from the historic XP seat divisor (<see cref="RunDuels.EnemyCountByLevel"/>), <see cref="Runs.EnemyXp"/>
+    /// rescales each enemy's XP so the FIGHT TOTAL stays what it paid before GD/U12 whatever the actual count. False (no rescale) for boss, ambush, miniboss, team and the dungeon
+    /// miniboss, whose counts GD/U12 did not change.</summary>
+    public bool ScalesXpToHistoricSeats { get; init; }
+}
 
 /// <summary>
 /// Turns a step of a run into a <see cref="DuelPlan"/>. The player's seat takes the run's school, exact level, health and deck; the enemies are computer
@@ -45,14 +52,17 @@ public static class RunDuels
 
     internal static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack, double eliteChance) =>
         node.Kind == EventKind.Boss && Boss(run, node, pack) is { } boss ? boss
-            : Against(run, node, pack, EnemyCount(run, node), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE);
+            // [E1/U12 XP1] Both EnemyCount-drawing node kinds (a PvE Duel and a PvPDuel) rescale their XP to the historic total (ScalesXpToHistoricSeats): their seat count is the
+            // seed-variable EnemyCount, so without this the fight's total XP would be seed-dependent. The PvPDuel's enemies are plain wizards paying FormulaXp, so they are in the model.
+            : Against(run, node, pack, EnemyCount(run, node), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE)
+                with { ScalesXpToHistoricSeats = node.Kind is EventKind.Duel or EventKind.PvPDuel };
 
     /// <summary>The duel of a floor's boss node: the floor's boss and the elite beside it (<see cref="RunEnemies.BossSeats(Arc)"/>), PvE, at the node's level (the characters
     /// have their own). Null when the floor has no boss characters in the pack.</summary>
     internal static RunDuelPlan? Boss(Run run, MapNode node, ContentPack pack)
     {
         if (RunEnemies.BossSeats(pack, Arcs.For(run.Arc)) is not { } seats) return null;
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack) } };
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run) } };
         // [P1 note 3] The boss and its elite field only cards at or below the node level (their own boss spells excepted): the boss node is always above level 1, so never exempt.
         var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level }).ToList();
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
@@ -75,7 +85,7 @@ public static class RunDuels
         ArgumentNullException.ThrowIfNull(pack);
 
         // [E1/U30] playerExtraPips > 0 only for an ambush (enemies-1): every other fight leaves the player seat at 0 and so unchanged.
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ExtraStartingPips = playerExtraPips } };
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraStartingPips = playerExtraPips } };
         // Teammates (a team duel): computer wizards of the PLAYER's level on side A after the player (place 1 on), each school rolled apart ("mateschool{j}")
         // from the enemies' ("enemyschool{i}"). Full health, a deck dealt below like an enemy's. The player is always seat 0.
         for (int j = 0; j < teammates; j++)

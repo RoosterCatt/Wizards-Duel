@@ -16,7 +16,18 @@ public static class MapMaker
     private const int Paths = 4;          // [ours] paths walked; the map has at most 4 nodes in a row
     private const int DungeonFromRow = 5; // [ours] no Dungeon before row 5
 
-    // [ours] Kinds of rows 2 to 14 and their weights (the chance in percent: they add to 100 from row 5, to 95 before it).
+    /// <summary>[user, E2/U3] No treasure chest on rows 1 and 2: from this row on only.</summary>
+    public const int TreasureFromRow = 3;
+
+    /// <summary>[user, E2/U3] A chest gives gear, and gear starts at level 5 (<see cref="RunGear"/>: nothing below it is offered), so no chest on a node under this level.</summary>
+    public const int TreasureFromLevel = 5;
+
+    /// <summary>[E2/U3, OURS] Whether a node of this row and level may be a treasure chest: row at least <see cref="TreasureFromRow"/> AND level at least <see cref="TreasureFromLevel"/>.
+    /// Used by the map (<see cref="KindFor"/>) and by a question mark's event roll (<see cref="Mystery"/>). In arc 1 rows 1 and 2 are levels 1 and 4 (both gates say no) and row 3 is level 7 (both say yes); the level gate is kept
+    /// beside the row gate so a changed level table can not let a chest in before gear.</summary>
+    public static bool TreasureAllowed(int row, int level) => row >= TreasureFromRow && level >= TreasureFromLevel;
+
+    // [ours] Kinds of rows 2 to 14 and their weights (the chance in percent: they add to 100 from row 5, to 95 on rows 3 and 4, to 88 on row 2: no Dungeon before row 5, no Treasure before row 3).
     private static readonly (EventKind Kind, int Weight)[] Pool =
     {
         (EventKind.Duel, 45), (EventKind.Mystery, 20), (EventKind.PvPDuel, 8), (EventKind.Bazaar, 8),
@@ -69,7 +80,7 @@ public static class MapMaker
                 var next = row == Rows
                     ? new[] { bossId }
                     : leadsTo[row, col]!.Select(c => ids[row + 1, c]).ToArray();
-                nodes.Add(new MapNode(ids[row, col], row, col, KindFor(row, rng), LevelOf(arc, row), next));
+                nodes.Add(new MapNode(ids[row, col], row, col, KindFor(row, LevelOf(arc, row), rng), LevelOf(arc, row), next));
             }
         nodes.Add(new MapNode(bossId, BossRow, Columns / 2, EventKind.Boss, arc.BossMinLevel, Array.Empty<int>()));
         return new RunMap(arc.Number, nodes);
@@ -83,17 +94,20 @@ public static class MapMaker
     internal static int LevelOf(Arc arc, int row) =>
         arc.StartLevel + ((arc.BossMinLevel - arc.StartLevel) * (row - 1) + 7) / 15;
 
-    private static EventKind KindFor(int row, IRandom rng)
+    private static bool Allowed(EventKind kind, int row, int level) =>
+        kind == EventKind.Dungeon ? row >= DungeonFromRow : kind != EventKind.Treasure || TreasureAllowed(row, level);
+
+    private static EventKind KindFor(int row, int level, IRandom rng)
     {
         if (row == 1) return EventKind.Duel;      // [ours] the first step is always a fight
         if (row == Rows) return EventKind.Campfire; // [ours] the step before the boss is always a campfire
         int total = 0;
         foreach (var (kind, weight) in Pool)
-            if (kind != EventKind.Dungeon || row >= DungeonFromRow) total += weight;
+            if (Allowed(kind, row, level)) total += weight;
         double roll = rng.NextDouble() * total;
         foreach (var (kind, weight) in Pool)
         {
-            if (kind == EventKind.Dungeon && row < DungeonFromRow) continue;
+            if (!Allowed(kind, row, level)) continue;
             if (roll < weight) return kind;
             roll -= weight;
         }

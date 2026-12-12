@@ -189,11 +189,12 @@ public sealed class WizardBadge : Element
     {
         if (shown is not { } w) return;
         Width = width;
-        // First names only where there is no room for more. A minion keeps all of its name ("Sir" alone would say nothing).
-        string name = w.Minion is null ? w.Name.Split(' ')[0] : w.Name;
+        // First names only where there is no room for more. A minion keeps all of its name ("Sir" alone would say nothing), and so does a wizard whose first word is only "The"
+        // or a title or whose name has a subtitle (U13, PlateName): too long for a line, such a name goes in lines on a taller plate.
+        string name = PlateName.Shown(w.Name, w.Minion is not null);
         PlateSize = size;
         bool back = Role == PlateRole.Back;
-        if (plate is NamePlate drawn) drawn.BandReserve = back ? SpellsRoom * size : 0;
+        if (plate is NamePlate drawn) { drawn.BandReserve = back ? SpellsRoom * size : 0; drawn.Wide = width; }
         plate.Set(w, name, w.Minion is null ? (w.IsResting && !w.IsDefeated ? "rests" : "") : size < 1 || back ? w.ShortPipNote : w.PipNote, acting, targetable, IsPicked, size, sliver: back);
         band.Visibility = Role == PlateRole.Front ? Visibility.Visible : Visibility.Collapsed;
         band.Height = NamePlate.Band * size;
