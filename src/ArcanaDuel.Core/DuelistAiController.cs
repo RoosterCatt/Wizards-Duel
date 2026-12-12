@@ -92,12 +92,17 @@ public sealed class DuelistAiController : IDuelController
 
     /// <summary>The wizards it fights. Against a side split in two teams of four (boss-4v8.md) only one team: the one a spell on all enemies
     /// hits when nobody is named (the team with more standing, the first on a tie), so what it plans and what lands agree (OURS, 0.8.3).</summary>
-    private static List<Combatant> EnemiesOf(DuelState duel, Combatant actor)
+    private static IReadOnlyList<Combatant> EnemiesOf(DuelState duel, Combatant actor)
     {
         var all = duel.EnemiesOf(actor).Where(c => c.AsMinion is null).ToList();
-        if (!all.Any(e => duel.GroupOf(e) is not null)) return all;
-        var team = duel.TargetsOf(actor, TargetMode.AllEnemies, null);
-        return all.Where(team.Contains).ToList();
+        IReadOnlyList<Combatant> wizards = all;
+        if (all.Any(e => duel.GroupOf(e) is not null))
+        {
+            var team = duel.TargetsOf(actor, TargetMode.AllEnemies, null);
+            wizards = all.Where(team.Contains).ToList();
+        }
+        // U16: when every heeded enemy wizard is pacified, go for their living minions instead of the pacified wizard.
+        return duel.PacifyRedirected(actor, wizards);
     }
 
     private IEnumerable<DuelistOption> Options(Combatant actor)

@@ -163,22 +163,67 @@ public class RunDuelsTests
     }
 
     [Fact]
-    public void Enemies_OneBelowN_TwoFromN()
+    public void EnemyCount_Bands_OneBelow15_TwoAbove30_FiftyFiftyBetween()
     {
-        // [user] One enemy below RunDuels.TwoEnemiesFromLevel, two from it. The threshold is a user lever (P1 Wave 3, now 20): the test reads the constant so it never hardcodes the number.
-        int n = RunDuels.TwoEnemiesFromLevel;
-        foreach (int level in new[] { 1, n - 1, n, n + 50 })
+        // [user, E1/U12] levels 1-14 one enemy; levels > 30 two; levels 15-30 one OR two at a seeded 50/50.
+        foreach (int level in new[] { 1, 5, 10, 14 })
             foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel })
             {
+                Assert.Equal(1, RunDuels.EnemyCount(RunAt(level, 400), Node(level, kind)));
                 var plan = RunDuels.Duel(RunAt(level, 400), Node(level, kind), Pack).Plan;
-                Assert.Equal(RunDuels.EnemyCount(level), plan.SideB.Count);           // the public rule
-                Assert.Equal(level < n ? 1 : 2, plan.SideB.Count);                    // one below, two from
+                Assert.Single(plan.SideB);
                 Assert.Single(plan.SideA);
                 Assert.All(plan.SideB, s => Assert.Equal(level, s.Level));
             }
-        // CONTROL: one below the threshold has fewer enemies than at it.
-        Assert.NotEqual(RunDuels.Duel(RunAt(n - 1, 400), Node(n - 1), Pack).Plan.SideB.Count,
-                        RunDuels.Duel(RunAt(n, 400), Node(n), Pack).Plan.SideB.Count);
+        foreach (int level in new[] { 31, 45, 90, 150 })
+            foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel })
+            {
+                Assert.Equal(2, RunDuels.EnemyCount(RunAt(level, 400), Node(level, kind)));
+                Assert.Equal(2, RunDuels.Duel(RunAt(level, 400), Node(level, kind), Pack).Plan.SideB.Count);
+            }
+        // The mid band is a real coin: across seeds BOTH 1 and 2 turn up (never hardcoded), and every count is 1 or 2.
+        var counts = Enumerable.Range(1, 200).Select(seed => RunDuels.EnemyCount(RunAt(22, 400, seed), Node(22))).ToArray();
+        Assert.All(counts, n => Assert.True(n is 1 or 2));
+        Assert.Contains(1, counts);
+        Assert.Contains(2, counts);
+        Assert.InRange(counts.Count(n => n == 2), 70, 130);        // ~100/200 — not degenerate, so it really is 50/50
+    }
+
+    [Fact]
+    public void EnemyCount_IsSeededAndDeterministic_SameSeedAndNodeAlwaysAgree()
+    {
+        // CONTROL (determinism): the mid-band 50/50 is a SEEDED roll of OUR own, independent of any duel RNG, so the same
+        // (run seed, arc, node) always gives the same count. This test FAILS if the roll were unseeded (repeated calls would
+        // disagree) or seed-independent (both counts would not appear across seeds / nodes).
+        var run = RunAt(25, 400, seed: 4242);
+        var node = Node(25, id: 6);
+        int first = RunDuels.EnemyCount(run, node);
+        for (int i = 0; i < 8; i++) Assert.Equal(first, RunDuels.EnemyCount(run, node));          // stable across calls
+        Assert.Equal(first, RunDuels.EnemyCount(RunAt(25, 999 /* other health */, seed: 4242), node)); // health is not in the seed
+        bool nodeMoves = Enumerable.Range(1, 40).Any(id => RunDuels.EnemyCount(run, Node(25, id: id)) != first);
+        bool seedMoves = Enumerable.Range(1, 40).Any(s => RunDuels.EnemyCount(RunAt(25, 400, seed: s), node) != first);
+        Assert.True(nodeMoves && seedMoves);        // both the node id and the run seed feed the roll (not a constant)
+    }
+
+    [Fact]
+    public void Ambush_GivesThePlayerOneExtraStartingPipPerEnemyBeyondTheFirst_EveryOtherFightGivesNone()
+    {
+        // [user, E1/U30] An ambush of N enemies starts the player with N-1 extra pips; every other seat, and every other kind of fight, has 0.
+        var run = RunAt(45, 600);           // level > 30 so the regular-duel control is deterministic, and ambush seats are the floor's
+        var qm = Node(45, EventKind.Mystery, 7);
+        foreach (int enemies in new[] { 1, 2, 4 })
+        {
+            var ambush = RunDuels.ForMystery(run, qm, Pack, new MysteryOutcome(MysteryKind.Ambush) { Enemies = enemies });
+            Assert.Equal(Math.Max(0, enemies - 1), ambush.Plan.SideA[0].ExtraStartingPips);
+            Assert.All(ambush.Plan.SideB, s => Assert.Equal(0, s.ExtraStartingPips));
+            Assert.Equal(Math.Max(0, enemies - 1), Build(ambush.Plan).State.TeamA[0].ExtraStartingPips);     // it reaches the built player combatant
+        }
+        // CONTROL: no other roguelike duel grants extra starting pips.
+        Assert.Equal(0, RunDuels.Duel(run, Node(45, EventKind.Duel), Pack).Plan.SideA[0].ExtraStartingPips);
+        Assert.Equal(0, RunDuels.ForMystery(run, qm, Pack, new MysteryOutcome(MysteryKind.Team) { TeamSize = 3 }).Plan.SideA[0].ExtraStartingPips);
+        Assert.Equal(0, RunDuels.ForMystery(run, qm, Pack, new MysteryOutcome(MysteryKind.PvP) { WizardLevel = 30 }).Plan.SideA[0].ExtraStartingPips);
+        Assert.Equal(0, RunDuels.ForMystery(run, qm, Pack, new MysteryOutcome(MysteryKind.Miniboss)).Plan.SideA[0].ExtraStartingPips);
+        Assert.Equal(0, Build(RunDuels.Duel(run, Node(45, EventKind.Duel), Pack).Plan).State.TeamA[0].ExtraStartingPips);
     }
 
     [Fact]
@@ -203,7 +248,7 @@ public class RunDuelsTests
             foreach (int level in new[] { 5, 60 })
             {
                 var r = RunDuels.Duel(RunAt(level, 500, seed), Node(level), Pack);
-                Assert.Equal(RunDuels.EnemyCount(level), r.Plan.SideB.Count);
+                Assert.Equal(RunDuels.EnemyCount(RunAt(level, 500, seed), Node(level)), r.Plan.SideB.Count);
                 Assert.Equal(r.Plan.SideB.Count, r.EnemyElite.Count);
                 slots += r.EnemyElite.Count;
                 elites += r.EnemyElite.Count(e => e);

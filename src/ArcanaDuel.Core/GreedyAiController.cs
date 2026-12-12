@@ -52,7 +52,8 @@ public sealed class GreedyAiController : IDuelController
         ArgumentNullException.ThrowIfNull(duel);
         ArgumentNullException.ThrowIfNull(actor);
 
-        var enemyTeam = DuelState.Heeding(duel.EnemiesOf(actor).Where(c => c.AsMinion is null).ToArray());
+        var wizards = duel.EnemiesOf(actor).Where(c => c.AsMinion is null).ToArray();
+        var enemyTeam = DuelState.Heeding(duel.PacifyRedirected(actor, wizards));
 
         var cards = actor.Cards;
         bool reshuffleHelps = cards is { MainCount: 0, DiscardPile.Count: > 0 };

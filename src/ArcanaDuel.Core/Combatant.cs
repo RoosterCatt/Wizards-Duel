@@ -135,6 +135,15 @@ public sealed class Combatant
     /// Nobody calls it unless a plan says so, so every other duel starts at full health as before.</summary>
     public void StartAt(int health) => Health = Math.Clamp(health, 1, MaxHealth);
 
+    /// <summary>Extra pips granted at setup, beyond the normal start, after the PvP second-side pip and before the opening hands (roll-order step S2b, E1/U30): an ambush
+    /// gives the player one per enemy beyond the first. Each one is a <see cref="DuelEngine.GeneratePip"/> that rolls for power like a gained pip. Default 0, so no extra pip,
+    /// no roll and a non-ambush duel is unchanged. Set from the plan like <see cref="StartAt"/>; nobody sets it unless a plan says so.</summary>
+    public int ExtraStartingPips { get; private set; }
+
+    /// <summary>Grants the seat's extra starting pips (clamped to at least 0). Mirrors <see cref="StartAt"/>: a post-construction set from the plan, since the player seat's
+    /// combatant is produced inside a builder.</summary>
+    public void GrantStartingPips(int pips) => ExtraStartingPips = Math.Max(0, pips);
+
     public PipPool Pips { get; }
 
     // --- Phase 1 combat stats (defaults are neutral so Phase 0 behaviour is unchanged) ---
@@ -197,6 +206,10 @@ public sealed class Combatant
 
     /// <summary>A beguile does nothing to it (boss-4v8.md rule 8).</summary>
     public bool Unbeguilable { get; init; }
+
+    /// <summary>It is a character of the card file (a roguelike enemy, a boss, a creature) and not a generated wizard or a player: such a seat has one minion at
+    /// most, whatever its school (<see cref="DuelState.MostMinions"/>). False for everybody else, so wizards and players are as before.</summary>
+    public bool IsCharacter { get; init; }
 
     /// <summary>What it does by itself outside its turn (a boss in challenge, boss-4v8.md part C). Empty for everybody else.</summary>
     public IReadOnlyList<Cheat> Cheats { get; init; } = Array.Empty<Cheat>();

@@ -148,7 +148,7 @@ public static class RunEvents
     /// </summary>
     public static IReadOnlyList<DungeonFight> DungeonFights(Run run, MapNode node, ContentPack pack)
     {
-        int enemies = RunDuels.EnemyCount(node.Level);
+        int enemies = RunDuels.EnemyCount(run, node);
         return new[]
         {
             new DungeonFight(FightKind.Regular, RunDuels.Against(run, node, pack, enemies, 0.0, DuelFormat.PvE, ":regular")),

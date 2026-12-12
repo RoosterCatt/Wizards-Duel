@@ -138,9 +138,9 @@ public class RunsTests
     public void XpSeams_GiveOneNumberPerEnemy_SoGoldIsPaidForEach()
     {
         var duel = RunDuels.Duel(Fx.RunOf("storm", 20), Fx.Node(20), Fx.Pack);
-        Assert.Equal(2, duel.Plan.SideB.Count);                     // level 20: two enemies (the threshold is now 20)
-        Assert.Equal(2, Runs.EnemyXp(Fx.Pack, duel).Count);
+        int n = duel.Plan.SideB.Count;                              // level 20 is the mid band (E1/U12): one OR two, seeded
+        Assert.Equal(n, Runs.EnemyXp(Fx.Pack, duel).Count);         // one XP number per enemy, whatever the count
         var step = RunEvents.AfterDuel(Fx.RunOf("storm", 20), Fx.Node(20), RunLevelsTests.Over(0, false), Runs.EventXp(Fx.Node(20)), Runs.EnemyXp(Fx.Pack, duel));
-        Assert.Equal((int)Math.Round((10 + 20) * 2 * RunEvents.GoldMultiplier, MidpointRounding.AwayFromZero), step.Run.Gold);   // (10+20) x 2 enemies x 1.2 = 72
+        Assert.Equal((int)Math.Round((10 + 20) * n * RunEvents.GoldMultiplier, MidpointRounding.AwayFromZero), step.Run.Gold);   // (10+20) x enemies x 1.2, paid for each
     }
 }

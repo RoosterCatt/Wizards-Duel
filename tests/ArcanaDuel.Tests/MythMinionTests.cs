@@ -78,6 +78,30 @@ public class MythMinionTests
     }
 
     [Fact]
+    public void A_character_of_the_card_file_has_one_minion_a_myth_one_too_and_a_wizard_keeps_three()
+    {
+        // GN: IsCharacter (a roguelike enemy, a boss, a creature) caps at one; a plain wizard or a player is as before.
+        Combatant Of(string school, bool character) => new("x", school, 5000) { Level = 50, IsCharacter = character };
+        Assert.Equal((DuelState.MythMinions, 1), (DuelState.MostMinions(Of("myth", false)), DuelState.MostMinions(Of("myth", true))));
+        Assert.Equal((1, 1), (DuelState.MostMinions(Of("storm", false)), DuelState.MostMinions(Of("storm", true))));     // control: no other school ever had more
+        Assert.False(Wizard("w", "myth").IsCharacter);                                                                   // and it is off unless a build sets it
+    }
+
+    [Fact]
+    public void A_myth_character_that_summons_four_times_keeps_one_and_the_fourth_replaces_nothing_beside_it()
+    {
+        // The same four casts as the Myth wizard above, now by a Myth character: every minion comes on the first free place and sends the one there away.
+        var (me, foe) = (new Combatant("me", "myth", 5000) { Level = 50, IsCharacter = true }, Wizard("foe"));
+        var summon = Cast(Summon());
+        var events = Go(new DuelState([me], [foe]), new W3Kit.Old(summon, summon, summon, summon), 4, 4);
+
+        var came = events.OfType<DuelEvent.MinionCame>().Select(c => c.Minion).ToArray();
+        Assert.Equal([1, 1, 1, 1], came.Select(m => m.Place));
+        Assert.Equal([MinionExit.Replaced, MinionExit.Replaced, MinionExit.Replaced], events.OfType<DuelEvent.MinionLeft>().Select(l => l.Reason));
+        Assert.Equal([came[3]], me.Minions);
+    }
+
+    [Fact]
     public void A_card_on_the_own_minion_finds_the_one_picked_else_the_newest()
     {
         var (me, foe) = (Wizard("me", "myth"), Wizard("foe"));
