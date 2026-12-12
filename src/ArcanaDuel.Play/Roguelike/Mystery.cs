@@ -70,7 +70,7 @@ public static class Mystery
         var kind = Pick(Kinds, rng);
         return kind switch
         {
-            MysteryKind.Event => new MysteryOutcome(kind) { Event = Pick(Events, rng) },
+            MysteryKind.Event => new MysteryOutcome(kind) { Event = Pick(EventsAt(node), rng) },
             // A wizard 5 below to 5 above (11 levels, equally likely), kept inside 1 to 180: at the ends the spread is only on one side.
             MysteryKind.PvP => new MysteryOutcome(kind)
                 { WizardLevel = Math.Clamp(run.Level + (int)(rng.NextDouble() * (2 * PvPLevelSpread + 1)) - PvPLevelSpread, 1, RunLevels.MaxLevel) },
@@ -80,6 +80,11 @@ public static class Mystery
             _ => new MysteryOutcome(kind),
         };
     }
+
+    /// <summary>[E2/U3, OURS] The events a question mark on this node can be: all of <see cref="Events"/>, but a treasure chest only where the map may put one
+    /// (<see cref="MapMaker.TreasureAllowed"/>: row 3 or later AND level 5 or later). The roll is still one draw, so no other seed moves.</summary>
+    private static (EventKind Kind, int Weight)[] EventsAt(MapNode node) =>
+        MapMaker.TreasureAllowed(node.Row, node.Level) ? Events : Events.Where(e => e.Kind != EventKind.Treasure).ToArray();
 
     private static T Pick<T>((T Value, int Weight)[] table, IRandom rng)
     {

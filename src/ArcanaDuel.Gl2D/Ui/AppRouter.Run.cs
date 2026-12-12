@@ -102,6 +102,7 @@ public sealed partial class AppRouter
         page.Closed += ShowModes;
         page.DeckEditWanted += ShowRunDeck;
         page.SaveQuitWanted += ShowModes;
+        page.EndRunWanted += AbandonRun;
         page.SpeedChosen += speed => Remember(settings with { Speed = speed });
         page.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on });      // P1 note 7: saved with the settings
         Show(page);
@@ -114,12 +115,9 @@ public sealed partial class AppRouter
         var r = run!;
         if (decks is null) OpenDecks();
         var deck = r.Deck ?? DeckRules.Ready(RunPack, r.School, DuelFormat.PvE, r.Level).FirstOrDefault() ?? decks!.Chosen(r.School);
-        // The worn gear: the deck piece sets the limits, the item cards of the pieces fill the bottom row, and a click on one takes its piece off.
-        var gear = new DeckGear(() => RunGear.Limits(run!, RunPack), () => RunGear.ItemCardSources(run!, RunPack), id =>
-        {
-            var deal = RunGear.Unequip(run!, RunPack, id);
-            if (deal.Ok) run = deal.Run;
-        }, Clear: () => run = Runs.ClearDeck(run!, RunPack));
+        // The worn gear: the deck piece sets the limits, the item cards of the pieces fill the bottom row, and a click on one switches that card out of the deck (or back in): the piece stays on (U11).
+        var gear = new DeckGear(() => RunGear.Limits(run!, RunPack), () => RunGear.ItemCardSources(run!, RunPack), (piece, card) => run = RunGear.SwitchItemCard(run!, RunPack, piece, card),
+            Clear: () => run = Runs.ClearDeck(run!, RunPack), IsOff: (piece, card) => RunGear.IsItemCardOff(run!, piece, card));
         var editor = new DeckEditor(RunPack, deck, r.Level, Runs.DeckPool(r, deck), made => run = Runs.WithDeck(run!, made), schoolLocked: true, gear: gear);
         editor.Closed += () => ShowRunMap(BackpackPopup.Tab.Deck);
         Show(editor);
@@ -191,10 +189,10 @@ public sealed partial class AppRouter
     private void ShowRewards(IReadOnlyList<RewardOffer> offers, int at)
     {
         if (at >= offers.Count) { FinishStep(); return; }
-        var page = new RewardPickPage(offers[at], run!.Level, run);
+        var page = new RewardPickPage(offers[at], run!.Level, run, RunPack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
         page.Taken += cards =>
         {
-            run = Runs.GainCards(run!, cards, RunPack, settings.AddWonCardsToDeck);      // the setting "Add won cards to my deck" (P1 note 7)
+            run = Runs.GainCards(run!, cards, RunPack, page.Destination);      // U36: the 3-way destination chosen on the page (starts as the "Add won cards to my deck" setting says)
             ShowRewards(offers, at + 1);
         };
         page.Closed += ShowModes;
@@ -206,6 +204,16 @@ public sealed partial class AppRouter
         if (Runs.IsFloorCleared(run!)) { EndRun(cleared: true); return; }
         if (SaveRun()) ShowRunMap();
         else Sketch.Ask(root, "Roguelike", "The run could not be saved. You can go on, but a quit now will lose the last step.", answered: _ => ShowRunMap());
+    }
+
+    /// <summary>The backpack's End Run, already confirmed (U17): the save is deleted and the player goes to the run-start page for a NEW run. An abandon, not a win: no floor is credited
+    /// (<see cref="EndRun"/> with <c>cleared: true</c> is the only place that does). A save that cannot be deleted keeps the run open and says so.</summary>
+    private void AbandonRun()
+    {
+        if (player is null) return;
+        if (!RogueStore.Delete(player.Name)) { Sketch.Ask(root, "End the run", "The saved run could not be deleted, so the run was not ended."); return; }
+        run = null;
+        ShowRunStart();
     }
 
     /// <summary>The run is over: lost, or its floor cleared. Its save is deleted; the floors cleared are kept with the player.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Render.Draw2D;
 
@@ -26,6 +27,9 @@ public sealed class NamePlate : Element, IBadgePlate
 
     private WizardChrome? who;
     private Lettering? name, health, note, bandHealth, bandNote;
+    /// <summary>A name that is too long for one line (U13): its lines, each cut at <see cref="PlateName.Wrapped"/>, and how much taller than <see cref="FullHeight"/> the plate is for them.</summary>
+    private Lettering[]? nameLines;
+    private double extra;
     private bool acting, targetable, picked;
 
     /// <summary>This is the plate behind its partner's: only the band under the front plate shows. A minion's band holds its health, "Spells left" and its
@@ -33,6 +37,8 @@ public sealed class NamePlate : Element, IBadgePlate
     public bool Sliver { get; private set; }
     /// <summary>Room kept free at the right end of the band, in pixels: the Spells button stands there.</summary>
     public double BandReserve { get; set; }
+    /// <summary>How wide the plate is laid out (0 = not known): a name that does not fit one line at <see cref="PlateName.Floor"/> goes in lines, which makes the plate taller.</summary>
+    public double Wide { get; set; }
 
     /// <summary>Test seams: what the plate draws now. A plate behind shows no name, and a minion's plate behind no pips.</summary>
     public bool NameDrawn => !Sliver;
@@ -43,6 +49,9 @@ public sealed class NamePlate : Element, IBadgePlate
     public Element View => this;
 
     public string NameText { get; private set; } = "";
+    /// <summary>Test seams (U13): the lines the name is drawn in, and how high its smallest capital is in the units of the plate (74 high) once each line is shrunk evenly to its room.</summary>
+    public IReadOnlyList<string> NameLines { get; private set; } = Array.Empty<string>();
+    public double NameLetterHeight { get; private set; }
     public string HealthText { get; private set; } = "";
     /// <summary>What stands where the pips of a wizard are: what a minion has left to do.</summary>
     public string NoteText { get; private set; } = "";
@@ -56,13 +65,20 @@ public sealed class NamePlate : Element, IBadgePlate
         NameText = name ?? "";
         HealthText = who.HealthText;
         NoteText = note ?? "";
-        this.name = Lettering.Of(NameText, 14.5, 0.9);
+        double nameRoom = Wide > 0 && size > 0 && !sliver ? PlateName.Room(Wide, size) : double.PositiveInfinity;
+        var lines = double.IsInfinity(nameRoom) ? new[] { NameText } : PlateName.Lines(NameText, nameRoom);
+        NameLines = lines;
+        double drawn = lines.Count > 1 ? PlateName.Wrapped : PlateName.OneLine;
+        NameLetterHeight = lines.Min(l => drawn * Math.Min(1, nameRoom / Math.Max(1e-9, PlateName.Width(l, drawn))));
+        this.name = Lettering.Of(NameText, PlateName.OneLine, 0.9);
+        nameLines = lines.Count > 1 ? lines.Select(l => Lettering.Of(l, PlateName.Wrapped, 0.9)).ToArray() : null;
+        extra = PlateName.Extra(lines.Count);
         health = Lettering.Of(HealthText, 14, 0.82);
         this.note = Lettering.Of(NoteText, 10.5, 0.85);
         bandHealth = Lettering.Of(HealthText, 11.5, 0.85);
         bandNote = Lettering.Of(NoteText, 9.5, 0.85);
         (this.who, this.acting, this.targetable, this.picked, Sliver) = (who, acting, targetable, picked, sliver);
-        Height = (sliver ? SliverHeight : FullHeight) * size;
+        Height = (sliver ? SliverHeight : FullHeight + extra) * size;
     }
 
     protected override Size MeasureOverride(Size available) => new(0, Height);
@@ -71,28 +87,28 @@ public sealed class NamePlate : Element, IBadgePlate
     {
         if (who is not { } w0 || RenderBounds.Width <= 0 || RenderBounds.Height <= 0) return;
         if (Sliver) { RenderSliver(dc, w0); return; }
-        double k = RenderBounds.Height / FullHeight, w = RenderBounds.Width / k;
+        double k = RenderBounds.Height / (FullHeight + extra), w = RenderBounds.Width / k, paperHeight = PaperHeight + extra;
         bool ours = w0.Seat.Team == 0;
         dc.PushTransform(Matrix2D.Multiply(Matrix2D.Scale((float)k, (float)k), Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y)));
 
-        double top = ours ? 1 : Over - 1, middle = top + PaperHeight / 2;
+        double top = ours ? 1 : Over - 1, middle = top + paperHeight / 2, textMiddle = top + PaperHeight / 2;       // the lines of text keep to the top part of a taller paper
         double rx = PaperLeft, rw = w - 4 - PaperLeft;
-        var paper = Torn(rx, top, rw, PaperHeight, w0.Seat.Position * 3 + w0.Seat.Team);
+        var paper = Torn(rx, top, rw, paperHeight, w0.Seat.Position * 3 + w0.Seat.Team);
         dc.PushTransform(Matrix2D.Translate(2f, 2.5f));
         dc.DrawGeometry(Shade, null, paper);
         dc.Pop();
         if (targetable || acting || picked)
             dc.DrawGeometry(null, new Pen(GlTheme.Brush(targetable || picked ? "#ffe14a" : "#f2cf63"), picked ? 9 : targetable ? 7 : 5, LineCap.Flat, LineJoin.Round), paper);
         dc.DrawGeometry(picked ? PickedPaper : acting ? Bright : Paper, null, paper);
-        dc.PushClip(new Rect(rx + 2.2, top + 2.2, rw - 4.4, PaperHeight - 4.4));
+        dc.PushClip(new Rect(rx + 2.2, top + 2.2, rw - 4.4, paperHeight - 4.4));
         for (int i = 0; i < 22; i++)        // old paper has spots
         {
-            double x = PaperLeft + (w - PaperLeft) * Frac(i * 0.618 + 0.21), y = top + PaperHeight * Frac(i * 0.367 + 0.1 * w0.Seat.Position);
+            double x = PaperLeft + (w - PaperLeft) * Frac(i * 0.618 + 0.21), y = top + paperHeight * Frac(i * 0.367 + 0.1 * w0.Seat.Position);
             dc.DrawEllipse(i % 3 == 0 ? Light : Spot, null, new Point(x, y), 5 + 9 * Frac(i * 0.77), 3 + 6 * Frac(i * 0.53));
         }
         dc.Pop();
         // The burnt rim: the same shape pulled in by a pen's half and drawn 2.5 wide.
-        double sx = (rw - 2.5) / rw, sy = (PaperHeight - 2.5) / PaperHeight;
+        double sx = (rw - 2.5) / rw, sy = (paperHeight - 2.5) / paperHeight;
         var pull = Matrix2D.Multiply(Matrix2D.Multiply(Matrix2D.Translate((float)-rx, (float)-top), Matrix2D.Scale((float)sx, (float)sy)), Matrix2D.Translate((float)(rx + 1.25), (float)(top + 1.25)));
         dc.PushTransform(pull);
         dc.DrawGeometry(null, new Pen(Burnt, 2.5, LineCap.Flat, LineJoin.Round), paper);
@@ -106,13 +122,15 @@ public sealed class NamePlate : Element, IBadgePlate
 
         double room = w - 4 - TextLeft - 8;
         double up = ours ? -4 : 1.5;
-        name!.Draw(dc, TextLeft, middle - 17.5 + up, Ink, null, 0, room);
+        if (nameLines is { } many)
+            for (int i = 0; i < many.Length; i++) many[i].Draw(dc, TextLeft, textMiddle - 17.5 + up + 1 + i * PlateName.Pitch, Ink, null, 0, room);
+        else name!.Draw(dc, TextLeft, textMiddle - 17.5 + up, Ink, null, 0, room);
         // What a minion has left to do sits at the end of the health line, so its pips keep the whole edge.
         double noteWide = NoteText.Length > 0 ? Math.Min(note!.Width, room * 0.52) + 12 : 0;
-        health!.Draw(dc, TextLeft, middle + 3.5 + up, Red, RedEdge, 1.1, noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room);
+        health!.Draw(dc, TextLeft, textMiddle + 3.5 + up + extra, Red, RedEdge, 1.1, noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room);
         if (noteWide > 0)
         {
-            double from = w - 4 - 6 - noteWide, at = middle + 2 + up;
+            double from = w - 4 - 6 - noteWide, at = textMiddle + 2 + up + extra;
             dc.DrawRoundedRectangle(GlTheme.Brush("#4a2d16"), null, new Rect(from, at, noteWide, 17), 4, 4);
             dc.DrawRoundedRectangle(null, new Pen(GlTheme.Brush("#e9cf97"), 1.2), new Rect(from, at, noteWide, 17), 4, 4);
             note!.Draw(dc, from + 6, at + 3.4, GlTheme.Brush("#ffe9b0"), null, 0, noteWide - 12);
@@ -125,7 +143,7 @@ public sealed class NamePlate : Element, IBadgePlate
         dc.DrawEllipse(BadgeWood, null, badge, 11.2, 11.2);
         SchoolMarkGlyph.Draw(dc, w0.SchoolId, GlTheme.Brush(Lively(w0.SchoolId)), new Rect(badge.X - 8.6, badge.Y - 8.6, 17.2, 17.2));
 
-        double edge = ours ? top + PaperHeight : top;
+        double edge = ours ? top + paperHeight : top;
         const double r = 8.6;
         double apart = Math.Min(17.6, (w - 4 - TextLeft - 2 * r) / Math.Max(1, w0.Pips.Count - 1));
         for (int i = 0; i < w0.Pips.Count; i++) PipOrb.Draw(dc, new Point(TextLeft + r + i * apart, ours ? edge + 1.5 : edge - 0.5), r, w0.Pips[i]);

@@ -237,6 +237,76 @@ public sealed class RunScreensTests : IDisposable
     });
 
     [Fact]
+    public void EndRun_AsksFirst_ThenDeletesTheSave_AndShowsTheRunStartForANewRun_WithNoFloorCredit() => Quiet(() =>
+    {
+        var window = Open();
+        var map = NewRun(window, "fire");
+        Assert.True(window.Rogue.Exists("Tester"));                    // a run is saved from its start
+        Press(window, "Backpack");
+        TapId((FrameworkElement)window.Content, "BackpackTab_Save");
+
+        // Said no: the question was asked (once, in these words), and NOTHING happened - the run, the save and the map are as they were. (Fails if the confirm is skipped.)
+        var asked = new List<string>();
+        Sketch.Answer = text => { asked.Add(text); return false; };
+        Press(window, "BackpackEndRun");
+        Assert.Equal(new[] { BackpackPopup.EndRunWords }, asked);
+        Assert.Same(map, window.Content);
+        Assert.True(window.Rogue.Exists("Tester"));
+        Assert.NotNull(window.CurrentRun);
+
+        // Said yes: the save is deleted (fails if it is not), the run is gone and the run-start page is on the screen.
+        Sketch.Answer = text => { asked.Add(text); return true; };
+        Press(window, "BackpackEndRun");
+        Assert.Equal(2, asked.Count);
+        var start = Page<RunStartPage>(window);
+        Assert.False(window.Rogue.Exists("Tester"));
+        Assert.Null(window.CurrentRun);
+        // An abandon is no win: no floor is credited, so a new player still starts on floor 1 only (a cleared floor 1 would offer floor 2 too).
+        Assert.Equal(new[] { 1 }, start.Floors);
+
+        // It is a NEW run: choose a school, start, and the same path as any first run gives a map and a save again.
+        start.ChooseSchool("ice");
+        Press(window, "RunStart");
+        Page<RunMapPage>(window);
+        Assert.Equal("ice", window.CurrentRun!.School);
+        Assert.True(window.Rogue.Exists("Tester"));
+    });
+
+    [Fact]
+    public void DeckEditor_ItemCardClick_InTheRealWindow_SwitchesTheCardOffAndTheStickStaysWorn_AndTheBackpackSaveKeepsIt() => Quiet(() =>
+    {
+        var window = Open();
+        ToModes(window);
+        var geared = Runs.New(7, "fire", 2, Pack);                      // floor 2: the plain level 50 set is worn (the stick brings Moral Thump x5)
+        Assert.Contains("gear.grand-plain-stick", geared.GearWorn);
+        Assert.True(window.Rogue.Save("Tester", geared));
+        GoRogue(window);
+        Page<RunMapPage>(window);
+        Press(window, "Backpack");
+        TapId((FrameworkElement)window.Content, "BackpackTab_Deck");
+        Press(window, "BackpackEditDeck");
+        var editor = Page<DeckEditor>(window);
+        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
+
+        TapId(editor, "ItemCard_item.myth.moral-thump");
+        var run = window.CurrentRun!;
+        Assert.Equal(new[] { RunGear.ItemKey("gear.grand-plain-stick", "item.myth.moral-thump") }, run.ItemCardsOff);
+        Assert.Equal(geared.GearWorn, run.GearWorn);                    // CONTROL (today's code took the stick off): worn gear and bag are as they were
+        Assert.Equal(geared.GearBag, run.GearBag);
+        Sta.Layout(editor, 1280, 720);
+        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (2)", StringComparison.Ordinal));
+
+        // Back to the map, Save: the file holds the switch, and a load brings it back.
+        Press(window, "Done");
+        Page<RunMapPage>(window);
+        TapId((FrameworkElement)window.Content, "BackpackTab_Save");
+        Press(window, "BackpackSave");
+        Assert.True(window.Rogue.TryLoad("Tester", out var saved, out _));
+        Assert.Equal(run.ItemCardsOff, saved!.ItemCardsOff);
+        Assert.Equal(2, RunGear.ItemCards(saved, Pack).Sum(c => c.Copies));
+    });
+
+    [Fact]
     public void Flee_BackToMapWithHealth() => Quiet(() =>
     {
         var window = Open();

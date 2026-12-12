@@ -230,7 +230,7 @@ public static class Bazaar
 
         var paid = run with { Gold = run.Gold - price };
         // A won card (P1 note 7): into the collection, and into the deck too when the setting is on and the limits allow (Runs.GainCards). No pack = the collection only, as before.
-        var bought = pack is null ? Runs.WithCards(paid, new[] { offer.Spell }) : Runs.GainCards(paid, new[] { offer.Spell }, pack, addToDeck);
+        var bought = pack is null ? Runs.WithCards(paid, new[] { offer.Spell }) : Runs.GainCards(paid, new[] { offer.Spell }, pack, Runs.DefaultDestination(addToDeck));
         var left = new BazaarStock(stock.Spells.Where((_, i) => i != at).ToArray(), stock.Gear);
         return new Deal(bought, true, null) { Stock = left };
     }

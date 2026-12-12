@@ -265,3 +265,64 @@ public static class DisplayModels
         return ($"{first}.   Order: {names[0]}, ... ({names.Count - 1} more)", full);
     }
 }
+
+/// <summary>
+/// What a plate says as the name and how the name is laid in lines (U13, 0.8.4.3). A wizard's plate shows the first name alone (the room is small, as in the picture of
+/// the game it follows), but that says nothing for a name whose first word is only an article or a title ("The", "Lord", "Dr.") and cuts a name that has a subtitle
+/// ("Grimble Drudge, Master of Slightly Dead Things") down to its first word: those show the WHOLE name. A whole name that does not fit one line at <see cref="Floor"/>
+/// (the smallest letter that is still easy to read) goes in up to <see cref="MostLines"/> lines at <see cref="Wrapped"/>, and the plate grows by <see cref="Extra"/>
+/// for the lines it needs. A name that fits one line keeps the one line it had (shrunk evenly, never below the floor). Shared by the WPF and the Gl2D plate.
+/// </summary>
+public static class PlateName
+{
+    /// <summary>How high a capital is on a name of one line (the plates always did this), the smallest it may be shrunk to on one line, and its height on a line of several.</summary>
+    public const double OneLine = 14.5, Floor = 10, Wrapped = 10.5;
+
+    /// <summary>The most lines a name has, and how far two lines of a name are apart (from top to top).</summary>
+    public const int MostLines = 3;
+    public const double Pitch = 12.5;
+
+    private static readonly string[] Titles = { "The", "Sir", "Lord", "Lady", "Dr." };
+
+    /// <summary>The name a plate shows: a minion's whole name; a wizard's first name alone, unless that first word is an article or a title or the name has a subtitle after a comma.</summary>
+    public static string Shown(string name, bool isMinion)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (isMinion) return name;
+        string first = name.Split(' ')[0];
+        return name.Contains(',') || Array.Exists(Titles, t => string.Equals(t, first, StringComparison.OrdinalIgnoreCase)) ? name : first;
+    }
+
+    /// <summary>How wide a text is in capitals <paramref name="height"/> high. A name in another alphabet is guessed at (it is drawn in a font).</summary>
+    public static double Width(string text, double height) =>
+        (Letters.CanWrite(text) ? Letters.Set(text).Width : text.Length * 7.0) * height / 10;
+
+    /// <summary>The room a name has on a plate <paramref name="plateWidth"/> wide that is drawn <paramref name="size"/> (1 = full), in the units of the plate (74 high).</summary>
+    public static double Room(double plateWidth, double size) => plateWidth / size - 4 - 66 - 8;
+
+    /// <summary>The lines a name is drawn in: one when it fits in <paramref name="room"/> at the floor, else up to three at <see cref="Wrapped"/>, broken at a comma first and then
+    /// at the spaces. A fourth line would be too much: the rest is left on the last line, which is then shrunk to fit.</summary>
+    public static IReadOnlyList<string> Lines(string name, double room)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (room <= 0 || Width(name, Floor) <= room) return new[] { name };
+        var lines = new List<string>();
+        var parts = name.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string text = i < parts.Length - 1 ? parts[i] + "," : parts[i];
+            string line = "";
+            foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (line.Length > 0 && Width(line + " " + word, Wrapped) > room) { lines.Add(line); line = word; }
+                else line = line.Length == 0 ? word : line + " " + word;
+            }
+            if (line.Length > 0) lines.Add(line);
+        }
+        while (lines.Count > MostLines) { lines[MostLines - 1] += " " + lines[MostLines]; lines.RemoveAt(MostLines); }
+        return lines;
+    }
+
+    /// <summary>How much taller than 74 the plate is for a name of this many lines: the health line moves down by it. 0 for one line.</summary>
+    public static double Extra(int lines) => lines <= 1 ? 0 : (lines - 1) * Pitch - 3.5;
+}

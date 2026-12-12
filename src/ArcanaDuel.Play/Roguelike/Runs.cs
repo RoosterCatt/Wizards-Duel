@@ -77,24 +77,42 @@ public static class Runs
     }
 
     /// <summary>
-    /// THE one place a WON card enters a run (user, 0.8.4.2, P1 note 7: the card pick of a win or a level-up, a pack, a dungeon prize, a story's pack, a bazaar buy): one copy of each of
-    /// <paramref name="cards"/> joins the collection as always (<see cref="WithCards"/>: the collection is what the player owns). When <paramref name="addToDeck"/> (the setting "Add won
-    /// cards to my deck", <see cref="Settings.AddWonCardsToDeck"/>) is on, each card also goes into the run's MAIN deck if the deck limits allow one more copy, the very limits of the run's deck
-    /// editor (<see cref="DeckRules.WhyNotAdd"/> with <see cref="RunGear.Limits"/>: the size, the copies, the copies of an own-school card, the card's own most copies); a card that does not fit stays in
-    /// the collection only, to be put in by hand. The cards are tried in the order given, each against the deck as it is by then. Off, or a run with no deck of its own yet: the collection only, as before.
-    /// It changes the state of a run and rolls nothing.
+    /// THE one place a WON card enters a run (user, 0.8.4.2, P1 note 7; 0.8.4.3, U36: the card pick of a win or a level-up, a pack, a dungeon prize, a story's pack, a bazaar buy): one copy of
+    /// each of <paramref name="cards"/> joins the collection as always (<see cref="WithCards"/>: the collection is what the player owns). <paramref name="dest"/> says where each copy ALSO goes:
+    /// <see cref="CardDestination.Collection"/> the collection only; <see cref="CardDestination.MainDeck"/> the run's MAIN deck; <see cref="CardDestination.Treasure"/> the treasure pile
+    /// (<see cref="Deck.SideCards"/>). The deck add obeys the run's deck-editor limits (<see cref="DeckRules.Add"/> with <see cref="RunGear.Limits"/>: the size, the copies, the copies of an
+    /// own-school card, the card's own most copies, the treasure limit); a card that does not fit the chosen pile stays in the collection only (<see cref="WhyStays"/> says why). The cards are
+    /// tried in the order given, each against the deck as it is by then. Collection, or a run with no deck of its own yet: the collection only. It changes the state of a run and rolls nothing.
     /// </summary>
-    public static Run GainCards(Run run, IEnumerable<Spell> cards, ContentPack pack, bool addToDeck)
+    public static Run GainCards(Run run, IEnumerable<Spell> cards, ContentPack pack, CardDestination dest)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(cards);
         ArgumentNullException.ThrowIfNull(pack);
         var won = cards.ToList();
         var gained = WithCards(run, won);
-        if (!addToDeck || gained.Deck is not { } deck) return gained;
+        if (dest == CardDestination.Collection || gained.Deck is not { } deck) return gained;
+        bool treasure = dest == CardDestination.Treasure;
         var limits = RunGear.Limits(gained, pack);
-        foreach (var card in won) deck = DeckRules.Add(deck, card, treasure: false, limits);
+        foreach (var card in won) deck = DeckRules.Add(deck, card, treasure, limits);
         return gained with { Deck = deck };
+    }
+
+    /// <summary>Back-compat shorthand (pre-U36, the "Add won cards to my deck" setting): the main deck when <paramref name="addToDeck"/>, else the collection only. New reward pages pass the 3-way <see cref="CardDestination"/>.</summary>
+    public static Run GainCards(Run run, IEnumerable<Spell> cards, ContentPack pack, bool addToDeck) => GainCards(run, cards, pack, DefaultDestination(addToDeck));
+
+    /// <summary>The destination to start a reward page at for the "Add won cards to my deck" setting (<see cref="Settings.AddWonCardsToDeck"/>): the main deck when it is on, else the collection.</summary>
+    public static CardDestination DefaultDestination(bool addWonToDeck) => addWonToDeck ? CardDestination.MainDeck : CardDestination.Collection;
+
+    /// <summary>Why a won card would NOT reach <paramref name="dest"/>'s pile and so stay in the collection (<see cref="DeckRules.WhyNotAdd"/> with the run's limits), or null when it fits.
+    /// Always null for <see cref="CardDestination.Collection"/> and for a run with no deck of its own yet (there is nothing to refuse).</summary>
+    public static string? WhyStays(Run run, Spell card, CardDestination dest, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(card);
+        ArgumentNullException.ThrowIfNull(pack);
+        if (dest == CardDestination.Collection || run.Deck is not { } deck) return null;
+        return DeckRules.WhyNotAdd(deck, card, dest == CardDestination.Treasure, RunGear.Limits(run, pack));
     }
 
     /// <summary>The run with this deck (the wizard plays its own school's deck in a run).</summary>
@@ -210,6 +228,15 @@ public static class Runs
         return Math.Max(5, (long)Math.Floor(xp / 5 + 0.5) * 5);
     }
 
+    /// <summary>[ours, E2/U8] What a whole regular single-enemy fight at this level pays: <see cref="FightFactor"/> x the XP the level needs, rounded to the nearest 5, at least 5 (the level is kept
+    /// inside 1 to 180). This is the MODEL fight total that <see cref="EnemyXp"/> keeps for a regular duel whatever its seat count (the lone seat of <see cref="RunDuelPlan.ScalesXpToHistoricSeats"/>);
+    /// it equals <see cref="FormulaXp"/> of a regular where the historic divisor is one (levels under 20) and twice it, re-rounded once, where it is two. Without the flat <see cref="EventXp"/>.</summary>
+    public static long FightXp(int level)
+    {
+        int at = Math.Clamp(level, 1, RunLevels.MaxLevel);
+        return Math.Max(5, (long)Math.Floor(FightFactor * RunLevels.XpFor(at) / 5 + 0.5) * 5);
+    }
+
     /// <summary>[ours] The XP of the event itself, flat by the kind of node (the same for every level): the little a duel's own reward adds beside its enemies, which carry the
     /// weight. A node without a fight pays nothing. A dungeon pays it for each of its three fights.</summary>
     public static long EventXp(MapNode node)
@@ -232,7 +259,8 @@ public static class Runs
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(duel);
-        return duel.Plan.SideB.Select((seat, i) =>
+        var seats = duel.Plan.SideB;
+        long[] baseXp = seats.Select((seat, i) =>
         {
             if (seat.Character is { } id)
             {
@@ -242,6 +270,55 @@ public static class Runs
             bool elite = i < duel.EnemyElite.Count && duel.EnemyElite[i];
             return FormulaXp(elite ? RoguelikeKind.Elite : RoguelikeKind.Regular, seat.Level ?? duel.Plan.Level);
         }).ToArray();
+
+        // [E1/U12 XP1, user ruling 2026-12-11] A regular/elite roguelike duel can now seat a count (RunDuels.EnemyCount) that differs from the historic seat divisor
+        // (RunDuels.EnemyCountByLevel) that the per-enemy XP above is still divided by. Before GD/U12 the divisor always equalled the seat count, so a fight paid
+        // FightFactor x (sum of KindFactor) x XpFor(level) in TOTAL regardless of level or count. To preserve that for ANY actual count we rescale each seat by
+        // historicSeats/actualSeats: a lone L20-30 enemy (historic 2) pays double, a pair at L15-19 (historic 1) pays half, so the FIGHT TOTAL matches the XP model.
+        // Only fights flagged ScalesXpToHistoricSeats (the PvE Duel node, the PvPDuel node, dungeon regular/elite) are touched; boss/ambush/miniboss/team keep their counts, untouched.
+        // No dice: deterministic arithmetic. A no-op when the actual count equals the historic one (levels 1-14, levels > 30, and 15-30 when the seed seated the historic
+        // count) => byte-identical to before.
+        int n = baseXp.Length;
+        if (!duel.ScalesXpToHistoricSeats || n == 0) return baseXp;
+        int level = Math.Clamp(duel.Plan.Level, 1, RunLevels.MaxLevel);
+        int historic = RunDuels.EnemyCountByLevel(level);
+        if (n == historic) return baseXp;
+
+        // Each seat's XP once the fight is shared over the ACTUAL count n: a plain seat is the formula with n as the divisor (the historic divisor cancels, so no double
+        // rounding), a content character is its authored XP x historic/n (authored numbers stay as stored; only the runtime payout is rescaled).
+        var weight = new double[n];
+        double sum = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (seats[i].Character is { } id && pack.CharacterById(id).Roguelike is { } rl)
+                weight[i] = (double)rl.Xp * historic / n;
+            else if (seats[i].Character is not null)
+                weight[i] = (double)baseXp[i] * historic / n;
+            else
+            {
+                bool elite = i < duel.EnemyElite.Count && duel.EnemyElite[i];
+                weight[i] = FightFactor * KindFactor(elite ? RoguelikeKind.Elite : RoguelikeKind.Regular) * RunLevels.XpFor(level) / n;
+            }
+            sum += weight[i];
+        }
+
+        // The fight total, rounded to the nearest 5 (>= 5), then apportioned back over the seats in units of 5 by largest remainder: the per-enemy numbers stay
+        // proportional (an elite still worth 1.5x a regular) and their sum is EXACTLY the rounded total (no per-enemy rounding drift).
+        long total = Math.Max(5, (long)Math.Floor(sum / 5 + 0.5) * 5);
+        long units = total / 5;
+        var floors = new long[n];
+        var frac = new (double Frac, int Index)[n];
+        long used = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double share = sum > 0 ? weight[i] / sum * units : (double)units / n;
+            floors[i] = (long)Math.Floor(share);
+            frac[i] = (share - floors[i], i);
+            used += floors[i];
+        }
+        foreach (var f in frac.OrderByDescending(f => f.Frac).ThenBy(f => f.Index).Take((int)(units - used)))
+            floors[f.Index]++;
+        return floors.Select(u => u * 5).ToArray();
     }
 
     /// <summary>[ours] The XP of one elite at this level (what a campfire's strengthen is worth twice): <see cref="FormulaXp"/> of an elite.</summary>

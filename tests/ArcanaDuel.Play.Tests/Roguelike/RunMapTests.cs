@@ -117,6 +117,10 @@ public class RunMapTests
     private static List<string> Row15Problems(RunMap map) =>
         map.Nodes.Where(n => n.Row == 15 && n.Kind != EventKind.Campfire).Select(n => $"row 15 node {n.Id} is {n.Kind}").ToList();
 
+    /// <summary>[E2/U3] A treasure chest gives gear and gear starts at level 5, and the first rows are no place for one: none on rows 1-2 and none under level 5 (written from the rule, not from the generator).</summary>
+    private static List<string> TreasureProblems(RunMap map) =>
+        map.Nodes.Where(n => n.Kind == EventKind.Treasure && (n.Row < 3 || n.Level < 5)).Select(n => $"node {n.Id} is a Treasure on row {n.Row} at level {n.Level}").ToList();
+
     private static List<string> DungeonProblems(RunMap map) =>
         map.Nodes.Where(n => n.Row < 5 && n.Kind == EventKind.Dungeon).Select(n => $"Dungeon at row {n.Row}").ToList();
 
@@ -259,5 +263,34 @@ public class RunMapTests
         var dungeons = AllMaps().SelectMany(m => m.Map.Nodes).Where(n => n.Kind == EventKind.Dungeon).ToList();
         Assert.NotEmpty(dungeons);
         Assert.All(dungeons, n => Assert.InRange(n.Row, 5, 14));
+    }
+    [Fact]
+    public void Map_NoTreasureOnRows1And2_OrBelowLevel5_YetChestsDoAppearFromRow3()
+    {
+        foreach (var (seed, arc, map) in AllMaps())
+            Assert.True(TreasureProblems(map).Count == 0, $"seed {seed} arc {arc.Number}: {string.Join("; ", TreasureProblems(map))}");
+
+        var chain = Chain();                       // row r is id r-1; arc 1 levels 1, 4, 7, 10 ...
+        Assert.Empty(TreasureProblems(chain));
+        // Controls: the checker says so for a chest on row 2 (level 4, both rules broken), on row 1, and on a row 3 node whose level is under 5 (the level rule alone);
+        // a row 3 node at level 7 (row 3 of arc 1) and a row 5 node are fine.
+        Assert.NotEmpty(TreasureProblems(Replace(chain, 1, n => n with { Kind = EventKind.Treasure })));
+        Assert.NotEmpty(TreasureProblems(Replace(chain, 0, n => n with { Kind = EventKind.Treasure })));
+        Assert.NotEmpty(TreasureProblems(Replace(chain, 2, n => n with { Kind = EventKind.Treasure, Level = 4 })));
+        Assert.Empty(TreasureProblems(Replace(chain, 2, n => n with { Kind = EventKind.Treasure })));
+        Assert.Empty(TreasureProblems(Replace(chain, 4, n => n with { Kind = EventKind.Treasure })));
+
+        // Not vacuous: row 2 holds hundreds of nodes over the maps (so a chest at 7% would have shown up on today's code), chests do appear from row 3, and the gate itself says what it should.
+        var nodes = AllMaps().SelectMany(m => m.Map.Nodes).ToList();
+        Assert.True(nodes.Count(n => n.Row == 2) > 1500, "row 2 should hold thousands of nodes over the 1000 maps");
+        var chests = nodes.Where(n => n.Kind == EventKind.Treasure).ToList();
+        Assert.True(chests.Count > 500);
+        Assert.Equal(new[] { 3 }, new[] { chests.Min(n => n.Row) });           // the first row a chest may be on is the one that does show one
+        Assert.False(MapMaker.TreasureAllowed(1, 1));
+        Assert.False(MapMaker.TreasureAllowed(2, 4));
+        Assert.False(MapMaker.TreasureAllowed(2, 50));    // the row rule alone
+        Assert.False(MapMaker.TreasureAllowed(3, 4));     // the level rule alone
+        Assert.True(MapMaker.TreasureAllowed(3, 7));
+        Assert.True(MapMaker.TreasureAllowed(3, 5));
     }
 }

@@ -49,6 +49,8 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>The backpack's wishes, passed on as they are.</summary>
     public event Action? DeckEditWanted;
     public event Action? SaveQuitWanted;
+    /// <summary>The backpack's End Run was confirmed (U17): the router gives the run up.</summary>
+    public event Action? EndRunWanted;
     public event Action<PlaySpeed>? SpeedChosen;
     /// <summary>The backpack's setting "Add won cards to my deck" was changed (P1 note 7): the router saves it.</summary>
     public event Action<bool>? AddWonChosen;
@@ -234,6 +236,7 @@ internal sealed class RunMapPage : ScreenPage
         };
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();
         popup.QuitWanted += () => SaveQuitWanted?.Invoke();
+        popup.EndRunWanted += () => EndRunWanted?.Invoke();
         popup.SpeedChosen += s => SpeedChosen?.Invoke(s);
         popup.AddWonChosen += on => { _addWon = on; AddWonChosen?.Invoke(on); };
         _popup = popup;

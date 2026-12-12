@@ -23,6 +23,10 @@ internal sealed class NamePlate : FrameworkElement
 
     private WizardChrome? _who;
     private Lettering? _name, _health, _note, _bandHealth, _bandNote;
+    /// <summary>A name that is too long for one line (U13): its lines, each cut at <see cref="PlateName.Wrapped"/>, and how much taller than <see cref="FullHeight"/> the plate is for them.</summary>
+    private Lettering[]? _nameLines;
+    private IReadOnlyList<string> _wrapped = Array.Empty<string>();
+    private double _extra;
     private bool _acting, _targetable, _picked;
 
     /// <summary>This is the plate behind its partner's: only the band under the front plate shows. A minion's band holds its health, "Spells left" and its
@@ -30,6 +34,8 @@ internal sealed class NamePlate : FrameworkElement
     internal bool Sliver { get; private set; }
     /// <summary>Room kept free at the right end of the band, in pixels: the Spells button stands there.</summary>
     internal double BandReserve { get; set; }
+    /// <summary>How wide the plate is laid out (0 = not known): a name that does not fit one line at <see cref="PlateName.Floor"/> goes in lines, which makes the plate taller.</summary>
+    internal double Wide { get; set; }
 
     /// <summary>Test seams: what the plate draws now. A plate behind shows no name, and a minion's plate behind no pips.</summary>
     internal bool NameDrawn => !Sliver;
@@ -37,6 +43,9 @@ internal sealed class NamePlate : FrameworkElement
     internal bool NoteDrawn => NoteText.Length > 0 && (!Sliver || _who?.Minion is not null);
 
     internal string NameText { get; private set; } = "";
+    /// <summary>Test seams (U13): the lines the name is drawn in, and how high its smallest capital is in the units of the plate (74 high) once each line is shrunk evenly to its room.</summary>
+    internal IReadOnlyList<string> NameLines => _wrapped;
+    internal double NameLetterHeight { get; private set; }
     internal string HealthText { get; private set; } = "";
     /// <summary>What stands where the pips of a wizard are: what a minion has left to do.</summary>
     internal string NoteText { get; private set; } = "";
@@ -46,7 +55,17 @@ internal sealed class NamePlate : FrameworkElement
     /// <param name="sliver">The plate lies behind its partner's (<see cref="Sliver"/>).</param>
     public void Set(WizardChrome who, string name, string note, bool acting, bool targetable, bool picked, double size, bool sliver = false)
     {
-        if (name != NameText || _name is null) _name = new Lettering(NameText = name, 14.5, 0.9);
+        double nameRoom = Wide > 0 && size > 0 && !sliver ? PlateName.Room(Wide, size) : double.PositiveInfinity;
+        var wrapped = double.IsInfinity(nameRoom) ? new[] { name } : PlateName.Lines(name, nameRoom);
+        double drawn = wrapped.Count > 1 ? PlateName.Wrapped : PlateName.OneLine;
+        NameLetterHeight = wrapped.Min(l => drawn * Math.Min(1, nameRoom / Math.Max(1e-9, PlateName.Width(l, drawn))));
+        if (name != NameText || _name is null || !wrapped.SequenceEqual(_wrapped))
+        {
+            _name = new Lettering(NameText = name, PlateName.OneLine, 0.9);
+            _nameLines = wrapped.Count > 1 ? wrapped.Select(l => new Lettering(l, PlateName.Wrapped, 0.9)).ToArray() : null;
+            _wrapped = wrapped;
+        }
+        _extra = PlateName.Extra(wrapped.Count);
         if (who.HealthText != HealthText || _health is null)
         {
             _health = new Lettering(HealthText = who.HealthText, 14, 0.82);
@@ -58,7 +77,7 @@ internal sealed class NamePlate : FrameworkElement
             _bandNote = new Lettering(NoteText, 9.5, 0.85);
         }
         (_who, _acting, _targetable, _picked, Sliver) = (who, acting, targetable, picked, sliver);
-        Height = (sliver ? SliverHeight : FullHeight) * size;
+        Height = (sliver ? SliverHeight : FullHeight + _extra) * size;
         InvalidateVisual();
     }
 
@@ -66,13 +85,13 @@ internal sealed class NamePlate : FrameworkElement
     {
         if (_who is not { } who || ActualWidth <= 0 || ActualHeight <= 0) return;
         if (Sliver) { RenderSliver(dc, who); return; }
-        double k = ActualHeight / FullHeight, w = ActualWidth / k;
+        double k = ActualHeight / (FullHeight + _extra), w = ActualWidth / k, paperHeight = PaperHeight + _extra;
         bool ours = who.Seat.Team == 0;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));      // all of it takes the click
         dc.PushTransform(new ScaleTransform(k, k));
 
-        double top = ours ? 1 : Over - 1, middle = top + PaperHeight / 2;
-        var paper = Torn(PaperLeft, top, w - 4 - PaperLeft, PaperHeight, who.Seat.Position * 3 + who.Seat.Team);
+        double top = ours ? 1 : Over - 1, middle = top + paperHeight / 2, textMiddle = top + PaperHeight / 2;       // the lines of text keep to the top part of a taller paper
+        var paper = Torn(PaperLeft, top, w - 4 - PaperLeft, paperHeight, who.Seat.Position * 3 + who.Seat.Team);
         dc.PushTransform(new TranslateTransform(2, 2.5));
         dc.DrawGeometry(Shade, null, paper);
         dc.Pop();
@@ -82,7 +101,7 @@ internal sealed class NamePlate : FrameworkElement
         dc.PushClip(paper);
         for (int i = 0; i < 22; i++)        // old paper has spots
         {
-            double x = PaperLeft + (w - PaperLeft) * Frac(i * 0.618 + 0.21), y = top + PaperHeight * Frac(i * 0.367 + 0.1 * who.Seat.Position);
+            double x = PaperLeft + (w - PaperLeft) * Frac(i * 0.618 + 0.21), y = top + paperHeight * Frac(i * 0.367 + 0.1 * who.Seat.Position);
             dc.DrawEllipse(i % 3 == 0 ? Light : Spot, null, new Point(x, y), 5 + 9 * Frac(i * 0.77), 3 + 6 * Frac(i * 0.53));
         }
         dc.DrawGeometry(null, Burnt, paper);
@@ -96,13 +115,15 @@ internal sealed class NamePlate : FrameworkElement
 
         double room = w - 4 - TextLeft - 8;
         double up = ours ? -4 : 1.5;
-        _name!.Draw(dc, TextLeft, middle - 17.5 + up, Ink, null, room);
+        if (_nameLines is { } lines)
+            for (int i = 0; i < lines.Length; i++) lines[i].Draw(dc, TextLeft, textMiddle - 17.5 + up + 1 + i * PlateName.Pitch, Ink, null, room);
+        else _name!.Draw(dc, TextLeft, textMiddle - 17.5 + up, Ink, null, room);
         // What a minion has left to do sits at the end of the health line, so its pips keep the whole edge (user, 2026-12-05: pips and "spells left" both).
         double noteWide = NoteText.Length > 0 ? Math.Min(_note!.Width, room * 0.52) + 12 : 0;
-        _health!.Draw(dc, TextLeft, middle + 3.5 + up, Red, RedEdge, noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room);
+        _health!.Draw(dc, TextLeft, textMiddle + 3.5 + up + _extra, Red, RedEdge, noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room);
         if (noteWide > 0)
         {
-            double from = w - 4 - 6 - noteWide, at = middle + 2 + up;
+            double from = w - 4 - 6 - noteWide, at = textMiddle + 2 + up + _extra;
             dc.DrawRoundedRectangle(Theme.Brush("#4a2d16"), new Pen(Theme.Brush("#e9cf97"), 1.2), new Rect(from, at, noteWide, 17), 4, 4);
             _note!.Draw(dc, from + 6, at + 3.4, Theme.Brush("#ffe9b0"), null, noteWide - 12);
         }
@@ -114,7 +135,7 @@ internal sealed class NamePlate : FrameworkElement
         dc.DrawEllipse(BadgeWood, null, badge, 11.2, 11.2);
         SchoolMarkGlyph.Draw(dc, who.SchoolId, Theme.Brush(Lively(who.SchoolId)), new Rect(badge.X - 8.6, badge.Y - 8.6, 17.2, 17.2));
 
-        double edge = ours ? top + PaperHeight : top;
+        double edge = ours ? top + paperHeight : top;
         const double r = 8.6;
         double apart = Math.Min(17.6, (w - 4 - TextLeft - 2 * r) / Math.Max(1, who.Pips.Count - 1));
         for (int i = 0; i < who.Pips.Count; i++) PipOrb.Draw(dc, new Point(TextLeft + r + i * apart, ours ? edge + 1.5 : edge - 0.5), r, who.Pips[i]);

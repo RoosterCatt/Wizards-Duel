@@ -39,6 +39,8 @@ internal sealed class BackpackPopup : Grid
     public event Action? DeckEditWanted;
     /// <summary>Saved and quit: leave the run for the modes page.</summary>
     public event Action? QuitWanted;
+    /// <summary>"End Run" was answered yes (U17): give the run up. The window deletes the save and goes to the run-start page; no floor is credited.</summary>
+    public event Action? EndRunWanted;
     public event Action<PlaySpeed>? SpeedChosen;
     /// <summary>"Add won cards to my deck" was switched (P1 note 7): the window saves it with the other settings.</summary>
     public event Action<bool>? AddWonChosen;
@@ -378,6 +380,7 @@ internal sealed class BackpackPopup : Grid
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         row.Children.Add(PageParts.Button("Save", "BackpackSave", () => _saveNote.Text = Save?.Invoke() == true ? "Saved." : "The run could not be saved."));
         row.Children.Add(PageParts.Button("Save and quit", "BackpackSaveQuit", SaveAndQuit, primary: true).With(b => b.Margin = new Thickness(14, 0, 0, 0)));
+        row.Children.Add(PageParts.Button("End Run", "BackpackEndRun", EndRun).With(b => b.Margin = new Thickness(14, 0, 0, 0)));
         stack.Children.Add(row);
         stack.Children.Add(_saveNote);
         return stack;
@@ -389,4 +392,14 @@ internal sealed class BackpackPopup : Grid
         if (Save?.Invoke() == true) QuitWanted?.Invoke();
         else _saveNote.Text = "The run could not be saved, so it was not closed.";
     }
+
+    /// <summary>"End Run" (U17): after one question (giving a run up cannot be undone) the window deletes the save and starts the player on a new run. It is an abandon: the floor does not count as cleared.</summary>
+    internal void EndRun()
+    {
+        if (!Sketch.Ask(Window.GetWindow(this), "End the run", EndRunWords, "End run", "Keep playing")) return;
+        EndRunWanted?.Invoke();
+    }
+
+    /// <summary>The question of <see cref="EndRun"/>.</summary>
+    internal const string EndRunWords = "End this run? The saved run is deleted for good and you start a new one. A run ended here does not count as a cleared floor.";
 }

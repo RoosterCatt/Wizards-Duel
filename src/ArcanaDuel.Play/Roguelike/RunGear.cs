@@ -189,15 +189,36 @@ public static class RunGear
     private static IReadOnlyList<Gear> Pieces(ContentPack pack, IReadOnlyList<string> ids) =>
         ids.Select(id => pack.Gear.FirstOrDefault(g => g.Id == id)).Where(g => g is not null).Select(g => g!).ToArray();
 
-    /// <summary>The item cards the worn gear brings into the deck (C7), spell by spell with the copies each piece gives, for the deck editor's bottom row. They are extra
-    /// cards: never in the <see cref="Run.Deck"/>, never counted against its limits, never enchanted (<see cref="DuelSetup.ItemCardsOf"/> puts them in the main deck of a duel).</summary>
+    /// <summary>The item cards the worn gear brings into the deck (C7), spell by spell with the copies each piece gives. They are extra
+    /// cards: never in the <see cref="Run.Deck"/>, never counted against its limits, never enchanted (<see cref="DuelSetup.ItemCardsOf"/> puts them in the main deck of a duel).
+    /// [U11] A card the player switched off (<see cref="Run.ItemCardsOff"/>) is NOT listed: it is not in the deck of the next duel, though the piece that brings it is still worn.</summary>
     public static IReadOnlyList<(Spell Spell, int Copies)> ItemCards(Run run, ContentPack pack) =>
-        Worn(run, pack).SelectMany(g => g.ItemCards).Select(ic => (pack.Spell(ic.SpellId), ic.Copies)).ToArray();
+        ItemCardSources(run, pack).Where(s => !IsItemCardOff(run, s.Piece.Id, s.Spell.Id)).Select(s => (s.Spell, s.Copies)).ToArray();
 
-    /// <summary>[W4, read-only] <see cref="ItemCards"/> with the piece that brings each one, so the deck editor can say where a card comes from and take that piece off when the card is
-    /// clicked. No rule: the same pieces and copies as <see cref="ItemCards"/>, in the same order.</summary>
+    /// <summary>[W4, read-only] Every item card of the worn gear WITH the piece that brings it, switched off or not, so the deck editor can say where a card comes from and show the ones that are
+    /// off (<see cref="IsItemCardOff"/>). No rule: the same pieces and copies as the gear lists, in the order of the gear.</summary>
     public static IReadOnlyList<(Spell Spell, int Copies, Gear Piece)> ItemCardSources(Run run, ContentPack pack) =>
         Worn(run, pack).SelectMany(g => g.ItemCards.Select(ic => (pack.Spell(ic.SpellId), ic.Copies, g))).ToArray();
+
+    /// <summary>[U11, ours] The key of a switched-off item card: the piece that brings it and the card. PER PIECE AND CARD, because that is one tile of the deck editor's bottom row (all the copies
+    /// the piece gives of that card): one click switches one tile. Two worn pieces that bring the same card are two tiles and switch apart. A gear id and a spell id never hold a bar.</summary>
+    public static string ItemKey(string pieceId, string spellId) => $"{pieceId}|{spellId}";
+
+    private static string PieceOfKey(string key) => key.IndexOf('|') is var bar and >= 0 ? key[..bar] : key;
+
+    /// <summary>True when the player switched this piece's item card off (<see cref="Run.ItemCardsOff"/>).</summary>
+    public static bool IsItemCardOff(Run run, string pieceId, string spellId) => run.ItemCardsOff.Contains(ItemKey(pieceId, spellId));
+
+    /// <summary>[U11, ours] Switches one item card of a WORN piece off (it was on) or back on (it was off), and nothing else: the piece stays worn, its stats and health stay, the deck is not touched.
+    /// A piece that is not worn, or that does not bring that card, changes nothing (the run comes back as it was).</summary>
+    public static Run SwitchItemCard(Run run, ContentPack pack, string pieceId, string spellId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        if (!ItemCardSources(run, pack).Any(s => s.Piece.Id == pieceId && s.Spell.Id == spellId)) return run;
+        string key = ItemKey(pieceId, spellId);
+        return run with { ItemCardsOff = run.ItemCardsOff.Contains(key) ? run.ItemCardsOff.Where(k => k != key).ToArray() : run.ItemCardsOff.Append(key).ToArray() };
+    }
 
     // ---- a full set of school gear (0.8.4.2, C9b) ----
 
@@ -244,6 +265,9 @@ public static class RunGear
         return known.Length > 0 ? known : null;
     }
 
+    /// <summary>[U11] The switched-off item cards for a seat of a plan: null when none (a plan with nothing switched off is the plan it always was).</summary>
+    internal static IReadOnlyList<string>? ItemsOff(Run run) => run.ItemCardsOff.Count > 0 ? run.ItemCardsOff : null;
+
     /// <summary>The wizard's maximum health, in a duel and between duels: the level's own and <see cref="Run.GearHealth"/>, the health of the worn gear.</summary>
     public static int MaxHealth(Run run)
     {
@@ -257,6 +281,8 @@ public static class RunGear
     {
         int gear = Pieces(pack, worn).Sum(g => g.MaxHealth);
         var moved = run with { GearWorn = worn, GearBag = bag, GearHealth = gear };
+        // [U11] A piece that is no longer worn takes its switches with it: put on again it brings all its cards.
+        if (moved.ItemCardsOff.Any(k => !worn.Contains(PieceOfKey(k)))) moved = moved with { ItemCardsOff = moved.ItemCardsOff.Where(k => worn.Contains(PieceOfKey(k))).ToArray() };
         return moved with { Health = Math.Clamp(run.Health + gear - run.GearHealth, 1, MaxHealth(moved)) };
     }
 

@@ -52,6 +52,8 @@ internal sealed class BackpackPopup : Border
     public event Action? DeckEditWanted;
     /// <summary>Saved and quit: leave the run for the modes page.</summary>
     public event Action? QuitWanted;
+    /// <summary>"End Run" was answered yes (U17): give the run up. The router deletes the save and goes to the run-start page; no floor is credited.</summary>
+    public event Action? EndRunWanted;
     public event Action<PlaySpeed>? SpeedChosen;
     /// <summary>"Add won cards to my deck" was switched (P1 note 7): the router saves it with the other settings.</summary>
     public event Action<bool>? AddWonChosen;
@@ -101,6 +103,8 @@ internal sealed class BackpackPopup : Border
     /// <summary>The Save board and the Save and quit board of the Save tab (null while another tab is shown).</summary>
     internal ActionButton? SaveButton { get; private set; }
     internal ActionButton? SaveQuitButton { get; private set; }
+    /// <summary>The End Run board of the Save tab (null while another tab is shown).</summary>
+    internal ActionButton? EndRunButton { get; private set; }
     /// <summary>The tab boards, in order.</summary>
     internal IReadOnlyList<(Tab Tab, PickButton Pick)> Tabs => _tabs;
     /// <summary>The speed boards of the Settings tab, in order (empty while another tab is shown).</summary>
@@ -120,7 +124,7 @@ internal sealed class BackpackPopup : Border
     internal void Show(Tab tab)
     {
         _tab = tab;
-        (EditDeckButton, SaveButton, SaveQuitButton) = (null, null, null);
+        (EditDeckButton, SaveButton, SaveQuitButton, EndRunButton) = (null, null, null, null);
         _speeds.Clear();
         foreach (var (t, pick) in _tabs) pick.On = t == tab;
         _content.Child = tab switch
@@ -478,6 +482,9 @@ internal sealed class BackpackPopup : Border
         SaveQuitButton.Margin = new Thickness(14, 0, 0, 0);
         row.Children.Add(SaveButton);
         row.Children.Add(SaveQuitButton);
+        EndRunButton = PageParts.Button("End Run", EndRun);
+        EndRunButton.Margin = new Thickness(14, 0, 0, 0);
+        row.Children.Add(EndRunButton);
         stack.Children.Add(row);
         stack.Children.Add(_saveNote);
         return stack;
@@ -541,4 +548,14 @@ internal sealed class BackpackPopup : Border
         e.Handled = true;
         Closed?.Invoke();
     }
+
+    /// <summary>"End Run" (U17): after one question (giving a run up cannot be undone; answered later, in the callback) the router deletes the save and starts the player on a new run. It is an abandon: the floor does not count as cleared.</summary>
+    internal void EndRun() =>
+        Sketch.Ask(_over ?? new Grid(), "End the run", EndRunWords, "End run", "Keep playing", answered: yes =>
+        {
+            if (yes) EndRunWanted?.Invoke();
+        });
+
+    /// <summary>The question of <see cref="EndRun"/>.</summary>
+    internal const string EndRunWords = "End this run? The saved run is deleted for good and you start a new one. A run ended here does not count as a cleared floor.";
 }

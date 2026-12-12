@@ -188,14 +188,11 @@ public sealed class RunGearScreensTests
     // ---- the deck editor's bottom row ----
 
     private static DeckGear Hold(Func<Run> read, Action<Run> write) =>
-        new(() => RunGear.Limits(read(), Pack), () => RunGear.ItemCardSources(read(), Pack), id =>
-        {
-            var deal = RunGear.Unequip(read(), Pack, id);
-            if (deal.Ok) write(deal.Run);
-        });
+        new(() => RunGear.Limits(read(), Pack), () => RunGear.ItemCardSources(read(), Pack), (piece, card) => write(RunGear.SwitchItemCard(read(), Pack, piece, card)),
+            IsOff: (piece, card) => RunGear.IsItemCardOff(read(), piece, card));
 
     [Fact]
-    public void DeckEditor_ItemCardRow_ListsTheWornGearsCards_ClickTakesThePieceOff_AndTheDeckSizeIgnoresThem() => Quiet(() =>
+    public void DeckEditor_ItemCardRow_ListsTheWornGearsCards_ClickSwitchesTheCardOffButThePieceStaysOn_AndTheDeckSizeIgnoresThem() => Quiet(() =>
     {
         var current = Geared();
         var deck = current.Deck!;
@@ -211,16 +208,36 @@ public sealed class RunGearScreensTests
         Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text == size);          // the size counts the deck's own cards only: 7 more did not move it
         Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
 
-        // A click on an item card takes the piece that brings it off; its cards leave the row, and the deck itself is not touched.
+        // U11: the head says what a click does now (the old words "take off the piece that brings it" are gone).
+        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.EndsWith("Click one to take it out of the deck (the gear stays on); click it again to put it back.", StringComparison.Ordinal));
+        Assert.DoesNotContain(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.Contains("take off the piece", StringComparison.Ordinal));
+        var worn = current.GearWorn.ToArray();
+        int maxHealth = RunGear.MaxHealth(current);
+
+        // A click on an item card switches THAT card out of the deck: its 5 copies leave the count, the tile stays (dimmed, so it can come back), and the piece that brings it STAYS WORN.
         Tap(ById(editor, "ItemCard_item.myth.moral-thump"));
-        Assert.DoesNotContain(PlainStick, current.GearWorn);
-        Assert.Contains(PlainStick, current.GearBag);
+        Assert.Equal(worn, current.GearWorn);
+        Assert.Contains(PlainStick, current.GearWorn);                    // today's code took the stick off: this is what U11 changes
+        Assert.DoesNotContain(PlainStick, current.GearBag);
+        Assert.Equal(maxHealth, RunGear.MaxHealth(current));
+        Assert.Equal(new[] { RunGear.ItemKey(PlainStick, "item.myth.moral-thump") }, current.ItemCardsOff);
         Sta.Layout(editor, 1280, 720);
-        Assert.Equal(2, editor.ItemTiles.Sum(t => t.Copies));
-        Assert.False(Has(editor, "ItemCard_item.myth.moral-thump"));
+        Assert.Equal(7, editor.ItemTiles.Sum(t => t.Copies));            // the row still lists all three tiles...
+        Assert.Equal(2, RunGear.ItemCards(current, Pack).Sum(c => c.Copies));      // ...but only 2 cards are in the deck now
+        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (2)", StringComparison.Ordinal));
+        Assert.Equal(0.45, ById(editor, "ItemCard_item.myth.moral-thump").Opacity);
+        Assert.EndsWith(", out of the deck", Said(editor, "ItemCard_item.myth.moral-thump"));
+        Assert.Equal(1.0, ById(editor, "ItemCard_item.myth.story-time").Opacity);       // CONTROL: another tile is untouched
         Assert.Same(deck, editor.Deck);
         Assert.Equal(inDeck, DeckRules.Count(editor.Deck, false));
         Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text == size);
+
+        // A second click puts it back.
+        Tap(ById(editor, "ItemCard_item.myth.moral-thump"));
+        Assert.Empty(current.ItemCardsOff);
+        Sta.Layout(editor, 1280, 720);
+        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
+        Assert.Equal(1.0, ById(editor, "ItemCard_item.myth.moral-thump").Opacity);
     });
 
     [Fact]
@@ -230,7 +247,7 @@ public sealed class RunGearScreensTests
         var tiny = new Deck("t", "Tiny", "fire", new[] { new DeckCard(one[0].Id, 2) });
         var pool = one.ToDictionary(s => s.Id, _ => 4);
         // A deck that may hold 2 cards: it holds 2, so a third is refused and says why.
-        var small = new DeckGear(() => new DeckLimits(2, 4, 6, 25), () => Array.Empty<(Spell, int, Gear)>(), _ => { });
+        var small = new DeckGear(() => new DeckLimits(2, 4, 6, 25), () => Array.Empty<(Spell, int, Gear)>(), (_, _) => { });
         var editor = new DeckEditor(Pack, tiny, 50, pool, _ => { }, schoolLocked: true, gear: small);
         Sta.Layout(editor, 1280, 720);
         editor.Click(one[1]);
@@ -238,7 +255,7 @@ public sealed class RunGearScreensTests
         Assert.Equal("The deck is full with 2 cards.", editor.Hint);
         Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text == "2 of 2 cards");
         // CONTROL: the same deck with today's limits takes the third card.
-        var plain = new DeckEditor(Pack, tiny, 50, pool, _ => { }, schoolLocked: true, gear: new DeckGear(() => DeckLimits.Standard, () => Array.Empty<(Spell, int, Gear)>(), _ => { }));
+        var plain = new DeckEditor(Pack, tiny, 50, pool, _ => { }, schoolLocked: true, gear: new DeckGear(() => DeckLimits.Standard, () => Array.Empty<(Spell, int, Gear)>(), (_, _) => { }));
         Sta.Layout(plain, 1280, 720);
         plain.Click(one[1]);
         Assert.Equal(3, DeckRules.Count(plain.Deck, false));
@@ -379,6 +396,41 @@ public sealed class RunGearScreensTests
         Assert.Equal(new[] { picks[1] }, step!.Run.GearBag);                          // only the one taken
         Assert.False(step.OffersReward);                                              // the gear IS the reward: no card pick follows
         Assert.Contains(40, step.Run.Done);
+    });
+
+    [Fact]
+    public void Chest_GivesXp_AndALevelUpItReachesIsOfferedAfterTheGear() => Quiet(() =>
+    {
+        // E2/U8: a level 12 wizard (needs 2255) at a level 12 chest: 30% of the model fight total at 12 = 30% of round-5(3.8 x 2255 = 8569) = 30% of 8570 = 2571 XP. 2571 - 2255 = 316 held in level 13.
+        var node = Node(EventKind.Treasure);
+        var page = new RunEventPage(Wizard(50), node, Pack);
+        Sta.Layout(page, 1280, 720);
+        Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text.Contains("It also gives you 2571 XP"));
+        StepResult? step = null;
+        page.Finished += s => step = s;
+        Click(page, "ChestOpen");
+        Sta.Layout(page, 1280, 720);
+        Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text.Contains("You gain 2571 XP") && t.Text.Contains("You reach level 13"));
+        Click(page, "ChestGear_0");
+        Assert.Equal((13, 316L), (step!.Run.Level, step.Run.Xp));
+        Assert.Equal(new[] { 13 }, step.LevelsReached);                                // the gear step carries the level on (the control: it used to drop it)
+        Assert.False(step.OffersReward);                                               // no card pick of its own ...
+        var offers = RunRewards.For(node, step, Pack);                                 // ... but the level-up pick follows the gear, as in the window's AfterStep
+        var pick = Assert.Single(offers);
+        Assert.Equal(13, pick.ForLevel);
+        Assert.NotEmpty(pick.Cards);
+
+        // Below a level-up (a level 13 wizard needs 2580 > 2571): the XP is still gained, no level, no pick.
+        var low = new RunEventPage(Wizard(50) with { Level = 13 }, node, Pack);
+        Sta.Layout(low, 1280, 720);
+        StepResult? none = null;
+        low.Finished += s => none = s;
+        Click(low, "ChestOpen");
+        Sta.Layout(low, 1280, 720);
+        Click(low, "ChestGear_0");
+        Assert.Equal((13, 2571L), (none!.Run.Level, none.Run.Xp));
+        Assert.Empty(none.LevelsReached);
+        Assert.Empty(RunRewards.For(node, none, Pack));
     });
 
     [Fact]

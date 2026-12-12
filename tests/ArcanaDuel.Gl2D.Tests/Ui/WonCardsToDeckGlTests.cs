@@ -219,6 +219,48 @@ public sealed class WonCardsToDeckGlTests : IDisposable
         if (!on) Assert.Equal(before, DeckRules.Count(after.Deck!, false));
     }
 
+    // ---- U35 (0.8.4.3): a fight INSIDE a RunEventPage must grant its level-up picks on the post-fight run, not a stale router field ----
+
+    [Fact]
+    public void A_fight_inside_a_run_event_page_grants_picks_on_the_post_fight_run_not_a_stale_field()
+    {
+        // The Gl2D twin of the WPF U35 repro. A mystery RunEventPage holds its own page.Run while the router field (run) is the pre-event copy; the router wires
+        // page.Finished -> AfterStep, which must adopt the fight's step.Run BEFORE ShowRewards applies the level-up picks. A stale field would build the picks and the
+        // save on the pre-fight run.
+        var router = Router("here");
+        NewRun(router);
+
+        int baseLevel = router.CurrentRun!.Level;
+        var node = new MapNode(99, 0, 0, EventKind.Mystery, baseLevel, Array.Empty<int>());
+        Private<object?>(router, "EnterNode", node);                                                  // the real router wiring: page.Finished -> AfterStep
+        var page = Expect<RunEventPage>(router, AppRouter.Route.RunEvent);
+        int baseColl = page.Run.Collection.Values.Sum();
+
+        // A fight ended inside the page, built from page.Run (mirrors PlayRunFight's `() => page.Run` base), advancing three levels -> three level-up card picks.
+        var afterFight = page.Run with { Level = baseLevel + 3 };
+        var step = new StepResult(afterFight, RunOver: false, OffersReward: false)
+        { LevelsReached = new[] { baseLevel + 1, baseLevel + 2, baseLevel + 3 } };
+        typeof(RunEventPage).GetField("_fighting", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, true);   // EventFight would set this; the fight is synthesized for determinism
+        page.FightEnded(step);          // mystery fight -> Finished(step) -> router.AfterStep -> run = step.Run -> ShowRewards
+
+        int picks = 0;
+        while (router.CurrentRoute == AppRouter.Route.RunReward)
+        {
+            var reward = Expect<RewardPickPage>(router, AppRouter.Route.RunReward);
+            Click(router.Host, reward.TakeButtons[0]);
+            picks++;
+        }
+        Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        Assert.Equal(3, picks);
+
+        var run = router.CurrentRun!;
+        Assert.Equal(baseLevel + 3, run.Level);                               // the field adopted the post-fight run, not the stale pre-event copy
+        Assert.Equal(baseColl + 3, run.Collection.Values.Sum());             // one owned card per pick, none lost
+        Assert.True(router.Rogue.TryLoad("Tester", out var saved, out _));
+        Assert.Equal(baseLevel + 3, saved!.Level);                           // the save on disk is the post-fight run with every pick
+        Assert.Equal(baseColl + 3, saved.Collection.Values.Sum());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
