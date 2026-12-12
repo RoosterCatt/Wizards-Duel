@@ -93,9 +93,9 @@ public class RunEventsTests
     {
         foreach (int level in new[] { 5, 20 })
         {
-            int enemies = RunDuels.EnemyCount(level);   // 1 below the threshold, 2 from it (user lever)
             var run = Fx.RunOf("storm", level, health: 300);
             var node = Fx.Node(level, EventKind.Dungeon, 11);
+            int enemies = RunDuels.EnemyCount(run, node);   // the fight's own enemy count (E1/U12: 1 below 15, seeded 50/50 15-30, 2 above 30)
             var fights = RunEvents.DungeonFights(run, node, Real);
 
             Assert.Equal(new[] { FightKind.Regular, FightKind.Elite, FightKind.Miniboss }, fights.Select(f => f.Kind));

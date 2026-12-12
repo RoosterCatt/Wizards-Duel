@@ -46,7 +46,7 @@ public class PvPCardLevelTests
             var old = DuelSetup.DealRandomDecks(Pack, WithoutDecks(plan), Array.Empty<Deck>(), _ => false);
             if (level < 50) uncappedAbove += old.SideB.Count(e => CardsOf(Pack, e.Deck!).Any(s => Above(s, level)));
         }
-        Assert.Equal(level < RunDuels.TwoEnemiesFromLevel ? 150 : 300, enemies); // one enemy below the two-enemy threshold, two from it
+        Assert.InRange(enemies, 150, 300);  // 1 to 2 enemies a seed over 150 seeds (E1/U12: 1 below 15, seeded 50/50 15-30, 2 above 30)
         if (level < 50) Assert.Equal(enemies, uncappedAbove);                   // CONTROL: without the cap EVERY enemy deck had one (measured 100%)
     }
 
@@ -91,7 +91,7 @@ public class PvPCardLevelTests
     {
         // The expected deck is replayed by hand: one roll of the plan's own row per seat, from the school's random pool, as DealRandomDecks always did.
         int checkedSeats = 0, rowOneHoldAbove = 0, holdAbove = 0;
-        foreach (int level in new[] { 1, 6, 25 })        // 25 is at/above the two-enemy threshold, so the seat count (240) and two-enemy coverage are kept
+        foreach (int level in new[] { 1, 6, 25 })        // 25 is the mid band (E1/U12): one or two enemies, seeded; levels 1 and 6 are one
             for (int seed = 1; seed <= 60; seed++)
             {
                 var plan = RunDuels.Duel(Hero(seed, level), Fx.Node(level, EventKind.Duel, 3), Pack).Plan;
@@ -109,7 +109,7 @@ public class PvPCardLevelTests
                     }
                 }
             }
-        Assert.Equal(60 + 60 + 120, checkedSeats);          // one enemy at levels 1 and 6, two at 25
+        Assert.InRange(checkedSeats, 60 + 60 + 60, 60 + 60 + 120);   // one enemy at levels 1 and 6; one or two at 25 (mid band, seeded)
         // CONTROL: nothing was cut: PvE decks (a level 1 row-one duel too) still hold cards above the level, so the cap is PvP's alone.
         Assert.True(rowOneHoldAbove > 0 && holdAbove > rowOneHoldAbove);
     }
@@ -117,7 +117,7 @@ public class PvPCardLevelTests
     [Fact]
     public void ASeatTakesExactlyOneRoll_TheCapOnlyShrinksThePool()
     {
-        // Level 25 = two enemies: the second seat's deck depends on the first seat having taken ONE roll, as before.
+        // Level 25 is the mid band (E1/U12: one or two, seeded): a two-seat fight's second seat deck depends on the first having taken ONE roll, as before.
         int seen = 0;
         for (int seed = 1; seed <= 80; seed++)
         {
@@ -131,7 +131,7 @@ public class PvPCardLevelTests
                 seen++;
             }
         }
-        Assert.Equal(160, seen);
+        Assert.InRange(seen, 80, 160);   // 80 seeds x 1-or-2 seats; the per-seat cap check ran on every seat it saw
     }
 
     // ---- the fallbacks: a small capped pool never crashes and never goes above the cap ----

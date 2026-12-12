@@ -80,6 +80,10 @@ public sealed record SeatPlan(string? School, string? Person = null, bool Easy =
     /// fields only cards at or below the fight's level, like the player's deck (<see cref="DeckRules.CapCharacterDeck"/>; its own boss spells excepted). null = uncapped, as before
     /// (also row-1 nodes, which are exempt). Ignored for a non-character seat (a plain wizard's cap is <see cref="DuelSetup.DealRandomDecks"/>'s <c>enemyCardLevelCap</c>).</summary>
     public int? CardLevelCap { get; init; }
+
+    /// <summary>[E1/U30, user] Extra pips this seat starts the duel with, beyond the normal start (roll-order step S2b): an ambush gives the player one per enemy beyond the first.
+    /// Each rolls for power like a gained pip. 0 (the default, every other seat) adds nothing and rolls nothing, so a non-ambush duel is unchanged.</summary>
+    public int ExtraStartingPips { get; init; }
 }
 
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and

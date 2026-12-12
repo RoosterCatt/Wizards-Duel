@@ -216,15 +216,17 @@ public class RunEnemiesTests
         var low = RunDuels.Duel(RunAt(1), Fx.Node(1), Pack, 0.0);
         Assert.Equal("rogue.wandering-dust-bunny", Assert.Single(low.Plan.SideB).Character);
         Assert.Equal(new long[] { 435 }, Runs.EnemyXp(Pack, low));
-        // A plain wizard seat (a floor without content, here the pack without its enemies): the formula at its level, an elite pays more. Level 20 so there are two seats (the
-        // two-enemy threshold is now 20): 3.8 x XpFor(20) 5760 / 2 seats = 10944 to the nearest 5, elite x1.5.
+        // A plain wizard seat (a floor without content, here the pack without its enemies): the formula at its level, an elite pays more. The per-enemy XP divides the level's XP
+        // by the LEVEL seat rule (E1/U12 keeps that divisor, so these numbers are byte-identical): 3.8 x XpFor(20) 5760 / 2 = 10944 -> 10945, elite x1.5 -> 16415. The ACTUAL seat
+        // count at level 20 is now the seeded 50/50, so we assert per-seat value (not a fixed count).
         var plain = RunDuels.Duel(RunAt(20), Fx.Node(20), Plain, 0.0);
         Assert.All(plain.Plan.SideB, s => Assert.Null(s.Character));
-        Assert.Equal(new long[] { 10945, 10945 }, Runs.EnemyXp(Plain, plain));      // 3.8 x 5760 / 2 = 10944
+        Assert.All(Runs.EnemyXp(Plain, plain), xp => Assert.Equal(10945L, xp));     // 3.8 x 5760 / 2 = 10944
         var eliteSeats = RunDuels.Duel(RunAt(20), Fx.Node(20), Plain, 1.0);
-        Assert.Equal(new long[] { 16415, 16415 }, Runs.EnemyXp(Plain, eliteSeats)); // 3.8 x 1.5 x 5760 / 2 = 16416
-        // The count is what gold is paid by: one number for each enemy.
-        Assert.Equal(2, Runs.EnemyXp(Pack, RunDuels.Duel(RunAt(20), Fx.Node(20), Pack)).Count);
+        Assert.All(Runs.EnemyXp(Plain, eliteSeats), xp => Assert.Equal(16415L, xp)); // 3.8 x 1.5 x 5760 / 2 = 16416
+        // The count is what gold is paid by: one number for each enemy seated.
+        var reg20 = RunDuels.Duel(RunAt(20), Fx.Node(20), Pack);
+        Assert.Equal(reg20.Plan.SideB.Count, Runs.EnemyXp(Pack, reg20).Count);
         // A character with no roguelike block (a 4v8 boss) is worth a regular of its level.
         var seat = new RunDuelPlan(boss.Plan with { SideB = new[] { new SeatPlan("death") { Character = "boss.death" } } }, new[] { false });
         Assert.Equal(new[] { Runs.FormulaXp(RoguelikeKind.Regular, 150) }, Runs.EnemyXp(Pack, seat));
@@ -349,16 +351,22 @@ public class RunEnemiesTests
         // Flaming Courier (31-36, one away). Level 45: only the Tin-Foil Knight (45-50) holds it, so the second seat is the next nearest, the Pebble Pirate (38-44, one away).
         var at30 = new HashSet<string>();
         var at45 = new HashSet<string>();
-        for (int seed = 1; seed <= 80; seed++)
+        int two30 = 0;
+        for (int seed = 1; seed <= 120; seed++)
         {
+            // Level 30 is the mid band (E1/U12): only the seeds that seated TWO enemies exercise the two-nearest-band rule.
             var d30 = RunDuels.Duel(RunAt(30, seed), Fx.Node(30), Pack, 0.0);
-            Assert.Equal(2, d30.Plan.SideB.Count);
-            Assert.Equal(2, Ids(d30).Distinct().Count());                              // never the same character twice while another is as near
-            at30.UnionWith(Ids(d30));
-            var d45 = RunDuels.Duel(RunAt(45, seed), Fx.Node(45), Pack, 0.0);
+            if (d30.Plan.SideB.Count == 2)
+            {
+                two30++;
+                Assert.Equal(2, Ids(d30).Distinct().Count());                          // never the same character twice while another is as near
+                at30.UnionWith(Ids(d30));
+            }
+            var d45 = RunDuels.Duel(RunAt(45, seed), Fx.Node(45), Pack, 0.0);          // level 45 (> 30): always two
             Assert.Equal(new[] { "rogue.tin-foil-knight", "rogue.pebble-pirate" }, Ids(d45));
             at45.UnionWith(Ids(d45));
         }
+        Assert.True(two30 > 20);                                                       // the mid band really seated two often enough to cover both bands
         Assert.Equal(new[] { "rogue.flaming-courier", "rogue.sleepy-pickpocket" }, at30.OrderBy(x => x));
         Assert.Equal(2, at45.Count);
     }
@@ -372,7 +380,9 @@ public class RunEnemiesTests
         {
             Assert.Equal(new[] { "rogue.honking-bugle" }, Ids(RunDuels.Duel(RunAt(8, seed), Fx.Node(8), Pack, 1.0)));
             Assert.Equal(new[] { true }, RunDuels.Duel(RunAt(8, seed), Fx.Node(8), Pack, 1.0).EnemyElite);
-            Assert.Equal(new[] { "rogue.tea-kettle-tyrant", "rogue.honking-bugle" }, Ids(RunDuels.Duel(RunAt(20, seed), Fx.Node(20), Pack, 1.0)));
+            // Level 20 is the mid band (E1/U12): check the two-elite pair only on the seeds that seated two.
+            var e20 = RunDuels.Duel(RunAt(20, seed), Fx.Node(20), Pack, 1.0);
+            if (e20.Plan.SideB.Count == 2) Assert.Equal(new[] { "rogue.tea-kettle-tyrant", "rogue.honking-bugle" }, Ids(e20));
             Assert.Equal(new[] { "rogue.rented-spook", "rogue.tea-kettle-tyrant" }, Ids(RunDuels.Duel(RunAt(45, seed), Fx.Node(45), Pack, 1.0)));
         }
         // CONTROL: at chance 0 the same nodes seat regulars, so the elites above are the flag's doing.

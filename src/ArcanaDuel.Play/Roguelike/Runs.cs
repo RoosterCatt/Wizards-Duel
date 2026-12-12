@@ -199,13 +199,13 @@ public static class Runs
 
     /// <summary>
     /// [ours] The XP of one enemy of this kind at this level: <see cref="FightFactor"/> x <see cref="KindFactor"/> x the XP the level needs, divided by the seats that fight
-    /// at that level (<see cref="RunDuels.EnemyCount"/> for a regular or elite; a miniboss and a boss fight alone, the XP of a boss node is its boss's and its elite's added),
+    /// at that level (<see cref="RunDuels.EnemyCountByLevel"/> for a regular or elite; a miniboss and a boss fight alone, the XP of a boss node is its boss's and its elite's added),
     /// rounded to the nearest 5, at least 5. The level is kept inside 1 to 180.
     /// </summary>
     public static long FormulaXp(RoguelikeKind kind, int level)
     {
         int at = Math.Clamp(level, 1, RunLevels.MaxLevel);
-        int seats = kind is RoguelikeKind.Regular or RoguelikeKind.Elite ? RunDuels.EnemyCount(at) : 1;
+        int seats = kind is RoguelikeKind.Regular or RoguelikeKind.Elite ? RunDuels.EnemyCountByLevel(at) : 1;
         double xp = FightFactor * KindFactor(kind) * RunLevels.XpFor(at) / seats;
         return Math.Max(5, (long)Math.Floor(xp / 5 + 0.5) * 5);
     }

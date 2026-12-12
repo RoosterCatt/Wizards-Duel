@@ -167,6 +167,12 @@ public sealed partial class DuelEngine
             foreach (var c in startSide == 0 ? duel.TeamB : duel.TeamA)
                 GeneratePip(duel, c, onEvent);
 
+        // SETUP S2b (E1/U30): a combatant granted extra starting pips (an ambush gives the player enemies-1) gains them now, in turn order, each a GeneratePip that rolls
+        // for power like a gained pip. ExtraStartingPips == 0 => no GeneratePip call => no roll, so a non-ambush duel consumes byte-identically to before.
+        foreach (var c in order)
+            for (int i = 0; i < c.ExtraStartingPips; i++)
+                GeneratePip(duel, c, onEvent);
+
         // SETUP S3: opening hands, in turn order.
         foreach (var c in order) Refill(c, onEvent);
 

@@ -5365,7 +5365,7 @@
       "id": "deck.rogue.one-eyed-hall-monitor", "name": "One-Eyed Hall Monitor (enemy deck)", "school": "myth",
       "about": "A small, grumpy thing of the first floor.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "myth.dusk-flutter", "copies": 3 }, { "spell": "myth.rockjaw-brute", "copies": 3 }, { "spell": "myth.troll-temp-agency", "copies": 2 }, { "spell": "myth.hollow-snare", "copies": 2 } ]
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 4 }, { "spell": "myth.rockjaw-brute", "copies": 3 }, { "spell": "myth.hollow-snare", "copies": 3 } ]
     },
     {
       "id": "deck.rogue.gravel-sphinx-intern", "name": "Gravel Sphinx Intern (enemy deck)", "school": "ice",
@@ -5377,19 +5377,19 @@
       "id": "deck.rogue.thundercloud-doorman", "name": "Thundercloud Doorman (enemy deck)", "school": "storm",
       "about": "A small, grumpy thing of the first floor.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "storm.static-newt", "copies": 2 }, { "spell": "storm.cutting-wind", "copies": 2 }, { "spell": "storm.bolt-buckler", "copies": 2 }, { "spell": "storm.flat-battery", "copies": 2 }, { "spell": "storm.squall-ray", "copies": 2 }, { "spell": "storm.arc-edge", "copies": 2 }, { "spell": "storm.elevator-music", "copies": 2 }, { "spell": "storm.leaky-faucet", "copies": 2 }, { "spell": "storm.lodestone-sentinel", "copies": 2 }, { "spell": "storm.snare-gust", "copies": 2 } ]
+      "cards": [ { "spell": "storm.static-newt", "copies": 2 }, { "spell": "storm.cutting-wind", "copies": 2 }, { "spell": "storm.groundwire-plate", "copies": 2 }, { "spell": "storm.bolt-buckler", "copies": 2 }, { "spell": "storm.flat-battery", "copies": 2 }, { "spell": "storm.squall-ray", "copies": 2 }, { "spell": "storm.arc-edge", "copies": 2 }, { "spell": "storm.elevator-music", "copies": 2 }, { "spell": "storm.lodestone-sentinel", "copies": 2 }, { "spell": "storm.snare-gust", "copies": 2 } ]
     },
     {
       "id": "deck.rogue.sleepy-pickpocket", "name": "Sleepy Pickpocket (enemy deck)", "school": "balance",
       "about": "A small, grumpy thing of the first floor.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "balance.abacus-beetle", "copies": 2 }, { "spell": "balance.lopsided-ledger", "copies": 2 }, { "spell": "balance.dune-skipper", "copies": 2 }, { "spell": "balance.audit-mark", "copies": 2 }, { "spell": "balance.coach-crocodile", "copies": 2 }, { "spell": "balance.even-edge", "copies": 2 }, { "spell": "balance.spare-hands", "copies": 1 }, { "spell": "balance.tally-reset", "copies": 1 }, { "spell": "balance.weathervane-golem", "copies": 2 }, { "spell": "balance.team-building-exercise", "copies": 2 } ]
+      "cards": [ { "spell": "balance.abacus-beetle", "copies": 2 }, { "spell": "balance.lopsided-ledger", "copies": 2 }, { "spell": "balance.dune-skipper", "copies": 2 }, { "spell": "balance.audit-mark", "copies": 2 }, { "spell": "balance.even-edge", "copies": 2 }, { "spell": "balance.spare-hands", "copies": 1 }, { "spell": "balance.tally-reset", "copies": 1 }, { "spell": "balance.threefold-slump", "copies": 2 }, { "spell": "balance.weathervane-golem", "copies": 2 }, { "spell": "balance.team-building-exercise", "copies": 2 } ]
     },
     {
       "id": "deck.rogue.flaming-courier", "name": "Flaming Courier (enemy deck)", "school": "fire",
       "about": "A small, grumpy thing of the first floor.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "fire.spark", "copies": 2 }, { "spell": "fire.scorch-lance", "copies": 2 }, { "spell": "fire.cinder-strike", "copies": 2 }, { "spell": "fire.borrowed-warmth", "copies": 2 }, { "spell": "fire.very-bad-dog", "copies": 2 }, { "spell": "fire.glass-of-warm-milk", "copies": 2 }, { "spell": "fire.kiln-sentinel", "copies": 2 }, { "spell": "fire.kindled-snare", "copies": 2 }, { "spell": "fire.fired-over-lunch", "copies": 2 }, { "spell": "fire.grumpy-campfire", "copies": 2 }, { "spell": "fire.heat-wave", "copies": 2 } ]
+      "cards": [ { "spell": "fire.spark", "copies": 2 }, { "spell": "fire.scorch-lance", "copies": 2 }, { "spell": "fire.cinder-strike", "copies": 2 }, { "spell": "fire.damp-matches", "copies": 2 }, { "spell": "fire.borrowed-warmth", "copies": 2 }, { "spell": "fire.very-bad-dog", "copies": 2 }, { "spell": "fire.glass-of-warm-milk", "copies": 2 }, { "spell": "fire.kiln-sentinel", "copies": 2 }, { "spell": "fire.kindled-snare", "copies": 2 }, { "spell": "fire.fired-over-lunch", "copies": 2 }, { "spell": "fire.heat-wave", "copies": 2 } ]
     },
     {
       "id": "deck.rogue.pebble-pirate", "name": "Pebble Pirate (enemy deck)", "school": "life",
@@ -5407,13 +5407,13 @@
       "id": "deck.rogue.honking-bugle", "name": "Honking Bugle (enemy deck)", "school": "myth",
       "about": "A tougher thing of the first floor, with its own idea of how to win.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "myth.dusk-flutter", "copies": 3 }, { "spell": "myth.rockjaw-brute", "copies": 3 }, { "spell": "myth.troll-temp-agency", "copies": 2 }, { "spell": "myth.hollow-snare", "copies": 2 } ]
+      "cards": [ { "spell": "myth.dusk-flutter", "copies": 4 }, { "spell": "myth.rockjaw-brute", "copies": 3 }, { "spell": "myth.hollow-snare", "copies": 3 } ]
     },
     {
       "id": "deck.rogue.tea-kettle-tyrant", "name": "Tea-Kettle Tyrant (enemy deck)", "school": "balance",
       "about": "A tougher thing of the first floor, with its own idea of how to win.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "balance.abacus-beetle", "copies": 2 }, { "spell": "balance.lopsided-ledger", "copies": 2 }, { "spell": "balance.dune-skipper", "copies": 2 }, { "spell": "balance.audit-mark", "copies": 2 }, { "spell": "balance.coach-crocodile", "copies": 2 }, { "spell": "balance.even-edge", "copies": 2 }, { "spell": "balance.spare-hands", "copies": 1 }, { "spell": "balance.tally-reset", "copies": 1 }, { "spell": "balance.weathervane-golem", "copies": 2 }, { "spell": "balance.team-building-exercise", "copies": 2 }, { "spell": "balance.three-sided-coin", "copies": 2 }, { "spell": "balance.speeding-ticket", "copies": 2 } ]
+      "cards": [ { "spell": "balance.abacus-beetle", "copies": 2 }, { "spell": "balance.lopsided-ledger", "copies": 2 }, { "spell": "balance.dune-skipper", "copies": 2 }, { "spell": "balance.audit-mark", "copies": 2 }, { "spell": "balance.even-edge", "copies": 2 }, { "spell": "balance.spare-hands", "copies": 1 }, { "spell": "balance.tally-reset", "copies": 1 }, { "spell": "balance.threefold-slump", "copies": 2 }, { "spell": "balance.weathervane-golem", "copies": 2 }, { "spell": "balance.team-building-exercise", "copies": 2 }, { "spell": "balance.three-sided-coin", "copies": 2 }, { "spell": "balance.speeding-ticket", "copies": 2 } ]
     },
     {
       "id": "deck.rogue.rented-spook", "name": "Rented Spook (enemy deck)", "school": "death",

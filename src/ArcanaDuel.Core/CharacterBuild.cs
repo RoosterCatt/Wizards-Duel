@@ -32,6 +32,9 @@ public sealed record CharacterBuild(string Name, string SchoolId)
     public bool StunImmune { get; init; }
     public bool Unbeguilable { get; init; }
 
+    /// <summary>The build is of a character of the card file played as a seat (see <see cref="Combatant.IsCharacter"/>).</summary>
+    public bool IsCharacter { get; init; }
+
     /// <summary>A boss's cheats (boss-4v8.md part C).</summary>
     public IReadOnlyList<Cheat> Cheats { get; init; } = Array.Empty<Cheat>();
 
@@ -83,7 +86,7 @@ public sealed record CharacterBuild(string Name, string SchoolId)
             DamageBoost = s.DamageBoost, HealingOut = s.HealingOut, HealingIn = s.HealingIn,
             DamageBySchool = s.DamageBySchool, AccuracyBySchool = s.AccuracyBySchool, CritBySchool = s.CritBySchool,
             BlockBySchool = s.BlockBySchool, PierceBySchool = s.PierceBySchool,
-            StunImmune = StunImmune, Unbeguilable = Unbeguilable, Cheats = Cheats,
+            StunImmune = StunImmune, Unbeguilable = Unbeguilable, Cheats = Cheats, IsCharacter = IsCharacter,
         };
     }
 }

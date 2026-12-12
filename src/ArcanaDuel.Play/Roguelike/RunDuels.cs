@@ -16,21 +16,36 @@ public sealed record RunDuelPlan(DuelPlan Plan, IReadOnlyList<bool> EnemyElite);
 /// </summary>
 public static class RunDuels
 {
-    /// <summary>[user] One enemy below this level, two from it. (P1 Wave 3: the user moved this from 10 to 20 — "lets try row 8" — so two enemies start at Arc 1 row 8, node level 22.)</summary>
+    /// <summary>[user] Historic single two-enemy threshold (P1 Wave 3: moved from 10 to 20). Since E1/U12 the ACTUAL number of enemies in a fight comes from <see cref="EnemyCount"/>
+    /// (1-14 one, 15-30 one-or-two 50/50, &gt;30 two). This constant now governs only the XP SEAT DIVISOR (<see cref="EnemyCountByLevel"/>): the per-enemy XP keeps dividing the
+    /// level's XP by this historic level rule, so every authored character XP, <see cref="Runs.EliteXp"/> and campfire/story XP stay byte-identical to before.</summary>
     public const int TwoEnemiesFromLevel = 20;
 
     /// <summary>[ours] The chance that an enemy slot is an elite.</summary>
     public const double EliteChance = 0.08;
 
-    /// <summary>How many enemies a regular or PvP duel at this level has.</summary>
-    public static int EnemyCount(int level) => level < TwoEnemiesFromLevel ? 1 : 2;
+    /// <summary>The historic level-based seat count (one below <see cref="TwoEnemiesFromLevel"/>, two from it). Used ONLY as the XP divisor in <see cref="Runs.FormulaXp"/> so XP
+    /// numbers are unchanged by E1/U12; it is NOT the number of enemies a fight seats (that is <see cref="EnemyCount"/>).</summary>
+    internal static int EnemyCountByLevel(int level) => level < TwoEnemiesFromLevel ? 1 : 2;
+
+    /// <summary>[user, E1/U12] How many enemies a regular or PvP duel at this node has: levels 1-14 one enemy, levels 15-30 one OR two at 50/50, levels above 30 always two.
+    /// The 50/50 is a SEEDED roll of our own (purpose "enemycount"), independent of the duel's <see cref="IRandom"/> and deterministic per run and node, so the same (seed, arc, node)
+    /// always gives the same count and no existing roll shifts. (Boss and ambush nodes seat their own counts and never call this.)</summary>
+    public static int EnemyCount(Run run, MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.Level <= 14) return 1;
+        if (node.Level > 30) return 2;
+        return new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "enemycount")).NextDouble() < 0.5 ? 1 : 2;
+    }
 
     /// <summary>The duel of a Duel or PvPDuel node.</summary>
     public static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack) => Duel(run, node, pack, EliteChance);
 
     internal static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack, double eliteChance) =>
         node.Kind == EventKind.Boss && Boss(run, node, pack) is { } boss ? boss
-            : Against(run, node, pack, EnemyCount(node.Level), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE);
+            : Against(run, node, pack, EnemyCount(run, node), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE);
 
     /// <summary>The duel of a floor's boss node: the floor's boss and the elite beside it (<see cref="RunEnemies.BossSeats(Arc)"/>), PvE, at the node's level (the characters
     /// have their own). Null when the floor has no boss characters in the pack.</summary>
@@ -53,13 +68,14 @@ public static class RunDuels
     /// school, the elite flag, the teammates and the duel are the same as before, so nothing else in the plan moves. A PvP fight and a fight at another level
     /// (<paramref name="enemyLevel"/>) stay plain wizards.</summary>
     internal static RunDuelPlan Against(Run run, MapNode node, ContentPack pack, int enemies, double eliteChance, DuelFormat format, string stage = "",
-        int teammates = 0, int? enemyLevel = null, FightKind kind = FightKind.Regular)
+        int teammates = 0, int? enemyLevel = null, FightKind kind = FightKind.Regular, int playerExtraPips = 0)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(pack);
 
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack) } };
+        // [E1/U30] playerExtraPips > 0 only for an ambush (enemies-1): every other fight leaves the player seat at 0 and so unchanged.
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ExtraStartingPips = playerExtraPips } };
         // Teammates (a team duel): computer wizards of the PLAYER's level on side A after the player (place 1 on), each school rolled apart ("mateschool{j}")
         // from the enemies' ("enemyschool{i}"). Full health, a deck dealt below like an enemy's. The player is always seat 0.
         for (int j = 0; j < teammates; j++)
@@ -118,7 +134,8 @@ public static class RunDuels
         return outcome.Kind switch
         {
             MysteryKind.Team => Against(run, node, pack, outcome.TeamSize, eliteChance, DuelFormat.PvE, teammates: outcome.TeamSize - 1),
-            MysteryKind.Ambush => Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE),
+            // [E1/U30] An ambush gives the player one extra starting pip per enemy beyond the first (enemies-1, 0 when Enemies <= 1). Every other path leaves the player seat at 0.
+            MysteryKind.Ambush => Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE, playerExtraPips: Math.Max(0, outcome.Enemies - 1)),
             MysteryKind.PvP => Against(run, node, pack, 1, eliteChance, DuelFormat.PvPAlternating, enemyLevel: outcome.WizardLevel),
             MysteryKind.Miniboss => Against(run, node, pack, 1, 0.0, DuelFormat.PvE, kind: FightKind.Miniboss),
             _ => throw new ArgumentException($"A '{outcome.Kind}' outcome is not a fight of its own.", nameof(outcome)),

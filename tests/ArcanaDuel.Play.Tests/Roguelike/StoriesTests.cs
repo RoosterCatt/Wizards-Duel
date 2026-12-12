@@ -25,7 +25,7 @@ public class StoriesTests
     private static List<string> ProblemsOf(IReadOnlyList<Story> stories)
     {
         var problems = new List<string>();
-        int most = RunDuels.EnemyCount(RunLevels.MaxLevel);                  // gold: the enemies of a duel, 1 or 2
+        int most = RunDuels.EnemyCountByLevel(RunLevels.MaxLevel);           // gold: the most enemies a duel is worth, 1 or 2 (the level divisor; two from the threshold)
         foreach (var story in stories)
         {
             if (story.Choices.Count != 3) problems.Add($"{story.Id}: {story.Choices.Count} choices");

@@ -225,6 +225,8 @@ internal static class DuelSetup
                 var gear = GearOf(pack, seats[i].GearIds);
                 var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
+                // [E1/U30] Extra starting pips of the plan (an ambush's player seat): only the player seat ever carries > 0, so every other seat is built as before.
+                if (seats[i].ExtraStartingPips > 0) c.GrantStartingPips(seats[i].ExtraStartingPips);
                 levels[c] = seatLevel;
                 if (seats[i].Person is not null) controllers[c] = person(new Seat(team, i));
                 else
@@ -258,7 +260,7 @@ internal static class DuelSetup
     {
         // The deck the character fights with (P1 note 3: capped to the node level for a run's enemy): used both for the drawn cards (CardPiles below) and the build's own Deck metadata.
         var deck = cardLevelCap is int cap ? DeckRules.CapCharacterDeck(pack, def.Build.Deck!, cap) : def.Build.Deck!;
-        var build = def.Build with { Deck = deck };
+        var build = def.Build with { Deck = deck, IsCharacter = true };
         // A boss's deck may hold the spells only bosses have.
         List<Spell> Cards(IReadOnlyList<DeckCard> cards) => cards.SelectMany(c => Enumerable.Repeat(pack.AnySpell(c.SpellId) ?? pack.Spell(c.SpellId), c.Copies)).ToList();
         var main = Cards(deck.Cards);

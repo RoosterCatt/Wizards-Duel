@@ -172,6 +172,18 @@ public sealed class DuelState
         return others.Length > 0 ? others : enemies;
     }
 
+    /// <summary>What a computer wizard goes for when the enemy wizards it was handed are ALL pacified (<see cref="Combatant.Threat"/> &lt; 0)
+    /// and none taunts: their living minions instead, so it attacks a standing minion rather than a wizard it was told to leave alone (U16).
+    /// The two wizard AIs filter minions out of their enemy list, so without this a pacify with a living minion still falls through to the
+    /// pacified wizard. With nobody pacified (or a taunter or a non-pacified wizard present) the wizards are returned unchanged and minions
+    /// stay ignored, so normal targeting is untouched.</summary>
+    public IReadOnlyList<Combatant> PacifyRedirected(Combatant actor, IReadOnlyList<Combatant> enemyWizards)
+    {
+        if (enemyWizards.Count == 0 || enemyWizards.Any(e => e.Threat >= 0)) return enemyWizards;
+        var minions = EnemiesOf(actor).Where(c => c.AsMinion is not null).ToArray();
+        return minions.Length > 0 ? minions : enemyWizards;
+    }
+
     private Combatant[] Fighting(IReadOnlyList<Combatant> team) =>
         TeamA.Concat(TeamB).Where(c => ReferenceEquals(TeamOf(c), team) && c.AsMinion is not { Arriving: true }).ToArray();
 
@@ -197,8 +209,9 @@ public sealed class DuelState
     /// <summary>The order of the places of a side: the places of the circle, each with the pet place behind it right after it.</summary>
     public static int OrderOf(Combatant c) => c.Place >= 0 ? 2 * c.Place : 2 * SlotOf(c.Place) + 1;
 
-    /// <summary>How many minions this wizard may have on the free places of the circle at a time.</summary>
-    public static int MostMinions(Combatant wizard) => wizard.OwnSchoolId == "myth" ? MythMinions : 1;
+    /// <summary>How many minions this wizard may have on the free places of the circle at a time. A character of the card file (an enemy, a boss, a creature,
+    /// <see cref="Combatant.IsCharacter"/>) has one at most, a Myth one too (user, GN).</summary>
+    public static int MostMinions(Combatant wizard) => wizard.OwnSchoolId == "myth" && !wizard.IsCharacter ? MythMinions : 1;
 
     private static bool Usable(Combatant minion) => minion is { IsDefeated: false, AsMinion: { Arriving: false, Borrower: null } };
 
