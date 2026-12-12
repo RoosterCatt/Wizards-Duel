@@ -400,6 +400,30 @@ public class RunPoolsTests
     }
 
     [Fact]
+    public void Rule9_LevelUpPick_WithFile_LeftIsTheUniversalPool_MiddleAndRightTheSchoolPool()
+    {
+        // [user 2026-12-11] With a file, Universal = the file's Universal pool, whatever the card's school; the middle and right come from the school's own pool.
+        // Universal pool at lane 1: two seven-school cards of OTHER schools (balance.x, ice.y), a storm card only in the Universal pool (storm.u), and storm.both, which the storm pool
+        // also holds (school wins: it is a school card). sun.out is in no pool. Storm pool: storm.a lane 1, storm.b lane 3 (highest), storm.both lane 2.
+        var pack = Applied(Pack(Dmg("storm.a", "storm", 1), Dmg("storm.b", "storm", 1), Dmg("storm.both", "storm", 1), Dmg("storm.u", "storm", 1),
+                                Dmg("balance.x", "balance", 1), Dmg("ice.y", "ice", 1), Dmg("sun.out", "sun", 1)),
+            """{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{"1":["balance.x","ice.y","storm.u","storm.both"]},"pools":{"storm":{"1":["storm.a"],"3":["storm.b"],"2":["storm.both"]}}},"bazaar":{"universal":{},"pools":{},"prices":{}},"gear":{"pools":{}}}""");
+        var lefts = new HashSet<string>();
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var pick = Rewards.LevelUpPick(Storm(4), pack, seed);
+            Assert.Equal(3, pick.Count);
+            Assert.Contains(pick[0].Id, new[] { "balance.x", "ice.y", "storm.u" });   // LEFT: the Universal pool only (storm.both is the school's)
+            Assert.Equal("storm.b", pick[1].Id);                                       // MIDDLE: highest lane of the school pool, never a Universal card
+            Assert.Contains(pick[2].Id, new[] { "storm.a", "storm.both" });            // RIGHT: the school pool, not the middle
+            Assert.DoesNotContain("sun.out", pick.Select(s => s.Id));                  // a card in no pool is never offered
+            lefts.Add(pick[0].Id);
+        }
+        // CONTROL (the rule breaks if Universal meant "not one of the seven schools" again): every Universal-pool card turns up on the left, the seven-school ones included.
+        Assert.Equal(new[] { "balance.x", "ice.y", "storm.u" }, lefts.Order().ToArray());
+    }
+
+    [Fact]
     public void Rule9_LevelUpPick_WithNoFile_UsesOwnLevelsAndNonSevenUniversal()
     {
         // No file: own-school by the card's own level, Universal = a card of a school that is not one of the seven. A seven-school card of another school (fire) is never in a storm pick.
