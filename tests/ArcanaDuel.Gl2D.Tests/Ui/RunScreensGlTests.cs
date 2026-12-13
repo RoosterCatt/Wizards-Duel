@@ -146,6 +146,9 @@ public sealed class RunScreensGlTests : IDisposable
         var start = Expect<RunStartPage>(router, AppRouter.Route.RunStart);
         start.ChooseSchool(school);
         ClickButton(router, "Start the run");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        ClickButton(router, "Collection only");
+        ClickButton(router, "Take them all");
         return Expect<RunMapPage>(router, AppRouter.Route.RunMap);
     }
 
@@ -203,6 +206,9 @@ public sealed class RunScreensGlTests : IDisposable
         Assert.Equal(1, start.Floor);                                  // a floor that is not offered does nothing
         start.ChooseSchool("ice");
         ClickButton(router, "Start the run");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        ClickButton(router, "Collection only");
+        ClickButton(router, "Take them all");
 
         var map = Expect<RunMapPage>(router, AppRouter.Route.RunMap);
         var run = router.CurrentRun!;
@@ -351,6 +357,9 @@ public sealed class RunScreensGlTests : IDisposable
         // It is a NEW run: choose a school, start, and the same path as any first run gives a map and a save again.
         start.ChooseSchool("ice");
         ClickButton(router, "Start the run");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        ClickButton(router, "Collection only");
+        ClickButton(router, "Take them all");
         Expect<RunMapPage>(router, AppRouter.Route.RunMap);
         Assert.Equal("ice", router.CurrentRun!.School);
         Assert.True(router.Rogue.Exists("Tester"));
@@ -732,6 +741,15 @@ public sealed class RunScreensGlTests : IDisposable
                 var choice = story.Choices[i];
                 Click(host, p.Button($"StoryChoice_{i}")!);
                 Frame(host);
+                // [U26] A pack reward first asks a 3-way kind choice; pick a kind, then the reward resolves as the others do.
+                if (choice.Reward.Kind == StoryRewardKind.Pack)
+                {
+                    Assert.Null(p.StoryGave);                                              // not resolved until a kind is chosen
+                    var kindIds = p.ButtonIds.Where(bid => bid.StartsWith("StoryPack_", StringComparison.Ordinal)).ToArray();
+                    Assert.NotEmpty(kindIds);
+                    Click(host, p.Button(kindIds[0])!);
+                    Frame(host);
+                }
                 Assert.Null(step);                                                         // the step ends with Continue, not with the click
                 Assert.Equal(new[] { "EventContinue" }, p.ButtonIds);
                 Assert.Contains(p.StoryGave!.Words, Words(p));

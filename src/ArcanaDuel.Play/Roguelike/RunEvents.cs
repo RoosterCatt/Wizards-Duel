@@ -171,13 +171,16 @@ public static class RunEvents
     }
 
     /// <summary>What the dungeon gives after the third fight (call it with the run as it is then: the level may have risen). Two gear picks of 3 (<see cref="RunGear.DungeonPieces"/>), the school
-    /// spell, and a pack of each kind of <see cref="Rewards.PackKinds"/> that has a card (each rolled apart: the purpose is <c>"dungeon-pack-" + kind</c>). The player picks one kind.</summary>
+    /// spell, and a 5-card pack for each kind of the U26 choice (<see cref="Rewards.PackChoiceKinds"/>: Universal, the seven schools, the seeded "other") that has a card (each rolled apart: the
+    /// purpose is <c>"dungeon-pack-" + kind</c>). The player picks one kind.</summary>
     public static DungeonReward DungeonRewards(Run run, MapNode node, ContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(pack);
-        var packs = Rewards.PackKinds
+        // [U26/E3c] The kind choice is narrowed to Universal, a school of the player's choice, and the seeded "other" kind (no longer the flat up-to-nine list); the pack stays 5 cards.
+        int otherSeed = RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other");
+        var packs = Rewards.PackChoiceKinds(run, otherSeed)
             .Select(kind => new DungeonPack(kind, Rewards.PackKindName(kind), Rewards.PackOfKind(run, pack, kind, RunSeeds.For(run.Seed, run.Arc, node.Id, "dungeon-pack-" + kind))))
             .Where(p => p.Cards.Count > 0).ToArray();
         return new DungeonReward(RunGear.DungeonPieces(run, node, pack),

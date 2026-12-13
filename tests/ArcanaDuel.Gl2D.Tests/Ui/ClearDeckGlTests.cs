@@ -210,6 +210,9 @@ public sealed class ClearDeckGlTests : IDisposable
         ClickButton(router, modes.GoButton.Text);
         Expect<RunStartPage>(router, AppRouter.Route.RunStart).ChooseSchool("ice");
         ClickButton(router, "Start the run");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        ClickButton(router, "Collection only");
+        ClickButton(router, "Take them all");
         return Expect<RunMapPage>(router, AppRouter.Route.RunMap);
     }
 

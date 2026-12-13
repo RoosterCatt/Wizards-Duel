@@ -79,6 +79,11 @@ public sealed record Settings
     /// (<see cref="Roguelike.Runs.GainCards"/>). Changes the state of a run, never a roll.</summary>
     public bool AddWonCardsToDeck { get; init; } = true;
 
+    /// <summary>"Keep a copy of the run save at every reward pick" (user, 0.8.4.3, U40), in the Backpack's Settings tab of a roguelike run. False (the default, also for an old save with no such
+    /// field) = nothing extra is written. True = each reward pick writes a timestamped COPY of the run beside the live save (<see cref="Roguelike.RunStore.SaveCopy"/>, the newest
+    /// <see cref="Roguelike.RunStore.MaxCopies"/> kept), so a lost pick can be looked at afterwards. Never changes the run or a roll.</summary>
+    public bool KeepRunSaveCopyAtEveryRewardPick { get; init; }
+
     /// <summary>Reads the settings in <paramref name="folder"/>. Never throws.</summary>
     public static Settings Load(string folder)
     {
@@ -127,6 +132,7 @@ public sealed record Settings
             ["lastAddress"] = LastAddress,
             ["warnOnDraftDone"] = WarnOnDraftDone,
             ["addWonCardsToDeck"] = AddWonCardsToDeck,
+            ["keepRunSaveCopyAtEveryRewardPick"] = KeepRunSaveCopyAtEveryRewardPick,
             ["rules"] = new JsonObject
             {
                 ["pveSeconds"] = Rules.PvESeconds, ["pvpSeconds"] = Rules.PvPSeconds, ["fastPvp"] = Rules.FastPvP,
@@ -243,6 +249,7 @@ public sealed record Settings
             LastPlayer = Str(root, "lastPlayer"), LastAddress = Str(root, "lastAddress"),
             WarnOnDraftDone = Bool(root, "warnOnDraftDone") ?? defaults.WarnOnDraftDone,
             AddWonCardsToDeck = Bool(root, "addWonCardsToDeck") ?? defaults.AddWonCardsToDeck,
+            KeepRunSaveCopyAtEveryRewardPick = Bool(root, "keepRunSaveCopyAtEveryRewardPick") ?? defaults.KeepRunSaveCopyAtEveryRewardPick,
         };
     }
 

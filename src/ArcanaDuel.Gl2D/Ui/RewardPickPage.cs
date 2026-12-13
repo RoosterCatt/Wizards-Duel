@@ -12,6 +12,8 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// <summary>
 /// A card reward after a win or a level: one card of up to three to take, or a whole pack to keep. Fewer than three cards shows what there is, and none shows a
 /// note and goes on. The cards are chosen by <see cref="RunRewards"/>; this page shows them and says which were taken (<see cref="Taken"/>), the router adds them.
+/// U26/U29 (0.8.4.3): a VICTORY pack (<see cref="RewardOffer.PackChoices"/> set) first asks a 3-way kind choice — Universal, a school of your choice, or the seeded "other" kind — and
+/// then shows that kind's 4-card level-up layout; "Take them all" keeps the chosen kind's cards.
 /// U36 (0.8.4.3): a 3-way destination choice — Collection only / Main deck / Treasure — starts as the "Add won cards to my deck" setting says; the router reads
 /// <see cref="Destination"/> when a card is taken. A card that cannot reach the chosen pile stays in the collection and the page says why (<see cref="Runs.WhyStays"/>).
 /// The Gl2D twin of the WPF <c>RewardPickPage</c>.
@@ -19,12 +21,17 @@ namespace ArcanaDuel.Gl2D.Ui;
 internal sealed class RewardPickPage : ScreenPage
 {
     private readonly RewardOffer _offer;
+    private readonly int _level;
     private readonly RogueRun? _run;
     private readonly ContentPack? _pack;
     private CardDestination _dest;
+    private readonly Border _head = new();
+    private readonly Border _view = new();
     private readonly List<ActionButton> _takes = new();
     private readonly Dictionary<CardDestination, ActionButton> _destButtons = new();
+    private readonly Dictionary<string, ActionButton> _kindButtons = new();
     private TextBlock? _whyNote;
+    private PackKindOption? _chosen;         // U26: the kind of victory pack chosen so far (null = not yet); nothing is taken until "Take them all".
 
     /// <summary>The cards the player took: one for a pick, all for a pack, none when there was nothing to offer.</summary>
     public event Action<IReadOnlyList<Spell>>? Taken;
@@ -37,59 +44,28 @@ internal sealed class RewardPickPage : ScreenPage
     public RewardPickPage(RewardOffer offer, int level, RogueRun? run = null, ContentPack? pack = null, CardDestination startDest = CardDestination.MainDeck)
     {
         _offer = offer;
+        _level = level;
         _run = run;
         _pack = pack;
         _dest = startDest;
-        string title = offer.IsPack ? "A pack of cards" : offer.ForLevel is { } l ? $"Level {l} reached" : "Victory";
-        string lead = offer.Cards.Count == 0 ? "There is no card to give your wizard right now."
-            : offer.IsPack ? "Every card of the pack is yours." : offer.Cards.Count < 3 ? "These are the cards there are. Take one." : "Take one of these cards.";
-
-        var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
-        double scale = offer.IsPack ? 0.7 : 0.92;
-        for (int i = 0; i < offer.Cards.Count; i++)
-        {
-            var spell = offer.Cards[i];
-            var column = new StackPanel { Margin = new Thickness(6, 0, 6, 8) };
-            column.Children.Add(RunParts.Card(spell, level, scale));
-            if (!offer.IsPack)
-            {
-                var take = PageParts.Button("Take", () => Take(spell));
-                take.HorizontalAlignment = HorizontalAlignment.Center;
-                column.Children.Add(take);
-                _takes.Add(take);
-            }
-            row.Children.Add(column);
-        }
-
-        // U36: the destination choice sits under the cards; shown only when the run and pack are known.
-        Element content = row;
-        if (_run is not null && _pack is not null && offer.Cards.Count > 0)
-        {
-            var stack = new StackPanel();
-            stack.Children.Add(row);
-            stack.Children.Add(DestinationPanel());
-            content = stack;
-        }
-
-        Element? actions = null;
-        if (offer.IsPack || offer.Cards.Count == 0)
-        {
-            ContinueButton = RunParts.Big(offer.IsPack ? "Take them all" : "Continue", () => Taken?.Invoke(offer.Cards));
-            actions = ContinueButton;
-        }
-
-        var kind = offer.IsPack ? EventKind.Treasure : EventKind.Duel;
-        RunParts.Rows(Body, RunParts.Head(title, null), RunParts.Standard(run, kind, title, lead, content, actions));
+        RunParts.Rows(Body, _head, _view);
+        Render();
     }
     protected override void Leave() => Closed?.Invoke();
 
-    /// <summary>The cards on show, in order.</summary>
-    internal IReadOnlyList<Spell> Cards => _offer.Cards;
+    /// <summary>The cards on show, in order: the chosen victory-pack kind's cards, or the offer's own cards.</summary>
+    internal IReadOnlyList<Spell> Cards => _chosen?.Cards ?? _offer.Cards;
     internal bool IsPack => _offer.IsPack;
+    /// <summary>[U20] The title the page shows: for a pack it names the count of the pack on show ("A pack of 5 cards"), else "Victory" / "Level N reached".</summary>
+    internal string Title { get; private set; } = "";
     /// <summary>The Take board under each card of a pick (none for a pack).</summary>
     internal IReadOnlyList<ActionButton> TakeButtons => _takes;
     /// <summary>"Take them all" of a pack, or "Continue" when there is nothing to offer; null for a pick.</summary>
     internal ActionButton? ContinueButton { get; private set; }
+    /// <summary>The victory-pack kind chosen so far (U26), or null.</summary>
+    internal string? ChosenKind => _chosen?.Kind;
+    /// <summary>The kind boards of a victory-pack choice (U26), by kind id; empty when there is no choice.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> PackKindButtons => _kindButtons;
     /// <summary>Where a taken card goes besides the collection (U36): the router reads this when <see cref="Taken"/> fires.</summary>
     internal CardDestination Destination => _dest;
     /// <summary>The three destination boards (U36), by destination; empty when the choice is not shown.</summary>
@@ -101,6 +77,113 @@ internal sealed class RewardPickPage : ScreenPage
     internal void Take(int index) { if (!_offer.IsPack && index >= 0 && index < _offer.Cards.Count) Take(_offer.Cards[index]); }
 
     private void Take(Spell spell) => Taken?.Invoke(new[] { spell });
+
+    /// <summary>Chooses the kind of victory pack (U26); the choice may change until "Take them all". Nothing is taken here.</summary>
+    internal void ChoosePackKind(string kind)
+    {
+        if (_offer.PackChoices is not { } choices) return;
+        _chosen = choices.FirstOrDefault(o => o.Kind == kind);
+        Render();
+    }
+
+    private void Render()
+    {
+        _takes.Clear();
+        _destButtons.Clear();
+        _kindButtons.Clear();
+        ContinueButton = null;
+        string title = _offer.IsPack ? RunRewards.PackTitle(_chosen?.Cards.Count ?? _offer.PackCount) : _offer.ForLevel is { } l ? $"Level {l} reached" : "Victory";
+        Title = title;
+
+        Element content;
+        Element? actions = null;
+        string lead;
+
+        if (_offer.PackChoices is { } choices)
+        {
+            lead = _chosen is null ? "Choose a kind of pack. You keep all of its cards." : $"The {_chosen.Name} pack. You keep all of its cards.";
+            var stack = new StackPanel();
+            stack.Children.Add(ChoicePanel(choices));
+            var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+            foreach (var spell in Cards)
+            {
+                var column = new StackPanel { Margin = new Thickness(6, 0, 6, 8) };
+                column.Children.Add(RunParts.Card(spell, _level, 0.7));
+                row.Children.Add(column);
+            }
+            stack.Children.Add(row);
+            if (_run is not null && _pack is not null && Cards.Count > 0) stack.Children.Add(DestinationPanel());
+            content = stack;
+            ContinueButton = RunParts.Big("Take them all", () => { if (_chosen is not null) Taken?.Invoke(_chosen.Cards); });
+            ContinueButton.SetReason(_chosen is null ? "Pick a kind of pack first." : null);
+            actions = ContinueButton;
+        }
+        else
+        {
+            lead = _offer.Cards.Count == 0 ? "There is no card to give your wizard right now."
+                : _offer.IsPack ? "Every card of the pack is yours." : _offer.Cards.Count < 3 ? "These are the cards there are. Take one." : "Take one of these cards.";
+            var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+            double scale = _offer.IsPack ? 0.7 : 0.92;
+            for (int i = 0; i < _offer.Cards.Count; i++)
+            {
+                var spell = _offer.Cards[i];
+                var column = new StackPanel { Margin = new Thickness(6, 0, 6, 8) };
+                column.Children.Add(RunParts.Card(spell, _level, scale));
+                if (!_offer.IsPack)
+                {
+                    var take = PageParts.Button("Take", () => Take(spell));
+                    take.HorizontalAlignment = HorizontalAlignment.Center;
+                    column.Children.Add(take);
+                    _takes.Add(take);
+                }
+                row.Children.Add(column);
+            }
+            content = row;
+            if (_run is not null && _pack is not null && _offer.Cards.Count > 0)
+            {
+                var stack = new StackPanel();
+                stack.Children.Add(row);
+                stack.Children.Add(DestinationPanel());
+                content = stack;
+            }
+            if (_offer.IsPack || _offer.Cards.Count == 0)
+            {
+                ContinueButton = RunParts.Big(_offer.IsPack ? "Take them all" : "Continue", () => Taken?.Invoke(_offer.Cards));
+                actions = ContinueButton;
+            }
+        }
+
+        var eventKind = _offer.IsPack ? EventKind.Treasure : EventKind.Duel;
+        _head.Child = RunParts.Head(title, null);
+        _view.Child = RunParts.Standard(_run, eventKind, title, lead, content, actions);
+    }
+
+    /// <summary>[U26] The 3-way kind choice: Universal, the seven schools (a school of your choice), and the seeded "other" kind (Enchantment/Support, when the other is not a school).</summary>
+    private Element ChoicePanel(IReadOnlyList<PackKindOption> choices)
+    {
+        var panel = new StackPanel();
+        void Group(string caption, IEnumerable<PackKindOption> options)
+        {
+            var list = options.ToArray();
+            if (list.Length == 0) return;
+            panel.Children.Add(PageParts.Text(caption, 16, PageParts.Quiet, 2, bold: true));
+            var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
+            foreach (var option in list)
+            {
+                string kind = option.Kind;
+                var b = PageParts.Button(option.Name, () => ChoosePackKind(kind));
+                b.Margin = new Thickness(0, 0, 8, 0);
+                b.Picked = kind == _chosen?.Kind;
+                _kindButtons[kind] = b;
+                wrap.Children.Add(b);
+            }
+            panel.Children.Add(wrap);
+        }
+        Group("Universal:", choices.Where(o => o.IsUniversal));
+        Group("A school of your choice:", choices.Where(o => o.IsSchool));
+        Group("Or a surprise kind:", choices.Where(o => !o.IsUniversal && !o.IsSchool));
+        return panel;
+    }
 
     /// <summary>Sets the destination (U36): marks the boards and refreshes the "why it stays" note.</summary>
     internal void ChooseDestination(CardDestination dest)
@@ -141,7 +224,7 @@ internal sealed class RewardPickPage : ScreenPage
     private void RefreshWhy()
     {
         if (_whyNote is null || _run is null || _pack is null) return;
-        var reasons = _offer.Cards
+        var reasons = Cards
             .Select(c => (Card: c, Why: Runs.WhyStays(_run, c, _dest, _pack)))
             .Where(x => x.Why is not null)
             .Select(x => $"{x.Card.Name}: {x.Why}")

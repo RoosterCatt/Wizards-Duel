@@ -95,6 +95,7 @@ internal sealed class PackArt : Grid
         PackTheme.Enchant => "#2e7fae",
         PackTheme.AllCards => "#b98a22",
         PackTheme.Support => "#8a3b52",
+        PackTheme.Universal => "#c9b037",
         _ => "#6f8483",
     };
 }
@@ -202,6 +203,22 @@ internal sealed class PackFoil : FrameworkElement
                 dc.DrawGeometry(null, line, shield);
                 dc.DrawLine(line, new Point(centre.X, centre.Y - r * 0.78), new Point(centre.X, centre.Y + r * 0.42));
                 dc.DrawLine(line, new Point(centre.X - r * 0.2, centre.Y - r * 0.3), new Point(centre.X + r * 0.2, centre.Y - r * 0.3));
+                break;
+            }
+            case PackTheme.Universal:       // a five-pointed star
+            {
+                var star = new StreamGeometry();
+                using (var g = star.Open())
+                    for (int i = 0; i < 10; i++)
+                    {
+                        double rad = i % 2 == 0 ? r * 0.72 : r * 0.3;
+                        double a = -Math.PI / 2 + i * Math.PI / 5;
+                        var pt = new Point(centre.X + Math.Cos(a) * rad, centre.Y + Math.Sin(a) * rad);
+                        if (i == 0) g.BeginFigure(pt, true, true);
+                        else g.LineTo(pt, true, false);
+                    }
+                star.Freeze();
+                dc.DrawGeometry(mark, null, star);
                 break;
             }
             case PackTheme.AllCards:        // three cards in a fan

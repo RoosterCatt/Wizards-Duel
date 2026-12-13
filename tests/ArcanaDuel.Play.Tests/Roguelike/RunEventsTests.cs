@@ -140,7 +140,12 @@ public class RunEventsTests
             Assert.Equal("fire", r.SchoolSpell!.SchoolId);
             Assert.InRange(r.SchoolSpell.Level!.Value, 1, 60);
             Assert.Equal(Real.Spells.Where(s => s.SchoolId == "fire" && s.GoesInDecks && s.Level is >= 1 and <= 60).Max(s => s.Level), r.SchoolSpell.Level);
-            Assert.Equal(9, r.Packs.Count);      // the real card file has every kind at level 60
+            // [U26, W3] the dungeon now offers the 3-way choice: Universal, each of the seven schools, and one seeded "other" (Enchantment/Support) appended only when it adds a kind — 8 or 9 at level 60.
+            var kinds = r.Packs.Select(p => p.Kind).ToArray();
+            Assert.Contains(Rewards.UniversalKind, kinds);
+            Assert.All(Spell.SevenSchools, sc => Assert.Contains(sc, kinds));
+            Assert.InRange(r.Packs.Count, 8, 9);
+            if (r.Packs.Count == 9) Assert.Contains(kinds, k => k == Rewards.EnchantKind || k == Rewards.SupportKind);
             Assert.All(r.Packs, pk => Assert.Equal(5, pk.Cards.Count));
             Assert.All(r.Packs.SelectMany(pk => pk.Cards), s => Assert.InRange(s.Level!.Value, 1, 60));
             Assert.Equal(2, r.GearPicks.Count);

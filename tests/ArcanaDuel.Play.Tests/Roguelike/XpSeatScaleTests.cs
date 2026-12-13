@@ -82,16 +82,17 @@ public class XpSeatScaleTests
     }
 
     [Fact]
-    public void APvPDuelNode_RescalesToo_BecauseItAlsoDrawsEnemyCount()
+    public void APvPDuelNode_KeepsTheXpTotal_NowThatItSeatsOneOpponent()
     {
-        // A PvPDuel node draws the same seed-variable RunDuels.EnemyCount as a PvE Duel node, so at levels 15-30 it seats 1 OR 2 plain-wizard opponents. Its enemies pay the same
-        // FormulaXp as a PvE seat, so the fight total must be the pre-GD total too: a L17 pair 16530, a lone L25 opponent 32830 (same numbers as the PvE case). EnemyCount ignores
-        // the node kind (seed, arc, node id, level only), so the seeds that seat 2 at level 17 / 1 at level 25 as a Duel also do so as a PvPDuel.
+        // [E2b/U39] A PvPDuel node no longer draws RunDuels.EnemyCount: it seats the player's side (ONE opponent) at every level. Its XP TOTAL must still be the pre-GD total (a L17 fight 16530, a L25 fight
+        // 32830, the numbers of the PvE case), so it keeps ScalesXpToHistoricSeats. The seeds that seat 2 at level 17 / 1 at level 25 as a PvE Duel are used so the same runs are compared with the old counts.
         var l17 = RunSeatingAtLevel(17, 2);
         var pair = RunDuels.Duel(l17, Fx.Node(17, EventKind.PvPDuel), Plain, 0.0);
         Assert.Equal(DuelFormat.PvPAlternating, pair.Plan.Format);     // still a PvP duel: only XP is rescaled, not the format or the seat count
-        Assert.Equal(2, pair.Plan.SideB.Count);
-        // CONTROL: before this extension the PvPDuel was NOT flagged, so each seat paid FormulaXp at the historic divisor 1 (16530) and the pair paid 33060. This assert is RED pre-extension.
+        Assert.Single(pair.Plan.SideB);       // U39: ONE opponent although EnemyCount is 2 for this seed
+        Assert.Equal(2, RunDuels.EnemyCount(l17, Fx.Node(17, EventKind.PvPDuel)));
+        // CONTROL: were the PvPDuel NOT flagged, the lone seat would pay FormulaXp at the historic divisor 1 = the full 16530 here, so level 17 is the same either way; the level-25 case below is the one
+        // that is RED without the flag (lone seat, historic divisor 2: 16415, HALF).
         Assert.Equal(16530L, Runs.EnemyXp(Plain, pair).Sum());
         Assert.Equal(R5(Runs.FightFactor * 2 * RunLevels.XpFor(17) / 2), Runs.EnemyXp(Plain, pair).Sum());
 

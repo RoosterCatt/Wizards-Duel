@@ -62,6 +62,9 @@ public sealed class U35RewardLossReproTests : IDisposable
         Press(window, "ModesGo");
         Page<RunStartPage>(window).ChooseSchool("storm");
         Press(window, "RunStart");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        Page<RewardPickPage>(window).ChooseDestination(CardDestination.Collection);
+        Press(window, "RewardTakeAll");
         Page<RunMapPage>(window);
     }
 
@@ -76,6 +79,7 @@ public sealed class U35RewardLossReproTests : IDisposable
 
         // A repeatable Universal card (Kind Word): the same card offered as the win pick AND two level-up picks, all in one step.
         var card = Pack.Spell("life.kind-word");
+        int baseKw = window.CurrentRun!.Collection.GetValueOrDefault(card.Id);      // U21: the start pack already holds the run's one Kind Word
         int picks = 3;
         var offers = Enumerable.Range(0, picks)
             .Select(i => new RewardOffer(false, new[] { card }, i == 0 ? (int?)null : 6 + i))
@@ -86,7 +90,7 @@ public sealed class U35RewardLossReproTests : IDisposable
             Press(window, "RewardTake_0");      // take Kind Word on each successive reward page
 
         var run = window.CurrentRun!;
-        Assert.Equal(picks, run.Collection.GetValueOrDefault(card.Id));   // one owned copy per pick taken
+        Assert.Equal(baseKw + picks, run.Collection.GetValueOrDefault(card.Id));   // one owned copy per pick taken
         // Auto-add is ON by default; Kind Word is off-school (limit 4) so every pick should also land in the deck.
         Assert.Equal(picks, DeckRules.Copies(run.Deck!, card.Id, false));
     });
@@ -97,6 +101,7 @@ public sealed class U35RewardLossReproTests : IDisposable
         var window = Open();
         RunRogue(window);
         var card = Pack.Spell("life.kind-word");
+        int baseKw = window.CurrentRun!.Collection.GetValueOrDefault(card.Id);      // U21: the start pack already holds the run's one Kind Word
 
         for (int step = 1; step <= 3; step++)
         {
@@ -105,9 +110,9 @@ public sealed class U35RewardLossReproTests : IDisposable
             Press(window, "RewardTake_0");
             Page<RunMapPage>(window);
 
-            Assert.Equal(step, window.CurrentRun!.Collection.GetValueOrDefault(card.Id));
+            Assert.Equal(baseKw + step, window.CurrentRun!.Collection.GetValueOrDefault(card.Id));
             Assert.True(window.Rogue.TryLoad("Tester", out var saved, out _));
-            Assert.Equal(step, saved!.Collection.GetValueOrDefault(card.Id));       // the save on disk holds every pick so far
+            Assert.Equal(baseKw + step, saved!.Collection.GetValueOrDefault(card.Id));       // the save on disk holds every pick so far
         }
     });
 
@@ -155,12 +160,13 @@ public sealed class U35RewardLossReproTests : IDisposable
         var window = Open();
         RunRogue(window);
         var card = Pack.Spell("life.kind-word");
+        int baseKw = window.CurrentRun!.Collection.GetValueOrDefault(card.Id);      // U21: the start pack already holds the run's one Kind Word
 
         // Step 1: take Kind Word, back to map, save KW=1.
         Invoke(window, "ShowRewards", new List<RewardOffer> { new(false, new[] { card }, null) }, 0);
         Press(window, "RewardTake_0");
         Page<RunMapPage>(window);
-        Assert.Equal(1, window.CurrentRun!.Collection.GetValueOrDefault(card.Id));
+        Assert.Equal(baseKw + 1, window.CurrentRun!.Collection.GetValueOrDefault(card.Id));
 
         // Open the run deck editor and make an edit (the stale-copy suspect: a WithDeck write-back between picks).
         Invoke(window, "ShowRunDeck");
@@ -170,14 +176,14 @@ public sealed class U35RewardLossReproTests : IDisposable
         editor.Click(deckCard);
         Press(window, "Done");          // the editor's Done button: back to the map
         Page<RunMapPage>(window);
-        Assert.Equal(1, window.CurrentRun!.Collection.GetValueOrDefault(card.Id));   // the edit kept the earlier pick
+        Assert.Equal(baseKw + 1, window.CurrentRun!.Collection.GetValueOrDefault(card.Id));   // the edit kept the earlier pick
 
         // Step 2: take Kind Word again.
         Invoke(window, "ShowRewards", new List<RewardOffer> { new(false, new[] { card }, null) }, 0);
         Press(window, "RewardTake_0");
         Page<RunMapPage>(window);
-        Assert.Equal(2, window.CurrentRun!.Collection.GetValueOrDefault(card.Id));
+        Assert.Equal(baseKw + 2, window.CurrentRun!.Collection.GetValueOrDefault(card.Id));
         Assert.True(window.Rogue.TryLoad("Tester", out var saved, out _));
-        Assert.Equal(2, saved!.Collection.GetValueOrDefault(card.Id));
+        Assert.Equal(baseKw + 2, saved!.Collection.GetValueOrDefault(card.Id));
     });
 }

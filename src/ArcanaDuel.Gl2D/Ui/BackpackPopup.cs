@@ -30,6 +30,7 @@ internal sealed class BackpackPopup : Border
     private readonly ContentPack _pack;
     private PlaySpeed _speed;
     private bool _addWon;
+    private bool _keepCopy;
     private Tab _tab;
     private readonly StickerBorder _board;
     private readonly List<(Tab Tab, PickButton Pick)> _tabs = new();
@@ -57,14 +58,16 @@ internal sealed class BackpackPopup : Border
     public event Action<PlaySpeed>? SpeedChosen;
     /// <summary>"Add won cards to my deck" was switched (P1 note 7): the router saves it with the other settings.</summary>
     public event Action<bool>? AddWonChosen;
+    /// <summary>"Keep a copy of the run save at every reward pick" was switched (U40): saved with the other settings.</summary>
+    public event Action<bool>? KeepCopyChosen;
     /// <summary>The gear changed (a piece put on, taken off or sold): the run as it is now. The router keeps and saves it.</summary>
     public event Action<RogueRun>? RunChanged;
     /// <summary>The router's save of the run; false when it could not be written.</summary>
     public Func<bool>? Save { get; set; }
 
-    public BackpackPopup(RogueRun run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null, bool addWonToDeck = true)
+    public BackpackPopup(RogueRun run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false)
     {
-        (_run, _speed, _tab, _addWon) = (run, speed, first, addWonToDeck);
+        (_run, _speed, _tab, _addWon, _keepCopy) = (run, speed, first, addWonToDeck, keepRunSaveCopies);
         _pack = pack ?? SampleContent.StarterPack;
         Background = GlTheme.Brush("#cc0d2527");
         Focusable = true;
@@ -453,7 +456,7 @@ internal sealed class BackpackPopup : Border
         stack.Children.Add(speeds);
         stack.Children.Add(PageParts.Text("Add won cards to my deck", 17, Sketch.Letters, bottom: 4, bold: true));
         stack.Children.Add(RunParts.Words("On: a card you win or buy goes into your deck when the deck has room for it (its size and copy limits), and always into your collection. Off: it goes to your collection only, and you build the deck by hand.", 15, PageParts.Quiet, 6));
-        var addWon = new StackPanel { Orientation = Orientation.Horizontal };
+        var addWon = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
         foreach (var (on, text) in new[] { (true, "On"), (false, "Off") })
         {
             var pick = new PickButton(text, 110, null) { On = on == _addWon };
@@ -463,6 +466,18 @@ internal sealed class BackpackPopup : Border
             addWon.Children.Add(pick);
         }
         stack.Children.Add(addWon);
+        stack.Children.Add(PageParts.Text("Keep a copy of the run save at every reward pick", 17, Sketch.Letters, bottom: 4, bold: true));
+        stack.Children.Add(RunParts.Words("On: each time you pick a reward, the game also writes a copy of your run, named with the time, in the folder run-copies beside your saved run (the newest 20 are kept). It is only for looking at a pick that went missing. Off: nothing extra is written.", 15, PageParts.Quiet, 6));
+        var keepCopy = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (on, text) in new[] { (true, "On"), (false, "Off") })
+        {
+            var pick = new PickButton(text, 110, null) { On = on == _keepCopy };
+            var captured = on;
+            pick.Tapped += () => { _keepCopy = captured; KeepCopyChosen?.Invoke(captured); Show(Tab.Settings); };
+            _keepCopyPicks.Add((on, pick));
+            keepCopy.Children.Add(pick);
+        }
+        stack.Children.Add(keepCopy);
         return stack;
     }
 
@@ -471,6 +486,12 @@ internal sealed class BackpackPopup : Border
     /// <summary>The setting "Add won cards to my deck" as the popup shows it, and its On and Off buttons (for tests).</summary>
     internal bool AddWonToDeck => _addWon;
     internal PickButton AddWonButton(bool on) => _addWonPicks.Last(p => p.On == on).Pick;
+
+    private readonly List<(bool On, PickButton Pick)> _keepCopyPicks = new();
+
+    /// <summary>The setting "Keep a copy of the run save at every reward pick" as the popup shows it, and its On and Off buttons (for tests).</summary>
+    internal bool KeepRunSaveCopies => _keepCopy;
+    internal PickButton KeepCopyButton(bool on) => _keepCopyPicks.Last(p => p.On == on).Pick;
 
     private Element SaveTab()
     {

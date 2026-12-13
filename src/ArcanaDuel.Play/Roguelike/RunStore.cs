@@ -22,8 +22,21 @@ public sealed class RunStore
     };
 
     private readonly string _folder;
+    private readonly Func<DateTime> _clock;
 
-    public RunStore(string folder) => _folder = folder ?? throw new ArgumentNullException(nameof(folder));
+    /// <summary>[U40, ours] How many copies of one player's run (<see cref="SaveCopy"/>) are kept: the newest 20, the oldest beyond that are deleted.</summary>
+    public const int MaxCopies = 20;
+
+    /// <summary>The folder (inside the save folder) that holds the copies of <see cref="SaveCopy"/>, so they never sit among the live saves (<c>rogue-*.json</c>).</summary>
+    public const string CopiesFolder = "run-copies";
+
+    /// <param name="folder">Where the saves are.</param>
+    /// <param name="clock">The time a copy is named by (UTC, so the order of names is the order in time). Default: the clock; a test gives its own.</param>
+    public RunStore(string folder, Func<DateTime>? clock = null)
+    {
+        _folder = folder ?? throw new ArgumentNullException(nameof(folder));
+        _clock = clock ?? (() => DateTime.UtcNow);
+    }
 
     private string PathOf(string player) => Path.Combine(_folder, $"rogue-{PlayerName.Key(player)}.json");
 
@@ -55,6 +68,44 @@ public sealed class RunStore
         {
             return false;
         }
+    }
+
+    /// <summary>[U40, ours, setting "Keep a copy of the run save at every reward pick"] Writes <paramref name="run"/> as a COPY, never over the live save:
+    /// <c>run-copies\rogue-&lt;key&gt;.&lt;yyyyMMdd-HHmmss-fff&gt;-&lt;nnn&gt;.json</c> (UTC; the number counts copies that share a millisecond, so two never collide and the names sort in the
+    /// order they were written), then deletes the oldest copies of this player beyond <see cref="MaxCopies"/>. The live save, and every other player's copies, are left as they are.
+    /// False (never throws) when the copy could not be written; the caller goes on, it is only for inspecting a lost pick.</summary>
+    public bool SaveCopy(string player, Run run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        try
+        {
+            string dir = Path.Combine(_folder, CopiesFolder);
+            Directory.CreateDirectory(dir);
+            string prefix = $"rogue-{PlayerName.Key(player)}.";
+            string stamp = _clock().ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture);
+            // One more than the highest number already given to this stamp (not the count: a pruned copy would free its number and the next one would write over its neighbour).
+            int seq = 1 + CopiesOf(dir, player).Where(f => Path.GetFileName(f).StartsWith(prefix + stamp + "-", StringComparison.Ordinal))
+                .Select(f => int.Parse(Path.GetFileNameWithoutExtension(f)[^3..], System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(0).Max();
+            string path = Path.Combine(dir, $"{prefix}{stamp}-{seq:D3}.json");
+            string temp = $"{path}.{Environment.ProcessId}.tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(run, Json));
+            File.Move(temp, path, overwrite: true);
+            var copies = CopiesOf(dir, player);
+            foreach (string old in copies.Take(Math.Max(0, copies.Count - MaxCopies))) File.Delete(old);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>This player's copies in <see cref="CopiesFolder"/>, oldest first (the names sort in time). Only a name of exactly the shape <see cref="SaveCopy"/> writes counts, so another
+    /// player's copies (<c>rogue-bob.</c> against <c>rogue-bob.x.</c>) and stray files are never touched.</summary>
+    private static List<string> CopiesOf(string dir, string player)
+    {
+        var shape = new System.Text.RegularExpressions.Regex($@"^rogue-{System.Text.RegularExpressions.Regex.Escape(PlayerName.Key(player))}\.\d{{8}}-\d{{6}}-\d{{3}}-\d{{3}}\.json$");
+        return Directory.GetFiles(dir, "rogue-*.json").Where(f => shape.IsMatch(Path.GetFileName(f))).Order(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>[0.8.4.2, C9b] Both games save the run after every step and on Save, always into the folder of the player files, so this is the one place both reach:

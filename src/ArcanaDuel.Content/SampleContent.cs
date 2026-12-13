@@ -18,8 +18,18 @@ public static class SampleContent
 
     private const string StarterPackResource = "ArcanaDuel.Content.starter-pack.json";
     private const string CardLevelsResource = "ArcanaDuel.Content.card-levels.json";
+    private const string UniversalPoolResource = "ArcanaDuel.Content.universal-pool.json";
 
     public static ContentPack StarterPack { get; } = LoadStarterPack();
+
+    private static readonly (IReadOnlyDictionary<int, IReadOnlyList<string>> ByLane, IReadOnlyCollection<string> Ids) UniversalPoolData = LoadUniversalPool();
+
+    /// <summary>The build-time snapshot of the roguelike pool file's Universal spell pool (lane -> card ids), from <c>content/universal-pool.json</c>
+    /// (made by <c>tools/make-universal-pool.py</c>). The draft's Universal pack uses this so it is the same on every computer (cross-play).</summary>
+    public static IReadOnlyDictionary<int, IReadOnlyList<string>> UniversalPool => UniversalPoolData.ByLane;
+
+    /// <summary>Every card id in the Universal spell pool, across all lanes (a flat set).</summary>
+    public static IReadOnlyCollection<string> UniversalPoolIds => UniversalPoolData.Ids;
 
     private static ContentPack LoadStarterPack()
     {
@@ -37,6 +47,29 @@ public static class SampleContent
                 $"Embedded resource '{CardLevelsResource}' is missing from ArcanaDuel.Content.");
         return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(stream)
             ?? throw new InvalidOperationException($"Embedded resource '{CardLevelsResource}' is empty.");
+    }
+
+    /// <summary>Parses the embedded Universal-pool snapshot once: lane -> ids (ids in the file's order) and the flat id set (a hash set for O(1) lookup).</summary>
+    private static (IReadOnlyDictionary<int, IReadOnlyList<string>>, IReadOnlyCollection<string>) LoadUniversalPool()
+    {
+        using var stream = typeof(SampleContent).Assembly.GetManifestResourceStream(UniversalPoolResource)
+            ?? throw new InvalidOperationException(
+                $"Embedded resource '{UniversalPoolResource}' is missing from ArcanaDuel.Content.");
+        using var doc = System.Text.Json.JsonDocument.Parse(stream);
+        if (!doc.RootElement.TryGetProperty("universal", out var universal) || universal.ValueKind != System.Text.Json.JsonValueKind.Object)
+            throw new InvalidOperationException($"Embedded resource '{UniversalPoolResource}' has no 'universal' object.");
+        var byLane = new Dictionary<int, IReadOnlyList<string>>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var lane in universal.EnumerateObject())
+        {
+            if (!int.TryParse(lane.Name, out int n) || lane.Value.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+            var laneIds = lane.Value.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.String).Select(e => e.GetString()!).ToArray();
+            byLane[n] = laneIds;
+            foreach (var id in laneIds) ids.Add(id);
+        }
+        if (ids.Count == 0)
+            throw new InvalidOperationException($"Embedded resource '{UniversalPoolResource}' holds no universal card ids.");
+        return (byLane, ids);
     }
 
     /// <summary>

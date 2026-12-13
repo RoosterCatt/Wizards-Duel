@@ -660,11 +660,13 @@ public sealed class RunGearScreensGlTests
     [Fact]
     public void DungeonPrize_ShowsAButtonForEachKindOfPack_AndTakingNeedsAKindChosen_AndGivesThatKindsCards() => Quiet(() =>
     {
-        var run = Geared();                                                            // a fire wizard of level 50: all nine kinds exist
+        var run = Geared();                                                            // a fire wizard of level 50
         var step = new StepResult?[1];
         var (page, host) = ClearedDungeon(run, step);
         var prize = page.Prize!;
-        Assert.Equal(9, prize.Packs.Count);
+        // [U26] The choice is Universal, the seven schools, and one seeded "other": eight kinds when the "other" is a school (already shown), nine when it is Enchant/Support.
+        Assert.True(prize.Packs.Count is 8 or 9, $"offered {string.Join(",", prize.Packs.Select(p => p.Kind))}");
+        Assert.Contains("universal", prize.Packs.Select(p => p.Kind));
         Assert.Equal(prize.Packs.Select(p => $"DungeonPack_{p.Kind}"), page.ButtonIds.Where(i => i.StartsWith("DungeonPack_", StringComparison.Ordinal)));
         Assert.Null(page.PackChosen);
         Assert.Single(All<CardControl>(page));                                         // before the choice only the school spell is shown
@@ -709,15 +711,16 @@ public sealed class RunGearScreensGlTests
     {
         var run = Runs.New(3, "fire", 1) with { Level = 30 };
         var (page, _) = ClearedDungeon(run, new StepResult?[1]);
-        Assert.Equal(8, page.Prize!.Packs.Count);                                      // MEASURED: the enchantment cards are level 50 ones
+        var kinds = page.Prize!.Packs.Select(p => p.Kind).ToArray();
+        Assert.DoesNotContain("enchant", kinds);                                       // MEASURED: the enchantment cards are level 50 ones, so Enchant is never offered below 50
         Assert.Null(page.Button("DungeonPack_enchant"));
         page.ChoosePack("enchant");
-        Assert.Null(page.PackChosen);                                                  // CONTROL: refused, as is a made-up kind
+        Assert.Null(page.PackChosen);                                                  // CONTROL: a not-offered kind is refused...
         page.ChoosePack("sun");
-        Assert.Null(page.PackChosen);
-        Assert.NotNull(page.Button("DungeonPack_support"));
-        page.ChoosePack("support");
-        Assert.Equal("support", page.PackChosen);
+        Assert.Null(page.PackChosen);                                                  // ...as is a made-up kind
+        Assert.NotNull(page.Button("DungeonPack_fire"));                               // the player's own school (a school of their choice) is offered
+        page.ChoosePack("fire");
+        Assert.Equal("fire", page.PackChosen);
     });
 
     [Fact]

@@ -35,7 +35,7 @@ public static class RunDuels
     /// numbers are unchanged by E1/U12; it is NOT the number of enemies a fight seats (that is <see cref="EnemyCount"/>).</summary>
     internal static int EnemyCountByLevel(int level) => level < TwoEnemiesFromLevel ? 1 : 2;
 
-    /// <summary>[user, E1/U12] How many enemies a regular or PvP duel at this node has: levels 1-14 one enemy, levels 15-30 one OR two at 50/50, levels above 30 always two.
+    /// <summary>[user, E1/U12] How many enemies a regular PvE duel at this node has (a PvPDuel node no longer draws it, E2b/U39: it seats the player's side size): levels 1-14 one enemy, levels 15-30 one OR two at 50/50, levels above 30 always two.
     /// The 50/50 is a SEEDED roll of our own (purpose "enemycount"), independent of the duel's <see cref="IRandom"/> and deterministic per run and node, so the same (seed, arc, node)
     /// always gives the same count and no existing roll shifts. (Boss and ambush nodes seat their own counts and never call this.)</summary>
     public static int EnemyCount(Run run, MapNode node)
@@ -50,11 +50,16 @@ public static class RunDuels
     /// <summary>The duel of a Duel or PvPDuel node.</summary>
     public static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack) => Duel(run, node, pack, EliteChance);
 
+    /// <summary>[user, E2b/U39] The size of the player's side at a roguelike PvP node: the player alone (<see cref="Against"/> seats no teammates for a node duel). A PvPDuel node seats
+    /// exactly this many opponents, so it is always an equal match (N-vs-N) and never draws <see cref="EnemyCount"/>.</summary>
+    private const int PlayerSideSize = 1;
+
     internal static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack, double eliteChance) =>
         node.Kind == EventKind.Boss && Boss(run, node, pack) is { } boss ? boss
-            // [E1/U12 XP1] Both EnemyCount-drawing node kinds (a PvE Duel and a PvPDuel) rescale their XP to the historic total (ScalesXpToHistoricSeats): their seat count is the
-            // seed-variable EnemyCount, so without this the fight's total XP would be seed-dependent. The PvPDuel's enemies are plain wizards paying FormulaXp, so they are in the model.
-            : Against(run, node, pack, EnemyCount(run, node), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE)
+            // [E1/U12 XP1] A PvE Duel seats the seed-variable EnemyCount, so its XP is rescaled to the historic total (ScalesXpToHistoricSeats) or the fight's total would be seed-dependent.
+            // [E2b/U39] A PvPDuel seats the player's side size (an equal match, 1 at a plain node) and does NOT draw EnemyCount; it keeps ScalesXpToHistoricSeats so the fight's XP TOTAL is
+            // still what XP1 gives (the plain wizards pay FormulaXp, in the model) although the seats dropped. Its "enemycount" seed purpose is simply no longer drawn.
+            : Against(run, node, pack, node.Kind == EventKind.PvPDuel ? PlayerSideSize : EnemyCount(run, node), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE)
                 with { ScalesXpToHistoricSeats = node.Kind is EventKind.Duel or EventKind.PvPDuel };
 
     /// <summary>The duel of a floor's boss node: the floor's boss and the elite beside it (<see cref="RunEnemies.BossSeats(Arc)"/>), PvE, at the node's level (the characters

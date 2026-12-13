@@ -300,6 +300,65 @@ public static class Bazaar
         return new Deal(run with { Gold = run.Gold + paid, Collection = collection }, true, null);
     }
 
+    /// <summary>[user, 0.8.4.3 E3, U2/GF] One combine the player may make: three copies of <see cref="Base"/> (the A of a card) become one <see cref="Upgrade"/> (a version of it, B or C).</summary>
+    public sealed record CombineOption(Spell Base, Spell Upgrade);
+
+    /// <summary>[user, 0.8.4.3 E3, U2/GF] How many copies of a card's A a combine uses up (it gives one upgrade card).</summary>
+    public const int CombineCopies = 3;
+
+    /// <summary>
+    /// [user, 0.8.4.3 E3, U2/GF] What the player may combine now, at a bazaar or a campfire: for each base card (<see cref="Spell.VersionOf"/> null, <see cref="Spell.HasVersions"/>) of
+    /// which the run owns <see cref="CombineCopies"/> or more (<see cref="Run.Collection"/>), one option for each version the pack has of it (<see cref="Spell.VersionOf"/> = its id), so a
+    /// card with a B and a C offers two upgrades and the player picks one. A version is never itself combinable. Pack order (the card file), never hash order. Rolls nothing.
+    /// </summary>
+    public static IReadOnlyList<CombineOption> CombineOptions(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var options = new List<CombineOption>();
+        foreach (var a in pack.Spells)
+        {
+            if (a.VersionOf is not null || !a.HasVersions || run.Collection.GetValueOrDefault(a.Id) < CombineCopies) continue;
+            foreach (var v in pack.Spells)
+                if (v.VersionOf == a.Id) options.Add(new CombineOption(a, v));
+        }
+        return options;
+    }
+
+    /// <summary>
+    /// [user, 0.8.4.3 E3, U2/GF] Combine: <see cref="CombineCopies"/> copies of <paramref name="upgrade"/>'s base card (its A) are used up and one copy of <paramref name="upgrade"/> is
+    /// gained, FREE (<see cref="Run.Gold"/> never moves) and with no roll. Refused: not a version of a card in the pack; the run owns fewer than <see cref="CombineCopies"/> of the A.
+    /// The three A copies come off <see cref="Run.Collection"/> and, in this order (E3f): the FREE copies (owned and not in the deck) first, then the treasure pile
+    /// (<see cref="Deck.SideCards"/>), then the MAIN deck last, so the active main deck is kept as long as it can be. The upgrade joins by <see cref="Runs.GainCards"/> at
+    /// <paramref name="dest"/> (Collection, MainDeck or Treasure; a pile that cannot take it leaves it in the collection, <see cref="Runs.WhyStays"/> says why), judged after the A's are
+    /// gone, so the room they leave counts. The caller saves the run.
+    /// </summary>
+    public static Deal Combine(Run run, Spell upgrade, ContentPack pack, CardDestination dest)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(upgrade);
+        ArgumentNullException.ThrowIfNull(pack);
+        if (upgrade.VersionOf is not { } baseId || pack.AnySpell(baseId) is not { } a || a.VersionOf is not null || pack.AnySpell(upgrade.Id) is null)
+            return new Deal(run, false, $"'{upgrade.Id}' is not a version of a card that can be combined.");
+        if (run.Collection.GetValueOrDefault(baseId) < CombineCopies)
+            return new Deal(run, false, $"Combining takes {CombineCopies} copies of {a.Name} and you have {run.Collection.GetValueOrDefault(baseId)}.");
+
+        var collection = new Dictionary<string, int>(run.Collection);
+        if ((collection[baseId] -= CombineCopies) == 0) collection.Remove(baseId);
+        var used = run with { Collection = collection };
+
+        if (run.Deck is { } deck)
+        {
+            int free = Runs.FreeCopies(run, baseId);
+            int fromDeck = Math.Max(0, CombineCopies - free);                        // the free copies cover what they can
+            int fromTreasure = Math.Min(fromDeck, DeckRules.Copies(deck, baseId, true));   // then the treasure pile
+            for (int i = 0; i < fromTreasure; i++) deck = DeckRules.Remove(deck, baseId, true);
+            for (int i = 0; i < fromDeck - fromTreasure; i++) deck = DeckRules.Remove(deck, baseId, false);   // the main deck last
+            used = used with { Deck = deck };
+        }
+        return new Deal(Runs.GainCards(used, new[] { upgrade }, pack, dest), true, null);
+    }
+
     /// <summary>
     /// Pay for a reroll: <see cref="RerollPrice"/>(<paramref name="rerollsHere"/>) leaves <see cref="Run.Gold"/>; refused when gold is short. Only gold moves here: the screen
     /// counts its own rerolls and asks <see cref="Stock"/> for the new shelves with <paramref name="rerollsHere"/> + 1.
