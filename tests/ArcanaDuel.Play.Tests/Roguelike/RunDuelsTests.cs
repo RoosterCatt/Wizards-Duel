@@ -178,8 +178,9 @@ public class RunDuelsTests
         foreach (int level in new[] { 31, 45, 90, 150 })
             foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel })
             {
-                Assert.Equal(2, RunDuels.EnemyCount(RunAt(level, 400), Node(level, kind)));
-                Assert.Equal(2, RunDuels.Duel(RunAt(level, 400), Node(level, kind), Pack).Plan.SideB.Count);
+                Assert.Equal(2, RunDuels.EnemyCount(RunAt(level, 400), Node(level, kind)));          // the count itself ignores the node kind
+                // [E2b/U39] ... but only a PvE Duel node seats it: a PvPDuel node seats the player's side (one), an equal match (PvPEqualMatchTests).
+                Assert.Equal(kind == EventKind.PvPDuel ? 1 : 2, RunDuels.Duel(RunAt(level, 400), Node(level, kind), Pack).Plan.SideB.Count);
             }
         // The mid band is a real coin: across seeds BOTH 1 and 2 turn up (never hardcoded), and every count is 1 or 2.
         var counts = Enumerable.Range(1, 200).Select(seed => RunDuels.EnemyCount(RunAt(22, 400, seed), Node(22))).ToArray();

@@ -84,6 +84,12 @@ public sealed class RunPools
     public int? SchoolPoolLane(string school, string id) =>
         _spellPoolLane.TryGetValue(school, out var map) ? Lane(map, id) : null;
 
+    /// <summary>The lane of a card in the Universal spell pool (<c>spells.universal</c>) only; null = not in it.</summary>
+    public int? UniversalSpellLane(string id) => Lane(_spellUniversalLane, id);
+
+    /// <summary>Every id in the Universal spell pool (<c>spells.universal</c>): a read-only view of the pool's ids.</summary>
+    public IReadOnlyCollection<string> UniversalSpellIds() => _spellUniversalLane.Keys;
+
     /// <summary>The lowest lane a card sits at in ANY spell pool (the seven and universal); null = in none. For the dungeon's enchant and support packs.</summary>
     public int? AnySpellLane(string id)
     {

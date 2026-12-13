@@ -155,7 +155,7 @@ public sealed class TournamentScreen : LobbyPage
         all.Children.Add(mine);
         if (!picking) return all;
 
-        all.Children.Add(PageParts.Text("Click a pack to take it:", 15, Palette.Paper, 3, bold: true));
+        all.Children.Add(PageParts.Text($"Click a pack of {Draft.CardsInPack} cards to take it:", 15, Palette.Paper, 3, bold: true));
         var choices = new WrapPanel();
         foreach (var kind in draft.Kinds)
         {
@@ -479,6 +479,7 @@ public sealed class TournamentScreen : LobbyPage
                     PackTheme.AllCards => "All cards pack. Any card of the game, up to the level of the duels.",
                     PackTheme.Basic => $"Basic pack. Plain cards of level 1 to {Draft.BasicLevel}: no versions, fusions, minions, shadow or school pips.",
                     PackTheme.Support => "Support pack. Mostly blades, traps, weaknesses and shields, some enchants, a few other cards.",
+                    PackTheme.Universal => "Universal pack. Every universal card (astral, shadow and the schoolless charms), up to the level of the duels.",
                     PackTheme.School => $"{Palette.SchoolName(kind.School)} pack. Mostly {Palette.SchoolName(kind.School)} cards, some of the other six schools, now and then another card.",
                     _ => kind.Name,
                 };

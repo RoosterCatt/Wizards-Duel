@@ -96,6 +96,9 @@ public sealed class RunScreensTests : IDisposable
         var start = Page<RunStartPage>(window);
         start.ChooseSchool(school);
         Press(window, "RunStart");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        Page<RewardPickPage>(window).ChooseDestination(CardDestination.Collection);
+        Press(window, "RewardTakeAll");
         return Page<RunMapPage>(window);
     }
 
@@ -133,6 +136,9 @@ public sealed class RunScreensTests : IDisposable
         Assert.Equal(1, start.Floor);                                  // a floor that is not offered does nothing
         start.ChooseSchool("ice");
         Press(window, "RunStart");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        Page<RewardPickPage>(window).ChooseDestination(CardDestination.Collection);
+        Press(window, "RewardTakeAll");
 
         var map = Page<RunMapPage>(window);
         var run = window.CurrentRun!;
@@ -267,6 +273,9 @@ public sealed class RunScreensTests : IDisposable
         // It is a NEW run: choose a school, start, and the same path as any first run gives a map and a save again.
         start.ChooseSchool("ice");
         Press(window, "RunStart");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        Page<RewardPickPage>(window).ChooseDestination(CardDestination.Collection);
+        Press(window, "RewardTakeAll");
         Page<RunMapPage>(window);
         Assert.Equal("ice", window.CurrentRun!.School);
         Assert.True(window.Rogue.Exists("Tester"));
@@ -532,6 +541,15 @@ public sealed class RunScreensTests : IDisposable
                 var choice = story.Choices[i];
                 Button(p, $"StoryChoice_{i}").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));      // the real click on the real button
                 Sta.Layout(p, 1280, 720);
+                // [U26] A pack reward first asks a 3-way kind choice; pick a kind, then the reward resolves as the others do.
+                if (choice.Reward.Kind == StoryRewardKind.Pack)
+                {
+                    Assert.Null(p.StoryGave);                                              // not resolved until a kind is chosen
+                    var kindButtons = Sta.Descendants(p).OfType<ButtonBase>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("StoryPack_")).ToArray();
+                    Assert.NotEmpty(kindButtons);
+                    kindButtons[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    Sta.Layout(p, 1280, 720);
+                }
                 Assert.Null(step);                                                         // the step ends with Continue, not with the click
                 Assert.DoesNotContain(Sta.Descendants(p).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b).StartsWith("StoryChoice_"));
                 Assert.Contains(Sta.Descendants(p).OfType<TextBlock>(), t => t.Text == p.StoryGave!.Words);
@@ -576,6 +594,42 @@ public sealed class RunScreensTests : IDisposable
                 Assert.Same(before, p.StoryGave);
             }
         }
+    });
+
+    [Fact]
+    public void Reward_VictoryPack_AsksAKindChoice_ThenShowsThatKindsLevelUpLayout_AndTakesItsCards() => Quiet(() =>
+    {
+        // [U26/U29] A victory pack: first a 3-way kind choice (Universal / a school of your choice / the seeded "other"), then that kind's 4-card layout, kept with "Take them all".
+        var run = RunAt(120, gold: 0, school: "storm");
+        int otherSeed = RunSeeds.For(run.Seed, run.Arc, 7, "pack-other");
+        var options = Rewards.PackChoiceKinds(run, otherSeed)
+            .Select(k => new PackKindOption(k, Rewards.PackKindName(k), Rewards.VictoryPack(run, Pack, k, RunSeeds.For(run.Seed, run.Arc, 7, "reward-pack-" + k))))
+            .Where(o => o.Cards.Count > 0).ToArray();
+        var offer = new RewardOffer(true, System.Array.Empty<Spell>(), null) { PackChoices = options, OtherKind = Rewards.OtherKind(run, otherSeed) };
+        IReadOnlyList<Spell>? taken = null;
+        var page = new RewardPickPage(offer, run.Level, run, Pack);
+        page.Taken += c => taken = c;
+        Sta.Layout(page, 1280, 720);
+
+        var kindButtons = Sta.Descendants(page).OfType<ButtonBase>().Select(b => AutomationProperties.GetAutomationId(b)).Where(a => a.StartsWith("RewardPack_")).ToArray();
+        Assert.Contains("RewardPack_universal", kindButtons);                               // the Universal choice
+        Assert.Contains("RewardPack_storm", kindButtons);                                   // a school of your choice (the own school is shown among the seven)
+        Assert.Equal(options.Select(o => $"RewardPack_{o.Kind}").Order(), kindButtons.Order());
+        Assert.Empty(Sta.Descendants(page).OfType<CardControl>());                          // no cards before a kind is chosen
+        Assert.False(((ActionButton)Button(page, "RewardTakeAll")).IsEnabled);              // and nothing can be taken
+        Assert.Equal("Pick a kind of pack first.", ((ActionButton)Button(page, "RewardTakeAll")).ToolTip);
+
+        // Choose Universal: its 4-card victory layout shows, "Take them all" keeps exactly those cards.
+        var uni = options.Single(o => o.Kind == "universal");
+        Assert.InRange(uni.Cards.Count, 1, Rewards.VictoryPackSize);
+        Button(page, "RewardPack_universal").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Sta.Layout(page, 1280, 720);
+        Assert.Equal("universal", page.ChosenKind);
+        Assert.Equal(uni.Cards.Count, Sta.Descendants(page).OfType<CardControl>().Count()); // 4 (the level-up layout), not the dungeon's 5
+        Assert.True(((ActionButton)Button(page, "RewardTakeAll")).IsEnabled);
+        Button(page, "RewardTakeAll").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Equal(uni.Cards.Select(c => c.Id), taken!.Select(c => c.Id));
+        Assert.Equal(Rewards.VictoryPackSize, 4);                                           // the victory pack is 4; the dungeon/story pack stays 5 (RunGearScreensTests)
     });
 
     [Fact]

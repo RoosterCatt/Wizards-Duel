@@ -86,6 +86,9 @@ public sealed class WonCardsToDeckScreenTests : IDisposable
         {
             Page<RunStartPage>(window).ChooseSchool("ice");
             Press(window, "RunStart");
+            // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+            Page<RewardPickPage>(window).ChooseDestination(CardDestination.Collection);
+            Press(window, "RewardTakeAll");
         }
         return Page<RunMapPage>(window);
     }

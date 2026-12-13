@@ -279,8 +279,9 @@ public class RewardSpecialSlotTests
     [Fact]
     public void Packs_PackOfKind_AndTheSchoolSpell_AreExactlyWhatTheyWere()
     {
-        // The digest is of the ids these three calls give for every school at level 10, 50 and 150 over 60 seeds and every pack kind. It was taken by running this very test against
-        // Rewards.cs as it was at 45dc71d (before note 12), and the same digest comes out of the file with note 12 in it.
+        // The digest is of the ids these three calls give for every school at level 10, 50 and 150 over 60 seeds and every pack kind. It was pinned before note 12 (45dc71d) and note 12 kept it.
+        // E3 U2 (version filter) RE-PINS it: spellement versions (VersionOf is not null) are no longer offered, so the versions the StarterPack listed drop out of Pack/PackOfKind/SchoolSpell.
+        // A/B proof (MEASURED, E3 W1): with the VersionOf guards removed the digest returns to the old 05C1581EB44ACF85 — the delta is entirely the dropped versions, nothing else.
         var pack = SampleContent.StarterPack;
         var sb = new StringBuilder();
         foreach (string school in DuelSetup.Schools)
@@ -298,8 +299,8 @@ public class RewardSpecialSlotTests
                 }
             }
         string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..16];
-        Assert.Equal(PacksDigestBeforeNote12, digest);
+        Assert.Equal(PacksDigestWithVersionFilter, digest);
     }
 
-    private const string PacksDigestBeforeNote12 = "05C1581EB44ACF85";
+    private const string PacksDigestWithVersionFilter = "FC13348B054F162F";   // E3 U2 re-pin (was 05C1581EB44ACF85 before the VersionOf filter)
 }

@@ -5,8 +5,9 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Tests.Roguelike;
 
 /// <summary>
-/// W-packs of C7 (user 2026-12-09, banked EU): the dungeon's pack is a CHOICE of kind. Nine kinds: one pack for each of the seven schools (all offered, whatever the player's school),
-/// Enchantment and Support. The expected sets are worked out by hand from <see cref="Kinds"/>; level 25 is band 20, so for a level 25 wizard:
+/// W-packs of C7 (user 2026-12-09, banked EU): the dungeon's pack is a CHOICE of kind. <see cref="Rewards.PackOfKind"/> builds a 5-card pack of one kind (the nine kinds: the seven schools,
+/// Enchantment and Support — plus Universal from E3/U26); the dungeon's OFFERED set was narrowed by U26 (E3) to Universal, a school of the player's choice, and one seeded "other" kind (the
+/// set tests here reflect that). The expected PackOfKind sets are worked out by hand from <see cref="Kinds"/>; level 25 is band 20, so for a level 25 wizard:
 /// fire {fire.a 22, fire.b 25} (fire.c 26 is above the level, fire.w 5 is below the band), ice {ice.a 21, ice.dot 24, ice.ward 23} (ice.item is item-only), storm nothing in band 20 so
 /// the nearest level below {storm.a, storm.b} (7), myth {myth.heal}, life none (so not offered), death {death.e}, balance {balance.e}, Enchantment {death.e 24, balance.e 22},
 /// Support {ice.ward 23, myth.heal 21, sun.charm 22} (a damage card and a dot card are not support, the enchants are kind Enchantment).
@@ -96,12 +97,19 @@ public class DungeonPackKindTests
         var run = Wizard("fire", 25);
         // Storm has no card in band 20 (its cards are 7 and 3): the nearest level below is 7, so storm.a and storm.b (never storm.c at 3).
         Assert.Equal(new[] { "storm.a", "storm.b" }, Set(Rewards.PackOfKind(run, Kinds, "storm", 2)));
-        // Life has no card at all: an empty pack, and the dungeon does not offer it. Everything else is offered, in the order of PackKinds.
+        // Life has no card at all: an empty pack, and the dungeon does not offer it.
         Assert.Empty(Rewards.PackOfKind(run, Kinds, "life", 2));
-        var offered = RunEvents.DungeonRewards(run, Fx.Node(25, EventKind.Dungeon, 9), Kinds).Packs;
-        Assert.Equal(new[] { "fire", "ice", "storm", "myth", "death", "balance", "enchant", "support" }, offered.Select(p => p.Kind));
+        // [U26] The dungeon choice is now Universal, the seven schools, and one seeded "other" kind — filtered to those with a card, in PackChoiceKinds order (Universal first, then the seven
+        // schools, then the other). This hand pack has NO pool file, so Universal (the build-time snapshot) holds none of its ids and is never offered; Life has no card either.
+        var node = Fx.Node(25, EventKind.Dungeon, 9);
+        string other = Rewards.OtherKind(run, RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other"));
+        var offered = RunEvents.DungeonRewards(run, node, Kinds).Packs;
+        var expected = new List<string> { "fire", "ice", "storm", "myth", "death", "balance" };   // the seven schools with a card (Life has none)
+        if (other is "enchant" or "support") expected.Add(other);                                  // the "other" adds a kind only when it is Enchant/Support (a school "other" is already shown)
+        Assert.Equal(expected, offered.Select(p => p.Kind));
+        Assert.DoesNotContain("universal", offered.Select(p => p.Kind));                            // Universal gives nothing for this file-less hand pack
         Assert.All(offered, p => Assert.Equal(5, p.Cards.Count));
-        // CONTROL: at level 3 only storm.c (3) exists anywhere, so only the storm pack is offered and no empty preview shows.
+        // CONTROL: at level 3 only storm.c (3) exists anywhere, so only the storm pack is offered and no empty preview shows (Universal and the "other" both give nothing).
         Assert.Equal(new[] { "storm" }, RunEvents.DungeonRewards(Wizard("fire", 3), Fx.Node(3, EventKind.Dungeon, 9), Kinds).Packs.Select(p => p.Kind));
         // CONTROL: no level above the run's: at level 22 fire.b (25) is out of the fire pack (fire.a, 22, is alone in it).
         Assert.Equal(new[] { "fire.a" }, Set(Rewards.PackOfKind(Wizard("fire", 22), Kinds, "fire", 2)));
@@ -128,14 +136,22 @@ public class DungeonPackKindTests
     [Fact]
     public void TheRealCardFile_EveryKindIsOffered_EveryCardRewardable_NoneAboveTheLevel_EachInItsKind()
     {
+        // [U26] With the real file-less pack and a level of 50+, Universal (the snapshot) and all seven schools give cards, so the choice is Universal + the seven schools + the seeded "other":
+        // eight kinds when the "other" rolls a school (already shown), nine when it rolls Enchant/Support (which have cards from 50 up).
         var real = SampleContent.StarterPack;
         int cardsLooked = 0;
         foreach (int level in new[] { 50, 60, 100, 180 })
             for (int seed = 1; seed <= 12; seed++)
             {
                 var run = Wizard(Spell.SevenSchools[seed % 7], level, seed);
-                var reward = RunEvents.DungeonRewards(run, Fx.Node(level, EventKind.Dungeon, seed), real);
-                Assert.True(reward.Packs.Count == 9, $"level {level}: offered {string.Join(",", reward.Packs.Select(p => p.Kind))}");
+                var node = Fx.Node(level, EventKind.Dungeon, seed);
+                var reward = RunEvents.DungeonRewards(run, node, real);
+                var kinds = reward.Packs.Select(p => p.Kind).ToArray();
+                string other = Rewards.OtherKind(run, RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other"));
+                Assert.True(reward.Packs.Count is 8 or 9, $"level {level}: offered {string.Join(",", kinds)}");
+                Assert.Contains("universal", kinds);                                               // the Universal choice is offered
+                foreach (var sch in Spell.SevenSchools) Assert.Contains(sch, kinds);               // and a school of the player's choice (all seven)
+                Assert.Contains(other, kinds);                                                     // and the seeded "other"
                 foreach (var pk in reward.Packs)
                 {
                     Assert.Equal(5, pk.Cards.Count);
@@ -147,6 +163,7 @@ public class DungeonPackKindTests
                         // Worked out apart from Rewards.InPackKind:
                         switch (pk.Kind)
                         {
+                            case "universal": Assert.Contains(s.Id, SampleContent.UniversalPoolIds); break;
                             case "enchant": Assert.True(s.Effects[0] is EnchantEffect, s.Id); break;
                             case "support":
                                 Assert.False(s.Effects[0] is EnchantEffect, s.Id);
@@ -157,22 +174,38 @@ public class DungeonPackKindTests
                     }
                 }
             }
-        Assert.Equal(4 * 12 * 9 * 5, cardsLooked);        // 4 levels x 12 dungeons x 9 kinds x 5 cards: the loop really looked at them all
+        Assert.True(cardsLooked > 0);
     }
 
     [Fact]
     public void TheRealCardFile_BelowLevel50_NoEnchantCardExists_SoThatKindIsNotOffered()
     {
-        // MEASURED on the card file: the enchantment cards are level 50 ones, so a dungeon below 50 offers 8 kinds (7 schools + Support) and from 50 up all nine.
+        // MEASURED on the card file: the enchantment cards are level 50 ones, so an Enchant pack is never offered below 50 (not even as the seeded "other"). The choice below 50 is
+        // Universal (the snapshot has low-level cards) + the seven schools + the seeded "other" (Support only when it rolls Support; a school is already shown).
         var real = SampleContent.StarterPack;
         Assert.All(real.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.IsEnchant && s.Level is not null), s => Assert.True(s.Level >= 50, s.Id));
         for (int level = 1; level < 50; level += 7)
         {
-            var kinds = RunEvents.DungeonRewards(Wizard("fire", level), Fx.Node(level, EventKind.Dungeon, 3), real).Packs.Select(p => p.Kind).ToArray();
-            Assert.Equal(new[] { "fire", "ice", "storm", "myth", "life", "death", "balance", "support" }, kinds);
+            var run = Wizard("fire", level);
+            var node = Fx.Node(level, EventKind.Dungeon, 3);
+            string other = Rewards.OtherKind(run, RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other"));
+            var kinds = RunEvents.DungeonRewards(run, node, real).Packs.Select(p => p.Kind).ToArray();
+            bool hasUniversal = Rewards.PackOfKind(run, real, "universal", 1).Count > 0;           // the snapshot's lowest cards may be above a very low level
+            Assert.Equal(hasUniversal, kinds.Contains("universal"));                               // Universal is offered exactly when it has a card at this level
+            foreach (var sch in new[] { "fire", "ice", "storm", "myth", "life", "death", "balance" }) Assert.Contains(sch, kinds);
+            Assert.DoesNotContain("enchant", kinds);                                               // no enchant card below 50, so the kind is never offered
+            if (other == "support") Assert.Contains("support", kinds); else Assert.DoesNotContain("support", kinds);
         }
-        // CONTROL: at 50 the enchantment pack appears (the not-offered rule is about the data, not a hole in the code).
-        Assert.Contains("enchant", RunEvents.DungeonRewards(Wizard("fire", 50), Fx.Node(50, EventKind.Dungeon, 3), real).Packs.Select(p => p.Kind));
+        // CONTROL: at 50 the enchantment pack appears when the "other" rolls it (the not-offered rule is about the data, not a hole in the code).
+        bool enchantSeen = false;
+        for (int seed = 1; seed <= 60 && !enchantSeen; seed++)
+        {
+            var run = Wizard("fire", 50, seed);
+            var node = Fx.Node(50, EventKind.Dungeon, seed);
+            if (Rewards.OtherKind(run, RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other")) == "enchant")
+                enchantSeen = RunEvents.DungeonRewards(run, node, real).Packs.Any(p => p.Kind == "enchant");
+        }
+        Assert.True(enchantSeen);
     }
 
     [Fact]

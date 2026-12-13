@@ -1,0 +1,160 @@
+{
+  "format": "wizardsduel-universal-pool",
+  "version": 1,
+  "universal": {
+    "1": [
+      "balance.muted-resolve",
+      "balance.steady-hand",
+      "ice.bastion-pane",
+      "life.kind-word"
+    ],
+    "5": [
+      "ice.tidewall",
+      "life.pocket-nurse",
+      "sun.reading-glasses"
+    ],
+    "8": [
+      "balance.even-edge"
+    ],
+    "10": [
+      "balance.audit-mark",
+      "death.bad-smell",
+      "death.ill-omen"
+    ],
+    "15": [
+      "death.false-epitaph",
+      "death.three-yawns",
+      "ice.snow-fort",
+      "sun.pinch-of-salt"
+    ],
+    "20": [
+      "death.cursed-discount",
+      "sun.bigger-glasses"
+    ],
+    "30": [
+      "sun.spoonful-of-mustard"
+    ],
+    "35": [
+      "sun.telescope-hat"
+    ],
+    "45": [
+      "sun.bowl-of-chili"
+    ],
+    "50": [
+      "moon.suddenly-a-walrus",
+      "star.not-listening"
+    ],
+    "54": [
+      "sun.brown-paper-bag",
+      "sun.left-it-in-the-cellar"
+    ],
+    "55": [
+      "sun.sand-to-snow-kit",
+      "sun.singing-lessons"
+    ],
+    "56": [
+      "sun.crab-recipe",
+      "sun.ram-in-the-oven"
+    ],
+    "57": [
+      "sun.knights-worst-monday"
+    ],
+    "58": [
+      "sun.balloon-and-a-feather",
+      "sun.bucket-of-hot-sauce",
+      "sun.very-pointy-finger"
+    ],
+    "60": [
+      "moon.suddenly-a-candle",
+      "moon.suddenly-a-cat-burglar",
+      "moon.suddenly-a-crocodile",
+      "moon.suddenly-a-dragon",
+      "moon.suddenly-a-goose",
+      "moon.suddenly-a-houseplant",
+      "moon.suddenly-a-rain-cloud",
+      "moon.suddenly-a-walking-freezer",
+      "star.allergic-reaction",
+      "star.bulwark-gleam",
+      "star.free-samples",
+      "star.kick-me-sign",
+      "star.loudspeaker",
+      "star.lucky-underpants",
+      "star.perfect-aim",
+      "star.wrong-shoes",
+      "sun.five-more-minutes",
+      "sun.very-early-alarm"
+    ],
+    "64": [
+      "sun.bathtub-of-hot-sauce",
+      "sun.giant-toothpick"
+    ],
+    "70": [
+      "star.extra-sharp-pencil",
+      "star.first-aid-badge",
+      "star.too-much-coffee"
+    ],
+    "86": [
+      "sun.extra-banana-peel",
+      "sun.honey-on-top",
+      "sun.kitchen-sharpener"
+    ],
+    "88": [
+      "moon.suddenly-a-pterodactyl"
+    ],
+    "90": [
+      "moon.suddenly-a-jaguar",
+      "moon.suddenly-a-rhino",
+      "star.compost-halo",
+      "star.itchy-halo",
+      "star.museum-pass",
+      "star.personal-snow-cloud",
+      "star.plant-whisperer",
+      "star.portable-oven",
+      "star.static-sweater",
+      "star.stern-look",
+      "star.sterner-look"
+    ],
+    "100": [
+      "moon.bat-costume",
+      "moon.cardboard-knight-costume",
+      "moon.goldfish-costume",
+      "moon.grump-costume",
+      "moon.hedgehog-costume",
+      "moon.shrub-costume",
+      "moon.swamp-monster-costume",
+      "shadow.black-hole-in-my-sock",
+      "shadow.burnt-out-angel",
+      "shadow.crow-with-scissors",
+      "shadow.dark-roast-refill",
+      "shadow.designated-bodyguard",
+      "shadow.goth-phase",
+      "shadow.halo-from-the-thrift-store",
+      "shadow.imp-in-the-oven",
+      "shadow.knight-night",
+      "shadow.laser-eyes-phase",
+      "shadow.nine-cups-of-espresso",
+      "shadow.raccoon-after-midnight",
+      "shadow.shady-business",
+      "shadow.sheep-that-counts-you",
+      "shadow.woke-up-angry"
+    ],
+    "110": [
+      "star.bigger-loudspeaker",
+      "star.bubble-wrap",
+      "star.doctors-coat",
+      "star.fast-learner",
+      "star.gold-star-pupil",
+      "star.way-too-much-coffee",
+      "sun.fragile-sticker",
+      "sun.super-glue",
+      "sun.swimming-pool-of-hot-sauce",
+      "sun.whole-beehive"
+    ],
+    "120": [
+      "shadow.borrow-my-shadow"
+    ],
+    "170": [
+      "star.steady-constellation"
+    ]
+  }
+}

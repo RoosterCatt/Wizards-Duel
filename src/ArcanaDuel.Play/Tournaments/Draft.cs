@@ -23,6 +23,8 @@ public enum PackTheme
     Basic,
     /// <summary>Blades, traps, weaknesses and shields, some enchants, a few of anything (user, 0.8.3).</summary>
     Support,
+    /// <summary>Every universal card (astral, shadow and the schoolless charms), from the build-time Universal-pool snapshot (user, 0.8.4.3, U25).</summary>
+    Universal,
 }
 
 /// <summary>One kind of pack. <paramref name="School"/> and <paramref name="Level"/> are only for a school pack: no card of a higher level is in it.</summary>
@@ -38,6 +40,7 @@ public sealed record PackKind(PackTheme Theme, string? School = null, int Level 
         PackTheme.AllCards => "All cards pack",
         PackTheme.Basic => "Basic pack",
         PackTheme.Support => "Support pack",
+        PackTheme.Universal => "Universal pack",
         _ => "Enchant pack",
     };
 }
@@ -84,8 +87,8 @@ public static class Draft
     public const int CardsInPack = 7;
     /// <summary>The host sets any number of packs from here to <see cref="MaxPacks"/> (user, 2026-12-05).</summary>
     public const int MinPacks = 2, MaxPacks = 12;
-    /// <summary>Every kind there is: the seven themes and a school pack of each of the seven schools.</summary>
-    public const int MaxKinds = 14;
+    /// <summary>Every kind there is: the eight themes and a school pack of each of the seven schools.</summary>
+    public const int MaxKinds = 15;
     public static readonly IReadOnlyList<int> MinuteChoices = new[] { 10, 20, 30 };
 
     // How each card of a pack is drawn: one roll picks a part, then a card of it, each as likely.
@@ -181,7 +184,7 @@ public static class Draft
                     (1 - charms - enchants, cards.Where(s => !IsSupport(s) && !s.IsEnchant).ToArray()),
                 };
             }
-            case PackTheme.AllCards or PackTheme.Basic:          // only its own cards, each as likely
+            case PackTheme.AllCards or PackTheme.Basic or PackTheme.Universal:          // only its own cards, each as likely
                 return new (double, IReadOnlyList<Spell>)[] { (1.0, Split(pack, kind, cards).Theme) };
             default:
             {
@@ -215,6 +218,8 @@ public static class Draft
                 return (cards, Array.Empty<Spell>());
             case PackTheme.Basic:
                 return (cards.Where(IsBasic).ToArray(), Array.Empty<Spell>());
+            case PackTheme.Universal:
+                return (cards.Where(s => SampleContent.UniversalPoolIds.Contains(s.Id)).ToArray(), Array.Empty<Spell>());
             case PackTheme.Minion:
                 return (cards.Where(s => s.Summons.Any()).ToArray(), cards.Where(s => !s.Summons.Any() && s.Mode is TargetMode.Self or TargetMode.SelfOrAlly && !s.IsDamaging).ToArray());
             default:

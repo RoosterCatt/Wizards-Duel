@@ -87,6 +87,9 @@ public sealed class RewardDestinationChoiceGlTests : IDisposable
         {
             Expect<RunStartPage>(router, AppRouter.Route.RunStart).ChooseSchool("storm");
             ClickButton(router, "Start the run");
+            // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+            ClickButton(router, "Collection only");
+            ClickButton(router, "Take them all");
         }
         Expect<RunMapPage>(router, AppRouter.Route.RunMap);
     }
@@ -124,7 +127,7 @@ public sealed class RewardDestinationChoiceGlTests : IDisposable
         Click(router.Host, page.TakeButtons[0]);
 
         var run = router.CurrentRun!;
-        Assert.Equal(1, run.Collection.GetValueOrDefault(KindWord.Id));
+        Assert.Equal(1 + 1, run.Collection.GetValueOrDefault(KindWord.Id));      // the card taken, plus the start pack's own Kind Word (U21)
         Assert.Equal(mainCopies, DeckRules.Copies(run.Deck!, KindWord.Id, false));
         Assert.Equal(treasureCopies, DeckRules.Copies(run.Deck!, KindWord.Id, true));
         Assert.True(Settings.Load(Path.Combine(_root, "here")).AddWonCardsToDeck);
@@ -155,7 +158,7 @@ public sealed class RewardDestinationChoiceGlTests : IDisposable
         page.ChooseDestination(CardDestination.MainDeck);
         Click(router.Host, page.TakeButtons[0]);
         var run = router.CurrentRun!;
-        Assert.Equal(5, run.Collection.GetValueOrDefault(KindWord.Id));
+        Assert.Equal(5 + 1, run.Collection.GetValueOrDefault(KindWord.Id));      // owned five, plus the start pack's own Kind Word (U21)
         Assert.Equal(4, DeckRules.Copies(run.Deck!, KindWord.Id, false));
     }
 }

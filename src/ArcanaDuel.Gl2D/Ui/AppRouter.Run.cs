@@ -85,18 +85,46 @@ public sealed partial class AppRouter
         page.Started += (school, floor) =>
         {
             run = Runs.New(NewRunSeed(), school, floor, RunPack);
-            if (SaveRun()) ShowRunMap();
-            else Sketch.Ask(root, "Roguelike", "The new run could not be saved, so it will not be there to continue.", answered: _ => ShowRunMap());
+            ShowStartPack();
         };
         Show(page);
     }
 
+    /// <summary>U21 (0.8.4.3): a new run opens with its start pack (<see cref="RunRewards.StartPackOffer"/>: 5 cards, one of them Kind Word), shown like a reward pack with the 3-way destination choice and
+    /// no kind choice. The run is saved only once the pack is taken (as a step is saved after its rewards), then the map is shown. The twin of the WPF <c>ShowStartPack</c>.</summary>
+    private void ShowStartPack()
+    {
+        if (RunRewards.StartPackOffer(run!, RunPack) is not { } offer) { StartRun(); return; }
+        var page = new RewardPickPage(offer, run!.Level, run, RunPack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        page.Taken += cards =>
+        {
+            run = Runs.GainCards(run!, cards, RunPack, page.Destination);
+            KeepCopyOfPick();
+            StartRun();
+        };
+        page.Closed += ShowModes;
+        Show(page);
+    }
+
+    private void StartRun()
+    {
+        if (SaveRun()) ShowRunMap();
+        else Sketch.Ask(root, "Roguelike", "The new run could not be saved, so it will not be there to continue.", answered: _ => ShowRunMap());
+    }
+
     private bool SaveRun() => run is not null && player is not null && RogueStore.Save(player.Name, run);
+
+    /// <summary>U40: with the setting "Keep a copy of the run save at every reward pick" on, writes a timestamped COPY of the run as it is after the pick (beside the live save, never over it; the newest
+    /// <see cref="RunStore.MaxCopies"/> are kept). Off (the default): does nothing. A copy that cannot be written never stops the run. The twin of the WPF <c>KeepCopyOfPick</c>.</summary>
+    private void KeepCopyOfPick()
+    {
+        if (settings.KeepRunSaveCopyAtEveryRewardPick && run is not null && player is not null) RogueStore.SaveCopy(player.Name, run);
+    }
 
     private void ShowRunMap(BackpackPopup.Tab? backpack = null)
     {
         DisposeSession();
-        var page = new RunMapPage(run!, settings.Speed, RunPack, settings.AddWonCardsToDeck) { Save = SaveRun };
+        var page = new RunMapPage(run!, settings.Speed, RunPack, settings.AddWonCardsToDeck, settings.KeepRunSaveCopyAtEveryRewardPick) { Save = SaveRun };
         page.NodeChosen += EnterNode;
         page.RunChanged += changed => { run = changed; if (player is not null) player = RunGear.RecordSetWorn(players, player, changed, RunPack, out _); };   // a full school set worn counts the moment it is put on (RunStore.Save records it too). Gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
         page.Closed += ShowModes;
@@ -105,6 +133,7 @@ public sealed partial class AppRouter
         page.EndRunWanted += AbandonRun;
         page.SpeedChosen += speed => Remember(settings with { Speed = speed });
         page.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on });      // P1 note 7: saved with the settings
+        page.KeepCopyChosen += on => Remember(settings with { KeepRunSaveCopyAtEveryRewardPick = on });      // U40: saved with the settings
         Show(page);
         if (backpack is { } tab) page.OpenBackpack(tab);
     }
@@ -193,6 +222,7 @@ public sealed partial class AppRouter
         page.Taken += cards =>
         {
             run = Runs.GainCards(run!, cards, RunPack, page.Destination);      // U36: the 3-way destination chosen on the page (starts as the "Add won cards to my deck" setting says)
+            KeepCopyOfPick();
             ShowRewards(offers, at + 1);
         };
         page.Closed += ShowModes;

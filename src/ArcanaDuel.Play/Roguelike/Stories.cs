@@ -20,12 +20,12 @@ public sealed record StoryReward(StoryRewardKind Kind, decimal Amount = 0)
     public static StoryReward Xp(int enemies) => new(StoryRewardKind.Xp, enemies);
     public static StoryReward Heal(decimal share) => new(StoryRewardKind.Heal, share);
 
-    /// <summary>The kind of reward in two or three words, for a page that shows what a choice gave ("Gold", "Experience", "Health", "A card to pick", "A pack of cards", "Nothing").
+    /// <summary>The kind of reward in two or three words, for a page that shows what a choice gave ("Gold", "Experience", "Health", "A card to pick", "A pack of 5 cards", "Nothing").
     /// Wording only: what the choice gave, and how much, is in <see cref="StoryResult.Words"/>.</summary>
     public string Name => Kind switch
     {
         StoryRewardKind.Gold => "Gold", StoryRewardKind.Xp => "Experience", StoryRewardKind.Heal => "Health", StoryRewardKind.CardPick => "A card to pick",
-        StoryRewardKind.Pack => "A pack of cards", _ => "Nothing",
+        StoryRewardKind.Pack => RunRewards.PackTitle(Rewards.PackSize), _ => "Nothing",
     };
 }
 
@@ -156,7 +156,7 @@ public static class Stories
     /// <see cref="StepResult.OffersReward"/> (the window shows it as it shows a win's); a pack is <see cref="Rewards.Pack"/>, all five cards kept (<see cref="Runs.WithCards"/>).
     /// The node is finished in every case.
     /// </summary>
-    public static StoryResult Resolve(Run run, MapNode node, ContentPack pack, int storySeed, int choice, bool addToDeck = false)
+    public static StoryResult Resolve(Run run, MapNode node, ContentPack pack, int storySeed, int choice, bool addToDeck = false, string? packKind = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -186,7 +186,10 @@ public static class Stories
             case StoryRewardKind.CardPick:
                 return new StoryResult(new StepResult(done, RunOver: false, OffersReward: true), $"{picked.Result} A reward of spell cards is yours to take.", Array.Empty<Spell>());
             case StoryRewardKind.Pack:
-                var cards = Rewards.Pack(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, "story-pack"));
+                // [U26] The player first chooses a pack kind (the screen passes it); the pack stays 5 cards (Rewards.PackOfKind). Without a chosen kind (no screen) the whole-pool pack is kept.
+                var cards = packKind is { } chosenKind
+                    ? Rewards.PackOfKind(run, pack, chosenKind, RunSeeds.For(run.Seed, run.Arc, node.Id, "story-pack-" + chosenKind))
+                    : Rewards.Pack(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, "story-pack"));
                 string names = cards.Count == 0 ? " No card fits you yet." : $" {cards.Count} cards join your collection: {string.Join(", ", cards.Select(c => c.Name))}.";
                 return new StoryResult(Plain(Runs.GainCards(done, cards, pack, Runs.DefaultDestination(addToDeck))), picked.Result + names, cards);
             default:

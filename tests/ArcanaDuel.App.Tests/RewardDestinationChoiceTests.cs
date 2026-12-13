@@ -62,6 +62,9 @@ public sealed class RewardDestinationChoiceTests : IDisposable
         Press(window, "ModesGo");
         Page<RunStartPage>(window).ChooseSchool("storm");
         Press(window, "RunStart");
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        Page<RewardPickPage>(window).ChooseDestination(CardDestination.Collection);
+        Press(window, "RewardTakeAll");
         Page<RunMapPage>(window);
     }
 
@@ -98,7 +101,7 @@ public sealed class RewardDestinationChoiceTests : IDisposable
         Press(window, "RewardTake_0");
 
         var run = window.CurrentRun!;
-        Assert.Equal(1, run.Collection.GetValueOrDefault(KindWord.Id));                               // the collection always keeps a copy
+        Assert.Equal(1 + 1, run.Collection.GetValueOrDefault(KindWord.Id));                           // the collection always keeps a copy (plus the start pack's own Kind Word, U21)
         Assert.Equal(mainCopies, DeckRules.Copies(run.Deck!, KindWord.Id, false));
         Assert.Equal(treasureCopies, DeckRules.Copies(run.Deck!, KindWord.Id, true));
         Assert.True(Settings.Load(_root).AddWonCardsToDeck);                                          // the choice did NOT change the saved setting
@@ -131,7 +134,7 @@ public sealed class RewardDestinationChoiceTests : IDisposable
         page.ChooseDestination(CardDestination.MainDeck);
         Press(window, "RewardTake_0");
         var run = window.CurrentRun!;
-        Assert.Equal(5, run.Collection.GetValueOrDefault(KindWord.Id));                               // owned five
+        Assert.Equal(5 + 1, run.Collection.GetValueOrDefault(KindWord.Id));                           // owned five, plus the start pack's own Kind Word (U21)
         Assert.Equal(4, DeckRules.Copies(run.Deck!, KindWord.Id, false));                             // but the deck stays at its limit of four
     });
 }

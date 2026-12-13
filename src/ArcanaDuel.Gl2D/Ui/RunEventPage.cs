@@ -4,6 +4,7 @@ using System.Linq;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
+using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 using RogueRun = ArcanaDuel.Play.Roguelike.Run;
 
@@ -40,6 +41,7 @@ internal sealed class RunEventPage : ScreenPage
     private MysteryOutcome? _outcome;
     private Story? _story;                      // the story a question mark turned into, and what the picked choice gave
     private StoryResult? _storyResult;
+    private string? _storyPackKind;             // U26: the pack kind chosen for a story's pack reward (null = not chosen yet); the choice is shown before the reward is resolved
 
     // Dungeon
     private IReadOnlyList<DungeonFight>? _fights;
@@ -55,6 +57,7 @@ internal sealed class RunEventPage : ScreenPage
     private string?[] _gearTaken = Array.Empty<string?>();
     private string? _packKind;                  // the kind of pack the player chose (Rewards.PackKinds id); null = not yet. Held only here: nothing is in the run until TakePrize.
     private CardDestination? _prizeDest;        // U36: where the prize cards go (Collection/MainDeck/Treasure); starts as the AddWonCardsToDeck setting says
+    private CardDestination? _combineDest;      // U2/GF: where a combined upgrade goes (bazaar and campfire); starts as the AddWonCardsToDeck setting says
 
     /// <summary>The event is over: the step to go on with (its run has the node finished, or the run is over).</summary>
     public event Action<StepResult>? Finished;
@@ -233,7 +236,13 @@ internal sealed class RunEventPage : ScreenPage
     internal void Choose(int choice)
     {
         if (_story is null || _storyResult is not null || choice < 0 || choice >= _story.Choices.Count) return;
-        _storyResult = Stories.Resolve(_run, _node, _pack, _outcome!.StorySeed, choice, AddWonCardsToDeck);
+        // [U26] A story pack first asks a 3-way kind choice (Universal / a school of your choice / the seeded "other"); the reward is resolved only once a kind is picked.
+        if (_story.Choices[choice].Reward.Kind == StoryRewardKind.Pack && _storyPackKind is null)
+        {
+            var packKinds = RunRewards.StoryPackChoices(_run, _node, _pack);
+            if (packKinds.Count > 0) { ShowStoryPackChoice(choice, packKinds); return; }
+        }
+        _storyResult = Stories.Resolve(_run, _node, _pack, _outcome!.StorySeed, choice, AddWonCardsToDeck, _storyPackKind);
         var told = new StackPanel();
         // The three choices again, the one taken marked: what you did, and what came of it under it.
         for (int i = 0; i < _story.Choices.Count; i++)
@@ -260,6 +269,34 @@ internal sealed class RunEventPage : ScreenPage
         });
         var go = BigNamed("EventContinue", "Continue", () => Finished?.Invoke(_storyResult.Step));
         Show(RunParts.Standard(_run, EventKind.Mystery, _story.Title, null, told, go, place: VerticalAlignment.Top), "Mystery: a story");
+    }
+
+    /// <summary>The pack kind chosen for a story's pack reward so far (U26), or null.</summary>
+    internal string? StoryPackKind => _storyPackKind;
+
+    /// <summary>[U26] The 3-way pack-kind choice shown before a story's pack reward is resolved: Universal, a school of your choice, or the seeded "other" kind. Picking one resolves the choice.</summary>
+    private void ShowStoryPackChoice(int choice, IReadOnlyList<PackKindOption> options)
+    {
+        var panel = new StackPanel();
+        void Group(string caption, IEnumerable<PackKindOption> opts)
+        {
+            var list = opts.ToArray();
+            if (list.Length == 0) return;
+            panel.Children.Add(PageParts.Text(caption, 18, Palette.Paper, 4, bold: true));
+            var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+            foreach (var option in list)
+            {
+                string kind = option.Kind;
+                var b = Named($"StoryPack_{kind}", PageParts.Button(option.Name, () => { _storyPackKind = kind; Choose(choice); }));
+                b.Margin = new Thickness(0, 0, 8, 0);
+                wrap.Children.Add(b);
+            }
+            panel.Children.Add(wrap);
+        }
+        Group("Universal:", options.Where(o => o.IsUniversal));
+        Group("A school of your choice:", options.Where(o => o.IsSchool));
+        Group("Or a surprise kind:", options.Where(o => !o.IsUniversal && !o.IsSchool));
+        Show(RunParts.Standard(_run, EventKind.Mystery, _story!.Title, $"You found a pack of {RunRewards.CardCount(options.Max(o => o.Cards.Count))}. Choose its kind — you keep all of its cards.", panel, place: VerticalAlignment.Top), "Mystery: a story");
     }
 
     private void ShowFight(string heading, string words, RunDuelPlan plan, EventKind picture)
@@ -307,7 +344,7 @@ internal sealed class RunEventPage : ScreenPage
         }
         content.Children.Add(steps);
         content.Children.Add(RunParts.Seats(_run, Array.Empty<FightSeatInfo>(), RunFoes.Foes(fight.Duel, _pack), _seatTilesBuilding, soloWidth: 236));
-        var prize = RunParts.Words($"Prize for clearing all {_fights.Count}: {RunEvents.DungeonGearPicks} picks of gear ({RunEvents.DungeonGearChoices} pieces each), the best spell of your school you can use, and a pack of cards of the kind you choose.", 16, PageParts.Quiet, 0);
+        var prize = RunParts.Words($"Prize for clearing all {_fights.Count}: {RunEvents.DungeonGearPicks} picks of gear ({RunEvents.DungeonGearChoices} pieces each), the best spell of your school you can use, and a pack of {RunRewards.CardCount(Rewards.PackSize)} of the kind you choose.", 16, PageParts.Quiet, 0);
         prize.Margin = new Thickness(0, 6, 0, 4);
         content.Children.Add(prize);
         var go = BigNamed("EventFight", "Fight", () => { _fighting = true; FightWanted?.Invoke(fight.Duel, _node); });
@@ -324,6 +361,7 @@ internal sealed class RunEventPage : ScreenPage
     private void ShowDungeonPrize()
     {
         var prize = _prize ??= RunEvents.DungeonRewards(_run, _node, _pack);
+        int packCount = prize.Packs.Count > 0 ? prize.Packs.Max(p => p.Cards.Count) : Rewards.PackSize;      // U20: the real size of the packs on offer
         _prizeDest ??= Runs.DefaultDestination(AddWonCardsToDeck);
         if (_gearTaken.Length != prize.GearPicks.Count) _gearTaken = new string?[prize.GearPicks.Count];
         var cards = new List<Spell>();
@@ -345,8 +383,8 @@ internal sealed class RunEventPage : ScreenPage
         top.Children.Add(picture);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(PageParts.Text("The dungeon is cleared", 34, Palette.Paper, 6, bold: true));
-        words.Children.Add(RunParts.Words("Your prize: the best spell of your school you can use, a pack of cards of the kind you choose, and two pieces of gear to choose.", 20, Palette.Paper, 8));
-        words.Children.Add(PageParts.Text("Pick one kind of pack: you keep all 5 of its cards, of any school.", 17, Palette.Gold, 4, bold: true));
+        words.Children.Add(RunParts.Words($"Your prize: the best spell of your school you can use, a pack of {RunRewards.CardCount(packCount)} of the kind you choose, and two pieces of gear to choose.", 20, Palette.Paper, 8));
+        words.Children.Add(PageParts.Text($"Pick one kind of pack of {RunRewards.CardCount(packCount)}: you keep all of its cards, of any school.", 17, Palette.Gold, 4, bold: true));
         var kinds = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
         foreach (var packKind in prize.Packs)
         {
@@ -375,7 +413,7 @@ internal sealed class RunEventPage : ScreenPage
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var caption = PageParts.Text(_packKind is { } shown ? $"Spells you take: the best of your school, and the {Rewards.PackKindName(shown)} pack" : "Spells you take: the best of your school; pick a kind of pack above to see its 5 cards", 17, Palette.Paper, 2, bold: true);
+        var caption = PageParts.Text(_packKind is { } shown ? $"Spells you take: the best of your school, and the {Rewards.PackKindName(shown)} pack" : $"Spells you take: the best of your school; pick a kind of pack above to see its {RunRewards.CardCount(packCount)}", 17, Palette.Paper, 2, bold: true);
         caption.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(caption, 0);
         header.Children.Add(caption);
@@ -536,7 +574,20 @@ internal sealed class RunEventPage : ScreenPage
         Grid.SetColumn(trainBoard, 1);
         options.Children.Add(restBoard);
         options.Children.Add(trainBoard);
-        Show(RunParts.Standard(_run, EventKind.Campfire, heading ?? "Campfire", "You rest at the fire. Choose one: you cannot do both.", options, place: VerticalAlignment.Stretch), heading ?? "Campfire");
+        Element body = options;
+        if (CombinePanel(withNote: true) is { } combine)           // U2/GF: combining is free and does not use up the choice of the fire
+        {
+            var both = new Grid();
+            both.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
+            both.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            both.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+            var board = RunParts.Board(combine, new Thickness(0, 10, 0, 0));
+            Grid.SetRow(board, 1);
+            both.Children.Add(options);
+            both.Children.Add(board);
+            body = both;
+        }
+        Show(RunParts.Standard(_run, EventKind.Campfire, heading ?? "Campfire", "You rest at the fire. Choose one: you cannot do both.", body, place: VerticalAlignment.Stretch), heading ?? "Campfire");
     }
 
     // ---- a chest ----
@@ -661,6 +712,80 @@ internal sealed class RunEventPage : ScreenPage
             _stock = Bazaar.Stock(_run, _node, _pack, ++_rerolls, _potionBought);
         }
         ShowBazaar();
+    }
+
+    // ---- combine (U2/GF): at a bazaar or a campfire, three copies of a card's A become one upgrade (B or C), free ----
+
+    /// <summary>Where a combined upgrade goes (U2/GF, the same 3-way choice as a reward): starts as the "Add won cards to my deck" setting says.</summary>
+    internal CardDestination CombineDestination => _combineDest ??= Runs.DefaultDestination(AddWonCardsToDeck);
+
+    /// <summary>Chooses where the upgrade of the next combine goes.</summary>
+    internal void ChooseCombineDestination(CardDestination dest) { _combineDest = dest; ShowEvent(); }
+
+    /// <summary>Combines three copies of the upgrade's A into one upgrade (<see cref="Bazaar.Combine"/>: free, no roll); the page shows the run after it. The run goes on with the node's end, as a sale does.</summary>
+    internal void Combine(string upgradeId)
+    {
+        if (_pack.AnySpell(upgradeId) is not { } upgrade) return;
+        var deal = Bazaar.Combine(_run, upgrade, _pack, CombineDestination);
+        _note = deal.Ok ? $"You combined {Bazaar.CombineCopies} cards into {upgrade.FullName}." + Stays(deal.Run, upgrade) : deal.Why ?? "";
+        if (deal.Ok) _run = deal.Run;
+        ShowEvent();
+    }
+
+    /// <summary>Words for a combined card that did not reach the pile the player chose (its limits), else nothing.</summary>
+    private string Stays(RogueRun after, Spell upgrade)
+    {
+        if (CombineDestination == CardDestination.Collection || after.Deck is not { } deck) return "";
+        bool treasure = CombineDestination == CardDestination.Treasure;
+        return DeckRules.Copies(deck, upgrade.Id, treasure) > 0 ? "" : $" It stays in your collection: the {(treasure ? "treasure pile" : "main deck")} has no room for it.";
+    }
+
+    /// <summary>The page the player is on: the campfire or the bazaar (a question mark that turned into one is that from then on).</summary>
+    private void ShowEvent() { if (_node.Kind == EventKind.Campfire) ShowCampfire(_heading); else ShowBazaar(); }
+
+    /// <summary>The combine board (U2/GF): the three-way destination and one line for each upgrade the run can make, or null when there is nothing to combine.
+    /// <paramref name="withNote"/>: the page has no note line of its own (the campfire), so the board says what the last combine did.</summary>
+    private StackPanel? CombinePanel(bool withNote)
+    {
+        var options = Bazaar.CombineOptions(_run, _pack);
+        if (options.Count == 0) return null;
+        var panel = new StackPanel();
+        panel.Children.Add(PageParts.Text("Combine cards (free)", 19, Palette.Paper, 4, bold: true));
+        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of a card become one upgrade. Copies outside your deck go first, then treasure, then the main deck.", 14, PageParts.Quiet, 4));
+        var dests = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        foreach (var (dest, label, id) in new[]
+        {
+            (CardDestination.Collection, "Collection", "CombineDest_Collection"),
+            (CardDestination.MainDeck, "Main deck", "CombineDest_MainDeck"),
+            (CardDestination.Treasure, "Treasure", "CombineDest_Treasure"),
+        })
+        {
+            var d = dest;
+            var b = PageParts.Button(label, () => ChooseCombineDestination(d));
+            b.FontSize = 13;
+            b.Padding = new Thickness(6, 1, 6, 2);
+            b.Margin = new Thickness(0, 0, 4, 0);
+            b.Picked = dest == CombineDestination;
+            Named(id, b);
+            dests.Children.Add(b);
+        }
+        panel.Children.Add(dests);
+        foreach (var option in options)
+        {
+            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            string captured = option.Upgrade.Id;
+            var btn = PageParts.Button("Combine", () => Combine(captured));
+            btn.FontSize = 15;
+            btn.Padding = new Thickness(10, 3, 10, 4);
+            DockPanel.SetDock(btn, Dock.Right);
+            line.Children.Add(btn);
+            Named($"Combine_{captured}", btn);
+            string label = option.Upgrade.FullName;
+            line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(label, 16, Palette.Paper), label, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
+            panel.Children.Add(line);
+        }
+        if (withNote) panel.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0));
+        return panel;
     }
 
     /// <summary>Leaves the bazaar (the "Leave the bazaar" board): the node is finished.</summary>
@@ -799,6 +924,7 @@ internal sealed class RunEventPage : ScreenPage
                 sell.Children.Add(line);
             }
         }
+        if (CombinePanel(withNote: false) is { } combine) { combine.Margin = new Thickness(0, 10, 0, 0); sell.Children.Add(combine); }
         var sellBoard = RunParts.Board(new ScrollViewer { Content = sell });
         Grid.SetColumn(sellBoard, 1);
         main.Children.Add(sellBoard);

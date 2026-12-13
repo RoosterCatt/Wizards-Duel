@@ -69,7 +69,7 @@ public static class Rewards
         var eligible = Eligible(pack, run.School, run.Level);
         if (eligible.Count == 0) return Array.Empty<Spell>();
         var rng = new SeededRandom(seed);
-        var special = Special(run, eligible, rng);
+        var special = Special(run, pack, eligible, rng);
         var cards = Draw(eligible.Where(s => !ReferenceEquals(s, special)).ToArray(), PickSize - 1, rng).ToList();
         cards.Insert((int)(rng.NextDouble() * (cards.Count + 1)), special);
         return cards;
@@ -79,17 +79,20 @@ public static class Rewards
     internal static Spell? SpecialCard(Run run, ContentPack pack, int seed)
     {
         var eligible = Eligible(pack, run.School, run.Level);
-        return eligible.Count == 0 ? null : Special(run, eligible, new SeededRandom(seed));
+        return eligible.Count == 0 ? null : Special(run, pack, eligible, new SeededRandom(seed));
     }
 
     /// <summary>Rolls the special card out of the eligible cards (not empty): three rolls, always, whatever the pools hold, so the rest of the pick never depends on which way it went.</summary>
-    private static Spell Special(Run run, IReadOnlyList<Spell> eligible, IRandom rng)
+    internal static Spell Special(Run run, ContentPack pack, IReadOnlyList<Spell> eligible, IRandom rng)
     {
         double kind = rng.NextDouble(), pool = rng.NextDouble(), at = rng.NextDouble();
         var enchants = eligible.Where(s => s.IsEnchant).ToArray();
         var support = eligible.Where(s => InPackKind(s, SupportKind)).ToArray();
         var own = support.Where(s => string.Equals(s.SchoolId, run.School, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var charms = support.Where(IsUniversalCharm).ToArray();
+        // [GC, user 2026-12-11] WITH a pool file the "universal support" side = the SUPPORT cards of the file's Universal pool (any school), not the old schoolless/astral/shadow charm test.
+        var charms = RunPools.Of(pack) is { } pools
+            ? support.Where(s => pools.UniversalSpellLane(s.Id) is not null).ToArray()
+            : support.Where(IsUniversalCharm).ToArray();
 
         Spell[] from;
         if (enchants.Length > 0 && kind < SpecialEnchantChance) from = enchants;
@@ -210,6 +213,9 @@ public static class Rewards
     /// <summary>[ours, user 2026-12-09, banked EU] The kind id of the enchantment pack and of the support pack of a dungeon; the other seven kinds are the seven schools by id.</summary>
     public const string EnchantKind = "enchant", SupportKind = "support";
 
+    /// <summary>[ours, user 2026-12-11, U25] The kind id of a Universal pack: every card of the Universal spell pool (with a file) or the build-time Universal-pool snapshot (without one).</summary>
+    public const string UniversalKind = "universal";
+
     /// <summary>[ours] The kinds of pack a cleared dungeon lets the player choose one of, in this order: the seven schools (all of them, whatever the player's school), Enchantment, Support.</summary>
     public static IReadOnlyList<string> PackKinds { get; } = Spell.SevenSchools.Append(EnchantKind).Append(SupportKind).ToArray();
 
@@ -218,6 +224,7 @@ public static class Rewards
     {
         EnchantKind => "Enchantment",
         SupportKind => "Support",
+        UniversalKind => "Universal",
         _ => char.ToUpperInvariant(kind[0]) + kind[1..],
     };
 
@@ -240,16 +247,160 @@ public static class Rewards
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentException.ThrowIfNullOrEmpty(kind);
+        return PackFrom(KindPool(run, pack, kind), run.Level, seed);
+    }
+
+    /// <summary>The cards a pack kind may give, re-levelled to their lane, at or below the run's level (no draw yet): with a file a school kind is that school's spell pool (lanes 1..N),
+    /// Enchantment/Support is every card of that kind in ANY spell pool (the seven and universal) at its lowest lane, Universal is every card of the Universal spell pool at its universal
+    /// lane; without a file Universal is the build-time Universal-pool snapshot at the card's own level, else the cards of the kind by school/enchant/support. Versions are never in it.</summary>
+    internal static IReadOnlyList<Spell> KindPool(Run run, ContentPack pack, string kind)
+    {
         if (RunPools.Of(pack) is { } pools)
         {
-            // [file] A school kind = that school's spell pool (lanes 1..N); Enchantment/Support = every card of that kind in ANY spell pool (the seven and universal), at its lowest lane.
-            Func<Spell, int?> lane = kind is EnchantKind or SupportKind
-                ? s => InPackKind(s, kind) ? pools.AnySpellLane(s.Id) : null
-                : s => pools.SchoolPoolLane(kind, s.Id);
-            return PackFrom(FromPools(pack, lane, run.Level), run.Level, seed);
+            Func<Spell, int?> lane = kind switch
+            {
+                UniversalKind => s => pools.UniversalSpellLane(s.Id),
+                EnchantKind or SupportKind => s => InPackKind(s, kind) ? pools.AnySpellLane(s.Id) : null,
+                _ => s => pools.SchoolPoolLane(kind, s.Id),
+            };
+            return FromPools(pack, lane, run.Level);
         }
-        var eligible = pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.Level is >= 1 && s.Level <= run.Level && InPackKind(s, kind)).ToArray();
-        return PackFrom(eligible, run.Level, seed);
+        return kind == UniversalKind
+            ? pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.VersionOf is null && s.Level is >= 1 && s.Level <= run.Level && SampleContent.UniversalPoolIds.Contains(s.Id)).ToArray()
+            : pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.VersionOf is null && s.Level is >= 1 && s.Level <= run.Level && InPackKind(s, kind)).ToArray();
+    }
+
+    /// <summary>[ours, U21/E3b] The one Kind Word of a run: it comes from the start pack (<see cref="StartPack"/>) and nowhere else, so the start pack's other cards never hold it.</summary>
+    public const string KindWordId = "life.kind-word";
+
+    /// <summary>[ours, U21/E3b] Cards the start pack draws from each of its two pools (the Universal pool's lowest lane, the school's lane 0); with the guaranteed Kind Word the pack is 2 + 2 + 1 = 5.</summary>
+    public const int StartPackDrawn = 2;
+
+    /// <summary>
+    /// [ours, U21/E3b] The start pack of a new run (5 cards, all kept; shown like a reward pack with the 3-way destination choice, but with NO kind choice): <see cref="StartPackDrawn"/> cards from the
+    /// LOWEST lane of the Universal pool (with a file: the file's lowest universal lane, 1 in the live file; without one: the lowest level of the build-time Universal snapshot), then
+    /// <see cref="StartPackDrawn"/> cards of the run's OWN school at its lowest lane (with a file: lane 0 of the school's pool; without one: the school's cards of the lowest level), then the one guaranteed
+    /// Kind Word (<see cref="KindWordId"/>, last). Kind Word is never one of the four drawn. A lowest lane that holds too few free cards spills into the next lowest one; a card is not taken twice
+    /// (a card in both pools goes to the Universal draw first, so the own-school draw takes another), and a pool with nothing left gives fewer than four — the pack is then shorter, never an error.
+    /// A pack with no Kind Word card gives none. Rolls come from the one <paramref name="seed"/> (the caller makes it with purpose <c>start-pack</c>) in a fixed order — the Universal draws, then the
+    /// own-school draws (one roll per card taken; the Kind Word rolls nothing) — so a reload gives the same cards. Versions are never in it (they are not in <see cref="KindPool"/>).
+    /// </summary>
+    public static IReadOnlyList<Spell> StartPack(Run run, ContentPack pack, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var rng = new SeededRandom(seed);
+        var used = new HashSet<string>(StringComparer.Ordinal) { KindWordId };
+        var cards = new List<Spell>();
+        cards.AddRange(DrawLowest(KindPool(run, pack, UniversalKind), used, StartPackDrawn, rng));
+        cards.AddRange(DrawLowest(KindPool(run, pack, run.School), used, StartPackDrawn, rng));
+        if (pack.Spells.FirstOrDefault(s => s.Id == KindWordId) is { } kindWord) cards.Add(kindWord);
+        return cards;
+    }
+
+    /// <summary>Up to <paramref name="count"/> different free cards (not in <paramref name="used"/>) from the lowest level of the pool, then the next lowest while it falls short; each one taken joins <paramref name="used"/>.</summary>
+    private static IReadOnlyList<Spell> DrawLowest(IReadOnlyList<Spell> pool, HashSet<string> used, int count, IRandom rng)
+    {
+        var picked = new List<Spell>();
+        foreach (var level in pool.Where(s => !used.Contains(s.Id)).GroupBy(s => s.Level!.Value).OrderBy(g => g.Key))
+        {
+            if (picked.Count >= count) break;
+            foreach (var card in Draw(level.ToArray(), count - picked.Count, rng))
+            {
+                picked.Add(card);
+                used.Add(card.Id);
+            }
+        }
+        return picked;
+    }
+
+    /// <summary>[ours] Cards in a victory pack (U29): a 4-card, level-up-style layout, all kept.</summary>
+    public const int VictoryPackSize = 4;
+
+    /// <summary>
+    /// [ours, U29/E3d] A victory/win pack as 4 cards laid out like a level-up, for the chosen kind <paramref name="kind"/> (any of <see cref="PackKinds"/> or <see cref="UniversalKind"/>):
+    /// LEFT a card of the Universal pool; MIDDLE the highest-lane card of the kind's pool (<see cref="KindPool"/>, ties by the roll); RIGHT another random card of the kind's pool;
+    /// 4th (far right) any of the seven schools' pool spells at lane &lt;= the run's level (GG). For <c>kind == </c><see cref="UniversalKind"/> the LEFT/MIDDLE/RIGHT pools are all the Universal
+    /// pool; for Enchant/Support the MIDDLE/RIGHT pool is that kind's cards across all pools. No card is offered twice: a slot takes a card not already chosen; a slot whose source holds no
+    /// free card is left out, so a pack may hold fewer than four. Rolls come from the one <paramref name="seed"/> in a fixed order (LEFT, MIDDLE, RIGHT, 4th); a slot with no free card consumes
+    /// no roll, so a reload gives the same cards. Versions are never in it.
+    /// </summary>
+    public static IReadOnlyList<Spell> VictoryPack(Run run, ContentPack pack, string kind, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentException.ThrowIfNullOrEmpty(kind);
+        var universal = KindPool(run, pack, UniversalKind);
+        var ofKind = KindPool(run, pack, kind);
+        var seven = SevenSchoolsPool(run, pack);
+        var rng = new SeededRandom(seed);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+
+        Spell? Pick(IReadOnlyList<Spell> pool)
+        {
+            var free = pool.Where(s => !used.Contains(s.Id)).ToArray();
+            if (free.Length == 0) return null;
+            var pick = free[(int)(rng.NextDouble() * free.Length)];
+            used.Add(pick.Id);
+            return pick;
+        }
+        Spell? PickTop(IReadOnlyList<Spell> pool)
+        {
+            var free = pool.Where(s => !used.Contains(s.Id)).ToArray();
+            if (free.Length == 0) return null;
+            int top = free.Max(s => s.Level!.Value);
+            var best = free.Where(s => s.Level == top).ToArray();
+            var pick = best[(int)(rng.NextDouble() * best.Length)];
+            used.Add(pick.Id);
+            return pick;
+        }
+
+        var cards = new List<Spell>();
+        foreach (var slot in new[] { Pick(universal), PickTop(ofKind), Pick(ofKind), Pick(seven) })
+            if (slot is not null) cards.Add(slot);
+        return cards;
+    }
+
+    /// <summary>The cards of ANY of the seven schools' reward pools at or below the run's level, re-levelled to their lowest lane across those pools (the 4th slot of a <see cref="VictoryPack"/>).
+    /// Without a file: the cards of a seven-school school at their own level. Versions are never in it.</summary>
+    internal static IReadOnlyList<Spell> SevenSchoolsPool(Run run, ContentPack pack)
+    {
+        if (RunPools.Of(pack) is { } pools)
+        {
+            int? Lane(Spell s)
+            {
+                int? best = null;
+                foreach (var school in Spell.SevenSchools)
+                    if (pools.SchoolPoolLane(school, s.Id) is int l && (best is null || l < best)) best = l;
+                return best;
+            }
+            return FromPools(pack, Lane, run.Level);
+        }
+        return pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.VersionOf is null && s.Level is >= 1 && s.Level <= run.Level
+            && Spell.SevenSchools.Contains(s.SchoolId, StringComparer.OrdinalIgnoreCase)).ToArray();
+    }
+
+    /// <summary>[ours, U26/E3c, banked E3c] The seeded "other" pack kind a received pack offers beside Universal and a school of the player's choice: a pick from <see cref="PackKinds"/> (the
+    /// seven schools, Enchantment, Support) that is not the run's own school — a genuine third flavour (Universal is not in <see cref="PackKinds"/>, so never the other). The caller makes
+    /// <paramref name="seed"/> with a purpose of its own, so the other is stable across the whole choice and a reload rolls the same one.</summary>
+    public static string OtherKind(Run run, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var candidates = PackKinds.Where(k => !string.Equals(k, run.School, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return candidates[(int)(new SeededRandom(seed).NextDouble() * candidates.Length)];
+    }
+
+    /// <summary>[ours, U26/E3c] The kind ids a received pack (victory, dungeon or story; not the start pack) lets the player choose among, in screen order: Universal, the seven schools (a
+    /// school of the player's choice), then the seeded <see cref="OtherKind"/> when it adds a kind not already shown (Enchantment or Support; when the other rolls a school it is already in
+    /// the seven, so the set holds it once). Exactly these — this replaces the dungeon's old up-to-nine list. A caller offers only the kinds that actually give cards.</summary>
+    public static IReadOnlyList<string> PackChoiceKinds(Run run, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var kinds = new List<string> { UniversalKind };
+        kinds.AddRange(Spell.SevenSchools);
+        string other = OtherKind(run, seed);
+        if (!kinds.Contains(other, StringComparer.OrdinalIgnoreCase)) kinds.Add(other);
+        return kinds;
     }
 
     /// <summary>The spell of the player's own school (not a universal one) at the run's level, or the nearest level below it; ties by the roll. Null when the school has none.</summary>
@@ -270,13 +421,13 @@ public static class Rewards
     internal static IReadOnlyList<Spell> Eligible(ContentPack pack, string school, int level) =>
         RunPools.Of(pack) is { } pools
             ? FromPools(pack, s => pools.SpellLane(school, s.Id), level)
-            : pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.Level is >= 1 && s.Level <= level && AllowedTo(s, school)).ToArray();
+            : pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.VersionOf is null && s.Level is >= 1 && s.Level <= level && AllowedTo(s, school)).ToArray();
 
     /// <summary>The rewardable cards whose <paramref name="lane"/> is a level 0..<paramref name="level"/>, each re-levelled to its lane (so the pack band and <see cref="SchoolSpell"/> top go
     /// by the lane, not the card's own level). Card-file order (the pack is walked in order). Lane 0 IS given (user ruling 2026-12-10, rule 1): a card the file places at lane 0 —
     /// a blank-level card — is eligible alongside the rest.</summary>
     private static IReadOnlyList<Spell> FromPools(ContentPack pack, Func<Spell, int?> lane, int level) =>
-        pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly)
+        pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.VersionOf is null)
             .Select(s => (Spell: s, Lane: lane(s)))
             .Where(t => t.Lane is int l && l >= 0 && l <= level)
             .Select(t => t.Spell with { Level = t.Lane })
