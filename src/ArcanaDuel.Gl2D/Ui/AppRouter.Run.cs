@@ -190,7 +190,6 @@ public sealed partial class AppRouter
             return;
         }
         session = started;
-        started.HoldPicks = started.CanPause;
         var screen = duel = new DuelScreen { FleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card.", PlayerGear = RunGear.Worn(current(), RunPack).Select(g => g.Look).ToArray() };
         if (DuelClock is { } clock) screen.Clock = clock;
         DuelStep.DuelOver? seen = null;

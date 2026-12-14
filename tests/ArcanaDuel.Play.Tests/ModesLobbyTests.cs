@@ -267,39 +267,84 @@ public sealed class ModesLobbyTests : IDisposable
         }
     }
 
-    // ---- room for sixteen ----
+    // ---- room for thirty-two ----
 
-    /// <summary>Host and 15 guests fill the lobby from a side size of 1 (D1: on the selection page a joiner with no free place widens the sides
-    /// by one), every person has a place of their own, and the 17th is refused with "This lobby is full: 16 people are in it." (not the places
-    /// text). CONTROL: on a sub-page the sides do NOT widen: a 1-a-side lobby on the Duel page holds two and refuses the third with the old
-    /// "All places in this lobby are taken."; so the sixteen above got in only by the widening.</summary>
+    /// <summary>Host and 15 guests fill the sixteen seats from a side size of 1 (D1: on the selection page a joiner with no free place widens the
+    /// sides by one, up to eight a side). People past the seats still join and SIT OUT (E6a, 0.8.4.3): they hold <see cref="LobbyState.NoSeat"/>,
+    /// which is not a real place, and the sides do not widen past eight. The lobby holds 32 in all; the 33rd is refused "This lobby is full: 32
+    /// people are in it." CONTROL: exactly sixteen have a real, distinct place and the other sixteen do not — so the widening really made sixteen
+    /// seats, and if the cap had stayed sixteen the 17th would have been refused here instead of seated out.</summary>
     [Fact]
-    public async Task Join_Seventeenth_Refused()
+    public async Task Join_Fills_Seats_Then_Sits_Out_To_ThirtyTwo()
     {
         var host = Host(size: 1);
         Assert.Equal(1, host.State.SideSize);
         var guests = new List<GuestLobby>();
         for (int i = 1; i <= 15; i++) guests.Add(await Guest(host, $"Guest{i:00}"));
 
-        var state = host.State;
-        Assert.Equal(16, state.People.Count);
-        Assert.Equal(DuelChoices.MaxSide, state.SideSize);
-        Assert.Equal(16, state.People.Select(p => p.Place).Distinct().Count());
-        Assert.All(state.People, p => Assert.True(state.IsPlace(p.Place)));
-        Assert.Equal(Enumerable.Range(0, 16), state.People.Select(p => p.JoinedAt));
-        Assert.Equal("Hosty", state.People[0].Name);
-        await Until(() => guests[^1].State.People.Count == 16, "the last guest sees all 16");
+        var seated = host.State;
+        Assert.Equal(16, seated.People.Count);
+        Assert.Equal(DuelChoices.MaxSide, seated.SideSize);                                   // widened to eight a side
+        Assert.All(seated.People, p => Assert.True(seated.IsPlace(p.Place)));                 // all sixteen seated
+        Assert.Equal(16, seated.People.Select(p => p.Place).Distinct().Count());              // each a place of its own
+        Assert.Equal("Hosty", seated.People[0].Name);
 
-        string? why = await Refused(host, "Seventeenth");
-        Assert.Equal("This lobby is full: 16 people are in it.", why);
-        Assert.Equal(16, host.State.People.Count);
+        // Past the sixteen seats people still join and sit out (E6a): they hold NoSeat and the sides do not widen past eight.
+        for (int i = 16; i <= 31; i++) guests.Add(await Guest(host, $"Guest{i:00}"));
+        var full = host.State;
+        Assert.Equal(32, full.People.Count);
+        Assert.Equal(DuelChoices.MaxSide, full.SideSize);                                     // still eight: no widening past the seats
+        Assert.Equal(16, full.People.Count(p => full.IsPlace(p.Place)));                      // still only sixteen seated
+        Assert.Equal(16, full.People.Count(p => p.Place == LobbyState.NoSeat));               // the other sixteen sit out
+        Assert.Equal(Enumerable.Range(0, 32), full.People.Select(p => p.JoinedAt));
+        await Until(() => guests[^1].State.People.Count == 32, "the last guest sees all 32");
 
-        // control: the sub-pages keep today's places, so a 1-a-side lobby holds two and says so
+        // The lobby is full at 32 (not sixteen): the 33rd is refused.
+        Assert.Equal("This lobby is full: 32 people are in it.", await Refused(host, "ThirtyThird"));
+        Assert.Equal(32, host.State.People.Count);
+    }
+
+    /// <summary>CONTROL for the widening: a sub-page (the Duel page) does NOT widen the sides (D1), so a 1-a-side lobby keeps just two seats. A
+    /// third person still joins (E6a) but SITS OUT with <see cref="LobbyState.NoSeat"/> rather than taking a seat — proving the first two got in
+    /// by their own seats, not by sitting out.</summary>
+    [Fact]
+    public async Task Sub_Page_Does_Not_Widen_Extra_Sits_Out()
+    {
         var duel = Host("Duelist", size: 1);
         duel.GoTo(LobbyStep.Duel);
         await Guest(duel, "Second");
-        Assert.Equal("All places in this lobby are taken.", await Refused(duel, "Third"));
         Assert.Equal(2, duel.State.People.Count);
-        Assert.Equal(1, duel.State.SideSize);
+        Assert.All(duel.State.People, p => Assert.True(duel.State.IsPlace(p.Place)));         // both seated
+
+        await Guest(duel, "Third");
+        var s = duel.State;
+        Assert.Equal(3, s.People.Count);
+        Assert.Equal(1, s.SideSize);                                                         // not widened
+        Assert.Equal(2, s.People.Count(p => s.IsPlace(p.Place)));                            // still only two seated
+        Assert.Equal(LobbyState.NoSeat, s.People.Single(p => p.Name == "Third").Place);      // the third sits out
+    }
+
+    /// <summary>An unseated person (E6a) is not required to be ready and does not block the host's start. CONTROL: a SEATED guest who is not
+    /// ready still blocks it (and is named, never the one sitting out), so the gate is not simply switched off.</summary>
+    [Fact]
+    public async Task Unseated_Person_Does_Not_Block_Start()
+    {
+        var host = Host(size: 1);
+        host.GoTo(LobbyStep.Duel);                                                           // 1 a side: two seats, no widening
+        var seatedGuest = await Guest(host, "Seated");
+        await Guest(host, "SitOut");                                                          // the third sits out
+        await Until(() => host.State.People.Count == 3, "both guests joined");
+
+        var before = host.State;
+        Assert.Equal(LobbyState.NoSeat, before.People.Single(p => p.Name == "SitOut").Place);
+        Assert.True(before.IsPlace(before.People.Single(p => p.Name == "Seated").Place));
+
+        // control: the SEATED guest is not ready yet, so the start is blocked and names that guest.
+        Assert.Equal("Seated is not ready yet.", before.WhyNotStart());
+
+        seatedGuest.SetReady(true);
+        await Until(() => host.State.People.Single(p => p.Name == "Seated").Ready, "host sees the seated guest ready");
+        // the one sitting out never readies, yet the start is now clear.
+        Assert.Null(host.State.WhyNotStart());
     }
 }

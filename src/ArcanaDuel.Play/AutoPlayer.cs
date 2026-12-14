@@ -170,11 +170,10 @@ public sealed class AutoPlayer
             var target = SensibleTarget(view, card.Spell);
             if (target is null && card.Spell.Mode is TargetMode.SingleEnemy) continue; // no enemy for a single-target
             var r = Targeting.For(view, card.Spell) is { Several: true } some ? _session.CastOn(card.Id, some.Choices) : _session.Cast(card.Id, target);
-            if (r.Accepted) { _subActions = 0; if (_session.CanTakeBack) _session.Confirm(); return; }
+            if (r.Accepted) { _subActions = 0; return; }
         }
 
         _session.Pass();
-        if (_session.CanTakeBack) _session.Confirm();
         _subActions = 0;
     }
 

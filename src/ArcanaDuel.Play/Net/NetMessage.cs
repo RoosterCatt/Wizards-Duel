@@ -48,7 +48,7 @@ internal abstract record NetMessage
     public sealed record LobbyIs(LobbyState Lobby) : NetMessage;
     /// <summary>Guest to host: how I want to stand in the lobby, and my deck. Only the host gets it; the others see it when the duel starts.
     /// <paramref name="DraftReady"/>: in a draft, this person has picked all their packs (user, 0.8.4.1, item 7).</summary>
-    public sealed record Pick(string? School, Seat Place, bool Ready, Deck? Deck = null, IReadOnlyList<WizardChoice>? Wizards = null, bool DraftReady = false) : NetMessage;
+    public sealed record Pick(string? School, Seat Place, bool Ready, Deck? Deck = null, IReadOnlyList<WizardChoice>? Wizards = null, bool DraftReady = false, int? Team = null) : NetMessage;
     public sealed record Start(int Duel, DuelPlan Plan, Seat You) : NetMessage;
 
     // ---- in a duel; the host passes them on and fills in the place itself ----

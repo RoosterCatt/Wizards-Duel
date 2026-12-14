@@ -355,4 +355,66 @@ public sealed class TournamentTests : IDisposable
         while (host.TryTake() is { } ev) watched |= ev is LobbyEvent.Watching;
         Assert.False(watched, "the host watched a finished duel.");
     }
+
+    // ---- U15: a new draft tournament after one finishes deals new packs ----
+
+    private static readonly DraftRules Deal = new(3, 10, new[] { new PackKind(PackTheme.Fusion), new PackKind(PackTheme.Minion) }, 7);
+
+    /// <summary>The ids of every card an entrant opens, pack by pack, under these draft rules.</summary>
+    private static string[] PackIds(DraftRules rules) =>
+        Draft.Open(Pack, rules, "RoosterCat", 20).SelectMany(p => p.Select(s => s.Id)).ToArray();
+
+    /// <summary>U15 (user, 0.8.4.3): when a draft tournament finishes, the next one deals NEW packs. The packs are a pure function of
+    /// <see cref="DraftRules.Seed"/> (+ name + pack index), so the host draws a fresh seed when the tournament is cleared and it travels in the
+    /// shared state. FAILS before the fix: the second tournament keeps the first draft's seed and so the identical packs.</summary>
+    [Fact]
+    public async Task A_second_draft_tournament_deals_new_packs()
+    {
+        var host = Host(2, new TournamentRules(1) { Draft = Deal }, alone: true);        // 2 entrants, knockout: one quick duel
+        host.NextDraftSeed = () => 123456;                       // the host's fresh seed: a value that travels, never a clock
+        host.PickWizards(new[] { Wizard("fire"), Wizard("ice"), Wizard("life") });
+
+        int seed1 = host.State.Tournament!.Draft!.Seed;          // the configured seed (7)
+        var packs1 = PackIds(host.State.Tournament.Draft);
+
+        Assert.Null(host.StartTournament(5));
+        var played = new List<DuelPlan>();
+        var player = Play(host, () => host.State.Standing!.IsOver, played, 1);
+        while (!host.State.Standing!.IsOver)
+        {
+            await Until(() => host.State.WhyNotNextRound() is null || host.State.Standing!.IsOver, "the round ends", 90);
+            if (!host.State.Standing.IsOver) Assert.Null(host.NextRound());
+        }
+        await player;
+
+        host.EndTournament();                                    // U15: the chokepoint reseeds the draft for the next tournament
+        Assert.Null(host.State.Standing);
+
+        int seed2 = host.State.Tournament!.Draft!.Seed;          // reseeded (123456) under the fix; still 7 before it
+        var packs2 = PackIds(host.State.Tournament.Draft);
+
+        Assert.NotEqual(seed1, seed2);                           // before the fix both are 7 → this fails (bug reproduced)
+        Assert.NotEqual(packs1, packs2);                         // and the packs the next entrant draws differ
+
+        Assert.Null(host.StartTournament(6));                    // the second draft tournament really runs, on the new packs
+        Assert.NotNull(host.State.Standing);
+    }
+
+    /// <summary>Control for U15: the reseed draws from the host's own seed source at <see cref="HostLobby.EndTournament"/> (goes red if the
+    /// reseed is removed), and <see cref="Draft.Open"/> stays a pure function of the seed — the same seed gives the same packs, a new seed is the
+    /// only way to new ones (the root cause of the reuse).</summary>
+    [Fact]
+    public void The_reseed_draws_a_fresh_draft_seed_from_the_host_source()
+    {
+        var host = Host(2, new TournamentRules(1) { Draft = Deal }, alone: true);
+        host.NextDraftSeed = () => 999;
+        host.PickWizards(new[] { Wizard("fire") });
+        Assert.Null(host.StartTournament(5));
+        host.EndTournament();                                    // end before its time: the reseed still runs
+        Assert.Equal(999, host.State.Tournament!.Draft!.Seed);   // RED if EndTournament stops reseeding
+
+        var a = PackIds(Deal);
+        Assert.Equal(a, PackIds(Deal));                          // pure function: same seed, same packs
+        Assert.NotEqual(a, PackIds(Deal with { Seed = 999 }));   // a new seed is what gives new packs
+    }
 }

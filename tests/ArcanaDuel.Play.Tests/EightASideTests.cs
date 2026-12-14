@@ -4,7 +4,7 @@ using ArcanaDuel.Play.Net;
 
 namespace ArcanaDuel.Play.Tests;
 
-/// <summary>8 against 8 (0.8.3): up to eight wizards a side, sixteen people in a lobby, tournaments of sixteen.</summary>
+/// <summary>8 against 8 (0.8.3): up to eight wizards a side. Lobby capacity and tournament entrants were raised to 32 in 0.8.4.3 (U14).</summary>
 public sealed class EightASideTests
 {
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -53,9 +53,9 @@ public sealed class EightASideTests
     }
 
     [Fact]
-    public void A_lobby_holds_sixteen_and_eight_a_side()
+    public void A_lobby_holds_thirtytwo_and_eight_a_side()
     {
-        Assert.Equal(16, Lobby.MaxPeople);
+        Assert.Equal(32, Lobby.MaxPeople);                               // U14 (0.8.4.3): 32, decoupled from the ≤8 duel side size
         using var host = HostLobby.Alone(Pack, "RoosterCat", new DuelChoices { SideSize = 8 }, out _)!;
         Assert.Equal(8, host.State.SideSize);
         using var nine = HostLobby.Alone(Pack, "RoosterCat", new DuelChoices { SideSize = 9 }, out _)!;
@@ -68,19 +68,22 @@ public sealed class EightASideTests
         var s = new Settings { LastChoices = new DuelChoices { SideSize = 8 }, TournamentSize = 16 };
         var back = Settings.Parse(s.ToJson());
         Assert.Equal((8, 16), (back.LastChoices.SideSize, back.TournamentSize));
-        var odd = Settings.Parse(new Settings { LastChoices = new DuelChoices { SideSize = 9 }, TournamentSize = 12 }.ToJson());
-        Assert.Equal((1, 8), (odd.LastChoices.SideSize, odd.TournamentSize));     // control: what was never offered is not read
+        var odd = Settings.Parse(new Settings { LastChoices = new DuelChoices { SideSize = 9 }, TournamentSize = 33 }.ToJson());
+        Assert.Equal((1, 8), (odd.LastChoices.SideSize, odd.TournamentSize));     // control: out of range (>32, U14 widened the set to 2..32) is not read
         Assert.Equal(8, new Settings().TournamentSize);                              // a new player still starts with eight
     }
 
     [Fact]
-    public void A_tournament_has_two_to_sixteen()
+    public void A_tournament_has_two_to_thirtytwo()
     {
+        Assert.Equal(32, Tournament.MaxEntrants);                        // U14 (0.8.4.3): up to 32 entrants
         var people = new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", new[] { new WizardChoice("storm") }) };
-        var t = new Tournament(Pack, new TournamentRules(), DuelFormat.PvPAlternating, 50, false, people, size: 16, seed: 4);
-        Assert.Equal(16, t.State.Entrants.Count);
-        Assert.Equal(16, t.State.Entrants.Select(e => e.Name).Distinct().Count());
-        Assert.Equal(8, t.NextRound().Count);
-        Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(), DuelFormat.PvPAlternating, 50, false, people, size: 17, seed: 4));
+        var t = new Tournament(Pack, new TournamentRules(), DuelFormat.PvPAlternating, 50, false, people, size: 32, seed: 4);
+        Assert.Equal(32, t.State.Entrants.Count);
+        Assert.Equal(32, t.State.Entrants.Select(e => e.Name).Distinct().Count());
+        Assert.Equal(16, t.NextRound().Count);
+        // control: one past the cap is refused, with the 2-to-32 message.
+        var over = Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(), DuelFormat.PvPAlternating, 50, false, people, size: 33, seed: 4));
+        Assert.StartsWith("A tournament has 2 to 32 entrants.", over.Message);
     }
 }

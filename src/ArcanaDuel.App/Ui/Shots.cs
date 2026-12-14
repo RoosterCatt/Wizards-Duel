@@ -44,23 +44,15 @@ internal static class Shots
             foreach (var (w, h) in Sizes)
                 Save(new EndScreen(reportOver, report: report), w, h, Path.Combine(folder, $"end-screen-report_{w}x{h}.png"));
 
-            // Items 12a + 12: a single-player PvE turn with the computer ally's pick already shown on its plate (12a), and the person's
-            // own pick held with the Confirm and Take back boards (12).
+            // Items 12a + 12 / U32: a team PvE turn with a teammate's pick already shown on its plate (12a) and the person's own pick held —
+            // Take back only, NO Confirm (U32: a team battle has no Confirm step). Held applies to multiplayer PvE (host-judge); single-player
+            // commits at once and never holds.
             var heldView = PlayToHeld();
             foreach (var (w, h) in Sizes)
             {
                 var duel = new DuelScreen();
                 duel.ShowSnapshot(heldView, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null, held: true);
                 Save(duel, w, h, Path.Combine(folder, $"duel-take-back_{w}x{h}.png"));
-            }
-
-            // Item 12 (multiplayer PvE host-judge): the person's pick is in and held for the host's lock — Take back only, no Confirm (the host
-            // locks the side once every living person holds a pick).
-            foreach (var (w, h) in Sizes)
-            {
-                var duel = new DuelScreen();
-                duel.ShowSnapshot(heldView, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null, held: true, confirmable: false);
-                Save(duel, w, h, Path.Combine(folder, $"duel-take-back-mp_{w}x{h}.png"));
             }
 
             // Item 9a: the speed-vote prompt another person's proposal shows, over a running duel (it does not pause or cover the duel).
@@ -197,6 +189,7 @@ internal static class Shots
                 Page("lobby-all-cards", AloneScreen(cardsHost, decks));
                 Page("deck-editor-minion-spells", MinionSpells(w, h));
                 TournamentPages(Page, addresses, decks);
+                TeamPages(Page, addresses, decks);
                 RunShots.Pages(Page);
                 Page("end-lobby", new EndScreen(broken, fromLobby: true));
             }
@@ -246,7 +239,6 @@ internal static class Shots
     private static DuelView PlayToHeld()
     {
         using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, EasyOpponent = true });
-        session.HoldPicks = true;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (!session.IsChoosing && sw.Elapsed < TimeSpan.FromSeconds(10))
         {
@@ -366,6 +358,118 @@ internal static class Shots
             foreach (var d in duels.Take(2)) t.Report(d.Match, dice.Next(2));
         }
         Show("tournament-over");
+    }
+
+    /// <summary>The 31 guests of a room of 32 (and the host RoosterCat), in the order they join: schools go round the seven, so the medals differ.</summary>
+    private static readonly string[] RoomNames =
+    {
+        "Ben", "Mira_Stormscale", "Cleopatra", "Odo", "Pip", "Zanzibar", "Wren", "Tobias", "Ludo", "Ingrid", "Hex", "Marguerite", "Finn", "Sol", "Bramble", "Aric",
+        "Juniper", "Corvin", "Dahlia", "Emeric", "Fenwick", "Gwendolyn", "Hollis", "Isolde", "Jasper", "Kestrel", "Lorcan", "Maelis", "Nimue", "Orrin", "Perrin",
+    };
+
+    /// <summary>A room on this computer: the host RoosterCat and <paramref name="guests"/> more, who join one after the other, so the order is fixed.</summary>
+    internal static HostLobby Room(int guests, int sideSize, out List<GuestLobby> joined)
+    {
+        var pack = SampleContent.StarterPack;
+        var host = HostLobby.Open(pack, "RoosterCat", new DuelChoices { PlayerSchool = "fire", SideSize = sideSize, Format = DuelFormat.PvPAlternating }, out string? why, port: 0)
+            ?? throw new InvalidOperationException(why);
+        string[] schools = { "storm", "life", "ice", "death", "balance", "myth", "fire" };
+        joined = new List<GuestLobby>();
+        for (int i = 0; i < guests; i++)
+        {
+            int at = i;
+            string address = $"127.0.0.1:{host.Port}";
+            joined.Add(Task.Run(() => GuestLobby.Join(pack, address, RoomNames[at], schools[at % 7])).Result.Lobby!);
+            for (int wait = 0; wait < 500 && host.State.People.Count < i + 2; wait++) Thread.Sleep(10);
+        }
+        return host;
+    }
+
+    /// <summary>Waits until the host's lobby shows <paramref name="done"/> (a pick of a guest has to travel there first).</summary>
+    internal static void Heard(HostLobby host, Func<LobbyState, bool> done)
+    {
+        for (int wait = 0; wait < 500 && !done(host.State); wait++) Thread.Sleep(10);
+    }
+
+    /// <summary>Waits until every guest has been told what the host set (a guest checks its own pick against its own copy of the lobby, so it must have the rules first).</summary>
+    internal static void Told(IEnumerable<GuestLobby> guests, Func<LobbyState, bool> done)
+    {
+        foreach (var guest in guests)
+            for (int wait = 0; wait < 500 && !done(guest.State); wait++) Thread.Sleep(10);
+    }
+
+    /// <summary>Team tournaments and the room of 32 (0.8.4.3, U14, GI-GL): the teams before it starts, how the teams stand, and 32 names on the pages of a room.</summary>
+    internal static void TeamPages(Action<string, FrameworkElement> page, IReadOnlyList<LocalAddress> addresses, DeckBook decks)
+    {
+        var pack = SampleContent.StarterPack;
+        string?[] mine = { "fire", "storm", null };
+        TournamentScreen Screen(Lobby lobby) => new(lobby, mine, () => addresses, decks);
+
+        // Teams of two before it starts: who joined which team, a computer for each empty place, the host's Shuffle board.
+        using (var host = Room(5, 4, out var guests))
+        {
+            host.SetTournament(new TournamentRules(3) { TeamSize = 2 });
+            host.SetTournamentSize(4);
+            Told(guests, st => st.Tournament is { TeamSize: 2 } && st.TournamentSize == 4);
+            host.PickTeam(0);
+            guests[0].PickTeam(0);
+            guests[1].PickTeam(1);
+            guests[2].PickTeam(1);
+            guests[3].PickTeam(2);
+            Heard(host, st => st.People.Count(p => p.Team is not null) == 5);
+            page("tournament-team-lobby", Screen(host));
+            foreach (var g in guests) g.Dispose();
+        }
+
+        // Teams of two while it goes on, and when it is over: a made-up tournament, so nobody has to fight for the picture.
+        using (var alone = HostLobby.Alone(pack, "RoosterCat", new DuelChoices { SideSize = 4, Format = DuelFormat.PvPAlternating, Level = 60 }, out _)!)
+        {
+            var rules = new TournamentRules(3) { TeamSize = 2 };
+            alone.SetTournament(rules);
+            IReadOnlyList<WizardChoice> Wizards() => new[] { new WizardChoice(null), new WizardChoice(null), new WizardChoice(null) };
+            var t = new Tournament(pack, rules, DuelFormat.PvPAlternating, 60, false, new[]
+                {
+                    new Tournament.Team(null, new[] { (0, "RoosterCat", Wizards()), (1, "Ben", Wizards()) }),
+                    new Tournament.Team(null, new[] { (2, "Cleopatra", Wizards()), (3, "Odo", Wizards()) }),
+                    new Tournament.Team(null, new[] { (4, "Pip", Wizards()), (5, "Wren", Wizards()) }),
+                }, 4, 12);
+            void Show(string name)
+            {
+                var screen = Screen(alone);
+                screen.ShowForPicture(t.State);
+                page(name, screen);
+            }
+            var dice = new Random(5);
+            bool shown = false;
+            while (!t.State.IsOver)
+            {
+                foreach (var d in t.NextRound()) t.Report(d.Match, dice.Next(2));
+                if (!shown && t.State.Round == 2) { Show("tournament-team-standings"); shown = true; }
+            }
+            Show("tournament-team-over");
+        }
+
+        // A room of 32 on four pages: the modes page, the duel lobby (16 in the circle, 16 sitting out), a solo tournament and a team tournament.
+        using (var room = Room(31, 8, out var guests))
+        {
+            Heard(room, st => st.People.Count == 32);
+            page("modes-lobby32", new ModesPage(room, null, pack, findAddresses: () => addresses).With(m => m.SyncChat()));
+            var seats = new LobbyScreen(room, () => addresses, decks);
+            seats.PickSchool("fire");
+            seats.Refresh();
+            page("lobby-sitout32", seats);
+            room.SetTournament(new TournamentRules(1));
+            room.SetTournamentSize(32);
+            page("tournament-lobby32", Screen(room));
+            room.SetTournament(new TournamentRules(1) { TeamSize = 4 });
+            room.SetTournamentSize(8);
+            Told(guests, st => st.Tournament is { TeamSize: 4 } && st.TournamentSize == 8);
+            room.PickTeam(0);
+            for (int i = 0; i < guests.Count; i++) if (i % 4 != 3 && i != 24) guests[i].PickTeam(i % 8);        // 24 on a team (team 1 is the host and three guests: a fifth would be turned away in an order nobody can pin), the rest have none yet
+            Heard(room, st => st.People.Count(p => p.Team is not null) == 24);
+            page("tournament-team-lobby32", Screen(room));
+            foreach (var g in guests) g.Dispose();
+        }
     }
 
     private static void SampleDeck(DeckBook book)

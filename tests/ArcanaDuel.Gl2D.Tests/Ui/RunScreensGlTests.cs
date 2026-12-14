@@ -435,7 +435,6 @@ public sealed class RunScreensGlTests : IDisposable
         GoRogue(router);
         EnterNode(Expect<RunMapPage>(router, AppRouter.Route.RunMap), First(dying));
         var session = router.Session!;
-        session.HoldPicks = false;
         // Pass every turn until the wizard falls.
         Assert.True(Pump(router, () =>
         {

@@ -101,15 +101,19 @@ public sealed class LobbyTests : IDisposable
     }
 
     [Fact]
-    public async Task The_same_username_in_any_case_is_refused_and_so_is_a_full_lobby()
+    public async Task The_same_username_in_any_case_is_refused_and_extra_people_sit_out()
     {
         var host = Host(size: 1, name: "RoosterCat");
         Assert.Contains("already in this lobby", await Refused(host, "roostercat"));
         await Guest(host, "Ben");
         Assert.Contains("already in this lobby", await Refused(host, "BEN"));
-        host.GoTo(LobbyStep.Duel);                     // 0.8.4.2 (D1): on the mode selection page a full lobby widens, on the sub-pages the places are the places
-        Assert.Contains("All places", await Refused(host, "Third"));
-        Assert.Equal(2, host.State.People.Count);
+        host.GoTo(LobbyStep.Duel);                     // 0.8.4.2 (D1): on the mode selection page a full lobby widens; on a sub-page the two seats stay two
+        // E6a (0.8.4.3): past the two seats a person still joins a plain lobby, but sits out with NoSeat rather than being refused.
+        await Guest(host, "Third");
+        var s = host.State;
+        Assert.Equal(3, s.People.Count);
+        Assert.Equal(1, s.SideSize);                                                   // the sub-page did not widen
+        Assert.Equal(LobbyState.NoSeat, s.People.Single(p => p.Name == "Third").Place); // the third sits out
     }
 
     [Fact]

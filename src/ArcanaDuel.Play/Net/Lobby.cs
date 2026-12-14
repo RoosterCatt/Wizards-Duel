@@ -21,6 +21,12 @@ public sealed record LobbyPerson(int Id, string Name, string? School, Seat Place
     /// say hello last).</summary>
     public int JoinedAt { get; init; }
 
+    /// <summary>In a team tournament (0.8.4.3, U14/GI-GL): the team this person picked, 0-based, or null = not on a team yet. People pick it in the
+    /// lobby with <see cref="Lobby.PickTeam"/>; the host may re-draw everyone's with <see cref="HostLobby.ShuffleTeams"/>. Computers fill the empty
+    /// slots when the tournament starts (never a lobby person). Ignored by a solo tournament and a plain/boss lobby. Append-only: an init property, so
+    /// an old <see cref="LobbyPerson"/> on the wire or a save defaults it to null.</summary>
+    public int? Team { get; init; }
+
     [JsonIgnore] public bool IsHost => Id == 0;
 }
 
@@ -62,6 +68,17 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IRea
     /// <summary>The lobby plays a tournament by these rules; null = single duels. It has two entrants for each wizard a side, and the places do
     /// not matter.</summary>
     public TournamentRules? Tournament { get; init; }
+
+    /// <summary>The size the host set for a tournament (0.8.4.3, U14), DECOUPLED from the ≤8 duel side size: for a solo tournament the number of
+    /// entrants (2..32), for a team tournament the number of teams (2..32/TeamSize). Null = the host has not set one: a solo tournament then falls
+    /// back to 2×<see cref="SideSize"/> (today's coupling), a team tournament to 2 teams. Set with <see cref="HostLobby.SetTournamentSize"/>.
+    /// Append-only: an init property, so an old state on the wire or a save defaults it to null.</summary>
+    public int? TournamentSize { get; init; }
+
+    /// <summary>How many teams a team tournament of this lobby has (0.8.4.3, GI-GL): the host-set <see cref="TournamentSize"/> if any, else 2,
+    /// clamped to 2..32/<paramref name="teamSize"/>. The entrants the team constructor builds.</summary>
+    internal int TeamCountFor(int teamSize) =>
+        Math.Clamp(TournamentSize ?? 2, 2, ArcanaDuel.Play.Tournament.MaxEntrants / Math.Clamp(teamSize, 2, 4));
     /// <summary>The tournament that goes on or has just ended.</summary>
     public TournamentState? Standing { get; init; }
     [JsonIgnore] public bool IsTournamentOn => Standing is { IsOver: false };
@@ -101,6 +118,12 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IRea
 
     public LobbyPerson? At(Seat place) => People.FirstOrDefault(p => p.Place == place);
 
+    /// <summary>The <see cref="LobbyPerson.Place"/> of somebody who is in the lobby but has no duel seat (0.8.4.3, E6a): a plain duel seats only
+    /// the first 2×<see cref="SideSize"/> people, and the rest hold this and sit out (they may watch, as spectators do). <see cref="IsPlace"/> is
+    /// false for it, so it is never a real duel place and never matched by <see cref="At"/> for a seat. Append-safe for the serialized
+    /// <see cref="LobbyPerson"/>: it is only out-of-range Team/Position values, no new wire field.</summary>
+    public static readonly Seat NoSeat = new(-1, -1);
+
     public bool IsPlace(Seat place) =>
         place.Team is 0 or 1 && place.Position >= 0 && place.Position < SideSize && (Boss is null || place.Team == 0);
 
@@ -117,7 +140,7 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IRea
     {
         if (Tournament is null && People.Count < 2) return "Nobody has joined yet.";
         if (People.FirstOrDefault(p => p.InDuel) is { } busy) return $"{busy.Name} is still in the last duel.";
-        if (People.FirstOrDefault(p => !p.IsHost && !p.Ready) is { } slow) return $"{slow.Name} is not ready yet.";
+        if (People.FirstOrDefault(p => !p.IsHost && IsPlace(p.Place) && !p.Ready) is { } slow) return $"{slow.Name} is not ready yet.";   // unseated people (E6a) sit out and do not block the start
         return null;
     }
 
@@ -216,8 +239,10 @@ public abstract record LobbyEvent
 public abstract class Lobby : IDisposable
 {
     public const int DefaultPort = 47777;
-    /// <summary>The most people in one lobby: every place of the largest circle.</summary>
-    public const int MaxPeople = 2 * DuelChoices.MaxSide;
+    /// <summary>The most people in one lobby (0.8.4.3, U14): 32. It is DECOUPLED from the duel side size on purpose — a plain duel still seats
+    /// only <see cref="LobbyState.SideSize"/> (≤ <see cref="DuelChoices.MaxSide"/>=8) a side, so at most 2×SideSize (≤16) are seated and the rest
+    /// sit out (E6a, <see cref="LobbyState.NoSeat"/>). The larger cap is mainly for tournaments, where places do not matter.</summary>
+    public const int MaxPeople = 32;
 
     private protected readonly object Gate = new();
     private protected readonly ContentPack Pack;
@@ -303,6 +328,11 @@ public abstract class Lobby : IDisposable
         if (me.Place != place && State.At(place) is null) Want(me with { Place = place, Ready = false });
     }
 
+    /// <summary>In a team tournament (0.8.4.3, GI-GL): picks the team to fight on, or clears it (null). The host validates the choice
+    /// (<see cref="Apply"/>): the index must be a real team and a team already full of people cannot be joined — computers yield to people. Does
+    /// nothing meaningful outside a team tournament.</summary>
+    public void PickTeam(int? team) => Want(Me with { Team = team });
+
     public void SetReady(bool ready) => Want(Me with { Ready = ready });
 
     /// <summary>In a draft tournament: says this person has picked all their packs and is ready for the draft to begin (user, 0.8.4.1, item 7).
@@ -376,7 +406,16 @@ public abstract class Lobby : IDisposable
         if (state.People.FirstOrDefault(p => p.Id == want.Id) is not { } was) return state;
         string? school = want.School is null || DuelSetup.IsMainSchool(want.School) ? want.School : was.School;
         bool free = state.IsPlace(want.Place) && (state.At(want.Place) is not { } there || there.Id == want.Id);
-        var now = was with { School = school, Place = free ? want.Place : was.Place, Ready = want.Ready && !was.InDuel, DraftReady = want.DraftReady };
+        // Team (0.8.4.3, GI-GL): only in a team tournament. A real index whose team is not yet full of people is taken; null clears; any other
+        // pick keeps the old team. Only people hold a team in the lobby (computers fill at the start), so "full" counts people alone.
+        int? team = null;
+        if (state.Tournament is { TeamSize: > 1 and { } size })
+        {
+            int count = state.TeamCountFor(size);
+            team = want.Team is { } ti && ti >= 0 && ti < count && state.People.Count(p => p.Id != want.Id && p.Team == ti) < size ? ti
+                : want.Team is null ? null : was.Team;
+        }
+        var now = was with { School = school, Place = free ? want.Place : was.Place, Ready = want.Ready && !was.InDuel, DraftReady = want.DraftReady, Team = team };
         return state with { People = state.People.Select(p => p.Id == want.Id ? now : p).ToArray() };
     }
 }

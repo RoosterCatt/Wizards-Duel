@@ -43,7 +43,7 @@ public sealed class DuelSessionTests
         // The worst case: all sixteen of one school needs every spare name, and none clashes with a wizard in the pack.
         var firsts = Pack.Characters.Select(c => c.Build.Name).Distinct().Concat(SeatMap.SpareNames).Select(n => n.Split(' ')[0]).ToList();
         Assert.Equal(firsts.Count, firsts.Distinct().Count());
-        Assert.Equal(15, SeatMap.SpareNames.Length);
+        Assert.Equal(32, SeatMap.SpareNames.Length);
     }
 
     [Theory]

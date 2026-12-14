@@ -151,6 +151,7 @@ public sealed record Settings
                 ["size"] = TournamentSize,
                 ["lives"] = TournamentRules.Lives,
                 ["randomWizards"] = TournamentRules.RandomWizards,
+                ["teamSize"] = TournamentRules.TeamSize,
                 ["schools"] = new JsonArray(TournamentSchools.Select(s => (JsonNode?)(s ?? "random")).ToArray()),
             },
             ["lastChoices"] = new JsonObject
@@ -224,8 +225,13 @@ public sealed record Settings
         var schools = new string?[TournamentRules.ManyLives];
         if (root.TryGetProperty("tournament", out var t) && t.ValueKind == JsonValueKind.Object)
         {
-            if (Int(t, "size") is 2 or 4 or 6 or 8 or 16) size = Int(t, "size")!.Value;
-            var read = new TournamentRules(Int(t, "lives") ?? 1, Bool(t, "randomWizards") ?? false);
+            // U14 (0.8.4.3): the size is the entrant count (solo) or the team count (team), DECOUPLED from the duel side size, so the whole 2..32
+            // range is offered (was the discrete solo set {2,4,6,8,16}). Out of range keeps the default.
+            if (Int(t, "size") is >= 2 and <= 32) size = Int(t, "size")!.Value;
+            var read = new TournamentRules(Int(t, "lives") ?? 1, Bool(t, "randomWizards") ?? false)
+            {
+                TeamSize = Int(t, "teamSize") is >= 1 and <= 4 ? Int(t, "teamSize")!.Value : 1,
+            };
             if (read.IsSane) rules = read;
             if (t.TryGetProperty("schools", out var all) && all.ValueKind == JsonValueKind.Array)
                 foreach (var (one, i) in all.EnumerateArray().Take(schools.Length).Select((e, i) => (e, i)))

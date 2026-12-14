@@ -30,9 +30,10 @@ public static class DuelShots
         foreach (string name in C3Names) yield return name;
     }
 
-    /// <summary>The 0.8.4.1 C3 pictures that are no crafted <see cref="ShotStates"/>: the end screen with the battle report (item 10a), the held pick with Confirm and Take back (items 12, 12a),
-    /// the same for a duel with other people (Take back only, the host locks the side), and the speed-vote prompt (item 9a).</summary>
-    public static readonly IReadOnlyList<string> C3Names = new[] { "end-screen-report", "duel-take-back", "duel-take-back-mp", "duel-speed-vote" };
+    /// <summary>The 0.8.4.1 C3 pictures that are no crafted <see cref="ShotStates"/>: the end screen with the battle report (item 10a), the held
+    /// pick with Take back and NO Confirm (items 12, 12a / U32: a team battle has no Confirm step — the host locks the side), and the speed-vote
+    /// prompt (item 9a).</summary>
+    public static readonly IReadOnlyList<string> C3Names = new[] { "end-screen-report", "duel-take-back", "duel-speed-vote" };
 
     /// <summary>Draws every picture at every size into <paramref name="folder"/> (made if it is missing); returns the files written. A test may pass fewer sizes.</summary>
     public static IReadOnlyList<string> Write(string folder, IReadOnlyList<(int W, int H)>? sizes = null)
@@ -50,8 +51,7 @@ public static class DuelShots
         foreach (var (w, h) in sizes ?? Sizes)
         {
             files.Add(Save(Render(EndWithReport(reportOver, report), w, h), w, h, Path.Combine(folder, $"end-screen-report_{w}x{h}.png")));
-            files.Add(Save(Render(Held(heldView, confirmable: true), w, h), w, h, Path.Combine(folder, $"duel-take-back_{w}x{h}.png")));
-            files.Add(Save(Render(Held(heldView, confirmable: false), w, h), w, h, Path.Combine(folder, $"duel-take-back-mp_{w}x{h}.png")));
+            files.Add(Save(Render(Held(heldView), w, h), w, h, Path.Combine(folder, $"duel-take-back_{w}x{h}.png")));
             files.Add(Save(Render(SpeedVote(heldView), w, h), w, h, Path.Combine(folder, $"duel-speed-vote_{w}x{h}.png")));
         }
         return files;
@@ -60,12 +60,12 @@ public static class DuelShots
     /// <summary>The end screen of a duel with the post-duel report over the stage (item 10a).</summary>
     internal static EndScreen EndWithReport(DuelStep.DuelOver over, BattleReport report) => EndScene.WithCircle(new EndScreen(over, report: report));
 
-    /// <summary>A duel where the person's pick is held (items 12, 12a): the computer allies' picks already on their plates, the person's own with Confirm and Take back
-    /// (single-player) or Take back only (a duel with other people, where the host locks the side).</summary>
-    internal static DuelScreen Held(DuelView view, bool confirmable)
+    /// <summary>A duel where the person's pick is held (items 12, 12a / U32): the teammates' picks already on their plates, the person's own with
+    /// Take back only and NO Confirm (a team battle has no Confirm step; the host locks the side). Single-player never holds (its pick commits at once).</summary>
+    internal static DuelScreen Held(DuelView view)
     {
         var screen = new DuelScreen();
-        screen.ShowSnapshot(view, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null, held: true, confirmable: confirmable);
+        screen.ShowSnapshot(view, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null, held: true);
         return screen;
     }
 
@@ -96,7 +96,6 @@ public static class DuelShots
     internal static DuelView PlayToHeld()
     {
         using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, EasyOpponent = true });
-        session.HoldPicks = true;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (!session.IsChoosing && sw.Elapsed < TimeSpan.FromSeconds(10))
         {

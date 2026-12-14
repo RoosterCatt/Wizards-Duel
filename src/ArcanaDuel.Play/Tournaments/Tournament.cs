@@ -14,7 +14,10 @@ public sealed record TournamentRules(int Lives = 1, bool RandomWizards = false)
     /// <summary>Everybody builds one deck out of packs (user, 2026-12-05, item 1); null = their own decks. The deck is used for every life.</summary>
     public DraftRules? Draft { get; init; }
 
-    [JsonIgnore] public bool IsSane => Lives is 1 or ManyLives && (Draft is null || Draft.IsSane && !RandomWizards);
+    /// <summary>People per team in a team tournament (U14/GI-GL); 1 = a solo tournament (today's shape). 1 to 4.</summary>
+    public int TeamSize { get; init; } = 1;
+
+    [JsonIgnore] public bool IsSane => Lives is 1 or ManyLives && TeamSize is >= 1 and <= 4 && (Draft is null || Draft.IsSane && !RandomWizards);
 }
 
 /// <summary>A wizard somebody enters with. Without a school both are drawn when the tournament starts; without a deck it is a ready-made one.</summary>
@@ -29,10 +32,21 @@ public sealed record WizardChoice(string? School, Deck? Deck = null)
 /// <param name="Place">1 for the winner; null while they are still in.</param>
 public sealed record Entrant(int Id, string Name, IReadOnlyList<string> Schools, int Lives, int Won, int Lost, int? Place)
 {
+    /// <summary>In a team tournament (U14/GI-GL): the members of this team, in seating order; null for a solo entrant (team size 1),
+    /// which keeps today's shape. <see cref="Id"/> is then the team's own id and <see cref="Schools"/> is empty.</summary>
+    public IReadOnlyList<TeamMember>? Members { get; init; }
+
     [JsonIgnore] public bool IsPerson => Id >= 0;
     [JsonIgnore] public int LivesLeft => Lives - Lost;
     /// <summary>Fights on in the next round.</summary>
     [JsonIgnore] public bool IsIn => Place is null && LivesLeft > 0;
+}
+
+/// <summary>One member of a team in a team tournament. <paramref name="Id"/> is the person's lobby id, or a negative id for a computer.</summary>
+/// <param name="Schools">The schools of this member's wizards, in the order they fight (one per life). Empty with random wizards.</param>
+public sealed record TeamMember(int Id, string Name, IReadOnlyList<string> Schools)
+{
+    [JsonIgnore] public bool IsPerson => Id >= 0;
 }
 
 /// <summary>One duel of a round. <paramref name="B"/> is null for somebody who has nobody to fight this round.</summary>
@@ -61,7 +75,7 @@ public sealed record TournamentState(int Id, TournamentRules Rules, int Round, I
 /// </summary>
 public sealed class Tournament
 {
-    public const int MaxEntrants = 16;
+    public const int MaxEntrants = 32;
 
     /// <summary>A duel to be fought. The people in it are the plan's.</summary>
     public sealed record Duel(int Match, DuelPlan Plan);
@@ -97,7 +111,7 @@ public sealed class Tournament
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(people);
         if (!rules.IsSane) throw new ArgumentException("A tournament has 1 or 3 lives.", nameof(rules));
-        if (size is < 2 or > MaxEntrants || people.Count > size) throw new ArgumentException("A tournament has 2 to 16 entrants.", nameof(size));
+        if (size is < 2 or > MaxEntrants || people.Count > size) throw new ArgumentException("A tournament has 2 to 32 entrants.", nameof(size));
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));
         _format = format;
         _level = WizardLevels.Fit(level);
@@ -105,22 +119,80 @@ public sealed class Tournament
         _homeMade = homeMade ?? Array.Empty<Deck>();
         _dice = new Random(seed);
 
-        var entrants = people.Select(p => rules.Draft is { } draft ? Drafted(p.Id, p.Name, p.Wizards, draft) : Enter(p.Id, p.Name, p.Wizards)).ToList();
+        var entrants = people.Select(p => new Entrant(p.Id, p.Name, Recruit(p.Id, p.Name, p.Wizards, rules), rules.Lives, 0, 0, null)).ToList();
         var names = ComputerNames(people.Select(p => p.Name)).ToArray();
         for (int i = 0; entrants.Count < size; i++)
         {
             // A computer with three lives brings three schools.
             var schools = DuelSetup.Schools.OrderBy(_ => _dice.Next()).Take(rules.Lives).Select(s => new WizardChoice(s)).ToArray();
-            entrants.Add(rules.Draft is { } draft ? Drafted(-1 - i, names[i], Array.Empty<WizardChoice>(), draft) : Enter(-1 - i, names[i], schools));
+            entrants.Add(new Entrant(-1 - i, names[i], Recruit(-1 - i, names[i], rules.Draft is not null ? Array.Empty<WizardChoice>() : schools, rules), rules.Lives, 0, 0, null));
         }
         State = new TournamentState(seed, rules, 0, entrants, Array.Empty<TournamentMatch>());
+    }
 
-        // A draft: the deck they built if every card of it came out of their own packs, else one built for them out of those packs.
-        Entrant Drafted(int id, string name, IReadOnlyList<WizardChoice> picked, DraftRules draft)
+    /// <summary>A team entered into a team tournament (U14/GI-GL): its name (null = a default "Team N") and the people on it.
+    /// Empty slots and whole empty teams are filled with computers.</summary>
+    public sealed record Team(string? Name, IReadOnlyList<(int Id, string Name, IReadOnlyList<WizardChoice> Wizards)> Members);
+
+    /// <summary>A team tournament (U14/GI-GL): <paramref name="teamCount"/> teams of <paramref name="rules"/>.TeamSize members fight N-vs-N;
+    /// a team that loses a team duel loses a life, the last team in wins. The lobby groups its people into <paramref name="teams"/> (team picking
+    /// and the host's shuffle happen there and travel as this grouping); empty member slots and whole empty teams are filled with computers,
+    /// seeded from <paramref name="seed"/>. For a solo tournament (team size 1) use the other constructor.</summary>
+    public Tournament(ContentPack pack, TournamentRules rules, DuelFormat format, int level, bool easy,
+        IReadOnlyList<Team> teams, int teamCount, int seed, IReadOnlyList<Deck>? homeMade = null)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(teams);
+        if (!rules.IsSane) throw new ArgumentException("A tournament has 1 or 3 lives.", nameof(rules));
+        if (rules.TeamSize is < 2 or > 4) throw new ArgumentException("A team tournament has teams of 2 to 4 (team size 1 is a solo tournament).", nameof(rules));
+        if (teamCount < 2 || teamCount * rules.TeamSize > MaxEntrants || teams.Count > teamCount)
+            throw new ArgumentException($"A team tournament has 2 teams up to {MaxEntrants / rules.TeamSize} of {rules.TeamSize}.", nameof(teamCount));
+        _pack = pack ?? throw new ArgumentNullException(nameof(pack));
+        _format = format;
+        _level = WizardLevels.Fit(level);
+        _easy = easy;
+        _homeMade = homeMade ?? Array.Empty<Deck>();
+        _dice = new Random(seed);
+
+        var people = teams.SelectMany(t => t.Members).Select(m => m.Name);
+        var names = ComputerNames(people).ToArray();
+        int nextComputer = -1, nextName = 0;
+        var entrants = new List<Entrant>();
+        for (int t = 0; t < teamCount; t++)
+        {
+            var given = t < teams.Count ? teams[t] : null;
+            var members = new List<TeamMember>();
+            for (int s = 0; s < rules.TeamSize; s++)
+            {
+                if (given is not null && s < given.Members.Count)
+                {
+                    var (id, name, wizards) = given.Members[s];
+                    members.Add(new TeamMember(id, name, Recruit(id, name, wizards, rules)));
+                }
+                else
+                {
+                    // A computer: a drawn school per life, then its wizards, exactly as a computer entrant in a solo tournament.
+                    int id = nextComputer--;
+                    string name = names[nextName++];
+                    var schools = DuelSetup.Schools.OrderBy(_ => _dice.Next()).Take(rules.Lives).Select(x => new WizardChoice(x)).ToArray();
+                    members.Add(new TeamMember(id, name, Recruit(id, name, rules.Draft is not null ? Array.Empty<WizardChoice>() : schools, rules)));
+                }
+            }
+            string teamName = given?.Name is { Length: > 0 } gn ? gn : $"Team {t + 1}";
+            entrants.Add(new Entrant(t, teamName, Array.Empty<string>(), rules.Lives, 0, 0, null) { Members = members });
+        }
+        State = new TournamentState(seed, rules, 0, entrants, Array.Empty<TournamentMatch>());
+    }
+
+    /// <summary>Builds the per-life wizards of one entrant or team member into <see cref="_wizards"/>[<paramref name="id"/>] and gives their
+    /// schools (empty with random wizards). A draft: the deck they built if every card came out of their own packs, else one built from those
+    /// packs (user, 2026-12-05: a death and balance deck entered as fire keeps the school they picked; with none picked, the school with most cards).</summary>
+    private IReadOnlyList<string> Recruit(int id, string name, IReadOnlyList<WizardChoice> picked, TournamentRules rules)
+    {
+        if (rules.RandomWizards) return Array.Empty<string>();
+        if (rules.Draft is { } draft)
         {
             var pool = Draft.Pool(Draft.Open(_pack, draft, name, _level, picked.FirstOrDefault()?.Packs));
-            // A deck built for them keeps the school they picked; only with none picked it is the school with most cards (user, 2026-12-05:
-            // a death and balance deck entered as fire).
             var choice = picked.FirstOrDefault();
             string? school = DuelSetup.IsMainSchool(choice?.Deck?.School) ? choice!.Deck!.School : DuelSetup.IsMainSchool(choice?.School) ? choice!.School : null;
             var deck = choice?.Deck is { } built && DuelSetup.IsMainSchool(built.School) && Draft.Fits(built, pool)
@@ -128,15 +200,12 @@ public sealed class Tournament
                 ? built : Draft.Build(_pack, pool, school ?? Draft.BestSchool(_pack, pool), _format, _level, $"{name}'s draft");
             var wizard = new WizardChoice(deck.School, deck);
             _wizards[id] = Enumerable.Repeat(wizard, rules.Lives).ToArray();
-            return new Entrant(id, name, _wizards[id].Select(w => w.School!).ToArray(), rules.Lives, 0, 0, null);
         }
-
-        Entrant Enter(int id, string name, IReadOnlyList<WizardChoice> picked)
+        else
         {
-            if (rules.RandomWizards) return new Entrant(id, name, Array.Empty<string>(), rules.Lives, 0, 0, null);
             _wizards[id] = Enumerable.Range(0, rules.Lives).Select(i => Whole(i < picked.Count ? picked[i] : new WizardChoice(null), id < 0)).ToArray();
-            return new Entrant(id, name, _wizards[id].Select(w => w.School!).ToArray(), rules.Lives, 0, 0, null);
         }
+        return _wizards[id].Select(w => w.School!).ToArray();
     }
 
     /// <summary>Fills in what was left to chance. A person's school without a deck keeps that: the duel takes a ready-made one.</summary>
@@ -167,16 +236,32 @@ public sealed class Tournament
         {
             int id = State.Matches.Count + matches.Count + 1;
             if (b is null) { matches.Add(new TournamentMatch(id, round, a.Id, null, null, null, a.Id)); continue; }
-            var (one, two) = (WizardOf(a), WizardOf(b));
-            matches.Add(new TournamentMatch(id, round, a.Id, b.Id, one.School, two.School, null));
-            SeatPlan Seat(Entrant e, WizardChoice w) => e.IsPerson ? new SeatPlan(w.School, e.Name) { Deck = w.Deck } : new SeatPlan(w.School, null, _easy) { Deck = w.Deck, Called = e.Name };
-            duels.Add(new Duel(id, new DuelPlan(_format, _dice.Next(), new[] { Seat(a, one) }, new[] { Seat(b, two) }) { Level = _level, TurnSeconds = TurnSeconds, Stats = Stats, FastPvP = FastPvP, PetPlaces = PetPlaces }));
+            // One side per team: a seat for each member fielding its current-life wizard. The side size is the team's, never hardcoded.
+            var sideA = Seats(a);
+            var sideB = Seats(b);
+            // A solo match keeps its one school on the match; a team match carries its schools per member (Entrant.Members).
+            static string? SchoolOf(IReadOnlyList<SeatPlan> side) => side.Count == 1 ? side[0].School : null;
+            matches.Add(new TournamentMatch(id, round, a.Id, b.Id, SchoolOf(sideA), SchoolOf(sideB), null));
+            duels.Add(new Duel(id, new DuelPlan(_format, _dice.Next(), sideA, sideB) { Level = _level, TurnSeconds = TurnSeconds, Stats = Stats, FastPvP = FastPvP, PetPlaces = PetPlaces }));
         }
         State = State with { Round = round, Matches = State.Matches.Concat(matches).ToArray() };
         return duels;
     }
 
-    private WizardChoice WizardOf(Entrant e) => State.Rules.RandomWizards ? Whole(new WizardChoice(null), true) : _wizards[e.Id][e.Lost];
+    /// <summary>The members of a team, in seating order: the team's <see cref="Entrant.Members"/>, or the entrant itself for a solo tournament.</summary>
+    private static IEnumerable<(int Id, string Name, bool IsPerson)> MembersOf(Entrant e) =>
+        e.Members is { } ms ? ms.Select(m => (m.Id, m.Name, m.IsPerson)) : new[] { (e.Id, e.Name, e.IsPerson) };
+
+    /// <summary>The seats a team fields this round: one per member, each at the team's current life (<see cref="Entrant.Lost"/>).</summary>
+    private IReadOnlyList<SeatPlan> Seats(Entrant team) => MembersOf(team).Select(m =>
+    {
+        var w = State.Rules.RandomWizards ? Whole(new WizardChoice(null), true) : _wizards[m.Id][team.Lost];
+        return m.IsPerson ? new SeatPlan(w.School, m.Name) { Deck = w.Deck } : new SeatPlan(w.School, null, _easy) { Deck = w.Deck, Called = m.Name };
+    }).ToArray();
+
+    /// <summary>The team a person (or computer) is on, by member id, or null — the local player's team, for a screen. Solo: the entrant itself.</summary>
+    public int? TeamOf(int memberId) =>
+        State.Entrants.FirstOrDefault(e => e.Members is { } ms ? ms.Any(m => m.Id == memberId) : e.Id == memberId)?.Id;
 
     /// <summary>Who fights whom: those with as many lives left meet, and nobody meets the same one again while there is somebody else. With an
     /// odd number one of those who sat out least has no duel.</summary>

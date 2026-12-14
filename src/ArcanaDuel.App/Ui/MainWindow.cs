@@ -380,9 +380,6 @@ internal sealed partial class MainWindow : Window
         if (session.SetupWarnings.Count > 0)
             Sketch.Ask(this, "A word first", "Some schools had too few cards for a full placeholder deck:\n\n" + string.Join("\n", session.SetupWarnings));
 
-        // Single-player PvE: hold a pick so the person can take it back or confirm it before their side resolves (item 12).
-        // CanTakeBack gates it to PvE with no link, so this is a no-op for PvP and for duels with other people.
-        session.HoldPicks = session.CanPause;
         var tally = new DuelTally(session.Plan, session.Own);
         var report = new BattleReport();
         string? note = null;
@@ -534,8 +531,9 @@ internal sealed partial class MainWindow : Window
     /// <summary>A tournament against computers: a lobby that nobody can join.</summary>
     private void ShowTournament()
     {
-        var lobby = HostLobby.Alone(Pack, _player!.Name, Dressed(_lastChoices) with { SideSize = _settings.TournamentSize / 2, Rules = _settings.Rules }, out _)!;     // a player's name is always fine
+        var lobby = HostLobby.Alone(Pack, _player!.Name, Dressed(_lastChoices) with { SideSize = Math.Clamp(_settings.TournamentSize / 2, 1, DuelChoices.MaxSide), Rules = _settings.Rules }, out _)!;     // a player's name is always fine
         lobby.SetTournament(_settings.TournamentRules);
+        lobby.SetTournamentSize(_settings.TournamentSize);      // up to 32 (U14), not tied to the side size; the number of teams in a team tournament
         OpenLobby(lobby);
     }
 
@@ -543,9 +541,9 @@ internal sealed partial class MainWindow : Window
     private void AfterTournamentChange()
     {
         if (_lobby is not { State: { Tournament: { } rules } state } lobby) return;
-        if (lobby.IsHost && state.Standing is null) _settings = _settings with { TournamentRules = rules, TournamentSize = 2 * state.SideSize };
+        if (lobby.IsHost && state.Standing is null) _settings = _settings with { TournamentRules = rules, TournamentSize = state.TournamentSize ?? 2 * state.SideSize };
         if (_lobbyScreen is TournamentScreen page) _settings = _settings with { TournamentSchools = page.Schools };
-        if (_player is null || state.Standing is not { } standing || _countedTournament == standing.Id
+        if (_player is null || state.Standing is not { } standing || _countedTournament == standing.Id || standing.Rules.TeamSize > 1      // a team's result is not one person's record
             || TournamentRecord.Of(standing, lobby.MyId, state.Level, state.Easy) is not { } record) return;
         _countedTournament = standing.Id;
         _player = _players.Add(_player, record, out _);

@@ -56,6 +56,14 @@ public sealed class HostLobby : Lobby
     /// the host's own duel, with that duel's lock held, as it hands something out.</summary>
     internal Action? JudgingGuest, HostSends;
     private Tournament? _tournament;
+
+    /// <summary>Where a fresh draft seed comes from when a tournament ends (U15): a host-chosen value that travels in the shared lobby state,
+    /// never a clock. Null in the game → <see cref="Random.Shared"/>. Tests set it so the new packs are deterministic.</summary>
+    internal Func<int>? NextDraftSeed;
+
+    /// <summary>Where the seed for a team shuffle comes from (0.8.4.3, GI-GL): a host-drawn value, never a clock. Null in the game →
+    /// <see cref="Random.Shared"/>. Tests set it so the shuffle is deterministic. The RESULT (each person's team) travels in the shared state.</summary>
+    internal Func<int>? NextShuffleSeed;
     private int _lastId;
     private int _joined;            // D3: the join number the next guest gets (0.8.4.2); the host is 0
     private int _lastDuel;
@@ -222,7 +230,8 @@ public sealed class HostLobby : Lobby
             var me = Now.People.First(p => p.IsHost);
             plan = DuelSetup.DealRandomDecks(Pack, plan, HomeMade, place => place == me.Place && me.School is null);
             Now = Now with { People = Now.People.Select(p => p with { Ready = p.IsHost }).ToArray() };
-            Begin(plan, Now.People.ToDictionary(p => p.Id, p => p.Place));
+            // Only seated people are in the duel; unseated people (E6a) stay in the lobby and may watch the live duel.
+            Begin(plan, Now.People.Where(p => Now.IsPlace(p.Place)).ToDictionary(p => p.Id, p => p.Place));
             return null;
         }
     }
@@ -304,6 +313,46 @@ public sealed class HostLobby : Lobby
         }
     }
 
+    /// <summary>Sets how big the next tournament is (0.8.4.3, U14), DECOUPLED from the ≤8 duel side size: a solo tournament's entrant count or a
+    /// team tournament's team count, 2 to 32. Travels to the guests in <see cref="LobbyState.TournamentSize"/>. Not a change of people, so nobody has
+    /// to say ready again. Does nothing while the rules are locked or outside a tournament lobby.</summary>
+    public void SetTournamentSize(int size)
+    {
+        lock (Gate)
+        {
+            if (IsClosed || Now.RulesLocked || Now.Tournament is null) return;    // locked once the draft opens (item 14/BG)
+            int fit = Math.Clamp(size, 2, Tournament.MaxEntrants);
+            if (fit == (Now.TournamentSize ?? fit) && Now.TournamentSize is not null) return;
+            Change(Now with { TournamentSize = fit });
+        }
+    }
+
+    /// <summary>Re-draws every person's team in a team tournament (0.8.4.3, GI-GL): a host-drawn seed (never a clock) spreads the people as evenly as
+    /// the teams allow, and the RESULT travels to the guests in <see cref="LobbyState"/>. Not a change of people's readiness. Does nothing while the
+    /// rules are locked or outside a team tournament.</summary>
+    public void ShuffleTeams()
+    {
+        lock (Gate)
+        {
+            if (IsClosed || Now.RulesLocked || Now.Tournament is not { TeamSize: > 1 and { } size }) return;    // locked once the draft opens (item 14/BG)
+            int seed = (NextShuffleSeed ?? Random.Shared.Next)();
+            var dice = new Random(seed);
+            int count = Now.TeamCountFor(size);
+            int[] load = new int[count];
+            // Deterministic: people in join order, then shuffled by the host's seed; each goes to a least-full team with room (ties → lowest index).
+            var order = Now.People.OrderBy(p => p.JoinedAt).OrderBy(_ => dice.Next()).ToArray();
+            var team = new Dictionary<int, int?>();
+            foreach (var p in order)
+            {
+                int pick = -1;
+                for (int t = 0; t < count; t++) if (load[t] < size && (pick < 0 || load[t] < load[pick])) pick = t;
+                team[p.Id] = pick < 0 ? null : pick;
+                if (pick >= 0) load[pick]++;
+            }
+            Change(Now with { People = Now.People.Select(p => p with { Team = team[p.Id] }).ToArray() });
+        }
+    }
+
     /// <summary>Draws the entrants of a new tournament. Gives the reason when it cannot start now, otherwise null.</summary>
     public string? StartTournament(int? seed = null)
     {
@@ -313,12 +362,48 @@ public sealed class HostLobby : Lobby
             if (Now.Tournament is not { } rules) return "This lobby plays single duels.";
             if (Now.IsTournamentOn) return "The tournament is still going on.";
             if (Now.WhyNotStart() is { } why) return why;
-            var people = Now.People.Select(p => (p.Id, p.Name, p.IsHost ? MyWizards : _guests.Values.First(g => g.Id == p.Id).Wizards)).ToArray();
-            _tournament = new Tournament(Pack, rules, Now.Format, Now.Level, Now.Easy, people, 2 * Now.SideSize, seed ?? Random.Shared.Next(), HomeMade) { TurnSeconds = Now.Rules.SecondsFor(Now.Format), Stats = Now.Rules.Stats.IsDefault ? null : Now.Rules.Stats.Fit(), FastPvP = Now.Rules.FastFor(Now.Format), PetPlaces = Now.Rules.PetPlaces };
+            int draw = seed ?? Random.Shared.Next();
+            // U14/E6b: a tournament's places do not matter, so EVERY person enters (seated AND unseated alike), not just the seated ones. The size is
+            // the host-set one, DECOUPLED from the ≤8 duel side size (team mode: the team count; solo: the entrant count, falling back to 2×SideSize).
+            if (rules.TeamSize > 1) _tournament = StartTeams(rules, draw);
+            else
+            {
+                var people = Now.People.Select(p => (p.Id, p.Name, WizardsOf(p.Id))).ToArray();
+                int size = Math.Clamp(Now.TournamentSize ?? 2 * Now.SideSize, Math.Max(2, people.Length), Tournament.MaxEntrants);
+                _tournament = new Tournament(Pack, rules, Now.Format, Now.Level, Now.Easy, people, size, draw, HomeMade) { TurnSeconds = Now.Rules.SecondsFor(Now.Format), Stats = Now.Rules.Stats.IsDefault ? null : Now.Rules.Stats.Fit(), FastPvP = Now.Rules.FastFor(Now.Format), PetPlaces = Now.Rules.PetPlaces };
+            }
             // The draft phase is over: clear its start stamp (the lock now rides on the running tournament, item 14) and the draft-ready flags.
             Change(Now with { Standing = _tournament.State, DraftStartUtc = null, People = Now.People.Select(p => p with { Ready = p.IsHost, DraftReady = false }).ToArray() });
             return null;
         }
+    }
+
+    /// <summary>The wizards a lobby person enters a tournament with: the host's own, or the guest's picked ones.</summary>
+    private IReadOnlyList<WizardChoice> WizardsOf(int id) => id == 0 ? MyWizards : _guests.Values.First(g => g.Id == id).Wizards;
+
+    /// <summary>Builds a team tournament (0.8.4.3, GI-GL) from the lobby's people. Teams are the entrants: every person goes to the team they picked
+    /// (<see cref="LobbyPerson.Team"/>), members in join order; whoever is unassigned or whose team is full fills the lowest-numbered team with room,
+    /// deterministically; any overflow sits out. Empty slots and whole empty teams are filled with computers by the constructor, seeded from
+    /// <paramref name="seed"/>. The team count is the host-set size, grown if more people are present than it would hold.</summary>
+    private Tournament StartTeams(TournamentRules rules, int seed)
+    {
+        int size = rules.TeamSize;
+        int need = (Now.People.Count + size - 1) / size;
+        int count = Math.Clamp(Math.Max(Now.TeamCountFor(size), need), 2, Tournament.MaxEntrants / size);
+        var slots = Enumerable.Range(0, count).Select(_ => new List<(int Id, string Name, IReadOnlyList<WizardChoice> Wizards)>()).ToArray();
+        var ordered = Now.People.OrderBy(p => p.JoinedAt).ToArray();
+        var placed = new HashSet<int>();
+        foreach (var p in ordered)
+            if (p.Team is { } ti && ti >= 0 && ti < count && slots[ti].Count < size) { slots[ti].Add((p.Id, p.Name, WizardsOf(p.Id))); placed.Add(p.Id); }
+        foreach (var p in ordered)
+        {
+            if (placed.Contains(p.Id)) continue;
+            int t = Array.FindIndex(slots, s => s.Count < size);
+            if (t >= 0) { slots[t].Add((p.Id, p.Name, WizardsOf(p.Id))); placed.Add(p.Id); }
+        }
+        var teams = slots.Select(s => new Tournament.Team(null, s)).ToArray();
+        return new Tournament(Pack, rules, Now.Format, Now.Level, Now.Easy, teams, count, seed, HomeMade)
+            { TurnSeconds = Now.Rules.SecondsFor(Now.Format), Stats = Now.Rules.Stats.IsDefault ? null : Now.Rules.Stats.Fit(), FastPvP = Now.Rules.FastFor(Now.Format), PetPlaces = Now.Rules.PetPlaces };
     }
 
     /// <summary>Starts every duel of the next round. Gives the reason when it cannot start now, otherwise null.</summary>
@@ -345,7 +430,14 @@ public sealed class HostLobby : Lobby
             if (Now.Standing is null || Now.People.Any(p => p.InDuel)) return;
             _tournament = null;
             foreach (var old in _live.Values.Where(d => d.StillIn <= 0).ToArray()) _live.Remove(old.Id);
-            Change(Now with { Standing = null, Live = LiveList() });
+            // U15: a new draft tournament after this one deals NEW packs. The packs are a pure function of DraftRules.Seed (+ name + pack index,
+            // Draft.Open/Mix), so the next draft would reuse the same packs unless the seed changes. The host (authoritative) draws a fresh seed
+            // here — a host-chosen value that travels in the shared state, never a clock — so when the next draft opens every computer re-opens
+            // from the new seed (the _draft caches rebuild because DraftRules equality includes Seed).
+            var rules = Now.Tournament?.Draft is { } draft
+                ? Now.Tournament with { Draft = draft with { Seed = (NextDraftSeed ?? Random.Shared.Next)() } }
+                : Now.Tournament;
+            Change(Now with { Tournament = rules, Standing = null, Live = LiveList() });
         }
     }
 
@@ -353,8 +445,17 @@ public sealed class HostLobby : Lobby
     {
         var match = _tournament!.State.Matches.First(m => m.Id == duel.Match);
         var places = new Dictionary<int, Seat>();
-        if (match.A >= 0) places[match.A] = new Seat(0, 0);
-        if (match.B is >= 0 and { } b) places[b] = new Seat(1, 0);
+        // Each person fighting this match goes to their seat. A solo entrant (id = person's lobby id) takes one seat a side; a TEAM entrant
+        // (0.8.4.3, GI-GL) seats each of its person MEMBERS at their index (Seat(side, i)), so an N-vs-N team duel routes everybody by member id,
+        // never by the team id. Computers (negative id) hold no seat here. Side A = match.A, side B = match.B, matching the plan W4 built.
+        void AddSide(int entrant, int side)
+        {
+            if (_tournament!.State.Find(entrant) is not { } e) return;
+            if (e.Members is { } ms) { for (int i = 0; i < ms.Count; i++) if (ms[i].IsPerson) places[ms[i].Id] = new Seat(side, i); }
+            else if (e.IsPerson) places[e.Id] = new Seat(side, 0);
+        }
+        AddSide(match.A, 0);
+        if (match.B is { } b) AddSide(b, 1);
         if (places.Count > 0) { Begin(duel.Plan, places, duel); return; }
         _live[++_lastDuel] = new Hosted { Id = _lastDuel, Plan = duel.Plan, Match = duel, Title = TitleOf(duel.Plan), Teams = new Dictionary<int, int>() };     // computers alone: watched from its plan
 
@@ -451,7 +552,7 @@ public sealed class HostLobby : Lobby
                     {
                         g.Deck = DeckRules.IsFine(Pack, pick.Deck) ? pick.Deck : null;
                         g.Wizards = Fine(pick.Wizards);
-                        Change(Apply(Now, Now.People.First(p => p.Id == g.Id) with { School = pick.School, Place = pick.Place, Ready = pick.Ready, DraftReady = pick.DraftReady }));
+                        Change(Apply(Now, Now.People.First(p => p.Id == g.Id) with { School = pick.School, Place = pick.Place, Ready = pick.Ready, DraftReady = pick.DraftReady, Team = pick.Team }));
                     }
                 break;
 
@@ -798,18 +899,26 @@ public sealed class HostLobby : Lobby
                 else if (Now.People.Any(p => PlayerName.Same(p.Name, name)))
                     why = $"Somebody called {name} is already in this lobby. Sign in with another username.";
                 // A boss lobby seats everybody on team 0; otherwise two people mostly want to duel each other, so the other side first.
-                else if (SeatFor(out var room) is not { } place) why = "All places in this lobby are taken.";
                 else
                 {
-                    guest.SaidHello = true;
-                    var person = new LobbyPerson(guest.Id, name, DuelSetup.IsMainSchool(hello.School) ? hello.School : null, place, false, false)
+                    var place = SeatFor(out var room);
+                    // E6a (0.8.4.3): in a plain lobby somebody past the 2×SideSize seats still joins, with no seat, and sits out the duel (they may
+                    // watch). U14 (E6b): a TOURNAMENT lobby does the same — a tournament's places do not matter, so >16 people join (NoSeat) up to the
+                    // 32 cap and all enter the tournament. The MaxPeople guard above keeps the count under the cap. Only a BOSS lobby keeps the refusal.
+                    if (place is null && Now.Boss is null) (place, room) = (LobbyState.NoSeat, Now);
+                    if (place is not { } seat) why = "All places in this lobby are taken.";
+                    else
                     {
-                        Badge = hello.Badge is { Length: > 0 and <= 40 } badge ? badge : null, Looks = hello.Looks, JoinedAt = ++_joined,
-                    };
-                    var next = room with { People = room.People.Append(person).ToArray() };
-                    from.Send(new NetMessage.Welcome(guest.Id, next));
-                    Change(next);
-                    Tell(new LobbyEvent.News($"{name} joined."));
+                        guest.SaidHello = true;
+                        var person = new LobbyPerson(guest.Id, name, DuelSetup.IsMainSchool(hello.School) ? hello.School : null, seat, false, false)
+                        {
+                            Badge = hello.Badge is { Length: > 0 and <= 40 } badge ? badge : null, Looks = hello.Looks, JoinedAt = ++_joined,
+                        };
+                        var next = room with { People = room.People.Append(person).ToArray() };
+                        from.Send(new NetMessage.Welcome(guest.Id, next));
+                        Change(next);
+                        Tell(new LobbyEvent.News($"{name} joined."));
+                    }
                 }
             }
         }
@@ -847,7 +956,10 @@ public sealed class HostLobby : Lobby
             }
             if (IsClosed || !guest.SaidHello) return;
             string name = Now.People.First(p => p.Id == guest.Id).Name;
-            _tournament?.Withdraw(guest.Id);
+            // E6l: Withdraw is TEAM-granular (it takes a team id). In a SOLO tournament the entrant id IS the person's lobby id, so a leaver is
+            // withdrawn as today. In a TEAM tournament a person is one MEMBER of a team (their lobby id is NOT the team id), so we do NOT withdraw:
+            // the team plays on with its remaining/stored members, and the leaver's seat in any duel they were in counts as fled (the Gone path below).
+            if (Now.Tournament is not { TeamSize: > 1 }) _tournament?.Withdraw(guest.Id);
             Change(Now with { People = Now.People.Where(p => p.Id != guest.Id).ToArray(), Standing = _tournament?.State });
             Tell(new LobbyEvent.News(guest.SaidBye ? $"{name} left." : $"The line to {name} was lost."));
         }

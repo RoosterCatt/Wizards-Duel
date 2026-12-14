@@ -298,13 +298,9 @@ public sealed class DuelsWithOthersGlTests : IDisposable
             if (options.NeedsChoice && target is null) continue;
             if (WhyNot.Cast(view, card.Id, true) is not null) continue;
             if ((options.Several && options.Choices.Count > 1 ? session.CastOn(card.Id, new[] { options.Choices[0] }) : session.Cast(card.Id, target)).Accepted)
-            {
-                if (session.CanTakeBack) session.Confirm();
-                return;
-            }
+                return;     // U32: a single-player pick commits at once — no Confirm step
         }
         session.Pass();
-        if (session.CanTakeBack) session.Confirm();
     }
 
     private bool PlayToEnd(AppRouter router, double seconds = 90)
@@ -503,8 +499,8 @@ public sealed class DuelsWithOthersGlTests : IDisposable
 
     // ================================================================ item 12: taking a pick back, single-player
 
-    /// <summary>One person against one computer, the hold on as the router sets it for single-player. <paramref name="sideSize"/>: take back needs 2 or more
-    /// wizards on the person's side (P1 note 4), so the default is two (the person and a computer ally); 1 is the lone wizard whose pick locks on the click.</summary>
+    /// <summary>One person against one computer (U32: single-player never holds — a pick commits at once). <paramref name="sideSize"/>: a team
+    /// battle (two wizards on the person's side, the ally a computer) or a lone wizard (1); both lock on the click now.</summary>
     private sealed class HeldRig : IDisposable
     {
         public readonly DuelScreen Screen = new();
@@ -513,10 +509,9 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         public readonly List<DuelStep> Steps = new();
         private DateTime clock = new(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
 
-        public HeldRig(bool hold, int sideSize = 2)
+        public HeldRig(int sideSize = 2)
         {
             Session = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = sideSize, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
-            Session.HoldPicks = hold;
             Screen.Clock = () => clock;
             Screen.StepBegun += Steps.Add;
             Host.Root = Screen;
@@ -565,138 +560,55 @@ public sealed class DuelsWithOthersGlTests : IDisposable
     }
 
     [Fact]
-    public void A_single_player_pick_is_held_with_Confirm_and_Take_back_and_the_input_is_guarded()
+    public void A_single_player_team_pick_commits_on_the_click_with_no_held_pick_and_no_controls()
     {
-        // RUN control: in DuelScreen.OnCardPicked drop `|| _heldPick` from its first guard: the typed "1" picks a card while the pick is held (the guard half fails).
-        using var rig = new HeldRig(hold: true);
+        // U32 (update 0.8.4.3): a team battle has no Confirm step. A real click on Pass in a single-player team duel commits at once: nothing is
+        // ever held, no Take back board shows, and the pass resolves on the click. CONTROL: were the single-player hold restored, HeldPick would
+        // go true and the pass would sit held — the clean resolve below proves it commits at once.
+        using var rig = new HeldRig();                                              // two wizards on the side (the ally a computer)
         Assert.True(rig.RunUntil(() => rig.MyTurn), "it never became the person's turn");
-        Assert.False(rig.Screen.ConfirmShown || rig.Screen.TakeBackShown);          // nothing held yet: the ordinary boards
+        Assert.False(rig.Session.CanHoldPick, "single-player never holds a pick (U32).");
+        Assert.False(rig.Screen.TakeBackShown);                                     // the ordinary boards
 
         rig.Click(rig.Screen.PassButton);                                           // a real click on Pass
-        Assert.True(rig.Screen.HeldPick);
-        Assert.True(rig.Screen.ConfirmShown && rig.Screen.TakeBackShown);
-        Assert.False(rig.Screen.CastShown || rig.Screen.CancelShown);               // Cast and Cancel are hidden while a pick is held
-        Assert.StartsWith("You will pass.", rig.Screen.InfoText);
-        Assert.False(rig.OwnPassed);                                                // held: nothing resolved
-
-        // The input is guarded: a card cannot be picked and treasure cannot be drawn while a pick is held.
-        rig.Host.Dispatch(new WindowEvent(WindowEventKind.TextInput, Char: '1'));
-        Assert.Null(rig.Screen.SelectedCard);
-        rig.Host.Dispatch(new WindowEvent(WindowEventKind.TextInput, Char: 't'));
-        Assert.True(rig.Screen.HeldPick);
-
-        // Take back: choosing again, the boards gone.
-        rig.Click(rig.Screen.TakeBackButton);
         Assert.False(rig.Screen.HeldPick);
-        Assert.False(rig.Screen.ConfirmShown || rig.Screen.TakeBackShown);
-        Assert.True(rig.Session.IsChoosing);
-        Assert.StartsWith("Your turn", rig.Screen.InfoText);
-        Assert.False(rig.OwnPassed);
-
-        // A card can be picked again (the control that the guard was the held state and not a dead screen).
-        rig.Host.Dispatch(new WindowEvent(WindowEventKind.TextInput, Char: '1'));
-        Assert.NotNull(rig.Screen.SelectedCard);
-        rig.Host.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape));
-        Assert.Null(rig.Screen.SelectedCard);
-
-        // Pass again and Confirm: it resolves.
-        rig.Click(rig.Screen.PassButton);
-        Assert.True(rig.Screen.HeldPick);
-        rig.Click(rig.Screen.ConfirmButton);
-        Assert.False(rig.Screen.HeldPick);
-        Assert.True(rig.RunUntil(() => rig.OwnPassed), "the confirmed pass never resolved");
-    }
-
-    [Fact]
-    public void The_router_holds_the_picks_of_a_single_player_duel_and_of_no_other()
-    {
-        // RUN control: drop `started.HoldPicks = started.CanPause;` from AppRouter.BeginDuel: the pick commits at once and the held half fails.
-        var router = Router(Path.Combine(folder, "hold"), "Morgana", PlaySpeed.Fast, title: false);
-        router.StartDuel(new DuelChoices { Seed = 13, Format = DuelFormat.PvE, SideSize = 2, EasyOpponent = true });     // two wizards on the side: take back exists (P1 note 4)
-        var screen = Assert.IsType<DuelScreen>(router.Current);
-        var wall = Stopwatch.StartNew();
-        while (!(screen.InputShown && router.Session!.IsChoosing))
-        {
-            Assert.True(wall.Elapsed.TotalSeconds < 20, "it never became the person's turn");
-            Frame(router);
-            Thread.Sleep(1);
-        }
-        Assert.True(router.Session!.HoldPicks);
-        Assert.True(router.Session.CanTakeBack);
-        ClickButton(router, "Pass");
-        Assert.True(screen.HeldPick);
-        Assert.True(screen.ConfirmShown && screen.TakeBackShown);
-    }
-
-    [Fact]
-    public void The_router_gives_a_lone_wizard_no_take_back_the_pick_locks_on_the_click()
-    {
-        // P1 note 4 (and note 1 for duels). RUN control: drop `&& OwnSideWizards >= 2` from DuelSession.CanTakeBack: the Pass is held and the Confirm and Take back boards show.
-        var router = Router(Path.Combine(folder, "lone"), "Morgana", PlaySpeed.Fast, title: false);
-        router.StartDuel(new DuelChoices { Seed = 13, Format = DuelFormat.PvE, SideSize = 1, EasyOpponent = true });
-        var screen = Assert.IsType<DuelScreen>(router.Current);
-        var wall = Stopwatch.StartNew();
-        while (!(screen.InputShown && router.Session!.IsChoosing))
-        {
-            Assert.True(wall.Elapsed.TotalSeconds < 20, "it never became the person's turn");
-            Frame(router);
-            Thread.Sleep(1);
-        }
-        Assert.True(router.Session!.HoldPicks);                                      // the router asks for the hold as before (a duel with nobody else)...
-        Assert.False(router.Session.CanTakeBack);                                    // ...and the lone wizard is not given one
-        ClickButton(router, "Pass");
-        Assert.False(screen.HeldPick);
-        Assert.False(screen.ConfirmShown || screen.TakeBackShown);                   // no dead Confirm or Take back control
-        Assert.False(router.Session.HasHeldPick);
-    }
-
-    [Fact]
-    public void A_lone_wizards_pick_locks_on_the_click_with_no_Confirm_and_no_Take_back()
-    {
-        // P1 note 4. The CONTROL is the two-wizard test above (same screen, same flags, same click: held with Confirm and Take back).
-        using var rig = new HeldRig(hold: true, sideSize: 1);
-        Assert.True(rig.RunUntil(() => rig.MyTurn), "it never became the person's turn");
-        rig.Click(rig.Screen.PassButton);                                           // a real click on Pass
-        Assert.False(rig.Screen.HeldPick);
-        Assert.False(rig.Screen.ConfirmShown || rig.Screen.TakeBackShown);
+        Assert.False(rig.Screen.TakeBackShown);                                     // no dead Take back board
         Assert.False(rig.Session.HasHeldPick);
         Assert.True(rig.RunUntil(() => rig.OwnPassed), "the pass did not lock and resolve on the click");
     }
 
     [Fact]
-    public void Without_the_hold_a_pick_commits_at_once_and_is_never_held()
+    public void The_router_single_player_duel_commits_the_pick_at_once()
     {
-        // The control of the hold: the same click with HoldPicks off (as every duel but the single-player one) resolves on its own, nothing to confirm or take back.
-        using var rig = new HeldRig(hold: false);
-        Assert.True(rig.RunUntil(() => rig.MyTurn));
-        rig.Click(rig.Screen.PassButton);
-        Assert.False(rig.Screen.HeldPick);
-        Assert.False(rig.Screen.ConfirmShown || rig.Screen.TakeBackShown);
-        Assert.True(rig.RunUntil(() => rig.OwnPassed), "the pass did not resolve on its own");
+        // U32. RUN control: were the single-player hold restored (CanHoldPick true for single-player), the Pass would be held and HeldPick would go true.
+        var router = Router(Path.Combine(folder, "nohold"), "Morgana", PlaySpeed.Fast, title: false);
+        router.StartDuel(new DuelChoices { Seed = 13, Format = DuelFormat.PvE, SideSize = 2, EasyOpponent = true });     // a team battle
+        var screen = Assert.IsType<DuelScreen>(router.Current);
+        var wall = Stopwatch.StartNew();
+        while (!(screen.InputShown && router.Session!.IsChoosing))
+        {
+            Assert.True(wall.Elapsed.TotalSeconds < 20, "it never became the person's turn");
+            Frame(router);
+            Thread.Sleep(1);
+        }
+        Assert.False(router.Session!.CanHoldPick);
+        ClickButton(router, "Pass");
+        Assert.False(screen.HeldPick);
+        Assert.False(screen.TakeBackShown);
+        Assert.False(router.Session.HasHeldPick);
     }
 
     [Fact]
-    public void The_turn_clock_stands_still_while_a_pick_is_held_and_the_timeout_pass_is_confirmed()
+    public void A_lone_wizards_pick_locks_on_the_click_with_no_Take_back()
     {
-        // RUN control: in DuelScreen.TickClock drop `&& !_heldPick` from `running`: the held pick times out (re-passes and is confirmed), so the "still held" half fails.
-        using (var rig = new HeldRig(hold: true))
-        {
-            Assert.True(rig.RunUntil(() => rig.MyTurn));
-            Assert.True(rig.Session.TurnSeconds > 0);
-            rig.Click(rig.Screen.PassButton);
-            Assert.True(rig.Screen.HeldPick);
-            for (int i = 0; i < 60; i++) { rig.Tick(1000); Thread.Sleep(1); }       // a minute of the clock, twice the time to choose
-            Assert.True(rig.Screen.HeldPick, "the held pick timed out");
-            Assert.True(rig.Session.IsChoosing);
-            Assert.False(rig.OwnPassed);
-        }
-
-        // Not held and not chosen: the time runs out, the screen passes for the person and CONFIRMS it, never leaving it held.
-        using var late = new HeldRig(hold: true);
-        Assert.True(late.RunUntil(() => late.MyTurn));
-        for (int i = 0; i < 40 && !late.OwnPassed; i++) { late.Tick(1000); Thread.Sleep(5); }
-        Assert.True(late.RunUntil(() => late.OwnPassed, ms: 1000), "the timeout pass never resolved");
-        Assert.False(late.Screen.HeldPick);
+        // Lone-wizard duels are unchanged: the pick locks on the click. CONTROL: the team test above does the identical thing now (U32 unified them).
+        using var rig = new HeldRig(sideSize: 1);
+        Assert.True(rig.RunUntil(() => rig.MyTurn), "it never became the person's turn");
+        rig.Click(rig.Screen.PassButton);                                           // a real click on Pass
+        Assert.False(rig.Screen.HeldPick);
+        Assert.False(rig.Screen.TakeBackShown);
+        Assert.False(rig.Session.HasHeldPick);
+        Assert.True(rig.RunUntil(() => rig.OwnPassed), "the pass did not lock and resolve on the click");
     }
 
     // ================================================================ item 12 (multiplayer) and 12a: a duel with other people
@@ -704,17 +616,16 @@ public sealed class DuelsWithOthersGlTests : IDisposable
     [Fact]
     public async Task In_a_duel_with_others_a_held_pick_shows_Take_back_only_and_the_hosts_lock_clears_it()
     {
-        // RUN control: in DuelScreen.RenderHeld pass `true` for confirmable (the single-player chrome): the Take-back-only half fails.
+        // The multiplayer host-judge hold is unchanged by U32: a held pick shows Take back and NO Confirm (the host locks the side). There is no
+        // single-player chrome to fall back to anymore — the held chrome is always Take-back-only.
         var (router, _, guest, screen) = await StartWithOthers(pve: true, Path.Combine(folder, "mp"));
         var session = router.Session!;
         Assert.True(Pump(() => screen.InputShown && session.IsChoosing, 20, router, guest.Pump), "it never became the host's turn");
-        Assert.False(session.CanTakeBack);                                          // other people here: the hold is the host-judge's, with nothing to confirm
-        Assert.True(session.CanHoldPick);
+        Assert.True(session.CanHoldPick);                                           // other people here: the hold is the host-judge's
 
         ClickElement(router, screen.PassButton);
         Assert.True(screen.HeldPick);
-        Assert.True(screen.TakeBackShown);
-        Assert.False(screen.ConfirmShown);                                          // the host judges the lock: no Confirm
+        Assert.True(screen.TakeBackShown);                                          // the host judges the lock: Take back only, no Confirm
         Assert.False(screen.CastShown || screen.CancelShown);
         Assert.Contains("Waiting for your team", screen.InfoText, StringComparison.Ordinal);
 

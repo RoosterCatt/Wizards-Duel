@@ -228,12 +228,28 @@ internal sealed class TournamentScreen : LobbyPage
         _go.SetReason(why);
     }
 
-    /// <summary>How the person at this computer stands, in a few words, with a space after them.</summary>
+    /// <summary>How the person at this computer stands, in a few words, with a space after them. In a team tournament it is their team.</summary>
     private string Mine(LobbyState state)
     {
-        if (state.Standing?.Find(_lobby.MyId) is not { } me) return "";
-        return me.Place is { } place ? $"You are out, in place {place}. " : $"You have {(me.LivesLeft == 1 ? "1 life" : $"{me.LivesLeft} lives")} left. ";
+        if (state.Standing is not { } t || t.Find(MyTeam(t)) is not { } me) return "";
+        bool team = me.Members is not null;
+        string lives = me.LivesLeft == 1 ? "1 life" : $"{me.LivesLeft} lives";
+        return me.Place is { } place ? $"{(team ? "Your team is" : "You are")} out, in place {place}. " : $"{(team ? "Your team has" : "You have")} {lives} left. ";
     }
+
+    /// <summary>The entrant id this computer's person fights as: their team in a team tournament (an <see cref="Entrant"/> is a team there, and its id is the
+    /// team's, never the person's lobby id), themselves in a solo one. Only reads what the standing says (the Play <c>Tournament.TeamOf</c> lives on the
+    /// tournament object, which only the host keeps).</summary>
+    private int? MyTeam(TournamentState t) =>
+        t.Entrants.FirstOrDefault(e => e.Members is { } members ? members.Any(m => m.Id == _lobby.MyId) : e.Id == _lobby.MyId)?.Id;
+
+    /// <summary>How many teams a team tournament of this lobby shows: the host-set number, 2 by default, as many as 32 people allow. The same clamp as
+    /// Play's internal <c>LobbyState.TeamCountFor</c>, which the screens cannot call.</summary>
+    private static int TeamCount(LobbyState state, int teamSize) =>
+        Math.Clamp(state.TournamentSize ?? 2, 2, Tournament.MaxEntrants / Math.Clamp(teamSize, 2, 4));
+
+    /// <summary>How many entrants a solo tournament shows: the host-set number or, before one is set, two for each wizard a side; never fewer than the people here.</summary>
+    private static int SoloCount(LobbyState state) => Math.Max(state.TournamentSize ?? 2 * state.SideSize, state.People.Count);
 
     // ---- before it starts ----
 
@@ -247,7 +263,7 @@ internal sealed class TournamentScreen : LobbyPage
         {
             foreach (string line in new[]
                      {
-                         $"{2 * state.SideSize} players, one against one",
+                         rules.TeamSize > 1 ? $"{TeamCount(state, rules.TeamSize)} teams of {rules.TeamSize}, {rules.TeamSize} against {rules.TeamSize}" : $"{SoloCount(state)} players, one against one",
                          rules.Lives == 1 ? "1 life: one loss and you are out" : "3 lives: three wizards each",
                          rules.Draft is { } d ? $"A draft: {d.Packs} packs, {d.Minutes} minutes to build"
                              : rules.RandomWizards ? "A random wizard for every duel" : "Everybody picks their wizards",
@@ -305,25 +321,119 @@ internal sealed class TournamentScreen : LobbyPage
             for (int i = 0; i < rules.Lives; i++) body.Children.Add(WizardRow(i, rules.Lives, state));
         }
 
+        var who = rules.TeamSize > 1 ? TeamsPanel(state, rules) : PlayersPanel(state);
+
+        // In teams the teams are what the page is for: they come first, the player's own wizards under them.
+        var right = new StackPanel();
+        foreach (var part in rules.TeamSize > 1 ? new[] { who, mine } : new[] { mine, who }) right.Children.Add(part);
+        return new StackPanel { Orientation = Orientation.Horizontal, Children = { left, right } };
+    }
+
+    /// <summary>The people of a solo tournament, and computers for the entrants nobody takes. Up to 32 names: past 16 the chips shrink to a name and a dot.</summary>
+    private UIElement PlayersPanel(LobbyState state)
+    {
         var (who, people) = PageParts.Panel("Players", 792);
         var chips = new WrapPanel();
-        for (int i = 0; i < 2 * state.SideSize; i++)
+        int count = SoloCount(state);
+        for (int i = 0; i < count; i++) chips.Children.Add(Chip(i < state.People.Count ? state.People[i] : null, state, compact: count > 16));
+        people.Children.Add(chips);
+        return who;
+    }
+
+    /// <summary>A person, or a computer when there is nobody: their name and whether they are ready. A person without a duel seat (E6a: past the seats of the
+    /// lobby) is not asked to be ready and shows no mark. <paramref name="compact"/> is the 32-name lobby's: a fixed width, the name cut with dots, the mark a dot.</summary>
+    private UIElement Chip(LobbyPerson? person, LobbyState state, bool compact, double width = 176)
+    {
+        string colour = person is null ? PageParts.Quiet : person.Id == _lobby.MyId ? Sketch.Letters : Palette.Paper;
+        bool asked = person is { IsHost: false } && state.IsPlace(person.Place);
+        var name = PageParts.Text(person?.Name ?? "Computer", compact ? 15 : 16, colour, bold: person is not null);
+        if (!compact)
         {
-            var person = i < state.People.Count ? state.People[i] : null;
             var chip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 22, 2), MinWidth = 160 };
-            chip.Children.Add(PageParts.Text(person?.Name ?? "Computer", 16,
-                person is null ? PageParts.Quiet : person.Id == _lobby.MyId ? Sketch.Letters : Palette.Paper, bold: person is not null));
-            if (person is { IsHost: false })
+            chip.Children.Add(name);
+            if (asked)
             {
-                var r = PageParts.Text(person.Ready ? "ready" : "not ready yet", 14, person.Ready ? "#a6e3a0" : PageParts.Quiet);
+                var r = PageParts.Text(person!.Ready ? "ready" : "not ready yet", 14, person.Ready ? "#a6e3a0" : PageParts.Quiet);
                 r.Margin = new Thickness(8, 2, 0, 0);
                 chip.Children.Add(r);
             }
-            chips.Children.Add(chip);
+            return chip;
         }
-        people.Children.Add(chips);
+        var line = new DockPanel { Margin = new Thickness(0, 2, 8, 2), Width = width };
+        if (asked)
+        {
+            var dot = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Margin = new Thickness(6, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, Fill = Theme.Brush(person!.Ready ? "#a6e3a0" : "#4d6b6b"), ToolTip = person.Ready ? "ready" : "not ready yet" };
+            DockPanel.SetDock(dot, Dock.Right);
+            line.Children.Add(dot);
+        }
+        name.TextWrapping = TextWrapping.NoWrap;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        name.ToolTip = name.Text;
+        line.Children.Add(name);
+        return line;
+    }
 
-        return new StackPanel { Orientation = Orientation.Horizontal, Children = { left, new StackPanel { Children = { mine, who } } } };
+    /// <summary>The teams of a team tournament (GI-GL): who is on each, a board to join one or leave it, and for the host the board that draws everybody's team again.
+    /// The empty places of a team are the computers that fill them when it starts; people with no team yet are put on one with room then.</summary>
+    private UIElement TeamsPanel(LobbyState state, TournamentRules rules)
+    {
+        int size = rules.TeamSize, count = TeamCount(state, size);
+        var (who, body) = PageParts.Panel("Teams", 792);
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        if (_host is not null)
+        {
+            var shuffle = PageParts.Button("Shuffle teams", "ShuffleTeams", () => _host.ShuffleTeams());
+            shuffle.FontSize = 14;
+            shuffle.Padding = new Thickness(12, 4, 12, 5);
+            shuffle.VerticalAlignment = VerticalAlignment.Center;
+            shuffle.SetReason(state.RulesLocked ? "The teams are fixed once the draft opens." : null);
+            DockPanel.SetDock(shuffle, Dock.Right);
+            head.Children.Add(shuffle);
+        }
+        head.Children.Add(PageParts.Text($"{count} teams of {size}. Pick a team to join. Computers take the places nobody has.", 15, Palette.Paper)
+            .With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = TextWrapping.Wrap; }));
+        body.Children.Add(head);
+
+        var teams = new WrapPanel();
+        for (int i = 0; i < count; i++) teams.Children.Add(TeamCard(i, state, size));
+        body.Children.Add(teams);
+
+        var loose = state.People.Where(p => p.Team is not { } t || t < 0 || t >= count).ToArray();
+        if (loose.Length > 0)
+        {
+            body.Children.Add(PageParts.Text("No team yet: put on a team with room when it starts", 14, bottom: 3).With(t => t.Margin = new Thickness(0, 8, 0, 3)));
+            var chips = new WrapPanel();
+            foreach (var person in loose) chips.Children.Add(Chip(person, state, compact: true));
+            body.Children.Add(chips);
+        }
+        return who;
+    }
+
+    /// <summary>One team: its name, who is on it, a computer for each empty place, and a board to join it (or leave it, when it is yours).</summary>
+    private UIElement TeamCard(int index, LobbyState state, int size)
+    {
+        var members = state.People.Where(p => p.Team == index).ToArray();
+        bool mine = _lobby.Me.Team == index;
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 3) };
+        var pick = PageParts.Button(mine ? "Leave" : "Join", $"Team{index + 1}Pick", () => _lobby.PickTeam(mine ? null : index));
+        pick.FontSize = 13;
+        pick.Padding = new Thickness(9, 2, 9, 3);
+        pick.VerticalAlignment = VerticalAlignment.Center;
+        pick.SetReason(!mine && members.Length >= size ? "This team is full." : null);
+        DockPanel.SetDock(pick, Dock.Right);
+        head.Children.Add(pick);
+        head.Children.Add(PageParts.Text($"Team {index + 1}", 16, mine ? Sketch.Letters : Palette.Paper, bold: true).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+        var inside = new StackPanel();
+        inside.Children.Add(head);
+        for (int i = 0; i < size; i++) inside.Children.Add(Chip(i < members.Length ? members[i] : null, state, compact: true, width: 148));
+        var card = new Border
+        {
+            Child = inside, Width = 178, Margin = new Thickness(0, 2, 6, 6), Padding = new Thickness(8, 5, 4, 4), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.4),
+            BorderBrush = mine ? Theme.Brush(Sketch.Rim) : Theme.Brush("#3a6e6f"), Background = Theme.Brush("#2f6162"),
+        };
+        AutomationProperties.SetAutomationId(card, $"Team{index + 1}");
+        AutomationProperties.SetName(card, $"Team {index + 1}: {string.Join(", ", members.Select(m => m.Name))}");
+        return card;
     }
 
     private UIElement WizardRow(int index, int of, LobbyState state)
@@ -368,7 +478,7 @@ internal sealed class TournamentScreen : LobbyPage
         void Group<T>(string caption, T now, Action<T> set, params (T Value, string Text, string Id, string? Tip)[] items)
         {
             body.Children.Add(PageParts.Text(caption, 14, bottom: 3));
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };      // a row that is too long for the panel goes on below (the team counts)
             foreach (var (value, text, id, tip) in items)
             {
                 var pick = new StartScreen.PickButton(text, 46, tip) { Padding = new Thickness(13, 5, 13, 6), On = EqualityComparer<T>.Default.Equals(value, now) };
@@ -378,8 +488,20 @@ internal sealed class TournamentScreen : LobbyPage
             }
             body.Children.Add(row);
         }
-        Group("Players", 2 * state.SideSize, n => SetRules(size: n),
-            new[] { 2, 4, 6, 8, 2 * DuelChoices.MaxSide }.Where(n => n >= state.People.Count).Select(n => (n, $"{n}", $"Players{n}", (string?)"Computers take the places nobody has.")).ToArray());
+        // Alone, or in teams of 2, 3 or 4 (GI-GL): the same for the whole tournament.
+        Group("People in a team", rules.TeamSize, n => _host!.SetTournament(rules with { TeamSize = n }),
+            (1, "Alone", "TeamSize1", "Everybody fights on their own."), (2, "2", "TeamSize2", "Teams of two: two against two."),
+            (3, "3", "TeamSize3", "Teams of three: three against three."), (4, "4", "TeamSize4", "Teams of four: four against four."));
+        if (rules.TeamSize > 1)
+            Group("Teams", TeamCount(state, rules.TeamSize), n => _host!.SetTournamentSize(n),
+                TeamCounts(rules.TeamSize).Where(n => n * rules.TeamSize >= state.People.Count).Select(n => (n, $"{n}", $"Teams{n}", (string?)"Computers take the places nobody has.")).ToArray());
+        else
+            Group("Players", SoloCount(state), n =>
+                {
+                    if (n <= 2 * DuelChoices.MaxSide) SetRules(size: n);       // up to 16 the duel's side size follows, as it always did
+                    _host!.SetTournamentSize(n);                                // the size itself is the tournament's own, up to 32
+                },
+                new[] { 2, 4, 6, 8, 2 * DuelChoices.MaxSide, Tournament.MaxEntrants }.Where(n => n >= state.People.Count).Select(n => (n, $"{n}", $"Players{n}", (string?)"Computers take the places nobody has.")).ToArray());
         Group("Lives", rules.Lives, n => _host!.SetTournament(rules with { Lives = n }),
             (1, "1 life", "Lives1", "One loss and you are out."), (3, "3 lives", "Lives3", "Everybody brings three wizards. One that loses is out."));
         // Picked, random or a draft (user, 2026-12-05, item 1).
@@ -453,6 +575,13 @@ internal sealed class TournamentScreen : LobbyPage
             (true, "Gentle", "TournamentGentle", "They play simply."), (false, "Hard", "TournamentHard", "They think ahead."));
     }
 
+    /// <summary>The numbers of teams the host can pick for a team size: a few sensible ones and the most there is room for (32 people at most).</summary>
+    private static IEnumerable<int> TeamCounts(int teamSize)
+    {
+        int most = Tournament.MaxEntrants / teamSize;
+        return new[] { 2, 3, 4, 6, 8, 12, 16 }.Where(n => n < most).Append(most);
+    }
+
     /// <summary>The draft a host gets first: six packs, twenty minutes, one of each kind that is not a school.</summary>
     internal static DraftRules DefaultDraft(int level) =>
         new(6, 20, new[] { new PackKind(PackTheme.Fusion), new PackKind(PackTheme.Minion), new PackKind(PackTheme.Enchant), new PackKind(PackTheme.Shadow) }, Random.Shared.Next());
@@ -462,19 +591,22 @@ internal sealed class TournamentScreen : LobbyPage
     private UIElement Standings(TournamentState t, LobbyState state)
     {
         var page = new StackPanel();
+        int? my = MyTeam(t);
+        bool team = t.Rules.TeamSize > 1;
         if (t.Champion is { } champion)
             page.Children.Add(new Border
             {
-                Background = Theme.Brush(champion.Id == _lobby.MyId ? "#2f7a39" : Palette.Felt2), BorderBrush = Theme.Brush(Sketch.Rim), BorderThickness = new Thickness(2),
+                Background = Theme.Brush(champion.Id == my ? "#2f7a39" : Palette.Felt2), BorderBrush = Theme.Brush(Sketch.Rim), BorderThickness = new Thickness(2),
                 CornerRadius = new CornerRadius(12), Padding = new Thickness(36, 5, 36, 9), Margin = new Thickness(0, 4, 0, 6),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Child = PageParts.Text(champion.Id == _lobby.MyId ? "You win the tournament!" : $"{champion.Name} wins the tournament!", 32, Palette.Paper, bold: true),
+                Child = PageParts.Text(champion.Id == my ? (team ? "Your team wins the tournament!" : "You win the tournament!") : $"{champion.Name} wins the tournament!", 32, Palette.Paper, bold: true),
             });
 
-        var (left, list) = PageParts.Panel(t.Round == 0 ? "The players" : "How they stand", 396);
+        var (left, list) = PageParts.Panel(team ? (t.Round == 0 ? "The teams" : "How the teams stand") : t.Round == 0 ? "The players" : "How they stand", 396);
         left.VerticalAlignment = VerticalAlignment.Top;
+        if (team) list.Children.Add(PageParts.Text("The last team standing wins.", 14, bottom: 4));
         foreach (var e in t.Entrants.OrderBy(e => e.Place ?? 0).ThenByDescending(e => e.LivesLeft).ThenByDescending(e => e.Won).ThenByDescending(e => e.Id))
-            list.Children.Add(EntrantRow(e, state));
+            list.Children.Add(EntrantRow(e, state, my));
 
         var rounds = new WrapPanel { Width = 784 };
         if (t.Round == 0)
@@ -487,7 +619,7 @@ internal sealed class TournamentScreen : LobbyPage
         for (int round = t.Round; round >= 1; round--)
         {
             var (panel, body) = PageParts.Panel($"Round {round}", 372);
-            foreach (var m in t.Matches.Where(m => m.Round == round)) body.Children.Add(MatchRow(m, t));
+            foreach (var m in t.Matches.Where(m => m.Round == round)) body.Children.Add(MatchRow(m, t, my));
             rounds.Children.Add(panel);
         }
         page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { left, rounds } });
@@ -499,7 +631,7 @@ internal sealed class TournamentScreen : LobbyPage
         return page;
     }
 
-    private UIElement EntrantRow(Entrant e, LobbyState state)
+    private UIElement EntrantRow(Entrant e, LobbyState state, int? my)
     {
         var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3), Opacity = e.Place is > 1 ? 0.6 : 1 };
         // One mark for each life: a wizard that is out is dim, the one that fights now has a gold ring.
@@ -517,18 +649,23 @@ internal sealed class TournamentScreen : LobbyPage
         DockPanel.SetDock(lives, Dock.Right);
         row.Children.Add(lives);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var name = PageParts.Text(e.Name, 16, e.Id == _lobby.MyId ? Sketch.Letters : Palette.Paper, bold: true);
+        var name = PageParts.Text(e.Name, 16, e.Id == my ? Sketch.Letters : Palette.Paper, bold: true);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         words.Children.Add(name);
+        // A team (GI-GL): who is on it, and how many of its lives are left. Its id is the team's, so "in a duel now" asks about its members.
+        if (e.Members is { } members)
+            words.Children.Add(PageParts.Text(string.Join(", ", members.Select(m => m.Name)), 13, Palette.Paper).With(t => { t.TextWrapping = TextWrapping.Wrap; t.MaxWidth = 250; t.ToolTip = t.Text; }));
         string how = e.Place is { } place ? place == 1 ? "winner" : $"out, place {place}"
+            : e.Members is { } on ? on.Any(m => m.IsPerson && state.People.Any(p => p.Id == m.Id && p.InDuel)) ? "in a duel now" : ""
             : e.IsPerson ? state.People.Any(p => p.Id == e.Id && p.InDuel) ? "in a duel now" : "" : "computer";
-        words.Children.Add(PageParts.Text($"{e.Won} won, {e.Lost} lost{(how.Length > 0 ? $", {how}" : "")}", 13));
+        string left = e.Members is not null && e.Place is null ? $", {(e.LivesLeft == 1 ? "1 life" : $"{e.LivesLeft} lives")} left" : "";
+        words.Children.Add(PageParts.Text($"{e.Won} won, {e.Lost} lost{left}{(how.Length > 0 ? $", {how}" : "")}", 13));
         row.Children.Add(words);
         return row;
     }
 
-    private UIElement MatchRow(TournamentMatch m, TournamentState t)
+    private UIElement MatchRow(TournamentMatch m, TournamentState t, int? my)
     {
         var grid = new Grid { Margin = new Thickness(0, 3, 0, 3) };
         foreach (var width in new[] { new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(1, GridUnitType.Star) })
@@ -538,7 +675,7 @@ internal sealed class TournamentScreen : LobbyPage
         {
             var e = t.Find(id)!;
             bool lost = m.Winner is { } w && w != id;
-            var name = PageParts.Text(e.IsPerson ? e.Name : e.Name.Split(' ')[0], 15, id == _lobby.MyId ? Sketch.Letters : Palette.Paper, bold: !lost);
+            var name = PageParts.Text(e.IsPerson ? e.Name : e.Name.Split(' ')[0], 15, id == my ? Sketch.Letters : Palette.Paper, bold: !lost);
             name.VerticalAlignment = VerticalAlignment.Center;
             name.TextWrapping = TextWrapping.NoWrap;
             name.TextTrimming = TextTrimming.CharacterEllipsis;

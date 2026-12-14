@@ -25,7 +25,9 @@ public sealed class PageShotsTests
         // 0.8.4.3 E5 (U34): the page count went 88 -> 89 solely for the one new page, "run-map-backpack-stats" (the backpack Stats tab).
         "run-map-backpack-gear-empty", "run-map-backpack-gear", "run-map-backpack-gear-hat", "run-gear-figures", "run-deck-editor-gear", "run-map-backpack-stats", "run-map-backpack-deck", "run-map-backpack-deck-empty", "run-map-backpack-settings", "run-map-backpack-save",
         "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-bazaar-gear", "run-event-chest-open", "run-event-dungeon-prize", "run-event-dungeon-prize-picked", "run-event-mystery", "run-event-story", "run-event-story-told", "run-event-dungeon", "run-event-mystery-ambush", "run-event-mystery-team", "run-event-mystery-pvp", "run-event-mystery-miniboss", "run-event-dungeon-elite",
-        "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared" };
+        "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared",
+        // 0.8.4.3 E6 (W5): the page count went up by these 7 pages (team tournaments and the room of 32); the WPF set has the same names (Shots.TeamPages).
+        "tournament-team-lobby", "tournament-team-standings", "tournament-team-over", "modes-lobby32", "lobby-sitout32", "tournament-lobby32", "tournament-team-lobby32" };
 
     /// <summary>How near two sequential in-process renders must be. Across separate processes every picture is byte-for-byte identical (measured: all 93 <c>--shot</c> PNGs
     /// from two runs compare equal with <c>cmp</c>), so the product is deterministic. Within one process two sequential renders can wander by a single antialiased edge pixel

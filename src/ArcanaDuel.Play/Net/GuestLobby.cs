@@ -90,7 +90,7 @@ public sealed class GuestLobby : Lobby
             Tell(new LobbyEvent.Changed());
             me = Now.People.First(p => p.Id == _id);
             (_school, _picked) = (me.School, true);
-            _line.Send(new NetMessage.Pick(me.School, me.Place, me.Ready, MyDeck, MyWizards, me.DraftReady));
+            _line.Send(new NetMessage.Pick(me.School, me.Place, me.Ready, MyDeck, MyWizards, me.DraftReady, me.Team));
         }
     }
 
@@ -299,16 +299,30 @@ public sealed class GuestLobby : Lobby
     private static bool IsSane(LobbyState? s) =>
         s is { SideSize: >= 1 and <= DuelChoices.MaxSide, People: { Count: >= 1 and <= MaxPeople } } && Enum.IsDefined(s.Format)
         && Enum.IsDefined(s.Step) && s.ModeId == GameModes.IdOf(s.Step)
-        && s.People.All(p => p is not null && PlayerName.Clean(p.Name, out _) is not null && s.IsPlace(p.Place)
-                             && (p.School is null || DuelSetup.IsMainSchool(p.School)))
-        && s.People.Select(p => p.Place).Distinct().Count() == s.People.Count
+        && s.TournamentSize is null or (>= 2 and <= Tournament.MaxEntrants)
+        && s.People.All(p => p is not null && PlayerName.Clean(p.Name, out _) is not null && (s.IsPlace(p.Place) || p.Place == LobbyState.NoSeat)
+                             && (p.School is null || DuelSetup.IsMainSchool(p.School)) && p.Team is null or (>= 0 and < Tournament.MaxEntrants))
+        // Seated people each hold their own place; unseated people (E6a) all share NoSeat, so the distinctness rule is checked among the seated only.
+        && s.People.Where(p => s.IsPlace(p.Place)).Select(p => p.Place).Distinct().Count() == s.People.Count(p => s.IsPlace(p.Place))
         && s.Tournament is null or { IsSane: true } && (s.Standing is null || IsSane(s.Standing));
 
-    private static bool IsSane(TournamentState t) =>
+    /// <summary>Internal (not private) so a test can check it directly (as with the host's seed seams). A team <see cref="TournamentState"/>
+    /// (0.8.4.3, GI-GL) is accepted when every team entrant's members are sound; a solo state keeps today's shape.</summary>
+    internal static bool IsSane(TournamentState t) =>
         t is { Rules.IsSane: true, Entrants: { Count: >= 2 and <= Tournament.MaxEntrants }, Matches.Count: <= 200 }
-        && t.Entrants.All(e => e is { Name: { Length: > 0 and <= 40 }, Schools: not null } && e.Schools.All(DuelSetup.IsMainSchool))
+        && t.Entrants.All(e => e is not null && e.Name is { Length: > 0 and <= 40 } && IsSaneEntrant(e, t.Rules))
         && t.Entrants.Select(e => e.Id).Distinct().Count() == t.Entrants.Count
         && t.Matches.All(m => m is not null && t.Find(m.A) is not null && (m.B is null || t.Find(m.B) is not null));
+
+    /// <summary>A solo entrant keeps today's shape (its own schools, null members). A team entrant (0.8.4.3, GI-GL) has no own schools and exactly
+    /// <see cref="TournamentRules.TeamSize"/> members, each with a sound name, distinct id and a school per life (empty with random wizards).</summary>
+    private static bool IsSaneEntrant(Entrant e, TournamentRules rules) =>
+        e.Members is null
+            ? e.Schools is not null && e.Schools.All(DuelSetup.IsMainSchool)
+            : rules.TeamSize > 1 && e.Schools.Count == 0 && e.Members.Count == rules.TeamSize
+              && e.Members.All(m => m is { Name: { Length: > 0 and <= 40 }, Schools: not null }
+                                    && m.Schools.All(DuelSetup.IsMainSchool) && m.Schools.Count == (rules.RandomWizards ? 0 : rules.Lives))
+              && e.Members.Select(m => m.Id).Distinct().Count() == e.Members.Count;
 
     private bool IsSane(DuelPlan? plan) =>
         plan is { SideA: { Count: >= 1 and <= DuelChoices.MaxSide }, SideB: { Count: >= 1 and <= DuelChoices.MaxSide } } && Enum.IsDefined(plan.Format)

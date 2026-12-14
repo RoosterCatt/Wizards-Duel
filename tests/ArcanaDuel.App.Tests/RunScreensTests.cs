@@ -349,7 +349,6 @@ public sealed class RunScreensTests : IDisposable
         GoRogue(window);
         EnterNode(Page<RunMapPage>(window), First(dying));
         var session = window.Session!;
-        session.HoldPicks = false;
         // Pass every turn until the wizard falls.
         Assert.True(Sta.Pump(() =>
         {
