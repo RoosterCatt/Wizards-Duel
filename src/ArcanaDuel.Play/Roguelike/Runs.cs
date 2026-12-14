@@ -115,14 +115,16 @@ public static class Runs
         return DeckRules.WhyNotAdd(deck, card, dest == CardDestination.Treasure, RunGear.Limits(run, pack));
     }
 
-    /// <summary>The run with this deck (the wizard plays its own school's deck in a run).</summary>
+    /// <summary>The run with this deck (the wizard plays its own school's deck in a run). [E4e, user 2026-12-13] Nothing the old deck held is lost: like <see cref="ClearDeck"/>, every card of
+    /// the old main and treasure pile is owned in the collection at least as many times as the old deck held it (the start deck's cards are in the deck only, not yet in the collection), so
+    /// a card the editor takes out stays owned and is free to sell. Taking the max, never adding, so saving again or putting a card back and out again makes no extra copy.</summary>
     public static Run WithDeck(Run run, Deck deck)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(deck);
         if (!string.Equals(deck.School, run.School, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"A {run.School} wizard plays a {run.School} deck, not a {deck.School} one.", nameof(deck));
-        return run with { Deck = deck };
+        return run with { Deck = deck, Collection = run.Deck is { } held ? DeckPool(run, held) : run.Collection };
     }
 
     /// <summary>[ours, P1 note 5] The run with its deck cleared, for the Clear button of the deck editor and the backpack. Nothing is lost: every card of the main and the treasure

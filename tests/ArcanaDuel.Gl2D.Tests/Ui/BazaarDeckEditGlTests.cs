@@ -242,4 +242,98 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         Assert.Equal(gold + price, step!.Run.Gold);                                             // the step the router saves carries the edit and the sale
         Assert.Equal(0, DeckRules.Copies(step.Run.Deck!, card.Id, false));
     });
+
+    // ---- E4e (user 2026-12-13: "the starting cards should be able to be sold"): a START card taken out in either editor is owned, sellable, and never doubled ----
+
+    /// <summary>A fresh saved run (the start deck in the deck only, an empty collection: also exactly what an existing save looks like) standing in front of a bazaar node, and 900 gold.</summary>
+    private static (RogueRun Run, MapNode Bazaar) FreshRunAtABazaar()
+    {
+        for (int seed = 1; seed < 200; seed++)
+        {
+            var run = Runs.New(seed, "fire", 2, Pack) with { Gold = 900 };
+            var node = run.Map.Nodes.FirstOrDefault(n => n.Kind == EventKind.Bazaar);
+            if (node is null) continue;
+            if (node.Row == 1) return (run, node);
+            var before = run.Map.Nodes.FirstOrDefault(p => p.Next.Contains(node.Id));
+            if (before is null) continue;
+            return (run with { At = before.Id, Done = new[] { before.Id } }, node);
+        }
+        throw new InvalidOperationException("no seed has a bazaar node the run can reach");
+    }
+
+    [Fact]
+    public void E4e_AStartCard_TakenOutAtTheBazaarsEditor_IsSoldThere_AndIsGoneFromTheSave() => Quiet(() =>
+    {
+        var (run, node) = FreshRunAtABazaar();
+        Assert.Empty(run.Collection);                                                           // the premise: the start cards are in the deck only
+        string id = run.Deck!.Cards[0].SpellId;
+        int copies = DeckRules.Copies(run.Deck, id, false) + DeckRules.Copies(run.Deck, id, true);
+        var router = ToTheBazaar(run, node, out var page);
+        Assert.Null(page.Button($"BazaarSell_{id}"));                                           // CONTROL: in the deck, not for sale
+
+        ClickId(router, page, "BazaarEditDeck");
+        var editor = Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
+        editor.RightClick(Pack.Spell(id));
+        Assert.Equal(copies - 1, DeckRules.Copies(router.CurrentRun!.Deck!, id, false) + DeckRules.Copies(router.CurrentRun.Deck!, id, true));
+        ClickButton(router, "Done");
+
+        Assert.Same(page, Expect<RunEventPage>(router, AppRouter.Route.RunEvent));
+        Assert.Equal(copies, page.Run.Collection[id]);                                          // not lost: owned as many times as before
+        Assert.Equal(1, Runs.FreeCopies(page.Run, id));
+        var spell = Pack.Spell(id);
+        int price = Bazaar.SpellSellPrice(page.Run, Pack, spell);
+        Assert.Equal($"Sell {price}", page.Button($"BazaarSell_{id}")!.Text);                   // rule 5, read from Bazaar
+        int gold = page.Run.Gold;
+        ClickId(router, page, $"BazaarSell_{id}");
+        Assert.Equal(gold + price, page.Run.Gold);
+        Assert.Equal(0, Runs.FreeCopies(page.Run, id));                                         // sold: gone, not for sale twice
+        Assert.Null(page.Button($"BazaarSell_{id}"));
+
+        ClickId(router, page, "BazaarLeave");
+        Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        Assert.True(router.Rogue.TryLoad("Tester", out var saved, out _));
+        Assert.Equal(copies - 1, Runs.DeckPool(saved!, saved!.Deck!)[id]);                       // owned once less than at the start: the sold copy is gone, the rest are kept
+        Assert.Equal(0, Runs.FreeCopies(saved, id));
+        Assert.Equal(gold + price, saved.Gold);
+    });
+
+    [Fact]
+    public void E4e_AStartCard_TakenOutBackInAndOutInTheBackpacksEditor_IsOwnedOnceFreeAndNeverDoubled() => Quiet(() =>
+    {
+        var (run, _) = FreshRunAtABazaar();
+        string id = run.Deck!.Cards[0].SpellId;
+        int copies = DeckRules.Copies(run.Deck, id, false) + DeckRules.Copies(run.Deck, id, true);
+        int owned = Runs.DeckPool(run, run.Deck).Values.Sum();
+        var router = Router();
+        ClickButton(router, "Play");
+        var modes = Expect<ModesPage>(router, AppRouter.Route.Modes);
+        Assert.True(router.Rogue.Save("Tester", run));
+        modes.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike).Pick.Tap();
+        router.Host.Layout(W, H);
+        ClickButton(router, modes.GoButton.Text);
+        var map = Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        map.OpenBackpack(BackpackPopup.Tab.Deck);
+        ClickElement(router, map.Popup!.EditDeckButton!);
+        var editor = Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
+
+        var spell = Pack.Spell(id);
+        editor.RightClick(spell);                                                               // out (the editor saves at every change) ...
+        editor.Click(spell);                                                                    // ... back in ...
+        Assert.Equal(copies, DeckRules.Copies(router.CurrentRun!.Deck!, id, false) + DeckRules.Copies(router.CurrentRun.Deck!, id, true));
+        editor.RightClick(spell);                                                               // ... and out again
+        ClickButton(router, "Done");
+        var map2 = Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        var after = router.CurrentRun!;
+        Assert.Equal(copies, after.Collection[id]);                                             // owned exactly as many times as at the start, never more
+        Assert.Equal(1, Runs.FreeCopies(after, id));                                            // the copy out of the deck is free to sell
+        Assert.Equal(owned, Runs.DeckPool(after, after.Deck!).Values.Sum());                    // nothing else appeared or went
+
+        map2.OpenBackpack(BackpackPopup.Tab.Save);                                              // Done may come back with the backpack open at Deck: then switch its tab
+        map2.Popup!.Show(BackpackPopup.Tab.Save);
+        router.Host.Layout(W, H);
+        ClickElement(router, map2.Popup!.SaveButton!);
+        Assert.True(router.Rogue.TryLoad("Tester", out var saved, out _));
+        Assert.Equal(copies, saved!.Collection[id]);
+        Assert.Equal(1, Runs.FreeCopies(saved, id));
+    });
 }
