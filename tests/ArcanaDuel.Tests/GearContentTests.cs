@@ -77,7 +77,7 @@ public class GearContentTests
         Assert.Equal(3, g.MaxCopies);
         Assert.Equal(6, g.MaxSchoolCopies);
         Assert.Equal(7, g.Sideboard);
-        Assert.Equal(new[] { ("fire.zap", 4), ("fire.surge", 1) }, g.ItemCards);
+        Assert.Equal(new[] { ("fire.zap", 5), ("fire.surge", 1) }, g.ItemCards);     // [U22, E5b] a wand (L50): only the strike (fire.zap, the larger stored entry 4->5) scales; fire.surge keeps its stored 1
         Assert.Equal(new Dictionary<string, double> { ["fire"] = 0.08 }, g.DamageBySchool);
         Assert.Equal(new Dictionary<string, double> { ["ice"] = 0.02 }, g.AccuracyBySchool);
         Assert.Equal(new Dictionary<string, double> { ["fire"] = 0.25 }, g.CritBySchool);
@@ -263,7 +263,7 @@ public class GearContentTests
         Assert.Equal(new Dictionary<string, double> { ["ice"] = 0.08 }, g.DamageBySchool);
         Assert.Equal(new Dictionary<string, double> { ["death"] = 0.03, ["ice"] = 0.03 }, g.PierceBySchool);
         Assert.Equal(0.0, g.Pierce + g.DamageBoost);                         // school-tagged, so none of it is all-school
-        Assert.Equal(new[] { ("death.shroud-veil", 1), ("item.ice.mitten-nip", 4) }, g.ItemCards);
+        Assert.Equal(new[] { ("death.shroud-veil", 1), ("item.ice.mitten-nip", 5) }, g.ItemCards);     // [U22, E5b] only the strike (item.ice.mitten-nip, larger stored entry 4->5) scales; the gift death.shroud-veil keeps its stored 1
         var hail = Pack.Spell("item.ice.mitten-nip");
         Assert.Equal((true, "ice.sleet-mite", 0, 1.0, 110), (hail.ItemOnly, hail.LooksLike, hail.PipCost, hail.Accuracy, ((DamageEffect)hail.Effects[0]).Min));
         Assert.All(g.ItemCards, c => Assert.Contains(Pack.Spells, s => s.Id == c.SpellId));
@@ -321,7 +321,7 @@ public class GearContentTests
         // Universal wand level 30: "startingPip +1", item card = the 80 damage 0-pip ice card of the data (an item-only spell, drawn as our nearest damage card of ice).
         var rod = Pack.GearById("gear.gilded-plain-rod");
         Assert.Equal((1, 0), (rod.StartingPips, rod.StartingPowerPips));
-        Assert.Equal(new[] { ("item.ice.icicle-poke", 1) }, rod.ItemCards);
+        Assert.Equal(new[] { ("item.ice.icicle-poke", 5) }, rod.ItemCards);     // [U22] a wand at L30: Gear.WandHits(30) = 5 (data stored 1)
         Assert.Equal((true, "ice.sleet-mite", 0, 80), (Pack.Spell("item.ice.icicle-poke").ItemOnly, Pack.Spell("item.ice.icicle-poke").LooksLike, Pack.Spell("item.ice.icicle-poke").PipCost, ((DamageEffect)Pack.Spell("item.ice.icicle-poke").Effects[0]).Min));
     }
 
@@ -350,10 +350,11 @@ public class GearContentTests
         Assert.Equal(35 + 79, withCards.Count);            // every wand and every amulet of the data brings cards
         var ids = Pack.Spells.Select(s => s.Id).ToHashSet();
         Assert.All(withCards, g => Assert.All(g.ItemCards, c => { Assert.Contains(c.SpellId, ids); Assert.True(c.Copies >= 1); }));
-        // The data's copies, summed (1 where it says nothing): 182 cards.
-        Assert.Equal(182, withCards.Sum(g => g.ItemCards.Sum(c => c.Copies)));
-        // A plain wand of level 5 brings one card (the data's 0-pip 50 damage myth card: an item-only spell, drawn as our nearest damage card of myth).
-        Assert.Equal(new[] { ("item.myth.pebble-toss", 1) }, Pack.GearById("gear.scuffed-plain-wand").ItemCards);
+        // The data's copies, summed (1 where it says nothing): 182 as stored. [U22, E5b] the wand rule scales each wand's STRIKE entry (its largest) to Gear.WandHits(level) (4, or 5
+        // from L30) and leaves any gift entry alone, raising the wand copies from 75 to 169, so the total is 182 - 75 + 169 = 276 (amulet copies are untouched).
+        Assert.Equal(276, withCards.Sum(g => g.ItemCards.Sum(c => c.Copies)));
+        // A plain wand of level 5 brings FOUR copies of its card ([U22] Gear.WandHits(5) = 4; the data stored 1): the data's 0-pip 50 damage myth card (an item-only spell, drawn as myth).
+        Assert.Equal(new[] { ("item.myth.pebble-toss", 4) }, Pack.GearById("gear.scuffed-plain-wand").ItemCards);
     }
 
     private static int Hundredths(double x) => (int)Math.Round(x * 100);

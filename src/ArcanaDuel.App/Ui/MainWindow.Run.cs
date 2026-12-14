@@ -118,7 +118,7 @@ internal sealed partial class MainWindow
     private void ShowRunMap(BackpackPopup.Tab? backpack = null)
     {
         DisposeSession();
-        var page = new RunMapPage(_run!, _settings.Speed, RunPack, _settings.AddWonCardsToDeck, _settings.KeepRunSaveCopyAtEveryRewardPick) { Save = SaveRun };
+        var page = new RunMapPage(_run!, _settings.Speed, RunPack, _settings.AddWonCardsToDeck, _settings.KeepRunSaveCopyAtEveryRewardPick, _settings.EquipNewGear) { Save = SaveRun };
         page.NodeChosen += EnterNode;
         page.RunChanged += run => { _run = run; if (_player is not null) _player = RunGear.RecordSetWorn(_players, _player, run, RunPack, out _); };   // a full school set worn counts the moment it is put on (RunStore.Save records it too). Gear put on, taken off or sold in the backpack: the run keeps it, as it keeps the deck (saved with the next step or the Save tab)
         page.Closed += ShowModes;
@@ -128,6 +128,7 @@ internal sealed partial class MainWindow
         page.SpeedChosen += speed => Remember(_settings with { Speed = speed });
         page.AddWonChosen += on => Remember(_settings with { AddWonCardsToDeck = on });      // P1 note 7: saved with the settings
         page.KeepCopyChosen += on => Remember(_settings with { KeepRunSaveCopyAtEveryRewardPick = on });      // U40: saved with the settings
+        page.EquipGearChosen += on => Remember(_settings with { EquipNewGear = on });      // U38: saved with the settings
         Content = page;
         if (backpack is { } tab) page.OpenBackpack(tab);
     }
@@ -143,8 +144,8 @@ internal sealed partial class MainWindow
         // The worn gear: the deck piece sets the limits, the item cards of the pieces fill the bottom row, and a click on one switches that card out of the deck (or back in): the piece stays on (U11).
         var gear = new DeckGear(() => RunGear.Limits(_run!, RunPack), () => RunGear.ItemCardSources(_run!, RunPack), (piece, card) => _run = RunGear.SwitchItemCard(_run!, RunPack, piece, card),
             Clear: () => _run = Runs.ClearDeck(_run!, RunPack), IsOff: (piece, card) => RunGear.IsItemCardOff(_run!, piece, card));
-        var editor = new DeckEditor(RunPack, deck, run.Level, Runs.DeckPool(run, deck), made => _run = Runs.WithDeck(_run!, made), schoolLocked: true, gear: gear);
-        editor.Closed += back;
+        var editor = new DeckEditor(RunPack, deck, run.Level, Runs.DeckPool(run, deck), made => _run = Runs.WithDeck(_run!, made), schoolLocked: true, gear: gear, newCards: run.NewCardIds);
+        editor.Closed += () => { _run = Runs.ClearNewCards(_run!); back(); };      // U37: the stars are for what was gained since the editor was last left, so leaving it clears them (saved with the run like every deck change)
         Content = editor;
     }
 
@@ -157,7 +158,7 @@ internal sealed partial class MainWindow
             PlayRunFight(RunDuels.Duel(_run!, node, RunPack), node, () => _run!, step => AfterStep(node, step));
             return;
         }
-        var page = new RunEventPage(_run!, node, RunPack) { AddWonCardsToDeck = _settings.AddWonCardsToDeck };
+        var page = new RunEventPage(_run!, node, RunPack) { AddWonCardsToDeck = _settings.AddWonCardsToDeck, EquipNewGear = _settings.EquipNewGear };
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Content = page; page.FightEnded(step); });
         page.DeckEditWanted += () =>                // U31: the bazaar's Edit deck: the editor works on the page's own run (_run is the one before the node) and the bazaar gets the edited run back
         {

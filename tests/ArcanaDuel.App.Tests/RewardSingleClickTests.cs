@@ -93,7 +93,7 @@ public sealed class RewardSingleClickTests
         Quiet(asked, () =>
         {
             var run = Runs.New(3, "fire", 1) with { Level = 12 };
-            var page = new RunEventPage(run, new MapNode(40, 5, 2, EventKind.Dungeon, 12, Array.Empty<int>()), Pack);
+            var page = new RunEventPage(run, new MapNode(40, 5, 2, EventKind.Dungeon, 12, Array.Empty<int>()), Pack) { EquipNewGear = false };      // U38: this test is the bag path (Equip off); the Equip-on path has its own tests
             page.FightWanted += (_, _) => { };
             StepResult? step = null;
             page.Finished += s => step = s;

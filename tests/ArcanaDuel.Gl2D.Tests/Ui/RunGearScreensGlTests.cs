@@ -462,7 +462,7 @@ public sealed class RunGearScreensGlTests
     [Fact]
     public void Bazaar_ShowsTwoRowsOfFourPiecesOfGear_BuyingTakesTheGoldAndFillsTheBag_SellingPays30Percent() => Quiet(() =>
     {
-        var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack);
+        var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack) { EquipNewGear = false };      // U38: this test is the bag path (Equip off); the Equip-on path has its own tests
         var host = Mount(page);
         Assert.Equal(8, page.Stock.Gear.Count);                                       // E4b (was "user: 6 pieces"): two rows of 4; no file, so no discount pieces
         Assert.Equal(8, page.GearTiles.Count);
@@ -525,7 +525,7 @@ public sealed class RunGearScreensGlTests
     [Fact]
     public void Chest_ShowsTwoPieces_TakingOneGoesToTheBag_AndThereIsNoCardPickAfterIt() => Quiet(() =>
     {
-        var page = new RunEventPage(Wizard(50), Node(EventKind.Treasure), Pack);
+        var page = new RunEventPage(Wizard(50), Node(EventKind.Treasure), Pack) { EquipNewGear = false };      // U38: this test is the bag path (Equip off); the Equip-on path has its own tests
         var host = Mount(page);
         Assert.Null(page.Chest);
         StepResult? step = null;
@@ -604,7 +604,7 @@ public sealed class RunGearScreensGlTests
     public void Dungeon_PrizeShowsTwoPicksOfThree_AndTheNodeEndsOnlyWhenBothAreTaken() => Quiet(() =>
     {
         var run = Wizard(50);
-        var page = new RunEventPage(run, Node(EventKind.Dungeon), Pack);
+        var page = new RunEventPage(run, Node(EventKind.Dungeon), Pack) { EquipNewGear = false };      // U38: this test is the bag path (Equip off); the Equip-on path has its own tests
         var host = Mount(page);
         page.FightWanted += (_, _) => { };
         StepResult? step = null;

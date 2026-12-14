@@ -271,10 +271,10 @@ public sealed class RunScreensGlTests : IDisposable
     {
         var router = Router();
         var map = NewRun(router);
-        // CONTROL: the map has the Backpack, and it opens over it with its four tabs.
+        // CONTROL: the map has the Backpack, and it opens over it with its five tabs.
         ClickButton(router, "Backpack");
         Assert.True(map.BackpackOpen);
-        Assert.Equal(new[] { "Gear", "Deck", "Settings", "Save" }, map.Popup!.Tabs.Select(t => t.Pick.Text));
+        Assert.Equal(new[] { "Gear", "Stats", "Deck", "Settings", "Save" }, map.Popup!.Tabs.Select(t => t.Pick.Text));
         Assert.NotNull(Find<BackpackPopup>(router.Root));
         ClickButton(router, "Close");
         Assert.False(map.BackpackOpen);
@@ -662,7 +662,7 @@ public sealed class RunScreensGlTests : IDisposable
         Assert.Contains(40, step.Run.Done);
         Assert.NotNull(camp.Button("CampStrengthen"));
 
-        var chest = new RunEventPage(run, EventNode(EventKind.Treasure), Pack);
+        var chest = new RunEventPage(run, EventNode(EventKind.Treasure), Pack) { EquipNewGear = false };      // U38: this test is the bag path (Equip off); the Equip-on path has its own tests
         var chestHost = Mount(chest);
         StepResult? closed = null;
         chest.Finished += s => closed = s;
@@ -896,7 +896,7 @@ public sealed class RunScreensGlTests : IDisposable
         Frame(host);
         Assert.True(map.BackpackOpen);
         var popup = map.Popup!;
-        Click(host, popup.Tabs[2].Pick);                                 // CONTROL: a click on a board of the popup does not close it
+        Click(host, popup.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Settings).Pick);   // CONTROL: a click on a board of the popup does not close it
         Assert.True(map.BackpackOpen);
         Assert.Equal(BackpackPopup.Tab.Settings, popup.Shown);
         host.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape));

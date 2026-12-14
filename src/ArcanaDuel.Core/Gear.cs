@@ -9,6 +9,11 @@ public sealed record Gear(string Id, string Name)
 {
     private static readonly IReadOnlyDictionary<string, double> NoResist = new Dictionary<string, double>();
 
+    /// <summary>[U22] How many copies of each of its item cards a wand brings into the deck, keyed on the WAND's own <see cref="Level"/> (not the wearer's):
+    /// 5 from level 30, else 4 (was 1). Applied to pieces with <see cref="Slot"/> == "wand" only, at the one place every piece is built
+    /// (<c>ContentPackMapper.MapGear</c>), so the card file and the pool file's edited/custom wands agree without writing the pool file.</summary>
+    public static int WandHits(int gearLevel) => gearLevel >= 30 ? 5 : 4;
+
     public int MaxHealth { get; init; }
     public double AccuracyBonus { get; init; }
     public double CritChance { get; init; }

@@ -330,6 +330,16 @@ internal static class RunParts
     /// <summary>The most health the wizard has: the level's own and what the worn gear adds (<see cref="RunGear.MaxHealth"/>, C7).</summary>
     public static int MaxHealth(RogueRun run) => RunGear.MaxHealth(run);
 
+    /// <summary>[U38] The "Equip" tick box of a gear page (chest, dungeon prize, bazaar): ticked as <paramref name="on"/> says (the "Equip new gear" setting), and <paramref name="changed"/> hears each tick
+    /// and untick. It only decides, for this page's pieces, whether a gained piece is put on (<see cref="RunGear.Gain"/>) or goes to the bag: it never touches the setting. The twin of the WPF
+    /// <c>RunParts.EquipTick</c>; the words are paper-coloured because the box sits on the felt.</summary>
+    public static Sketch.OptionBox EquipTick(bool on, Action<bool> changed)
+    {
+        var box = new Sketch.OptionBox("Equip", Palette.Paper) { Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsOn = on };
+        box.Changed += changed;
+        return box;
+    }
+
     /// <summary>"Level 12, health 500 of 600, 40 gold".</summary>
     public static string Standing(RogueRun run) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {run.Gold} gold";
 

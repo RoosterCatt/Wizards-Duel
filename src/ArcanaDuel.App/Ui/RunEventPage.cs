@@ -65,6 +65,26 @@ internal sealed class RunEventPage : Grid
     /// <summary>The setting "Add won cards to my deck" (P1 note 7): the window sets it from the settings; a card bought, a story's pack and a dungeon's prize go into the deck too when it is on and the limits allow.</summary>
     internal bool AddWonCardsToDeck { get; set; } = true;
 
+    /// <summary>The setting "Equip new gear" (U38): the window sets it from the settings; the page's Equip tick starts as it says.</summary>
+    internal bool EquipNewGear
+    {
+        get => _equipNewGear;
+        set
+        {
+            _equipNewGear = value;
+            if (_equip is null && _bazaarShown) ShowBazaar();       // the constructor already drew a bazaar with the default: draw it again with the setting's tick
+        }
+    }
+
+    private bool _equipNewGear = true;
+    private bool _bazaarShown;
+
+    private bool? _equip;                       // U38: this page's Equip tick; null = not touched, so it follows the setting (set before the first gear page is drawn)
+
+    /// <summary>U38: the page's Equip tick. A gained piece (chest pick, dungeon prize, bazaar buy) is put on at once when this is on and <see cref="RunGear.WearsOnGain"/> allows it, else it goes to the bag.
+    /// Starts as the "Equip new gear" setting says; changing it changes only this page's pieces, never the setting.</summary>
+    internal bool Equip => _equip ?? _equipNewGear;
+
     public RunEventPage(Run run, MapNode node, ContentPack pack)
     {
         (_run, _node, _pack) = (run, node, pack);
@@ -339,7 +359,10 @@ internal sealed class RunEventPage : Grid
             kinds.Children.Add(b);
         }
         words.Children.Add(kinds);
-        words.Children.Add(PageParts.Text(RunParts.Standing(_run), 17, PageParts.Quiet, 0));
+        var standing = new StackPanel { Orientation = Orientation.Horizontal };
+        standing.Children.Add(PageParts.Text(RunParts.Standing(_run), 17, PageParts.Quiet, 0).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+        standing.Children.Add(RunParts.EquipTick(Equip, on => _equip = on).With(b => b.Margin = new Thickness(24, 0, 0, 0)));        // U38: on the Standing line, so the full board gets no new row
+        words.Children.Add(standing);
         Grid.SetColumn(words, 1);
         top.Children.Add(words);
         var prizeButton = RunParts.Big("Take the prize", "EventTakePrize", TakePrize);
@@ -408,7 +431,9 @@ internal sealed class RunEventPage : Grid
                 take.FontSize = 15;
                 take.Padding = new Thickness(14, 3, 14, 4);
                 take.SetReason(_gearTaken[k] is null ? null : _gearTaken[k] == id ? "You took this one." : "You took another piece from this list.");
-                tiles.Children.Add(RunParts.GearTile(piece, _pack, take, lines: 5, width: 215));
+                var tile = RunParts.GearTile(piece, _pack, take, lines: 5, width: 215);
+                RunParts.GearTip(tile, piece, _pack);                                 // U1: every stat while the mouse rests on the tile (it cuts at 5 lines)
+                tiles.Children.Add(tile);
             }
             column.Children.Add(tiles);
             Grid.SetColumn(column, k);
@@ -448,7 +473,7 @@ internal sealed class RunEventPage : Grid
     {
         if (PrizeRefusal() is not null) return;
         var run = Runs.GainCards(_run, _packKind is { } kind ? _prize!.CardsFor(kind) : _prize!.SchoolSpell is { } own ? new[] { own } : Array.Empty<Spell>(), _pack, PrizeDestination);
-        foreach (var id in _gearTaken) if (id is not null) run = RunGear.Take(run, id);
+        foreach (var id in _gearTaken) if (id is not null) run = RunGear.Gain(run, _pack, id, Equip);        // U38: worn at once when the Equip tick is on and it fits, else the bag
         Finished?.Invoke(new StepResult(run, RunOver: false, OffersReward: false) { LevelsReached = _levels.ToArray() });
     }
 
@@ -544,9 +569,15 @@ internal sealed class RunEventPage : Grid
                 var take = PageParts.Button("Take", $"ChestGear_{i}", () => TakeChestGear(id));
                 take.FontSize = 17;
                 take.Padding = new Thickness(20, 4, 20, 5);
-                tiles.Children.Add(RunParts.GearTile(_pack.GearById(id), _pack, take, lines: 9, width: 360, text: 1.5));
+                var piece = _pack.GearById(id);
+                var tile = RunParts.GearTile(piece, _pack, take, lines: 9, width: 360, text: 1.5);
+                RunParts.GearTip(tile, piece, _pack);                                 // U1: every stat while the mouse rests on the tile (it cuts at 9 lines)
+                tiles.Children.Add(tile);
             }
-            content = tiles;
+            var withTick = new StackPanel();
+            withTick.Children.Add(RunParts.EquipTick(Equip, on => _equip = on).With(b => b.Margin = new Thickness(0, 0, 0, 8)));      // U38
+            withTick.Children.Add(tiles);
+            content = withTick;
         }
         Show(RunParts.Standard(_run, EventKind.Treasure, heading ?? "Chest", lead, content, actions), heading ?? "Chest");
     }
@@ -558,7 +589,7 @@ internal sealed class RunEventPage : Grid
     internal void TakeChestGear(string gearId)
     {
         if (_chest is null || !_chest.GearPicks.Contains(gearId)) return;
-        Finished?.Invoke(new StepResult(RunGear.Take(_chest.Step.Run, gearId), RunOver: false, OffersReward: false) { LevelsReached = _chest.Step.LevelsReached });
+        Finished?.Invoke(new StepResult(RunGear.Gain(_chest.Step.Run, _pack, gearId, Equip), RunOver: false, OffersReward: false) { LevelsReached = _chest.Step.LevelsReached });
     }
 
     // ---- the bazaar ----
@@ -611,8 +642,9 @@ internal sealed class RunEventPage : Grid
 
     internal void BuyGear(string gearId)
     {
-        var deal = Bazaar.BuyGear(_run, _stock, _pack, gearId);
-        _note = deal.Ok ? $"You bought {_pack.GearById(gearId).Name}." : deal.Why ?? "";
+        var deal = Bazaar.BuyGear(_run, _stock, _pack, gearId, Equip);
+        bool worn = deal.Ok && deal.Run.GearWorn.Contains(gearId) && !_run.GearWorn.Contains(gearId);
+        _note = deal.Ok ? $"You bought {_pack.GearById(gearId).Name}{(worn ? " and put it on" : "")}." : deal.Why ?? "";      // U38
         if (deal.Ok) (_run, _stock) = (deal.Run, deal.Stock!);
         ShowBazaar();
     }
@@ -810,6 +842,7 @@ internal sealed class RunEventPage : Grid
     /// <summary>The bazaar: a bar on top (the drawing, what you have, Reroll and Leave), the spells and the gear for sale under it, and the sale of your own cards and gear on the right.</summary>
     private void ShowBazaar(string? heading = null)
     {
+        _bazaarShown = true;
         _heading = heading ?? _heading;
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -869,6 +902,7 @@ internal sealed class RunEventPage : Grid
                 tab.Picked = name == _bazaarTab;
                 tabs.Children.Add(tab);
             }
+            if (_bazaarTab is not ("School" or "Universal" or "Other")) tabs.Children.Add(RunParts.EquipTick(Equip, on => _equip = on).With(b => b.Margin = new Thickness(10, 0, 0, 0)));      // U38: on the tabs line (no new row on the full board), while the Gear tab is shown
             shop.Children.Add(tabs);
             switch (_bazaarTab)
             {
@@ -883,7 +917,10 @@ internal sealed class RunEventPage : Grid
             // No pool file: today's single flat spell list, then the gear (two rows now).
             shop.Children.Add(PageParts.Text("Spells", 19, Palette.Paper, 0, bold: true));
             shop.Children.Add(SpellShelf(_stock.Spells, 0.65));         // 0.65: the flat page also holds two gear rows now, and the board is a fixed size
-            shop.Children.Add(PageParts.Text("Gear", 19, Palette.Paper, 0, bold: true).With(t => t.Margin = new Thickness(0, 6, 0, 0)));
+            var gearHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            gearHead.Children.Add(PageParts.Text("Gear", 19, Palette.Paper, 0, bold: true).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+            gearHead.Children.Add(RunParts.EquipTick(Equip, on => _equip = on).With(b => b.Margin = new Thickness(18, 0, 0, 0)));      // U38: on the Gear heading's line
+            shop.Children.Add(gearHead);
             shop.Children.Add(GearShelf());
         }
         main.Children.Add(new ScrollViewer { Content = shop, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });      // a long name that wraps pushes the shelves down: they scroll, not get cut off

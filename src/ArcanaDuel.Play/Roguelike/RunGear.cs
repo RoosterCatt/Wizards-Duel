@@ -378,6 +378,31 @@ public static class RunGear
         return run with { GearBag = run.GearBag.Append(gearId).ToArray() };
     }
 
+    /// <summary>[U38, ours] A gained piece (a chest or dungeon pick, a bazaar buy): the run with the piece in the bag (<see cref="Take"/>) and, when <paramref name="equip"/> is on and
+    /// <see cref="WearsOnGain"/> says so, worn at once through <see cref="Equip"/> (the one wearing path: gear health follows, the piece worn in that slot goes to the bag). With <paramref name="equip"/>
+    /// off, or a piece that stays in the bag, the run is exactly <see cref="Take"/>'s. Changes where the piece sits, never a stat. It is the caller's to save.</summary>
+    public static Run Gain(Run run, ContentPack pack, string gearId, bool equip)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var bagged = Take(run, gearId);
+        if (!equip || !WearsOnGain(run, pack, gearId)) return bagged;
+        var worn = Equip(bagged, pack, gearId);
+        return worn.Ok ? worn.Run : bagged;
+    }
+
+    /// <summary>[U38, ours] True when a gained piece is worn at once (with the "Equip" choice on): the wizard may wear it (<see cref="CanWear"/>: level and school) and its slot is empty or the piece
+    /// is the same level or higher than the one worn there (the highest, if the data ever has more than one worn in a slot). A lower-level piece, or one that cannot be worn, goes to the bag.</summary>
+    public static bool WearsOnGain(Run run, ContentPack pack, string gearId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var gear = pack.Gear.FirstOrDefault(g => g.Id == gearId);
+        if (gear is null || !CanWear(run, gear)) return false;
+        var inSlot = Worn(run, pack).Where(w => w.Slot == gear.Slot).ToArray();
+        return inSlot.Length == 0 || gear.Level >= inSlot.Max(w => w.Level);
+    }
+
     /// <summary>Wear a piece of the bag: the piece worn in the same slot goes back into the bag. Refused: it is not in the bag; the wizard may not wear it.</summary>
     public static Bazaar.Deal Equip(Run run, ContentPack pack, string gearId)
     {

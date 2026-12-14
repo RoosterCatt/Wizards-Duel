@@ -42,6 +42,8 @@ public sealed class DeckEditor : ScreenPage
     private readonly Dictionary<string, Element> _itemTiles = new();
     /// <summary>In a draft: how many of each card the player has out of their packs. Null = every card.</summary>
     private readonly IReadOnlyDictionary<string, int>? _pool;
+    /// <summary>[U37] In a run: the families of the cards gained since the editor was last left (<see cref="Run.NewCardIds"/> as the editor was opened). Their tiles carry a star. Empty elsewhere.</summary>
+    private readonly HashSet<string> _newFamilies = new(StringComparer.Ordinal);
     private readonly TextBlock _clock = PageParts.Text("", 20, Sketch.Letters, bold: true);
     private readonly ContentPack _pack;
     private readonly Dictionary<string, Spell> _spells;
@@ -86,12 +88,13 @@ public sealed class DeckEditor : ScreenPage
     /// <summary>A deck of a draft: only the cards of <paramref name="pool"/>, as often as they are there; <paramref name="save"/> gets every change.</summary>
     /// <param name="schoolLocked">The wizard keeps its school (a roguelike run): no school buttons.</param>
     /// <param name="gear">A run's worn gear: its limits replace the fixed ones and its item cards show in a row along the bottom (null = no gear, as before).</param>
-    public DeckEditor(ContentPack pack, Deck deck, int level, IReadOnlyDictionary<string, int> pool, Action<Deck> save, bool schoolLocked = false, DeckGear? gear = null)
-        : this(pack, deck, level, null, pool ?? throw new ArgumentNullException(nameof(pool)), save ?? throw new ArgumentNullException(nameof(save)), schoolLocked, gear)
+    /// <param name="newCards">[U37] A run's cards gained since the editor was last left (<c>Run.NewCardIds</c>): a tile of a card with any version among them gets a star (null = none).</param>
+    public DeckEditor(ContentPack pack, Deck deck, int level, IReadOnlyDictionary<string, int> pool, Action<Deck> save, bool schoolLocked = false, DeckGear? gear = null, IReadOnlyCollection<string>? newCards = null)
+        : this(pack, deck, level, null, pool ?? throw new ArgumentNullException(nameof(pool)), save ?? throw new ArgumentNullException(nameof(save)), schoolLocked, gear, newCards)
     {
     }
 
-    private DeckEditor(ContentPack pack, Deck deck, int level, DeckBook? book, IReadOnlyDictionary<string, int>? pool, Action<Deck>? save, bool schoolLocked = false, DeckGear? gear = null)
+    private DeckEditor(ContentPack pack, Deck deck, int level, DeckBook? book, IReadOnlyDictionary<string, int>? pool, Action<Deck>? save, bool schoolLocked = false, DeckGear? gear = null, IReadOnlyCollection<string>? newCards = null)
     {
         _level = level;
         _schoolLocked = schoolLocked;
@@ -100,6 +103,7 @@ public sealed class DeckEditor : ScreenPage
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));
         Deck = deck ?? throw new ArgumentNullException(nameof(deck));
         _spells = pack.Spells.ToDictionary(s => s.Id);
+        foreach (var id in newCards ?? Array.Empty<string>()) _newFamilies.Add(_spells.TryGetValue(id, out var gained) ? gained.Family : id);
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
         if (gear is not null) Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -250,7 +254,7 @@ public sealed class DeckEditor : ScreenPage
     {
         var pool = _pool;
         var browser = new CardBrowser(_pack.Spells.Where(s => pool is null ? s.GoesInDecks || string.Equals(s.Fusion!.School, Deck.School, StringComparison.OrdinalIgnoreCase)
-            : pool.ContainsKey(s.Id)).ToArray(), _level) { Margin = new Thickness(20, 0, 0, 0), BadgeOf = Badge };
+            : pool.ContainsKey(s.Id)).ToArray(), _level) { Margin = new Thickness(20, 0, 0, 0), BadgeOf = Badge, StarOf = Star };
         if (pool is null) browser.ShowSchools(Deck.School);
         browser.CardClicked += Click;
         browser.CardRightClicked += RightClick;
@@ -509,14 +513,14 @@ public sealed class DeckEditor : ScreenPage
         _save?.Invoke(deck);
     }
 
+    /// <summary>[U37] True for the tile of a card gained since the editor was last left: any version of its family counts (the tile stands for all of them).</summary>
+    private bool Star(Spell spell) => _newFamilies.Contains(spell.Family);
+
     private string? Badge(Spell spell)
     {
         if (!spell.GoesInDecks) return _treasure || DeckRules.Fusions(Deck, spell) is not (> 0 and var makes) ? null : $"makes {makes}";
-        if (_pool is not null)
-        {
-            int used = DeckRules.Copies(Deck, spell.Id, false) + DeckRules.Copies(Deck, spell.Id, true);
-            return $"{used} of {_pool.GetValueOrDefault(spell.Id)}";
-        }
+        // [U4] In a pool (a run's collection) the tile counts every owned version of the card, A, B and C, not only the one it shows.
+        if (_pool is not null) return DeckRules.PoolBadge(Deck, _browser.VersionsOf(spell), _pool);
         int copies = DeckRules.FamilyCopies(Deck, spell.Family, _treasure);
         return copies == 0 ? null : _treasure ? $"{copies}" : $"{copies} of {DeckRules.CopyLimit(Deck, spell, Limits)}";
     }

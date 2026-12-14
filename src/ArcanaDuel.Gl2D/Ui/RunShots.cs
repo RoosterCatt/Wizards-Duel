@@ -45,9 +45,9 @@ internal static class RunShots
         Gear First(string slot, bool school, int level) => pack.Gear.First(g => RunGear.IsReal(g) && g.Slot == slot && g.Level == level && g.SchoolOnly == school && RunGear.FitsSchool(g, "fire"));
         var bag = new[] { First("hat", true, 50), First("robe", true, 50), First("wand", true, 50), First("ring", false, 45) };
         geared = geared with { GearBag = bag.Select(g => g.Id).ToArray(), Gold = 240 };
-        foreach (var (name, tab) in new[] { ("gear-empty", BackpackPopup.Tab.Gear), ("gear", BackpackPopup.Tab.Gear), ("gear-hat", BackpackPopup.Tab.Gear), ("deck", BackpackPopup.Tab.Deck), ("settings", BackpackPopup.Tab.Settings), ("save", BackpackPopup.Tab.Save) })
+        foreach (var (name, tab) in new[] { ("gear-empty", BackpackPopup.Tab.Gear), ("gear", BackpackPopup.Tab.Gear), ("gear-hat", BackpackPopup.Tab.Gear), ("stats", BackpackPopup.Tab.Stats), ("deck", BackpackPopup.Tab.Deck), ("settings", BackpackPopup.Tab.Settings), ("save", BackpackPopup.Tab.Save) })
         {
-            var map = new RunMapPage(name == "gear" || name == "gear-hat" ? geared : mid, PlaySpeed.Normal, pack);
+            var map = new RunMapPage(name == "gear" || name == "gear-hat" || name == "stats" ? geared : mid, PlaySpeed.Normal, pack);
             map.OpenBackpack(tab);
             if (name == "gear") map.Popup!.Select(bag[2].Id);
             if (name == "gear-hat") map.Popup!.Select(bag[0].Id);

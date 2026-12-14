@@ -40,6 +40,7 @@ internal sealed class RunMapPage : ScreenPage
     private readonly PlaySpeed _speed;
     private bool _addWon;
     private bool _keepCopy;
+    private bool _equipGear;
     private readonly List<MapNodeView> _nodes = new();
     private readonly HashSet<int> _next;
     private BackpackPopup? _popup;
@@ -55,6 +56,8 @@ internal sealed class RunMapPage : ScreenPage
     public event Action<PlaySpeed>? SpeedChosen;
     /// <summary>The backpack's setting "Add won cards to my deck" was changed (P1 note 7): the router saves it.</summary>
     public event Action<bool>? AddWonChosen;
+    /// <summary>The backpack's setting "Equip new gear" was changed (U38): the router saves it.</summary>
+    public event Action<bool>? EquipGearChosen;
     /// <summary>The backpack's setting "Keep a copy of the run save at every reward pick" was changed (U40): the router saves it.</summary>
     public event Action<bool>? KeepCopyChosen;
     /// <summary>The backpack changed the gear: the run as it is now (the router keeps and saves it).</summary>
@@ -62,9 +65,9 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>The router's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
 
-    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false)
+    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true)
     {
-        (_run, _speed, _pack, _addWon, _keepCopy) = (run, speed, pack, addWonToDeck, keepRunSaveCopies);
+        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear);
         _next = Runs.NextNodes(run).Select(n => n.Id).ToHashSet();
 
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -227,7 +230,7 @@ internal sealed class RunMapPage : ScreenPage
     internal void OpenBackpack(BackpackPopup.Tab tab)
     {
         if (_popup is not null) return;
-        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon, _keepCopy) { Save = () => Save?.Invoke() ?? false };
+        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon, _keepCopy, _equipGear) { Save = () => Save?.Invoke() ?? false };
         popup.Closed += CloseBackpack;
         popup.RunChanged += r =>
         {
@@ -243,6 +246,7 @@ internal sealed class RunMapPage : ScreenPage
         popup.SpeedChosen += s => SpeedChosen?.Invoke(s);
         popup.AddWonChosen += on => { _addWon = on; AddWonChosen?.Invoke(on); };
         popup.KeepCopyChosen += on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); };
+        popup.EquipGearChosen += on => { _equipGear = on; EquipGearChosen?.Invoke(on); };
         _popup = popup;
         popup.ShowOver(Body);
     }

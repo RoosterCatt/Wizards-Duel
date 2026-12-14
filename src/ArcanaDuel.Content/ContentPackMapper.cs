@@ -182,6 +182,21 @@ internal static class ContentPackMapper
     internal static Gear MapGear(GearDto? g)
     {
         var m = g!.Modifiers;   // null => all neutral (Core Gear defaults)
+        string slot = g.Slot ?? "";
+        int level = g.Level ?? 0;
+        var itemCards = (m?.ItemCards ?? Array.Empty<DeckCardDto?>()).Select(c => (c!.Spell!, c.Copies!.Value)).ToList();
+        // [U22, E5b] A wand's STRIKE card gives Gear.WandHits(level) copies (4, or 5 at level >= 30), whatever the file stored. Only the strike scales:
+        // it is the item-card entry with the GREATEST stored copies (ties -> the first). Any OTHER entry (a bundled gift card, e.g. the grand school
+        // wands' Death Shield) keeps its stored copies — scaling it would be an unordered balance change (no school lookup is available here, so
+        // copies-magnitude is the strike distinguisher for the current data). This is the ONE normalization site: every Gear is built here — the
+        // card-file gear array (ContentPackMapper.Map) and the pool file's edited/custom gear (via GearPoolReader.Read) — so the card file and the
+        // pool's custom wands agree without us writing the pool file.
+        if (slot == "wand" && itemCards.Count > 0)
+        {
+            int strike = 0;
+            for (int i = 1; i < itemCards.Count; i++) if (itemCards[i].Item2 > itemCards[strike].Item2) strike = i;
+            itemCards[strike] = (itemCards[strike].Item1, Gear.WandHits(level));
+        }
         return new Gear(g.Id!, g.Name!)
         {
             MaxHealth = m?.MaxHealth ?? 0,
@@ -206,11 +221,11 @@ internal static class ContentPackMapper
             MaxCopies = m?.MaxCopies,
             MaxSchoolCopies = m?.MaxSchoolCopies,
             Sideboard = m?.Sideboard,
-            ItemCards = (m?.ItemCards ?? Array.Empty<DeckCardDto?>()).Select(c => (c!.Spell!, c.Copies!.Value)).ToList(),
-            Slot = g.Slot ?? "",
+            ItemCards = itemCards,
+            Slot = slot,
             School = g.School ?? "",
             SchoolOnly = g.SchoolOnly ?? false,
-            Level = g.Level ?? 0,
+            Level = level,
             Look = g.Look ?? "",
         };
     }

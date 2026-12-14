@@ -271,6 +271,22 @@ internal static class RunParts
 
     public static int MaxHealth(Run run) => RunGear.MaxHealth(run);
 
+    /// <summary>[U38] The "Equip" tick box of a gear page (chest, dungeon prize, bazaar): ticked as <paramref name="on"/> says (the "Equip new gear" setting), and <paramref name="changed"/> hears each tick
+    /// and untick. It only decides, for this page's pieces, whether a gained piece is put on (<see cref="RunGear.Gain"/>) or goes to the bag: it never touches the setting. Automation id <c>EquipGear</c>.</summary>
+    public static CheckBox EquipTick(bool on, Action<bool> changed)
+    {
+        var box = new CheckBox
+        {
+            Content = PageParts.Text("Equip", 17, Palette.Paper, 0, bold: true), IsChecked = on,
+            VerticalContentAlignment = VerticalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "Put the piece you take on at once, when you can wear it and it is the same level or higher than the piece you wear there. Off: it goes to your bag.",
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(box, "EquipGear");
+        box.Checked += (_, _) => changed(true);
+        box.Unchecked += (_, _) => changed(false);
+        return box;
+    }
+
     /// <summary>"Level 12, health 500 of 600, 40 gold".</summary>
     public static string Standing(Run run) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {run.Gold} gold";
 

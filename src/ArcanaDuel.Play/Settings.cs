@@ -79,6 +79,12 @@ public sealed record Settings
     /// (<see cref="Roguelike.Runs.GainCards"/>). Changes the state of a run, never a roll.</summary>
     public bool AddWonCardsToDeck { get; init; } = true;
 
+    /// <summary>"Equip new gear" (user, 0.8.4.3, U38), in the Backpack's Settings tab of a roguelike run, next to "Add won cards to my deck". True (the default, also for an old save with no such
+    /// field) = a gear piece gained (a chest, a dungeon prize, a bazaar buy) is worn at once when it can be worn and its slot is empty or it is the same level or higher than the worn piece
+    /// (<see cref="Roguelike.RunGear.Gain"/>); false = every gained piece goes to the bag. The gear pages start their per-reward "Equip" tick at this value; the tick never changes the setting.
+    /// Changes where a piece sits, never a stat or a roll.</summary>
+    public bool EquipNewGear { get; init; } = true;
+
     /// <summary>"Keep a copy of the run save at every reward pick" (user, 0.8.4.3, U40), in the Backpack's Settings tab of a roguelike run. False (the default, also for an old save with no such
     /// field) = nothing extra is written. True = each reward pick writes a timestamped COPY of the run beside the live save (<see cref="Roguelike.RunStore.SaveCopy"/>, the newest
     /// <see cref="Roguelike.RunStore.MaxCopies"/> kept), so a lost pick can be looked at afterwards. Never changes the run or a roll.</summary>
@@ -132,6 +138,7 @@ public sealed record Settings
             ["lastAddress"] = LastAddress,
             ["warnOnDraftDone"] = WarnOnDraftDone,
             ["addWonCardsToDeck"] = AddWonCardsToDeck,
+            ["equipNewGear"] = EquipNewGear,
             ["keepRunSaveCopyAtEveryRewardPick"] = KeepRunSaveCopyAtEveryRewardPick,
             ["rules"] = new JsonObject
             {
@@ -249,6 +256,7 @@ public sealed record Settings
             LastPlayer = Str(root, "lastPlayer"), LastAddress = Str(root, "lastAddress"),
             WarnOnDraftDone = Bool(root, "warnOnDraftDone") ?? defaults.WarnOnDraftDone,
             AddWonCardsToDeck = Bool(root, "addWonCardsToDeck") ?? defaults.AddWonCardsToDeck,
+            EquipNewGear = Bool(root, "equipNewGear") ?? defaults.EquipNewGear,
             KeepRunSaveCopyAtEveryRewardPick = Bool(root, "keepRunSaveCopyAtEveryRewardPick") ?? defaults.KeepRunSaveCopyAtEveryRewardPick,
         };
     }

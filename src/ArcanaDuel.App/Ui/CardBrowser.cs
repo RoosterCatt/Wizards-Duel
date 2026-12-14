@@ -115,6 +115,12 @@ internal sealed class CardBrowser : Grid
     /// answer changes.</summary>
     public Func<Spell, string?>? BadgeOf { get; set; }
 
+    /// <summary>[U37] True for a card that gets a small star on its tile (a card gained since the owner was last left). Call <see cref="RefreshBadges"/> when an answer changes.</summary>
+    public Func<Spell, bool>? StarOf { get; set; }
+
+    /// <summary>True when the tile of this card (its id, on screen now) carries the star. For tests.</summary>
+    internal bool IsStarred(Spell spell) => _slots.Any(s => s.Spell?.Id == spell.Id && s.Visibility == Visibility.Visible && s.Starred);
+
     /// <summary>Shows only the cards of these schools, as if they had been clicked in the filter row.</summary>
     public void ShowSchools(params string[] schools)
     {
@@ -445,7 +451,9 @@ internal sealed class CardBrowser : Grid
 
     private void SetBadge(Slot slot)
     {
-        if (slot.Spell is { } spell) slot.SetBadge(BadgeOf?.Invoke(spell));
+        if (slot.Spell is not { } spell) return;
+        slot.SetBadge(BadgeOf?.Invoke(spell));
+        slot.SetStar(StarOf?.Invoke(spell) ?? false);
     }
 
     private SchoolHeading Heading(string school)
@@ -471,6 +479,21 @@ internal sealed class CardBrowser : Grid
         };
         private readonly TextBlock _badgeText = Theme.Label("", 14, Theme.Heading, Palette.Paper, bold: true);
         private readonly Border _badge;
+        private static readonly Geometry StarShape = ParseStar();
+        /// <summary>[U37] The small gold star at the top of a card gained since the deck editor was last left.</summary>
+        private readonly System.Windows.Shapes.Path _star = new()
+        {
+            Data = StarShape, Fill = Theme.Brush("#ffd23f"), Stroke = Theme.Brush("#7a5a00"), StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round, Stretch = Stretch.Uniform,
+            Width = 28, Height = 28, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0),
+            IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+        };
+
+        private static Geometry ParseStar()
+        {
+            var g = Geometry.Parse("M50,3 L61,37 L97,37 L68,58 L79,92 L50,71 L21,92 L32,58 L3,37 L39,37 Z");
+            g.Freeze();
+            return g;
+        }
 
         public Slot()
         {
@@ -490,6 +513,7 @@ internal sealed class CardBrowser : Grid
             Children.Add(_card);
             Children.Add(_hover);
             Children.Add(_badge);
+            Children.Add(_star);
             MouseEnter += (_, _) => _hover.Visibility = Visibility.Visible;
             MouseLeave += (_, _) => _hover.Visibility = Visibility.Collapsed;
         }
@@ -504,6 +528,10 @@ internal sealed class CardBrowser : Grid
             _card.Update(versions > 1 ? face with { Versions = versions, Letter = spell.Version } : face, selected: false);
             ToolTip = _card.ToolTip;
         }
+
+        public bool Starred => _star.Visibility == Visibility.Visible;
+
+        public void SetStar(bool on) => _star.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
 
         public void SetBadge(string? text)
         {

@@ -144,7 +144,8 @@ public class ItemCardTests
     public void A_card_of_gear_that_has_our_numbers_keeps_pointing_at_our_card()
     {
         // "Death Shield: -80% to next death" is ours exactly (a shield 80%); so is "Life Shield: -80% to next life". A piece that carries it points at the pack spell.
-        Assert.Equal(new[] { ("death.shroud-veil", 1), ("item.ice.mitten-nip", 4) }, Pack.GearById("gear.grand-frost-stick").ItemCards);
+        // [U22, E5b] this is a wand (L50): only the STRIKE (the larger stored entry, item.ice.mitten-nip 4->5) scales; the gift death.shroud-veil keeps its stored 1. Ids unchanged.
+        Assert.Equal(new[] { ("death.shroud-veil", 1), ("item.ice.mitten-nip", 5) }, Pack.GearById("gear.grand-frost-stick").ItemCards);
         Assert.Equal("shield 0.8", Show(Pack.Spell("death.shroud-veil").Effects[0]));
         // 149 (piece, card) entries on 114 pieces: 119 point at an item-only spell and 30 at one of ours (counted by tools/make-gear.py from the data).
         var entries = Pack.Gear.SelectMany(g => g.ItemCards).ToArray();
