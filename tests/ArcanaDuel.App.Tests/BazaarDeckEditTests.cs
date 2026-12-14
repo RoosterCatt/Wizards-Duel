@@ -218,4 +218,97 @@ public sealed class BazaarDeckEditTests : IDisposable
         Assert.Equal(gold + price, step!.Run.Gold);                                             // the step the window saves carries the edit and the sale
         Assert.Equal(0, DeckRules.Copies(step.Run.Deck!, card.Id, false));
     });
+
+    // ---- E4e (user 2026-12-13: "the starting cards should be able to be sold"): a START card taken out in either editor is owned, sellable, and never doubled ----
+
+    /// <summary>A fresh saved run (the start deck in the deck only, an empty collection: also exactly what an existing save looks like) standing in front of a bazaar node, and 900 gold.</summary>
+    private static (Run Run, MapNode Bazaar) FreshRunAtABazaar()
+    {
+        for (int seed = 1; seed < 200; seed++)
+        {
+            var run = Runs.New(seed, "fire", 2, Pack) with { Gold = 900 };
+            var node = run.Map.Nodes.FirstOrDefault(n => n.Kind == EventKind.Bazaar);
+            if (node is null) continue;
+            if (node.Row == 1) return (run, node);
+            var before = run.Map.Nodes.FirstOrDefault(p => p.Next.Contains(node.Id));
+            if (before is null) continue;
+            return (run with { At = before.Id, Done = new[] { before.Id } }, node);
+        }
+        throw new InvalidOperationException("no seed has a bazaar node the run can reach");
+    }
+
+    [Fact]
+    public void E4e_AStartCard_TakenOutAtTheBazaarsEditor_IsSoldThere_AndIsGoneFromTheSave() => Quiet(() =>
+    {
+        var (run, node) = FreshRunAtABazaar();
+        Assert.Empty(run.Collection);                                                           // the premise: the start cards are in the deck only
+        string id = run.Deck!.Cards[0].SpellId;
+        int copies = DeckRules.Copies(run.Deck, id, false) + DeckRules.Copies(run.Deck, id, true);
+        var window = ToTheBazaar(run, node, out var page);
+        Assert.False(Has(page, $"BazaarSell_{id}"));                                            // CONTROL: in the deck, not for sale
+
+        Click(page, "BazaarEditDeck");
+        var editor = Page<DeckEditor>(window);
+        TapCard(editor, id, MouseButton.Right);
+        Assert.Equal(copies - 1, DeckRules.Copies(window.CurrentRun!.Deck!, id, false) + DeckRules.Copies(window.CurrentRun.Deck!, id, true));
+        Click(editor, "Done");
+
+        Assert.Same(page, window.Content);
+        Assert.Equal(copies, page.Run.Collection[id]);                                          // not lost: owned as many times as before
+        Assert.Equal(1, Runs.FreeCopies(page.Run, id));
+        Sta.Layout(page, 1280, 720);
+        var spell = Pack.Spell(id);
+        int price = Bazaar.SpellSellPrice(page.Run, Pack, spell);
+        Assert.Equal($"Sell {price}", Btn(page, $"BazaarSell_{id}").Content);                  // rule 5, read from Bazaar
+        int gold = page.Run.Gold;
+        Click(page, $"BazaarSell_{id}");
+        Assert.Equal(gold + price, page.Run.Gold);
+        Assert.Equal(0, Runs.FreeCopies(page.Run, id));                                         // sold: gone, not for sale twice
+        Assert.False(Has(page, $"BazaarSell_{id}"));
+
+        Click(page, "BazaarLeave");
+        Assert.True(Sta.Pump(() => window.Content is RunMapPage, TimeSpan.FromSeconds(15)));
+        Assert.True(window.Rogue.TryLoad("Tester", out var saved, out _));
+        Assert.Equal(copies - 1, Runs.DeckPool(saved!, saved!.Deck!)[id]);                       // owned once less than at the start: the sold copy is gone, the rest are kept
+        Assert.Equal(0, Runs.FreeCopies(saved, id));
+        Assert.Equal(gold + price, saved.Gold);
+    });
+
+    [Fact]
+    public void E4e_AStartCard_TakenOutBackInAndOutInTheBackpacksEditor_IsOwnedOnceFreeAndNeverDoubled() => Quiet(() =>
+    {
+        var (run, _) = FreshRunAtABazaar();
+        string id = run.Deck!.Cards[0].SpellId;
+        int copies = DeckRules.Copies(run.Deck, id, false) + DeckRules.Copies(run.Deck, id, true);
+        int owned = Runs.DeckPool(run, run.Deck).Values.Sum();
+        var window = Open();
+        Sta.Descendants(Page<SignInPage>(window)).OfType<TextBox>().Single().Text = "Tester";
+        Click(Page<SignInPage>(window), "SignIn");
+        Click((FrameworkElement)window.Content, "Menu");
+        Click((FrameworkElement)window.Content, "TitlePlay");
+        Assert.True(window.Rogue.Save("Tester", run));
+        Page<ModesPage>(window).Select(GameModes.Roguelike);
+        Click((FrameworkElement)window.Content, "ModesGo");
+        var map = Page<RunMapPage>(window);
+        map.OpenBackpack(BackpackPopup.Tab.Deck);
+        Click(map, "BackpackEditDeck");
+        var editor = Page<DeckEditor>(window);
+
+        TapCard(editor, id, MouseButton.Right);                                                 // out (the editor saves at every change) ...
+        TapCard(editor, id, MouseButton.Left);                                                  // ... back in ...
+        Assert.Equal(copies, DeckRules.Copies(window.CurrentRun!.Deck!, id, false) + DeckRules.Copies(window.CurrentRun.Deck!, id, true));
+        TapCard(editor, id, MouseButton.Right);                                                 // ... and out again
+        Click(editor, "Done");
+        var map2 = Page<RunMapPage>(window);
+        var after = window.CurrentRun!;
+        Assert.Equal(copies, after.Collection[id]);                                             // owned exactly as many times as at the start, never more
+        Assert.Equal(1, Runs.FreeCopies(after, id));                                            // the copy out of the deck is free to sell
+        Assert.Equal(owned, Runs.DeckPool(after, after.Deck!).Values.Sum());                    // nothing else appeared or went
+
+        Tap(Sta.Descendants(map2).OfType<FrameworkElement>().First(b => AutomationProperties.GetAutomationId(b) == "BackpackTab_Save"));   // Done came back with the backpack open at Deck
+        Click(map2, "BackpackSave");
+        Assert.True(window.Rogue.TryLoad("Tester", out var saved, out _));
+        Assert.Equal(copies, saved!.Collection[id]);
+        Assert.Equal(1, Runs.FreeCopies(saved, id));
+    });
 }

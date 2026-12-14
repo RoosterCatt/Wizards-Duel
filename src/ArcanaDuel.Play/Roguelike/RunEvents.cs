@@ -62,7 +62,7 @@ public static class RunEvents
     /// <list type="bullet">
     /// <item><b>Win</b> (own side won): the health left at the end is kept, then
     /// <paramref name="eventXp"/> + the sum of <paramref name="enemyXp"/> is gained (<see cref="RunLevels.Gain"/>, health share kept), gold =
-    /// (<see cref="GoldBase"/> + node level) per enemy (one enemy for each number in <paramref name="enemyXp"/>), x <see cref="PvPGoldFactor"/>
+    /// (<see cref="GoldBase"/> + node level) per enemy (one enemy for each number in <paramref name="enemyXp"/>; a PvPDuel node pays for <see cref="RunDuels.EnemyCount"/> enemies, the fight it was before U39), x <see cref="PvPGoldFactor"/>
     /// for a PvP node, x <see cref="GoldMultiplier"/> (P1 note 9), rounded half away from zero. A reward is offered. The node is finished: <see cref="Run.At"/> is the node and its id joins
     /// <see cref="Run.Done"/>.</item>
     /// <item><b>Flee</b>: the health the player had when leaving (<paramref name="healthLeft"/>, clamped like a win; null = the run's) is kept, so a
@@ -88,7 +88,10 @@ public static class RunEvents
 
         var won = done;
         var (gained, levels) = RunLevels.Gain(won, eventXp + enemyXp.Sum());
-        decimal gold = (GoldBase + node.Level) * enemyXp.Count * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m) * GoldMultiplier;
+        // [E4f, E3h-gold, user 2026-12-13] A PvPDuel seats one opponent since U39 but pays the gold of the fight it was before: per enemy x the count RunDuels.EnemyCount gives the node
+        // (its own seeded "enemycount" purpose, the same value the pre-U39 duel seated; a fresh SeededRandom of its own, so no other roll moves). Every other fight pays per seated enemy.
+        int paidEnemies = node.Kind == EventKind.PvPDuel ? RunDuels.EnemyCount(run, node) : enemyXp.Count;
+        decimal gold = (GoldBase + node.Level) * paidEnemies * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m) * GoldMultiplier;
         gained = gained with { Gold = gained.Gold + (int)Math.Round(gold, MidpointRounding.AwayFromZero) };
         return new StepResult(gained, RunOver: false, OffersReward: true) { LevelsReached = levels };
     }

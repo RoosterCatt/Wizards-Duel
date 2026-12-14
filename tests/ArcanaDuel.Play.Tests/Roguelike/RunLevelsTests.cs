@@ -103,7 +103,8 @@ public class RunLevelsTests : IDisposable
         int Gold(EventKind kind, int level, long[] enemies) => RunEvents.AfterDuel(RunAt("fire", 1, 100), Node(level, kind), Won, 0, enemies).Run.Gold;
         Assert.Equal(18, Gold(EventKind.Duel, 5, one));        // (10 + 5) x 1.2 = 18
         Assert.Equal(53, Gold(EventKind.Duel, 12, two));       // (10 + 12) x 2 x 1.2 = 52.8 -> 53
-        Assert.Equal(79, Gold(EventKind.PvPDuel, 12, two));    // (10 + 12) x 2 x 1.5 x 1.2 = 79.2 -> 79
+        Assert.Equal(40, Gold(EventKind.PvPDuel, 12, two));    // [E4f] a PvP node pays its pre-U39 count (one at L12), not the list: (10 + 12) x 1 x 1.5 x 1.2 = 39.6 -> 40
+        Assert.Equal(198, Gold(EventKind.PvPDuel, 45, one));   // and two at L31+: (10 + 45) x 2 x 1.5 x 1.2 = 198
         Assert.Equal(27, Gold(EventKind.PvPDuel, 5, one));     // 15 x 1.5 x 1.2 = 27
         Assert.Equal(0, Gold(EventKind.Duel, 5, Array.Empty<long>()));   // control: no enemy, no gold
         // Gold adds to what the run held.

@@ -163,17 +163,19 @@ public class RunEventsTests
     [InlineData(1, 13, 20)]
     [InlineData(5, 18, 27)]
     [InlineData(10, 24, 36)]
-    [InlineData(20, 36, 54)]
-    [InlineData(30, 48, 72)]
-    [InlineData(45, 66, 99)]
+    [InlineData(20, 36, 108)]     // [E4f] a PvP node pays the pre-U39 count: this node (seed 77, id 3) seated 2 at L20 and L30, and L31+ is always 2: 54 x 2
+    [InlineData(30, 48, 144)]     // 72 x 2
+    [InlineData(45, 66, 198)]     // 99 x 2
     public void Gold_Win_IsBaseTimes1Point2_PerEnemy_PvPAlsoTimes1Point5(int level, int duelGold, int pvpGold)
     {
-        // [P1 note 9] Winning pays (10 + level) per enemy, x1.5 more for a PvP node, then x1.2 (GoldMultiplier), rounded half away from zero. One enemy here to show the multiplier alone.
+        // [P1 note 9] Winning pays (10 + level) per enemy, x1.5 more for a PvP node, then x1.2 (GoldMultiplier), rounded half away from zero. One enemy here to show the multiplier alone;
+        // [E4f] a PvP node pays for RunDuels.EnemyCount enemies whatever it seated (U39 seats one), so its column is the one-enemy pay x that count.
         Assert.Equal(1.2m, RunEvents.GoldMultiplier);
         var one = new long[] { 1 };
         var duel = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(level, EventKind.Duel), RunLevelsTests.Over(0, false), 0, one);
         var pvp = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(level, EventKind.PvPDuel), RunLevelsTests.Over(0, false), 0, one);
         Assert.Equal((duelGold, pvpGold), (duel.Run.Gold, pvp.Run.Gold));
+        Assert.Equal(pvpGold, (int)Math.Round((10 + level) * 1.5m * 1.2m, MidpointRounding.AwayFromZero) * RunDuels.EnemyCount(Fx.RunOf("fire", 1), Fx.Node(level, EventKind.PvPDuel)));
         Assert.Equal((int)Math.Round((10 + level) * RunEvents.GoldMultiplier, MidpointRounding.AwayFromZero), duel.Run.Gold);
         // CONTROL: the x1.2 really lifts the pay (every one of these levels rounds strictly above the un-multiplied base), and PvP pays more than the plain duel.
         Assert.True(duel.Run.Gold > 10 + level);
@@ -183,13 +185,13 @@ public class RunEventsTests
     [Fact]
     public void PvPDuel_MoreXpAndGold()
     {
-        // The gold: a PvP duel pays 1.5 times the ordinary one for the same enemies, both times the x1.2 win multiplier (P1 note 9). Level 12, two enemies given:
-        // duel (10+12) x 2 x 1.2 = 52.8 -> 53; PvP (10+12) x 2 x 1.5 x 1.2 = 79.2 -> 79, both half away from zero.
+        // The gold: a PvP duel pays 1.5 times the ordinary one per enemy, both times the x1.2 win multiplier (P1 note 9). Level 12, two enemies given:
+        // duel (10+12) x 2 x 1.2 = 52.8 -> 53; [E4f] a PvP node pays for its pre-U39 count (RunDuels.EnemyCount: one at L12), not the list: (10+12) x 1 x 1.5 x 1.2 = 39.6 -> 40.
         long[] enemies = { 10, 10 };
         var duel = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(12, EventKind.Duel), RunLevelsTests.Over(0, false), 5, enemies);
         var pvp = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(12, EventKind.PvPDuel), RunLevelsTests.Over(0, false), 5, enemies);
-        Assert.Equal((53, 79), (duel.Run.Gold, pvp.Run.Gold));
-        Assert.True(pvp.Run.Gold > duel.Run.Gold);
+        Assert.Equal((53, 40), (duel.Run.Gold, pvp.Run.Gold));
+        Assert.True(pvp.Run.Gold > RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(12, EventKind.Duel), RunLevelsTests.Over(0, false), 5, new long[] { 10 }).Run.Gold);   // more than a duel with the same one enemy
         // The XP: it is content (C6 gives a PvP duel a bigger event XP and enemy XP, as for every kind of event); the run adds exactly what the content gives.
         // 5 + 10 + 10 = 25 for the duel; a PvP duel whose content says 15 + 20 + 20 = 55 gains 55, which is level 2 (45) with 10 over.
         var pvpMore = RunEvents.AfterDuel(Fx.RunOf("fire", 1), Fx.Node(12, EventKind.PvPDuel), RunLevelsTests.Over(0, false), 15, new long[] { 20, 20 });
