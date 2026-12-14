@@ -12,8 +12,9 @@ namespace ArcanaDuel.Tests;
 /// </summary>
 public class ItemCardTests
 {
-    /// <summary>The item-only spells of the pack: 45 cards whose numbers differ from our card of the same spell + 33 wand cards that our pack has no card for.</summary>
-    internal const int ItemOnlySpells = 78;
+    /// <summary>The item-only spells of the pack: 45 cards whose numbers differ from our card of the same spell + 33 wand cards that our pack has no card for
+    /// + 39 wand hits that fill the damage ladder (E5d, <see cref="WandHitLadderTests.FillIds"/>).</summary>
+    internal const int ItemOnlySpells = 117;
 
     private static readonly ContentPack Pack = SampleContent.StarterPack;
     private static Spell[] Items => Pack.Spells.Where(s => s.ItemOnly).ToArray();
@@ -41,7 +42,7 @@ public class ItemCardTests
     // ---------------------------------------------------------------- the pack ----------------------------------------------------------------
 
     [Fact]
-    public void The_pack_holds_78_item_only_spells_after_its_1127_other_spells()
+    public void The_pack_holds_117_item_only_spells_after_its_1127_other_spells()
     {
         Assert.Equal(ItemOnlySpells, Items.Length);
         Assert.Equal(1127, Pack.Spells.Count(s => !s.ItemOnly));
@@ -49,9 +50,9 @@ public class ItemCardTests
         Assert.All(Pack.Spells.Skip(1127), s => Assert.True(s.ItemOnly, s.Id));          // appended: every other spell keeps its place
         Assert.All(Items, s => Assert.StartsWith($"item.{s.SchoolId}.", s.Id));
         Assert.Equal(Items.Length, Items.Select(s => s.Id).Distinct().Count());
-        // 45 clones of one of our cards (the same name and school, the numbers of the item card) + 33 wand cards (0 pips, a name of their own).
+        // 45 clones of one of our cards (the same name and school, the numbers of the item card) + 33 wand cards and 39 ladder fills (0 pips, a name of their own).
         Assert.Equal(45, Items.Count(s => s.LooksLike is { } l && Pack.Spell(l).Name == s.Name));
-        Assert.Equal(33, Items.Count(s => Pack.Spell(s.LooksLike!).Name != s.Name));
+        Assert.Equal(33 + 39, Items.Count(s => Pack.Spell(s.LooksLike!).Name != s.Name));
     }
 
     [Fact]
@@ -73,9 +74,9 @@ public class ItemCardTests
         var ids = Items.Select(s => s.Id).ToHashSet();
         Assert.DoesNotContain(Pack.Decks.SelectMany(d => d.Cards.Concat(d.SideCards)), c => ids.Contains(c.SpellId));
         Assert.DoesNotContain(Pack.Characters.Where(c => c.Build.Deck is not null).SelectMany(c => c.Build.Deck!.Cards.Concat(c.Build.Deck.SideCards)), c => ids.Contains(c.SpellId));
-        // Only gear points at one, and every one is pointed at.
+        // Only gear points at one, and every one is pointed at, except the 39 ladder fills (E5d): those are for the custom wands of the pool file.
         var pointed = Pack.Gear.SelectMany(g => g.ItemCards).Select(c => c.SpellId).Where(ids.Contains).ToHashSet();
-        Assert.Equal(ids, pointed);
+        Assert.Equal(ids.Except(pointed).Order(), WandHitLadderTests.FillIds.Order());
     }
 
     [Fact]
@@ -185,7 +186,7 @@ public class ItemCardTests
             Assert.True(s.ItemOnly, id);
             Assert.Equal(($"0p 100% dmg {damage}", school, TargetMode.SingleEnemy, looks), (Say(s), s.SchoolId, s.Mode, s.LooksLike));
         }
-        Assert.Equal(Wands.Select(w => w.Id).Order(), Items.Where(s => Pack.Spell(s.LooksLike!).Name != s.Name).Select(s => s.Id).Order());       // no other item-only spell is a wand card
+        Assert.Equal(Wands.Select(w => w.Id).Concat(WandHitLadderTests.FillIds).Order(), Items.Where(s => Pack.Spell(s.LooksLike!).Name != s.Name).Select(s => s.Id).Order());       // no other item-only spell is a wand card (the 39 ladder fills are, by design)
     }
 
     // ---------------------------------------------------------------- names ----------------------------------------------------------------
@@ -243,10 +244,10 @@ public class ItemCardTests
         Assert.False(spells["fire.zap"].TryGetProperty("itemOnly", out _));         // an existing spell serializes as before
         Assert.False(spells["fire.zap"].TryGetProperty("looksLike", out _));
         ContentPackStructuralAssert.AssertEqual(pack, ContentPackLoader.Load(json));
-        // CONTROL: the whole starter pack round-trips with them, and its own text (the generated file) has them on exactly the 78.
+        // CONTROL: the whole starter pack round-trips with them, and its own text (the generated file) has them on exactly the 117.
         var starter = SampleContent.StarterPack;
         ContentPackStructuralAssert.AssertEqual(starter, ContentPackLoader.Load(ContentPackWriter.Serialize(starter)));
-        Assert.Equal(78, starter.Spells.Count(s => s.ItemOnly && s.LooksLike is not null));
+        Assert.Equal(ItemOnlySpells, starter.Spells.Count(s => s.ItemOnly && s.LooksLike is not null));
     }
 
     private static ContentValidationException Reject(string json) => Assert.Throws<ContentValidationException>(() => ContentPackLoader.Load(json));

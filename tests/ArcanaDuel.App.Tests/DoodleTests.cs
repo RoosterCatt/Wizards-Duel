@@ -39,7 +39,7 @@ public class DoodleTests
     {
         var pack = SampleContent.StarterPack;
         var items = pack.Spells.Where(s => s.ItemOnly).ToArray();
-        Assert.Equal(78, items.Length);
+        Assert.Equal(117, items.Length);   // 78 of C7 + the 39 wand hits of E5d
         foreach (var s in items)
         {
             Assert.False(Doodles.Has(s.Id), $"{s.Id} should have no drawing of its own");
