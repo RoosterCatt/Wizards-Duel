@@ -460,12 +460,13 @@ public sealed class RunGearScreensGlTests
     private static int PriceOf(Gear piece) => (int)Math.Round((8m + 3m * piece.Level) * 1.2m * (piece.SchoolOnly ? 1.3m : 1m), MidpointRounding.AwayFromZero);
 
     [Fact]
-    public void Bazaar_ShowsSixPiecesOfGear_BuyingTakesTheGoldAndFillsTheBag_SellingPays30Percent() => Quiet(() =>
+    public void Bazaar_ShowsTwoRowsOfFourPiecesOfGear_BuyingTakesTheGoldAndFillsTheBag_SellingPays30Percent() => Quiet(() =>
     {
         var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack);
         var host = Mount(page);
-        Assert.Equal(6, page.Stock.Gear.Count);                                       // user: 6 pieces
-        Assert.Equal(6, page.GearTiles.Count);
+        Assert.Equal(8, page.Stock.Gear.Count);                                       // E4b (was "user: 6 pieces"): two rows of 4; no file, so no discount pieces
+        Assert.Equal(8, page.GearTiles.Count);
+        Assert.Equal(new[] { "Row1", "Row2" }, page.GearRows.Keys.Order());
         Assert.All(page.Stock.Gear, id => Assert.NotNull(page.Button($"BazaarBuyGear_{id}")));
 
         string id = page.Stock.Gear[0];
@@ -476,7 +477,7 @@ public sealed class RunGearScreensGlTests
         Click(host, page.Button($"BazaarBuyGear_{id}")!);                              // a real click on its Buy board
         Assert.Equal(1000 - price, page.Run.Gold);
         Assert.Equal(new[] { id }, page.Run.GearBag);
-        Assert.Equal(5, page.Stock.Gear.Count);                                        // off the shelf
+        Assert.Equal(7, page.Stock.Gear.Count);                                        // off the shelf
         Frame(host);
         Assert.Null(page.Button($"BazaarBuyGear_{id}"));
         Assert.DoesNotContain(id, page.GearTiles.Keys.Where(k => page.Stock.Gear.Contains(k)));
@@ -502,7 +503,7 @@ public sealed class RunGearScreensGlTests
         Assert.Empty(page.Run.GearBag);
         Assert.Equal(0, page.Run.Gold);
         Assert.Contains("costs", page.Note);
-        Assert.Equal(6, page.Stock.Gear.Count);
+        Assert.Equal(8, page.Stock.Gear.Count);                                        // E4b: nothing sold, still the two rows of 4
         Assert.True(page.Button("BazaarLeave")!.IsEnabled);                            // CONTROL: the leave board is not greyed, so the check can tell
     });
 

@@ -187,23 +187,30 @@ public sealed class RunEventPagesGlTests
     });
 
     [Fact]
-    public void ABazaarPage_ShowsTheSixPiecesOfGearBesideTheSpells_AndFillsTheWindow() => Quiet(() =>
+    public void ABazaarPage_ShowsTwoRowsOfFourPiecesOfGearBesideTheSpells_AndFillsTheWindow() => Quiet(() =>
     {
+        // E4b (re-pinned from "the six pieces of gear"): the bazaar sells two rows of Bazaar.GearRowSlots (4) pieces, so 8 with no pool file (the discount list is empty without file rows).
         var run = Runs.New(7, "fire", 2, Pack) with { Gold = 900 };
         var page = new RunEventPage(run, At(EventKind.Bazaar, 50), Pack);
         Mount(page);
-        Assert.Equal(Bazaar.GearSlots, page.Stock.Gear.Count);
-        Assert.Equal(Bazaar.GearSlots, page.GearTiles.Count);                            // the gear is on the page, not only the cards
+        Assert.False(page.HasTabs);                                                      // no file: today's flat spell list, no tabs
+        Assert.Equal(2 * Bazaar.GearRowSlots, page.Stock.Gear.Count);
+        Assert.Equal(Bazaar.GearRowSlots, page.Stock.GearRow1.Count);
+        Assert.Equal(Bazaar.GearRowSlots, page.Stock.GearRow2.Count);
+        Assert.Equal(2 * Bazaar.GearRowSlots, page.GearTiles.Count);                     // the gear is on the page, not only the cards
+        Assert.Equal(page.Stock.GearRow1, page.GearRows["Row1"]);                        // one row on top ...
+        Assert.Equal(page.Stock.GearRow2, page.GearRows["Row2"]);                        // ... and one under it
         Assert.Equal(Bazaar.SpellSlots, All<CardControl>(page).Count);
         foreach (string id in page.Stock.Gear) Assert.True(page.GearTiles.ContainsKey(id));
         Assert.Contains("Spells", Words(page));
         Assert.Contains("Gear", Words(page));
-        // CONTROL: a bought piece leaves the shelf and the page.
-        string bought = page.Stock.Gear[0];
+        // CONTROL: a bought piece leaves the shelf and the page (one tile fewer; no tab was ever shown).
+        string bought = page.Stock.GearRow1[0];
+        int copies = page.Stock.Gear.Count(g => g == bought);
         page.BuyGear(bought);
         Mount(page);
-        Assert.Equal(Bazaar.GearSlots - 1, page.GearTiles.Count);
-        Assert.False(page.GearTiles.ContainsKey(bought));
+        Assert.Equal(2 * Bazaar.GearRowSlots - 1, page.GearRows.Values.Sum(r => r.Count));
+        Assert.Equal(copies - 1, page.GearRows.Values.Sum(r => r.Count(g => g == bought)));
     });
 
     [Fact]

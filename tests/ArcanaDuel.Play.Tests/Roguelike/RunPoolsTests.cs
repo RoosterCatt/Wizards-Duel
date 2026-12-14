@@ -148,32 +148,38 @@ public class RunPoolsTests
     """;
 
     [Fact]
-    public void Rule4_LanePricesMatchTheWebsiteFormula()
+    public void Rule4_E4a_LanePricesAreTheFormulaTimesTheTabFactor()
     {
+        // [E4a] tabPrice = round(formula x factor), formula = base(lane, pips) + AoE(+10) + trap/blade(+10); factors school x1.0, universal x1.25, other x1.5 (the file sets none, so defaults).
         var pack = Applied(PriceBase(), PriceFile);
-        var offers = Bazaar.Stock(Storm(100), Baz(), pack).Spells.ToDictionary(o => o.Spell.Id, o => o.Price);
-        // A, storm lane 50, 3 pips: (4+100)x(36+3)+20 = 104x39+20 = 4076; 4076/40 = 101.9 -> 101. No surcharge.
-        Assert.Equal(101, offers["A"]);
-        // B, storm lane 30, 4 pips (AoE): 64x40+20 = 2580; /40 = 64.5 -> 64 (floor), +10 AoE = 74.
-        Assert.Equal(74, offers["B"]);
-        // C, storm lane 10, 2 pips (blade): 24x38+20 = 932; /40 = 23.3 -> 23, +10 blade = 33.
-        Assert.Equal(33, offers["C"]);
-        // D, Universal lane 20, 1 pip: 44x37+20 = 1648; /40 = 41.2 -> 41, +10 Universal (no school bazaar holds it) = 51.
-        Assert.Equal(51, offers["D"]);
-        // E, Universal lane 40, 5 pips: 84x41+20 = 3464; /40 = 86.6 -> 86, +10 Universal +5 (the fire bazaar holds it too) = 101.
-        Assert.Equal(101, offers["E"]);
-        // The re-levelled offer carries the lane as its level.
-        var e = Bazaar.Stock(Storm(100), Baz(), pack).Spells.Single(o => o.Spell.Id == "E");
-        Assert.Equal(40, e.Spell.Level);
+        var stock = Bazaar.Stock(Storm(100), Baz(), pack);
+        var byId = stock.Spells.ToLookup(o => o.Spell.Id, o => o.Price);
+        // A, storm lane 50, 3 pips: 104 x 0.975 = 101.4 -> 101, school x1.0.
+        Assert.Equal(101, byId["A"].Single());
+        // B, storm lane 30, 4 pips (AoE): 64 x 1.0 = 64, +10 AoE = 74, school x1.0.
+        Assert.Equal(74, byId["B"].Single());
+        // C, storm lane 10, 2 pips (blade): 24 x 0.95 = 22.8 -> 23, +10 blade = 33, school x1.0.
+        Assert.Equal(33, byId["C"].Single());
+        // D, Universal lane 20, 1 pip: 44 x 0.925 = 40.7 -> 41, universal x1.25 = 51.25 -> 51.
+        Assert.Equal(51, byId["D"].Single());
+        // E is in the Universal bazaar AND the fire bazaar (an "other" school for a storm wizard), so it has TWO entries. Formula at lane 40, 5 pips: 84 x 1.025 = 86.1 -> 86.
+        // Universal x1.25 = 107.5 -> 108; other x1.5 = 129.0 -> 129.
+        Assert.Equal(new[] { 108, 129 }, byId["E"].OrderBy(p => p).ToArray());
+        // The tabs carry the entries, and the re-levelled offers carry the lane as the level.
+        Assert.Equal(new[] { "A", "B", "C" }, stock.SchoolSpells.Select(o => o.Spell.Id).Order().ToArray());
+        Assert.Equal(new[] { "D", "E" }, stock.UniversalSpells.Select(o => o.Spell.Id).Order().ToArray());
+        Assert.Equal(new[] { "E" }, stock.OtherSpells.Select(o => o.Spell.Id).ToArray());
+        Assert.All(stock.Spells.Where(o => o.Spell.Id == "E"), o => Assert.Equal(40, o.Spell.Level));
 
-        // CONTROL (the surcharges): the same B without AoE, and C without the blade, lose exactly 10 each.
+        // CONTROL (the surcharges): the same B without AoE loses exactly 10 (64, school x1.0).
         Assert.Equal(64, Bazaar.Stock(Storm(100), Baz(), Applied(Pack(Dmg("B", "storm", 4, 30)),
             """{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{},"pools":{"storm":{"30":["B"]}},"prices":{}},"gear":{"pools":{}}}"""))
             .Spells.Single().Price);
-        // CONTROL (the +5): take E out of the fire bazaar and its Universal price drops to +10 only = 96.
+        // CONTROL (the other-schools tab): take E out of the fire bazaar and it is only a Universal entry (x1.25 = 108), once, with no other-schools entry.
         var noFire = Applied(PriceBase(),
             """{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{"40":["E"]},"pools":{"storm":{}},"prices":{}},"gear":{"pools":{}}}""");
-        Assert.Equal(96, Bazaar.Stock(Storm(100), Baz(), noFire).Spells.Single(o => o.Spell.Id == "E").Price);
+        var eOnce = Bazaar.Stock(Storm(100), Baz(), noFire).Spells.Where(o => o.Spell.Id == "E").ToArray();
+        Assert.Equal(new[] { 108 }, eOnce.Select(o => o.Price).ToArray());
     }
 
     [Fact]
@@ -205,16 +211,17 @@ public class RunPoolsTests
     [Fact]
     public void Rule3And10_ACardInSchoolAndUniversalIsTwoEntries_Lane0MayBeSold_BuyingOneLeavesTheOther()
     {
-        // X in storm bazaar at lane 10 AND Universal at lane 5 -> TWO offers (rule 3/10): the school entry (lane 10, no Universal surcharge) and the dearer Universal entry
-        // (lane 5, +10 Universal +5 because a school bazaar holds it). Y at lane 0 in storm -> sold, priced at lane 0.
+        // X in storm bazaar at lane 10 AND Universal at lane 5 -> TWO offers (rule 3/10, E4a-tabs): the school entry (lane 10, school tab x1.0) and the dearer Universal entry
+        // (lane 5, universal tab x1.25). Y at lane 0 in storm -> sold, priced at lane 0. (Storm run; no other school bazaar holds these, so the other-schools tab is empty.)
         var pack = Applied(Pack(Dmg("X", "storm", 2), Dmg("Y", "storm", 1)),
             """{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{"5":["X"]},"pools":{"storm":{"10":["X"],"0":["Y"]}},"prices":{}},"gear":{"pools":{}}}""");
         var stock = Bazaar.Stock(Storm(100), Baz(), pack);
         var offers = stock.Spells;
         Assert.Equal(new[] { "X", "X", "Y" }, offers.Select(o => o.Spell.Id).Order().ToArray());   // X appears TWICE
         Assert.Equal(2, offers.Count(o => o.Spell.Id == "X"));
-        // X school lane 10 (2 pips): 24x38+20=932 /40 = 23, no Universal surcharge. X Universal lane 5 (2 pips): 14x38+20=552 /40 = 13, +10 +5 = 28.
-        Assert.Equal(new[] { 23, 28 }, offers.Where(o => o.Spell.Id == "X").Select(o => o.Price).Order().ToArray());
+        Assert.Empty(stock.OtherSpells);
+        // X school lane 10 (2 pips): base 24 x 0.95 = 22.8 -> 23, x1.0. X Universal lane 5 (2 pips): base 14 x 0.95 = 13.3 -> 13, x1.25 = 16.25 -> 16.
+        Assert.Equal(new[] { 16, 23 }, offers.Where(o => o.Spell.Id == "X").Select(o => o.Price).Order().ToArray());
         Assert.Equal(new[] { 5, 10 }, offers.Where(o => o.Spell.Id == "X").Select(o => o.Spell.Level!.Value).Order().ToArray());
         // Y at lane 0 (1 pip): 4x37+20 = 168 /40 = 4.2 -> 4. Lane 0 is sold.
         Assert.Equal(4, offers.Single(o => o.Spell.Id == "Y").Price);
@@ -231,6 +238,37 @@ public class RunPoolsTests
         var one = Bazaar.Stock(Storm(100), Baz(), schoolOnly).Spells.Where(o => o.Spell.Id == "X").ToArray();
         Assert.Single(one);
         Assert.Equal(23, one[0].Price);
+    }
+
+    [Fact]
+    public void Rule3And10_BuyingTheUniversalOffer_PaysTheUniversalPrice_AndLeavesTheSchoolEntry()
+    {
+        // [W5 fix] X is two offers: the school entry (storm lane 10, price 23) and the dearer Universal entry (lane 5, price 16). Buy the EXACT Universal offer object off the shelves:
+        // its own 16 is paid and its own entry leaves, while the school entry (23) stays. Matching by id would wrongly take the first (school) entry — pay 23 and remove the 23 one.
+        var pack = Applied(Pack(Dmg("X", "storm", 2), Dmg("Y", "storm", 1)),
+            """{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{"5":["X"]},"pools":{"storm":{"10":["X"],"0":["Y"]}},"prices":{}},"gear":{"pools":{}}}""");
+        var stock = Bazaar.Stock(Storm(100), Baz(), pack);
+        var universalX = stock.UniversalSpells.Single(o => o.Spell.Id == "X");       // the stock's own Universal offer object (also in stock.Spells)
+        Assert.Equal(16, universalX.Price);                                          // universal lane 5, x1.25
+        Assert.Equal(5, universalX.Spell.Level);
+
+        var run = Storm(100) with { Gold = 1000 };
+        var deal = Bazaar.Buy(run, stock, universalX);
+        Assert.True(deal.Ok);
+        Assert.Equal(1000 - 16, deal.Run.Gold);                                      // the UNIVERSAL price (16), not the school price (23)
+        var leftX = deal.Stock!.Spells.Where(o => o.Spell.Id == "X").ToArray();
+        Assert.Single(leftX);                                                        // one X remains
+        Assert.Equal(23, leftX[0].Price);                                            // ...and it is the SCHOOL entry (price 23, lane 10)
+        Assert.Equal(10, leftX[0].Spell.Level);
+        Assert.DoesNotContain(deal.Stock!.UniversalSpells, o => o.Spell.Id == "X");  // the Universal tab lost X
+        Assert.Contains(deal.Stock!.SchoolSpells, o => o.Spell.Id == "X");           // the school tab kept it
+
+        // CONTROL: buying the SCHOOL offer object instead pays 23 and leaves the Universal entry (16).
+        var stock2 = Bazaar.Stock(Storm(100), Baz(), pack);
+        var schoolX = stock2.SchoolSpells.Single(o => o.Spell.Id == "X");
+        var deal2 = Bazaar.Buy(run, stock2, schoolX);
+        Assert.Equal(1000 - 23, deal2.Run.Gold);
+        Assert.Equal(16, deal2.Stock!.Spells.Single(o => o.Spell.Id == "X").Price);
     }
 
     // ============================================================ rule 5: spell sell price ============================================================
@@ -446,5 +484,142 @@ public class RunPoolsTests
         // Fewer than three own-school cards and no Universal: the pick holds what there is, no duplicates.
         var two = Rewards.LevelUpPick(Storm(50), Pack(Dmg("storm.a", "storm", 1, 5), Dmg("storm.b", "storm", 1, 40)), 3);
         Assert.Equal(new[] { "storm.a", "storm.b" }, two.Select(s => s.Id).Order().ToArray());
+    }
+
+    // ============================================================ E4a: tab factors ============================================================
+
+    private static RunPools Parse(string json) => RunPools.Parse(json)!;
+
+    [Fact]
+    public void E4a_TabFactor_DefaultsWhenAbsentNonPositiveOrNonNumeric_FileValueOtherwise()
+    {
+        // No factors key: the defaults (school 1.0, universal 1.25, other 1.5).
+        var def = Parse("""{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{},"pools":{},"prices":{}},"gear":{"pools":{}}}""");
+        Assert.Equal(RunPools.DefaultSchoolFactor, def.TabFactor("school"));
+        Assert.Equal(RunPools.DefaultUniversalFactor, def.TabFactor("universal"));
+        Assert.Equal(RunPools.DefaultOtherFactor, def.TabFactor("other"));
+        // A set value wins; 0 is non-positive so it keeps the default; a non-numeric value keeps the default; a missing sub-key keeps the default.
+        var set = Parse("""{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{},"pools":{},"prices":{},"factors":{"school":2,"universal":0,"other":"x"}},"gear":{"pools":{}}}""");
+        Assert.Equal(2.0, set.TabFactor("school"));
+        Assert.Equal(RunPools.DefaultUniversalFactor, set.TabFactor("universal"));
+        Assert.Equal(RunPools.DefaultOtherFactor, set.TabFactor("other"));
+        // A decimal (JSON may write 1.0 as 1) is read as given.
+        var dec = Parse("""{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{},"pools":{},"prices":{},"factors":{"other":1.0}},"gear":{"pools":{}}}""");
+        Assert.Equal(1.0, dec.TabFactor("other"));
+        // CONTROL: an unknown tab name is a programming error.
+        Assert.Throws<ArgumentOutOfRangeException>(() => def.TabFactor("nope"));
+    }
+
+    [Fact]
+    public void E4a_TheFactorMultipliesTheEntryPrice()
+    {
+        // universal factor 2.0: D (Universal lane 20, 1 pip, formula 41) costs round(41 x 2) = 82.
+        var pack = Applied(PriceBase(),
+            """{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{"20":["D"]},"pools":{"storm":{}},"prices":{},"factors":{"universal":2}},"gear":{"pools":{}}}""");
+        Assert.Equal(82, Bazaar.Stock(Storm(100), Baz(), pack).Spells.Single(o => o.Spell.Id == "D").Price);
+        // CONTROL: the default universal factor 1.25 gives round(41 x 1.25) = 51.
+        var def = Applied(PriceBase(),
+            """{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{"20":["D"]},"pools":{"storm":{}},"prices":{}},"gear":{"pools":{}}}""");
+        Assert.Equal(51, Bazaar.Stock(Storm(100), Baz(), def).Spells.Single(o => o.Spell.Id == "D").Price);
+    }
+
+    [Fact]
+    public void E4a_OtherSchoolsTab_UnionDedupedToLowestLane_OwnSchoolExcluded()
+    {
+        // For a storm wizard, W sits in the fire bazaar (lane 20) AND the ice bazaar (lane 8) -> ONE other-schools entry, at the lowest lane 8. storm.own (the storm bazaar) is the player's own
+        // school, so it is on the school tab and never the other tab.
+        var pack = Applied(Pack(Dmg("W", "fire", 2), Dmg("storm.own", "storm", 1)),
+            """{"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},"bazaar":{"universal":{},"pools":{"fire":{"20":["W"]},"ice":{"8":["W"]},"storm":{"5":["storm.own"]}},"prices":{}},"gear":{"pools":{}}}""");
+        var stock = Bazaar.Stock(Storm(100), Baz(), pack);
+        Assert.Equal(new[] { "W" }, stock.OtherSpells.Select(o => o.Spell.Id).ToArray());   // once, not twice
+        var w = stock.OtherSpells.Single();
+        Assert.Equal(8, w.Spell.Level);                                                     // the lowest other-school lane
+        // W at lane 8, 2 pips: base 20 x 0.95 = 19, other x1.5 = 28.5 -> 29.
+        Assert.Equal(29, w.Price);
+        Assert.Contains(stock.SchoolSpells, o => o.Spell.Id == "storm.own");
+        Assert.DoesNotContain(stock.OtherSpells, o => o.Spell.Id == "storm.own");
+        // CONTROL: a FIRE wizard sees W on its own-school tab (lane 20) AND, because ice still holds it, on the other-schools tab (lane 8).
+        var fire = Bazaar.Stock(Fx.RunOf("fire", 100, gold: 100000), Baz(), pack);
+        Assert.Contains(fire.SchoolSpells, o => o.Spell.Id == "W" && o.Spell.Level == 20);
+        Assert.Contains(fire.OtherSpells, o => o.Spell.Id == "W" && o.Spell.Level == 8);
+    }
+
+    // ============================================================ E4d: bazaar versions (B/C) by arc ============================================================
+
+    private static Spell Ver(string id, string school, string versionOf, int pips = 1, int? level = null) =>
+        new(id, id, school, pips, 1.0, TargetMode.SingleEnemy, new[] { new DamageEffect(10) }) { Level = level, VersionOf = versionOf };
+
+    [Fact]
+    public void E4d_VersionChance_ZeroInArc1_RisesEvenlyByLevelFromArc2_Clamped()
+    {
+        Assert.Equal(0.0, Bazaar.VersionChance(1, 1));
+        Assert.Equal(0.0, Bazaar.VersionChance(1, 50));                                       // arc 1, even at level 50
+        Assert.Equal(0.10, Bazaar.VersionChance(2, 50), 10);                                  // start of arc 2
+        Assert.Equal(0.40, Bazaar.VersionChance(5, 180), 10);                                 // end of the final arc
+        Assert.Equal(0.10 + 0.30 * 50 / 130.0, Bazaar.VersionChance(3, 100), 10);             // a line in the level
+        Assert.True(Bazaar.VersionChance(2, 100) > Bazaar.VersionChance(2, 60));              // rises with level
+        Assert.Equal(0.40, Bazaar.VersionChance(5, 250), 10);                                 // clamped above
+    }
+
+    // storm bazaar at lane 1: one base card (storm.k) plus its B and C, and six plain base fillers so the slots are never forced to take a version.
+    private const string VersionFile = """
+    {"format":"wizardsduel-roguelike-pools","version":1,"spells":{"universal":{},"pools":{}},
+     "bazaar":{"universal":{},"pools":{"storm":{"1":["storm.k","storm.k.b","storm.k.c","storm.f0","storm.f1","storm.f2","storm.f3","storm.f4","storm.f5"]}},"prices":{}},
+     "gear":{"pools":{}}}
+    """;
+
+    private static ContentPack VersionPack() => Pack(new[]
+    {
+        Dmg("storm.k", "storm", 1, 1), Ver("storm.k.b", "storm", "storm.k", 1, 1), Ver("storm.k.c", "storm", "storm.k", 1, 1),
+    }.Concat(Enumerable.Range(0, 6).Select(i => Dmg($"storm.f{i}", "storm", 1, 1))).ToArray());
+
+    [Fact]
+    public void E4d_Arc1StocksNoVersions_Arc2CanStockThem()
+    {
+        var pack = Applied(VersionPack(), VersionFile);
+        // Arc 1: no version card on the school tab for any seed.
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var run = Fx.RunOf("storm", 50, seed: seed, arc: 1) with { };
+            Assert.DoesNotContain(Bazaar.Stock(run, Baz(50), pack).SchoolSpells, o => o.Spell.VersionOf is not null);
+        }
+        // CONTROL: from Arc 2 a version DOES turn up across seeds (and Arc 1 never did above).
+        bool any = false;
+        for (int seed = 0; seed < 200 && !any; seed++)
+            any = Bazaar.Stock(Fx.RunOf("storm", 60, seed: seed, arc: 2), Baz(60), pack).SchoolSpells.Any(o => o.Spell.VersionOf is not null);
+        Assert.True(any);
+    }
+
+    [Fact]
+    public void E4d_VersionRateRisesWithLevelFromArc2()
+    {
+        // A big pool so a draw never runs out of base OR version cards: 20 base fillers and 20 versions at lane 1. The share of drawn school-tab offers that are versions should track VersionChance.
+        var baseIds = Enumerable.Range(0, 20).Select(i => $"storm.b{i}").ToArray();
+        var verIds = Enumerable.Range(0, 20).Select(i => $"storm.v{i}.b").ToArray();
+        var spells = baseIds.Select(id => Dmg(id, "storm", 1, 1)).Concat(verIds.Select(id => Ver(id, "storm", "storm.b0", 1, 1))).ToArray();
+        string ids = string.Join(",", baseIds.Concat(verIds).Select(id => $"\"{id}\""));
+        var pack = Applied(Pack(spells),
+            "{\"format\":\"wizardsduel-roguelike-pools\",\"version\":1,\"spells\":{\"universal\":{},\"pools\":{}},\"bazaar\":{\"universal\":{},\"pools\":{\"storm\":{\"1\":[" + ids + "]}},\"prices\":{}},\"gear\":{\"pools\":{}}}");
+
+        double Rate(int arc, int level)
+        {
+            int versions = 0, total = 0;
+            for (int seed = 0; seed < 1200; seed++)
+            {
+                foreach (var o in Bazaar.Stock(Fx.RunOf("storm", level, seed: seed, arc: arc), Baz(level), pack).SchoolSpells)
+                {
+                    total++;
+                    if (o.Spell.VersionOf is not null) versions++;
+                }
+            }
+            return (double)versions / total;
+        }
+
+        double arc2 = Rate(2, 50);     // expect ~0.10
+        double arc3 = Rate(3, 100);    // expect ~0.2154
+        Assert.InRange(arc2, 0.08, 0.12);
+        Assert.InRange(arc3, 0.19, 0.24);
+        Assert.True(arc3 > arc2);      // CONTROL: the rate rises with level
+        Assert.Equal(0.0, Rate(1, 50));   // CONTROL: Arc 1 is exactly 0
     }
 }

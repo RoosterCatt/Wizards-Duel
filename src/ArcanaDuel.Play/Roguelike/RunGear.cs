@@ -18,6 +18,9 @@ public static class RunGear
     /// (a category with nothing in it gives way to the other). Listed for C8.</summary>
     public const double SchoolChance = 0.40;
 
+    /// <summary>[E4c] The bazaar's discount pieces are drawn at a seeded percent off in this inclusive range (integer percent, independent per piece).</summary>
+    public const int DiscountMinPercent = 25, DiscountMaxPercent = 67;
+
     /// <summary>[user 2026-12-10, formula A] School gear costs this many times a universal piece of the same level (was 1.5).</summary>
     public const decimal SchoolPriceFactor = 1.3m;
 
@@ -136,12 +139,73 @@ public static class RunGear
         return picked;
     }
 
-    /// <summary>The gear a bazaar at this node sells after <paramref name="rerollsHere"/> rerolls: <see cref="Bazaar.GearSlots"/> pieces of the band, ids. Purpose
-    /// <c>bazaar-gear{n}</c>, beside the spells' <c>bazaar{n}</c>.</summary>
-    public static IReadOnlyList<string> BazaarPieces(Run run, MapNode node, ContentPack pack, int rerollsHere)
+    /// <summary>[E4b/E4c] The gear a bazaar at this node sells: two rows and a discount list.
+    /// <see cref="Row1"/> is the gear row at the event level rounded DOWN to a present row level; <see cref="Row2"/> is the next present row level up (empty when there is none).
+    /// <see cref="Discount"/> is the row one step BELOW Row1 (empty when there is none), each piece at its discounted price.</summary>
+    public sealed record GearShelf(IReadOnlyList<string> Row1, IReadOnlyList<string> Row2, IReadOnlyList<GearSale> Discount);
+
+    /// <summary>[E4b/E4c] The bazaar's gear after <paramref name="rerollsHere"/> rerolls. With a pool file that carries gear rows the rows come from the file's row levels (purposes
+    /// <c>bazaar-gear-row1{n}</c> / <c>bazaar-gear-row2{n}</c>) and the discount from the row one step below (purpose <c>bazaar-discount{n}</c>: for each of the
+    /// <see cref="Bazaar.GearDiscountSlots"/> slots, first the piece index then the percent off, in [<see cref="DiscountMinPercent"/>, <see cref="DiscountMaxPercent"/>]). Without those rows the
+    /// game's own banded <see cref="Pool"/> fills two rows of <see cref="Bazaar.GearRowSlots"/> and the discount is empty.</summary>
+    public static GearShelf BazaarGear(Run run, MapNode node, ContentPack pack, int rerollsHere)
     {
-        var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"bazaar-gear{rerollsHere}"));
-        return Draw(Pool(pack, run.School, EventLevel(run, node)), Bazaar.GearSlots, rng).Select(g => g.Id).ToArray();
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(pack);
+        int level = EventLevel(run, node);
+        SeededRandom Rng(string purpose) => new(RunSeeds.For(run.Seed, run.Arc, node.Id, $"{purpose}{rerollsHere}"));
+
+        if (RunPools.Of(pack) is { HasGearPools: true } pools && pools.GearRows(run.School) is { Count: > 0 } rows)
+        {
+            var levels = rows.Keys.OrderBy(l => l).ToArray();
+            var atOrBelow = levels.Where(l => l <= level).ToArray();
+            if (atOrBelow.Length == 0) return new GearShelf(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<GearSale>());
+            int row1Level = atOrBelow[^1];
+            int[] above = levels.Where(l => l > row1Level).ToArray();
+            int[] below = levels.Where(l => l < row1Level).ToArray();
+            var row1 = Draw(PiecesOfRow(pack, rows[row1Level], run.School), Bazaar.GearRowSlots, Rng("bazaar-gear-row1")).Select(g => g.Id).ToArray();
+            var row2 = above.Length > 0
+                ? Draw(PiecesOfRow(pack, rows[above[0]], run.School), Bazaar.GearRowSlots, Rng("bazaar-gear-row2")).Select(g => g.Id).ToArray()
+                : Array.Empty<string>();
+            var discount = below.Length > 0
+                ? DrawDiscount(PiecesOfRow(pack, rows[below[^1]], run.School), Bazaar.GearDiscountSlots, Rng("bazaar-discount"))
+                : Array.Empty<GearSale>();
+            return new GearShelf(row1, row2, discount);
+        }
+
+        // [E4b fallback] No file rows for the player's school + universal: today's banded pool fills two rows. Row2 draws from the band with row1's pieces REMOVED, so a piece never lands in
+        // both rows (two identical BazaarBuyGear tiles, of which BuyGear would remove only one). Same two seeds/purposes and same order as before — only row2's pool shrinks by row1's picks.
+        var band = Pool(pack, run.School, level);
+        var r1 = Draw(band, Bazaar.GearRowSlots, Rng("bazaar-gear-row1")).Select(g => g.Id).ToArray();
+        var r1Ids = r1.ToHashSet(StringComparer.Ordinal);
+        var r2 = Draw(band.Where(g => !r1Ids.Contains(g.Id)).ToArray(), Bazaar.GearRowSlots, Rng("bazaar-gear-row2")).Select(g => g.Id).ToArray();
+        return new GearShelf(r1, r2, Array.Empty<GearSale>());
+    }
+
+    /// <summary>[E4b] The real, school-fitting pieces named by one gear row, each once, in card-file order (custom pieces last). Same filter as <see cref="PoolFromRows"/>.</summary>
+    private static IReadOnlyList<Gear> PiecesOfRow(ContentPack pack, IReadOnlyList<string> ids, string school)
+    {
+        var want = ids.ToHashSet(StringComparer.Ordinal);
+        return pack.Gear.Where(g => want.Contains(g.Id) && IsReal(g) && FitsSchool(g, school)).ToArray();
+    }
+
+    /// <summary>[E4c] Up to <paramref name="count"/> different pieces of the pool, each at a seeded percent off: per slot, first the piece index then the percent (uniform integer in
+    /// [<see cref="DiscountMinPercent"/>, <see cref="DiscountMaxPercent"/>]); discounted price = round(<see cref="Price"/> x (1 - pct/100), away from zero).</summary>
+    private static IReadOnlyList<GearSale> DrawDiscount(IReadOnlyList<Gear> pool, int count, IRandom rng)
+    {
+        var left = pool.ToList();
+        var picked = new List<GearSale>();
+        while (picked.Count < count && left.Count > 0)
+        {
+            int i = (int)(rng.NextDouble() * left.Count);
+            var g = left[i];
+            left.RemoveAt(i);
+            int pct = DiscountMinPercent + (int)(rng.NextDouble() * (DiscountMaxPercent - DiscountMinPercent + 1));
+            int price = (int)Math.Round(Price(g) * (1 - pct / 100m), MidpointRounding.AwayFromZero);
+            picked.Add(new GearSale(g.Id, price));
+        }
+        return picked;
     }
 
     /// <summary>The pieces of a chest, one of which may be taken (<see cref="RunEvents.ChestGearChoices"/>). Purpose <c>chest-gear</c>.</summary>

@@ -6,12 +6,42 @@ namespace ArcanaDuel.Play.Roguelike;
 /// <summary>One spell for sale and what it costs.</summary>
 public sealed record BazaarOffer(Spell Spell, int Price);
 
-/// <summary>What a bazaar sells: spells, and <see cref="Gear"/> (ids, <see cref="Bazaar.GearSlots"/> of them, none when the pack has no gear to offer; the price of a piece is <see cref="RunGear.Price"/>).
-/// <see cref="Potion"/> (P1 note 8): the price of the full-restore potion on the shelves, or null when there is none (already bought this visit).</summary>
+/// <summary>[E4b/E4c] One piece of gear for sale and what it costs: a row piece at <see cref="RunGear.Price"/>, or a discount piece at its (lower) discounted price.</summary>
+public sealed record GearSale(string Id, int Price);
+
+/// <summary>
+/// What a bazaar sells. <see cref="Spells"/> and <see cref="Gear"/> are the FLAT view kept for back-compat (today's single mixed list of up to <see cref="Bazaar.SpellSlots"/> spells; the gear
+/// ids, which is <see cref="GearRow1"/> then <see cref="GearRow2"/> then <see cref="GearDiscount"/>). The price of a gear id is in <see cref="GearOffers"/> (a discount piece costs less).
+/// <see cref="Potion"/> (P1 note 8): the price of the full-restore potion on the shelves, or null when there is none (already bought this visit).
+/// <para>[E4a-tabs] WITH a pool file the spells are split into three tabs — <see cref="SchoolSpells"/>, <see cref="UniversalSpells"/>, <see cref="OtherSpells"/> — and <see cref="Spells"/> is
+/// their concatenation (school, then universal, then other). WITHOUT a file the three tab lists are empty and only <see cref="Spells"/> is filled (no tab split).</para>
+/// </summary>
 public sealed record BazaarStock(IReadOnlyList<BazaarOffer> Spells, IReadOnlyList<string> Gear)
 {
     /// <summary>[P1 note 8] The price of the one full-health potion on the shelves (<see cref="Bazaar.PotionPrice"/>), or null when it is not offered (already bought this visit).</summary>
     public int? Potion { get; init; }
+
+    /// <summary>[E4a-tabs] The player's own school bazaar tab (empty with no file).</summary>
+    public IReadOnlyList<BazaarOffer> SchoolSpells { get; init; } = Array.Empty<BazaarOffer>();
+
+    /// <summary>[E4a-tabs] The Universal bazaar tab (empty with no file).</summary>
+    public IReadOnlyList<BazaarOffer> UniversalSpells { get; init; } = Array.Empty<BazaarOffer>();
+
+    /// <summary>[E4a-tabs] The other-schools bazaar tab — the union of the six other school bazaars, each card at its lowest other-school lane (empty with no file).</summary>
+    public IReadOnlyList<BazaarOffer> OtherSpells { get; init; } = Array.Empty<BazaarOffer>();
+
+    /// <summary>[E4b] The first gear row (up to <see cref="Bazaar.GearRowSlots"/> pieces).</summary>
+    public IReadOnlyList<string> GearRow1 { get; init; } = Array.Empty<string>();
+
+    /// <summary>[E4b] The second gear row, one row step above the first (up to <see cref="Bazaar.GearRowSlots"/> pieces).</summary>
+    public IReadOnlyList<string> GearRow2 { get; init; } = Array.Empty<string>();
+
+    /// <summary>[E4c] The discount pieces (up to <see cref="Bazaar.GearDiscountSlots"/>), one row step BELOW the first row, each at its seeded discounted price. Empty when there is no row below.</summary>
+    public IReadOnlyList<GearSale> GearDiscount { get; init; } = Array.Empty<GearSale>();
+
+    /// <summary>[E4b/E4c] Every gear piece on the shelves with the price to charge for it: the two rows at full <see cref="RunGear.Price"/> then the discount pieces at their discounted price,
+    /// in the same order as <see cref="Gear"/>. <see cref="BuyGear"/> charges the first match by id.</summary>
+    public IReadOnlyList<GearSale> GearOffers { get; init; } = Array.Empty<GearSale>();
 }
 
 /// <summary>
@@ -24,8 +54,15 @@ public static class Bazaar
     /// <summary>[ours] Spells in a bazaar's stock.</summary>
     public const int SpellSlots = 6;
 
-    /// <summary>[user] Gear pieces in a bazaar's stock (spec 5.6).</summary>
+    /// <summary>[user] Gear pieces in a bazaar's stock (spec 5.6). Legacy: since E4b the bazaar shows two rows of <see cref="GearRowSlots"/> plus up to <see cref="GearDiscountSlots"/> discount
+    /// pieces; this is kept for the screens that still ask for a flat count.</summary>
     public const int GearSlots = 6;
+
+    /// <summary>[E4b] Pieces in each of the bazaar's two gear rows.</summary>
+    public const int GearRowSlots = 4;
+
+    /// <summary>[E4c] Discount pieces drawn from the row one step below the first row.</summary>
+    public const int GearDiscountSlots = 2;
 
     /// <summary>[user 2026-12-10, formula A] The price before pips: this plus <see cref="PricePerLevel"/> for each level of the spell (was 10 + 5 x level).</summary>
     public const int PriceBase = 4;
@@ -57,10 +94,16 @@ public static class Bazaar
     /// <summary>[P1 note 8] What the full-health potion costs at this run level: <see cref="PotionPriceFactor"/> x B = 20 + 10 x level.</summary>
     public static int PotionPrice(int level) => PotionPriceFactor * (PotionBase + PotionPerLevel * level);
 
-    /// <summary>[user 2026-12-10] On top of the base price: this for a spell that hits all enemies, this again for one with a trap or a blade, this again for a card in the Universal
-    /// bazaar, and <see cref="UniversalAlsoSchoolSurcharge"/> more there when a school's bazaar holds it too. The AoE and trap/blade ones apply always (even with no file); the two
-    /// Universal ones only come from a pool file.</summary>
-    public const int AoeSurcharge = 10, TrapBladeSurcharge = 10, UniversalSurcharge = 10, UniversalAlsoSchoolSurcharge = 5;
+    /// <summary>[user 2026-12-10] On top of the base price: this for a spell that hits all enemies, this again for one with a trap or a blade. Both apply always (even with no file).
+    /// [E4a] The old Universal +10 / +5 surcharges are GONE: the per-tab factor (<see cref="RunPools.TabFactor"/>) now does that differentiation (school x1.0, universal x1.25, other x1.5).</summary>
+    public const int AoeSurcharge = 10, TrapBladeSurcharge = 10;
+
+    /// <summary>[E4d] A bazaar spell slot is a version (B/C) at a probability rising evenly by run level from this at the start of Arc 2 (level 50) to <see cref="VersionChanceEnd"/> at the end
+    /// of the final arc (level 180); Arc 1 is always 0. Forward-looking: only Arc 1 has content today.</summary>
+    public const double VersionChanceStart = 0.10, VersionChanceEnd = 0.40;
+
+    /// <summary>[E4d] The run level at which <see cref="VersionChanceStart"/> begins (the start of Arc 2) and the level at which <see cref="VersionChanceEnd"/> is reached (the end of Arc 5).</summary>
+    public const int VersionChanceStartLevel = 50, VersionChanceEndLevel = 180;
 
     /// <summary>The pips a card shows on its face: plain pips, school pips and shadow pips, one each.</summary>
     internal static int Pips(Spell spell) => spell.PipCost + spell.SchoolPips.Count + spell.ShadowPips;
@@ -71,13 +114,24 @@ public static class Bazaar
     /// <summary>[user 2026-12-10] The spell leaves a trap or a blade anywhere in <see cref="Spell.AllEffects"/>: +<see cref="TrapBladeSurcharge"/>.</summary>
     internal static bool HasTrapOrBlade(Spell spell) => spell.AllEffects.Any(e => e is TrapEffect or BladeEffect);
 
+    /// <summary>[E4d, OURS] The chance a bazaar spell slot is a version (B/C). Arc 1 (the only arc with content today): 0. From Arc 2: a line in the run LEVEL, clamped to
+    /// [<see cref="VersionChanceStart"/>, <see cref="VersionChanceEnd"/>] — <c>0.10 + 0.30 x (level - 50) / 130</c>, so level 50 gives 0.10 and level 180 gives 0.40. Gated on the arc (never the
+    /// level), because Arc 1 ends at level 50 where Arc 2 starts.</summary>
+    internal static double VersionChance(int arc, int level)
+    {
+        if (arc < 2) return 0.0;
+        double p = VersionChanceStart + (VersionChanceEnd - VersionChanceStart) * (level - VersionChanceStartLevel) / (double)(VersionChanceEndLevel - VersionChanceStartLevel);
+        return Math.Clamp(p, VersionChanceStart, VersionChanceEnd);
+    }
+
     /// <summary>round(B x (0.9 + 0.1 x pips / 4)), B = 4 + 2 x <paramref name="level"/>, half away from zero: the website's lanePrice base. The surcharges are added on top by the caller.</summary>
     private static int Base(int level, int pips) => (int)Math.Round((PriceBase + PricePerLevel * level) * (0.9m + 0.1m * pips / 4m), MidpointRounding.AwayFromZero);
 
     /// <summary>
     /// [user 2026-12-10, formula A] round(B x (0.9 + 0.1 x pips / 4)), B = 4 + 2 x the spell's level, half away from zero, then +<see cref="AoeSurcharge"/> for an AoE and
     /// +<see cref="TrapBladeSurcharge"/> for a trap or a blade (both always, with or without a file). So the level sets the price and the pips move it about a tenth. A spell with no
-    /// level has no price (it is never for sale). A pool file prices a card by the level of its bazaar lane instead, with the Universal surcharges too (<see cref="EntryPrice"/>).
+    /// level has no price (it is never for sale). A pool file prices a card by the level of its bazaar lane and the per-tab factor instead (<see cref="EntryPrice"/>); this no-file
+    /// price carries no factor.
     /// </summary>
     public static int SpellPrice(Spell spell)
     {
@@ -86,15 +140,14 @@ public static class Bazaar
         return Base(level, Pips(spell)) + (IsAoe(spell) ? AoeSurcharge : 0) + (HasTrapOrBlade(spell) ? TrapBladeSurcharge : 0);
     }
 
-    /// <summary>[file] The price of a bazaar entry at a given lane and pool ("universal" or a school id): the lane sets B, the AoE and trap/blade surcharges apply, the Universal pool adds
-    /// its own (+5 more when a school bazaar holds the card too), and a hand-set price for that one lane replaces the whole computed price. Mirrors the website's <c>lanePrice</c>.</summary>
-    internal static int EntryPrice(Spell spell, int lane, string pool, RunPools pools)
+    /// <summary>[file, E4a] The price of a bazaar entry at a given lane: <c>round(formula x factor, away from zero)</c> where <c>formula = Base(lane, pips) + AoE + trap/blade</c> and the
+    /// factor is <paramref name="tab"/>'s (<see cref="RunPools.TabFactor"/>: school x1.0, universal x1.25, other x1.5). A hand-set price <c>bazaar.prices[poolId][lane][id]</c> (keyed on the
+    /// source <paramref name="poolId"/> — a school id or "universal") replaces the WHOLE price, factor and all.</summary>
+    internal static int EntryPrice(Spell spell, int lane, string poolId, string tab, RunPools pools)
     {
-        if (pools.Price(pool, lane, spell.Id) is int set) return set;
-        int p = Base(lane, Pips(spell)) + (IsAoe(spell) ? AoeSurcharge : 0) + (HasTrapOrBlade(spell) ? TrapBladeSurcharge : 0);
-        if (string.Equals(pool, "universal", StringComparison.OrdinalIgnoreCase))
-            p += UniversalSurcharge + (pools.AnySchoolBazaarHolds(spell.Id) ? UniversalAlsoSchoolSurcharge : 0);
-        return p;
+        if (pools.Price(poolId, lane, spell.Id) is int set) return set;
+        int formula = Base(lane, Pips(spell)) + (IsAoe(spell) ? AoeSurcharge : 0) + (HasTrapOrBlade(spell) ? TrapBladeSurcharge : 0);
+        return (int)Math.Round(formula * (decimal)pools.TabFactor(tab), MidpointRounding.AwayFromZero);
     }
 
     /// <summary>[ours] What a reroll costs when the player has already rerolled <paramref name="rerollsHere"/> times in this bazaar: 20 x (n + 1).</summary>
@@ -122,8 +175,8 @@ public static class Bazaar
     {
         if (RunPools.Of(pack) is { } pools)
         {
-            if (pools.BazaarSchoolLane(run.School, spell.Id) is int sl) return EntryPrice(spell, sl, run.School, pools);
-            if (pools.BazaarUniversalLane(spell.Id) is int ul) return EntryPrice(spell, ul, "universal", pools);
+            if (pools.BazaarSchoolLane(run.School, spell.Id) is int sl) return EntryPrice(spell, sl, run.School, "school", pools);
+            if (pools.BazaarUniversalLane(spell.Id) is int ul) return EntryPrice(spell, ul, "universal", "universal", pools);
         }
         return SpellPrice(spell);
     }
@@ -150,51 +203,88 @@ public static class Bazaar
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(pack);
-        var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"bazaar{rerollsHere}"));
-        IReadOnlyList<BazaarOffer> offers;
+        // [E4b/E4c] Gear: two rows plus the discount pieces. GearOffers carries the price to charge each id (rows at full RunGear.Price, discount pieces at their discounted price);
+        // the flat Gear list is their ids in the same order (row1, row2, discount), kept for the screens that still read a flat list.
+        var shelf = RunGear.BazaarGear(run, node, pack, rerollsHere);
+        var gearOffers = shelf.Row1.Concat(shelf.Row2).Select(id => new GearSale(id, RunGear.Price(pack.GearById(id))))
+            .Concat(shelf.Discount).ToArray();
+        var gearIds = gearOffers.Select(o => o.Id).ToArray();
+
+        BazaarStock stock;
         if (RunPools.Of(pack) is { } pools)
         {
-            // [file, rule 3/10] The entries are bazaar.pools[school] and bazaar.universal at lanes 0..N (lane 0 may be sold). A card the player's school bazaar AND the Universal bazaar both
-            // hold is TWO entries: the school one and the dearer Universal one (rule 4's +10 +5) may both be on the shelves, and buying one (Buy matches by id, taking the first on the
-            // shelf) leaves the other. The price is by the entry's lane and pool.
-            offers = DrawOffers(BazaarEntries(pack, pools, run.School, run.Level), SpellSlots, rng);
+            // [E4a-tabs] Three independent tabs, each drawn from its own category pool with its own seed purpose. [E4d] Each slot may be a version (B/C) at VersionChance(arc, level):
+            // Arc 1 excludes every version; from Arc 2 the chance rises by level. A card in both the school and the Universal bazaar is two entries (one per tab, the dearer Universal one),
+            // and a card in another school's bazaar is an other-schools entry — buying one (Buy matches the exact offer clicked) leaves the others.
+            double p = VersionChance(run.Arc, run.Level);
+            var school = DrawTab(SchoolEntries(pack, pools, run), SpellSlots, Rng(run, node, "bazaar-school", rerollsHere), p);
+            var universal = DrawTab(UniversalEntries(pack, pools, run), SpellSlots, Rng(run, node, "bazaar-universal", rerollsHere), p);
+            var other = DrawTab(OtherEntries(pack, pools, run), SpellSlots, Rng(run, node, "bazaar-other", rerollsHere), p);
+            var all = school.Concat(universal).Concat(other).ToArray();
+            stock = new BazaarStock(all, gearIds) { SchoolSpells = school, UniversalSpells = universal, OtherSpells = other };
         }
         else
         {
-            var spells = Rewards.Draw(Rewards.Eligible(pack, run.School, run.Level), SpellSlots, rng);
-            offers = spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray();
+            // No file: today's single mixed list, purpose bazaar{n} (unchanged), no tabs and no version gate (Rewards.Eligible already excludes versions).
+            var spells = Rewards.Draw(Rewards.Eligible(pack, run.School, run.Level), SpellSlots, Rng(run, node, "bazaar", rerollsHere));
+            stock = new BazaarStock(spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray(), gearIds);
         }
-        return new BazaarStock(offers, RunGear.BazaarPieces(run, node, pack, rerollsHere))
-            { Potion = potionBought ? null : PotionPrice(run.Level) };
+        return stock with
+        {
+            Potion = potionBought ? null : PotionPrice(run.Level),
+            GearRow1 = shelf.Row1, GearRow2 = shelf.Row2, GearDiscount = shelf.Discount, GearOffers = gearOffers,
+        };
     }
 
-    /// <summary>[file, rule 3/10] The spells a school's bazaar may sell at this level: for each card, its school-bazaar entry when that bazaar holds it at a lane 0..N (re-levelled to its lane,
-    /// priced as a school entry) AND its Universal-bazaar entry when the Universal bazaar holds it at a lane 0..N (priced as a universal entry) — a card in both gives BOTH entries, the
-    /// school one first. Card-file order.</summary>
-    private static IReadOnlyList<BazaarOffer> BazaarEntries(ContentPack pack, RunPools pools, string school, int level)
+    private static SeededRandom Rng(Run run, MapNode node, string purpose, int rerollsHere) =>
+        new(RunSeeds.For(run.Seed, run.Arc, node.Id, $"{purpose}{rerollsHere}"));
+
+    /// <summary>[E4a-tabs] The player's own-school bazaar entries at lanes 0..N (re-levelled to the lane, priced on the school tab, x1.0), card-file order.</summary>
+    private static IReadOnlyList<BazaarOffer> SchoolEntries(ContentPack pack, RunPools pools, Run run)
     {
         var offers = new List<BazaarOffer>();
         foreach (var s in pack.Spells)
-        {
-            if (pools.BazaarSchoolLane(school, s.Id) is int sl && sl >= 0 && sl <= level)
-                offers.Add(new BazaarOffer(s with { Level = sl }, EntryPrice(s, sl, school, pools)));
-            if (pools.BazaarUniversalLane(s.Id) is int ul && ul >= 0 && ul <= level)
-                offers.Add(new BazaarOffer(s with { Level = ul }, EntryPrice(s, ul, "universal", pools)));
-        }
+            if (pools.BazaarSchoolLane(run.School, s.Id) is int sl && sl >= 0 && sl <= run.Level)
+                offers.Add(new BazaarOffer(s with { Level = sl }, EntryPrice(s, sl, run.School, "school", pools)));
         return offers;
     }
 
-    /// <summary>Up to <paramref name="count"/> different entries (by position, so two entries of one card may both be drawn), each draw taking one out — the same roll pattern as
-    /// <see cref="Rewards.Draw"/>, over bazaar offers rather than spells (offers can share an id, which a by-id map could not).</summary>
-    private static IReadOnlyList<BazaarOffer> DrawOffers(IReadOnlyList<BazaarOffer> pool, int count, IRandom rng)
+    /// <summary>[E4a-tabs] The Universal bazaar entries at lanes 0..N (priced on the universal tab, x1.25), card-file order.</summary>
+    private static IReadOnlyList<BazaarOffer> UniversalEntries(ContentPack pack, RunPools pools, Run run)
     {
-        var left = pool.ToList();
+        var offers = new List<BazaarOffer>();
+        foreach (var s in pack.Spells)
+            if (pools.BazaarUniversalLane(s.Id) is int ul && ul >= 0 && ul <= run.Level)
+                offers.Add(new BazaarOffer(s with { Level = ul }, EntryPrice(s, ul, "universal", "universal", pools)));
+        return offers;
+    }
+
+    /// <summary>[E4a-tabs] The other-schools bazaar entries: the union of the six OTHER school bazaars, each card at its lowest other-school lane (0..N), priced on the other tab (x1.5), and the
+    /// hand-set price keyed on the school that holds it. Card-file order.</summary>
+    private static IReadOnlyList<BazaarOffer> OtherEntries(ContentPack pack, RunPools pools, Run run)
+    {
+        var offers = new List<BazaarOffer>();
+        foreach (var s in pack.Spells)
+            if (pools.OtherSchoolsBazaarLowest(run.School, s.Id) is { } o && o.Lane >= 0 && o.Lane <= run.Level)
+                offers.Add(new BazaarOffer(s with { Level = o.Lane }, EntryPrice(s, o.Lane, o.School, "other", pools)));
+        return offers;
+    }
+
+    /// <summary>[E4a-tabs/E4d] Up to <paramref name="count"/> different entries of one tab (by position, so two entries of one card may both be drawn). Each slot first rolls (when
+    /// <paramref name="versionChance"/> &gt; 0 and the pool still has a version) whether it is a version (B/C); then one pick roll from that side. When <paramref name="versionChance"/> is 0 the
+    /// versions are left out of the pool entirely (Arc 1), so no gate roll is consumed and no version can appear. Same pick pattern as <see cref="Rewards.Draw"/>.</summary>
+    private static IReadOnlyList<BazaarOffer> DrawTab(IReadOnlyList<BazaarOffer> pool, int count, IRandom rng, double versionChance)
+    {
+        var baseCards = pool.Where(o => o.Spell.VersionOf is null).ToList();
+        var versions = versionChance > 0 ? pool.Where(o => o.Spell.VersionOf is not null).ToList() : new List<BazaarOffer>();
         var picked = new List<BazaarOffer>();
-        while (picked.Count < count && left.Count > 0)
+        while (picked.Count < count && (baseCards.Count > 0 || versions.Count > 0))
         {
-            int i = (int)(rng.NextDouble() * left.Count);
-            picked.Add(left[i]);
-            left.RemoveAt(i);
+            bool wantVersion = versionChance > 0 && versions.Count > 0 && rng.NextDouble() < versionChance;
+            var from = wantVersion ? versions : (baseCards.Count > 0 ? baseCards : versions);
+            int i = (int)(rng.NextDouble() * from.Count);
+            picked.Add(from[i]);
+            from.RemoveAt(i);
         }
         return picked;
     }
@@ -211,8 +301,9 @@ public static class Bazaar
     }
 
     /// <summary>
-    /// Buy one copy of <paramref name="offer"/>'s spell. "Stock gone" is checked against <paramref name="stock"/>, the shelves the caller holds: the spell has to be on them
-    /// (matched by id, and the price paid is the shelf's own, never the caller's), and a sale takes it off, so the same offer can not be bought twice from one stock.
+    /// Buy one copy of <paramref name="offer"/>'s spell. "Stock gone" is checked against <paramref name="stock"/>, the shelves the caller holds: the offer has to be on them
+    /// (matched to the exact offer object the caller clicked, else by id for a rebuilt offer, and the price paid is the shelf's own, never the caller's), and a sale takes it off, so the
+    /// same offer can not be bought twice from one stock.
     /// Refused: not on the shelves; gold less than the price. On success the price leaves <see cref="Run.Gold"/> and one copy joins <see cref="Run.Collection"/>
     /// (on top of any copies already owned), and <see cref="Deal.Stock"/> is the shelves without it. With a <paramref name="pack"/> and <paramref name="addToDeck"/> (the setting "Add won cards to my deck", P1 note 7) the copy also goes into the run's deck when its limits allow (<see cref="Runs.GainCards"/>). The caller saves the run.
     /// </summary>
@@ -221,7 +312,12 @@ public static class Bazaar
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(stock);
         ArgumentNullException.ThrowIfNull(offer);
+        // [E4a-tabs] Match the EXACT offer the caller clicked, by reference: a card in two tabs (its school entry AND its dearer Universal entry) is two offers that share an id, so matching by id
+        // would always take the first (school) one and buy the wrong entry at the wrong price. Both screens pass the stock's own offer object, so the reference match is the normal path. Fall back
+        // to the first id match only defensively, for a caller that rebuilt the offer (not one of the stock's own objects).
         int at = -1;
+        for (int i = 0; i < stock.Spells.Count && at < 0; i++)
+            if (ReferenceEquals(stock.Spells[i], offer)) at = i;
         for (int i = 0; i < stock.Spells.Count && at < 0; i++)
             if (stock.Spells[i].Spell.Id == offer.Spell.Id) at = i;
         if (at < 0) return new Deal(run, false, $"'{offer.Spell.Id}' is not on sale (already bought, or not on these shelves).") { Stock = stock };
@@ -231,14 +327,30 @@ public static class Bazaar
         var paid = run with { Gold = run.Gold - price };
         // A won card (P1 note 7): into the collection, and into the deck too when the setting is on and the limits allow (Runs.GainCards). No pack = the collection only, as before.
         var bought = pack is null ? Runs.WithCards(paid, new[] { offer.Spell }) : Runs.GainCards(paid, new[] { offer.Spell }, pack, Runs.DefaultDestination(addToDeck));
-        var left = new BazaarStock(stock.Spells.Where((_, i) => i != at).ToArray(), stock.Gear);
+        // [E4a-tabs] Remove the sold entry from the flat list and from whichever tab holds that same reference (a no-op on the tabs for a no-file / hand-built stock, whose tabs are empty).
+        var removed = stock.Spells[at];
+        var left = stock with
+        {
+            Spells = stock.Spells.Where((_, i) => i != at).ToArray(),
+            SchoolSpells = stock.SchoolSpells.Where(o => !ReferenceEquals(o, removed)).ToArray(),
+            UniversalSpells = stock.UniversalSpells.Where(o => !ReferenceEquals(o, removed)).ToArray(),
+            OtherSpells = stock.OtherSpells.Where(o => !ReferenceEquals(o, removed)).ToArray(),
+        };
         return new Deal(bought, true, null) { Stock = left };
     }
 
+    /// <summary>The list without its first element that matches, or the same list when none does.</summary>
+    private static IReadOnlyList<T> WithoutFirst<T>(IReadOnlyList<T> list, Func<T, bool> match)
+    {
+        int at = -1;
+        for (int i = 0; i < list.Count && at < 0; i++) if (match(list[i])) at = i;
+        return at < 0 ? list : list.Where((_, i) => i != at).ToArray();
+    }
+
     /// <summary>
-    /// Buy a piece of gear of the shelves: its id has to be in <paramref name="stock"/>'s gear and the price (<see cref="RunGear.Price"/>) is the pack's, never the caller's.
-    /// Refused: not on the shelves; gold less than the price. On success the price leaves <see cref="Run.Gold"/>, the piece joins <see cref="Run.GearBag"/> and
-    /// <see cref="Deal.Stock"/> is the shelves without it.
+    /// Buy a piece of gear of the shelves: its id has to be in <paramref name="stock"/>'s gear and the price is the shelf's own (<see cref="BazaarStock.GearOffers"/>, matched by id, first match —
+    /// so a discount piece [E4c] costs its discounted price), never the caller's. A piece with no offer falls back to full <see cref="RunGear.Price"/>. Refused: not on the shelves; gold less than
+    /// the price. On success the price leaves <see cref="Run.Gold"/>, the piece joins <see cref="Run.GearBag"/> and <see cref="Deal.Stock"/> is the shelves without it (its row or the discount list).
     /// </summary>
     public static Deal BuyGear(Run run, BazaarStock stock, ContentPack pack, string gearId)
     {
@@ -246,9 +358,17 @@ public static class Bazaar
         ArgumentNullException.ThrowIfNull(stock);
         ArgumentNullException.ThrowIfNull(pack);
         if (!stock.Gear.Contains(gearId)) return new Deal(run, false, $"'{gearId}' is not on sale (already bought, or not on these shelves).") { Stock = stock };
-        int price = RunGear.Price(pack.GearById(gearId));
+        int price = stock.GearOffers.FirstOrDefault(o => o.Id == gearId)?.Price ?? RunGear.Price(pack.GearById(gearId));
         if (run.Gold < price) return new Deal(run, false, $"It costs {price} gold and you have {run.Gold}.") { Stock = stock };
-        var left = new BazaarStock(stock.Spells, stock.Gear.Where(id => id != gearId).ToArray());
+        bool inRow1 = stock.GearRow1.Contains(gearId);
+        var left = stock with
+        {
+            Gear = WithoutFirst(stock.Gear, id => id == gearId),
+            GearOffers = WithoutFirst(stock.GearOffers, o => o.Id == gearId),
+            GearRow1 = inRow1 ? WithoutFirst(stock.GearRow1, id => id == gearId) : stock.GearRow1,
+            GearRow2 = inRow1 ? stock.GearRow2 : WithoutFirst(stock.GearRow2, id => id == gearId),
+            GearDiscount = WithoutFirst(stock.GearDiscount, o => o.Id == gearId),
+        };
         return new Deal(RunGear.Take(run, gearId) with { Gold = run.Gold - price }, true, null) { Stock = left };
     }
 

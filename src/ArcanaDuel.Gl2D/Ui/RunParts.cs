@@ -107,6 +107,11 @@ internal static class RunParts
         };
     }
 
+    /// <summary>[U1] Shows all of a piece's words (every stat, the deck line, every item card: the tile cuts them at a few lines) while the mouse rests on <paramref name="on"/>. The words are
+    /// the same <see cref="GearTile"/> lines, with no button and no limit; the tip is only made when it is wanted. The twin of the WPF <c>RunParts.GearTip</c>.</summary>
+    public static void GearTip(Element on, Gear piece, ContentPack pack) =>
+        on.ToolTip = new HoverTip(250, () => GearTile(piece, pack, null, lines: int.MaxValue, width: 300), HoverTip.Side.Top, () => HoverTip.OnScreen(on));
+
     // ---- the stage of an event page (C7): one framed board, laid out at a fixed size and scaled to the window ----
 
     /// <summary>[ours] The size the board of an event page is laid out at. <see cref="Stage"/> scales it to the room of the window (up to <see cref="MostScale"/> times, down to fit).</summary>

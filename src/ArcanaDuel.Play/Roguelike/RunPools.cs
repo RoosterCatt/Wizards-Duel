@@ -30,8 +30,14 @@ public sealed class RunPools
     private readonly Dictionary<string, Dictionary<string, int>> _bazaarPoolLane;   // school -> id -> min lane
     private readonly Dictionary<int, List<string>> _bazaarUniversal;
     private readonly Dictionary<string, int> _bazaarUniversalLane;                  // id -> min lane
-    private readonly HashSet<string> _bazaarAnySchool;                              // ids held by any of the seven school bazaars
     private readonly Dictionary<(string Pool, int Lane, string Id), int> _prices;
+
+    // [E4a] bazaar.factors: the multiplier each spell tab's computed price is scaled by (school / universal / other-schools).
+    private readonly double _factorSchool, _factorUniversal, _factorOther;
+
+    /// <summary>[E4a] The factor for each spell tab when <c>bazaar.factors</c> leaves it out (or gives a non-positive / non-numeric value): a school card at its own
+    /// price, a universal card a quarter dearer, an other-school card half dearer.</summary>
+    public const double DefaultSchoolFactor = 1.0, DefaultUniversalFactor = 1.25, DefaultOtherFactor = 1.5;
 
     // gear.pools[school][rowLevel] = piece ids; edited replaces a game piece (same id), custom adds a new one.
     private readonly Dictionary<string, Dictionary<int, List<string>>> _gearPools;
@@ -47,7 +53,7 @@ public sealed class RunPools
         Dictionary<string, Dictionary<int, List<string>>> spellPools, Dictionary<int, List<string>> spellUniversal,
         Dictionary<string, Dictionary<int, List<string>>> bazaarPools, Dictionary<int, List<string>> bazaarUniversal,
         Dictionary<(string, int, string), int> prices, Dictionary<string, Dictionary<int, List<string>>> gearPools,
-        IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom)
+        IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors)
     {
         _spellPools = spellPools;
         _spellUniversal = spellUniversal;
@@ -57,8 +63,8 @@ public sealed class RunPools
         _bazaarUniversal = bazaarUniversal;
         _bazaarUniversalLane = ReverseIndex(bazaarUniversal);
         _bazaarPoolLane = bazaarPools.ToDictionary(p => p.Key, p => ReverseIndex(p.Value), StringComparer.OrdinalIgnoreCase);
-        _bazaarAnySchool = bazaarPools.SelectMany(p => p.Value.SelectMany(l => l.Value)).ToHashSet(StringComparer.Ordinal);
         _prices = prices;
+        (_factorSchool, _factorUniversal, _factorOther) = factors;
 
         _gearPools = gearPools;
         EditedGear = edited;
@@ -106,8 +112,29 @@ public sealed class RunPools
     /// <summary>The lane a card sits at in the Universal bazaar; null = not sold there.</summary>
     public int? BazaarUniversalLane(string id) => Lane(_bazaarUniversalLane, id);
 
-    /// <summary>True when any of the seven school bazaars holds the card (for the Universal lane's +5 surcharge).</summary>
-    public bool AnySchoolBazaarHolds(string id) => _bazaarAnySchool.Contains(id);
+    /// <summary>[E4a-tabs] The lowest lane a card sits at in a school bazaar that is NOT <paramref name="ownSchool"/>, with the school that holds it (for the other-schools tab).
+    /// Ties on the lane are broken by the school id (ordinal), so the chosen pool — which the hand-set price keys on — is deterministic. Null = no other school bazaar holds it.</summary>
+    public (int Lane, string School)? OtherSchoolsBazaarLowest(string ownSchool, string id)
+    {
+        (int Lane, string School)? best = null;
+        foreach (var (school, map) in _bazaarPoolLane)
+        {
+            if (string.Equals(school, ownSchool, StringComparison.OrdinalIgnoreCase)) continue;
+            if (Lane(map, id) is int at && (best is null || at < best.Value.Lane || (at == best.Value.Lane && string.CompareOrdinal(school, best.Value.School) < 0)))
+                best = (at, school);
+        }
+        return best;
+    }
+
+    /// <summary>[E4a] The price multiplier of a spell tab: <c>"school"</c>, <c>"universal"</c> or <c>"other"</c> (the other-schools tab). From <c>bazaar.factors</c> when the file sets a
+    /// positive number for it, else the default (<see cref="DefaultSchoolFactor"/> / <see cref="DefaultUniversalFactor"/> / <see cref="DefaultOtherFactor"/>).</summary>
+    public double TabFactor(string tab) => (tab ?? "").ToLowerInvariant() switch
+    {
+        "school" => _factorSchool,
+        "universal" => _factorUniversal,
+        "other" => _factorOther,
+        _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, "A bazaar tab is \"school\", \"universal\" or \"other\"."),
+    };
 
     /// <summary>A price set by hand for one bazaar lane (<c>bazaar.prices[pool][lane][id]</c>); null = none, so the formula price is used.</summary>
     public int? Price(string pool, int lane, string id) => _prices.TryGetValue((pool, lane, id), out int p) ? p : null;
@@ -203,10 +230,27 @@ public sealed class RunPools
                 Pools(Child(spells, "pools")), Lanes(Child(spells, "universal")),
                 Pools(Child(bazaar, "pools")), Lanes(Child(bazaar, "universal")),
                 Prices(Child(bazaar, "prices")), GearPools(Child(gear, "pools")),
-                GearList(gear, "edited"), GearList(gear, "custom"));
+                GearList(gear, "edited"), GearList(gear, "custom"), Factors(Child(bazaar, "factors")));
         }
         catch { return null; }
     }
+
+    /// <summary>[E4a] <c>bazaar.factors</c> = <c>{"school":n,"universal":n,"other":n}</c> (ints or decimals; JSON may write 1.0 as 1). A missing, non-numeric or non-positive sub-key keeps
+    /// the default for that tab.</summary>
+    private static (double School, double Universal, double Other) Factors(JsonElement? el)
+    {
+        double school = DefaultSchoolFactor, universal = DefaultUniversalFactor, other = DefaultOtherFactor;
+        if (el is { ValueKind: JsonValueKind.Object } obj)
+        {
+            school = ReadFactor(obj, "school", school);
+            universal = ReadFactor(obj, "universal", universal);
+            other = ReadFactor(obj, "other", other);
+        }
+        return (school, universal, other);
+    }
+
+    private static double ReadFactor(JsonElement obj, string name, double fallback) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d) && d > 0 ? d : fallback;
 
     private static JsonElement? Child(JsonElement? parent, string name) =>
         parent is { } p && p.ValueKind == JsonValueKind.Object && p.TryGetProperty(name, out var c) ? c : (JsonElement?)null;

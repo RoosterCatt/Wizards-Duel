@@ -133,7 +133,10 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The Deck tab's Edit: the editor over the run's collection, at the run's level. A run with no deck yet starts from a ready-made one.</summary>
-    private void ShowRunDeck()
+    private void ShowRunDeck() => ShowRunDeckFrom(() => ShowRunMap(BackpackPopup.Tab.Deck));
+
+    /// <summary>The deck editor over the run's collection; <paramref name="back"/> shows the page it was opened from (the map's backpack, or the bazaar, U31) once it is closed.</summary>
+    private void ShowRunDeckFrom(Action back)
     {
         var run = _run!;
         var deck = run.Deck ?? DeckRules.Ready(RunPack, run.School, DuelFormat.PvE, run.Level).FirstOrDefault() ?? _decks!.Chosen(run.School);
@@ -141,7 +144,7 @@ internal sealed partial class MainWindow
         var gear = new DeckGear(() => RunGear.Limits(_run!, RunPack), () => RunGear.ItemCardSources(_run!, RunPack), (piece, card) => _run = RunGear.SwitchItemCard(_run!, RunPack, piece, card),
             Clear: () => _run = Runs.ClearDeck(_run!, RunPack), IsOff: (piece, card) => RunGear.IsItemCardOff(_run!, piece, card));
         var editor = new DeckEditor(RunPack, deck, run.Level, Runs.DeckPool(run, deck), made => _run = Runs.WithDeck(_run!, made), schoolLocked: true, gear: gear);
-        editor.Closed += () => ShowRunMap(BackpackPopup.Tab.Deck);
+        editor.Closed += back;
         Content = editor;
     }
 
@@ -156,6 +159,11 @@ internal sealed partial class MainWindow
         }
         var page = new RunEventPage(_run!, node, RunPack) { AddWonCardsToDeck = _settings.AddWonCardsToDeck };
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Content = page; page.FightEnded(step); });
+        page.DeckEditWanted += () =>                // U31: the bazaar's Edit deck: the editor works on the page's own run (_run is the one before the node) and the bazaar gets the edited run back
+        {
+            _run = page.Run;
+            ShowRunDeckFrom(() => { Content = page; page.DeckEdited(_run!); });
+        };
         page.Finished += step => AfterStep(node, step);
         page.Closed += ShowModes;
         Content = page;

@@ -45,6 +45,11 @@ public sealed class RunEventPagesTests
     private static StickerBorder[] Tiles(FrameworkElement page, string prefix) =>
         Sta.Descendants(page).OfType<StickerBorder>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith(prefix, StringComparison.Ordinal)).ToArray();
 
+    /// <summary>The gear tiles inside the panel with this automation id (a bazaar gear row or the discount column).</summary>
+    private static StickerBorder[] RowTiles(FrameworkElement page, string rowId) =>
+        Sta.Descendants(Sta.Descendants(page).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == rowId))
+            .OfType<StickerBorder>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)).ToArray();
+
     /// <summary>The pages of <c>--shot</c> that are event, reward and run-end pages (the board kind), with their names.</summary>
     private static List<(string Name, FrameworkElement Page)> BoardPages()
     {
@@ -174,23 +179,30 @@ public sealed class RunEventPagesTests
     });
 
     [Fact]
-    public void ABazaarPage_ShowsTheSixPiecesOfGearBesideTheSpells_AndFillsTheWindow() => Quiet(() =>
+    public void ABazaarPage_ShowsTwoRowsOfFourPiecesOfGearBesideTheSpells_AndFillsTheWindow() => Quiet(() =>
     {
+        // E4b (re-pinned from "the six pieces of gear"): the bazaar sells two rows of Bazaar.GearRowSlots (4) pieces, so 8 with no pool file (the discount list is empty without file rows).
         var run = Runs.New(7, "fire", 2, Pack) with { Gold = 900 };
         var page = new RunEventPage(run, At(EventKind.Bazaar, 50), Pack);
         Sta.Layout(page, 1280, 720);
-        Assert.Equal(Bazaar.GearSlots, page.Stock.Gear.Count);
-        Assert.Equal(Bazaar.GearSlots, Tiles(page, "Gear_").Length);                     // the gear is on the page, not only the cards
+        Assert.False(page.HasTabs);                                                      // no file: today's flat spell list, no tabs
+        Assert.Equal(2 * Bazaar.GearRowSlots, page.Stock.Gear.Count);
+        Assert.Equal(Bazaar.GearRowSlots, page.Stock.GearRow1.Count);
+        Assert.Equal(Bazaar.GearRowSlots, page.Stock.GearRow2.Count);
+        Assert.Equal(2 * Bazaar.GearRowSlots, Tiles(page, "Gear_").Length);              // the gear is on the page, not only the cards
+        Assert.Equal(Bazaar.GearRowSlots, RowTiles(page, "BazaarGearRow1").Length);       // one row on top ...
+        Assert.Equal(Bazaar.GearRowSlots, RowTiles(page, "BazaarGearRow2").Length);       // ... and one under it
         Assert.Equal(Bazaar.SpellSlots, Sta.Descendants(page).OfType<CardControl>().Count());
-        foreach (string id in page.Stock.Gear) Assert.Single(Tiles(page, $"Gear_{id}"));
+        foreach (string id in page.Stock.GearRow1) Assert.Contains(id, RowTiles(page, "BazaarGearRow1").Select(t => AutomationProperties.GetAutomationId(t)).Select(i => i["Gear_".Length..]));
         Assert.Contains("Spells", Words(page));
         Assert.Contains("Gear", Words(page));
-        // CONTROL: a bought piece leaves the shelf and the page.
-        string bought = page.Stock.Gear[0];
+        // CONTROL: a bought piece leaves the shelf and the page (one tile fewer; no tab was ever shown).
+        string bought = page.Stock.GearRow1[0];
+        int copies = page.Stock.Gear.Count(g => g == bought);
         page.BuyGear(bought);
         Sta.Layout(page, 1280, 720);
-        Assert.Equal(Bazaar.GearSlots - 1, Tiles(page, "Gear_").Length);
-        Assert.Empty(Tiles(page, $"Gear_{bought}"));
+        Assert.Equal(2 * Bazaar.GearRowSlots - 1, Tiles(page, "Gear_").Length);
+        Assert.Equal(copies - 1, Tiles(page, $"Gear_{bought}").Length);
     });
 
     [Fact]
