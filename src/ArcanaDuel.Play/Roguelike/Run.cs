@@ -37,4 +37,9 @@ public sealed record Run(
     /// deck, as before, and a save from before this field has none. A key whose piece is no longer worn is dropped when the gear changes (<see cref="RunGear.Equip"/>, <see cref="RunGear.Unequip"/>),
     /// so a piece put on again brings all its cards. Not part of the save <see cref="CurrentVersion"/>: an old save loads with the empty list.</summary>
     public IReadOnlyList<string> ItemCardsOff { get; init; } = Array.Empty<string>();
+
+    /// <summary>[U37, ours] The ids of the cards the run has GAINED since the deck editor was last opened and left (<see cref="Runs.GainCards"/> adds each one, once; leaving the editor empties the list:
+    /// <see cref="Runs.ClearNewCards"/>). The deck editor puts a small star on the tile of a card whose FAMILY has an id in it (any version of the card: the tile stands for all its versions). A new run has
+    /// none, and a save from before this field loads with the empty list. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public IReadOnlyList<string> NewCardIds { get; init; } = Array.Empty<string>();
 }

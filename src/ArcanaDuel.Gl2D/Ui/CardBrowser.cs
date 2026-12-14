@@ -113,6 +113,12 @@ public sealed class CardBrowser : Border
     /// answer changes.</summary>
     public Func<Spell, string?>? BadgeOf { get; set; }
 
+    /// <summary>[U37] True for a card that gets a small star on its tile (a card gained since the owner was last left). Call <see cref="RefreshBadges"/> when an answer changes.</summary>
+    public Func<Spell, bool>? StarOf { get; set; }
+
+    /// <summary>True when the tile of this card (its id, on screen now) carries the star. For tests.</summary>
+    internal bool IsStarred(Spell spell) => _slots.Any(s => s.Spell?.Id == spell.Id && s.Visibility == Visibility.Visible && s.Starred);
+
     /// <summary>Shows only the cards of these schools, as if they had been clicked in the filter row.</summary>
     public void ShowSchools(params string[] schools)
     {
@@ -454,7 +460,9 @@ public sealed class CardBrowser : Border
 
     private void SetBadge(Slot slot)
     {
-        if (slot.Spell is { } spell) slot.SetBadge(BadgeOf?.Invoke(spell));
+        if (slot.Spell is not { } spell) return;
+        slot.SetBadge(BadgeOf?.Invoke(spell));
+        slot.SetStar(StarOf?.Invoke(spell) ?? false);
     }
 
     private SchoolHeading Heading(string school)
@@ -563,6 +571,7 @@ public sealed class CardBrowser : Border
         };
         private readonly TextBlock _badgeText = PageParts.Label("", 14, Palette.Paper, bold: true);
         private readonly Border _badge;
+        private readonly StarGlyph _star = new();
 
         public Slot(CardBrowser owner)
         {
@@ -580,6 +589,7 @@ public sealed class CardBrowser : Border
             stack.Children.Add(_card);
             stack.Children.Add(_hover);
             stack.Children.Add(_badge);
+            stack.Children.Add(_star);
             Child = stack;
         }
 
@@ -604,6 +614,16 @@ public sealed class CardBrowser : Border
             if ((_badgeText.Text == (text ?? "")) && (_badge.Visibility == Visibility.Visible) == !string.IsNullOrEmpty(text)) return;
             _badgeText.Text = text ?? "";
             _badge.Visibility = string.IsNullOrEmpty(text) ? Visibility.Hidden : Visibility.Visible;
+            Dirty = true;
+        }
+
+        /// <summary>[U37] True while the small star of a card gained since the deck editor was last left is on the tile.</summary>
+        public bool Starred => _star.Visibility == Visibility.Visible;
+
+        public void SetStar(bool on)
+        {
+            if (Starred == on) return;
+            _star.Visibility = on ? Visibility.Visible : Visibility.Hidden;
             Dirty = true;
         }
 
@@ -700,6 +720,35 @@ public sealed class CardBrowser : Border
             BorderBrush = ink, BorderThickness = new Thickness(1.2), Child = glyph, Margin = new Thickness(0, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
         };
+    }
+
+    /// <summary>[U37] The small gold star at the top of a tile: a five-pointed path in a 0 to 100 box, scaled to fit (the WPF twin is a <c>Path</c> of the same points).</summary>
+    private sealed class StarGlyph : Element
+    {
+        private static readonly Geometry Shape = GlTheme.ParseGeometry("M50 3 L61 37 L97 37 L68 58 L79 92 L50 71 L21 92 L32 58 L3 37 L39 37 Z");
+        private static readonly Brush Fill = GlTheme.Brush("#ffd23f");
+        private static readonly Pen Edge = CardShapes.RoundPen("#7a5a00", 6);
+
+        public StarGlyph()
+        {
+            Width = 28;
+            Height = 28;
+            HorizontalAlignment = HorizontalAlignment.Center;
+            VerticalAlignment = VerticalAlignment.Top;
+            Margin = new Thickness(0, 4, 0, 0);
+            IsHitTestVisible = false;
+            Visibility = Visibility.Hidden;
+        }
+
+        public override void OnRender(DrawingContext dc)
+        {
+            double side = Math.Min(RenderBounds.Width, RenderBounds.Height);
+            if (side <= 0) return;
+            double k = side / 100.0;
+            dc.PushTransform(new Matrix2D((float)k, 0, 0, (float)k, (float)(RenderBounds.X + (RenderBounds.Width - side) / 2), (float)(RenderBounds.Y + (RenderBounds.Height - side) / 2)));
+            dc.DrawGeometry(Fill, Edge, Shape);
+            dc.Pop();
+        }
     }
 
     /// <summary>The plain ring of a school that has no mark of its own.</summary>

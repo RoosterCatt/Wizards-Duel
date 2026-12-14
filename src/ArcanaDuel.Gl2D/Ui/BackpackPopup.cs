@@ -12,7 +12,7 @@ using RogueRun = ArcanaDuel.Play.Roguelike.Run;
 namespace ArcanaDuel.Gl2D.Ui;
 
 /// <summary>
-/// The backpack of a run, a popup over the map (never in a duel): Gear (the worn pieces on the wizard, the bag, equip, compare and sell), Deck, Settings (sound, music and speed: the Sandbox
+/// The backpack of a run, a popup over the map (never in a duel): Gear (the worn pieces on the wizard, the bag, equip, compare and sell), Stats (the wizard's numbers, U34), Deck, Settings (sound, music and speed: the Sandbox
 /// Options do not apply in a run) and Save. It shows and asks; <see cref="RunGear"/> and <see cref="Bazaar"/> decide every change of the gear and the router saves, so <see cref="Save"/> is
 /// the router's own save and its answer is shown here. The Gl2D twin of the WPF <c>BackpackPopup</c>. Like the parchment dialog <see cref="Sketch.Ask"/> it is a dim sheet laid over the page: it takes
 /// every click and the keys (Esc closes it) while it is up, and a click on the dim sheet outside the board closes it.
@@ -22,15 +22,16 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// </summary>
 internal sealed class BackpackPopup : Border
 {
-    public enum Tab { Gear, Deck, Settings, Save }
+    public enum Tab { Gear, Stats, Deck, Settings, Save }
 
-    private const double GearBoardMost = 1120, BoardMargin = 24, RowStep = 39;
+    private const double GearBoardMost = 1120, BoardMargin = 24, RowStep = 39, TabWidth = 96;     // five tabs and Close must fit the 720 board
 
     private RogueRun _run;
     private readonly ContentPack _pack;
     private PlaySpeed _speed;
     private bool _addWon;
     private bool _keepCopy;
+    private bool _equipGear;
     private Tab _tab;
     private readonly StickerBorder _board;
     private readonly List<(Tab Tab, PickButton Pick)> _tabs = new();
@@ -58,6 +59,8 @@ internal sealed class BackpackPopup : Border
     public event Action<PlaySpeed>? SpeedChosen;
     /// <summary>"Add won cards to my deck" was switched (P1 note 7): the router saves it with the other settings.</summary>
     public event Action<bool>? AddWonChosen;
+    /// <summary>"Equip new gear" was switched (U38): the router saves it with the other settings.</summary>
+    public event Action<bool>? EquipGearChosen;
     /// <summary>"Keep a copy of the run save at every reward pick" was switched (U40): saved with the other settings.</summary>
     public event Action<bool>? KeepCopyChosen;
     /// <summary>The gear changed (a piece put on, taken off or sold): the run as it is now. The router keeps and saves it.</summary>
@@ -65,18 +68,18 @@ internal sealed class BackpackPopup : Border
     /// <summary>The router's save of the run; false when it could not be written.</summary>
     public Func<bool>? Save { get; set; }
 
-    public BackpackPopup(RogueRun run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false)
+    public BackpackPopup(RogueRun run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true)
     {
-        (_run, _speed, _tab, _addWon, _keepCopy) = (run, speed, first, addWonToDeck, keepRunSaveCopies);
+        (_run, _speed, _tab, _addWon, _keepCopy, _equipGear) = (run, speed, first, addWonToDeck, keepRunSaveCopies, equipNewGear);
         _pack = pack ?? SampleContent.StarterPack;
         Background = GlTheme.Brush("#cc0d2527");
         Focusable = true;
 
         var panel = new StackPanel();
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        foreach (var (tab, text) in new[] { (Tab.Gear, "Gear"), (Tab.Deck, "Deck"), (Tab.Settings, "Settings"), (Tab.Save, "Save") })
+        foreach (var (tab, text) in new[] { (Tab.Gear, "Gear"), (Tab.Stats, "Stats"), (Tab.Deck, "Deck"), (Tab.Settings, "Settings"), (Tab.Save, "Save") })
         {
-            var pick = new PickButton(text, 120, null);
+            var pick = new PickButton(text, TabWidth, null);
             var captured = tab;
             pick.Tapped += () => Show(captured);
             _tabs.Add((tab, pick));
@@ -133,6 +136,7 @@ internal sealed class BackpackPopup : Border
         _content.Child = tab switch
         {
             Tab.Gear => GearTab(),
+            Tab.Stats => StatsTab(),
             Tab.Deck => DeckTab(),
             Tab.Settings => SettingsTab(),
             _ => SaveTab(),
@@ -260,6 +264,7 @@ internal sealed class BackpackPopup : Border
         {
             row.Entered = () => Preview(piece);
             row.Left = () => Preview(PickedPiece());
+            RunParts.GearTip(row, piece, _pack);                                       // U1: all its stats while the mouse rests on the row
         }
         return row;
     }
@@ -292,6 +297,7 @@ internal sealed class BackpackPopup : Border
         row.Entered = () => Preview(piece);
         row.Left = () => Preview(PickedPiece());
         row.Picked = () => Select(piece.Id);
+        RunParts.GearTip(row, piece, _pack);                                           // U1: all its stats while the mouse rests on the row
         _bag[piece.Id] = (row, equip, sell);
         return row;
     }
@@ -400,6 +406,77 @@ internal sealed class BackpackPopup : Border
         RunChanged?.Invoke(_run);
     }
 
+    // ---- the stats tab (U34) ----
+
+    /// <summary>The columns of the table, in order; the rows are the seven schools in <see cref="DuelSetup.Schools"/> order.</summary>
+    internal static readonly IReadOnlyList<string> StatsColumns = new[] { "School", "Damage", "Resist", "Accuracy", "Critical", "Block", "Pierce" };
+    private const double SchoolColumn = 92, StatColumn = 88;
+    private readonly List<(string Label, string Text)> _statsSummary = new();
+    private readonly List<IReadOnlyList<string>> _statsTable = new();
+
+    /// <summary>The four lead numbers of the Stats tab as shown (label, words): level, maximum health, power pip chance, starting pips. Empty while another tab is shown.</summary>
+    internal IReadOnlyList<(string Label, string Text)> StatsSummary => _statsSummary;
+    /// <summary>The seven rows of the table as shown, one string for each of <see cref="StatsColumns"/> (the school's name first). Empty while another tab is shown.</summary>
+    internal IReadOnlyList<IReadOnlyList<string>> StatsTable => _statsTable;
+
+    /// <summary>A fraction as a percent the way the Gear tab words one ("12%", one decimal only when it has one); the number is <see cref="RunStats"/>'s, only its words are made here.</summary>
+    internal static string Percent(double fraction) => GearText.Plain(Math.Round(fraction * 100.0, 1, MidpointRounding.AwayFromZero), true);
+
+    /// <summary>The wizard's numbers as the duel will use them (base wizard and everything worn): all read off <see cref="RunStats.For"/>, nothing worked out here.</summary>
+    private Element StatsTab()
+    {
+        _statsSummary.Clear();
+        _statsTable.Clear();
+        var stats = RunStats.For(_run, _pack);
+        var stack = new StackPanel();
+
+        var lead = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        lead.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        var summary = new (string Label, string Text)[]
+        {
+            ("Level", stats.Level.ToString()),
+            ("Max health", stats.MaxHealth.ToString()),
+            ("Power pip chance", Percent(stats.PowerPipChance)),
+            ("Starting pips", stats.StartingPips.ToString()),
+        };
+        for (int i = 0; i < summary.Length; i++)
+        {
+            lead.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+            var cell = new StackPanel();
+            cell.Children.Add(PageParts.Text(summary[i].Label, 14, PageParts.Quiet));
+            cell.Children.Add(PageParts.Text(summary[i].Text, 20, Palette.Paper, 0, bold: true));
+            Grid.SetColumn(cell, i);
+            lead.Children.Add(cell);
+            _statsSummary.Add(summary[i]);
+        }
+        stack.Children.Add(lead);
+
+        stack.Children.Add(StatsRow(StatsColumns, header: true));
+        foreach (var school in stats.Schools)
+        {
+            var cells = new[] { Palette.SchoolName(school.School), Percent(school.Damage), Percent(school.Resist), Percent(school.Accuracy), Percent(school.Critical), Percent(school.Block), Percent(school.Pierce) };
+            _statsTable.Add(cells);
+            stack.Children.Add(StatsRow(cells, header: false));
+        }
+        return stack;
+    }
+
+    private static Border StatsRow(IReadOnlyList<string> cells, bool header)
+    {
+        var grid = new Grid { Height = header ? 24 : 30 };
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        for (int i = 0; i < cells.Count; i++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(i == 0 ? SchoolColumn : StatColumn)));
+            var text = PageParts.Text(cells[i], header ? 14 : 16, header ? PageParts.Quiet : Palette.Paper, bold: header || i == 0);
+            text.VerticalAlignment = VerticalAlignment.Center;
+            if (i > 0) text.HorizontalAlignment = HorizontalAlignment.Center;
+            Grid.SetColumn(text, i);
+            grid.Children.Add(text);
+        }
+        return new Border { Child = grid, Background = header ? null : GlTheme.FeltDeep, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(0, 0, 0, 4) };
+    }
+
     private Element DeckTab()
     {
         var stack = new StackPanel();
@@ -466,6 +543,18 @@ internal sealed class BackpackPopup : Border
             addWon.Children.Add(pick);
         }
         stack.Children.Add(addWon);
+        stack.Children.Add(PageParts.Text("Equip new gear", 17, Sketch.Letters, bottom: 4, bold: true));
+        stack.Children.Add(RunParts.Words("On: a piece of gear you win or buy is put on at once when you can wear it and its slot is empty or it is the same level or higher than the piece you wear there (that piece goes to your bag). Off: every piece goes to your bag. Each gear page also has an Equip box that starts as this says, for that one piece only.", 15, PageParts.Quiet, 6));
+        var equipGear = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
+        foreach (var (on, text) in new[] { (true, "On"), (false, "Off") })
+        {
+            var pick = new PickButton(text, 110, null) { On = on == _equipGear };
+            var captured = on;
+            pick.Tapped += () => { _equipGear = captured; EquipGearChosen?.Invoke(captured); Show(Tab.Settings); };
+            _equipGearPicks.Add((on, pick));
+            equipGear.Children.Add(pick);
+        }
+        stack.Children.Add(equipGear);
         stack.Children.Add(PageParts.Text("Keep a copy of the run save at every reward pick", 17, Sketch.Letters, bottom: 4, bold: true));
         stack.Children.Add(RunParts.Words("On: each time you pick a reward, the game also writes a copy of your run, named with the time, in the folder run-copies beside your saved run (the newest 20 are kept). It is only for looking at a pick that went missing. Off: nothing extra is written.", 15, PageParts.Quiet, 6));
         var keepCopy = new StackPanel { Orientation = Orientation.Horizontal };
@@ -486,6 +575,12 @@ internal sealed class BackpackPopup : Border
     /// <summary>The setting "Add won cards to my deck" as the popup shows it, and its On and Off buttons (for tests).</summary>
     internal bool AddWonToDeck => _addWon;
     internal PickButton AddWonButton(bool on) => _addWonPicks.Last(p => p.On == on).Pick;
+
+    private readonly List<(bool On, PickButton Pick)> _equipGearPicks = new();
+
+    /// <summary>The setting "Equip new gear" as the popup shows it, and its On and Off buttons (for tests).</summary>
+    internal bool EquipNewGear => _equipGear;
+    internal PickButton EquipGearButton(bool on) => _equipGearPicks.Last(p => p.On == on).Pick;
 
     private readonly List<(bool On, PickButton Pick)> _keepCopyPicks = new();
 

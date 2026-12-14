@@ -506,26 +506,28 @@ public class RunGearTests
     [Fact]
     public void ItemCardsAreExtraCardsOfTheMainDeck_NotInTheDeckAndNotCounted()
     {
-        // gear.grand-frost-stick: a wand with 1 Death Shield (the numbers of OUR card, so it points at the pack spell) and 4 item-only 110-damage cards of its own. The deck is 2 cards; the duel's main deck is 2 + 5.
+        // gear.grand-frost-stick: a wand with a Death Shield (the numbers of OUR card, so it points at the pack spell) and an item-only 110-damage strike card of its own. [U22, E5b] the
+        // wand rule scales only the STRIKE (item.ice.mitten-nip 4->5) and leaves the gift Death Shield at 1, so the wand now brings 1 Death Shield + 5 item-only cards = 6 extras. The deck
+        // is 2 cards; the duel's main deck is 2 + 6 = 8. With 8 > 7 the opening hand is a random 7-of-8 draw, so the item-card facts are read the deterministic way the duel builds them.
         var deck = new Deck("test.deck", "test", "fire", new[] { new DeckCard("sun.pinch-of-salt", 1), new DeckCard("death.shroud-veil", 1) });
-        var (built, peek) = OneDuel(new[] { "gear.grand-frost-stick" }, ("sun.pinch-of-salt", 1), ("death.shroud-veil", 1));
+        var (built, _) = OneDuel(new[] { "gear.grand-frost-stick" }, ("sun.pinch-of-salt", 1), ("death.shroud-veil", 1));
         var piles = built.State.TeamA[0].Cards!;
-        Assert.Equal(7, piles.MainCount + piles.Hand.Count);
-        Assert.Equal(2, DeckRules.Count(deck, false));                       // the deck itself is still 2 cards: the 5 are not in it
-        Assert.Equal(5, peek.Hand!.Count(c => c.IsItem));                    // five item cards...
-        Assert.Equal(2, peek.Hand!.Count(c => !c.IsItem));                   // ...beside the deck's own two
-        // STACKING: the item copy of Death Shield sits beside the deck's own copy: two of the same spell in one hand (an item copy is EXTRA).
-        Assert.Equal(2, peek.Hand!.Count(c => c.Spell.Id == "death.shroud-veil"));
-        Assert.Equal(1, peek.Hand!.Count(c => c.Spell.Id == "death.shroud-veil" && !c.IsItem));
-        // The four others are the item-only spell with ITS OWN numbers (110 damage, 0 pips), not any card of the deck.
-        Assert.Equal(4, peek.Hand!.Count(c => c.IsItem && c.Spell.Id == "item.ice.mitten-nip" && c.Spell.ItemOnly));
+        Assert.Equal(8, piles.MainCount + piles.Hand.Count);                 // deck 2 + 6 item cards
+        Assert.Equal(2, DeckRules.Count(deck, false));                       // the deck itself is still 2 cards: the 6 are not in it
+        var extras = DuelSetup.ItemCardsOf(Pack, new[] { Pack.GearById("gear.grand-frost-stick") });
+        Assert.Equal(6, extras.Count);                                       // six extra item cards the wand brings into the main deck
+        // STACKING: 1 is Death Shield, the SAME spell as the deck's own copy (so an item copy stacks beside it) and it points at OUR pack spell, not an item-only one.
+        Assert.Equal(1, extras.Count(s => s.Id == "death.shroud-veil" && !s.ItemOnly));
+        // The other 5 are the item-only strike spell with ITS OWN numbers (110 damage, 0 pips), not any card of the deck.
+        Assert.Equal(5, extras.Count(s => s.Id == "item.ice.mitten-nip" && s.ItemOnly));
+        var hail = Pack.Spell("item.ice.mitten-nip");
+        Assert.Equal((0, 110), (hail.PipCost, ((DamageEffect)hail.Effects[0]).Min));
         Assert.DoesNotContain(deck.Cards, c => c.SpellId.StartsWith("item.", StringComparison.Ordinal));
-        // CONTROL: no gear, no item cards.
+        // CONTROL: no gear, no item cards (the 2-card deck fits the opening hand whole, so this stays deterministic).
         var (bare, bp) = OneDuel(null, ("sun.pinch-of-salt", 1), ("death.shroud-veil", 1));
         Assert.Equal(2, bare.State.TeamA[0].Cards!.MainCount + bare.State.TeamA[0].Cards!.Hand.Count);
         Assert.DoesNotContain(bp.Hand!, c => c.IsItem);
-        // The ids of the deck's own cards are what they were (item cards come after the side deck's).
-        Assert.Equal(new[] { 1, 2 }, peek.Hand!.Where(c => !c.IsItem).Select(c => c.Id).Order());
+        Assert.Empty(DuelSetup.ItemCardsOf(Pack, Array.Empty<Gear>()));
     }
 
     [Fact]
@@ -574,7 +576,9 @@ public class RunGearTests
     [Fact]
     public void ItemCardsCanNotBeEnchanted_TheDecksOwnCopyCan()
     {
-        var (_, peek) = OneDuel(new[] { "gear.grand-frost-stick" }, ("sun.pinch-of-salt", 1), ("myth.dusk-flutter", 1));
+        // [U22] gear.scuffed-plain-wand (a L5 wand) brings 4 item cards (Gear.WandHits(5) = 4); with the 2-card deck that is 6 <= 7, so the whole deck is still drawn into the opening hand
+        // deterministically (a bigger wand such as grand-frost-stick now gives 10, which would make the hand a random 7-of-12 and this card-by-card proof non-deterministic).
+        var (_, peek) = OneDuel(new[] { "gear.scuffed-plain-wand" }, ("sun.pinch-of-salt", 1), ("myth.dusk-flutter", 1));
         var enchant = peek.Hand!.Single(c => c.Spell.Id == "sun.pinch-of-salt");
         var own = peek.Hand!.Single(c => c.Spell.Id == "myth.dusk-flutter" && !c.IsItem);
         var item = peek.Hand!.First(c => c.IsItem && c.Spell.ItemOnly);          // an item-only spell: it can not be enchanted either

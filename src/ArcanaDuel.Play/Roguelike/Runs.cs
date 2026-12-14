@@ -90,12 +90,19 @@ public static class Runs
         ArgumentNullException.ThrowIfNull(cards);
         ArgumentNullException.ThrowIfNull(pack);
         var won = cards.ToList();
-        var gained = WithCards(run, won);
+        var gained = WithCards(run, won) with { NewCardIds = run.NewCardIds.Concat(won.Select(c => c.Id)).Distinct(StringComparer.Ordinal).ToArray() };      // U37: a gained card is "new" until the editor is left
         if (dest == CardDestination.Collection || gained.Deck is not { } deck) return gained;
         bool treasure = dest == CardDestination.Treasure;
         var limits = RunGear.Limits(gained, pack);
         foreach (var card in won) deck = DeckRules.Add(deck, card, treasure, limits);
         return gained with { Deck = deck };
+    }
+
+    /// <summary>[U37] The run with its "new cards" list emptied: called when the player leaves the deck editor, so the next time it is opened only the cards gained since carry a star.</summary>
+    public static Run ClearNewCards(Run run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return run.NewCardIds.Count == 0 ? run : run with { NewCardIds = Array.Empty<string>() };
     }
 
     /// <summary>Back-compat shorthand (pre-U36, the "Add won cards to my deck" setting): the main deck when <paramref name="addToDeck"/>, else the collection only. New reward pages pass the 3-way <see cref="CardDestination"/>.</summary>

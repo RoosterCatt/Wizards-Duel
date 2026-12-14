@@ -351,8 +351,9 @@ public static class Bazaar
     /// Buy a piece of gear of the shelves: its id has to be in <paramref name="stock"/>'s gear and the price is the shelf's own (<see cref="BazaarStock.GearOffers"/>, matched by id, first match —
     /// so a discount piece [E4c] costs its discounted price), never the caller's. A piece with no offer falls back to full <see cref="RunGear.Price"/>. Refused: not on the shelves; gold less than
     /// the price. On success the price leaves <see cref="Run.Gold"/>, the piece joins <see cref="Run.GearBag"/> and <see cref="Deal.Stock"/> is the shelves without it (its row or the discount list).
+    /// [U38] With <paramref name="equip"/> on (the screen's "Equip" tick) the piece is worn at once when <see cref="RunGear.WearsOnGain"/> says so, else it goes to the bag as before (default off: today's buy).
     /// </summary>
-    public static Deal BuyGear(Run run, BazaarStock stock, ContentPack pack, string gearId)
+    public static Deal BuyGear(Run run, BazaarStock stock, ContentPack pack, string gearId, bool equip = false)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(stock);
@@ -369,7 +370,7 @@ public static class Bazaar
             GearRow2 = inRow1 ? stock.GearRow2 : WithoutFirst(stock.GearRow2, id => id == gearId),
             GearDiscount = WithoutFirst(stock.GearDiscount, o => o.Id == gearId),
         };
-        return new Deal(RunGear.Take(run, gearId) with { Gold = run.Gold - price }, true, null) { Stock = left };
+        return new Deal(RunGear.Gain(run, pack, gearId, equip) with { Gold = run.Gold - price }, true, null) { Stock = left };       // U38: with equip on, worn at once when it fits (else the bag, as before)
     }
 
     /// <summary>

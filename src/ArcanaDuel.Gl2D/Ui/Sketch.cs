@@ -231,14 +231,16 @@ public static class Sketch
         private readonly TickMark mark = new() { Visibility = Visibility.Collapsed };
         private bool on;
 
-        public OptionBox(string label)
+        /// <param name="label">The words next to the box.</param>
+        /// <param name="labelColour">The colour of the words (U38: the gear pages put the box on the felt, so their words are paper); null = the ink of the parchment.</param>
+        public OptionBox(string label, string? labelColour = null)
         {
             Focusable = true;
             Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));       // the words are part of the box: a click on them ticks it
             Margin = new Thickness(0, 14, 0, 0);
             HorizontalAlignment = HorizontalAlignment.Center;
             square.Child = mark;
-            var words = new TextBlock { Text = label, FontSize = 16, Foreground = GlTheme.Brush(ParchmentInk), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var words = new TextBlock { Text = label, FontSize = 16, Foreground = GlTheme.Brush(labelColour ?? ParchmentInk), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { square, words } };
         }
 
@@ -246,8 +248,18 @@ public static class Sketch
         public bool IsOn
         {
             get => on;
-            set { on = value; mark.Visibility = on ? Visibility.Visible : Visibility.Collapsed; OwnerHost?.InvalidateLayout(); }
+            set
+            {
+                bool was = on;
+                on = value;
+                mark.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                OwnerHost?.InvalidateLayout();
+                if (was != on) Changed?.Invoke(on);
+            }
         }
+
+        /// <summary>The box was ticked or unticked (by a click, Space or a test): its new state. Not raised when it is set to what it already was.</summary>
+        public event Action<bool>? Changed;
 
         public override void OnMouseDown(MouseButtonEventArgs e)
         {

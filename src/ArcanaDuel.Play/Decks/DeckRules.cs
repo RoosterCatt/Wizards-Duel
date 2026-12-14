@@ -187,6 +187,16 @@ public static class DeckRules
     public static int Copies(Deck deck, string spellId, bool treasure) =>
         Pile(deck, treasure).Where(c => c.SpellId == spellId).Sum(c => c.Copies);
 
+    /// <summary>[U4] The badge of a card tile in a deck editor that works from a pool of owned cards (a run's collection): "used of owned" for a card with one version, and for a card
+    /// with several owned versions ONE "letter used/owned" per version in the order A, B, C, e.g. "A 1/2 \u00B7 B 0/1" (a middle dot between), so the tile counts every version and not only the shown one.
+    /// <paramref name="versions"/> are the owned versions of the family (what the browser stacks on the tile, A first); copies in the deck are of the main and the treasure pile together.</summary>
+    public static string PoolBadge(Deck deck, IReadOnlyList<Spell> versions, IReadOnlyDictionary<string, int> pool)
+    {
+        int Used(Spell s) => Copies(deck, s.Id, false) + Copies(deck, s.Id, true);
+        if (versions.Count == 1) return $"{Used(versions[0])} of {pool.GetValueOrDefault(versions[0].Id)}";
+        return string.Join(" \u00B7 ", versions.Select(s => $"{s.Letter ?? "A"} {Used(s)}/{pool.GetValueOrDefault(s.Id)}"));
+    }
+
     /// <summary>The same with all versions of the spell.</summary>
     public static int FamilyCopies(Deck deck, string family, bool treasure) => Pile(deck, treasure).Where(c => IsOf(c.SpellId, family)).Sum(c => c.Copies);
 

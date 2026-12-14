@@ -196,11 +196,11 @@ public sealed class RunScreensTests : IDisposable
     {
         var window = Open();
         var map = NewRun(window);
-        // CONTROL: the map has the Backpack, and it opens over it with its four tabs and no way into a duel.
+        // CONTROL: the map has the Backpack, and it opens over it with its five tabs and no way into a duel.
         Press(window, "Backpack");
         Assert.True(map.BackpackOpen);
         var tabs = Sta.Descendants(map).OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).Where(i => i.StartsWith("BackpackTab_")).ToArray();
-        Assert.Equal(new[] { "BackpackTab_Gear", "BackpackTab_Deck", "BackpackTab_Settings", "BackpackTab_Save" }, tabs);
+        Assert.Equal(new[] { "BackpackTab_Gear", "BackpackTab_Stats", "BackpackTab_Deck", "BackpackTab_Settings", "BackpackTab_Save" }, tabs);
         Press(window, "BackpackClose");
         Assert.False(map.BackpackOpen);
 
@@ -464,7 +464,7 @@ public sealed class RunScreensTests : IDisposable
         Assert.Equal(Math.Min(max, run.Health + (int)Math.Round(max * 0.6m, MidpointRounding.AwayFromZero)), step!.Run.Health);
         Assert.Contains(40, step.Run.Done);
 
-        var chest = new RunEventPage(run, EventNode(EventKind.Treasure), Pack);
+        var chest = new RunEventPage(run, EventNode(EventKind.Treasure), Pack) { EquipNewGear = false };      // U38: this test is the bag path (Equip off); the Equip-on path has its own tests
         Sta.Layout(chest, 1280, 720);
         StepResult? closed = null;
         chest.Finished += s => closed = s;
