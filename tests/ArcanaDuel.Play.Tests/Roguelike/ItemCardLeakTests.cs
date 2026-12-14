@@ -7,7 +7,7 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Tests.Roguelike;
 
 /// <summary>
-/// C7 item cards: an item-only spell (<see cref="Spell.ItemOnly"/>, 78 of them in the card file) is granted by gear and by nothing else. Every place that picks a spell for a player or an
+/// C7 item cards: an item-only spell (<see cref="Spell.ItemOnly"/>, 117 of them in the card file since E5d's 39 wand hits) is granted by gear and by nothing else. Every place that picks a spell for a player or an
 /// enemy has to leave them out: the reward picks, the pack of a dungeon, the school spell, the bazaar shelves, a draft pack, the cards of a made-up wizard, an enemy with no deck of
 /// its own, and the list of cards the deck editor browses. Each pool is asked many times for the REAL pack (none may come out) and for a CONTROL pack, the same pack with the flag taken off
 /// (and a level given), which must offer them: so the check can tell, and a pool that stops leaving them out fails here.
@@ -97,7 +97,7 @@ public class ItemCardLeakTests
     public void NoItemOnlySpellLeaksIntoAnyPool()
     {
         var items = ItemIds;
-        Assert.Equal(78, items.Count);
+        Assert.Equal(117, items.Count);
 
         // ---- the REAL pack: nothing item-only is offered by any pool ----
         var offered = Offered(Real).Concat(Drafted(Real)).Concat(MadeUpWizards(Real)).ToArray();
@@ -124,7 +124,7 @@ public class ItemCardLeakTests
         Assert.DoesNotContain(new CardFilter(Real.Spells).Apply(new CardQuery()), s => items.Contains(s.Id));
         Assert.DoesNotContain(new CardFilter(Real.Spells, stacks: true).Apply(new CardQuery()), s => items.Contains(s.Id));
         Assert.Equal(1127, Real.Spells.Count - items.Count);
-        Assert.Equal(1127 + 78, new CardFilter(Leaky.Spells).Apply(new CardQuery()).Count);         // CONTROL: the filter lists what it is given when none is item-only
+        Assert.Equal(1127 + 117, new CardFilter(Leaky.Spells).Apply(new CardQuery()).Count);         // CONTROL: the filter lists what it is given when none is item-only
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public class ItemCardLeakTests
     {
         // The exclusions are about POOLS: the pack still holds every item-only spell, pack.Spell finds them, and a duel with the gear that carries one puts it in the hand.
         foreach (string id in ItemIds) Assert.True(Real.Spell(id).ItemOnly);
-        Assert.Equal(78, Real.Spells.Count(s => s.ItemOnly));
+        Assert.Equal(117, Real.Spells.Count(s => s.ItemOnly));
         Assert.Contains(Real.Gear, g => g.ItemCards.Any(c => ItemIds.Contains(c.SpellId)));
     }
 }
