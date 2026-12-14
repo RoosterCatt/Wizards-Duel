@@ -334,24 +334,26 @@ public sealed class RunGearScreensTests
     private static int PriceOf(Gear piece) => (int)Math.Round((8m + 3m * piece.Level) * 1.2m * (piece.SchoolOnly ? 1.3m : 1m), MidpointRounding.AwayFromZero);
 
     [Fact]
-    public void Bazaar_ShowsSixPiecesOfGear_BuyingTakesTheGoldAndFillsTheBag_SellingPays30Percent() => Quiet(() =>
+    public void Bazaar_ShowsTwoRowsOfFourPiecesOfGear_BuyingTakesTheGoldAndFillsTheBag_SellingPays30Percent() => Quiet(() =>
     {
         var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack);
         Sta.Layout(page, 1280, 720);
-        Assert.Equal(6, page.Stock.Gear.Count);                                       // user: 6 pieces
-        Assert.Equal(6, Sta.Descendants(page).OfType<StickerBorder>().Count(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)));
+        Assert.Equal(8, page.Stock.Gear.Count);                                       // E4b (was "user: 6 pieces"): two rows of 4; no file, so no discount pieces
+        Assert.Equal(8, Sta.Descendants(page).OfType<StickerBorder>().Count(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)));
         Assert.All(page.Stock.Gear, id => Assert.True(Has(page, $"BazaarBuyGear_{id}"), id));
 
         string id = page.Stock.Gear[0];
+        int copies = page.Stock.Gear.Count(g => g == id);
         var piece = Pack.GearById(id);
         int price = PriceOf(piece);                                                   // formula A, (8 + 3 x level) x 1.2, x 1.3 for school gear: 46 or 59 at level 10
         Assert.Contains(price, new[] { 46, 59 });
         page.BuyGear(id);
         Assert.Equal(1000 - price, page.Run.Gold);
         Assert.Equal(new[] { id }, page.Run.GearBag);
-        Assert.Equal(5, page.Stock.Gear.Count);                                       // off the shelf
+        Assert.Equal(7, page.Stock.Gear.Count);                                       // off the shelf
         Sta.Layout(page, 1280, 720);
-        Assert.False(Has(page, $"BazaarBuyGear_{id}"));
+        // The two rows draw independently, so the same piece may stand in both (a copy of it then stays); the control is on how many copies were there.
+        Assert.Equal(copies - 1, Sta.Descendants(page).OfType<ButtonBase>().Count(b => AutomationProperties.GetAutomationId(b) == $"BazaarBuyGear_{id}"));
         Assert.Equal($"You bought {piece.Name}.", page.Note);
 
         // It is for sale again in the "Sell your gear" list, for 30% of its price: 14 of 46, 18 of 59.
@@ -374,7 +376,7 @@ public sealed class RunGearScreensTests
         Assert.Empty(page.Run.GearBag);
         Assert.Equal(0, page.Run.Gold);
         Assert.Contains("costs", page.Note);
-        Assert.Equal(6, page.Stock.Gear.Count);
+        Assert.Equal(8, page.Stock.Gear.Count);                                       // E4b: nothing sold, still the two rows of 4
     });
 
     [Fact]

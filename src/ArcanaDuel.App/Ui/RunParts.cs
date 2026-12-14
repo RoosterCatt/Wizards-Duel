@@ -83,6 +83,18 @@ internal static class RunParts
         return tile;
     }
 
+    /// <summary>[U1] Shows all of a piece's words (every stat, the deck line, every item card: the tile cuts them at a few lines) while the mouse rests on <paramref name="on"/>. The words are
+    /// the same <see cref="GearTile"/> lines, with no button and no limit. Its automation id is <c>GearTip_&lt;id&gt;</c>, so it is never taken for the tile on the page.</summary>
+    public static void GearTip(FrameworkElement on, Gear piece, ContentPack pack)
+    {
+        var card = GearTile(piece, pack, null, lines: int.MaxValue, width: 300);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(card, $"GearTip_{piece.Id}");
+        on.ToolTip = new ToolTip { Content = card, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), HasDropShadow = false };
+        ToolTipService.SetInitialShowDelay(on, 250);
+        ToolTipService.SetShowDuration(on, int.MaxValue);
+        ToolTipService.SetPlacement(on, System.Windows.Controls.Primitives.PlacementMode.Top);
+    }
+
     // ---- the stage of an event page (C7): one framed board, laid out at a fixed size and scaled to the window ----
 
     /// <summary>[ours] The size the board of an event page is laid out at. <see cref="Stage"/> scales it to the room of the window (up to <see cref="MostScale"/> times, down to fit).</summary>

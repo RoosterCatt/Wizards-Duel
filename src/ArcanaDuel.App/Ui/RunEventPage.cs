@@ -28,6 +28,8 @@ internal sealed class RunEventPage : Grid
     private BazaarStock _stock = new(Array.Empty<BazaarOffer>(), Array.Empty<string>());
     private int _rerolls;
     private bool _potionBought;                 // the full-health potion is one a visit, gone across rerolls once bought (P1 note 8)
+    private string _bazaarTab = "Gear";         // E4a-tabs: the tab shown (Gear / School / Universal / Other); kept across the page's rebuilds
+    private bool _tabbed;                       // E4a-tabs: the stock has the three spell tabs (a pool file); once seen, the page keeps its tabs for the visit
     private string _note = "";
 
     // Mystery
@@ -57,6 +59,8 @@ internal sealed class RunEventPage : Grid
     /// <summary>Play this fight: the plan, and the node it is for (the node's kind says PvE or PvP).</summary>
     public event Action<RunDuelPlan, MapNode>? FightWanted;
     public event Action? Closed;
+    /// <summary>U31: the bazaar's Edit deck was pressed. The window shows the deck editor over <see cref="Run"/> and, when it is closed, hands the edited run back with <see cref="DeckEdited"/>.</summary>
+    public event Action? DeckEditWanted;
 
     /// <summary>The setting "Add won cards to my deck" (P1 note 7): the window sets it from the settings; a card bought, a story's pack and a dungeon's prize go into the deck too when it is on and the limits allow.</summary>
     internal bool AddWonCardsToDeck { get; set; } = true;
@@ -583,6 +587,18 @@ internal sealed class RunEventPage : Grid
         ShowBazaar();
     }
 
+    /// <summary>U31: asks the window for the deck editor (the same one the backpack opens). Nothing changes here until <see cref="DeckEdited"/>.</summary>
+    internal void EditDeck() => DeckEditWanted?.Invoke();
+
+    /// <summary>U31: the deck editor was closed; <paramref name="run"/> is the run it left (cards taken out of the deck are free copies of the collection now, so the sell list shows them). The run goes
+    /// on with the node's end, as a sale does.</summary>
+    internal void DeckEdited(Run run)
+    {
+        _run = run;
+        _note = "";
+        ShowBazaar();
+    }
+
     internal void Sell(string spellId)
     {
         if (_pack.AnySpell(spellId) is not { } spell) return;
@@ -693,6 +709,104 @@ internal sealed class RunEventPage : Grid
 
     internal void Leave() => Finished?.Invoke(Done(RunEvents.Finished(_run, _node)));
 
+    // ---- the bazaar's shelves: the four tabs (U19), the two gear rows and the discount (U27, U28) ----
+
+    /// <summary>The bazaar's tabs when a pool file is in play: the automation id suffix of each (<c>BazaarTab_Gear</c> ...) and its words.</summary>
+    internal static readonly (string Name, string Label)[] BazaarTabs = { ("Gear", "Gear"), ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") };
+
+    /// <summary>The tab the bazaar shows now (a name of <see cref="BazaarTabs"/>); it is only a tab when the stock has them (<see cref="HasTabs"/>).</summary>
+    internal string BazaarTabShown => _bazaarTab;
+
+    /// <summary>True when the bazaar is shown as four tabs (the stock came from a pool file); false for today's single flat spell list (no file).</summary>
+    internal bool HasTabs => _tabbed;
+
+    /// <summary>Shows another tab of the bazaar. An unknown name changes nothing.</summary>
+    internal void ChooseBazaarTab(string name)
+    {
+        if (!BazaarTabs.Any(t => t.Name == name)) return;
+        _bazaarTab = name;
+        ShowBazaar();
+    }
+
+    /// <summary>Where an offer stands in the stock's flat spell list (the index <see cref="Buy"/> and the <c>BazaarBuy_&lt;index&gt;</c> id use), found by the offer itself; -1 when it is gone.</summary>
+    private int IndexOnShelf(BazaarOffer offer)
+    {
+        for (int i = 0; i < _stock.Spells.Count; i++) if (ReferenceEquals(_stock.Spells[i], offer)) return i;
+        return -1;
+    }
+
+    /// <summary>The cards of one list of offers with their Buy buttons (the price is the offer's own, already right for its tab).</summary>
+    private WrapPanel SpellShelf(IReadOnlyList<BazaarOffer> offers, double scale = 0.8)
+    {
+        var shelves = new WrapPanel();
+        foreach (var offer in offers)
+        {
+            int at = IndexOnShelf(offer);
+            if (at < 0) continue;
+            var column = new StackPanel { Margin = new Thickness(2, 0, 2, 4) };
+            column.Children.Add(RunParts.Card(offer.Spell, _run.Level, scale));
+            var buy = PageParts.Button($"Buy {offer.Price}", $"BazaarBuy_{at}", () => Buy(at));
+            buy.HorizontalAlignment = HorizontalAlignment.Center;
+            buy.SetReason(_run.Gold >= offer.Price ? null : $"It costs {offer.Price} gold.");
+            column.Children.Add(buy);
+            shelves.Children.Add(column);
+        }
+        if (shelves.Children.Count == 0) shelves.Children.Add(RunParts.Words("The shelves are empty.", 17, PageParts.Quiet));
+        return shelves;
+    }
+
+    /// <summary>One piece for sale: its tile with a Buy button at <paramref name="price"/> and its stats on hover. A discount piece (<paramref name="was"/>) says what it was.</summary>
+    private UIElement GearOffer(string id, int price, double width, int? was = null)
+    {
+        var piece = _pack.GearById(id);
+        var buy = PageParts.Button($"Buy {price}", $"BazaarBuyGear_{id}", () => BuyGear(id));
+        buy.FontSize = 15;
+        buy.Padding = new Thickness(14, 3, 14, 4);
+        buy.SetReason(_run.Gold >= price ? null : $"It costs {price} gold.");
+        var tile = RunParts.GearTile(piece, _pack, buy, lines: 1, width: width);
+        RunParts.GearTip(tile, piece, _pack);
+        if (was is not int full) return tile;
+        var column = new StackPanel();
+        column.Children.Add(tile);
+        column.Children.Add(RunParts.Words($"Was {full}, now {price}", 14, Palette.Gold, 0).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; AutomationProperties.SetAutomationId(t, $"BazaarWas_{id}"); }));
+        return column;
+    }
+
+    /// <summary>The gear of the bazaar: this level's row on top and the next level's row under it (each up to four pieces), with the discount pieces in a column beside them. The prices are the stock's own.</summary>
+    private Grid GearShelf()
+    {
+        var gear = new Grid();
+        gear.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        gear.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        int PriceOf(string id) => _stock.GearOffers.FirstOrDefault(o => o.Id == id)?.Price ?? RunGear.Price(_pack.GearById(id));
+        var rows = new StackPanel();
+        foreach (var (name, ids) in new[] { ("BazaarGearRow1", _stock.GearRow1), ("BazaarGearRow2", _stock.GearRow2) })
+        {
+            if (ids.Count == 0) continue;
+            var row = new WrapPanel();
+            AutomationProperties.SetAutomationId(row, name);
+            foreach (var id in ids) row.Children.Add(GearOffer(id, PriceOf(id), RowTileWidth));
+            rows.Children.Add(row);
+        }
+        gear.Children.Add(rows);
+        if (_stock.GearDiscount.Count > 0)
+        {
+            var sale = new StackPanel { Margin = new Thickness(16, 0, 0, 0) };
+            Grid.SetColumn(sale, 1);
+            sale.Children.Add(PageParts.Text("Discount", 17, Palette.Paper, 0, bold: true).With(t => AutomationProperties.SetAutomationId(t, "BazaarDiscountHead")));
+            var column = new StackPanel();
+            AutomationProperties.SetAutomationId(column, "BazaarGearDiscount");
+            foreach (var one in _stock.GearDiscount) column.Children.Add(GearOffer(one.Id, one.Price, DiscountTileWidth, RunGear.Price(_pack.GearById(one.Id))));
+            sale.Children.Add(column);
+            gear.Children.Add(sale);
+        }
+        if (_stock.Gear.Count == 0) rows.Children.Add(RunParts.Words("No gear on the shelves.", 16, PageParts.Quiet));
+        return gear;
+    }
+
+    /// <summary>The width of a gear tile in a row (four fill the shop's width) and in the discount column beside the rows.</summary>
+    private const double RowTileWidth = 205, DiscountTileWidth = 170;
+
     /// <summary>The bazaar: a bar on top (the drawing, what you have, Reroll and Leave), the spells and the gear for sale under it, and the sale of your own cards and gear on the right.</summary>
     private void ShowBazaar(string? heading = null)
     {
@@ -740,39 +854,47 @@ internal sealed class RunEventPage : Grid
         root.Children.Add(main);
 
         var shop = new StackPanel();
-        shop.Children.Add(PageParts.Text("Spells", 19, Palette.Paper, 0, bold: true));
-        var shelves = new WrapPanel();
-        for (int i = 0; i < _stock.Spells.Count; i++)
+        if (_stock.SchoolSpells.Count + _stock.UniversalSpells.Count + _stock.OtherSpells.Count > 0) _tabbed = true;
+        if (_tabbed)
         {
-            var offer = _stock.Spells[i];
-            var column = new StackPanel { Margin = new Thickness(2, 0, 2, 4) };
-            column.Children.Add(RunParts.Card(offer.Spell, _run.Level, 0.8));
-            int at = i;
-            var buy = PageParts.Button($"Buy {offer.Price}", $"BazaarBuy_{i}", () => Buy(at));
-            buy.HorizontalAlignment = HorizontalAlignment.Center;
-            buy.SetReason(_run.Gold >= offer.Price ? null : $"It costs {offer.Price} gold.");
-            column.Children.Add(buy);
-            shelves.Children.Add(column);
+            // E4a-tabs (U19): a pool file is in play, so the shelves are four tabs. The spell tabs list their own offers; the Gear tab holds the two gear rows and the discount.
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            foreach (var (name, label) in BazaarTabs)
+            {
+                string captured = name;
+                var tab = PageParts.Button(label, $"BazaarTab_{name}", () => ChooseBazaarTab(captured));
+                tab.FontSize = 17;
+                tab.Padding = new Thickness(14, 4, 14, 5);
+                tab.Margin = new Thickness(0, 0, 8, 0);
+                tab.Picked = name == _bazaarTab;
+                tabs.Children.Add(tab);
+            }
+            shop.Children.Add(tabs);
+            switch (_bazaarTab)
+            {
+                case "School": shop.Children.Add(SpellShelf(_stock.SchoolSpells)); break;
+                case "Universal": shop.Children.Add(SpellShelf(_stock.UniversalSpells)); break;
+                case "Other": shop.Children.Add(SpellShelf(_stock.OtherSpells)); break;
+                default: shop.Children.Add(GearShelf()); break;
+            }
         }
-        if (_stock.Spells.Count == 0) shelves.Children.Add(RunParts.Words("The shelves are empty.", 17, PageParts.Quiet));
-        shop.Children.Add(shelves);
-        shop.Children.Add(PageParts.Text("Gear", 19, Palette.Paper, 0, bold: true).With(t => t.Margin = new Thickness(0, 6, 0, 0)));
-        var pieces = new WrapPanel();
-        foreach (var id in _stock.Gear)
+        else
         {
-            var piece = _pack.GearById(id);
-            int cost = RunGear.Price(piece);
-            var buy = PageParts.Button($"Buy {cost}", $"BazaarBuyGear_{id}", () => BuyGear(id));
-            buy.FontSize = 15;
-            buy.Padding = new Thickness(14, 3, 14, 4);
-            buy.SetReason(_run.Gold >= cost ? null : $"It costs {cost} gold.");
-            pieces.Children.Add(RunParts.GearTile(piece, _pack, buy, lines: 4, width: 170));
+            // No pool file: today's single flat spell list, then the gear (two rows now).
+            shop.Children.Add(PageParts.Text("Spells", 19, Palette.Paper, 0, bold: true));
+            shop.Children.Add(SpellShelf(_stock.Spells, 0.65));         // 0.65: the flat page also holds two gear rows now, and the board is a fixed size
+            shop.Children.Add(PageParts.Text("Gear", 19, Palette.Paper, 0, bold: true).With(t => t.Margin = new Thickness(0, 6, 0, 0)));
+            shop.Children.Add(GearShelf());
         }
-        if (_stock.Gear.Count == 0) pieces.Children.Add(RunParts.Words("No gear on the shelves.", 16, PageParts.Quiet));
-        shop.Children.Add(pieces);
-        main.Children.Add(shop);
+        main.Children.Add(new ScrollViewer { Content = shop, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });      // a long name that wraps pushes the shelves down: they scroll, not get cut off
 
         var sell = new StackPanel();
+        var editDeck = PageParts.Button("Edit deck", "BazaarEditDeck", EditDeck);          // U31: the same deck editor as the backpack's; a card taken out of the deck is sold below
+        editDeck.FontSize = 15;
+        editDeck.Padding = new Thickness(10, 3, 10, 4);
+        editDeck.HorizontalAlignment = HorizontalAlignment.Left;
+        sell.Children.Add(editDeck);
+        sell.Children.Add(RunParts.Words("Take a card out of your deck, then sell it here.", 14, PageParts.Quiet, 6));
         sell.Children.Add(PageParts.Text("Sell your cards", 19, Palette.Paper, 4, bold: true));
         var owned = _run.Collection.Keys.Select(id => (Id: id, Spell: _pack.AnySpell(id))).Where(x => x.Spell?.Level is not null && Runs.FreeCopies(_run, x.Id) > 0)
             .OrderBy(x => x.Spell!.Name).ToArray();
@@ -787,6 +909,7 @@ internal sealed class RunEventPage : Grid
             DockPanel.SetDock(btn, Dock.Right);
             line.Children.Add(btn);
             line.Children.Add(PageParts.Text($"{spell!.Name} x{Runs.FreeCopies(_run, id)}", 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
+            CardBrowser.ShowCardOnHover(line, spell!, _run.Level);          // U1: the whole card while the mouse rests on the line
             sell.Children.Add(line);
         }
         if (_run.GearBag.Count > 0)
@@ -803,6 +926,7 @@ internal sealed class RunEventPage : Grid
                 DockPanel.SetDock(btn, Dock.Right);
                 line.Children.Add(btn);
                 line.Children.Add(PageParts.Text(piece.Name, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
+                RunParts.GearTip(line, piece, _pack);                       // U1: its stats while the mouse rests on the line
                 sell.Children.Add(line);
             }
         }

@@ -139,7 +139,10 @@ public sealed partial class AppRouter
     }
 
     /// <summary>The Deck tab's Edit: the editor over the run's collection, at the run's level. A run with no deck yet starts from a ready-made one.</summary>
-    private void ShowRunDeck()
+    private void ShowRunDeck() => ShowRunDeckFrom(() => ShowRunMap(BackpackPopup.Tab.Deck));
+
+    /// <summary>The deck editor over the run's collection; <paramref name="back"/> shows the page it was opened from (the map's backpack, or the bazaar, U31) once it is closed.</summary>
+    private void ShowRunDeckFrom(Action back)
     {
         var r = run!;
         if (decks is null) OpenDecks();
@@ -148,7 +151,7 @@ public sealed partial class AppRouter
         var gear = new DeckGear(() => RunGear.Limits(run!, RunPack), () => RunGear.ItemCardSources(run!, RunPack), (piece, card) => run = RunGear.SwitchItemCard(run!, RunPack, piece, card),
             Clear: () => run = Runs.ClearDeck(run!, RunPack), IsOff: (piece, card) => RunGear.IsItemCardOff(run!, piece, card));
         var editor = new DeckEditor(RunPack, deck, r.Level, Runs.DeckPool(r, deck), made => run = Runs.WithDeck(run!, made), schoolLocked: true, gear: gear);
-        editor.Closed += () => ShowRunMap(BackpackPopup.Tab.Deck);
+        editor.Closed += back;
         Show(editor);
     }
 
@@ -163,6 +166,11 @@ public sealed partial class AppRouter
         }
         var page = new RunEventPage(run!, node, RunPack) { AddWonCardsToDeck = settings.AddWonCardsToDeck };
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Show(page); page.FightEnded(step); });
+        page.DeckEditWanted += () =>                // U31: the bazaar's Edit deck: the editor works on the page's own run (run is the one before the node) and the bazaar gets the edited run back
+        {
+            run = page.Run;
+            ShowRunDeckFrom(() => { Show(page); page.DeckEdited(run!); });
+        };
         page.Finished += step => AfterStep(node, step);
         page.Closed += ShowModes;
         Show(page);

@@ -19,6 +19,13 @@ public class RunGearTests
     private static Run RunOf(string school, int level, int seed = 77, int health = 400, int arc = 1, params string[] worn) =>
         Fx.RunOf(school, level, health: health, seed: seed, arc: arc) with { GearWorn = worn };
 
+    /// <summary>[E4b/E4c] The flat gear ids a bazaar sells (row1, then row2, then discount) — the view the stock's flat <c>Gear</c> list exposes.</summary>
+    private static IReadOnlyList<string> BazGearIds(Run run, MapNode node, int rerolls)
+    {
+        var g = RunGear.BazaarGear(run, node, Pack, rerolls);
+        return g.Row1.Concat(g.Row2).Concat(g.Discount.Select(d => d.Id)).ToArray();
+    }
+
     private static Gear G(string id, string slot, string school, bool schoolOnly, int level) =>
         new(id, id) { Slot = slot, School = school, SchoolOnly = schoolOnly, Level = level };
 
@@ -266,8 +273,8 @@ public class RunGearTests
                         var node = Fx.Node(nodeLevel, EventKind.Duel, 3 + seed);
                         int cap = Math.Min(level, nodeLevel);
                         Assert.Equal(cap, RunGear.EventLevel(run, node));
-                        var ids = RunGear.BazaarPieces(run, node, Pack, 0)
-                            .Concat(RunGear.BazaarPieces(run, node, Pack, 2))
+                        var ids = BazGearIds(run, node, 0)
+                            .Concat(BazGearIds(run, node, 2))
                             .Concat(RunGear.ChestPieces(run, node, Pack))
                             .Concat(RunGear.DungeonPieces(run, node, Pack).SelectMany(p => p)).ToArray();
                         foreach (var g in ids.Select(Pack.GearById))
@@ -286,15 +293,23 @@ public class RunGearTests
     // ---- 3. the bazaar ----
 
     [Fact]
-    public void TheBazaarSells6PiecesAtOrBelowTheBand_Distinct_AndTheSameOnAReload()
+    public void TheBazaarSellsTwoRowsOf4AtOrBelowTheBand_Distinct_AndTheSameOnAReload()
     {
+        // [E4b] No file (the real pack has no pool file): two rows of up to 4 from today's band, so the flat Gear list is up to 8; the discount list is empty (no file rows). Each row is
+        // distinct within itself AND the two rows share no piece (row2 draws from the band minus row1's picks), so the eight ids are all different.
         var run = Fx.RunOf("fire", 47, seed: 31, gold: 5000);
         var node = Fx.Node(47, EventKind.Bazaar, 12);
         var stock = Bazaar.Stock(run, node, Pack);
-        Assert.Equal(Bazaar.GearSlots, stock.Gear.Count);
-        Assert.Equal(6, stock.Gear.Count);
-        Assert.Equal(6, stock.Gear.Distinct().Count());
-        Assert.All(stock.Gear.Select(Pack.GearById), g => Assert.True(g.Level is 40 or 45));      // the band of level 47
+        Assert.Equal(Bazaar.GearRowSlots, stock.GearRow1.Count);
+        Assert.Equal(Bazaar.GearRowSlots, stock.GearRow2.Count);
+        Assert.Equal(4, stock.GearRow1.Count);
+        Assert.Equal(4, stock.GearRow1.Distinct().Count());
+        Assert.Equal(4, stock.GearRow2.Distinct().Count());
+        Assert.Equal(8, stock.GearRow1.Concat(stock.GearRow2).Distinct().Count());                   // [E4b fix, W5] the two rows share no piece
+        Assert.Empty(stock.GearDiscount);                                                           // no file rows: no discount
+        Assert.Equal(stock.GearRow1.Concat(stock.GearRow2), stock.Gear);                            // flat Gear = row1 then row2
+        Assert.All(stock.Gear.Select(Pack.GearById), g => Assert.True(g.Level is 40 or 45));        // the band of level 47
+        Assert.All(stock.GearOffers, o => Assert.Equal(RunGear.Price(Pack.GearById(o.Id)), o.Price));   // full price, no discount
         Assert.Equal(stock.Gear, Bazaar.Stock(run, node, Pack).Gear);                               // deterministic
         Assert.NotEqual(stock.Gear, Bazaar.Stock(run, node, Pack, 1).Gear);                         // CONTROL: a reroll shows other shelves
         Assert.NotEqual(stock.Gear, Bazaar.Stock(run with { Seed = 32 }, node, Pack).Gear);        // CONTROL: and another run another stock
@@ -302,6 +317,33 @@ public class RunGearTests
         Assert.Equal(Bazaar.Stock(run, node, Fx.NoEnemyContent).Spells.Select(o => o.Spell.Id), stock.Spells.Select(o => o.Spell.Id));
         // A pack with no gear sells none, and the five hand-written pieces are never for sale.
         Assert.Empty(Bazaar.Stock(Fx.RunOf("storm", 10), Fx.Node(10, EventKind.Bazaar, 12), Fx.Pack).Gear);
+    }
+
+    [Fact]
+    public void BazaarGear_NoFileFallback_Row1AndRow2ShareNoPiece_EvenOnACollidingSeed()
+    {
+        // [E4b fix, W5] The no-file fallback must keep the two gear rows disjoint: row1 and row2 drew independently from the SAME band, so a piece could land in BOTH rows — two identical
+        // BazaarBuyGear tiles, of which BuyGear removes only one. Find a node where the OLD independent draws (both from the full band, same seeds the fallback uses) DO collide — that is the
+        // control proving the fix is load-bearing — then assert the real BazaarGear keeps the eight ids all different on that very node.
+        var run = Fx.RunOf("fire", 47, seed: 31);
+        var band = RunGear.Pool(Pack, "fire", 47);                                                   // EventLevel = min(47, 47) = 47; band 40 -> levels 40 and 45
+        Assert.True(band.Count >= 2 * Bazaar.GearRowSlots);                                          // >= 8 so two disjoint rows of 4 are even possible
+
+        MapNode? colliding = null;
+        for (int n = 1; n < 500 && colliding is null; n++)
+        {
+            var node = Fx.Node(47, EventKind.Bazaar, n);
+            // Reconstruct the OLD fallback exactly: both rows from the full band, purposes "bazaar-gear-row1"/"row2" with rerollsHere 0 appended (the fallback's own seeds).
+            var oldR1 = RunGear.Draw(band, Bazaar.GearRowSlots, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "bazaar-gear-row10"))).Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
+            var oldR2 = RunGear.Draw(band, Bazaar.GearRowSlots, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "bazaar-gear-row20"))).Select(g => g.Id).ToArray();
+            if (oldR2.Any(oldR1.Contains)) colliding = node;
+        }
+        Assert.NotNull(colliding);                                                                   // CONTROL: the OLD independent-draw fallback collided on some node (so the fix matters)
+
+        var shelf = RunGear.BazaarGear(run, colliding!, Pack, 0);
+        var all = shelf.Row1.Concat(shelf.Row2).ToArray();
+        Assert.Equal(2 * Bazaar.GearRowSlots, all.Length);                                           // both rows full (4 + 4)
+        Assert.Equal(2 * Bazaar.GearRowSlots, all.Distinct().Count());                               // ...and every one of the eight ids is different: the rows share no piece
     }
 
     [Fact]
@@ -332,14 +374,14 @@ public class RunGearTests
     {
         var run = Fx.RunOf("fire", 50, seed: 3, gold: 1000);
         var stock = Bazaar.Stock(run, Fx.Node(50, EventKind.Bazaar, 12), Pack);
-        string id = stock.Gear[0];
+        int before = stock.Gear.Count;                                           // [E4b] two rows of up to 4
+        string id = stock.Gear.GroupBy(x => x).First(g => g.Count() == 1).Key;   // a piece on the shelves exactly once (so buying it twice is refused)
         int price = RunGear.Price(Pack.GearById(id));
         var bought = Bazaar.BuyGear(run, stock, Pack, id);
         Assert.True(bought.Ok);
         Assert.Equal(1000 - price, bought.Run.Gold);
         Assert.Equal(new[] { id }, bought.Run.GearBag);
-        Assert.DoesNotContain(id, bought.Stock!.Gear);
-        Assert.Equal(5, bought.Stock.Gear.Count);
+        Assert.Equal(before - 1, bought.Stock!.Gear.Count);
         // CONTROLS: not twice; not without the gold; not what is not on the shelves.
         Assert.False(Bazaar.BuyGear(bought.Run, bought.Stock, Pack, id).Ok);
         var poor = Bazaar.BuyGear(run with { Gold = price - 1 }, stock, Pack, id);
@@ -357,10 +399,14 @@ public class RunGearTests
     [Fact]
     public void TheGearRollsOfOneNodeArePinned_SoNoSeedPurposeEverMoves()
     {
-        // MEASURED once (the rolls are the seed purposes bazaar-gear0, chest-gear, dungeon-gear0/1 of RunSeeds.For): a fire wizard of level 47, run seed 31, node 12 (level 47).
+        // MEASURED once (the rolls are the seed purposes bazaar-gear-row1/row2{0} [E4b], chest-gear, dungeon-gear0/1 of RunSeeds.For): a fire wizard of level 47, run seed 31, node 12 (level 47).
+        // No file: the two rows are independent draws of 4 from today's band; the discount list is empty.
         var run = Fx.RunOf("fire", 47, seed: 31);
         var node = Fx.Node(47, EventKind.Bazaar, 12);
-        Assert.Equal(new[] { "gear.prized-wayfarer-paring-knife", "gear.heirloom-plain-mukluks", "gear.prized-cinder-visor", "gear.heirloom-plain-skewer", "gear.prized-kettle-paring-knife", "gear.prized-plain-bauble" }, RunGear.BazaarPieces(run, node, Pack, 0));
+        var gear = RunGear.BazaarGear(run, node, Pack, 0);
+        Assert.Equal(new[] { "gear.heirloom-hearth-loop", "gear.heirloom-plain-skewer", "gear.heirloom-plain-gown", "gear.heirloom-sensible-loop" }, gear.Row1);
+        Assert.Equal(new[] { "gear.prized-wayfarer-deck", "gear.prized-sensible-dirk", "gear.heirloom-wayfarer-shiv", "gear.prized-hearth-hoop" }, gear.Row2);
+        Assert.Empty(gear.Discount);
         Assert.Equal(new[] { "gear.heirloom-cinder-gown", "gear.prized-cinder-shawl" }, RunGear.ChestPieces(run, node, Pack));
         var d = RunGear.DungeonPieces(run, node, Pack);
         Assert.Equal(new[] { "gear.heirloom-cinder-keyring", "gear.prized-sensible-dirk", "gear.heirloom-sensible-cheese-slicer" }, d[0]);
@@ -684,5 +730,75 @@ public class RunGearTests
         var run = RunOf("ice", 50, worn: new[] { "gear.grand-plain-cleaver", "gear.grand-plain-washer" });
         Assert.Equal(WizardLevels.Exact("ice", 50).Health + 520, RunGear.MaxHealth(run with { GearHealth = 520 }));      // 260 + 260
         Assert.Equal(WizardLevels.Exact("ice", 50).Health, RunGear.MaxHealth(RunOf("ice", 50))); // CONTROL: nothing worn, nothing added
+    }
+
+    // ---- E4b two gear rows + E4c discount (a pool file with gear rows) ----
+
+    // Five universal hats at each of the row levels 10, 20, 30 (a fire wizard may wear universal gear), placed as the file's universal gear rows.
+    private static ContentPack GearRowsPack()
+    {
+        var gear = new[] { 10, 20, 30 }.SelectMany(lv => Enumerable.Range(0, 5).Select(i => G($"g{lv}.{i}", "hat", "universal", false, lv))).ToArray();
+        var pack = new ContentPack("t", "t", ContentPack.OriginalAuthored, Array.Empty<School>(), Array.Empty<Spell>()) { Gear = gear };
+        string Row(int lv) => string.Join(",", Enumerable.Range(0, 5).Select(i => $"\"g{lv}.{i}\""));
+        string json = "{\"format\":\"wizardsduel-roguelike-pools\",\"version\":1,\"spells\":{\"universal\":{},\"pools\":{}},\"bazaar\":{\"universal\":{},\"pools\":{},\"prices\":{}},"
+            + "\"gear\":{\"pools\":{\"universal\":{\"10\":[" + Row(10) + "],\"20\":[" + Row(20) + "],\"30\":[" + Row(30) + "]}}}}";
+        return RunPools.Apply(pack, RunPools.Parse(json)!);
+    }
+
+    [Fact]
+    public void E4b_TwoGearRows_AndE4c_DiscountBelow_FromTheFilesRowLevels()
+    {
+        var pack = GearRowsPack();
+        var run = Fx.RunOf("fire", 100, seed: 7, gold: 100000);
+        var g = RunGear.BazaarGear(run, Fx.Node(25, EventKind.Bazaar, 9), pack, 0);        // event level 25
+        // Row 1 = row 20 (25 rounded down to a present row); Row 2 = row 30 (the next up); discount = row 10 (one step below row 1).
+        Assert.Equal(Bazaar.GearRowSlots, g.Row1.Count);
+        Assert.Equal(4, g.Row1.Distinct().Count());
+        Assert.All(g.Row1.Select(pack.GearById), p => Assert.Equal(20, p.Level));
+        Assert.Equal(Bazaar.GearRowSlots, g.Row2.Count);
+        Assert.All(g.Row2.Select(pack.GearById), p => Assert.Equal(30, p.Level));
+        Assert.Equal(Bazaar.GearDiscountSlots, g.Discount.Count);
+        Assert.All(g.Discount, d => Assert.Equal(10, pack.GearById(d.Id).Level));
+        // Each discount price is the piece's full price cut by a percent in [25, 67]: strictly below full, and inside the band both ends can reach.
+        foreach (var d in g.Discount)
+        {
+            int full = RunGear.Price(pack.GearById(d.Id));
+            Assert.True(d.Price < full, $"{d.Id}: {d.Price} !< {full}");
+            Assert.InRange(d.Price,
+                (int)Math.Round(full * (1 - RunGear.DiscountMaxPercent / 100m), MidpointRounding.AwayFromZero),
+                (int)Math.Round(full * (1 - RunGear.DiscountMinPercent / 100m), MidpointRounding.AwayFromZero));
+        }
+        // Deterministic on a reload (rows and the discount percents).
+        var again = RunGear.BazaarGear(run, Fx.Node(25, EventKind.Bazaar, 9), pack, 0);
+        Assert.Equal(g.Row1, again.Row1);
+        Assert.Equal(g.Row2, again.Row2);
+        Assert.Equal(g.Discount.Select(d => (d.Id, d.Price)), again.Discount.Select(d => (d.Id, d.Price)));
+        // CONTROL: at event level 12 the lowest present row (10) is Row 1, so there is no row below -> the discount list is empty; Row 2 is row 20.
+        var low = RunGear.BazaarGear(run, Fx.Node(12, EventKind.Bazaar, 9), pack, 0);
+        Assert.All(low.Row1.Select(pack.GearById), p => Assert.Equal(10, p.Level));
+        Assert.All(low.Row2.Select(pack.GearById), p => Assert.Equal(20, p.Level));
+        Assert.Empty(low.Discount);
+    }
+
+    [Fact]
+    public void E4c_BuyGearChargesTheDiscountedPrice_NotTheFullOne()
+    {
+        var pack = GearRowsPack();
+        var run = Fx.RunOf("fire", 100, seed: 7, gold: 100000);
+        var stock = Bazaar.Stock(run, Fx.Node(25, EventKind.Bazaar, 9), pack);
+        Assert.NotEmpty(stock.GearDiscount);
+        var sale = stock.GearDiscount[0];
+        int full = RunGear.Price(pack.GearById(sale.Id));
+        Assert.True(sale.Price < full);
+        Assert.Equal(sale.Price, stock.GearOffers.First(o => o.Id == sale.Id).Price);      // the offer carries the discounted price
+        var deal = Bazaar.BuyGear(run, stock, pack, sale.Id);
+        Assert.True(deal.Ok);
+        Assert.Equal(run.Gold - sale.Price, deal.Run.Gold);                                // charged the DISCOUNTED price
+        Assert.DoesNotContain(sale.Id, deal.Stock!.GearDiscount.Select(d => d.Id));
+        Assert.DoesNotContain(sale.Id, deal.Stock.Gear);
+        // CONTROL: a row piece is charged its FULL price.
+        string rowId = stock.GearRow1[0];
+        var rowDeal = Bazaar.BuyGear(run, stock, pack, rowId);
+        Assert.Equal(run.Gold - RunGear.Price(pack.GearById(rowId)), rowDeal.Run.Gold);
     }
 }
