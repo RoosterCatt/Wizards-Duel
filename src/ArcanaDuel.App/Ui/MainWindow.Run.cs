@@ -183,7 +183,6 @@ internal sealed partial class MainWindow
             return;
         }
         _session = session;
-        session.HoldPicks = session.CanPause;
         var duel = _duel = new DuelScreen { FleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card.", PlayerGear = RunGear.Worn(run(), RunPack).Select(g => g.Look).ToArray() };
         DuelStep.DuelOver? seen = null;
         bool ended = false;

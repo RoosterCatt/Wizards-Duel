@@ -130,8 +130,7 @@ public sealed class WindowTests : IDisposable
                     if (options.NeedsChoice && target is null) continue;
                     if (done = session.Cast(card.Id, target).Accepted) break;
                 }
-                if (!done) session.Pass();
-                if (session.CanTakeBack) session.Confirm();   // single-player PvE holds a pick for take-back; a driver confirms it at once
+                if (!done) session.Pass();   // U32: a single-player pick commits at once — no Confirm step
             }
         };
         timer.Start();
@@ -1260,8 +1259,10 @@ public sealed class WindowTests : IDisposable
             Sta.Layout(screen, 1280, 240);
             double at = screen.ScrollOffset;
             Assert.True(at > 0, "the page is tall enough to scroll");    // the control: scrolling really moved it, so the check below means something
-            // A lobby change rebuilds the Before() page (Refresh): the offset must not jump back to 0.
-            TapOn(window, "TournamentGentle");
+            // A lobby change rebuilds the Before() page (Refresh): the offset must not jump back to 0. 0.8.4.3 (E6 W5): the rules board gained the "People in a team" row, so the page is
+            // 32 px taller and TapOn's own 1280x720 layout now clamps the offset (the page scrolls a little at 720 where it did not before); the board is tapped where it stands, at the short size, instead.
+            Tap(Sta.Descendants(screen).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == "TournamentGentle"));
+            Sta.Pump(() => false, ScreenFollows);
             Sta.Layout(screen, 1280, 240);
             Assert.Equal(at, screen.ScrollOffset, 1);
             Assert.True(screen.ScrollOffset > 0);

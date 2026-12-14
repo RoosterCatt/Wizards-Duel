@@ -550,9 +550,6 @@ public sealed partial class AppRouter
 
     private void BeginDuel(DuelSession started)
     {
-        // Single-player PvE: a pick is held for Confirm / Take back before the side resolves (item 12). CanTakeBack gates it to PvE with no link, so it
-        // does nothing for PvP and for duels with other people (whose hold is the host-judge's, and is also decided by the session).
-        started.HoldPicks = started.CanPause;
         var tally = new DuelTally(started.Plan, started.Own);
         var report = new BattleReport();
         string? note = null;
@@ -707,8 +704,9 @@ public sealed partial class AppRouter
     private void ShowTournament()
     {
         if (player is null) { ShowSignIn(); return; }
-        var alone = HostLobby.Alone(Pack, player.Name, Dressed(lastChoices) with { SideSize = settings.TournamentSize / 2, Rules = settings.Rules }, out _)!;     // a player's name is always fine
+        var alone = HostLobby.Alone(Pack, player.Name, Dressed(lastChoices) with { SideSize = Math.Clamp(settings.TournamentSize / 2, 1, DuelChoices.MaxSide), Rules = settings.Rules }, out _)!;     // a player's name is always fine
         alone.SetTournament(settings.TournamentRules);
+        alone.SetTournamentSize(settings.TournamentSize);      // up to 32 (U14), not tied to the side size; the number of teams in a team tournament
         OpenLobby(alone);
     }
 
@@ -716,9 +714,9 @@ public sealed partial class AppRouter
     private void AfterTournamentChange()
     {
         if (lobby is not { State: { Tournament: { } rules } state } here) return;
-        if (here.IsHost && state.Standing is null) settings = settings with { TournamentRules = rules, TournamentSize = 2 * state.SideSize };
+        if (here.IsHost && state.Standing is null) settings = settings with { TournamentRules = rules, TournamentSize = state.TournamentSize ?? 2 * state.SideSize };
         if (lobbyScreen is TournamentScreen page) settings = settings with { TournamentSchools = page.Schools };
-        if (player is null || state.Standing is not { } standing || countedTournament == standing.Id
+        if (player is null || state.Standing is not { } standing || countedTournament == standing.Id || standing.Rules.TeamSize > 1      // a team's result is not one person's record
             || TournamentRecord.Of(standing, here.MyId, state.Level, state.Easy) is not { } record) return;
         countedTournament = standing.Id;
         player = players.Add(player, record, out _);

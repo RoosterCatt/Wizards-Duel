@@ -15,8 +15,9 @@ internal sealed class SeatMap
     private readonly Dictionary<Seat, Combatant> _bySeat = new();
     private readonly Dictionary<Combatant, string> _names = new();
 
-    /// <summary>Names for the second, third... wizard of a school in one duel (a school has one wizard, with one name).
-    /// No first name is used twice, here or in the pack, because the screens use the first name alone. 8 a side needs 15.</summary>
+    /// <summary>Names for the second, third... wizard of a school in one duel (a school has one wizard, with one name), and for the computer
+    /// entrants of a tournament. No first name is used twice, here or in the pack, because the screens use the first name alone. 8 a side needs
+    /// 15; a 32-entrant tournament (0.8.4.3, U14) with one person needs 31 computer names, so there are 32 here (the pack adds more besides).</summary>
     internal static readonly string[] SpareNames =
     {
         "Wilhelmina Thimbleby", "Percival Marrowfat", "Clementine Saltbutter", "Ignatius Plumley",
@@ -24,6 +25,11 @@ internal sealed class SeatMap
         // 8 a side (0.8.3): sixteen of one school need fifteen.
         "Cornelius Puddingstone", "Philippa Quillfeather", "Bartholomew Gooseberry", "Winifred Candlewick",
         "Archibald Mossbottom", "Lavinia Pepperpot", "Ottoline Buttonhook", "Ambrose Wickerbasket",
+        // 32-entrant tournaments (0.8.4.3): up to thirty-one computers need thirty-one spare names.
+        "Thaddeus Nettlewhistle", "Gwendolyn Harpsicord", "Horace Brambleton", "Beatrix Snailwater",
+        "Prudence Fennelwick", "Reginald Thornbuckle", "Hepzibah Crumblesnatch", "Millicent Dewberry",
+        "Ferdinand Oatcake", "Octavia Mossgrove", "Leopold Pennywhistle", "Henrietta Birchbark",
+        "Cuthbert Fernsby", "Marigold Tangleroot", "Edmund Larkspur", "Phineas Copperkettle", "Gertrude Wimblesham",
     };
 
     private readonly int _ownTeam;

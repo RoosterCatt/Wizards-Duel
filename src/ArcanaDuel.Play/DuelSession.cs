@@ -17,6 +17,9 @@ public sealed record SeatChoice(ChoiceKind Kind, int CardId = 0, Seat? Target = 
 public sealed record LockedPick(Seat Place, SeatChoice What);
 
 /// <remarks><see cref="PipSchool"/>: the card id is the place of the school in <see cref="Spell.SevenSchools"/>.</remarks>
+// U32 (update 0.8.4.3): a team battle has no Confirm step. The trailing <c>Confirm</c> member is retained but UNUSED — it never travelled on the
+// wire (Confirm was a local command only), and this is a serialized/append-only enum, so it is left in place rather than removed to keep every
+// saved/wire ordinal unchanged. Never insert or reorder members; never move <c>TakeBack</c>.
 public enum ChoiceKind { Discard, DrawTreasure, Cast, Pass, PipSchool, Enchant, Fuse, TakeBack, Confirm }
 
 /// <summary>How a session tells the other computers what happens at this one. Called on the engine thread with the session's
@@ -249,34 +252,17 @@ public sealed class DuelSession : IDisposable
     /// others must agree to, not an instant change. A single-player or vs-computers duel (<see cref="CanPause"/>) and watching leave it false.</summary>
     public bool OthersHere => !IsWatching && _remotes.Count > 0;
 
-    /// <summary>The screen turns this on for a person playing a single-player PvE duel so a pick is held for take-back/confirm (user item 12).
-    /// It only takes effect where it is safe — see <see cref="CanTakeBack"/>. Off by default, so <see cref="AutoPlayer"/>, tools and every
-    /// existing test commit a pick at once exactly as before; set it before the duel becomes interactive.</summary>
-    public bool HoldPicks { get; set; }
-
-    /// <summary>How many wizards the person's own side has right now, minions NOT counted (a minion is no wizard: walk <c>AsMinion is null</c>,
-    /// as <see cref="DuelView.People"/> does). Read from the view the screen last finished, so it is safe on any thread; the wizards of a side do
-    /// not change during a duel, only minions come and go, so it only reads 1 for a lone wizard whatever it has summoned. A knocked-out ally still
-    /// counts (it is still a wizard of the side).</summary>
-    public int OwnSideWizards { get { lock (_gate) return OwnSideWizardsOf(_view); } }
-
-    internal static int OwnSideWizardsOf(DuelView view) => view.People.Count(w => w.Seat.Team == 0);
-
-    /// <summary>True when a pick is held for take-back/confirm: the screen asked for it (<see cref="HoldPicks"/>) AND it is single-player PvE
-    /// (no link, nothing travels to other people), so a take-back never has to be un-sent, AND the person's own side has TWO OR MORE wizards
-    /// (user note 4, 0.8.4.2: no take back in solo play; a lone wizard's pick locks on the click, so there is no Confirm either). This keeps
-    /// multiplayer PvE exactly as it was (BQ default: see <see cref="HostJudged"/>, a necessity of the network) and leaves non-hold callers untouched.</summary>
-    public bool CanTakeBack => HoldPicks && _format == DuelFormat.PvE && _link is null && !IsWatching && OwnSideWizards >= 2;
-
     /// <summary>True for a multiplayer PvE duel judged by the host (item 12, Coordinator 2026-12-07): the person's terminal pick is HELD and
     /// travels as a tentative, a take-back as a retraction, and the host's one "side locked" message is what resolves — so no race between two
     /// computers. PvP and duels with no other person are left exactly as they were.</summary>
     private bool HostJudged => _link is { HostJudges: true } && _format == DuelFormat.PvE && !IsWatching && _remotes.Count > 0;
 
-    /// <summary>A terminal pick is held for take-back here: single-player (confirm/take-back) OR multiplayer PvE (held until the host locks the
-    /// side). The screen shows the held state and a Take back control for both; only single-player shows a Confirm (multiplayer locks when every
-    /// teammate has picked).</summary>
-    public bool CanHoldPick => CanTakeBack || HostJudged;
+    /// <summary>A terminal pick is held for take-back here: only multiplayer PvE now (held until the host locks the side when every teammate has
+    /// picked). The screen shows the held state with a Take back control and NO Confirm — the host, not this screen, locks the side in. U32 (user,
+    /// update 0.8.4.3): a team battle has no Confirm step. In single-player PvE the person controls one wizard (its allies are computers), planned
+    /// in a sequential phase with no step-back, so there is nothing a local hold could wait for; its pick commits at once exactly like a lone
+    /// wizard's (there was no Confirm to keep). See E6-W3-report.md for why single-player keeps no local take-back.</summary>
+    public bool CanHoldPick => HostJudged;
 
     /// <summary>True while a terminal pick is held (waiting for confirm, or for the host to lock the side). The screen clears its held view when
     /// this goes false (the host locked the side, or the pick was taken back).</summary>
@@ -531,10 +517,9 @@ public sealed class DuelSession : IDisposable
         return at < 0 ? CommandResult.No("There are no pips of that school.") : Post(new SeatChoice(ChoiceKind.PipSchool, at));
     }
     public CommandResult Pass() => Post(new SeatChoice(ChoiceKind.Pass));
-    /// <summary>Takes back a pick that is held (single-player PvE, <see cref="CanTakeBack"/>): the person chooses again.</summary>
+    /// <summary>Takes back a held pick (multiplayer PvE host-judge, <see cref="CanHoldPick"/>): the person chooses again. A retraction travels to
+    /// the host, which refuses it if the side is already locked.</summary>
     public CommandResult TakeBack() => Post(new SeatChoice(ChoiceKind.TakeBack));
-    /// <summary>Locks in a held pick (single-player PvE, <see cref="CanTakeBack"/>): the side resolves.</summary>
-    public CommandResult Confirm() => Post(new SeatChoice(ChoiceKind.Confirm));
 
     /// <summary>Ends the duel as a loss; works at any moment. The engine emits a fled <see cref="DuelStep.DuelOver"/>.</summary>
     public void Flee()
@@ -661,29 +646,6 @@ public sealed class DuelSession : IDisposable
 
                 var cmd = _pendingCommand!;
                 _pendingCommand = null;
-
-                // Confirm locks in a held pick (single-player only). Multiplayer PvE never confirms locally — the host's lock does.
-                if (cmd.Kind == ChoiceKind.Confirm)
-                {
-                    if (!CanTakeBack)
-                        _commandResult = CommandResult.No(judged ? "Wait for your teammates to pick." : "There is nothing to confirm.");
-                    else if (held is { } ready)
-                    {
-                        _moves.Add(new ReplayMove(_own, heldCmd!));
-                        _link?.Chose(heldCmd!);
-                        _heldChoice = null;
-                        _commandResult = CommandResult.Ok;
-                        _awaitingCommand = false;
-                        _isChoosing = false;
-                        _commandDone = true;
-                        Monitor.PulseAll(_gate);
-                        return ready;
-                    }
-                    else _commandResult = CommandResult.No("There is no pick to confirm.");
-                    _commandDone = true;
-                    Monitor.PulseAll(_gate);
-                    continue;
-                }
 
                 // Take back a held pick: clear the preview and let the person choose again. Multiplayer PvE also tells the host (a retraction);
                 // the host refuses it if the side is already locked, and then the lock arrives above and resolves regardless.

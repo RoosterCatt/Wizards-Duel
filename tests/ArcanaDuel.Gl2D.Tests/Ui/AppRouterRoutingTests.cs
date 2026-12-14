@@ -123,11 +123,9 @@ public class AppRouterRoutingTests : IDisposable
         Confirm(session);
     }
 
-    /// <summary>0.8.4.1, item 12: the router holds a single-player pick for Confirm / Take back; a driver that posts to the session itself confirms as the screen's Confirm board does.</summary>
-    private static void Confirm(DuelSession session)
-    {
-        if (session.CanTakeBack) session.Confirm();
-    }
+    /// <summary>U32 (update 0.8.4.3): a team battle has no Confirm step — a single-player pick commits at once, so there is nothing for a driver to
+    /// confirm. Kept as a no-op at the old call sites so the driving flow reads unchanged.</summary>
+    private static void Confirm(DuelSession session) { }
 
     private bool PlayToEnd(AppRouter router, double seconds = 90)
     {

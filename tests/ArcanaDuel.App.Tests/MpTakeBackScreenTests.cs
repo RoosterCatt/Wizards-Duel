@@ -64,8 +64,8 @@ public sealed class MpTakeBackScreenTests
                     case 1:
                         if (screen.HeldPick)
                         {
-                            // The heart of item 12 on the screen: Take back is offered, Confirm is NOT (the host locks the side), Cast is hidden.
-                            mpHeld = screen.TakeBackShown && !screen.ConfirmShown && !screen.CastShown;
+                            // The heart of item 12 / U32 on the screen: Take back is offered (there is no Confirm — the host locks the side), Cast is hidden.
+                            mpHeld = screen.TakeBackShown && !screen.CastShown;
                             // Play the host: the whole side is now locked with the picks it holds — the person's Pass and the mate's Pass.
                             session.Lock(link.LastRound, new[] { new LockedPick(Own, new SeatChoice(ChoiceKind.Pass)), new LockedPick(Mate, new SeatChoice(ChoiceKind.Pass)) });
                             phase = 2;
@@ -74,7 +74,7 @@ public sealed class MpTakeBackScreenTests
                     case 2:
                         // The lock resolves the turn, then a later pump tick (once the steps drain and the turn is no longer choosing) clears the
                         // held chrome. Wait for that clear rather than checking the instant the resolve step begins.
-                        if (resolved && !screen.HeldPick) { clearedAfterLock = !screen.ConfirmShown && !screen.TakeBackShown; phase = 3; }
+                        if (resolved && !screen.HeldPick) { clearedAfterLock = !screen.TakeBackShown; phase = 3; }
                         break;
                 }
                 return phase == 3;
@@ -137,25 +137,21 @@ public sealed class MpTakeBackScreenTests
     }
 
     [Fact]
-    public void The_chrome_control_single_player_shows_confirm_multiplayer_hides_it()
+    public void The_held_chrome_shows_take_back_only_and_never_a_confirm()
     {
         Sta.Run(() =>
         {
-            // A static control for the held chrome, no threading: the same held snapshot renders Confirm + Take back when confirmable (single-
-            // player), and Take back only when not (multiplayer host-judge). This is the exact branch the live tests exercise.
+            // A static control for the held chrome, no threading (U32: a team battle has no Confirm step): a held snapshot renders Take back,
+            // never a Confirm, with the "Waiting for your team" text — the host locks the side. This is the exact branch the live test exercises.
             using var session = DuelSession.Start(Pack, CoOp(), Own, new HostLink());
             var view = session.View;
 
-            var sp = new DuelScreen();
-            sp.ShowSnapshot(view, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null, held: true, confirmable: true);
-            Sta.Layout(sp, 1600, 900);
-            Assert.True(sp.ConfirmShown && sp.TakeBackShown, "single-player held chrome must show Confirm and Take back.");
-
-            var mp = new DuelScreen();
-            mp.ShowSnapshot(view, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null, held: true, confirmable: false);
-            Sta.Layout(mp, 1600, 900);
-            Assert.True(!mp.ConfirmShown && mp.TakeBackShown, "multiplayer held chrome must show Take back only, no Confirm.");
-            Assert.Contains("Waiting for your team", mp.InfoText, StringComparison.Ordinal);
+            var held = new DuelScreen();
+            held.ShowSnapshot(view, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null, held: true);
+            Sta.Layout(held, 1600, 900);
+            Assert.True(held.TakeBackShown, "a held pick must show Take back.");
+            Assert.False(held.CastShown, "a held pick hides Cast.");
+            Assert.Contains("Waiting for your team", held.InfoText, StringComparison.Ordinal);
 
             session.Flee();
         });

@@ -277,15 +277,15 @@ public sealed class ModesPage : LobbyPage
         PageParts.Say(_note, grey ?? "");
 
         PageParts.Say(_playersHeading, _lobby is null ? "Players" : $"Players ({people.Length} of {Lobby.MaxPeople})");
-        // Six rows at most: a full room of 16 stands in three columns, so the plates stay large enough to read in the corner.
-        int columns = people.Length > 12 ? 3 : people.Length > 6 ? 2 : 1;
-        double width = columns == 3 ? 224 : columns == 2 ? 268 : 300;
+        // Six rows at most: a full room of 16 stands in three columns, so the plates stay large enough to read in the corner. A room of up to 32 stands in four (eight rows).
+        int columns = people.Length > 24 ? 4 : people.Length > 12 ? 3 : people.Length > 6 ? 2 : 1;
+        double width = columns == 4 ? 212 : columns == 3 ? 224 : columns == 2 ? 268 : 300;
         _names.Clear();
         var cells = new List<Element>();
         for (int i = 0; i < people.Length; i++)
         {
             _names.Add(people[i].Name);
-            cells.Add(Plate(people[i], i + 1, width));
+            cells.Add(Plate(people[i], i + 1, width, compact: columns == 4));
         }
         _plates = AutoColumns(columns, cells);
         ((ScaleBox)_platesFit).Child = _plates;
@@ -309,29 +309,31 @@ public sealed class ModesPage : LobbyPage
     }
 
     /// <summary>One person: their school's mark, their name, the badge they wear under it, and "Host" at the end for the host.</summary>
-    private static Element Plate(ModesPerson person, int number, double width)
+    private static Element Plate(ModesPerson person, int number, double width, bool compact = false)
     {
-        var medal = SceneBackdrop.Medallion(person.School, 32);
-        medal.Margin = new Thickness(0, 0, 9, 0);
+        // A room of up to 32 stands in four columns, so the plate is a little smaller: a full 16-letter name still fits.
+        var medal = SceneBackdrop.Medallion(person.School, compact ? 28 : 32);
+        medal.Margin = new Thickness(0, 0, compact ? 6 : 9, 0);
         medal.VerticalAlignment = VerticalAlignment.Center;
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var name = PageParts.Text(person.Name, 17, person.IsMe ? Sketch.Letters : Palette.Paper, bold: true);
+        double nameSize = compact ? 15 : 17;
+        var name = PageParts.Text(person.Name, nameSize, person.IsMe ? Sketch.Letters : Palette.Paper, bold: true);
         var nameRow = new DockPanel();                  // "Host" sits at the end of the name line only, so the badge under it keeps the whole width
         if (person.IsHost)
         {
-            var host = PageParts.Text("Host", 14);
+            var host = PageParts.Text("Host", compact ? 12 : 14);
             host.VerticalAlignment = VerticalAlignment.Center;
             host.Margin = new Thickness(8, 0, 0, 0);
             DockPanel.SetDock(host, Dock.Right);
             nameRow.Children.Add(host);
         }
-        nameRow.Children.Add(new Trimmed(name, person.Name, 17 * PageParts.TextScale, true) { ToolTip = person.Name });
+        nameRow.Children.Add(new Trimmed(name, person.Name, nameSize * PageParts.TextScale, true) { ToolTip = person.Name });
         words.Children.Add(nameRow);
         if (person.Badge is { } badge)
             words.Children.Add(new Trimmed(PageParts.Text(badge, 13, "#ffe7a6"), badge, 13 * PageParts.TextScale, false) { ToolTip = $"{person.Name} wears the badge {badge}." });
         var line = new DockPanel();
-        var count = PageParts.Text($"{number}.", 15);
-        count.Width = 28;
+        var count = PageParts.Text($"{number}.", compact ? 13 : 15);
+        count.Width = compact ? 24 : 28;
         count.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(count, Dock.Left);
         line.Children.Add(count);
@@ -340,7 +342,7 @@ public sealed class ModesPage : LobbyPage
         line.Children.Add(words);
         return new Border
         {
-            Child = line, Width = width, MinHeight = 48, Padding = new Thickness(5, 3, 5, 3), Margin = new Thickness(0, 1, 6, 1), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.4),
+            Child = line, Width = width, MinHeight = 48, Padding = new Thickness(compact ? 4 : 5, 3, 4, 3), Margin = new Thickness(0, 1, 6, 1), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.4),
             BorderBrush = GlTheme.Brush(person.IsMe ? Sketch.Rim : "#3a6e6f"), Background = GlTheme.Brush("#2f6162"),
         };
     }

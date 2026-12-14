@@ -254,27 +254,28 @@ internal sealed class ModesPage : LobbyPage
 
         _playersHeading.Text = _lobby is null ? "Players" : $"Players ({people.Length} of {Lobby.MaxPeople})";
         _plates.Children.Clear();
-        // Six rows at most: a full room of 16 stands in three columns, so the plates stay large enough to read in the corner.
-        _plates.Columns = people.Length > 12 ? 3 : people.Length > 6 ? 2 : 1;
-        double width = _plates.Columns == 3 ? 224 : _plates.Columns == 2 ? 268 : 300;
-        for (int i = 0; i < people.Length; i++) _plates.Children.Add(Plate(people[i], i + 1, width));
+        // Six rows at most: a full room of 16 stands in three columns, so the plates stay large enough to read in the corner. A room of up to 32 stands in four (eight rows).
+        _plates.Columns = people.Length > 24 ? 4 : people.Length > 12 ? 3 : people.Length > 6 ? 2 : 1;
+        double width = _plates.Columns == 4 ? 212 : _plates.Columns == 3 ? 224 : _plates.Columns == 2 ? 268 : 300;
+        for (int i = 0; i < people.Length; i++) _plates.Children.Add(Plate(people[i], i + 1, width, compact: _plates.Columns == 4));
     }
 
     /// <summary>One person: their school's mark, their name, the badge they wear under it, and "Host" at the end for the host.</summary>
-    private static UIElement Plate(ModesPerson person, int number, double width)
+    private static UIElement Plate(ModesPerson person, int number, double width, bool compact = false)
     {
-        var medal = SceneBackdrop.Medallion(person.School, 32);
-        medal.Margin = new Thickness(0, 0, 9, 0);
+        // A room of up to 32 stands in four columns, so the plate is a little smaller: a full 16-letter name still fits.
+        var medal = SceneBackdrop.Medallion(person.School, compact ? 28 : 32);
+        medal.Margin = new Thickness(0, 0, compact ? 6 : 9, 0);
         medal.VerticalAlignment = VerticalAlignment.Center;
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var name = PageParts.Text(person.Name, 17, person.IsMe ? Sketch.Letters : Palette.Paper, bold: true);
+        var name = PageParts.Text(person.Name, compact ? 15 : 17, person.IsMe ? Sketch.Letters : Palette.Paper, bold: true);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         name.ToolTip = person.Name;
         var nameRow = new DockPanel();                  // "Host" sits at the end of the name line only, so the badge under it keeps the whole width
         if (person.IsHost)
         {
-            var host = PageParts.Text("Host", 14);
+            var host = PageParts.Text("Host", compact ? 12 : 14);
             host.VerticalAlignment = VerticalAlignment.Center;
             host.Margin = new Thickness(8, 0, 0, 0);
             DockPanel.SetDock(host, Dock.Right);
@@ -285,8 +286,8 @@ internal sealed class ModesPage : LobbyPage
         if (person.Badge is { } badge)
             words.Children.Add(PageParts.Text(badge, 13, "#ffe7a6").With(t => { t.FontStyle = FontStyles.Italic; t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis; t.ToolTip = $"{person.Name} wears the badge {badge}."; }));
         var line = new DockPanel();
-        var count = PageParts.Text($"{number}.", 15);
-        count.Width = 28;
+        var count = PageParts.Text($"{number}.", compact ? 13 : 15);
+        count.Width = compact ? 24 : 28;
         count.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(count, Dock.Left);
         line.Children.Add(count);
@@ -295,7 +296,7 @@ internal sealed class ModesPage : LobbyPage
         line.Children.Add(words);
         var row = new Border
         {
-            Child = line, Width = width, Padding = new Thickness(5, 3, 5, 3), Margin = new Thickness(0, 1, 6, 1), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.4),
+            Child = line, Width = width, Padding = new Thickness(compact ? 4 : 5, 3, 4, 3), Margin = new Thickness(0, 1, 6, 1), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.4),
             BorderBrush = person.IsMe ? Theme.Brush(Sketch.Rim) : Theme.Brush("#3a6e6f"), Background = Theme.Brush("#2f6162"),
         };
         AutomationProperties.SetName(row, person.Name);

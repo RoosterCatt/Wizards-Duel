@@ -6,71 +6,59 @@ using ArcanaDuel.Play;
 namespace ArcanaDuel.Play.Tests;
 
 /// <summary>
-/// Item 12 (user 0.8.4.1; Coordinator approval 2026-12-07): in single-player PvE a pick is held so the person can take it back
-/// (while they have not confirmed) or confirm it to resolve. The hold is opt-in (<see cref="DuelSession.HoldPicks"/>) and only
-/// bites in single-player PvE (<see cref="DuelSession.CanTakeBack"/>), so nothing travels and a take-back is never un-sent.
+/// U32 (user, update 0.8.4.3): a TEAM BATTLE has no Confirm step. In single-player PvE the person controls one wizard (its allies are
+/// computers), planned in a sequential phase with no step-back, so there is nothing a local hold could ever wait for: the pick commits at once
+/// exactly like a lone wizard's, and there is no Confirm and no local take-back. (The networked host-judge hold — a pick held for the host's one
+/// "side locked" message, take back only — is unchanged and proven in <see cref="TakeBackMpTests"/>.)
 /// </summary>
 [Collection(Alone.Name)]
 public sealed class TakeBackTests
 {
     private static ContentPack Pack => SampleContent.StarterPack;
 
-    // Two wizards on the side: take back needs a side of 2 or more (P1 note 4; a lone wizard's pick locks on the click, see TakeBackSideSizeTests).
+    // A single-player team battle: two wizards on the person's own side (the ally is a computer), against the computer.
     private static DuelChoices Choices(int seed) =>
         new() { Format = DuelFormat.PvE, SideSize = 2, Seed = seed, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" };
 
     private static readonly Seat Own = new(0, 0);
 
     [Fact]
-    public void A_held_pick_is_not_resolved_until_confirmed_and_a_take_back_lets_the_person_choose_again()
+    public void A_single_player_team_pick_commits_at_once_with_no_hold_and_no_Confirm_and_the_round_resolves()
     {
         using var s = DuelSession.Start(Pack, Choices(seed: 13));
-        s.HoldPicks = true;
-        Assert.True(s.CanTakeBack, "single-player PvE with HoldPicks on and two wizards on the side should allow take-back.");
+        Assert.False(s.CanHoldPick, "single-player PvE never holds a pick: there is no Confirm step in a team battle (U32).");
         AdvanceToChoose(s);
 
         var (id, target) = PickCastable(s.View);
         Assert.True(id >= 0, "the opening hand had no castable card for this seed — adjust the seed.");
 
-        // Pick: the engine holds it as a preview (own plan shows) and does NOT resolve — still choosing, no cast yet.
+        // The pick counts at once: no Confirm is ever posted, nothing is ever held, and the card is cast. The round then resolves (the computer
+        // ally — the last on the side to pick — is planned straight after, so the side goes).
         Assert.True(s.Cast(id, target).Accepted);
-        AdvanceUntil(s, st => st is DuelStep.Planned p && p.Seat == Own);
-        Assert.Contains(s.View.Plans, pl => pl.Seat == Own);
-        Assert.True(s.IsChoosing);
-        Assert.False(ResolvedOwnTurn(s), "the pick resolved before it was confirmed.");
-
-        // Take it back: the own plan clears and the person may choose again.
-        Assert.True(s.TakeBack().Accepted);
-        AdvanceUntil(s, st => st is DuelStep.ChoosePrompt);
-        Assert.DoesNotContain(s.View.Plans, pl => pl.Seat == Own);
-
-        // Pick again and confirm: now the side resolves — our card is cast.
-        var (id2, target2) = PickCastable(s.View);
-        Assert.True(s.Cast(id2, target2).Accepted);
-        AdvanceUntil(s, st => st is DuelStep.Planned p && p.Seat == Own);
-        Assert.True(s.Confirm().Accepted);
-        var cast = AdvanceUntil(s, st => st is DuelStep.Cast c && c.Caster == Own);
+        var cast = AdvanceUntil(s, st => st is DuelStep.Cast c && c.Caster == Own, neverHeld: s);
         Assert.IsType<DuelStep.Cast>(cast);
+        Assert.False(s.HasHeldPick, "a single-player team pick must not be held.");
 
+        // CONTROL: were the single-player hold restored (CanHoldPick true for single-player), the Cast above would never arrive — the turn would
+        // sit on a held pick waiting for a Confirm — and `neverHeld` would trip (HasHeldPick goes true). The reached Cast proves it commits at once.
         s.Flee();
     }
 
     [Fact]
-    public void Without_HoldPicks_a_pick_commits_at_once_and_cannot_be_taken_back()
+    public void There_is_nothing_to_take_back_in_a_single_player_team_battle()
     {
-        // CONTROL for the feature above: the hold is opt-in. With the default (off) a Cast resolves immediately, exactly as before
-        // this change, and there is nothing to take back — so AutoPlayer, tools and every existing test are unaffected.
+        // The take-back command is for the networked host-judge hold only (see TakeBackMpTests). With no link and no hold there is nothing to take
+        // back: a take-back is refused, and no pick is ever held on the way to the cast.
         using var s = DuelSession.Start(Pack, Choices(seed: 13));
-        Assert.False(s.CanTakeBack, "HoldPicks is off by default, so no pick should be held.");
         AdvanceToChoose(s);
+        Assert.False(s.TakeBack().Accepted, "there is no held pick to take back in single-player.");
 
         var (id, target) = PickCastable(s.View);
         Assert.True(id >= 0);
         Assert.True(s.Cast(id, target).Accepted);
-        // No Confirm is posted; the cast resolves on its own.
-        var cast = AdvanceUntil(s, st => st is DuelStep.Cast c && c.Caster == Own);
+        var cast = AdvanceUntil(s, st => st is DuelStep.Cast c && c.Caster == Own, neverHeld: s);
         Assert.IsType<DuelStep.Cast>(cast);
-
+        Assert.False(s.TakeBack().Accepted, "there is nothing to take back once the pick is cast.");
         s.Flee();
     }
 
@@ -87,21 +75,6 @@ public sealed class TakeBackTests
         return (-1, null);
     }
 
-    /// <summary>True once the player's own wizard has cast or passed this round (its turn resolved).</summary>
-    private static bool ResolvedOwnTurn(DuelSession s)
-    {
-        // Drain anything queued without blocking; a resolved own turn would have produced a Cast or Passed for (0,0).
-        bool resolved = false;
-        for (int i = 0; i < 4; i++)
-        {
-            var step = s.TryTake();
-            if (step is null) { s.WaitForWork(25); continue; }
-            s.Finished(step);
-            if ((step is DuelStep.Cast c && c.Caster == Own) || (step is DuelStep.Passed p && p.Seat == Own)) resolved = true;
-        }
-        return resolved;
-    }
-
     private static void AdvanceToChoose(DuelSession s)
     {
         var sw = Stopwatch.StartNew();
@@ -115,11 +88,13 @@ public sealed class TakeBackTests
         }
     }
 
-    private static DuelStep AdvanceUntil(DuelSession s, Func<DuelStep, bool> pred)
+    /// <summary>Takes steps until one fits. With <paramref name="neverHeld"/> given, asserts no pick was ever held on the way (the U32 control).</summary>
+    private static DuelStep AdvanceUntil(DuelSession s, Func<DuelStep, bool> pred, DuelSession? neverHeld = null)
     {
         var sw = Stopwatch.StartNew();
         while (sw.Elapsed < TimeSpan.FromSeconds(5))
         {
+            if (neverHeld is not null) Assert.False(neverHeld.HasHeldPick, "a single-player team pick was held (U32: it must commit at once).");
             var step = s.TryTake();
             if (step is not null) { s.Finished(step); if (pred(step)) return step; continue; }
             if (s.Error is not null) throw new InvalidOperationException("engine error", s.Error);

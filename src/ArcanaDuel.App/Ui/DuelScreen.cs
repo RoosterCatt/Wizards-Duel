@@ -45,9 +45,8 @@ internal sealed class DuelScreen : Grid
     private readonly CombatButton _pass = new("Pass");
     private readonly CombatButton _cast = new("Cast", 38);
     private readonly CombatButton _cancel = new("Cancel", 38);
-    private readonly CombatButton _confirm = new("Confirm", 38);
     private readonly CombatButton _takeBack = new("Take back", 38);
-    private bool _heldPick;             // item 12: a pick is held for confirm/take-back (single-player PvE) or for the host's lock (multiplayer PvE)
+    private bool _heldPick;             // item 12 / U32: a pick is held only for the host's lock (multiplayer PvE host-judge); single-player never holds
     private int _refusedSeen;           // item 12: take-backs the host has refused and the screen has already reported
     private readonly CombatButton _flee = new("Flee");
     private readonly ActionButton _logToggle = new("Hide log");
@@ -252,8 +251,7 @@ internal sealed class DuelScreen : Grid
     /// <summary>Renders a fixed snapshot with no live session, for <c>--shot</c>: the same controls the player sees, fed a
     /// crafted <see cref="DuelView"/>.</summary>
     public void ShowSnapshot(DuelView view, PlaySpeed speed, bool yourTurn, int? selected,
-        IReadOnlyCollection<Seat> targetable, string? info, IReadOnlyList<LogLine>? log, IReadOnlyList<Seat>? picked = null, bool held = false,
-        bool confirmable = true)
+        IReadOnlyCollection<Seat> targetable, string? info, IReadOnlyList<LogLine>? log, IReadOnlyList<Seat>? picked = null, bool held = false)
     {
         _session = null;
         _shotChoosing = yourTurn;
@@ -289,27 +287,24 @@ internal sealed class DuelScreen : Grid
 
         _info.Text = info ?? "Your turn. Pick a card, draw treasure, or pass.";
 
-        if (held)   // item 12: a pick held for confirm/take-back (single-player) or for the host's lock (multiplayer host-judge, confirmable: false).
-            ApplyHeldChrome(view, confirmable, info);
+        if (held)   // item 12 / U32: a pick held for the host's lock (multiplayer host-judge). Take back only — the host, not this screen, locks the side in.
+            ApplyHeldChrome(view);
     }
 
-    /// <summary>The held-pick chrome (item 12), shared by the live hold and <c>--shot</c>: single-player shows Confirm + Take back; multiplayer
-    /// host-judge (<paramref name="confirmable"/> false) shows Take back only — the host, not this screen, locks the side in.</summary>
-    private void ApplyHeldChrome(DuelView view, bool confirmable, string? info)
+    /// <summary>The held-pick chrome (item 12 / U32), shared by the live hold and <c>--shot</c>: multiplayer host-judge shows Take back only and
+    /// NO Confirm — the host, not this screen, locks the side in. Single-player never holds (its pick commits at once), so there is no Confirm.</summary>
+    private void ApplyHeldChrome(DuelView view)
     {
         _cast.Visibility = Visibility.Collapsed;
         _cancel.Visibility = Visibility.Collapsed;
-        _confirm.Visibility = confirmable ? Visibility.Visible : Visibility.Collapsed;
         _takeBack.Visibility = Visibility.Visible;
-        _confirm.SetReason(null);
         _takeBack.SetReason(null);
-        string wait = confirmable ? "Confirm or take back your pick first." : "Your pick is in — take it back to choose again.";
+        const string wait = "Your pick is in — take it back to choose again.";
         _pass.SetReason(wait);
         _treasure.SetReason(wait);
         var plan = view.Plans.FirstOrDefault(p => p.Seat == view.Player.Seat);
         string verb = plan is { } p ? $"You will cast {p.Spell.Name}." : "You will pass.";
-        string tail = confirmable ? "Confirm it, or take it back to choose again." : "Waiting for your team — take it back to choose again.";
-        _info.Text = plan is null && confirmable ? info ?? $"{verb} {tail}" : $"{verb} {tail}";
+        _info.Text = $"{verb} Waiting for your team — take it back to choose again.";
     }
 
     // ---- layout ----
@@ -400,15 +395,12 @@ internal sealed class DuelScreen : Grid
         _pipSchool.Chosen += DoPipSchool;
         _cast.Click += (_, _) => DoCast();
         _cancel.Click += (_, _) => ClearSelection();
-        _confirm.Click += (_, _) => DoConfirm();
         _takeBack.Click += (_, _) => DoTakeBack();
 
         _buttons.Children.Add(_cast);
         _buttons.Children.Add(_cancel);
-        _buttons.Children.Add(_confirm);
         _buttons.Children.Add(_takeBack);
         _buttons.Children.Add(_pipSchool);
-        _confirm.Visibility = Visibility.Collapsed;
         _takeBack.Visibility = Visibility.Collapsed;
 
         var infoRow = new DockPanel { LastChildFill = true, Margin = new Thickness(18, 6, 18, 2) };
@@ -490,7 +482,6 @@ internal sealed class DuelScreen : Grid
         if (_heldPick && !session.HasHeldPick)
         {
             _heldPick = false;
-            _confirm.Visibility = Visibility.Collapsed;
             _takeBack.Visibility = Visibility.Collapsed;
         }
 
@@ -516,7 +507,7 @@ internal sealed class DuelScreen : Grid
         else if (!choosing && _inputShown)
         {
             _inputShown = false; _selectedCard = null; _versions.Close();
-            if (_heldPick) { _heldPick = false; _confirm.Visibility = Visibility.Collapsed; _takeBack.Visibility = Visibility.Collapsed; }
+            if (_heldPick) { _heldPick = false; _takeBack.Visibility = Visibility.Collapsed; }
             RenderWaiting();
         }
 
@@ -826,14 +817,12 @@ internal sealed class DuelScreen : Grid
     internal HandBar Hand => _hand;
     internal bool CastShown => _cast.Visibility == Visibility.Visible;
     internal bool CancelShown => _cancel.Visibility == Visibility.Visible;
-    internal bool ConfirmShown => _confirm.Visibility == Visibility.Visible;
     internal bool TakeBackShown => _takeBack.Visibility == Visibility.Visible;
     internal bool HeldPick => _heldPick;
     // Test shims that run the real input handlers (item 12 take-back UI).
     internal void TestSelect(int cardId) { _selectedCard = cardId; _picked.Clear(); RenderInput(); }
     internal void TestClickSeat(Seat seat) => OnSeatClicked(seat);
     internal void TestPass() => DoPass();
-    internal void TestConfirm() => DoConfirm();
     internal void TestTakeBack() => DoTakeBack();
     internal void TestPickSpeed(PlaySpeed speed) => PickSpeed(speed);
     internal void TestSpeedYes() => DoSpeedAnswer(true);
@@ -1118,30 +1107,21 @@ internal sealed class DuelScreen : Grid
         OnPicked(_picked.Count > 0 ? _session.CastOn(id, _picked.ToArray()) : _session.Cast(id, null), "That cannot be done.");
     }
 
-    /// <summary>After a terminal pick (Cast/CastOn/Pass): in single-player PvE it is held for confirm/take-back, otherwise it is done.</summary>
+    /// <summary>After a terminal pick (Cast/CastOn/Pass): in multiplayer PvE host-judge it is held for the host's lock (take back only);
+    /// single-player PvE commits it at once (U32: no Confirm).</summary>
     private void OnPicked(CommandResult result, string fail)
     {
         if (!result.Accepted) { _info.Text = result.Reason ?? fail; return; }
         ClearSelection();
-        if (_session is { CanHoldPick: true }) { _heldPick = true; RenderHeld(); }   // item 12: single-player confirm/take-back, or multiplayer host-judge hold
+        if (_session is { CanHoldPick: true }) { _heldPick = true; RenderHeld(); }   // multiplayer host-judge hold only
     }
 
     private void RenderHeld()
     {
         if (_session is not { } session) return;
-        // item 12: single-player PvE holds a pick for Confirm/Take back; multiplayer PvE (host-judge) holds it for the host's lock — the
-        // person may take it back until the side locks, but there is nothing to confirm (the host, not this screen, locks the side in).
-        ApplyHeldChrome(session.View, session.CanTakeBack, info: null);
-    }
-
-    private void DoConfirm()
-    {
-        if (_session is null || !_heldPick) return;
-        var result = _session.Confirm();
-        if (!result.Accepted) { _info.Text = result.Reason ?? "That cannot be done."; return; }
-        _heldPick = false;
-        _confirm.Visibility = Visibility.Collapsed;
-        _takeBack.Visibility = Visibility.Collapsed;
+        // U32: only multiplayer PvE (host-judge) holds a pick — for the host's lock. The person may take it back until the side locks; there is
+        // no Confirm (the host, not this screen, locks the side in). Single-player never reaches here (its pick commits at once).
+        ApplyHeldChrome(session.View);
     }
 
     private void DoTakeBack()
@@ -1150,7 +1130,6 @@ internal sealed class DuelScreen : Grid
         var result = _session.TakeBack();
         if (!result.Accepted) { _info.Text = result.Reason ?? "That cannot be done."; return; }
         _heldPick = false;
-        _confirm.Visibility = Visibility.Collapsed;
         _takeBack.Visibility = Visibility.Collapsed;
         RenderInput();
     }
@@ -1204,8 +1183,7 @@ internal sealed class DuelScreen : Grid
         _choosingSince = null;
         _versions.Close();
         DoPass();
-        // Time is up: the auto-pass is final. Single-player confirms it at once; multiplayer leaves the tentative pass in for the host to lock.
-        if (_heldPick && _session?.CanTakeBack == true) DoConfirm();
+        // Time is up: the auto-pass is final. Single-player commits it at once (U32: no Confirm); multiplayer leaves the tentative pass in for the host to lock.
         if (!session.IsChoosing) _info.Text = "Time is up. You passed.";
     }
 

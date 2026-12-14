@@ -52,6 +52,11 @@ public sealed class LobbyScreen : LobbyPage
     private readonly ActionButton _go;
     private readonly Action _goClick;
 
+    // The people without a place in the circle (E6a), under it: a name each, in a block that grows as they come (16 at most beside a full circle of 16).
+    private readonly StickerBorder _sitting = new() { Margin = new Thickness(14, 2, 14, 6), Padding = new Thickness(10, 4, 10, 4), CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly WrapPanel _sittingNames = new();
+    private readonly TextBlock _sittingHead = PageParts.Label("", 15, Palette.Paper, bold: true);
+
     /// <summary>The duels that can be watched, over the circle.</summary>
     private readonly Border _watch = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 0, 0) };
 
@@ -90,7 +95,7 @@ public sealed class LobbyScreen : LobbyPage
 
     private void Build()
     {
-        foreach (var height in new[] { GridLength.Auto, GridLength.Star(), GridLength.Auto })
+        foreach (var height in new[] { GridLength.Auto, GridLength.Star(), GridLength.Auto, GridLength.Auto })
             Body.RowDefinitions.Add(new RowDefinition(height));
 
         Body.Children.Add(Head(_host is not null ? "Your lobby" : $"{_lobby.State.People.First(p => p.IsHost).Name}'s lobby", _lobby, _findAddresses));
@@ -110,6 +115,18 @@ public sealed class LobbyScreen : LobbyPage
         if (_host is not null) BuildComputerEditor(stage);
         Grid.SetRow(stage, 1);
         Body.Children.Add(stage);
+
+        // Whoever is past the places of the circle sits out (E6a: up to 32 people in a lobby): their names in a strip under it, shown only when there are some.
+        _sitting.Visibility = Visibility.Collapsed;
+        _sittingHead.VerticalAlignment = VerticalAlignment.Center;
+        _sittingHead.Margin = new Thickness(0, 0, 12, 0);
+        DockPanel.SetDock(_sittingHead, Dock.Left);
+        var sittingRow = new DockPanel();                       // the names take what the head leaves and go on below when they do not fit
+        sittingRow.Children.Add(_sittingHead);
+        sittingRow.Children.Add(_sittingNames);
+        _sitting.Child = sittingRow;
+        Grid.SetRow(_sitting, 2);
+        Body.Children.Add(_sitting);
 
         // The strip: your school, then the rules and the board.
         var schools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
@@ -153,7 +170,7 @@ public sealed class LobbyScreen : LobbyPage
         strip.Children.Add(schools);
         strip.Children.Add(row);
         var bar = BarOf(strip, new Thickness(16, 8, 16, 12));
-        Grid.SetRow(bar, 2);
+        Grid.SetRow(bar, 3);
         Body.Children.Add(bar);
     }
 
@@ -365,8 +382,32 @@ public sealed class LobbyScreen : LobbyPage
         }
 
         ShowScene(state, me, Turn);
+        ShowSittingOut(state, me);
         ShowComputerEditor(state);
         OwnerHost?.InvalidateLayout();
+    }
+
+    /// <summary>The names of the people who have no place in the circle now (E6a), in the order they joined, as shown. For tests.</summary>
+    internal IReadOnlyList<string> SittingOut => _lobby.State.People.Where(p => p.Place == LobbyState.NoSeat).Select(p => p.Name).ToArray();
+
+    /// <summary>The strip of people with no place in the circle: "Sitting out (n)" and one name each, mine in gold. Hidden when everybody has a place.</summary>
+    private void ShowSittingOut(LobbyState state, LobbyPerson me)
+    {
+        var away = state.People.Where(p => p.Place == LobbyState.NoSeat).ToArray();
+        _sitting.Visibility = away.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _sittingNames.Children.Clear();
+        if (away.Length == 0) return;
+        _sittingHead.Text = $"Sitting out ({away.Length})";
+        foreach (var person in away)
+        {
+            var name = PageParts.Label(person.Name, 14, person.Id == me.Id ? Sketch.Letters : Palette.Paper, bold: true);
+            var pill = new Border
+            {
+                Child = new Trimmed(name, person.Name, 14, true) { ToolTip = person.Name }, Width = 150, Margin = new Thickness(0, 2, 6, 2), Padding = new Thickness(6, 2, 6, 2),
+                CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1.2), BorderBrush = GlTheme.Brush(person.Id == me.Id ? Sketch.Rim : "#3a6e6f"), Background = GlTheme.Brush("#2f6162"),
+            };
+            _sittingNames.Children.Add(pill);
+        }
     }
 
     private Element PlaceRow(Seat place, LobbyPerson? person, LobbyPerson me)

@@ -174,7 +174,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal((4, new TournamentRules(3, true)), (s.TournamentSize, s.TournamentRules));
         Assert.Equal(new[] { "fire", null, "ice" }, s.TournamentSchools);
 
-        Write("{\"tournament\":{\"size\":5,\"lives\":2,\"schools\":[\"cheese\",7,\"storm\",\"ice\"]}}");
+        Write("{\"tournament\":{\"size\":40,\"lives\":2,\"schools\":[\"cheese\",7,\"storm\",\"ice\"]}}");
         s = Settings.Load(_dir);
         Assert.Equal((8, new TournamentRules()), (s.TournamentSize, s.TournamentRules));
         Assert.Equal(new[] { null, null, "storm" }, s.TournamentSchools);

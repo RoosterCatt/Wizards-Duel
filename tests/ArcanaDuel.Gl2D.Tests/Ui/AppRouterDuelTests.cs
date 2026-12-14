@@ -64,11 +64,9 @@ public class AppRouterDuelTests : IDisposable
         Confirm(session);
     }
 
-    /// <summary>0.8.4.1, item 12: the router holds a single-player pick for Confirm / Take back; a driver that posts to the session itself confirms as the screen's Confirm board does.</summary>
-    private static void Confirm(DuelSession session)
-    {
-        if (session.CanTakeBack) session.Confirm();
-    }
+    /// <summary>U32 (update 0.8.4.3): a team battle has no Confirm step — a single-player pick commits at once, so there is nothing for a driver to
+    /// confirm. Kept as a no-op at the old call sites so the driving flow reads unchanged.</summary>
+    private static void Confirm(DuelSession session) { }
 
     /// <summary>Plays until the end screen is up (false when it was not within the wall seconds).</summary>
     private static bool PlayToEnd(AppRouter router, Action advance, double seconds = 90)
@@ -245,7 +243,7 @@ public class AppRouterDuelTests : IDisposable
         Assert.Contains(target, said);
 
         var duel = DuelShots.Names().ToArray();
-        Assert.Equal(21, duel.Length);                                        // 13 crafted states + the end screen + the four C3 pictures (report, held pick x2, speed vote) + the three C5 ones (Myth minions, pets 4v4 and 8v8)
+        Assert.Equal(20, duel.Length);                                        // 13 crafted states + the end screen + the three C3 pictures (report, held pick, speed vote — U32: the single held-pick picture, Take back only) + the three C5 ones (Myth minions, pets 4v4 and 8v8)
         var names = duel.Concat(PageShots.Names).ToArray();                   // Phase D: --shot also writes the page states
         var expected = names.SelectMany(n => DuelShots.Sizes.Select(s => $"{n}_{s.W}x{s.H}.png")).Order().ToArray();
         var written = Directory.GetFiles(target).Select(Path.GetFileName).Order().ToArray();
