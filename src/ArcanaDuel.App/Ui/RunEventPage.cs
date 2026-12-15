@@ -509,7 +509,7 @@ internal sealed class RunEventPage : Grid
         var restBoard = Option("Rest", $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.",
             back > 0 ? $"+{back} health, to {rest.Run.Health} of {RunParts.MaxHealth(_run)}" : "You are not hurt: it changes nothing.",
             RunParts.Big("Rest", "CampRest", () => Finished?.Invoke(RunEvents.Rest(_run, _node, _boon))).With(b => b.Margin = new Thickness(0)));
-        var trainBoard = Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and any level it reaches brings a card.",
+        var trainBoard = Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.",
             $"+{xp} XP.{reach}",
             RunParts.Big("Strengthen", "CampStrengthen", () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps)), primary: false).With(b => b.Margin = new Thickness(0)));
         var options = new Grid();

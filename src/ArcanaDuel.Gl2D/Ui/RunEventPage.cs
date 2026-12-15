@@ -610,7 +610,7 @@ internal sealed class RunEventPage : ScreenPage
             back > 0 ? $"+{back} health, to {rest.Run.Health} of {RunParts.MaxHealth(_run)}" : "You are not hurt: it changes nothing.", restButton);
         var trainButton = BigNamed("CampStrengthen", "Strengthen", () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps)), primary: false);
         trainButton.Margin = new Thickness(0);
-        var trainBoard = Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and any level it reaches brings a card.",
+        var trainBoard = Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.",
             $"+{xp} XP.{reach}", trainButton);
         var options = new Grid();
         options.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
