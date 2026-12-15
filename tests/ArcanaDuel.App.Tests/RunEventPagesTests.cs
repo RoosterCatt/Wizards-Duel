@@ -238,6 +238,9 @@ public sealed class RunEventPagesTests
         Assert.True(back > 0);
         Assert.Contains(Words(page), t => t.StartsWith($"+{back} health", StringComparison.Ordinal));     // the number the engine gives, not a copy of the rule
         Assert.Contains(Words(page), t => t.StartsWith($"+{xp} XP", StringComparison.Ordinal));
+        // Strengthen promises no card per level: with a level-up reward every N levels only some levels bring one (E10-q1).
+        Assert.Contains(Words(page), t => t.Contains("a level it reaches may bring a card", StringComparison.Ordinal));
+        Assert.DoesNotContain(Words(page), t => t.Contains("any level it reaches brings a card", StringComparison.Ordinal));
         Assert.Contains(Words(page), t => t.Contains(RunEvents.RestHeal.ToString("P0"), StringComparison.Ordinal));
         // CONTROL: a wizard at full health is told that resting changes nothing (and no health number is promised).
         var healthy = new RunEventPage(run with { Health = RunGear.MaxHealth(run) }, node, Pack);
