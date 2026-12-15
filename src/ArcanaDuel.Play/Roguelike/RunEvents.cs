@@ -71,7 +71,7 @@ public static class RunEvents
     /// <item><b>Loss</b>: the run is over; nothing is changed or given.</item>
     /// </list>
     /// </summary>
-    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null, Boon? boon = null)
+    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null, Boon? boon = null, LevelUps? levelUps = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -88,7 +88,7 @@ public static class RunEvents
 
         var won = done;
         // [E9] An XP boon (G10/B8) scales the fight's XP; a gold boon (G9/B7) scales the gold. null (the solo path) leaves both byte-identical.
-        var (gained, levels) = RunLevels.Gain(won, eventXp + enemyXp.Sum(), boon);
+        var (gained, levels) = RunLevels.Gain(won, eventXp + enemyXp.Sum(), boon, levelUps);
         // [E4f, E3h-gold, user 2026-12-13] A PvPDuel seats one opponent since U39 but pays the gold of the fight it was before: per enemy x the count RunDuels.EnemyCount gives the node
         // (its own seeded "enemycount" purpose, the same value the pre-U39 duel seated; a fresh SeededRandom of its own, so no other roll moves). Every other fight pays per seated enemy.
         int paidEnemies = node.Kind == EventKind.PvPDuel ? RunDuels.EnemyCount(run, node) : enemyXp.Count;
@@ -128,11 +128,11 @@ public static class RunEvents
 
     /// <summary>A campfire, Strengthen: XP equal to two elites (<paramref name="eliteXp"/> is the content's XP of one elite, like the XP of
     /// <see cref="AfterDuel"/>), through <see cref="RunLevels.Gain"/>. The levels it reaches are in <see cref="StepResult.LevelsReached"/>, one card offer each.</summary>
-    public static StepResult Strengthen(Run run, MapNode node, long eliteXp)
+    public static StepResult Strengthen(Run run, MapNode node, long eliteXp, LevelUps? levelUps = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
-        var (gained, levels) = RunLevels.Gain(Finished(run, node), StrengthenElites * eliteXp);
+        var (gained, levels) = RunLevels.Gain(Finished(run, node), StrengthenElites * eliteXp, levelUps: levelUps);
         return new StepResult(gained, RunOver: false, OffersReward: false) { LevelsReached = levels };
     }
 
@@ -149,12 +149,12 @@ public static class RunEvents
     /// <see cref="RunGear.ChestPieces"/>, at or below the level band). The gear is cut by the level the wizard has on arriving, before the chest's XP is gained. Without a
     /// <paramref name="pack"/> there is no gear to offer and the picks are empty. <see cref="StepResult.OffersReward"/> is about the gear pick only; the level-up picks follow it from
     /// <see cref="StepResult.LevelsReached"/> (a screen that takes the gear must pass them on).</summary>
-    public static ChestResult Chest(Run run, MapNode node, ContentPack? pack = null)
+    public static ChestResult Chest(Run run, MapNode node, ContentPack? pack = null, LevelUps? levelUps = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
         IReadOnlyList<string> picks = pack is null ? Array.Empty<string>() : RunGear.ChestPieces(run, node, pack);
-        var (gained, levels) = RunLevels.Gain(Finished(run, node), ChestXp(node.Level));
+        var (gained, levels) = RunLevels.Gain(Finished(run, node), ChestXp(node.Level), levelUps: levelUps);
         return new ChestResult(new StepResult(gained, RunOver: false, OffersReward: picks.Count > 0) { LevelsReached = levels }, picks);
     }
 

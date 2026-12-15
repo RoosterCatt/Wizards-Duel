@@ -156,7 +156,7 @@ public static class Stories
     /// <see cref="StepResult.OffersReward"/> (the window shows it as it shows a win's); a pack is <see cref="Rewards.Pack"/>, all five cards kept (<see cref="Runs.WithCards"/>).
     /// The node is finished in every case.
     /// </summary>
-    public static StoryResult Resolve(Run run, MapNode node, ContentPack pack, int storySeed, int choice, bool addToDeck = false, string? packKind = null)
+    public static StoryResult Resolve(Run run, MapNode node, ContentPack pack, int storySeed, int choice, bool addToDeck = false, string? packKind = null, LevelUps? levelUps = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -175,7 +175,7 @@ public static class Stories
                 return new StoryResult(Plain(done with { Gold = done.Gold + gold }), $"{picked.Result} You gain {gold} gold.", Array.Empty<Spell>());
             case StoryRewardKind.Xp:
                 long xp = (long)reward.Amount * Runs.FormulaXp(RoguelikeKind.Regular, node.Level);
-                var (gained, levels) = RunLevels.Gain(done, xp);
+                var (gained, levels) = RunLevels.Gain(done, xp, levelUps: levelUps);
                 string up = levels.Count == 0 ? "" : $" You reach level {levels[^1]}!";
                 return new StoryResult(new StepResult(gained, RunOver: false, OffersReward: false) { LevelsReached = levels }, $"{picked.Result} You gain {xp} XP.{up}", Array.Empty<Spell>());
             case StoryRewardKind.Heal:

@@ -216,7 +216,7 @@ internal sealed class RunEventPage : Grid
             var options = RunRewards.StoryPackChoices(_run, _node, _pack);
             if (options.Count > 0) { ShowStoryPackChoice(choice, options); return; }
         }
-        _storyResult = Stories.Resolve(_run, _node, _pack, _outcome!.StorySeed, choice, AddWonCardsToDeck, _storyPackKind);
+        _storyResult = Stories.Resolve(_run, _node, _pack, _outcome!.StorySeed, choice, AddWonCardsToDeck, _storyPackKind, PoolLevelUps);
         var told = new StackPanel();
         // The three choices again, the one taken marked: what you did, and what came of it under it.
         for (int i = 0; i < _story.Choices.Count; i++)
@@ -503,7 +503,7 @@ internal sealed class RunEventPage : Grid
         var rest = RunEvents.Rest(_run, _node, _boon);
         int back = rest.Run.Health - _run.Health;
         long xp = RunEvents.StrengthenElites * Runs.EliteXp(_node.Level);
-        var train = RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level));
+        var train = RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps);
         string reach = train.LevelsReached.Count == 0 ? "" : $" You reach level {train.LevelsReached[^1]}.";
 
         var restBoard = Option("Rest", $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.",
@@ -511,7 +511,7 @@ internal sealed class RunEventPage : Grid
             RunParts.Big("Rest", "CampRest", () => Finished?.Invoke(RunEvents.Rest(_run, _node, _boon))).With(b => b.Margin = new Thickness(0)));
         var trainBoard = Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and any level it reaches brings a card.",
             $"+{xp} XP.{reach}",
-            RunParts.Big("Strengthen", "CampStrengthen", () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level))), primary: false).With(b => b.Margin = new Thickness(0)));
+            RunParts.Big("Strengthen", "CampStrengthen", () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps)), primary: false).With(b => b.Margin = new Thickness(0)));
         var options = new Grid();
         options.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         options.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -554,7 +554,7 @@ internal sealed class RunEventPage : Grid
                     Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
                 });
             content = hidden;
-            actions = RunParts.Big("Open the chest", "ChestOpen", () => { _chest = RunEvents.Chest(_run, _node, _pack); ShowChest(heading); });
+            actions = RunParts.Big("Open the chest", "ChestOpen", () => { _chest = RunEvents.Chest(_run, _node, _pack, PoolLevelUps); ShowChest(heading); });
         }
         else if (_chest.GearPicks.Count == 0)
         {
@@ -585,8 +585,18 @@ internal sealed class RunEventPage : Grid
         Show(RunParts.Standard(_run, EventKind.Treasure, heading ?? "Chest", lead, content, actions), heading ?? "Chest");
     }
 
-    /// <summary>What the chest's XP reached, for its page (E2/U8): the last level, and that each level brings a card pick after the gear. Empty when no level was reached.</summary>
-    private string ChestReach() => _chest is null || _chest.Step.LevelsReached.Count == 0 ? "" : $" You reach level {_chest.Step.LevelsReached[^1]}: a card pick for each level comes after the gear.";
+    /// <summary>What the chest's XP reached, for its page (E2/U8): the last level, and the card picks that come after the gear (only the levels the website's "reward every N levels" counts, E10). Empty when no level was reached.</summary>
+    private string ChestReach()
+    {
+        if (_chest is null || _chest.Step.LevelsReached.Count == 0) return "";
+        // [E10] Only promise the card picks that really come: the website's "reward every N levels" can skip some (the same count RunRewards.For uses).
+        int picks = RunRewards.LevelUpPickCount(_chest.Step.LevelsReached, PoolLevelUps);
+        string reach = $" You reach level {_chest.Step.LevelsReached[^1]}";
+        return picks == 0 ? reach + "." : reach + (picks == 1 ? ": a card pick comes after the gear." : ": card picks come after the gear.");
+    }
+
+    /// <summary>[E10] The level-up settings of the pool file this page's pack carries (solo); a pack without them (online, no file) gives the built-in rules.</summary>
+    private LevelUps PoolLevelUps => RunPools.Of(_pack)?.LevelUps ?? LevelUps.BuiltIn;
 
     /// <summary>Takes one of the chest's pieces into the bag and ends the event. The chest is a gear pick, not a card reward: its step does not offer a card, but the levels its XP reached go on (E2/U8): <c>RunRewards.For</c> then offers the level-up picks after the gear.</summary>
     internal void TakeChestGear(string gearId)

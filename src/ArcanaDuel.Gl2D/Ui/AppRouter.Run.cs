@@ -226,7 +226,7 @@ public sealed partial class AppRouter
             if (ended) return;
             ended = true;
             runFlee = null;
-            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.Health, boon));
+            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.Health, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn));
         }
         screen.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };
         screen.Ended += End;
@@ -247,7 +247,7 @@ public sealed partial class AppRouter
     {
         if (step.RunOver) { EndRun(cleared: false); return; }
         run = step.Run;
-        ShowRewards(RunRewards.For(node, step, RunPack), 0);
+        ShowRewards(RunRewards.For(node, step, RunPack, RunPools.Of(RunPack)?.LevelUps ?? LevelUps.BuiltIn), 0);
     }
 
     private void ShowRewards(IReadOnlyList<RewardOffer> offers, int at)
