@@ -67,7 +67,7 @@ public static class RunDuels
     internal static RunDuelPlan? Boss(Run run, MapNode node, ContentPack pack)
     {
         if (RunEnemies.BossSeats(pack, Arcs.For(run.Arc)) is not { } seats) return null;
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run) } };
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run) } };
         // [P1 note 3] The boss and its elite field only cards at or below the node level (their own boss spells excepted): the boss node is always above level 1, so never exempt.
         var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level }).ToList();
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
@@ -90,7 +90,7 @@ public static class RunDuels
         ArgumentNullException.ThrowIfNull(pack);
 
         // [E1/U30] playerExtraPips > 0 only for an ambush (enemies-1): every other fight leaves the player seat at 0 and so unchanged.
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = run.Deck, Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraStartingPips = playerExtraPips } };
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraStartingPips = playerExtraPips } };
         // Teammates (a team duel): computer wizards of the PLAYER's level on side A after the player (place 1 on), each school rolled apart ("mateschool{j}")
         // from the enemies' ("enemyschool{i}"). Full health, a deck dealt below like an enemy's. The player is always seat 0.
         for (int j = 0; j < teammates; j++)

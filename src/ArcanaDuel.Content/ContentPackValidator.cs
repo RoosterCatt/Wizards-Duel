@@ -127,6 +127,24 @@ internal static class ContentPackValidator
     /// <summary>The exact (case-sensitive) encounter <c>format</c> vocabulary.</summary>
     internal static readonly IReadOnlyList<string> EncounterFormats = new[] { "pve", "pvpAlternating" };
 
+    /// <summary>The game's real school ids (the seven schools plus the astral/shadow ones), from the embedded base pack. Used to cross-check a single spell's school references when no pack is
+    /// supplied. LAZY on purpose: a static field initializer here would read <see cref="SampleContent.StarterPack"/> during this type's static constructor, but loading that pack runs the
+    /// whole-pack validator (this class), a static-init cycle. The lazy factory runs only when <see cref="ValidateSpell(SpellDto)"/> is first called at runtime, by when the pack is loaded.</summary>
+    private static readonly Lazy<HashSet<string>> KnownSchoolIdsLazy =
+        new(() => SampleContent.StarterPack.Schools.Select(s => s.Id).ToHashSet(StringComparer.Ordinal));
+
+    /// <summary>[E7b/U41] Validates ONE spell on its own (the roguelike pool editor's <c>spells.edited</c> / <c>spells.custom</c> entries, read by <see cref="SpellPoolReader"/>): the same
+    /// per-spell checks the whole-pack validator runs, with no pack context. The school references (<c>school</c>, <c>schools</c>, <c>schoolPips</c>, prism <c>from</c>/<c>to</c>, and the effect-level
+    /// ones) are cross-checked against the game's real school ids (<see cref="KnownSchoolIds"/>), because a legitimate spell carries them and the unguarded membership checks would otherwise
+    /// reject it. An empty list = safe to map (<see cref="ContentPackMapper.MapSpell"/> cannot throw).</summary>
+    public static List<string> ValidateSpell(SpellDto spell)
+    {
+        ArgumentNullException.ThrowIfNull(spell);
+        var errors = new List<string>();
+        ValidateSpell(spell, Blank(spell.Id) ? "spell" : $"spell '{spell.Id}'", hasSchools: true, KnownSchoolIdsLazy.Value, new HashSet<string>(), errors);
+        return errors;
+    }
+
     public static List<string> Validate(ContentPackDto pack)
     {
         var errors = new List<string>();

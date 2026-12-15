@@ -46,6 +46,11 @@ public sealed class RunPools
     public IReadOnlyList<Gear> EditedGear { get; }
     public IReadOnlyList<Gear> CustomGear { get; }
 
+    /// <summary>[E7b/U41] The edited (same id as a game card: replaces it) and new (custom) spells, read with the card file's own spell mapper (<see cref="SpellPoolReader"/>), malformed
+    /// entries skipped. Not yet re-leveled: <see cref="Apply"/> merges them into <see cref="ContentPack.Spells"/> and levels each to its website lane.</summary>
+    public IReadOnlyList<Spell> EditedSpells { get; }
+    public IReadOnlyList<Spell> CustomSpells { get; }
+
     /// <summary>True when the file carries any gear pool rows: then <see cref="RunGear.Pool"/> is driven by the file, else it keeps today's piece-level band.</summary>
     public bool HasGearPools => _gearPools.Count > 0;
 
@@ -53,7 +58,8 @@ public sealed class RunPools
         Dictionary<string, Dictionary<int, List<string>>> spellPools, Dictionary<int, List<string>> spellUniversal,
         Dictionary<string, Dictionary<int, List<string>>> bazaarPools, Dictionary<int, List<string>> bazaarUniversal,
         Dictionary<(string, int, string), int> prices, Dictionary<string, Dictionary<int, List<string>>> gearPools,
-        IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors)
+        IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors,
+        IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells)
     {
         _spellPools = spellPools;
         _spellUniversal = spellUniversal;
@@ -69,6 +75,8 @@ public sealed class RunPools
         _gearPools = gearPools;
         EditedGear = edited;
         CustomGear = custom;
+        EditedSpells = editedSpells;
+        CustomSpells = customSpells;
     }
 
     /// <summary>id -> the lowest lane it sits at in these lanes (a card sits in a pool once, but the min keeps it deterministic if it were listed twice).</summary>
@@ -102,16 +110,15 @@ public sealed class RunPools
     public IReadOnlyDictionary<string, int> CardLanes()
     {
         var map = new Dictionary<string, int>(StringComparer.Ordinal);
-        void Add(string id)
-        {
-            if (map.ContainsKey(id)) return;
-            int dot = id.IndexOf('.');
-            string school = dot > 0 ? id[..dot] : id;
-            if (SpellLane(school, id) is int lane) map[id] = lane;
-        }
-        foreach (var school in _spellPoolLane.Values)
-            foreach (var id in school.Keys) Add(id);
-        foreach (var id in _spellUniversalLane.Keys) Add(id);
+        // [E7b fix] Resolve a school-pool card's lane via the pool's OWN school KEY, not the id prefix. The old code took the school from the id prefix (id[..dot]); for a
+        // `custom.spell.*` id the prefix is "custom", so the school-pool lane was missed and a custom card placed in a school pool got no lane. Iterating the pools WITH their key fixes
+        // that; existing cards are unaffected (E7 verified the prefix equals the school for every pooled card, so SpellLane(key, id) == SpellLane(prefix, id) for them). School wins over
+        // Universal (the school loop runs first and places every school-pool id at its school lane), then Universal-only ids fill in — exactly the old precedence.
+        foreach (var (school, laneMap) in _spellPoolLane)
+            foreach (var id in laneMap.Keys)
+                if (!map.ContainsKey(id) && SpellLane(school, id) is int lane) map[id] = lane;
+        foreach (var id in _spellUniversalLane.Keys)
+            if (!map.ContainsKey(id) && Lane(_spellUniversalLane, id) is int lane) map[id] = lane;
         return map;
     }
 
@@ -185,6 +192,7 @@ public sealed class RunPools
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(pools);
         var merged = MergeGear(pack, pools.EditedGear, pools.CustomGear);
+        merged = MergeSpells(merged, pools);
         Attached.AddOrUpdate(merged, pools);
         return merged;
     }
@@ -201,6 +209,27 @@ public sealed class RunPools
         foreach (var g in edited) if (have.Add(g.Id)) result.Add(g);      // an edited id the card file does not have is added, not lost
         foreach (var g in custom) if (have.Add(g.Id)) result.Add(g);      // new pieces after the card file's, so card-file order then custom
         return pack with { Gear = result };
+    }
+
+    /// <summary>[E7b/U41] The pack with the edited and custom spells merged into <see cref="ContentPack.Spells"/> — the exact analogue of <see cref="MergeGear"/>: an edited spell (same id)
+    /// REPLACES the pack card in place, a custom spell is appended after the card file's spells (card-file order then custom), and an edited id the pack lacks is added rather than lost.
+    /// Each merged spell is first re-leveled to its website lane (the fixed <see cref="CardLanes"/>) by the SAME E7 overlay as every pooled card (<see cref="SpellPoolReader.ReLeveled"/>),
+    /// so an edited pooled card re-levels to its lane and a custom in a pool takes that lane; a custom in no pool keeps its authored level. Existing pack cards (already leveled by the
+    /// solo pack) are untouched — only the new spells are re-leveled. An edited spell changes the card for everyone in the run, enemies included (it is one pack).</summary>
+    private static ContentPack MergeSpells(ContentPack pack, RunPools pools)
+    {
+        var edited = pools.EditedSpells;
+        var custom = pools.CustomSpells;
+        if (edited.Count == 0 && custom.Count == 0) return pack;
+        var lanes = pools.CardLanes();
+        var editedLeveled = SpellPoolReader.ReLeveled(edited, lanes);
+        var customLeveled = SpellPoolReader.ReLeveled(custom, lanes);
+        var editedById = editedLeveled.GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.Last());
+        var result = pack.Spells.Select(s => editedById.TryGetValue(s.Id, out var e) ? e : s).ToList();
+        var have = result.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var s in editedLeveled) if (have.Add(s.Id)) result.Add(s);   // an edited id the pack does not have is added, not lost
+        foreach (var s in customLeveled) if (have.Add(s.Id)) result.Add(s);   // new cards after the pack's, so card-file order then custom
+        return pack with { Spells = result };
     }
 
     // ---------------- the file ----------------
@@ -249,7 +278,8 @@ public sealed class RunPools
                 Pools(Child(spells, "pools")), Lanes(Child(spells, "universal")),
                 Pools(Child(bazaar, "pools")), Lanes(Child(bazaar, "universal")),
                 Prices(Child(bazaar, "prices")), GearPools(Child(gear, "pools")),
-                GearList(gear, "edited"), GearList(gear, "custom"), Factors(Child(bazaar, "factors")));
+                GearList(gear, "edited"), GearList(gear, "custom"), Factors(Child(bazaar, "factors")),
+                SpellList(spells, "edited"), SpellList(spells, "custom"));
         }
         catch { return null; }
     }
@@ -347,6 +377,20 @@ public sealed class RunPools
             {
                 var dto = JsonSerializer.Deserialize<GearDto>(el.GetRawText(), GearOptions);
                 if (dto is not null && GearPoolReader.Read(dto) is { } piece) list.Add(piece);
+            }
+        return list;
+    }
+
+    /// <summary>[E7b/U41] The spell objects under <c>spells.edited</c> / <c>spells.custom</c> (same shape as the card file's <c>spells</c>), each deserialised to a <see cref="SpellDto"/>
+    /// and read with <see cref="SpellPoolReader"/> (which validates and maps); a malformed entry is skipped so the rest still read. Mirrors <see cref="GearList"/>.</summary>
+    private static IReadOnlyList<Spell> SpellList(JsonElement? parent, string name)
+    {
+        var list = new List<Spell>();
+        if (Child(parent, name) is { ValueKind: JsonValueKind.Array } arr)
+            foreach (var el in arr.EnumerateArray())
+            {
+                var dto = JsonSerializer.Deserialize<SpellDto>(el.GetRawText(), GearOptions);
+                if (dto is not null && SpellPoolReader.Read(dto) is { } spell) list.Add(spell);
             }
         return list;
     }

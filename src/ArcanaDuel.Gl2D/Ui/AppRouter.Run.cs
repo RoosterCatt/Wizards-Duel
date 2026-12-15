@@ -171,7 +171,9 @@ public sealed partial class AppRouter
     {
         var r = run!;
         if (decks is null) OpenDecks();
-        var deck = r.Deck ?? DeckRules.Ready(RunPack, r.School, DuelFormat.PvE, r.Level).FirstOrDefault() ?? decks!.Chosen(r.School);
+        // [E7b/U41] Drop any card the merged RunPack no longer knows (a custom spell the pool file removed or re-Pushed without) before the editor resolves cards with the loud pack.Spell
+        // (DeckEditor._spells[id]); the vanished card is simply gone, as in a duel. DeckForPack returns null only when the run has no deck yet, so the ready-made fallback still fires then.
+        var deck = Runs.DeckForPack(r, RunPack) ?? DeckRules.Ready(RunPack, r.School, DuelFormat.PvE, r.Level).FirstOrDefault() ?? decks!.Chosen(r.School);
         // The worn gear: the deck piece sets the limits, the item cards of the pieces fill the bottom row, and a click on one switches that card out of the deck (or back in): the piece stays on (U11).
         var gear = new DeckGear(() => RunGear.Limits(run!, RunPack), () => RunGear.ItemCardSources(run!, RunPack), (piece, card) => run = RunGear.SwitchItemCard(run!, RunPack, piece, card),
             Clear: () => run = Runs.ClearDeck(run!, RunPack), IsOff: (piece, card) => RunGear.IsItemCardOff(run!, piece, card));

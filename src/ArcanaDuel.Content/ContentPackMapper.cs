@@ -50,7 +50,7 @@ internal static class ContentPackMapper
     /// <para>[U24] The website pool lane wins over all of that: a card in <paramref name="cardLanes"/> takes its lane as <see cref="Spell.Level"/> (0 included),
     /// and as <see cref="Spell.PvPLevel"/> too when it is 1+ and the card is PvP-allowed; a lane-0 PvP card means "any level" (null), and a pvp:false card keeps its
     /// own PvP level (the PvP flag is left as the file set it). An unpooled version of a pooled card follows the card's lane. A card in no pool keeps the behaviour above.</para></summary>
-    private static List<Spell> WithLevels(List<Spell> spells, IReadOnlyDictionary<string, int>? cardLevels, IReadOnlyDictionary<string, int>? cardLanes = null)
+    internal static List<Spell> WithLevels(List<Spell> spells, IReadOnlyDictionary<string, int>? cardLevels, IReadOnlyDictionary<string, int>? cardLanes = null)
     {
         int? Own(Spell s) => s.PvPLevel ?? (cardLevels is not null && cardLevels.TryGetValue(s.Id, out int n) ? (int?)n : null);
         int? Lane(Spell s) => cardLanes is not null && cardLanes.TryGetValue(s.Id, out int l) ? l
@@ -279,7 +279,7 @@ internal static class ContentPackMapper
         return spells;
     }
 
-    private static Spell MapSpell(SpellDto? s) => new(
+    internal static Spell MapSpell(SpellDto? s) => new(
         s!.Id!,
         s.Name!,
         s.School!,

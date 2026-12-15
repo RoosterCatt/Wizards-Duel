@@ -33,7 +33,7 @@ public sealed record RunStats(
 
         var player = new SeatPlan(run.School, "")
         {
-            Deck = run.Deck,
+            Deck = Runs.DeckForPack(run, pack),
             Level = run.Level,
             StartHealth = run.Health,
             GearIds = RunGear.WornIds(run, pack),
