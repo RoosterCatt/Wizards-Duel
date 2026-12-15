@@ -26,34 +26,57 @@ internal sealed partial class MainWindow
     /// <summary>Where a new run's seed comes from: any number, so every run has a map of its own. Tests set it.</summary>
     internal Func<int> NewRunSeed { get; set; } = () => Random.Shared.Next();
 
-    private ContentPack? _runPack;          // the base pack with the pool file applied (last good read), or null when there is no file
+    private ContentPack? _soloPack;         // [E7c] the built-in pack re-leveled from the live pool file's lanes (last good read), or null when there is no file
+    private ContentPack? _runPack;          // _soloPack with the pool file's gear and pools applied (last good read), or null when there is no file
     private long _runPackStamp;             // the write time (ticks) of the file the last read was made from
 
     /// <summary>
-    /// The content pack the run's pages use: the starter pack with the roguelike pool file (<see cref="RunPools"/>) applied, re-read only when the file's write time changes. A
-    /// broken or absent file keeps the last good read (or the plain pack) and logs one line. Only the real game reads the global file; a test's own folder means no file, so the
-    /// run plays on the plain pack and never touches the developer's Documents.
+    /// [E7c/U43] The pack SOLO screens use (the duel setup, decks, boss fights, offline tournaments, the roguelike): the built-in pack with every pooled card's level box and PvP level
+    /// re-read LIVE from the roguelike pool file's lanes (<see cref="SampleContent.PackWithLanes"/>), re-read only when the file's write time changes. ONLINE screens keep <see cref="Pack"/>
+    /// (the embedded levels) so every computer agrees and the GameStamp does not move. A broken or absent file keeps the last good read (or the plain pack). Only the real game reads the
+    /// global file; a test's own folder means no file, so SoloPack is the plain pack and the developer's Documents is never touched.
     /// </summary>
-    private ContentPack RunPack
+    internal ContentPack SoloPack { get { EnsureRunPacks(); return _soloPack ?? Pack; } }
+
+    /// <summary>A pool file a TEST points the solo and run packs at, in place of the global <see cref="RunPools.DefaultPath"/>. When set, the real-folder gate is bypassed and this path
+    /// is read instead, so a test exercises the live-read/stamp machinery against its OWN temp file and never touches the developer's Documents. Null in the real game (the only reader
+    /// then is the real folder).</summary>
+    internal string? PoolFileForTest { private get; set; }
+
+    /// <summary>
+    /// The content pack the run's pages use: <see cref="SoloPack"/> (the live solo levels) with the roguelike pool file's edited/custom gear and pools applied on top
+    /// (<see cref="RunPools.Apply"/>), re-read only when the file's write time changes. A broken or absent file keeps the last good read (or the plain pack) and logs one line. Only the
+    /// real game reads the global file; a test's own folder means no file, so the run plays on the plain pack and never touches the developer's Documents.
+    /// </summary>
+    internal ContentPack RunPack { get { EnsureRunPacks(); return _runPack ?? Pack; } }
+
+    /// <summary>Reads the roguelike pool file at most once per write-time change and rebuilds both <see cref="SoloPack"/> (live card levels) and <see cref="RunPack"/> (those levels plus the
+    /// file's gear and pools). No file clears both to null (the getters then return <see cref="Pack"/>); a broken file keeps the last good read and logs one line; a test's own folder reads
+    /// nothing. Cheap when nothing changed: a stamp compare.</summary>
+    private void EnsureRunPacks()
     {
-        get
+        string? path = PoolFileForTest;
+        if (path is null)
         {
-            if (_folder != AppPaths.Folder) return Pack;    // tests: never read the global pools file
-            try
-            {
-                string path = RunPools.DefaultPath;
-                if (!File.Exists(path)) { _runPack = null; _runPackStamp = 0; return Pack; }
-                long stamp = File.GetLastWriteTimeUtc(path).Ticks;
-                if (_runPack is null || stamp != _runPackStamp)
-                {
-                    _runPackStamp = stamp;
-                    if (RunPools.Load(path) is { } pools) _runPack = RunPools.Apply(Pack, pools);
-                    else AppPaths.LogError("roguelike-pools.json could not be read; keeping the last pools.", new InvalidOperationException(path));
-                }
-                return _runPack ?? Pack;
-            }
-            catch (Exception ex) { AppPaths.LogError("roguelike-pools.json", ex); return _runPack ?? Pack; }
+            if (_folder != AppPaths.Folder) return;     // tests with their own folder: never read the global pools file; _soloPack/_runPack stay null, so the getters return Pack
+            path = RunPools.DefaultPath;
         }
+        try
+        {
+            if (!File.Exists(path)) { _soloPack = null; _runPack = null; _runPackStamp = 0; return; }
+            long stamp = File.GetLastWriteTimeUtc(path).Ticks;
+            if (_soloPack is null || stamp != _runPackStamp)
+            {
+                _runPackStamp = stamp;
+                if (RunPools.Load(path) is { } pools)
+                {
+                    _soloPack = SampleContent.PackWithLanes(pools.CardLanes());
+                    _runPack = RunPools.Apply(_soloPack, pools);
+                }
+                else AppPaths.LogError("roguelike-pools.json could not be read; keeping the last pools.", new InvalidOperationException(path));
+            }
+        }
+        catch (Exception ex) { AppPaths.LogError("roguelike-pools.json", ex); }
     }
 
     /// <summary>"Go" of the Roguelike on the modes page: continue the saved run, or start a new one.</summary>
