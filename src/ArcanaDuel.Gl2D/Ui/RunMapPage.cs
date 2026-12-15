@@ -65,9 +65,14 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>The router's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
 
-    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true)
+    private readonly string? _backpackOff;             // [E9] why the backpack is shut (a co-op party run keeps no per-wizard gear or deck edits yet); null = open, as in a solo run
+    private readonly Func<Element>? _sideExtra;        // [E9] a multiplayer run's own board under the wizard's numbers (the scoreboard and boon, or the party); null = a solo run's side, as it always was
+
+    /// <param name="sideExtra">[E9] Makes the extra board a multiplayer run shows in the side (a fresh one each time the side is drawn, <see cref="ReloadSide"/>); null = none, as in a solo run.</param>
+    /// <param name="backpackOff">[E9] Shuts the Backpack button with this reason (a party run); null = open.</param>
+    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true, Func<Element>? sideExtra = null, string? backpackOff = null)
     {
-        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear);
+        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear, _sideExtra, _backpackOff) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear, sideExtra, backpackOff);
         _next = Runs.NextNodes(run).Select(n => n.Id).ToHashSet();
 
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -175,13 +180,15 @@ internal sealed class RunMapPage : ScreenPage
         BackpackButton = PageParts.Button("Backpack", OpenBackpack, primary: true);
         BackpackButton.HorizontalAlignment = HorizontalAlignment.Left;
         BackpackButton.Margin = new Thickness(0, 0, 0, 14);
+        if (_backpackOff is not null) BackpackButton.SetReason(_backpackOff);
         stack.Children.Add(BackpackButton);
 
+        if (_sideExtra?.Invoke() is { } extra) stack.Children.Add(extra);
         stack.Children.Add(PageParts.Text("The way", 18, Sketch.Letters, bottom: 4, bold: true));
         stack.Children.Add(RunParts.Words(_run.At is null ? "Pick one of the open places on the bottom row." : Runs.NextNodes(_run).Count == 0
             ? "The floor is done." : "Pick one of the places your road leads to now.", 15, PageParts.Quiet, 10));
-        foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Mystery, EventKind.Bazaar, EventKind.Campfire, EventKind.Treasure, EventKind.Dungeon, EventKind.Boss })
-        {
+        foreach (var kind in _sideExtra is null ? new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Mystery, EventKind.Bazaar, EventKind.Campfire, EventKind.Treasure, EventKind.Dungeon, EventKind.Boss } : Array.Empty<EventKind>())
+        {      // a run with others has its own board above "The way" instead of the list of the kinds
             var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
             var picture = RunParts.Picture(kind, _run.School, 34);
             picture.Margin = new Thickness(0, 0, 8, 0);
@@ -221,6 +228,13 @@ internal sealed class RunMapPage : ScreenPage
         NodeChosen?.Invoke(_run.Map.Nodes.First(n => n.Id == nodeId));
     }
 
+    /// <summary>Draws the side board again (the wizard's numbers and, in a multiplayer run, its extra board): the run changed, or the extra board's words did.</summary>
+    internal void ReloadSide()
+    {
+        _side.Child = Side();
+        OwnerHost?.InvalidateLayout();
+    }
+
     internal bool BackpackOpen => _popup is not null;
     internal BackpackPopup? Popup => _popup;
 
@@ -236,8 +250,7 @@ internal sealed class RunMapPage : ScreenPage
         {
             // The gear changed the wizard (its health at most): the side board says so; the map itself does not change.
             _run = r;
-            _side.Child = Side();
-            OwnerHost?.InvalidateLayout();
+            ReloadSide();
             RunChanged?.Invoke(r);
         };
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();

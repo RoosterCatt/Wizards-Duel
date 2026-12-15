@@ -133,21 +133,24 @@ public static class Bazaar
     /// level has no price (it is never for sale). A pool file prices a card by the level of its bazaar lane and the per-tab factor instead (<see cref="EntryPrice"/>); this no-file
     /// price carries no factor.
     /// </summary>
-    public static int SpellPrice(Spell spell)
+    public static int SpellPrice(Spell spell, Boon? boon = null)
     {
         ArgumentNullException.ThrowIfNull(spell);
         int level = spell.Level ?? throw new ArgumentException($"'{spell.Id}' has no level, so it has no price.", nameof(spell));
-        return Base(level, Pips(spell)) + (IsAoe(spell) ? AoeSurcharge : 0) + (HasTrapOrBlade(spell) ? TrapBladeSurcharge : 0);
+        int price = Base(level, Pips(spell)) + (IsAoe(spell) ? AoeSurcharge : 0) + (HasTrapOrBlade(spell) ? TrapBladeSurcharge : 0);
+        // [E9] A bazaar boon (G11 Friendly Merchant -20%, B9 Price Gouger +20%) scales the final price; null = unchanged.
+        return Boons.BazaarPrice(price, boon);
     }
 
     /// <summary>[file, E4a] The price of a bazaar entry at a given lane: <c>round(formula x factor, away from zero)</c> where <c>formula = Base(lane, pips) + AoE + trap/blade</c> and the
     /// factor is <paramref name="tab"/>'s (<see cref="RunPools.TabFactor"/>: school x1.0, universal x1.25, other x1.5). A hand-set price <c>bazaar.prices[poolId][lane][id]</c> (keyed on the
     /// source <paramref name="poolId"/> — a school id or "universal") replaces the WHOLE price, factor and all.</summary>
-    internal static int EntryPrice(Spell spell, int lane, string poolId, string tab, RunPools pools)
+    internal static int EntryPrice(Spell spell, int lane, string poolId, string tab, RunPools pools, Boon? boon = null)
     {
-        if (pools.Price(poolId, lane, spell.Id) is int set) return set;
+        if (pools.Price(poolId, lane, spell.Id) is int set) return Boons.BazaarPrice(set, boon);
         int formula = Base(lane, Pips(spell)) + (IsAoe(spell) ? AoeSurcharge : 0) + (HasTrapOrBlade(spell) ? TrapBladeSurcharge : 0);
-        return (int)Math.Round(formula * (decimal)pools.TabFactor(tab), MidpointRounding.AwayFromZero);
+        // [E9] A bazaar boon (G11/B9) scales the lane price; null = unchanged.
+        return Boons.BazaarPrice((int)Math.Round(formula * (decimal)pools.TabFactor(tab), MidpointRounding.AwayFromZero), boon);
     }
 
     /// <summary>[ours] What a reroll costs when the player has already rerolled <paramref name="rerollsHere"/> times in this bazaar: 20 x (n + 1).</summary>
@@ -198,7 +201,7 @@ public static class Bazaar
     /// The full-health potion (P1 note 8) is on the shelves once a visit: present unless <paramref name="potionBought"/> (the screen passes true after buying it, so a reroll
     /// does not restock it); its price is <see cref="PotionPrice"/> of the run's level.
     /// </summary>
-    public static BazaarStock Stock(Run run, MapNode node, ContentPack pack, int rerollsHere = 0, bool potionBought = false)
+    public static BazaarStock Stock(Run run, MapNode node, ContentPack pack, int rerollsHere = 0, bool potionBought = false, Boon? boon = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -229,11 +232,26 @@ public static class Bazaar
             var spells = Rewards.Draw(Rewards.Eligible(pack, run.School, run.Level), SpellSlots, Rng(run, node, "bazaar", rerollsHere));
             stock = new BazaarStock(spells.Select(s => new BazaarOffer(s, SpellPrice(s))).ToArray(), gearIds);
         }
-        return stock with
+        stock = stock with
         {
             Potion = potionBought ? null : PotionPrice(run.Level),
             GearRow1 = shelf.Row1, GearRow2 = shelf.Row2, GearDiscount = shelf.Discount, GearOffers = gearOffers,
         };
+        // [E9, P5b] A bazaar boon (G11 Friendly Merchant -20%, B9 Price Gouger +20%) scales the SPELL prices of the shelves (the rule W1 put on SpellPrice/EntryPrice, applied where the shelves
+        // are made so a screen only passes the boon in). null, or any boon of another effect, returns the stock untouched, so a solo run's shelves are byte-identical.
+        return boon?.Effect == BoonEffect.BazaarPrice ? WithBoonPrices(stock, boon) : stock;
+    }
+
+    /// <summary>The shelves with every spell price scaled by the bazaar boon. The tab lists and the flat <see cref="BazaarStock.Spells"/> keep sharing the SAME offer objects (a buy matches the
+    /// offer by reference), so a stock with tabs rebuilds the flat list from the scaled tabs, school then universal then other, as <see cref="Stock"/> does.</summary>
+    private static BazaarStock WithBoonPrices(BazaarStock stock, Boon boon)
+    {
+        BazaarOffer Scale(BazaarOffer o) => o with { Price = Boons.BazaarPrice(o.Price, boon) };
+        var school = stock.SchoolSpells.Select(Scale).ToArray();
+        var universal = stock.UniversalSpells.Select(Scale).ToArray();
+        var other = stock.OtherSpells.Select(Scale).ToArray();
+        var all = school.Length + universal.Length + other.Length > 0 ? school.Concat(universal).Concat(other).ToArray() : stock.Spells.Select(Scale).ToArray();
+        return stock with { Spells = all, SchoolSpells = school, UniversalSpells = universal, OtherSpells = other };
     }
 
     private static SeededRandom Rng(Run run, MapNode node, string purpose, int rerollsHere) =>

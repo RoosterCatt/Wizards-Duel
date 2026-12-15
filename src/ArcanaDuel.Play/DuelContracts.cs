@@ -88,6 +88,11 @@ public sealed record SeatPlan(string? School, string? Person = null, bool Easy =
     /// <summary>[E1/U30, user] Extra pips this seat starts the duel with, beyond the normal start (roll-order step S2b): an ambush gives the player one per enemy beyond the first.
     /// Each rolls for power like a gained pip. 0 (the default, every other seat) adds nothing and rolls nothing, so a non-ambush duel is unchanged.</summary>
     public int ExtraStartingPips { get; init; }
+
+    /// <summary>[E9, roguelike boon] Extra hidden gear beyond <see cref="GearIds"/>: a stat boon's piece (<see cref="Roguelike.Boons.StatGear"/>), resolved in memory (not from the pack)
+    /// and carrying no item cards. <see cref="DuelSetup.Build"/> appends it to the worn gear and feeds the whole into the SAME <see cref="Core.StatAggregator"/>, so a boon moves stats with no
+    /// new combat rule. A <see cref="Character"/> seat keeps its own gear and ignores this. null (every non-boon seat) = none, so the seat is built exactly as before.</summary>
+    public IReadOnlyList<Gear>? ExtraGear { get; init; }
 }
 
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and

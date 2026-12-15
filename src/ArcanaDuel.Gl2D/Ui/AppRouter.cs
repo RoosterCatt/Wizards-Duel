@@ -28,6 +28,8 @@ public sealed partial class AppRouter
         Modes,
         /// <summary>The pages of a roguelike run (0.8.4.2, C5): its start, the map of a floor, an event of a node, a card reward and the end of the run.</summary>
         RunStart, RunMap, RunEvent, RunReward, RunOver,
+        /// <summary>The roguelike page of a lobby (0.8.4.3, E9) and the boards of a run with others (waits, boons, standings, party, node pages).</summary>
+        RogueLobby, RogueBoard,
     }
 
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -137,6 +139,8 @@ public sealed partial class AppRouter
         RunEventPage => Route.RunEvent,
         RewardPickPage => Route.RunReward,
         RunOverPage => Route.RunOver,
+        RogueLobbyScreen => Route.RogueLobby,
+        RogueBoardPage => Route.RogueBoard,
         _ => Route.ComingSoon,          // only the ComingSoon board itself (nothing in the routing makes it any more) or a page this router does not know
     };
 
@@ -815,6 +819,7 @@ public sealed partial class AppRouter
         {
             LobbyStep.Modes => MakeModesPage(of),
             LobbyStep.Tournament => new TournamentScreen(of, settings.TournamentSchools, decks: decks),
+            LobbyStep.Roguelike => new RogueLobbyScreen(of),
             _ => new LobbyScreen(of, decks: decks),
         };
         lobbyPage = step;
@@ -871,7 +876,7 @@ public sealed partial class AppRouter
     /// <summary>The host's Go on the modes page: everybody to that mode's page. A lobby that cannot move now says why in the corner.</summary>
     private void GoHost(HostLobby host, GameMode mode)
     {
-        var step = mode.Id switch { GameModes.Tournament => LobbyStep.Tournament, GameModes.Bosses => LobbyStep.Bosses, _ => LobbyStep.Duel };
+        var step = mode.Id switch { GameModes.Tournament => LobbyStep.Tournament, GameModes.Bosses => LobbyStep.Bosses, GameModes.Roguelike => LobbyStep.Roguelike, _ => LobbyStep.Duel };
         modeId = mode.Id;
         host.GoTo(step);
         if (host.State.Step != step) (lobbyScreen as ModesPage)?.Refused("Not now: somebody is still in a duel.");
@@ -948,6 +953,10 @@ public sealed partial class AppRouter
                     DisposeSession();
                     ShowDuel(d.Session);
                     break;
+                case LobbyEvent.RogueRunStarted or LobbyEvent.RogueChanged or LobbyEvent.RogueGate or LobbyEvent.RogueBoonOffer or LobbyEvent.RoguePathVote
+                    or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver:
+                    OnRogueEvent(e);            // a roguelike run with others (E9): the pages are AppRouter.RunMulti.cs
+                    break;
                 case LobbyEvent.SpeedProposed sp: duel?.AskSpeed(sp.From, sp.Speed); break;      // item 9a: another person wants a speed
                 case LobbyEvent.SpeedSettled ss: duel?.SettleSpeed(ss.Applied); break;           // applies for everybody, or keeps the old speed
                 case LobbyEvent.Closed c:
@@ -983,6 +992,7 @@ public sealed partial class AppRouter
 
     private void CloseLobby()
     {
+        ResetMultiRun();
         lobby?.Dispose();
         lobby = null;
         lobbyScreen = null;

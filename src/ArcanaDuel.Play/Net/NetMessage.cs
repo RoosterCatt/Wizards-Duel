@@ -36,6 +36,14 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(SpeedAsked), "speedasked")]
 [JsonDerivedType(typeof(SpeedVote), "speedvote")]
 [JsonDerivedType(typeof(SpeedSettled), "speedsettled")]
+[JsonDerivedType(typeof(RogueStart), "roguestart")]
+[JsonDerivedType(typeof(RogueChoice), "roguechoice")]
+[JsonDerivedType(typeof(RoguePathVote), "roguepath")]
+[JsonDerivedType(typeof(RogueBoonPick), "rogueboon")]
+[JsonDerivedType(typeof(RogueBoonVote), "rogueboonvote")]
+[JsonDerivedType(typeof(RoguePairing), "roguepairing")]
+[JsonDerivedType(typeof(RogueProgress), "rogueprogress")]
+[JsonDerivedType(typeof(RogueResult), "rogueresult")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -108,6 +116,79 @@ internal abstract record NetMessage
     /// speed stands (somebody said No, or the 15 s ran out).</summary>
     public sealed record SpeedSettled(int Duel, PlaySpeed? Applied) : NetMessage;
 
+    // ---- a roguelike run in a lobby (0.8.4.3, E9): only CHOICES travel; every computer reconstructs the whole run from (seed + choices) via RunContest/RunCoop/Runs.
+    // The host draws the one shared run SEED and the player roster (host-authoritative, they travel in RogueStart); everything derived from them — the map, the
+    // rewards offered, the boon 3-offers, the PvP pairing — is RE-COMPUTED the same way on every computer (RunSeeds.For purposes), never sent, never from a clock
+    // or a hash order. The host keeps the run save; a player who leaves is played by the computer (its substitute choices are seeded, so every computer agrees).
+    // These are the wire contracts; the live host/guest dispatch of a run session is a later worker (seams in the E9-W4 report). Append-only: new records at the end. ----
+
+    /// <summary>Host to all: a roguelike run begins. <paramref name="Seed"/> is the one shared run seed the host drew (host-authoritative, travels — every map, reward,
+    /// boon-offer and pairing is reconstructed from it); <paramref name="Mode"/> the sub-mode; <paramref name="Players"/> the stable player roster (lobby ids; a leaver
+    /// stays in, played by the computer, E9-q4). <paramref name="Run"/> is the run id (as a duel id is).</summary>
+    public sealed record RogueStart(int Run, int Seed, RoguelikeMode Mode, IReadOnlyList<int> Players) : NetMessage;
+
+    /// <summary>Guest to host (relayed to the others): a player's CHOICE at a node of their run — which reward/bazaar/chest/deck/gear/story/path they picked
+    /// (<paramref name="Kind"/>), by id (<paramref name="Picked"/>; a node id as text for a <see cref="RogueChoiceKind.Path"/>). Every computer applies it to its own
+    /// reconstruction (Runs/Rewards/Bazaar). The host fills in whose choice it is, never the sender.
+    /// <para><paramref name="Player"/> (0.8.4.3, E9, W7, ruling E9-q18) is the lobby id of the player the choice belongs to, so a per-player reward/chest pick can be
+    /// attributed on the wire and applied to THAT player's run on every computer. Append-safe: an old message with no field deserializes to 0 (the host); the host
+    /// STAMPS the real sender on relay (as a duel pick is host-attributed, not taken from the sender). A <see cref="RogueChoiceKind.Path"/> is the host's resolved party
+    /// path, where it is unused.</para></summary>
+    public sealed record RogueChoice(int Run, int NodeId, RogueChoiceKind Kind, string Picked) : NetMessage
+    {
+        /// <summary>The lobby id of the player this choice belongs to (host-stamped on relay). 0 = the host (and the default for an old message).</summary>
+        public int Player { get; init; }
+    }
+
+    /// <summary>Guest to host: a co-op player's vote for the next node (<paramref name="NodeId"/>, one of <see cref="Roguelike.Runs.NextNodes"/>). The host resolves the
+    /// party's path with <see cref="Roguelike.RunCoop.ResolvePathVote"/> (host tie-break) and the winning node travels back in a <see cref="RogueChoice"/> of kind
+    /// <see cref="RogueChoiceKind.Path"/>, so every computer moves the party to the same node.</summary>
+    public sealed record RoguePathVote(int Run, int NodeId) : NetMessage;
+
+    /// <summary>Guest to host (relayed): a competitive player's boon pick from the three offered at a PvP round (<see cref="Roguelike.RunContest.OffersFor"/>). The host
+    /// validates it is one of the three; it becomes the recipient's active boon. Winner picks a Good for the loser; loser picks a Bad for the winner.
+    /// <para><paramref name="Chooser"/> (0.8.4.3, E9, W10) is the lobby id of the player who PICKED (host-stamped on relay, so a guest cannot pick as someone else). The recipient
+    /// is the chooser's pair opponent (<see cref="Roguelike.RunPvPPairing.OpponentOf"/>), derived on every computer, so no recipient field travels. Append-safe: an old message
+    /// deserializes to 0 (the host).</para></summary>
+    public sealed record RogueBoonPick(int Run, int Round, string BoonId) : NetMessage
+    {
+        /// <summary>The lobby id of the player who picked (host-stamped on relay). 0 = the host (and the default for an old message).</summary>
+        public int Chooser { get; init; }
+    }
+
+    /// <summary>Guest to host: a voter's vote for the odd-one-out's boon at a PvP round (<paramref name="Recipient"/> the odd one out, <paramref name="BoonId"/> one of
+    /// their three). The host tallies every vote with <see cref="Roguelike.RunContest.ResolveVote"/> (tie broken by the seed), so the result need not travel.
+    /// <para><paramref name="Voter"/> (0.8.4.3, E9, W10) is the lobby id of the voter (host-stamped on relay, so a guest cannot vote as someone else). Append-safe: an old message
+    /// deserializes to 0 (the host).</para></summary>
+    public sealed record RogueBoonVote(int Run, int Round, int Recipient, string BoonId) : NetMessage
+    {
+        /// <summary>The lobby id of the voter (host-stamped on relay). 0 = the host (and the default for an old message).</summary>
+        public int Voter { get; init; }
+    }
+
+    /// <summary>Host to all: the authoritative PvP pairing for a round (<see cref="Roguelike.RunContest.Pair"/>). It is a pure function of the shared seed, the round and
+    /// the roster — every computer reconstructs the same one — but the host sends it too (host-as-judge), so a late or confused guest need not recompute it.</summary>
+    public sealed record RoguePairing(int Run, int Round, IReadOnlyList<RoguePair> Duels, int? OddOneOut) : NetMessage;
+
+    /// <summary>Guest to host (relayed to all): a competitive player's run-LEVEL progress report (0.8.4.3, E9, W10, ruling E9-q33), under Model A — each player drives their
+    /// OWN PvE run locally and reports up. <paramref name="ReachedRound"/> ≥ 0 means they have ARRIVED at that PvP round's gate (<see cref="Roguelike.RunContest.RoundAfter"/>);
+    /// &lt; 0 is a plain score/save update. <paramref name="Score"/> is their current score and <paramref name="Save"/> their current run (so every computer's scoreboard and PvP
+    /// seat agree). The host stores the save per player (<see cref="Roguelike.RunStore"/>, E9-q17) and relays so every computer calls <see cref="ContestSession.ReportProgress"/>.
+    /// <para><paramref name="Player"/> is the lobby id of the reporting player (host-stamped on relay, as a reward pick is — a guest cannot report for another). <paramref name="RunOver"/>
+    /// marks their local run ended. Append-safe: an old message deserializes <paramref name="Player"/> to 0 (the host).</para></summary>
+    public sealed record RogueProgress(int Run, int ReachedRound, Roguelike.PlayerScore Score, Roguelike.Run Save, bool RunOver = false) : NetMessage
+    {
+        /// <summary>The lobby id of the reporting player (host-stamped on relay). 0 = the host (and the default for an old message).</summary>
+        public int Player { get; init; }
+    }
+
+    /// <summary>Host to all (host-as-judge, 0.8.4.3, E9, W10): the authoritative result of ONE PvP duel of the round, so every computer records it (a computer drives only its own
+    /// duel, so the results of the others must reach it for the shared scoreboard and the boon award to agree). For a human pair, <paramref name="Winner"/> beat <paramref name="Loser"/>;
+    /// for the odd one out (<paramref name="Odd"/> true), <paramref name="Winner"/> is the odd player and <paramref name="OddWon"/> whether they beat the computer. Each computer applies
+    /// it idempotently (<see cref="ContestSession.RecordDuel"/>/<see cref="ContestSession.RecordOdd"/> ignore an already-recorded duel), so the player who fought it and already recorded
+    /// from its own synced duel outcome is unaffected. The host learns each winner from the duel's own <see cref="Done"/> (no second source of truth).</summary>
+    public sealed record RogueResult(int Run, int Round, int Winner, int Loser, bool Odd, bool OddWon) : NetMessage;
+
     // ---- chat (user, 2026-12-05): never part of a duel, so it can not change one ----
     /// <summary>Guest to host: a line for the lobby, or for the own team of the duel this person is in.</summary>
     public sealed record Say(ChatChannel Channel, string Text) : NetMessage;
@@ -130,6 +211,30 @@ internal abstract record NetMessage
         catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException) { return null; }
     }
 }
+
+/// <summary>Which kind of choice a <see cref="NetMessage.RogueChoice"/> carries (0.8.4.3, E9). New ones only at the end: the value travels.</summary>
+public enum RogueChoiceKind
+{
+    /// <summary>The node the player moves to next (the <see cref="NetMessage.RogueChoice.Pick"/> is the node id as text). In co-op the host sends the resolved party path.</summary>
+    Path,
+    /// <summary>A reward pick after a fight (a card/gear id).</summary>
+    Reward,
+    /// <summary>A bazaar buy/sell (an item id).</summary>
+    Bazaar,
+    /// <summary>A treasure-chest pick.</summary>
+    Chest,
+    /// <summary>A deck edit (the chosen deck).</summary>
+    Deck,
+    /// <summary>A gear equip/unequip.</summary>
+    Gear,
+    /// <summary>A story's branch (the chosen option).</summary>
+    Story,
+    /// <summary>[W8] The player has finished the current non-fight node (the readiness-gate "done" signal): the party moves on once every present player has sent one. <see cref="NetMessage.RogueChoice.Picked"/> is unused.</summary>
+    Leave,
+}
+
+/// <summary>One 1v1 of a <see cref="NetMessage.RoguePairing"/>: the two players' lobby ids. A plain DTO so the pairing serializes as clean JSON (not a value tuple).</summary>
+public sealed record RoguePair(int A, int B);
 
 /// <summary>Which rules and cards this copy of the game has. Two copies can only duel when these are the same.</summary>
 internal static class GameStamp

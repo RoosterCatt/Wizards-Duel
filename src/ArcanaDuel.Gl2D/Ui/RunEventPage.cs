@@ -99,9 +99,12 @@ internal sealed class RunEventPage : ScreenPage
 
     private Sketch.OptionBox NewEquipTick() => _equipBuilding = RunParts.EquipTick(Equip, on => _equip = on);
 
-    public RunEventPage(RogueRun run, MapNode node, ContentPack pack)
+    private readonly Boon? _boon;               // [E9] the competitive run's active boon (null = a solo run: every call below is then the one it always was)
+
+    /// <param name="boon">[E9, competitive] The active boon: it scales the bazaar's spell prices, the campfire's rest and the fights this page seats (the same optional <see cref="Boon"/> the Play functions take). Null = solo, unchanged.</param>
+    public RunEventPage(RogueRun run, MapNode node, ContentPack pack, Boon? boon = null)
     {
-        (_run, _node, _pack) = (run, node, pack);
+        (_run, _node, _pack, _boon) = (run, node, pack, boon);
         _heading = RunParts.KindName(node.Kind);
         RunParts.Rows(Body, _headHolder, _view);       // the head is filled by Show
         switch (node.Kind)
@@ -220,7 +223,7 @@ internal sealed class RunEventPage : ScreenPage
                     case EventKind.Campfire: ShowCampfire("Mystery: a campfire"); break;
                     case EventKind.Treasure: ShowChest("Mystery: a chest"); break;
                     default:
-                        ShowFight("Mystery: a fight", kind == EventKind.PvPDuel ? "A wizard steps out and challenges you." : "Enemies bar the road.", RunDuels.Duel(_run, _node, _pack), kind);
+                        ShowFight("Mystery: a fight", kind == EventKind.PvPDuel ? "A wizard steps out and challenges you." : "Enemies bar the road.", RunDuels.Duel(_run, _node, _pack, _boon), kind);
                         break;
                 }
                 break;
@@ -235,7 +238,7 @@ internal sealed class RunEventPage : ScreenPage
                     MysteryKind.Ambush => $"An ambush! {outcome.Enemies} enemies leap out at you.",
                     _ => "A miniboss blocks the road.",
                 };
-                ShowFight("Mystery", words, RunDuels.ForMystery(_run, node, _pack, outcome), EventKind.Mystery);
+                ShowFight("Mystery", words, RunDuels.ForMystery(_run, node, _pack, outcome, _boon), EventKind.Mystery);
                 break;
         }
     }
@@ -595,13 +598,13 @@ internal sealed class RunEventPage : ScreenPage
 
     private void ShowCampfire(string? heading = null)
     {
-        var rest = RunEvents.Rest(_run, _node);
+        var rest = RunEvents.Rest(_run, _node, _boon);
         int back = rest.Run.Health - _run.Health;
         long xp = RunEvents.StrengthenElites * Runs.EliteXp(_node.Level);
         var train = RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level));
         string reach = train.LevelsReached.Count == 0 ? "" : $" You reach level {train.LevelsReached[^1]}.";
 
-        var restButton = BigNamed("CampRest", "Rest", () => Finished?.Invoke(RunEvents.Rest(_run, _node)));
+        var restButton = BigNamed("CampRest", "Rest", () => Finished?.Invoke(RunEvents.Rest(_run, _node, _boon)));
         restButton.Margin = new Thickness(0);
         var restBoard = Option("Rest", $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.",
             back > 0 ? $"+{back} health, to {rest.Run.Health} of {RunParts.MaxHealth(_run)}" : "You are not hurt: it changes nothing.", restButton);
@@ -706,7 +709,7 @@ internal sealed class RunEventPage : ScreenPage
     private void Arrive()
     {
         _run = Bazaar.Arrive(_run);
-        _stock = Bazaar.Stock(_run, _node, _pack, 0, _potionBought);
+        _stock = Bazaar.Stock(_run, _node, _pack, 0, _potionBought, _boon);
     }
 
     internal void BuyPotion()
@@ -773,7 +776,7 @@ internal sealed class RunEventPage : ScreenPage
         if (deal.Ok)
         {
             _run = deal.Run;
-            _stock = Bazaar.Stock(_run, _node, _pack, ++_rerolls, _potionBought);
+            _stock = Bazaar.Stock(_run, _node, _pack, ++_rerolls, _potionBought, _boon);
         }
         ShowBazaar();
     }

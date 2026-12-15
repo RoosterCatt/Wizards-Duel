@@ -24,10 +24,13 @@ public static class RunLevels
     /// from zero, at least 1 and at most the new maximum. Gives the new run and the levels newly reached, in order, so a screen can offer the
     /// cards of every level passed.
     /// </summary>
-    public static (Run Run, IReadOnlyList<int> LevelsReached) Gain(Run run, long xp)
+    public static (Run Run, IReadOnlyList<int> LevelsReached) Gain(Run run, long xp, Boon? boon = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         if (xp < 0) throw new ArgumentOutOfRangeException(nameof(xp), xp, "XP gained is not negative.");
+
+        // [E9] An XP boon (G10 Quick Study +20%, B8 Slow Study -20%) scales the XP; null = unchanged, so the solo path is byte-identical.
+        xp = Boons.ScaleXp(xp, boon);
 
         int level = run.Level;
         int health = run.Health;

@@ -36,23 +36,25 @@ public sealed class GameModesTests
             new[] { LobbyStep.Modes, LobbyStep.Duel, LobbyStep.Tournament, LobbyStep.Bosses }.Select(GameModes.IdOf));
     }
 
-    /// <summary>Roguelike is not in a lobby yet: it shows as "Roguelike (coming soon)" there and as "Roguelike" alone, and it is not startable
-    /// alone until C5 (so the screens grey it with no start). CONTROL: the other three show their plain title in a lobby, are in the lobby, and
-    /// start alone, so a rule that greyed everything (or nothing) would fail here.</summary>
+    /// <summary>Roguelike is a lobby mode since E9 (0.8.4.3): its plain title shows in a lobby (no "(coming soon)"), it is in the lobby and still startable alone,
+    /// and <see cref="LobbyStep.Roguelike"/> carries the "roguelike" mode id. CONTROL: no mode is "(coming soon)" any more, and the old grey wording never appears;
+    /// so a rule that left Roguelike coming-soon (or greyed every mode) would fail. Every mode is now in-lobby, solo and not coming-soon.</summary>
     [Fact]
-    public void Roguelike_GreyInLobby()
+    public void Roguelike_NowInLobby()
     {
         var rogue = GameModes.Find(GameModes.Roguelike)!;
-        Assert.Equal("Roguelike (coming soon)", rogue.TitleIn(lobby: true));
+        Assert.Equal("Roguelike", rogue.TitleIn(lobby: true));
         Assert.Equal("Roguelike", rogue.TitleIn(lobby: false));
-        Assert.False(rogue.InLobby);
-        Assert.True(rogue.ComingSoonInLobby);
-        Assert.True(rogue.Solo);                   // C5 turned it on (the run screens); never in a lobby
+        Assert.True(rogue.InLobby);
+        Assert.False(rogue.ComingSoonInLobby);
+        Assert.True(rogue.Solo);
+        Assert.Equal("roguelike", GameModes.IdOf(LobbyStep.Roguelike));
 
-        foreach (var m in GameModes.All.Where(m => m.Id != GameModes.Roguelike))
+        foreach (var m in GameModes.All)
         {
-            Assert.Equal(m.Title, m.TitleIn(lobby: true));
+            Assert.Equal(m.Title, m.TitleIn(lobby: true));                 // control: nobody is "(coming soon)" now
             Assert.Equal(m.Title, m.TitleIn(lobby: false));
+            Assert.DoesNotContain("coming soon", m.TitleIn(lobby: true));
             Assert.True(m.InLobby);
             Assert.False(m.ComingSoonInLobby);
             Assert.True(m.Solo);

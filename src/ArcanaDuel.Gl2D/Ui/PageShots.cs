@@ -38,7 +38,11 @@ public static class PageShots
         "run-start", "run-start-new-player", "run-map-start", "run-map", "run-map-mid", "run-map-boss",
         "run-map-backpack-gear-empty", "run-map-backpack-gear", "run-map-backpack-gear-hat", "run-gear-figures", "run-deck-editor-gear", "run-map-backpack-stats", "run-map-backpack-deck", "run-map-backpack-deck-empty", "run-map-backpack-settings", "run-map-backpack-save",
         "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-bazaar-gear", "run-event-chest-open", "run-event-dungeon-prize", "run-event-dungeon-prize-picked", "run-event-mystery", "run-event-story", "run-event-story-told", "run-event-dungeon", "run-event-mystery-ambush", "run-event-mystery-team", "run-event-mystery-pvp", "run-event-mystery-miniboss", "run-event-dungeon-elite",
-        "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared", "end-lobby",
+        "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared",
+        "rogue-lobby-alone-competitive", "rogue-lobby-alone-coop", "rogue-lobby-host-competitive", "rogue-lobby-guest-competitive", "rogue-lobby-host-coop",
+        "rogue-comp-map", "rogue-comp-wait-gate", "rogue-comp-wait-gate-late", "rogue-comp-boons", "rogue-comp-boons-nothing", "rogue-comp-standings", "rogue-comp-wait-done",
+        "rogue-coop-map", "rogue-coop-wait-vote", "rogue-coop-reward", "rogue-coop-node-bazaar", "rogue-coop-node-chest", "rogue-coop-node-story", "rogue-coop-node-campfire", "rogue-coop-over-fell", "rogue-coop-over-cleared",
+        "end-lobby",
     };
 
     /// <summary>The addresses of the lobby pages: a Hamachi one and an Ethernet one, the same everywhere.</summary>
@@ -152,6 +156,7 @@ public static class PageShots
         foreach (var page in TournamentPages(pack, decks)) yield return page;
         foreach (var page in TeamPages(pack, decks)) yield return page;
         foreach (var page in RunShots.Pages()) yield return page;
+        foreach (var page in RogueShots.Pages(Addresses, OpenHost)) yield return page;      // 0.8.4.3 E9 (P5c): the roguelike run with others
         yield return ("end-lobby", EndScene.WithCircle(new EndScreen(broken, fromLobby: true)));
     }
 

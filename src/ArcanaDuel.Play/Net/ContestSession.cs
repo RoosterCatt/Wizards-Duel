@@ -1,0 +1,469 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play.Roguelike;
+
+namespace ArcanaDuel.Play.Net;
+
+/// <summary>Which part of a COMPETITIVE run the contest is in (0.8.4.3, E9, W9). Kept apart from <see cref="RoguePhase"/> (the co-op phase) so the two
+/// modes never overload one enum; a competitive screen reads this off <see cref="RogueView.Contest"/>. New values only at the END (it is carried in a view).</summary>
+public enum ContestPhase
+{
+    /// <summary>Everybody plays their OWN PvE run locally; some may be waiting at the gate for a PvP round (the live scoreboard shows who has not arrived).</summary>
+    Running,
+    /// <summary>A PvP round is on: the pairings are set and the 1v1 duels (and the odd one out's computer duel) are being fought.</summary>
+    Dueling,
+    /// <summary>The PvP duels are done; the boons are being picked (winner↔loser) and the odd one out's is being voted.</summary>
+    Awarding,
+    /// <summary>Every player's run has ended: the final standings stand.</summary>
+    Over,
+}
+
+/// <summary>
+/// The headless, deterministic coordinator of ONE COMPETITIVE roguelike run (0.8.4.3, E9, W9), under the SETTLED Model A (E9-q13): each player plays their OWN
+/// solo-style PvE run LOCALLY (byte-identical to a solo run — the screen drives it with the local run engine) and REPORTS run-LEVEL results up (their score, that they
+/// reached a PvP round, and their run save). This class holds the shared state every computer agrees on — the scoreboard, the PvP-round GATE (who has arrived), the
+/// authoritative PAIRING, the per-round full-HP-then-restore, the boon AWARD flow and the final STANDINGS — built on the pure rules of <see cref="RunContest"/> and
+/// <see cref="Boons"/>; it drives no PvE and knows nothing of screens, networks or threads. BOTH the host and every guest hold one and feed it the SAME travelled facts
+/// (the shared seed + roster from <c>RogueStart</c>, each <c>RogueProgress</c>, the <c>RogueBoonPick</c>/<c>RogueBoonVote</c> choices), so every computer reconstructs the
+/// same contest — "only choices travel". The HOST is the judge: it keeps a save per player (<see cref="SaveAll"/>, E9-q17), opens each round and relays the pairing.
+/// A player who left stays in the STABLE field (the pairing's no-repeat rotation needs it, E9-q4): they auto-arrive at the gate, their wizard is computer-played in the
+/// PvP duel, and their boon picks come from <see cref="RogueLeaver"/> (seeded, so every computer agrees). A boon is NEVER applied inside a PvP round (full health, fair).
+/// </summary>
+public sealed class ContestSession
+{
+    /// <summary>The run id (as a duel id is), from <c>RogueStart</c>.</summary>
+    public int Run { get; }
+    /// <summary>The one shared run seed the host drew (host-authoritative, travelled in <c>RogueStart</c>). Every player's map, every pairing and every boon offer derives from it.</summary>
+    public int Seed { get; }
+
+    private readonly ContentPack _pack;
+    private readonly int _hostId;
+    private readonly List<Member> _party = new();
+
+    private RunGate? _gate;                 // the gate of the pending/current PvP round, or null between rounds
+    private RunPvPPairing? _pairing;        // set when the round opens (OpenRound), cleared at AfterRound
+    private int _round = -1;                // the global PvP round of the current/last gate
+    private readonly HashSet<int> _wonPvP = new();      // the players who WON their PvP duel this round (a pair winner, or an odd one out who beat the computer)
+    private readonly HashSet<int> _resolved = new();    // the players whose PvP duel this round has a recorded result
+    private readonly Dictionary<int, Boon> _awarded = new();     // recipientId -> the boon awarded this round (pending until AfterRound attaches it)
+    private readonly Dictionary<int, string> _votes = new();     // the odd one out's boon vote: voterId -> boonId
+
+    /// <summary>The contest phase (Running / Dueling / Awarding / Over).</summary>
+    public ContestPhase Phase { get; private set; } = ContestPhase.Running;
+
+    private sealed class Member
+    {
+        public required int Id { get; init; }
+        public required string Person { get; init; }
+        public required Run Run { get; set; }
+        public PlayerScore Score { get; set; } = new();
+        public Boon? Boon { get; set; }             // the active boon applied in this player's PvE until the next PvP round, or null
+        public bool Left { get; set; }
+        public bool Done { get; set; }              // their local run has ended (reported)
+        public int PreRoundHealth { get; set; }     // the health they arrived at the gate with (restored after the round)
+    }
+
+    private ContestSession(int run, int seed, ContentPack pack, int hostId)
+    {
+        Run = run;
+        Seed = seed;
+        _pack = pack;
+        _hostId = hostId;
+    }
+
+    /// <summary>
+    /// Begins a competitive run. <paramref name="roster"/> is the stable player field (lobby id, seat name, picked school or null for a deterministic pick), 2..8
+    /// players (<see cref="RunContest.MinPlayers"/>..<see cref="RunContest.MaxPlayers"/>, E9-q3), in a STABLE order (it never changes — a leaver stays in). Every player's
+    /// run is built from the ONE shared seed on floor 1 (<see cref="Runs.New"/>), so everyone walks the SAME map. Both host and guests call this with the same roster.
+    /// </summary>
+    public static ContestSession StartContest(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(roster);
+        if (roster.Count < RunContest.MinPlayers || roster.Count > RunContest.MaxPlayers)
+            throw new ArgumentOutOfRangeException(nameof(roster), roster.Count, $"A competitive run is {RunContest.MinPlayers} to {RunContest.MaxPlayers} wizards.");
+
+        var session = new ContestSession(run, seed, pack, hostId);
+        foreach (var (id, person, school) in roster)
+        {
+            string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
+            session._party.Add(new Member { Id = id, Person = person ?? "", Run = Runs.New(seed, sch, 1, pack) });
+        }
+        return session;
+    }
+
+    /// <summary>A deterministic school for a player who picked "random" (null): one of the seven by a <see cref="RunSeeds.For"/> roll keyed on the seed and the player's id
+    /// (purpose <c>"contest-school-{id}"</c>), so every computer picks the same school for that player (no clock, no hash order).</summary>
+    private static string PickSchool(int seed, int playerId)
+    {
+        var schools = DuelSetup.Schools;
+        int roll = RunSeeds.For(seed, 1, 0, $"contest-school-{playerId}");
+        return schools[(int)((uint)roll % (uint)schools.Count)];
+    }
+
+    // ---- reading the state ----
+
+    /// <summary>The lobby ids of the players, in roster order (stable for the run — a leaver is still in it; the pairing's no-repeat rule needs the field stable).</summary>
+    public IReadOnlyList<int> PartyIds => _party.Select(m => m.Id).ToArray();
+
+    /// <summary>A player's latest known run (their last reported save; the local player keeps it current with <see cref="SetLocalRun"/>). Used to seat their PvP duel and for the host save.</summary>
+    public Run RunOf(int playerId) => MemberOf(playerId).Run;
+
+    /// <summary>A player's current score.</summary>
+    public PlayerScore ScoreOf(int playerId) => MemberOf(playerId).Score;
+
+    /// <summary>A player's active boon (applies in their PvE until the next PvP round), or null.</summary>
+    public Boon? BoonOf(int playerId) => MemberOf(playerId).Boon;
+
+    /// <summary>True when that player is being played by the computer (they left).</summary>
+    public bool IsLeft(int playerId) => MemberOf(playerId).Left;
+
+    private Member MemberOf(int id) => _party.First(m => m.Id == id);
+
+    /// <summary>The gate of the pending/current PvP round (who is expected and who has arrived), or null between rounds. The screen shows its live scoreboard + who it is still waiting on (E9-q5).</summary>
+    public RunGate? Gate => _gate;
+
+    /// <summary>The authoritative pairing of the current PvP round (<see cref="OpenRound"/>), or null when no round is open.</summary>
+    public RunPvPPairing? Pairing => _pairing;
+
+    /// <summary>The global PvP round of the current/last gate, or -1 before any.</summary>
+    public int Round => _round;
+
+    /// <summary>The snapshot for the player at this computer (<paramref name="myId"/>): their own run, the scoreboard, their active boon, the pairing and the contest phase. Built locally, never sent.</summary>
+    public RogueView ViewFor(int myId)
+    {
+        var me = MemberOf(myId).Run;
+        var party = _party.Select(m => new RogueMember(m.Id, m.Person, m.Run.School, m.Run.Level, m.Run.Health,
+            RunGear.MaxHealth(m.Run), m.Run.Gold, Down: false, Left: m.Left)).ToArray();
+        return new RogueView(Run, RoguelikeMode.Competitive, me, party,
+            Phase == ContestPhase.Dueling ? RoguePhase.Fighting : Phase == ContestPhase.Over ? RoguePhase.Over : RoguePhase.Choosing,
+            Cleared: Phase == ContestPhase.Over)
+        {
+            Contest = Phase,
+            Scores = _party.Select(m => new RogueScore(m.Id, m.Score)).ToArray(),
+            MyBoon = MemberOf(myId).Boon,
+            PvP = _pairing,
+            Waiting = _gate?.Waiting ?? Array.Empty<int>(),
+            Round = _round,
+            Decisions = DecisionsFor(myId),
+        };
+    }
+
+    /// <summary>[P5b] What the player owes at this round's award (<see cref="RogueView.Decisions"/>): a pick for the recipient they are the chooser of (<see cref="ChooserFor"/>), and — when there is an
+    /// odd one out and they are not it — a vote on that player's boon. Empty outside <see cref="ContestPhase.Awarding"/> and for a leaver (the computer decides for them).</summary>
+    private IReadOnlyList<BoonDecision> DecisionsFor(int myId)
+    {
+        if (Phase != ContestPhase.Awarding || _pairing is not { } pair || MemberOf(myId).Left) return Array.Empty<BoonDecision>();
+        var list = new List<BoonDecision>();
+        foreach (var m in _party.Where(m => ChooserFor(m.Id) == myId))
+            list.Add(new BoonDecision(m.Id, KindFor(m.Id), Voting: false, OffersFor(m.Id), Made: _awarded.ContainsKey(m.Id)));
+        if (pair.OddOneOut is { } odd && odd != myId)
+            list.Add(new BoonDecision(odd, KindFor(odd), Voting: true, OffersFor(odd), Made: _votes.ContainsKey(myId) || _awarded.ContainsKey(odd)));
+        return list;
+    }
+
+    /// <summary>The screen keeps the local player's live PvE run in sync here (competitive: the run is driven by the local run engine, not this coordinator), so the HUD and the
+    /// PvP seat read the current run. Local only — it is not a reported fact and does not travel. Does nothing for an unknown player or outside <see cref="ContestPhase.Running"/>.</summary>
+    public void SetLocalRun(int playerId, Run run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (Phase == ContestPhase.Running && _party.FirstOrDefault(m => m.Id == playerId) is { } m && !m.Left) m.Run = run;
+    }
+
+    // ---- the gate: a player reaches a PvP round and waits for the rest ----
+
+    /// <summary>
+    /// A player reports run-LEVEL progress (Model A, E9-q13): their current <paramref name="score"/> and <paramref name="save"/> (every computer stores them so the scoreboard
+    /// and the PvP seat agree), and — when they have reached a PvP round (<paramref name="reachedRound"/> ≥ 0, from <see cref="RunContest.RoundAfter"/>) — that they have ARRIVED
+    /// at that round's gate. Early arrivals wait (<see cref="GateReady"/>) until the rest come; a late report for an already-open round is ignored. <paramref name="runOver"/> marks
+    /// their local run ended. Only meaningful while <see cref="ContestPhase.Running"/>. Ignored for an unknown player.
+    /// </summary>
+    public void ReportProgress(int playerId, int reachedRound, PlayerScore score, Run save, bool runOver = false)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+        ArgumentNullException.ThrowIfNull(save);
+        if (Phase != ContestPhase.Running || _party.FirstOrDefault(m => m.Id == playerId) is not { } m) return;
+        m.Run = save;
+        m.Score = score;
+        if (runOver) { m.Done = true; if (_party.Where(p => !p.Left).All(p => p.Done)) Phase = ContestPhase.Over; return; }
+        if (reachedRound < 0) return;
+
+        // The gate of this round: the first arrival opens it (for the stable field); a report for a different round than the open gate is ignored (players share the map, so all reach the same round).
+        if (_gate is null) _gate = RunGate.For(reachedRound, PartyIds);
+        if (_gate.Round != reachedRound) return;
+        m.PreRoundHealth = save.Health;
+        _gate = _gate.With(playerId);
+    }
+
+    /// <summary>True once every PRESENT (non-left) expected player has arrived at the gate, so the host may open the round (a leaver auto-arrives — the computer plays their run).
+    /// A round with only leavers present is also ready.</summary>
+    public bool GateReady => _gate is { } g && _party.Where(m => !m.Left && !m.Done).All(m => g.Arrived.Contains(m.Id));      // [P5b] a wizard whose own run has ended cannot hold the others at the gate: they auto-arrive, as a leaver does, and still meet their pairing at full health
+
+    /// <summary>
+    /// HOST ONLY: opens the pending PvP round once <see cref="GateReady"/>. Computes the authoritative pairing (<see cref="RunContest.Pair"/> of the stable field for the round —
+    /// a pure function the host RELAYS so a late guest need not recompute), fixes each absent player's pre-round health (the computer's run is frozen at its last report), and enters
+    /// <see cref="ContestPhase.Dueling"/>. Returns the pairing, or null when it is not the moment. Every computer then seats the same duels from the same (seed, round, field).
+    /// </summary>
+    public RunPvPPairing? OpenRound()
+    {
+        if (Phase != ContestPhase.Running || !GateReady || _gate is not { } g) return null;
+        _round = g.Round;
+        _pairing = RunContest.Pair(Seed, _round, PartyIds);
+        foreach (var m in _party.Where(m => m.Left || m.Done)) m.PreRoundHealth = m.Run.Health;    // a leaver never reported an arrival; freeze at the last save
+        _wonPvP.Clear();
+        _resolved.Clear();
+        _awarded.Clear();
+        _votes.Clear();
+        Phase = ContestPhase.Dueling;
+        return _pairing;
+    }
+
+    /// <summary>GUEST: applies the host's relayed pairing for a round (so a confused guest need not recompute it) and enters <see cref="ContestPhase.Dueling"/>. The pairing is a pure
+    /// function of (seed, round, field), so this equals the host's own <see cref="OpenRound"/>. Does nothing unless the gate is for this round and ready.</summary>
+    public void ApplyPairing(int round, RunPvPPairing pairing)
+    {
+        ArgumentNullException.ThrowIfNull(pairing);
+        if (Phase != ContestPhase.Running || _gate is not { Round: var gr } || gr != round) return;
+        _round = round;
+        _pairing = pairing;
+        foreach (var m in _party.Where(m => m.Left || m.Done)) m.PreRoundHealth = m.Run.Health;
+        _wonPvP.Clear(); _resolved.Clear(); _awarded.Clear(); _votes.Clear();
+        Phase = ContestPhase.Dueling;
+    }
+
+    /// <summary>True when this player is the odd one out of the current round (they fight a computer PvP wizard). False outside a round.</summary>
+    public bool IsOddOneOut(int playerId) => _pairing?.OddOneOut == playerId;
+
+    /// <summary>The opponent this player faces in the current round, or null when they are the odd one out (a computer) or are not in a round.</summary>
+    public int? OpponentOf(int playerId) => _pairing?.OpponentOf(playerId);
+
+    /// <summary>
+    /// Maps a finished PvP duel's VIEW-RELATIVE outcome (as every computer reads it from its OWN seat: <paramref name="iWon"/> = this computer's own side — its own seat, which
+    /// <see cref="PvPPlanFor"/> puts on team 0 for the lower-id player and the odd one out, team 1 for the higher-id player — won the duel) to the round's ABSOLUTE result
+    /// (winnerId, loserId, odd, oddWon), keyed on the pairing. This is the one place that reconciles the per-computer view with the roster ids, so a pair's two ends — one on
+    /// team 0, one on team 1 — build the SAME result from their opposite views. Null when no round is open or <paramref name="myId"/> is not in it.
+    /// </summary>
+    public (int Winner, int Loser, bool Odd, bool OddWon)? ResultFor(int myId, bool iWon)
+    {
+        if (_pairing is null) return null;
+        if (IsOddOneOut(myId)) return (myId, myId, true, iWon);                 // the odd one out is always on team 0, so iWon IS whether they beat the computer
+        if (OpponentOf(myId) is not { } opp) return null;
+        int lo = Math.Min(myId, opp), hi = Math.Max(myId, opp);                 // PvPPlanFor seats the lower id on team 0, the higher on team 1
+        bool loWon = myId == lo ? iWon : !iWon;                                 // my own-side result, turned into the lower-id (team 0) seat's result
+        return (loWon ? lo : hi, loWon ? hi : lo, false, false);
+    }
+
+    // ---- seating the PvP duels (full health, no boon — fair) ----
+
+    /// <summary>
+    /// The duel plan for the player's PvP duel this round (<see cref="ContestPhase.Dueling"/>): a 1v1 <see cref="DuelFormat.PvPAlternating"/> match at FULL health with NO boon
+    /// (PvP rounds are always fair). A normal pairing seats the two human wizards (their run school/deck/gear, their own level — the higher of the two is the plan level); the odd
+    /// one out faces one computer PvP wizard (<see cref="OddDuelPlan"/>). Every seed is a NEW purpose (<c>"pvp-duel"</c>/<c>"pvp-computer"</c>), so every computer builds the same
+    /// plan. Throws when no round is open or the player is not in it.
+    /// </summary>
+    public DuelPlan PvPPlanFor(int playerId)
+    {
+        if (_pairing is not { } pair) throw new InvalidOperationException("No PvP round is open.");
+        if (pair.OddOneOut == playerId) return OddDuelPlan(MemberOf(playerId));
+        if (pair.OpponentOf(playerId) is not { } other) throw new InvalidOperationException("That player is not in this round.");
+        var (a, b) = playerId < other ? (playerId, other) : (other, playerId);    // a stable low→high pair order so both seats and the seed are the same on every computer
+        return PvPDuelPlan(MemberOf(a), MemberOf(b));
+    }
+
+    /// <summary>The 1v1 human duel plan: the lower-id player on team 0, the higher on team 1 (a stable order so every computer agrees), each at full health, no boon.</summary>
+    private DuelPlan PvPDuelPlan(Member a, Member b)
+    {
+        int seed = RunSeeds.For(Seed, _round, PairKey(a.Id, b.Id), "pvp-duel");
+        int level = Math.Max(a.Run.Level, b.Run.Level);
+        var plan = new DuelPlan(DuelFormat.PvPAlternating, seed, new[] { SeatOf(a) }, new[] { SeatOf(b) }) { Level = level };
+        // Deal a ready-made deck to a human with no deck of their own (kept: "no" seat is random-school); the PvP level cap fields the fight's level, as a run PvP fight does.
+        return DuelSetup.DealRandomDecks(_pack, plan, Array.Empty<Deck>(), _ => false, level);
+    }
+
+    /// <summary>The odd one out's duel plan: the player (team 0) against ONE computer PvP wizard of a seeded school (team 1), at the player's level, full health.</summary>
+    private DuelPlan OddDuelPlan(Member a)
+    {
+        int seed = RunSeeds.For(Seed, _round, a.Id, "pvp-computer");
+        int level = a.Run.Level;
+        var plan = new DuelPlan(DuelFormat.PvPAlternating, seed, new[] { SeatOf(a) }, new[] { new SeatPlan(null) }) { Level = level };
+        // The computer opponent (team 1 seat 0) gets a random school and deck, capped to the fight's level like any PvP wizard.
+        return DuelSetup.DealRandomDecks(_pack, plan, Array.Empty<Deck>(), s => s == new Seat(1, 0), level);
+    }
+
+    /// <summary>A player's PvP seat: their run school, name, deck and worn gear, their own level, FULL health (no StartHealth) and NO boon — PvP rounds are fair.</summary>
+    private SeatPlan SeatOf(Member m) =>
+        new(m.Run.School, m.Person)
+        {
+            Deck = Runs.DeckForPack(m.Run, _pack),
+            Level = m.Run.Level,
+            GearIds = RunGear.WornIds(m.Run, _pack),
+            ItemCardsOff = RunGear.ItemsOff(m.Run),
+        };
+
+    /// <summary>A stable key for a 1v1 pair (order-independent), so the duel seed is the same whichever side asks for the plan.</summary>
+    private static int PairKey(int a, int b) => a < b ? a * 100003 + b : b * 100003 + a;
+
+    // ---- recording the PvP results, then the boon award ----
+
+    /// <summary>
+    /// Records the result of one human 1v1 of the round: <paramref name="winnerId"/> beat the other. The winner gains a PvP win (+3, <see cref="PlayerScore.WonPvP"/>). Sets up the
+    /// boon award for the pair — the winner gets a GOOD boon the LOSER picks, the loser gets a BAD boon the WINNER picks (<see cref="PickBoon"/>). Every computer records the same
+    /// result from its own finished duel, so no result travels. Does nothing outside a round, for players not paired this round, or for an already-recorded pair.
+    /// </summary>
+    public void RecordDuel(int winnerId, int loserId)
+    {
+        if (Phase != ContestPhase.Dueling || _pairing is not { } pair || !pair.Meet(winnerId, loserId)) return;
+        if (_resolved.Contains(winnerId) || _resolved.Contains(loserId)) return;
+        _resolved.Add(winnerId);
+        _resolved.Add(loserId);
+        _wonPvP.Add(winnerId);
+        MemberOf(winnerId).Score = MemberOf(winnerId).Score.WonPvP();
+        MaybeAward();
+    }
+
+    /// <summary>
+    /// Records the odd one out's computer duel: <paramref name="won"/> is whether they beat the computer. Beating it IS a PvP win (+3, E9-q10). Sets up their boon — a GOOD one if
+    /// they won, else a BAD one — chosen by everyone else's VOTE (<see cref="VoteBoon"/>). Does nothing outside a round, when there is no odd one out, or when already recorded.
+    /// </summary>
+    public void RecordOdd(bool won)
+    {
+        if (Phase != ContestPhase.Dueling || _pairing?.OddOneOut is not { } odd || _resolved.Contains(odd)) return;
+        _resolved.Add(odd);
+        if (won) { _wonPvP.Add(odd); MemberOf(odd).Score = MemberOf(odd).Score.WonPvP(); }
+        MaybeAward();
+    }
+
+    /// <summary>Every duel of the round has a result: enter <see cref="ContestPhase.Awarding"/> (the boons are now picked/voted). Fills an absent CHOOSER's/voter's pick with the seeded
+    /// <see cref="RogueLeaver"/> at once, so a round of only-leavers resolves without input. Call-private.</summary>
+    private void MaybeAward()
+    {
+        if (!_party.All(m => _resolved.Contains(m.Id))) return;
+        Phase = ContestPhase.Awarding;
+        FillLeaverPicks();
+        MaybeFinish();
+    }
+
+    /// <summary>The boon offered to a player this round is Good when they WON their duel, else Bad — the winner's reward or the loser's penalty.</summary>
+    private BoonKind KindFor(int playerId) => _wonPvP.Contains(playerId) ? BoonKind.Good : BoonKind.Bad;
+
+    /// <summary>The three boons offered to <paramref name="recipientId"/> this round (<see cref="RunContest.OffersFor"/>): Good if they won, Bad if they lost; never the boon they just held;
+    /// power-pip boons only from level 10. The chooser (the loser for a winner's Good, the winner for a loser's Bad) picks one; the odd one out's three are voted on. Deterministic.</summary>
+    public IReadOnlyList<Boon> OffersFor(int recipientId)
+    {
+        if (Phase != ContestPhase.Awarding) return Array.Empty<Boon>();
+        var m = MemberOf(recipientId);
+        return RunContest.OffersFor(Seed, _round, recipientId, m.Run.Level, KindFor(recipientId), m.Boon?.Id);
+    }
+
+    /// <summary>The player who PICKS the boon for <paramref name="recipientId"/> this round: the loser picks the winner's Good, the winner picks the loser's Bad. Null for the odd one out
+    /// (their boon is voted, <see cref="VoteBoon"/>) or when no round is being awarded.</summary>
+    public int? ChooserFor(int recipientId)
+    {
+        if (Phase != ContestPhase.Awarding || _pairing is not { } pair) return null;
+        if (pair.OddOneOut == recipientId) return null;
+        return pair.OpponentOf(recipientId);
+    }
+
+    /// <summary>
+    /// A player picks the boon for the opponent they are the chooser of (<see cref="ChooserFor"/>): a loser picking the winner's Good, or a winner picking the loser's Bad. The pick must be
+    /// one of <see cref="OffersFor"/>(recipient). It becomes the recipient's pending boon (attached at <see cref="AfterRound"/>). Ignored when the chooser is not the designated one or the id is not offered.
+    /// The pick travels as a <c>RogueBoonPick</c>; every computer applies the same one.
+    /// </summary>
+    public void PickBoon(int chooserId, int recipientId, string boonId)
+    {
+        if (Phase != ContestPhase.Awarding || ChooserFor(recipientId) != chooserId || _awarded.ContainsKey(recipientId)) return;
+        if (OffersFor(recipientId).FirstOrDefault(b => b.Id == boonId) is not { } boon) return;
+        _awarded[recipientId] = boon;
+        MaybeFinish();
+    }
+
+    /// <summary>
+    /// A voter's vote for the odd one out's boon (one of <see cref="OffersFor"/>(odd)). Everyone else votes; the most-voted wins, a tie broken by the seed (<see cref="RunContest.ResolveVote"/>).
+    /// Resolves once every present voter (everyone but the odd one out and the leavers) has voted. The votes travel as <c>RogueBoonVote</c>; the tally is deterministic, so the result need not travel.
+    /// </summary>
+    public void VoteBoon(int voterId, string boonId)
+    {
+        if (Phase != ContestPhase.Awarding || _pairing?.OddOneOut is not { } odd || voterId == odd) return;
+        if (_party.All(m => m.Id != voterId) || _awarded.ContainsKey(odd)) return;
+        if (OffersFor(odd).Any(b => b.Id == boonId)) _votes[voterId] = boonId;
+        // The odd one out's boon resolves when every present non-odd voter has voted (a leaver's vote is filled below).
+        if (_party.Where(m => !m.Left && m.Id != odd).All(m => _votes.ContainsKey(m.Id)))
+            ResolveOddBoon(odd);
+    }
+
+    /// <summary>Tallies the odd one out's votes and fixes their boon (seed tie-break). Call-private.</summary>
+    private void ResolveOddBoon(int odd)
+    {
+        if (_awarded.ContainsKey(odd)) return;
+        if (RunContest.ResolveVote(OffersFor(odd), _votes, Seed, _round, odd) is { } boon) _awarded[odd] = boon;
+        MaybeFinish();
+    }
+
+    /// <summary>Fills every ABSENT chooser's/voter's boon pick with the seeded <see cref="RogueLeaver"/> (so the award never stalls on a leaver and every computer agrees). Call-private, at the
+    /// start of awarding.</summary>
+    private void FillLeaverPicks()
+    {
+        if (_pairing is not { } pair) return;
+        // A leaver who must PICK a boon for their opponent: pick it from the recipient's offers via the seeded leaver choice.
+        foreach (var m in _party.Where(m => m.Left))
+            foreach (var recipient in _party.Where(r => ChooserFor(r.Id) == m.Id && !_awarded.ContainsKey(r.Id)))
+                _awarded[recipient.Id] = RogueLeaver.BoonPick(OffersFor(recipient.Id), Seed, _round, recipient.Id);
+        // A leaver who must VOTE for the odd one out: cast the seeded vote.
+        if (pair.OddOneOut is { } odd)
+            foreach (var m in _party.Where(m => m.Left && m.Id != odd))
+                _votes[m.Id] = RogueLeaver.BoonPick(OffersFor(odd), Seed, _round, m.Id).Id;
+    }
+
+    /// <summary>Every boon of the round is settled (picked or voted): attach them, restore health (<see cref="AfterRound"/>) and go back to <see cref="ContestPhase.Running"/>. Call-private.</summary>
+    private void MaybeFinish()
+    {
+        if (Phase != ContestPhase.Awarding) return;
+        // Resolve the odd one out's vote if everyone present has voted but it has not tallied yet (e.g. after a leaver fill).
+        if (_pairing?.OddOneOut is { } odd && !_awarded.ContainsKey(odd)
+            && _party.Where(m => !m.Left && m.Id != odd).All(m => _votes.ContainsKey(m.Id)))
+            ResolveOddBoon(odd);
+        if (!_party.All(m => _awarded.ContainsKey(m.Id))) return;
+        AfterRound();
+    }
+
+    /// <summary>
+    /// Ends the round: restores each player's health to what they arrived with (the PvP duel was a separate full-health copy and never wounded the run), with the EXPIRING boon's G8 Second Wind
+    /// leaving them at FULL health once (<see cref="RunContest.AfterRound"/>); then attaches each player's newly-awarded boon (it applies in their PvE until the next round). Back to Running.
+    /// </summary>
+    private void AfterRound()
+    {
+        foreach (var m in _party)
+        {
+            var expiring = m.Boon;                                      // the boon they held through the PvE just finished (the one whose G8 may fire)
+            m.Run = RunContest.AfterRound(m.Run with { Health = Math.Clamp(m.PreRoundHealth, 1, RunGear.MaxHealth(m.Run)) }, expiring);
+            m.Boon = _awarded.TryGetValue(m.Id, out var won) ? won : null;
+        }
+        _gate = null;
+        _pairing = null;
+        Phase = ContestPhase.Over == Phase ? ContestPhase.Over : ContestPhase.Running;
+    }
+
+    // ---- the leaver ----
+
+    /// <summary>Marks a player as having left (played by the computer from now on) or as back. The roster stays STABLE (the pairing's no-repeat rule needs it, E9-q4); a leaver auto-arrives at the
+    /// gate, their wizard is computer-played in the PvP duel, and their boon picks come from <see cref="RogueLeaver"/>.</summary>
+    public void SetLeft(int playerId, bool left)
+    {
+        if (_party.FirstOrDefault(m => m.Id == playerId) is { } m) m.Left = left;
+    }
+
+    // ---- standings + the host save ----
+
+    /// <summary>The final standings (<see cref="RunContest.FinalStandings"/>): by total score, ties by PvP score, then a seeded key (E9-q6). Read at the end of the run.</summary>
+    public IReadOnlyList<(int Id, PlayerScore Score)> Standings() =>
+        RunContest.FinalStandings(_party.Select(m => (m.Id, m.Score)), Seed);
+
+    /// <summary>HOST ONLY: keeps a save per player (<see cref="RunStore.Save"/>, keyed by the player name) so a leaver can be played by the computer and the run resumed (E9-q17). Returns whether every save succeeded.</summary>
+    public bool SaveAll(RunStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        bool ok = true;
+        foreach (var m in _party) ok &= store.Save(m.Person, m.Run);
+        return ok;
+    }
+}

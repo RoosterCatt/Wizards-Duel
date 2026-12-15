@@ -623,6 +623,7 @@ internal sealed partial class MainWindow : Window
         {
             LobbyStep.Modes => MakeModesPage(lobby),
             LobbyStep.Tournament => new TournamentScreen(lobby, _settings.TournamentSchools, decks: _decks),
+            LobbyStep.Roguelike => new RogueLobbyScreen(lobby),
             _ => new LobbyScreen(lobby, decks: _decks),
         };
         _lobbyPage = step;
@@ -679,7 +680,7 @@ internal sealed partial class MainWindow : Window
     /// <summary>The host's Go on the modes page: everybody to that mode's page. A lobby that cannot move now says why in the corner.</summary>
     private void GoHost(HostLobby host, GameMode mode)
     {
-        var step = mode.Id switch { GameModes.Tournament => LobbyStep.Tournament, GameModes.Bosses => LobbyStep.Bosses, _ => LobbyStep.Duel };
+        var step = mode.Id switch { GameModes.Tournament => LobbyStep.Tournament, GameModes.Bosses => LobbyStep.Bosses, GameModes.Roguelike => LobbyStep.Roguelike, _ => LobbyStep.Duel };
         _modeId = mode.Id;
         host.GoTo(step);
         if (host.State.Step != step) (_lobbyScreen as ModesPage)?.Refused("Not now: somebody is still in a duel.");
@@ -762,6 +763,10 @@ internal sealed partial class MainWindow : Window
                     DisposeSession();
                     ShowDuel(d.Session);
                     break;
+                case LobbyEvent.RogueRunStarted or LobbyEvent.RogueChanged or LobbyEvent.RogueGate or LobbyEvent.RogueBoonOffer or LobbyEvent.RoguePathVote
+                    or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver:
+                    OnRogueEvent(e);            // a roguelike run with others (E9): the pages are MainWindow.RunMulti.cs
+                    break;
                 case LobbyEvent.SpeedProposed sp: _duel?.AskSpeed(sp.From, sp.Speed); break;      // item 9a
                 case LobbyEvent.SpeedSettled ss: _duel?.SettleSpeed(ss.Applied); break;           // applies for everybody, or keeps the old speed
                 case LobbyEvent.Closed c:
@@ -797,6 +802,7 @@ internal sealed partial class MainWindow : Window
     private void CloseLobby()
     {
         _lobbyClock.Stop();
+        ResetMultiRun();
         _lobby?.Dispose();
         _lobby = null;
         _lobbyScreen = null;
