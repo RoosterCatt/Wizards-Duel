@@ -217,7 +217,7 @@ internal sealed partial class MainWindow
             if (ended) return;
             ended = true;
             _runFlee = null;
-            var step = RunEvents.AfterDuel(run(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.Health, boon);
+            var step = RunEvents.AfterDuel(run(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.Health, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn);
             done(step);
         }
         duel.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };
@@ -239,7 +239,7 @@ internal sealed partial class MainWindow
     {
         if (step.RunOver) { EndRun(cleared: false); return; }
         _run = step.Run;
-        ShowRewards(RunRewards.For(node, step, RunPack), 0);
+        ShowRewards(RunRewards.For(node, step, RunPack, RunPools.Of(RunPack)?.LevelUps ?? LevelUps.BuiltIn), 0);
     }
 
     private void ShowRewards(IReadOnlyList<RewardOffer> offers, int at)

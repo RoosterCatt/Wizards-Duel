@@ -401,6 +401,50 @@ public sealed class RunGearScreensTests
     });
 
     [Fact]
+    public void Chest_TextPromisesOnlyTheCardPicksThatCome_AndTheHealBackReachesTheRun() => Quiet(() =>
+    {
+        // E10: the website's level-up settings reach the chest. A level 12 wizard holding 2264 XP gains 2571 at a level 12 chest: 2264 + 2571 = 4835 = 2255 (to 13) + 2580 (to 14), so levels 13 and 14 with nothing held.
+        ContentPack WithLevelUps(string levelUps) => RunPools.Apply(Pack with { }, RunPools.Parse(
+            "{\"format\":\"wizardsduel-roguelike-pools\",\"version\":1,\"spells\":{\"universal\":{},\"pools\":{}},\"bazaar\":{\"universal\":{},\"pools\":{},\"prices\":{}},\"gear\":{\"pools\":{}},\"levelUps\":" + levelUps + "}")!);
+        var node = Node(EventKind.Treasure);
+        var wizard = Wizard(50) with { Xp = 2264, Health = 300 };
+        string ChestWords(ContentPack pack)
+        {
+            var page = new RunEventPage(wizard, node, pack);
+            Sta.Layout(page, 1280, 720);
+            Click(page, "ChestOpen");
+            Sta.Layout(page, 1280, 720);
+            return string.Join("|", Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text));
+        }
+        // Built in (no pools on the pack: what online play has): both levels bring a pick -> "card picks come after the gear".
+        var builtIn = ChestWords(Pack);
+        Assert.Contains("You reach level 14: card picks come after the gear.", builtIn);
+        // Every 2 levels: only level 14 counts -> one pick.
+        Assert.Contains("You reach level 14: a card pick comes after the gear.", ChestWords(WithLevelUps("{\"rewardEvery\":2}")));
+        // Every 13 levels: only level 13 counts -> one pick, and the text still names the real top level 14.
+        Assert.Contains("You reach level 14: a card pick comes after the gear.", ChestWords(WithLevelUps("{\"rewardEvery\":13}")));
+        // Every 5 levels: neither 13 nor 14 -> no promise at all, but the level is still said.
+        var none = ChestWords(WithLevelUps("{\"rewardEvery\":5}"));
+        Assert.Contains("You reach level 14.", none);
+        Assert.DoesNotContain("card pick", none);
+        // CONTROL: the built-in text is not the "one pick" text (a screen that ignored the count would show the same line for every N).
+        Assert.DoesNotContain("a card pick comes", builtIn);
+
+        // The heal reaches the run the chest page hands on: 10% on, health 300 at level 12 -> the same number the shared rule gives, higher than with no setting.
+        StepResult? step = null;
+        var healPack = WithLevelUps("{\"healPercent\":10}");
+        var healPage = new RunEventPage(wizard, node, healPack);
+        healPage.Finished += s => step = s;
+        Sta.Layout(healPage, 1280, 720);
+        Click(healPage, "ChestOpen");
+        Sta.Layout(healPage, 1280, 720);
+        Click(healPage, "ChestGear_0");
+        int plainHealth = RunLevels.Gain(wizard, RunEvents.ChestXp(12)).Run.Health;
+        Assert.Equal(RunLevels.Gain(wizard, RunEvents.ChestXp(12), levelUps: new LevelUps(1, 10)).Run.Health, step!.Run.Health);
+        Assert.True(step.Run.Health > plainHealth);
+    });
+
+    [Fact]
     public void Chest_GivesXp_AndALevelUpItReachesIsOfferedAfterTheGear() => Quiet(() =>
     {
         // E2/U8: a level 12 wizard (needs 2255) at a level 12 chest: 30% of the model fight total at 12 = 30% of round-5(3.8 x 2255 = 8569) = 30% of 8570 = 2571 XP. 2571 - 2255 = 316 held in level 13.

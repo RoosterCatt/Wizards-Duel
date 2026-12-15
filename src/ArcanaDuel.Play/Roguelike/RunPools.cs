@@ -54,12 +54,16 @@ public sealed class RunPools
     /// <summary>True when the file carries any gear pool rows: then <see cref="RunGear.Pool"/> is driven by the file, else it keeps today's piece-level band.</summary>
     public bool HasGearPools => _gearPools.Count > 0;
 
+    /// <summary>[E10] <c>levelUps</c> = <c>{"rewardEvery":n,"healPercent":n}</c>: how often a level gives its card pick and how much health comes back with a level (always
+    /// <see cref="LevelUps.Normalized"/>). A missing object or sub-key is <see cref="LevelUps.BuiltIn"/>'s value for that field, so a file without it plays as before. Solo play reads it; online play never does.</summary>
+    public LevelUps LevelUps { get; }
+
     private RunPools(
         Dictionary<string, Dictionary<int, List<string>>> spellPools, Dictionary<int, List<string>> spellUniversal,
         Dictionary<string, Dictionary<int, List<string>>> bazaarPools, Dictionary<int, List<string>> bazaarUniversal,
         Dictionary<(string, int, string), int> prices, Dictionary<string, Dictionary<int, List<string>>> gearPools,
         IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors,
-        IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells)
+        IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells, LevelUps levelUps)
     {
         _spellPools = spellPools;
         _spellUniversal = spellUniversal;
@@ -77,6 +81,7 @@ public sealed class RunPools
         CustomGear = custom;
         EditedSpells = editedSpells;
         CustomSpells = customSpells;
+        LevelUps = levelUps;
     }
 
     /// <summary>id -> the lowest lane it sits at in these lanes (a card sits in a pool once, but the min keeps it deterministic if it were listed twice).</summary>
@@ -279,7 +284,7 @@ public sealed class RunPools
                 Pools(Child(bazaar, "pools")), Lanes(Child(bazaar, "universal")),
                 Prices(Child(bazaar, "prices")), GearPools(Child(gear, "pools")),
                 GearList(gear, "edited"), GearList(gear, "custom"), Factors(Child(bazaar, "factors")),
-                SpellList(spells, "edited"), SpellList(spells, "custom"));
+                SpellList(spells, "edited"), SpellList(spells, "custom"), ReadLevelUps(Child(root, "levelUps")));
         }
         catch { return null; }
     }
@@ -297,6 +302,22 @@ public sealed class RunPools
         }
         return (school, universal, other);
     }
+
+    /// <summary>[E10] <c>levelUps</c> = <c>{"rewardEvery":n,"healPercent":n}</c> (whole numbers; JSON may write 2.0 as 2). A missing, non-numeric or non-integer sub-key keeps the built-in value for
+    /// that field; the result is always <see cref="LevelUps.Normalized"/> (rewardEvery below 1 becomes 1, healPercent is clamped to 0 to 100).</summary>
+    private static LevelUps ReadLevelUps(JsonElement? el)
+    {
+        int every = LevelUps.BuiltIn.RewardEvery, heal = LevelUps.BuiltIn.HealPercent;
+        if (el is { ValueKind: JsonValueKind.Object } obj)
+        {
+            every = ReadWhole(obj, "rewardEvery", every);
+            heal = ReadWhole(obj, "healPercent", heal);
+        }
+        return LevelUps.Normalized(every, heal);
+    }
+
+    private static int ReadWhole(JsonElement obj, string name, int fallback) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d) && d >= int.MinValue && d <= int.MaxValue ? (int)Math.Round(d, MidpointRounding.AwayFromZero) : fallback;
 
     private static double ReadFactor(JsonElement obj, string name, double fallback) =>
         obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d) && d > 0 ? d : fallback;

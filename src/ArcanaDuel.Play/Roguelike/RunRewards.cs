@@ -33,7 +33,7 @@ public static class RunRewards
     /// gives a pack when <see cref="Rewards.PackDrops"/> says so, else <see cref="Rewards.CardPick"/>; each level in <see cref="StepResult.LevelsReached"/> gives one more card pick.
     /// Every roll is of the run, floor and node, so a reload offers the same cards. Nothing to show gives an empty list.
     /// </summary>
-    public static IReadOnlyList<RewardOffer> For(MapNode node, StepResult step, ContentPack pack)
+    public static IReadOnlyList<RewardOffer> For(MapNode node, StepResult step, ContentPack pack, LevelUps? levelUps = null)
     {
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(step);
@@ -48,10 +48,21 @@ public static class RunRewards
                 : new RewardOffer(false, Rewards.CardPick(run, pack, seed), null));
         }
         // [rule 9] A level-up offers its own pick — LEFT a Universal card, MIDDLE the best own-school spell, RIGHT another own-school spell — not the win's support/enchant pick.
-        foreach (int level in step.LevelsReached)
+        // [E10] Only a level that divides by RewardEvery gets its pick; each keeps its own "levelreward{level}" seed, so the picks that remain are the same cards as with every level.
+        foreach (int level in step.LevelsReached.Where(l => GivesPick(l, levelUps)))
             offers.Add(new RewardOffer(false, Rewards.LevelUpPick(run, pack, RunSeeds.For(run.Seed, run.Arc, node.Id, $"levelreward{level}")), level));
         return offers;
     }
+
+    /// <summary>[E10] How many of <paramref name="levelsReached"/> give a level-up card pick: those that divide by <see cref="LevelUps.RewardEvery"/> (null = built-in, every level). The one rule
+    /// <see cref="For"/> and the chest text both use.</summary>
+    public static int LevelUpPickCount(IReadOnlyList<int> levelsReached, LevelUps? levelUps = null)
+    {
+        ArgumentNullException.ThrowIfNull(levelsReached);
+        return levelsReached.Count(l => GivesPick(l, levelUps));
+    }
+
+    private static bool GivesPick(int level, LevelUps? levelUps) => level % Math.Max(1, (levelUps ?? LevelUps.BuiltIn).RewardEvery) == 0;
 
     /// <summary>[U20] "5 cards" / "1 card": how a screen names the size of a pack, so every pack page says the real count and never a number written into the screen.</summary>
     public static string CardCount(int count) => count == 1 ? "1 card" : $"{count} cards";
