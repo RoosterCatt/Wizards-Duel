@@ -11,6 +11,8 @@
     <EmbeddedResource Include="..\..\content\starter-pack.json" LogicalName="ArcanaDuel.Content.starter-pack.json" />
     <!-- The wizard level of each card without a pvpLevel (tools/make-card-levels.py, from the card-levels research): Spell.Level. -->
     <EmbeddedResource Include="..\..\content\card-levels.json" LogicalName="ArcanaDuel.Content.card-levels.json" />
+    <!-- The website pool lane of each pooled card (tools/make-card-lanes.py): becomes both Spell.Level AND Spell.PvPLevel (U24). -->
+    <EmbeddedResource Include="..\..\content\card-lanes.json" LogicalName="ArcanaDuel.Content.card-lanes.json" />
     <!-- A build-time snapshot of the pool file's Universal spell pool (tools/make-universal-pool.py), so the draft's Universal pack is the same on every computer (cross-play). -->
     <EmbeddedResource Include="..\..\content\universal-pool.json" LogicalName="ArcanaDuel.Content.universal-pool.json" />
   </ItemGroup>

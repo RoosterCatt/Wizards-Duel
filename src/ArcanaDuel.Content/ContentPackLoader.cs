@@ -40,6 +40,16 @@ public static class ContentPackLoader
         return Finish(() => JsonSerializer.Deserialize<ContentPackDto>(stream, Options), cardLevels);
     }
 
+    /// <summary>Loads a pack from a UTF-8 JSON stream with the card-levels map and the website pool-lane overlay (id to lane, or null for none):
+    /// a pooled card takes its lane as both <see cref="ArcanaDuel.Core.Spell.Level"/> and <see cref="ArcanaDuel.Core.Spell.PvPLevel"/> (U24),
+    /// an unpooled card keeps the card-levels behaviour. The stream is not disposed.</summary>
+    public static ContentPack Load(Stream stream, IReadOnlyDictionary<string, int> cardLevels, IReadOnlyDictionary<string, int>? cardLanes)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(cardLevels);
+        return Finish(() => JsonSerializer.Deserialize<ContentPackDto>(stream, Options), cardLevels, cardLanes);
+    }
+
     /// <summary>Convenience wrapper: loads a pack from a file path.</summary>
     public static ContentPack LoadFile(string path)
     {
@@ -48,7 +58,7 @@ public static class ContentPackLoader
         return Load(stream);
     }
 
-    private static ContentPack Finish(Func<ContentPackDto?> parse, IReadOnlyDictionary<string, int>? cardLevels = null)
+    private static ContentPack Finish(Func<ContentPackDto?> parse, IReadOnlyDictionary<string, int>? cardLevels = null, IReadOnlyDictionary<string, int>? cardLanes = null)
     {
         ContentPackDto? dto;
         try
@@ -67,6 +77,6 @@ public static class ContentPackLoader
         if (errors.Count > 0)
             throw new ContentValidationException(errors);
 
-        return ContentPackMapper.Map(dto, cardLevels);
+        return ContentPackMapper.Map(dto, cardLevels, cardLanes);
     }
 }

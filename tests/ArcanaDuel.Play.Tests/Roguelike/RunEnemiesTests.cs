@@ -484,7 +484,7 @@ public class RunEnemiesTests
         var built = DuelSetup.Build(Pack, duel.Plan, new Seat(0, 0), _ => new GreedyAiController(Array.Empty<Spell>()));
         var bunny = Assert.Single(built.State.TeamB);
         Assert.Equal(("Wandering Dust Bunny", "death", 55, 55, 2), (bunny.Name, bunny.SchoolId, bunny.MaxHealth, bunny.Health, built.Seats.LevelOf(bunny)));
-        Assert.Equal(10, bunny.Cards!.MainCount);                                       // its whole deck
+        Assert.Equal(12, bunny.Cards!.MainCount);                                       // its whole deck. E7 (U24): was 10; the dust-bunny deck was regenerated to 12 cards under the lane rule (E7-q4)
         // The Candlewick Scout resists fire by 10% and nothing else (R4 also gives it an ice boost, which the engine cannot show: resist never goes below 0).
         var scout = DuelSetup.Build(Pack, RunDuels.Duel(RunAt(5), Fx.Node(5), Pack, 0.0).Plan, new Seat(0, 0), _ => new GreedyAiController(Array.Empty<Spell>())).State.TeamB[0];
         Assert.Equal((0.1, 0.0, 0.0), (scout.ResistFor("fire"), scout.ResistFor("ice"), scout.ResistFor("storm")));

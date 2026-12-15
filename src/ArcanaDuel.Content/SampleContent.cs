@@ -18,9 +18,14 @@ public static class SampleContent
 
     private const string StarterPackResource = "ArcanaDuel.Content.starter-pack.json";
     private const string CardLevelsResource = "ArcanaDuel.Content.card-levels.json";
+    private const string CardLanesResource = "ArcanaDuel.Content.card-lanes.json";
     private const string UniversalPoolResource = "ArcanaDuel.Content.universal-pool.json";
 
     public static ContentPack StarterPack { get; } = LoadStarterPack();
+
+    /// <summary>The card file as authored (card-levels research applied, U24 website-lane overlay NOT) - for content-integrity golden tests and tooling.
+    /// The game and <see cref="StarterPack"/> use the U24 overlay.</summary>
+    public static ContentPack StarterPackNoLanes { get; } = LoadStarterPackNoLanes();
 
     private static readonly (IReadOnlyDictionary<int, IReadOnlyList<string>> ByLane, IReadOnlyCollection<string> Ids) UniversalPoolData = LoadUniversalPool();
 
@@ -36,6 +41,14 @@ public static class SampleContent
         using var stream = typeof(SampleContent).Assembly.GetManifestResourceStream(StarterPackResource)
             ?? throw new InvalidOperationException(
                 $"Embedded resource '{StarterPackResource}' is missing from ArcanaDuel.Content.");
+        return ContentPackLoader.Load(stream, LoadCardLevels(), LoadCardLanes());
+    }
+
+    private static ContentPack LoadStarterPackNoLanes()
+    {
+        using var stream = typeof(SampleContent).Assembly.GetManifestResourceStream(StarterPackResource)
+            ?? throw new InvalidOperationException(
+                $"Embedded resource '{StarterPackResource}' is missing from ArcanaDuel.Content.");
         return ContentPackLoader.Load(stream, LoadCardLevels());
     }
 
@@ -47,6 +60,17 @@ public static class SampleContent
                 $"Embedded resource '{CardLevelsResource}' is missing from ArcanaDuel.Content.");
         return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(stream)
             ?? throw new InvalidOperationException($"Embedded resource '{CardLevelsResource}' is empty.");
+    }
+
+    /// <summary>[U24] The website pool lane of each pooled card (id to lane), from <c>content/card-lanes.json</c> (made by <c>tools/make-card-lanes.py</c>):
+    /// overlaid onto the starter pack so a pooled card's level box and PvP level are both its pool lane.</summary>
+    private static Dictionary<string, int> LoadCardLanes()
+    {
+        using var stream = typeof(SampleContent).Assembly.GetManifestResourceStream(CardLanesResource)
+            ?? throw new InvalidOperationException(
+                $"Embedded resource '{CardLanesResource}' is missing from ArcanaDuel.Content.");
+        return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(stream)
+            ?? throw new InvalidOperationException($"Embedded resource '{CardLanesResource}' is empty.");
     }
 
     /// <summary>Parses the embedded Universal-pool snapshot once: lane -> ids (ids in the file's order) and the flat id set (a hash set for O(1) lookup).</summary>
