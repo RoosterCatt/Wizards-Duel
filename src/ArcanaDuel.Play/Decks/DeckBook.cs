@@ -56,11 +56,14 @@ public sealed class DeckBook
         DuelSetup.Schools.ToDictionary(s => s, Chosen, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Why the deck the player uses with this school is no good for a duel, or null. Nothing is wrong with a random school.</summary>
-    public string? Problem(string? school, DuelFormat format, int level)
+    /// <param name="cards">The cards (their levels) the duel is played with; null = this book's own pack. An ONLINE lobby passes its own (built-in) cards, so the hint
+    /// matches what the lobby really enforces and not the live solo levels this book was made with (E7c-q2).</param>
+    public string? Problem(string? school, DuelFormat format, int level, ContentPack? cards = null)
     {
         if (school is null) return null;
-        var deck = DeckRules.FillUp(_pack, Chosen(school), format, level);
-        return DeckRules.CanBePlayed(_pack, deck, format, level) ? null
+        var pack = cards ?? _pack;
+        var deck = DeckRules.FillUp(pack, Chosen(school), format, level);
+        return DeckRules.CanBePlayed(pack, deck, format, level) ? null
             : $"This duel needs at least {CardPiles.MaxHand} cards that are allowed in it at level {level}, with an attack among them.";
     }
 

@@ -1,3 +1,6 @@
+using ArcanaDuel.Play.Net;
+using System.Linq;
+using System.Collections.Generic;
 using System.IO;
 using ArcanaDuel.App.Ui;
 using ArcanaDuel.Content;
@@ -70,6 +73,49 @@ public sealed class LiveSoloLevelsScreenTests : IDisposable
             Assert.Equal(12, window.SoloPack.Spell(card).Level);
 
             window.SaveAndClose();
+        });
+    }
+
+    /// <summary>[E7c-q2] The ONLINE lobby's deck hint reads the levels the lobby really plays with (the built-in pack), not the player's LIVE solo levels. A deck that is fine under the live
+    /// solo levels but over-level online must say "too few cards" in the lobby BEFORE ready-up; the control (an offline/Alone lobby built over the SOLO pack) keeps the live levels and stays quiet.</summary>
+    [Fact]
+    public void Online_lobby_deck_hint_warns_for_a_deck_that_is_only_legal_under_live_solo_levels_while_an_offline_lobby_stays_quiet()
+    {
+        Sta.Run(() =>
+        {
+            var builtIn = SampleContent.StarterPack;
+            var group = builtIn.Spells
+                .Where(s => s.GoesInDecks && !s.ItemOnly && s.AllowedInPvP && s.PvPLevel is >= 20)
+                .GroupBy(s => s.SchoolId)
+                .First(g => g.Any(s => s.IsDamaging) && g.Count() >= 2);
+            string school = group.Key;
+            var highAttack = group.First(s => s.IsDamaging);
+            var highOther = group.First(s => s.Id != highAttack.Id);
+            var solo = SampleContent.PackWithLanes(new Dictionary<string, int> { [highAttack.Id] = 1, [highOther.Id] = 1 });
+
+            // The player's book is made with the LIVE solo pack (as MainWindow.OpenDecks does) and the chosen deck is the pair that is legal only there.
+            var book = new DeckBook(solo, Path.Combine(_root, "players"), "Tester");
+            var deck = book.Create(school, "Solo built");
+            for (int i = 0; i < DeckRules.MaxSchoolCopies; i++) deck = DeckRules.Add(deck, highAttack, treasure: false);
+            for (int i = 0; i < DeckRules.MaxSchoolCopies; i++) deck = DeckRules.Add(deck, highOther, treasure: false);
+            book.Update(deck);
+            book.Choose(deck);
+
+            var rules = new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, EasyOpponent = true, PlayerSchool = school, Level = 20 };
+            using var online = HostLobby.Open(builtIn, "Hosty", rules with { Level = 10 }, out string? why, port: 0)!;
+            Assert.True(online is not null, why);
+            Assert.Equal(10, online.State.Level);                                   // below the cards' built-in level (20+), above their live solo level (1)
+
+            // ONLINE (the lobby holds the built-in pack): the hint warns before anybody readies up.
+            var screen = new LobbyScreen(online, decks: book);
+            Assert.Contains("too few cards", screen.DeckBoard.Caption);
+
+            // CONTROL (offline): the same book and the same rules in a lobby over the SOLO pack keep the live levels -> no warning. Also proves the deck itself is fine; only the level source differs.
+            using var offline = HostLobby.Alone(solo, "Hosty", rules with { Level = 10 }, out string? whyAlone)!;
+            Assert.True(offline is not null, whyAlone);
+            Assert.Equal(10, offline.State.Level);
+            var quiet = new LobbyScreen(offline, decks: book);
+            Assert.DoesNotContain("too few cards", quiet.DeckBoard.Caption);
         });
     }
 }

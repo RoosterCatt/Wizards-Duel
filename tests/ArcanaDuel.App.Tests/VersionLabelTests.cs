@@ -12,7 +12,7 @@ public sealed class VersionLabelTests
     {
         var version = typeof(MainWindow).Assembly.GetName().Version!;
         Assert.Equal(AppVersions.Label(version), MainWindow.AppVersion);
-        Assert.Equal("0.8.4.2", MainWindow.AppVersion);                           // <Version> in ArcanaDuel.App.csproj
+        Assert.Equal("0.8.4.3", MainWindow.AppVersion);                           // <Version> in ArcanaDuel.App.csproj
         Assert.NotEqual(version.ToString(3), MainWindow.AppVersion);              // control: the old label is "0.8.4"
     }
 }

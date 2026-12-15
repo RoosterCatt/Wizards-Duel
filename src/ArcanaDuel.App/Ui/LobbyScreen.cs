@@ -246,6 +246,9 @@ internal sealed class LobbyScreen : LobbyPage
 
     internal string HintText => _hint.Text;
 
+    /// <summary>The deck board (its caption says "too few cards" when the chosen deck is no good for these rules). For tests; the Gl2D twin has the same name.</summary>
+    internal StartScreen.DeckButton DeckBoard => _deck;
+
     /// <summary>The rules in words, "PvE, 2 a side, level 20, gentle computer wizards" or "Boss fight (Challenge), 4 wizards vs 8 bosses, level 150".</summary>
     internal string RulesText => _rules.Text;
 
@@ -292,7 +295,7 @@ internal sealed class LobbyScreen : LobbyPage
         }
 
         foreach (var (school, tile) in _schools) tile.On = string.Equals(school, me.School, StringComparison.OrdinalIgnoreCase);
-        _deck.Show(_lobby.MyDeck, _lobby.Me.School is null ? "A random one" : "A ready-made one", _decks?.Problem(me.School, state.Format, state.Level));
+        _deck.Show(_lobby.MyDeck, _lobby.Me.School is null ? "A random one" : "A ready-made one", _decks?.Problem(me.School, state.Format, state.Level, _lobby.Cards));   // [E7c-q2] the levels the lobby really plays with (built-in online), not the live solo ones
         _level.Level = boss is null ? state.Level : BossFights.Level;       // a boss fight is fixed at level 150, whatever the ordinary level was
         foreach (var (format, pick) in _formats) pick.On = format == state.Format;
         foreach (var (easy, pick) in _levels) pick.On = easy == state.Easy;

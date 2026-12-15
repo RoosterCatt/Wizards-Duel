@@ -1,3 +1,6 @@
+using System.IO;
+using System.Collections.Generic;
+using System;
 using System.Linq;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
@@ -144,5 +147,47 @@ public class LiveSoloLevelsTests
             Decks = new Dictionary<string, Deck> { [school] = deck },
         });
         Assert.NotNull(session);
+    }
+
+    // ============================================================ E7c-q2: the deck-problem HINT reads the cards the duel is played with ============================================================
+
+    [Fact]
+    public void E7cq2_DeckBook_Problem_judges_the_deck_by_the_cards_it_is_given_so_an_online_hint_uses_built_in_levels_not_the_live_solo_ones()
+    {
+        var builtIn = SampleContent.StarterPack;
+        var group = builtIn.Spells
+            .Where(s => s.GoesInDecks && !s.ItemOnly && s.AllowedInPvP && s.PvPLevel is >= 20)
+            .GroupBy(s => s.SchoolId)
+            .First(g => g.Any(s => s.IsDamaging) && g.Count() >= 2);
+        string school = group.Key;
+        var highAttack = group.First(s => s.IsDamaging);
+        var highOther = group.First(s => s.Id != highAttack.Id);
+        var solo = SampleContent.PackWithLanes(new Dictionary<string, int> { [highAttack.Id] = 1, [highOther.Id] = 1 });
+        const int level = 10;
+
+        string folder = Path.Combine(Path.GetTempPath(), "wd-e7cq2-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // The player's book is made with the LIVE solo pack (as OpenDecks does), and the chosen deck is the over-level pair of cards.
+            var book = new DeckBook(solo, folder, "Tester");
+            var deck = book.Create(school, "Solo built");
+            for (int i = 0; i < DeckRules.MaxSchoolCopies; i++) deck = DeckRules.Add(deck, highAttack, treasure: false);
+            for (int i = 0; i < DeckRules.MaxSchoolCopies; i++) deck = DeckRules.Add(deck, highOther, treasure: false);
+            book.Update(deck);
+            book.Choose(deck);
+
+            // CONTROL: judged by its own (live solo) cards, and when no cards are given, the deck is fine -> no problem. The old hint behaved exactly like this online.
+            Assert.Null(book.Problem(school, DuelFormat.PvPAlternating, level));
+            Assert.Null(book.Problem(school, DuelFormat.PvPAlternating, level, solo));
+
+            // THE FIX: judged by the built-in cards the online lobby really plays with, the same deck warns BEFORE ready-up.
+            Assert.NotNull(book.Problem(school, DuelFormat.PvPAlternating, level, builtIn));
+            Assert.False(DeckRules.CanBePlayed(builtIn, deck, DuelFormat.PvPAlternating, level));   // the real enforcement agrees with the hint
+
+            // CONTROL: PvE ignores the PvP level, so the built-in cards raise no problem there; and a random school is never a problem.
+            Assert.Null(book.Problem(school, DuelFormat.PvE, level, builtIn));
+            Assert.Null(book.Problem(null, DuelFormat.PvPAlternating, level, builtIn));
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
     }
 }

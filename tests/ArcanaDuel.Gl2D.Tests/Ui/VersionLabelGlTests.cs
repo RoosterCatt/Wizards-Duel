@@ -11,7 +11,7 @@ public sealed class VersionLabelGlTests
     {
         var version = typeof(AppRouter).Assembly.GetName().Version!;
         Assert.Equal(AppVersions.Label(version), AppRouter.AppVersion);
-        Assert.Equal("0.8.4.2", AppRouter.AppVersion);                            // <Version> in ArcanaDuel.Gl2D.csproj
+        Assert.Equal("0.8.4.3", AppRouter.AppVersion);                            // <Version> in ArcanaDuel.Gl2D.csproj
         Assert.NotEqual(version.ToString(3), AppRouter.AppVersion);               // control: the old label is "0.8.4"
     }
 }

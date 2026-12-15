@@ -344,7 +344,7 @@ public sealed class LobbyScreen : LobbyPage
         }
 
         foreach (var (school, tile) in _schools) tile.On = string.Equals(school, me.School, StringComparison.OrdinalIgnoreCase);
-        _deck.Show(_lobby.MyDeck, _lobby.Me.School is null ? "A random one" : "A ready-made one", _decks?.Problem(me.School, state.Format, state.Level));
+        _deck.Show(_lobby.MyDeck, _lobby.Me.School is null ? "A random one" : "A ready-made one", _decks?.Problem(me.School, state.Format, state.Level, _lobby.Cards));   // [E7c-q2] the levels the lobby really plays with (built-in online), not the live solo ones
         _level.Level = boss is null ? state.Level : BossFights.Level;       // a boss fight is fixed at level 150, whatever the ordinary level was
         foreach (var (format, pick) in _formats) pick.On = format == state.Format;
         foreach (var (easy, pick) in _levels) pick.On = easy == state.Easy;
