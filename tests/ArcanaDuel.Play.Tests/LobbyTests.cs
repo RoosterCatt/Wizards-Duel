@@ -663,6 +663,9 @@ public sealed class LobbyTests : IDisposable
         var (ben, cleo) = (await Guest(host, "Ben"), await Guest(host, "Cleo"));   // both on the other side
         cleo.PickPlace(new Seat(0, 1));                                            // Cleo beside the host
         await Until(() => host.State.At(new Seat(0, 1))?.Name == "Cleo", "Cleo moved");
+        // Cleo's own view must settle at (0,1) too: SetReady re-sends her whole seat, so readying her while her local view is still the
+        // pre-move (1,1) (the host's move broadcast not yet arrived) would bounce her back off side 0 and the plan would lose the 3rd person.
+        await Until(() => cleo.Me.Place == new Seat(0, 1), "Cleo sees herself beside the host");
         await Begin(host, 8, ben, cleo);
         var (a, b, c) = (await Started(host), await Started(ben), await Started(cleo));
         int prompts = 0;
