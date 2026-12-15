@@ -134,6 +134,20 @@ public static class Runs
         return run with { Deck = deck, Collection = run.Deck is { } held ? DeckPool(run, held) : run.Collection };
     }
 
+    /// <summary>[E7b/U41] The run's deck with any card whose id the pack no longer knows dropped from both piles (null stays null). A run saved holding a custom spell that a later pushed
+    /// pool file removed (so the merged <see cref="ContentPack"/> no longer has it) still builds a duel — the vanished card is simply gone, exactly as an unknown worn gear piece is
+    /// (<see cref="RunGear.WornIds"/>), never a crash. Must wrap <see cref="Run.Deck"/> wherever it is handed to a duel or the stats build, because <see cref="DuelSetup"/> resolves every
+    /// deck card with the loud <c>pack.Spell</c>. The saved run is left untouched (never written over just for this); the drop is at consumption and is idempotent.</summary>
+    public static Deck? DeckForPack(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        if (run.Deck is not { } deck) return null;
+        bool Known(DeckCard c) => pack.AnySpell(c.SpellId) is not null;
+        if (deck.Cards.All(Known) && deck.SideCards.All(Known)) return deck;
+        return deck with { Cards = deck.Cards.Where(Known).ToArray(), SideCards = deck.SideCards.Where(Known).ToArray() };
+    }
+
     /// <summary>[ours, P1 note 5] The run with its deck cleared, for the Clear button of the deck editor and the backpack. Nothing is lost: every card of the main and the treasure
     /// pile goes back to the collection (at least as many copies as the deck held, as <see cref="DeckPool"/> counts them), and every worn piece that brings item cards comes off into
     /// the bag, because item cards are part of the deck the player sees (<see cref="RunGear.ItemCards"/>). The deck keeps its name, school and limits. A run with no deck of its own
