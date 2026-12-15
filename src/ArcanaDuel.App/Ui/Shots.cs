@@ -191,6 +191,7 @@ internal static class Shots
                 TournamentPages(Page, addresses, decks);
                 TeamPages(Page, addresses, decks);
                 RunShots.Pages(Page);
+                RogueShots.Pages(Page);
                 Page("end-lobby", new EndScreen(broken, fromLobby: true));
             }
             foreach (var guest in crowdGuests) guest.Dispose();

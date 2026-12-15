@@ -47,27 +47,35 @@ public static class RunDuels
         return new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "enemycount")).NextDouble() < 0.5 ? 1 : 2;
     }
 
-    /// <summary>The duel of a Duel or PvPDuel node.</summary>
-    public static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack) => Duel(run, node, pack, EliteChance);
+    /// <summary>The duel of a Duel or PvPDuel node. [E9] A <paramref name="boon"/> of B11 Marked doubles the elite chance (clamped to [0,1]); a STAT boon (G1-G7, B1-B6) is added to the
+    /// player's seat as hidden gear (<see cref="BoonGear"/>, PvE only); null = the plain <see cref="EliteChance"/> and no boon gear, so the solo path is byte-identical.</summary>
+    public static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack, Boon? boon = null) =>
+        Duel(run, node, pack, Math.Clamp(EliteChance * Boons.EliteChanceFactor(boon), 0.0, 1.0), boon);
 
     /// <summary>[user, E2b/U39] The size of the player's side at a roguelike PvP node: the player alone (<see cref="Against"/> seats no teammates for a node duel). A PvPDuel node seats
     /// exactly this many opponents, so it is always an equal match (N-vs-N) and never draws <see cref="EnemyCount"/>.</summary>
     private const int PlayerSideSize = 1;
 
-    internal static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack, double eliteChance) =>
-        node.Kind == EventKind.Boss && Boss(run, node, pack) is { } boss ? boss
+    internal static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack, double eliteChance, Boon? playerBoon = null) =>
+        node.Kind == EventKind.Boss && Boss(run, node, pack, playerBoon) is { } boss ? boss
             // [E1/U12 XP1] A PvE Duel seats the seed-variable EnemyCount, so its XP is rescaled to the historic total (ScalesXpToHistoricSeats) or the fight's total would be seed-dependent.
             // [E2b/U39] A PvPDuel seats the player's side size (an equal match, 1 at a plain node) and does NOT draw EnemyCount; it keeps ScalesXpToHistoricSeats so the fight's XP TOTAL is
             // still what XP1 gives (the plain wizards pay FormulaXp, in the model) although the seats dropped. Its "enemycount" seed purpose is simply no longer drawn.
-            : Against(run, node, pack, node.Kind == EventKind.PvPDuel ? PlayerSideSize : EnemyCount(run, node), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE)
+            : Against(run, node, pack, node.Kind == EventKind.PvPDuel ? PlayerSideSize : EnemyCount(run, node), eliteChance, node.Kind == EventKind.PvPDuel ? DuelFormat.PvPAlternating : DuelFormat.PvE, playerBoon: playerBoon)
                 with { ScalesXpToHistoricSeats = node.Kind is EventKind.Duel or EventKind.PvPDuel };
+
+    /// <summary>[E9] The hidden gear a stat boon adds to the player's PvE seat (<see cref="SeatPlan.ExtraGear"/>), or null for an economy / PvP / no boon. The MaxHealth-% base is the run's
+    /// max incl. worn gear (<see cref="RunGear.MaxHealth"/>, E9-q7). A single piece in a one-item list; the aggregator sums it with the worn gear.</summary>
+    private static IReadOnlyList<Gear>? BoonGear(Run run, Boon? playerBoon) =>
+        Boons.StatGear(playerBoon, RunGear.MaxHealth(run)) is { } g ? new[] { g } : null;
 
     /// <summary>The duel of a floor's boss node: the floor's boss and the elite beside it (<see cref="RunEnemies.BossSeats(Arc)"/>), PvE, at the node's level (the characters
     /// have their own). Null when the floor has no boss characters in the pack.</summary>
-    internal static RunDuelPlan? Boss(Run run, MapNode node, ContentPack pack)
+    internal static RunDuelPlan? Boss(Run run, MapNode node, ContentPack pack, Boon? playerBoon = null)
     {
         if (RunEnemies.BossSeats(pack, Arcs.For(run.Arc)) is not { } seats) return null;
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run) } };
+        // [E9] A row-15 boon covers the arc's boss, so the player's boss seat carries its stat gear (PvE); null = unchanged.
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraGear = BoonGear(run, playerBoon) } };
         // [P1 note 3] The boss and its elite field only cards at or below the node level (their own boss spells excepted): the boss node is always above level 1, so never exempt.
         var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level }).ToList();
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
@@ -83,14 +91,15 @@ public static class RunDuels
     /// school, the elite flag, the teammates and the duel are the same as before, so nothing else in the plan moves. A PvP fight and a fight at another level
     /// (<paramref name="enemyLevel"/>) stay plain wizards.</summary>
     internal static RunDuelPlan Against(Run run, MapNode node, ContentPack pack, int enemies, double eliteChance, DuelFormat format, string stage = "",
-        int teammates = 0, int? enemyLevel = null, FightKind kind = FightKind.Regular, int playerExtraPips = 0)
+        int teammates = 0, int? enemyLevel = null, FightKind kind = FightKind.Regular, int playerExtraPips = 0, Boon? playerBoon = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(pack);
 
         // [E1/U30] playerExtraPips > 0 only for an ambush (enemies-1): every other fight leaves the player seat at 0 and so unchanged.
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraStartingPips = playerExtraPips } };
+        // [E9] playerBoon's stat gear (BoonGear) is added to the player's PvE seat; null = no boon gear, so the solo path is byte-identical.
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraStartingPips = playerExtraPips, ExtraGear = BoonGear(run, playerBoon) } };
         // Teammates (a team duel): computer wizards of the PLAYER's level on side A after the player (place 1 on), each school rolled apart ("mateschool{j}")
         // from the enemies' ("enemyschool{i}"). Full health, a deck dealt below like an enemy's. The player is always seat 0.
         for (int j = 0; j < teammates; j++)
@@ -100,18 +109,43 @@ public static class RunDuels
         }
         // The enemies are of the node's level unless an event names another (the PvP wizard of a question mark).
         int level = enemyLevel ?? node.Level;
+        // [E9] The side-B enemy seats, rolled from the seed. Extracted into EnemySeats so the co-op mode (RunCoop) reuses the SAME rolls and seed
+        // purposes, extended by seat index. With startIndex 0 the rolls and order are exactly as before, so the solo path is byte-identical.
+        var (sideB, elite) = EnemySeats(run, node, pack, enemies, eliteChance, format, stage, enemyLevel, kind);
+
+        // The sandbox is left at its defaults on purpose: Stats null, FastPvP false, PetPlaces false.
+        var plan = new DuelPlan(format, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
+        // Random decks for the computers only (enemies, and teammates of a team duel): the player's seat has a person, and "no" keeps it as the run has it.
+        // The plain wizards of a PvP event (a PvPDuel node, a question mark's PvP wizard) hold only cards up to the event's level (P1 note 2); PvE enemies are dealt as before.
+        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), elite);
+    }
+
+    /// <summary>
+    /// [E9] The side-B enemy seats of a fight and their elite flags, rolled from the seed, in order. This is the exact enemy-rolling loop <see cref="Against"/>
+    /// has always used, pulled out so the CO-OP mode (<see cref="RunCoop"/>) can seat its scaled enemies with the SAME seed purposes
+    /// (<c>enemyschool{i}{stage}</c>, <c>elite{i}{stage}</c>, <c>rogue{i}{stage}</c>) extended by the seat index. <paramref name="startIndex"/> is the first
+    /// seat index (0 for a whole fight; a boss co-op fight seats its extra regulars at the index past the boss and its elite). The seat index is used only
+    /// in the seed purpose and never in the roll value, so a given (seed, node, index) always gives the same seat. <paramref name="enemies"/> seats are rolled.
+    /// A PvE fight (not at another level) seats the floor's roguelike characters (<see cref="RunEnemies.Pick"/>); a PvP or off-level fight stays plain wizards.
+    /// </summary>
+    internal static (List<SeatPlan> Seats, List<bool> Elite) EnemySeats(Run run, MapNode node, ContentPack pack, int enemies, double eliteChance,
+        DuelFormat format, string stage = "", int? enemyLevel = null, FightKind kind = FightKind.Regular, int startIndex = 0)
+    {
+        int level = enemyLevel ?? node.Level;
         var sideB = new List<SeatPlan>();
         var elite = new List<bool>();
         var seated = new List<string>();
         bool real = format == DuelFormat.PvE && enemyLevel is null;     // a PvP opponent stays a plain wizard
-        for (int i = 0; i < enemies; i++)
+        for (int s = 0; s < enemies; s++)
         {
+            int i = startIndex + s;
             double school = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"enemyschool{i}{stage}")).NextDouble();
             var seat = new SeatPlan(DuelSetup.Schools[(int)(school * DuelSetup.Schools.Count)]) { Level = level };
-            elite.Add(new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"elite{i}{stage}")).NextDouble() < eliteChance);
+            bool isElite = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"elite{i}{stage}")).NextDouble() < eliteChance;
+            elite.Add(isElite);
             if (real)
             {
-                var wanted = kind == FightKind.Miniboss ? RoguelikeKind.Miniboss : elite[i] ? RoguelikeKind.Elite : RoguelikeKind.Regular;
+                var wanted = kind == FightKind.Miniboss ? RoguelikeKind.Miniboss : isElite ? RoguelikeKind.Elite : RoguelikeKind.Regular;
                 double roll = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"rogue{i}{stage}")).NextDouble();
                 if (RunEnemies.Pick(pack, run.Arc, level, wanted, roll, seated) is { } id)
                 {
@@ -122,12 +156,7 @@ public static class RunDuels
             }
             sideB.Add(seat);
         }
-
-        // The sandbox is left at its defaults on purpose: Stats null, FastPvP false, PetPlaces false.
-        var plan = new DuelPlan(format, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
-        // Random decks for the computers only (enemies, and teammates of a team duel): the player's seat has a person, and "no" keeps it as the run has it.
-        // The plain wizards of a PvP event (a PvPDuel node, a question mark's PvP wizard) hold only cards up to the event's level (P1 note 2); PvE enemies are dealt as before.
-        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), elite);
+        return (sideB, elite);
     }
 
     /// <summary>The duel of a question mark that turned into a fight (<paramref name="outcome"/> from <see cref="Mystery.Roll"/>), so a screen never seats anybody itself:
@@ -141,18 +170,21 @@ public static class RunDuels
     /// Event and Story are not fights of this kind and throw <see cref="ArgumentException"/>: an Event is the node of its own <see cref="MysteryOutcome.Event"/> (the caller
     /// plays it as that event: a Duel or PvPDuel needs a node with that kind, <see cref="Duel"/> reads it from the node), a Story is C6's text with three choices.
     /// The same stage ("") as the node's own duel is right here: a question mark has no other duel.</summary>
-    public static RunDuelPlan ForMystery(Run run, MapNode node, ContentPack pack, MysteryOutcome outcome) => ForMystery(run, node, pack, outcome, EliteChance);
+    public static RunDuelPlan ForMystery(Run run, MapNode node, ContentPack pack, MysteryOutcome outcome, Boon? boon = null) =>
+        ForMystery(run, node, pack, outcome, Math.Clamp(EliteChance * Boons.EliteChanceFactor(boon), 0.0, 1.0), boon);
 
-    internal static RunDuelPlan ForMystery(Run run, MapNode node, ContentPack pack, MysteryOutcome outcome, double eliteChance)
+    internal static RunDuelPlan ForMystery(Run run, MapNode node, ContentPack pack, MysteryOutcome outcome, double eliteChance, Boon? playerBoon = null)
     {
         ArgumentNullException.ThrowIfNull(outcome);
+        // [E9] A question mark's fight is PvE (Team/Ambush/Miniboss) or PvP. The stat boon reaches the player's seat for the PvE kinds; a PvP kind seats a fair fight and the
+        // caller passes no boon there, but BoonGear is a no-op for a null/economy/PvP boon anyway, so threading it through is safe for every kind.
         return outcome.Kind switch
         {
-            MysteryKind.Team => Against(run, node, pack, outcome.TeamSize, eliteChance, DuelFormat.PvE, teammates: outcome.TeamSize - 1),
+            MysteryKind.Team => Against(run, node, pack, outcome.TeamSize, eliteChance, DuelFormat.PvE, teammates: outcome.TeamSize - 1, playerBoon: playerBoon),
             // [E1/U30] An ambush gives the player one extra starting pip per enemy beyond the first (enemies-1, 0 when Enemies <= 1). Every other path leaves the player seat at 0.
-            MysteryKind.Ambush => Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE, playerExtraPips: Math.Max(0, outcome.Enemies - 1)),
-            MysteryKind.PvP => Against(run, node, pack, 1, eliteChance, DuelFormat.PvPAlternating, enemyLevel: outcome.WizardLevel),
-            MysteryKind.Miniboss => Against(run, node, pack, 1, 0.0, DuelFormat.PvE, kind: FightKind.Miniboss),
+            MysteryKind.Ambush => Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE, playerExtraPips: Math.Max(0, outcome.Enemies - 1), playerBoon: playerBoon),
+            MysteryKind.PvP => Against(run, node, pack, 1, eliteChance, DuelFormat.PvPAlternating, enemyLevel: outcome.WizardLevel, playerBoon: playerBoon),
+            MysteryKind.Miniboss => Against(run, node, pack, 1, 0.0, DuelFormat.PvE, kind: FightKind.Miniboss, playerBoon: playerBoon),
             _ => throw new ArgumentException($"A '{outcome.Kind}' outcome is not a fight of its own.", nameof(outcome)),
         };
     }

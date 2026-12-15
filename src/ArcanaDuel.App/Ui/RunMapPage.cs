@@ -63,9 +63,14 @@ internal sealed class RunMapPage : Grid
     /// <summary>The window's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
 
-    public RunMapPage(Run run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true)
+    private readonly string? _backpackOff;             // [E9] why the backpack is shut (a co-op party run keeps no per-wizard gear or deck edits yet); null = open, as in a solo run
+    private readonly Func<UIElement>? _sideExtra;      // [E9] a multiplayer run's own board under the wizard's numbers (the scoreboard and boon, or the party); null = a solo run's side, as it always was
+
+    /// <param name="backpackOff">[E9] Shuts the Backpack button with this reason (a party run); null = open.</param>
+    /// <param name="sideExtra">[E9] Makes the extra board a multiplayer run shows in the side (a fresh one each time the side is drawn, <see cref="ReloadSide"/>); null = none, as in a solo run.</param>
+    public RunMapPage(Run run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true, Func<UIElement>? sideExtra = null, string? backpackOff = null)
     {
-        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear);
+        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear, _sideExtra, _backpackOff) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear, sideExtra, backpackOff);
         _next = Runs.NextNodes(run).Select(n => n.Id).ToHashSet();
 
         var body = _body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -175,19 +180,22 @@ internal sealed class RunMapPage : Grid
         var pack = PageParts.Button("Backpack", "Backpack", OpenBackpack, primary: true);
         pack.HorizontalAlignment = HorizontalAlignment.Left;
         pack.Margin = new Thickness(0, 0, 0, 14);
+        if (_backpackOff is not null) pack.SetReason(_backpackOff);
         stack.Children.Add(pack);
 
+        if (_sideExtra?.Invoke() is { } extra) stack.Children.Add(extra);
         stack.Children.Add(PageParts.Text("The way", 18, Sketch.Letters, bottom: 4, bold: true));
         stack.Children.Add(RunParts.Words(_run.At is null ? "Pick one of the open places on the bottom row." : Runs.NextNodes(_run).Count == 0
             ? "The floor is done." : "Pick one of the places your road leads to now.", 15, PageParts.Quiet, 10));
-        foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Mystery, EventKind.Bazaar, EventKind.Campfire, EventKind.Treasure, EventKind.Dungeon, EventKind.Boss })
-        {
+        foreach (var kind in _sideExtra is null ? new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Mystery, EventKind.Bazaar, EventKind.Campfire, EventKind.Treasure, EventKind.Dungeon, EventKind.Boss } : Array.Empty<EventKind>())
+        {      // a run with others has its own board above "The way" instead of the list of the kinds
             var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
             line.Children.Add(RunParts.Picture(kind, _run.School, 34).With(p => p.Margin = new Thickness(0, 0, 8, 0)));
             line.Children.Add(PageParts.Text(RunParts.KindName(kind), 15, Palette.Paper).With(t => t.VerticalAlignment = VerticalAlignment.Center));
             stack.Children.Add(line);
         }
-        return RunParts.Board(stack, new Thickness(8, 4, 8, 4));
+        // [E9] a run with others adds its own board under the numbers: it may be taller than the window, so the side then scrolls (a solo run's side is as it was, no scroller)
+        return RunParts.Board(_sideExtra is null ? stack : new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }, new Thickness(8, 4, 8, 4));
     }
 
     /// <summary>The nodes as drawn, for a test.</summary>
@@ -258,10 +266,7 @@ internal sealed class RunMapPage : Grid
         {
             // The gear changed the wizard (its health at most): the side board says so; the map itself does not change.
             _run = r;
-            _body.Children.Remove(_side);
-            _side = Side();
-            SetColumn(_side, 1);
-            _body.Children.Add(_side);
+            ReloadSide();
             RunChanged?.Invoke(r);
         };
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();
@@ -275,6 +280,15 @@ internal sealed class RunMapPage : Grid
         _popup = popup;
         Children.Add(popup);
         popup.Loaded += (_, _) => popup.Focus();
+    }
+
+    /// <summary>Draws the side board again (the wizard's numbers and, in a multiplayer run, its extra board): the run changed, or the extra board's words did.</summary>
+    internal void ReloadSide()
+    {
+        _body.Children.Remove(_side);
+        _side = Side();
+        SetColumn(_side, 1);
+        _body.Children.Add(_side);
     }
 
     private void CloseBackpack()

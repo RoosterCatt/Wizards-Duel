@@ -205,18 +205,19 @@ public sealed partial class AppRouter
 
     /// <summary>Plays a fight of a run on the duel screen. When it is over (won, lost, fled or left by the menu) <paramref name="done"/> gets
     /// <see cref="RunEvents.AfterDuel"/>'s step, made from the run <paramref name="current"/> gives and the health the wizard ended with. No backpack in here.</summary>
-    private void PlayRunFight(RunDuelPlan plan, MapNode node, Func<RogueRun> current, Action<StepResult> done)
+    private void PlayRunFight(RunDuelPlan plan, MapNode node, Func<RogueRun> current, Action<StepResult> done, Boon? boon = null, ContentPack? pack = null)
     {
+        pack ??= RunPack;       // [E9] a run with others plays on the lobby's cards (the same on every computer); a solo run on RunPack. boon: the competitive run's active boon (null = solo, unchanged).
         DisposeSession();
         DuelSession started;
-        try { started = DuelSession.Start(RunPack, plan); }
+        try { started = DuelSession.Start(pack, plan); }
         catch (Exception ex)
         {
             Fail("Could not start the fight.", ex);
             return;
         }
         session = started;
-        var screen = duel = new DuelScreen { FleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card.", PlayerGear = RunGear.Worn(current(), RunPack).Select(g => g.Look).ToArray() };
+        var screen = duel = new DuelScreen { FleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card.", PlayerGear = RunGear.Worn(current(), pack).Select(g => g.Look).ToArray() };
         if (DuelClock is { } clock) screen.Clock = clock;
         DuelStep.DuelOver? seen = null;
         bool ended = false;
@@ -225,7 +226,7 @@ public sealed partial class AppRouter
             if (ended) return;
             ended = true;
             runFlee = null;
-            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(RunPack, plan), over.After.Player.Health));
+            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.Health, boon));
         }
         screen.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };
         screen.Ended += End;

@@ -1,0 +1,126 @@
+using ArcanaDuel.Play.Roguelike;
+
+namespace ArcanaDuel.Play.Net;
+
+/// <summary>
+/// One wizard of a co-op party, as a screen's party HUD shows them (0.8.4.3, E9, W6): the lobby id and name, their school and level, the health they
+/// carry and their maximum, their gold, and whether they are knocked out this fight (<see cref="Down"/>) or being played by the computer because they left
+/// (<see cref="Left"/>). It is the SUMMARY of a party member; the local player's own FULL run (map, deck, collection, gear) is <see cref="RogueView.Me"/>.
+/// </summary>
+public sealed record RogueMember(int Id, string Name, string School, int Level, int Health, int MaxHealth, int Gold, bool Down, bool Left);
+
+/// <summary>Which part of a co-op run the party is in (0.8.4.3, E9, W6): choosing the next node / waiting on a pending step, in a fight, or the run is over.</summary>
+public enum RoguePhase
+{
+    /// <summary>Between steps: the party votes the next node, or a finished step's rewards are being picked.</summary>
+    Choosing,
+    /// <summary>A shared fight is on (the party on one side against the scaled enemies).</summary>
+    Fighting,
+    /// <summary>The run has ended (the whole party is down, or the floor is cleared).</summary>
+    Over,
+    /// <summary>[W8] The party is AT a non-fight node (a bazaar, a chest, a campfire, a question-mark story) or a cleared dungeon's prize: each player interacts LOCALLY
+    /// (buys, picks, reads) and signals done (<see cref="Lobby.LeaveNode"/>); the party moves on only when every present player is done (the readiness gate). New value at the END.</summary>
+    AtNode,
+}
+
+/// <summary>
+/// A read-model SNAPSHOT of a roguelike run as it stands, for the screen to render (0.8.4.3, E9, W5 seam spec / W6). It is built LOCALLY on each computer from
+/// that computer's own <see cref="RogueSession"/> (never sent on the wire — only the CHOICES travel, every computer reconstructs the run and builds its own view),
+/// so <see cref="Me"/> is always the local player's own run. A new <see cref="RogueView"/> rides every run <see cref="LobbyEvent"/> so the screen re-renders from
+/// one object rather than re-querying piece by piece.
+/// <para>
+/// Append-only by intent: a later worker (W7, competitive) adds its own fields (a <c>PlayerScore</c>, an active <c>Boon</c>, a PvP pairing) as init properties, so
+/// a co-op screen that ignores them and a competitive screen that reads them both work off the same record.
+/// </para>
+/// </summary>
+/// <param name="Run">The run id (as a duel has one).</param>
+/// <param name="Mode">Co-op or competitive; this worker builds only <see cref="RoguelikeMode.Coop"/>.</param>
+/// <param name="Me">The LOCAL player's own full run: map, node, deck, gold, collection, gear, level, health — everything the solo map/backpack pages already render.</param>
+/// <param name="Party">Every party member (the local player included), in roster order, for the party HUD.</param>
+/// <param name="Phase">Choosing / Fighting / Over.</param>
+/// <param name="Cleared">The run ended because the floor's boss was beaten (a win), not a wipe. Only meaningful when <see cref="Phase"/> is <see cref="RoguePhase.Over"/>.</param>
+public sealed record RogueView(
+    int Run,
+    RoguelikeMode Mode,
+    Run Me,
+    IReadOnlyList<RogueMember> Party,
+    RoguePhase Phase,
+    bool Cleared)
+{
+    /// <summary>
+    /// The LOCAL player's reward offers waiting to be picked after the party won a fight (0.8.4.3, E9, W7): the seeded offers of the just-finished fight node
+    /// (<see cref="Roguelike.RunRewards.For"/> of that player's own solo step — card picks and, at a level-up, one more each), in the order a screen shows them. Empty
+    /// when there is nothing to pick (between fights, for a knocked-out player, or once the player has picked). The screen presents each and calls
+    /// <see cref="Lobby.PickReward"/> with <see cref="RogueChoiceKind.Reward"/> and the chosen card id; the pick travels and applies to that player's run on every
+    /// computer. Append-only init property so a competitive screen that ignores it still works off the same record. (The full one-at-a-time sequencing + the non-card
+    /// node offers — bazaar/gear/story — are the documented remaining work, see the W7 report.)
+    /// </summary>
+    public IReadOnlyList<RewardOffer> Rewards { get; init; } = Array.Empty<RewardOffer>();
+
+    // ---- [W8] the local player's own offers at a non-fight node (set only while Phase is AtNode; null/empty otherwise). Each is built LOCALLY from the player's own run + the shared
+    // node, so a party of one sees exactly what a solo run sees. The screen (P5b/P5c) shows the one that matches NodeKind and drives the per-player choices (Lobby.BuySpell/RerollShop/
+    // PickChest/ChooseStory/TakeDungeonGear/TakeDungeonPack) and finally Lobby.LeaveNode. ----
+
+    /// <summary>[W8] The kind the current non-fight node resolved to for the party (a question mark becomes a bazaar/campfire/chest/story): what screen to show at <see cref="RoguePhase.AtNode"/>.
+    /// Null when the party is not at a non-fight node.</summary>
+    public EventKind? NodeKind { get; init; }
+
+    /// <summary>[W8] The local player's own bazaar shelves (<see cref="Roguelike.Bazaar.Stock"/>) while the party is at a bazaar, else null. A buy/reroll travels and this re-renders.</summary>
+    public BazaarStock? Shop { get; init; }
+
+    /// <summary>[W8] The local player's own treasure-chest offer (<see cref="Roguelike.RunEvents.Chest"/>: the XP is already in <see cref="Me"/>, these are the gear pieces to pick one of) while at a chest, else null.</summary>
+    public ChestResult? Chest { get; init; }
+
+    /// <summary>[W8] The question-mark story the party is at (same for all — one shared seed), else null. The local player picks a choice (<see cref="Lobby.ChooseStory"/>); <see cref="StoryTaken"/> is their resolved result.</summary>
+    public Story? Story { get; init; }
+
+    /// <summary>[W8] The seed that picks <see cref="Story"/> (passed back when the local player makes their choice), 0 when there is no story.</summary>
+    public int StorySeed { get; init; }
+
+    /// <summary>[W8] The local player's resolved story result once they chose (what it gave, in words), else null.</summary>
+    public StoryResult? StoryTaken { get; init; }
+
+    /// <summary>[W8] The local player's own dungeon prize (<see cref="Roguelike.RunEvents.DungeonRewards"/>: gear picks, the school spell, the pack kinds to choose one of) after a cleared dungeon, else null.</summary>
+    public DungeonReward? DungeonPrize { get; init; }
+
+    /// <summary>[W8] The lobby ids of the players who have finished the current non-fight node (pressed Leave / made their last pick). The party moves on when every PRESENT player is in here.</summary>
+    public IReadOnlyList<int> Done { get; init; } = Array.Empty<int>();
+
+    // ---- [W9] the COMPETITIVE extras (set only for RoguelikeMode.Competitive; null/empty for a co-op view, which ignores them). Each is built LOCALLY from the player's own
+    // ContestSession. A co-op screen that never reads these still works off the same record; a competitive screen reads them to draw the scoreboard, the waiting gate, the
+    // pairing and the active boon. Append-only init properties. ----
+
+    /// <summary>[W9] The competitive sub-phase (Running / Dueling / Awarding / Over), or null for a co-op view. A competitive screen switches on this rather than on <see cref="Phase"/>.</summary>
+    public ContestPhase? Contest { get; init; }
+
+    /// <summary>[W9] Every player's score, in roster order (the live scoreboard, E9-q5/E9-q6). Empty for a co-op view.</summary>
+    public IReadOnlyList<RogueScore> Scores { get; init; } = Array.Empty<RogueScore>();
+
+    /// <summary>[W9] The LOCAL player's active boon (it applies in their PvE until the next PvP round), or null when they hold none / in a co-op view. The screen threads it into the local run engine.</summary>
+    public Boon? MyBoon { get; init; }
+
+    /// <summary>[W9] The pairing of the current PvP round (who fights whom, and the odd one out), or null when no round is open / in a co-op view.</summary>
+    public RunPvPPairing? PvP { get; init; }
+
+    /// <summary>[W9] While waiting at a PvP-round gate (<see cref="ContestPhase.Running"/>): the lobby ids the round is still waiting on (early arrivals see who has not come yet, E9-q5). Empty otherwise.</summary>
+    public IReadOnlyList<int> Waiting { get; init; } = Array.Empty<int>();
+
+    // ---- [P5b] what the boon-award screen needs, built by the coordinator so no screen works it out (append-only init properties, like the rest) ----
+
+    /// <summary>[P5b] The global PvP round the contest is at (the open gate's, or the last one's), or -1 before any. Competitive view only.</summary>
+    public int Round { get; init; } = -1;
+
+    /// <summary>[P5b] While the boons are being awarded (<see cref="ContestPhase.Awarding"/>): what the LOCAL player is asked to decide — a pick for each opponent they are the chooser of
+    /// (<see cref="BoonDecision.Voting"/> false) and a vote for the odd one out (<see cref="BoonDecision.Voting"/> true), each with the three offers and whether it is already made
+    /// (<see cref="BoonDecision.Made"/>). Empty outside awarding, and for a player with nothing to decide (the odd one out themselves). The screen shows the offers and calls
+    /// <see cref="Lobby.PickBoon"/> / <see cref="Lobby.VoteBoon"/>.</summary>
+    public IReadOnlyList<BoonDecision> Decisions { get; init; } = Array.Empty<BoonDecision>();
+}
+
+/// <summary>[P5b] One boon decision the local player owes at a PvP round's award: <paramref name="Recipient"/> (a lobby id) gets a boon of <paramref name="Kind"/> (Good for a duel winner, Bad for a
+/// loser); <paramref name="Voting"/> says it is the odd one out's boon everybody else votes on (<see cref="Lobby.VoteBoon"/>) rather than a pick the local player is the chooser of
+/// (<see cref="Lobby.PickBoon"/>); <paramref name="Offers"/> are the three to choose from; <paramref name="Made"/> is true once the choice (or the vote) is in.</summary>
+public sealed record BoonDecision(int Recipient, BoonKind Kind, bool Voting, IReadOnlyList<Boon> Offers, bool Made);
+
+/// <summary>[W9] One player's competitive score for the scoreboard: their lobby id and their <see cref="PlayerScore"/>.</summary>
+public sealed record RogueScore(int Id, PlayerScore Score);

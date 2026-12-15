@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
+using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play.Net;
 
@@ -117,6 +118,10 @@ public sealed class HostLobby : Lobby
     /// <summary>The host's own decks: the computer wizards, and the host with a random school, draw from these and the ready-made ones.</summary>
     public IReadOnlyList<Deck> HomeMade { get; set; } = Array.Empty<Deck>();
 
+    /// <summary>Where the host keeps the one shared CO-OP run (0.8.4.3, E9, W7): set by the screen to its run store, so <see cref="RogueSession.SaveAll"/> is called after each
+    /// finished fight. Null = no disk save (tests that do not check saving, or a lobby with no run). Co-op is one shared run, so only the host saves.</summary>
+    public Roguelike.RunStore? RunSaves { get; set; }
+
     // ---- the host's person ----
 
     private protected override void Want(LobbyPerson me)
@@ -213,8 +218,236 @@ public sealed class HostLobby : Lobby
             if (step != LobbyStep.Bosses && Now.Boss is not null) SetBoss(null);
             if (step == LobbyStep.Tournament) { if (Now.Tournament is null) SetTournament(new TournamentRules()); }
             else if (step != LobbyStep.Bosses && Now.Tournament is not null) SetTournament(null);
-            Change(Now with { Step = step, ModeId = GameModes.IdOf(step), People = Now.People.Select(p => p with { Ready = p.IsHost }).ToArray() });
+            // E9: the roguelike page carries a sub-mode. Enter it at Competitive (page-scoped: the host picks Co-op with SetRoguelike), clear it on every other page.
+            var rogue = step == LobbyStep.Roguelike ? Now.Roguelike ?? RoguelikeMode.Competitive : (RoguelikeMode?)null;
+            var next = Now with { Step = step, ModeId = GameModes.IdOf(step), Roguelike = rogue, People = Now.People.Select(p => p with { Ready = p.IsHost }).ToArray() };
+            if (step == LobbyStep.Roguelike) next = SeatForRun(next);
+            Change(next);
         }
+    }
+
+    /// <summary>[P5b] A roguelike run seats up to <see cref="RunContest.MaxPlayers"/> wizards, but a lobby has only 2 x SideSize places (a duel's seats): entering the roguelike page opens enough places for
+    /// a full competitive run (SideSize 4 = 8 places; the host's sizes for other pages are not touched while the lobby is elsewhere) and gives the places to anybody who joined with none (in join order).</summary>
+    private static LobbyState SeatForRun(LobbyState state)
+    {
+        int size = Math.Max(state.SideSize, (RunContest.MaxPlayers + 1) / 2);
+        if (state.Boss is not null) return state;
+        var next = state with { SideSize = size };
+        foreach (var p in state.People.Where(p => !next.IsPlace(p.Place)).OrderBy(p => p.JoinedAt))
+            if (next.FirstFree(0, 1) is { } seat) next = next with { People = next.People.Select(q => q.Id == p.Id ? q with { Place = seat } : q).ToArray() };
+        return next;
+    }
+
+    /// <summary>Picks the sub-mode of a roguelike lobby (0.8.4.3, E9): competitive or co-op. It travels to every guest in <see cref="LobbyState.Roguelike"/>, who
+    /// may look at it but not change it. Ignored off the roguelike page, while the rules are locked, or when the mode is already set. Not a change of places, so
+    /// nobody has to say ready again (a setting, like <see cref="SetGameRules"/>).</summary>
+    public void SetRoguelike(RoguelikeMode mode)
+    {
+        lock (Gate)
+        {
+            if (IsClosed || Now.RulesLocked || Now.Step != LobbyStep.Roguelike || !Enum.IsDefined(mode) || Now.Roguelike == mode) return;
+            Change(Now with { Roguelike = mode });
+        }
+    }
+
+    /// <summary>
+    /// Starts a CO-OP roguelike run for everybody (0.8.4.3, E9, W6), like <see cref="StartDuel"/>: validates it is a co-op roguelike page with seated people, draws the ONE
+    /// shared run seed (host-authoritative, it travels in <c>RogueStart</c>), builds the party roster from the seated people, tells every guest to begin, and builds the host's
+    /// own run session. Gives the reason when it cannot start now, otherwise null. (Competitive is a later worker.)
+    /// </summary>
+    public string? StartRoguelike(int? seed = null)
+    {
+        lock (Gate)
+        {
+            if (IsClosed) return "The lobby is closed.";
+            if (Now.Step != LobbyStep.Roguelike) return "This lobby is not on the roguelike page.";
+            // A run that is OVER may be followed by another in the same lobby (P5b): the finished session is dropped here; a run still going refuses.
+            if (Rogue is { Phase: not RoguePhase.Over } || Contest is { Phase: not ContestPhase.Over }) return "A run is already going.";
+            Rogue = null;
+            Contest = null;
+            int draw = seed ?? Random.Shared.Next();
+            int run = ++_lastDuel;
+            // COMPETITIVE (0.8.4.3, E9, W10): draw the shared seed, build the stable 2..8 roster, tell the guests, build the host's own coordinator. The co-op path below is unchanged.
+            if (Now.Roguelike == RoguelikeMode.Competitive)
+            {
+                var people = RogueContestRosterIds();
+                if (people.Count < RunContest.MinPlayers) return "Not enough wizards are seated for a competitive run.";
+                foreach (var (peer, guest) in _guests)
+                    if (guest.SaidHello) peer.Send(new NetMessage.RogueStart(run, draw, RoguelikeMode.Competitive, people));
+                BeginContestLocal(run, draw, people);
+                return null;
+            }
+            if (Now.Roguelike != RoguelikeMode.Coop) return "Only a co-op or competitive run can start here.";
+            var ids = RogueRosterIds();
+            if (ids.Count < RunCoop.MinPlayers) return "Nobody is seated for the run.";
+            foreach (var (peer, guest) in _guests)
+                if (guest.SaidHello) peer.Send(new NetMessage.RogueStart(run, draw, RoguelikeMode.Coop, ids));
+            BeginRogueLocal(run, draw, ids);
+            return null;
+        }
+    }
+
+    public override void VotePath(int nodeId)
+    {
+        lock (Gate) { Rogue?.VotePath(0, nodeId); TryResolveRogue(); }
+    }
+
+    /// <summary>The host resolves the party's path once every present player has voted, and the chosen node travels to every guest (a <c>RogueChoice</c> of kind Path), then is
+    /// applied here. Host-as-judge: the result is sent so every computer moves the party to the same node. Call with the lock held.</summary>
+    private void TryResolveRogue()
+    {
+        if (Rogue is not { } r || !r.PathVoteReady || r.ResolvePath() is not { } node) return;
+        foreach (var (peer, guest) in _guests)
+            if (guest.SaidHello) peer.Send(new NetMessage.RogueChoice(r.Run, node, RogueChoiceKind.Path, node.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        ApplyRoguePath(node);
+    }
+
+    /// <summary>HOST: seats the party's shared fight (0.8.4.3, E9, W7) as a networked PvE duel through the same <see cref="Begin"/> path every duel uses — the whole party on
+    /// team 0 (seats 0..n in roster order), the scaled enemies on team 1 (the plan <see cref="RogueSession.FightPlan"/> built, which reuses <see cref="RunCoop"/>). Begin sends
+    /// each seated guest their <c>Start</c> and emits a <see cref="LobbyEvent.RogueFightStarting"/> here. Call with the lock held. (A party member who left is not yet seated in
+    /// a live fight — the connected party is seated; see the W7 report.)</summary>
+    private protected override void SeatRogueFight()
+    {
+        if (Rogue is not { } r || r.FightingAt is null) return;
+        var ids = r.PartyIds;
+        var places = new Dictionary<int, Seat>();
+        for (int i = 0; i < ids.Count; i++) places[ids[i]] = new Seat(0, i);
+        Begin(r.FightPlan().Plan, places, rogue: true);
+    }
+
+    public override void RogueDone(DuelStep.DuelOver? over)
+    {
+        if (Contest is not null)                                    // COMPETITIVE (W10): the host's own PvP duel ended
+        {
+            lock (Gate) if (BuildContestResult(over) is { } result) HostContestResult(result);   // record + relay to every computer
+            DuelDone(over);                                         // tear the duel down exactly as an ordinary one
+            return;
+        }
+        lock (Gate)
+        {
+            ApplyRogueFight(over);                                   // apply the run step from the host's own finished duel, then tell the next step
+            if (Rogue is { } r && RunSaves is { } store) r.SaveAll(store);   // co-op = one shared run; the host keeps the save
+        }
+        DuelDone(over);                                             // tear the duel down exactly as an ordinary one (SetBack: clears InDuel, drops the live duel)
+    }
+
+    // ---- the competitive run, host-as-judge (0.8.4.3, E9, W10) ----
+
+    public override void ReportProgress(int reachedRound, PlayerScore score, Run save, bool runOver = false)
+    {
+        lock (Gate) if (Contest is not null) RelayProgress(0, reachedRound, score, save, runOver);
+    }
+
+    public override void PickBoon(string boonId)
+    {
+        lock (Gate) if (Contest is not null) RelayBoonPick(0, boonId);
+    }
+
+    public override void VoteBoon(int recipient, string boonId)
+    {
+        lock (Gate) if (Contest is not null) RelayBoonVote(0, recipient, boonId);
+    }
+
+    /// <summary>Host-as-judge: relays a player's run-level progress to every computer (stamping the real player id), stores their save (E9-q17), applies it here, and opens the next PvP round once
+    /// the gate is ready. Call with the lock held.</summary>
+    private void RelayProgress(int player, int reachedRound, PlayerScore score, Run save, bool runOver)
+    {
+        if (Contest is not { } c || !c.PartyIds.Contains(player)) return;
+        var msg = new NetMessage.RogueProgress(c.Run, reachedRound, score, save, runOver) { Player = player };
+        foreach (var (peer, guest) in _guests) if (guest.SaidHello) peer.Send(msg);
+        if (RunSaves is { } store && Now.People.FirstOrDefault(p => p.Id == player) is { } who) store.Save(who.Name, save);
+        ApplyContestProgress(player, reachedRound, score, save, runOver);
+        TryOpenContestRound();
+    }
+
+    /// <summary>Host-as-judge: once every present player has arrived at the gate, opens the PvP round, broadcasts the authoritative pairing (so a late guest need not recompute it) and seats
+    /// every duel of the round. Call with the lock held.</summary>
+    private void TryOpenContestRound()
+    {
+        if (Contest is not { Phase: ContestPhase.Running } c || !c.GateReady || c.OpenRound() is not { } pairing) return;
+        int round = c.Round;
+        var wire = new NetMessage.RoguePairing(c.Run, round, pairing.Duels.Select(d => new RoguePair(d.A, d.B)).ToArray(), pairing.OddOneOut);
+        foreach (var (peer, guest) in _guests) if (guest.SaidHello) peer.Send(wire);
+        OfferContestStep();                                        // the round opened: tell the host screen (Dueling) before the fight-start events
+        SeatContestRound();
+    }
+
+    /// <summary>Host-as-judge: seats every PvP duel of the open round (0.8.4.3, E9, W10) through the same <see cref="Begin"/> path tournaments use for concurrent duels — each human pair is a 1v1
+    /// (lower id → team 0, higher → team 1), the odd one out faces one computer wizard. A pair or odd one out that is a leaver is not seated as a live duel (no human drives it); the host auto-resolves
+    /// it deterministically and relays the result, so the field stays stable and the award never stalls. Call with the lock held.</summary>
+    private void SeatContestRound()
+    {
+        if (Contest is not { Pairing: { } pair } c) return;
+        foreach (var (a, b) in pair.Duels)
+        {
+            if (c.IsLeft(a) || c.IsLeft(b)) { AutoResolveLeaverPair(c, a, b); continue; }
+            int lo = Math.Min(a, b), hi = Math.Max(a, b);
+            Begin(c.PvPPlanFor(lo), new Dictionary<int, Seat> { [lo] = new Seat(0, 0), [hi] = new Seat(1, 0) }, rogue: true);
+        }
+        if (pair.OddOneOut is { } odd)
+        {
+            if (c.IsLeft(odd)) HostContestResult(new NetMessage.RogueResult(c.Run, c.Round, odd, odd, Odd: true, OddWon: ((uint)RunSeeds.For(c.Seed, c.Round, odd, "pvp-leaver-odd") % 2) == 0));
+            else Begin(c.PvPPlanFor(odd), new Dictionary<int, Seat> { [odd] = new Seat(0, 0) }, rogue: true);
+        }
+    }
+
+    /// <summary>A PvP pair where at least one player is a leaver (0.8.4.3, E9, W10, bounded): no live duel is seated. A present player beats an absent one; two leavers are decided by a seeded coin
+    /// (NEW purpose <c>"pvp-leaver"</c>). The host relays the result so every computer agrees. Call with the lock held.</summary>
+    private void AutoResolveLeaverPair(ContestSession c, int a, int b)
+    {
+        int winner, loser;
+        bool aLeft = c.IsLeft(a), bLeft = c.IsLeft(b);
+        if (aLeft == bLeft)                                         // both present (should not reach here) or both leavers: a seeded coin on the lower id
+        {
+            bool aWins = ((uint)RunSeeds.For(c.Seed, c.Round, Math.Min(a, b), "pvp-leaver") % 2) == 0;
+            (winner, loser) = aWins ? (a, b) : (b, a);
+        }
+        else (winner, loser) = aLeft ? (b, a) : (a, b);            // the present player wins
+        HostContestResult(new NetMessage.RogueResult(c.Run, c.Round, winner, loser, Odd: false, OddWon: false));
+    }
+
+    /// <summary>Host-as-judge (E9-q13/q37): records one PvP result here and relays its one authoritative copy to EVERY guest — the origin included, so the guest that reported it
+    /// applies the host's copy rather than keeping its own (a guest no longer self-records; it defers to the host, so every computer converges on the host's result). The first
+    /// result for a duel is recorded; a later duplicate (e.g. the other pair member's report) is an idempotent no-op. Call with the lock held.</summary>
+    private void HostContestResult(NetMessage.RogueResult result)
+    {
+        foreach (var (peer, guest) in _guests) if (guest.SaidHello) peer.Send(result);
+        ApplyContestResult(result.Winner, result.Loser, result.Odd, result.OddWon);
+    }
+
+    /// <summary>Host-as-judge: relays a boon pick to every computer (stamping the real chooser) and applies it here. Call with the lock held.</summary>
+    private void RelayBoonPick(int chooser, string boonId)
+    {
+        if (Contest is not { } c) return;
+        foreach (var (peer, guest) in _guests) if (guest.SaidHello) peer.Send(new NetMessage.RogueBoonPick(c.Run, c.Round, boonId) { Chooser = chooser });
+        ApplyContestBoonPick(chooser, boonId);
+    }
+
+    /// <summary>Host-as-judge: relays a boon vote to every computer (stamping the real voter) and applies it here. Call with the lock held.</summary>
+    private void RelayBoonVote(int voter, int recipient, string boonId)
+    {
+        if (Contest is not { } c) return;
+        foreach (var (peer, guest) in _guests) if (guest.SaidHello) peer.Send(new NetMessage.RogueBoonVote(c.Run, c.Round, recipient, boonId) { Voter = voter });
+        ApplyContestBoonVote(voter, recipient, boonId);
+    }
+
+    public override void PickReward(RogueChoiceKind kind, string pickedId)
+    {
+        lock (Gate) if (Rogue is { } r) RelayReward(0, kind, pickedId, r);    // the host's own pick is player 0
+    }
+
+    /// <summary>Relays a per-player reward/chest pick to everybody (host-as-judge) and applies it to that player's run here (0.8.4.3, E9, W7, ruling E9-q18). The host stamps
+    /// the real player id so a guest cannot pick for someone else; every computer (the host here, each guest on receipt) applies it exactly once. A Path is not a per-player
+    /// pick. Call with the lock held.</summary>
+    private void RelayReward(int player, RogueChoiceKind kind, string picked, RogueSession r)
+    {
+        if (kind == RogueChoiceKind.Path || !r.PartyIds.Contains(player)) return;
+        int node = r.RunOf(player).At ?? 0;
+        foreach (var (peer, guest) in _guests)
+            if (guest.SaidHello) peer.Send(new NetMessage.RogueChoice(r.Run, node, kind, picked) { Player = player });
+        r.PickReward(player, kind, picked);
+        Tell(new LobbyEvent.RogueChanged(r.ViewFor(MyId)));
+        AfterNodeChoice();          // [W8] a Leave (or the last player's) advances the readiness gate to the next step
     }
 
     /// <summary>Starts the duel for everybody. Gives the reason when it cannot start now, otherwise null.</summary>
@@ -237,8 +470,10 @@ public sealed class HostLobby : Lobby
     }
 
     /// <summary>Starts a duel for these people (id and place). Call with the lock held: a guest's first choice waits for it, and goes to the
-    /// others after their start.</summary>
-    private void Begin(DuelPlan plan, IReadOnlyDictionary<int, Seat> places, Tournament.Duel? match = null)
+    /// others after their start. <paramref name="rogue"/> (0.8.4.3, E9, W7): this is a shared CO-OP run fight — everything is seated exactly as any networked
+    /// PvE duel, only the local start event is a <see cref="LobbyEvent.RogueFightStarting"/> instead of a <see cref="LobbyEvent.DuelStarted"/>, so the screen seats it
+    /// with its duel screen and ends it with <see cref="RogueDone"/>. The non-rogue path (every existing duel/tournament/boss) is byte-identical (rogue defaults false).</summary>
+    private void Begin(DuelPlan plan, IReadOnlyDictionary<int, Seat> places, Tournament.Duel? match = null, bool rogue = false)
     {
         var duel = new Hosted { Id = ++_lastDuel, Plan = plan, Match = match, StillIn = places.Count, Title = TitleOf(plan), Teams = places.ToDictionary(p => p.Key, p => p.Value.Team) };
         // Item 12 (host-as-judge take-back): a PvE duel gets a judge. It is the only thing that decides when a side locks, so every computer
@@ -270,7 +505,8 @@ public sealed class HostLobby : Lobby
             });
         }
         Change(Now with { People = Now.People.Select(p => places.ContainsKey(p.Id) ? p with { InDuel = true } : p).ToArray(), Live = LiveList() });
-        if (duel.Here is { } here) Tell(new LobbyEvent.DuelStarted(here.Session, plan, here.Own));
+        if (duel.Here is { } here)
+            Tell(rogue ? new LobbyEvent.RogueFightStarting(here.Session, plan, here.Own) : new LobbyEvent.DuelStarted(here.Session, plan, here.Own));
     }
 
     private protected override void Done(int? winner)
@@ -600,6 +836,42 @@ public sealed class HostLobby : Lobby
                         seen.Watchers.Add(from);
                         from.Send(new NetMessage.Watching(seen.Id, seen.Plan, seen.Past.ToArray()));
                     }
+                break;
+
+            case NetMessage.RoguePathVote rpv:      // E9/W6: a guest's vote for the next co-op node
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var rg) && rg.SaidHello && Rogue is { } r && r.Run == rpv.Run)
+                    { r.VotePath(rg.Id, rpv.NodeId); TryResolveRogue(); }
+                break;
+
+            case NetMessage.RogueChoice rc when rc.Kind != RogueChoiceKind.Path:    // E9/W7: a guest's per-player reward/chest pick; stamp the real sender and relay
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var rcg) && rcg.SaidHello && Rogue is { } rr && rr.Run == rc.Run)
+                        RelayReward(rcg.Id, rc.Kind, rc.Picked, rr);
+                break;
+
+            case NetMessage.RogueProgress rp:      // E9/W10: a guest's run-level progress; stamp the real sender, store the save, relay, maybe open the round
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var rpg) && rpg.SaidHello && Contest is { } cp && cp.Run == rp.Run)
+                        RelayProgress(rpg.Id, rp.ReachedRound, rp.Score, rp.Save, rp.RunOver);
+                break;
+
+            case NetMessage.RogueResult rres:      // E9/W10: a guest's PvP duel result; apply here and relay to the other computers
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var rrg) && rrg.SaidHello && Contest is { } cr && cr.Run == rres.Run)
+                        HostContestResult(rres);
+                break;
+
+            case NetMessage.RogueBoonPick rbp:     // E9/W10: a guest's boon pick; stamp the real chooser and relay
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var bpg) && bpg.SaidHello && Contest is { } cb && cb.Run == rbp.Run)
+                        RelayBoonPick(bpg.Id, rbp.BoonId);
+                break;
+
+            case NetMessage.RogueBoonVote rbv:     // E9/W10: a guest's boon vote; stamp the real voter and relay
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var bvg) && bvg.SaidHello && Contest is { } cv && cv.Run == rbv.Run)
+                        RelayBoonVote(bvg.Id, rbv.Recipient, rbv.BoonId);
                 break;
 
             case NetMessage.Say say:
@@ -962,6 +1234,11 @@ public sealed class HostLobby : Lobby
             if (Now.Tournament is not { TeamSize: > 1 }) _tournament?.Withdraw(guest.Id);
             Change(Now with { People = Now.People.Where(p => p.Id != guest.Id).ToArray(), Standing = _tournament?.State });
             Tell(new LobbyEvent.News(guest.SaidBye ? $"{name} left." : $"The line to {name} was lost."));
+            // E9/W10 (bounded): a guest who drops during a competitive run is played by the computer. The STABLE field never shrinks (the coordinator's roster is independent of the
+            // lobby people), so the pairing's no-repeat rule holds everywhere; the host marks them Left so its gate auto-arrives them, their PvP is auto-resolved and their boon picks
+            // are seeded, and opens the round if that completes the gate. GAP (banked E9-q39): the Left flag does not yet travel, so a guest's own coordinator does not know and its
+            // leaver boon picks are not seeded — full cross-computer leaver-award consistency needs a RogueLeft message.
+            if (Contest is not null) { Contest.SetLeft(guest.Id, true); OfferContestStep(); TryOpenContestRound(); }
         }
         lock (Gate) foreach (var d in _live.Values) d.Watchers.Remove(peer);
         if (duel is null) return;

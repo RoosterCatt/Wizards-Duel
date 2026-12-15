@@ -35,10 +35,10 @@ public static class GameModes
         new(Bosses, "Boss fights",
             "Four wizards stand together against eight bosses.\nPick the standard fight or the hard challenge.\nThe computer plays the wizards you leave out.",
             "mode.bosses", Solo: true, InLobby: true, ComingSoonInLobby: false),
-        // Startable alone since C5 (the run screens). Never in a lobby (spec 5.3): there it shows grey, "coming soon".
+        // Startable alone since C5 (the run screens); in a lobby since E9 (0.8.4.3): the host picks competitive or co-op (LobbyState.Roguelike).
         new(Roguelike, "Roguelike",
-            "Climb five floors, each a map of branching paths and a boss at the top.\nYour wizard keeps its level, cards and gold from fight to fight.\nPlayed alone.",
-            "mode.roguelike", Solo: true, InLobby: false, ComingSoonInLobby: true),
+            "Climb five floors, each a map of branching paths and a boss at the top.\nYour wizard keeps its level, cards and gold from fight to fight.\nAlone, racing others, or together.",
+            "mode.roguelike", Solo: true, InLobby: true, ComingSoonInLobby: false),
     };
 
     /// <summary>The mode with this id, or null.</summary>
@@ -50,6 +50,7 @@ public static class GameModes
         Net.LobbyStep.Duel => Duel,
         Net.LobbyStep.Tournament => Tournament,
         Net.LobbyStep.Bosses => Bosses,
+        Net.LobbyStep.Roguelike => Roguelike,
         _ => null,
     };
 }

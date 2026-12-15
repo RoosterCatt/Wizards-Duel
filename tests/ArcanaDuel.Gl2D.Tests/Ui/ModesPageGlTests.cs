@@ -286,7 +286,7 @@ public sealed class ModesPageGlTests : IDisposable
     }
 
     [Fact]
-    public void Roguelike_StartableSolo_AndComingSoonInLobby()
+    public void Roguelike_StartableSolo_AndStartableInLobby()
     {
         // Alone (C5): the preview and the text show, and the Go starts it.
         var solo = new ModesPage(null, Me, Pack);
@@ -315,20 +315,29 @@ public sealed class ModesPageGlTests : IDisposable
         Frame(savedUi);
         Assert.Equal("Go", saved.GoButton.Text);
 
-        // In a lobby: "Roguelike (coming soon)", greyed, and the host's Go is off too.
+        // In a lobby (E9, P5c): the plain name "Roguelike" (no "coming soon"), not greyed, and the host's Go is ON; it asks the router to take everybody to the roguelike page.
         var host = OpenHost("Zed");
         var lobby = new ModesPage(host, null, Pack);
         var lobbyUi = Mount(lobby);
         var (_, pick) = lobby.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike);
-        Assert.Equal("Roguelike (coming soon)", pick.Text);
-        Assert.True(pick.Opacity < 1);
-        Assert.False(lobby.IsAvailable(GameModes.Roguelike));
+        Assert.Equal("Roguelike", pick.Text);
+        Assert.Equal(1, pick.Opacity);
+        Assert.True(lobby.IsAvailable(GameModes.Roguelike));
         lobby.Select(GameModes.Roguelike);
         Frame(lobbyUi);
-        Assert.Equal("Roguelike (coming soon)", lobby.CornerTitle);
-        Assert.False(lobby.GoButton.IsEnabled);
+        Assert.Equal("Roguelike", lobby.CornerTitle);
+        Assert.True(lobby.GoButton.IsEnabled);
+        Assert.Equal("", lobby.Note);
         Assert.Equal("mode.roguelike", lobby.PictureId);                                                    // the preview and the text still show
         Assert.NotEmpty(lobby.AboutLines);
+        var wanted = new List<string>();
+        lobby.GoWanted += m => wanted.Add(m.Id);
+        Click(lobbyUi, lobby.GoButton);
+        Assert.Equal(new[] { GameModes.Roguelike }, wanted);
+        // And the host's own page of the lobby follows: GoTo(Roguelike) puts everybody on the roguelike step, in the competitive pick (what the router does for that Go).
+        host.GoTo(LobbyStep.Roguelike);
+        Assert.Equal(LobbyStep.Roguelike, host.State.Step);
+        Assert.Equal(RoguelikeMode.Competitive, host.State.Roguelike);
         // CONTROL: the Duel of the same lobby can be started by the host, and shows its plain name.
         lobby.Select(GameModes.Duel);
         Frame(lobbyUi);

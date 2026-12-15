@@ -71,7 +71,7 @@ public static class RunEvents
     /// <item><b>Loss</b>: the run is over; nothing is changed or given.</item>
     /// </list>
     /// </summary>
-    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null)
+    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null, Boon? boon = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -87,11 +87,12 @@ public static class RunEvents
         if (fled) return new StepResult(done, RunOver: false, OffersReward: false);
 
         var won = done;
-        var (gained, levels) = RunLevels.Gain(won, eventXp + enemyXp.Sum());
+        // [E9] An XP boon (G10/B8) scales the fight's XP; a gold boon (G9/B7) scales the gold. null (the solo path) leaves both byte-identical.
+        var (gained, levels) = RunLevels.Gain(won, eventXp + enemyXp.Sum(), boon);
         // [E4f, E3h-gold, user 2026-12-13] A PvPDuel seats one opponent since U39 but pays the gold of the fight it was before: per enemy x the count RunDuels.EnemyCount gives the node
         // (its own seeded "enemycount" purpose, the same value the pre-U39 duel seated; a fresh SeededRandom of its own, so no other roll moves). Every other fight pays per seated enemy.
         int paidEnemies = node.Kind == EventKind.PvPDuel ? RunDuels.EnemyCount(run, node) : enemyXp.Count;
-        decimal gold = (GoldBase + node.Level) * paidEnemies * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m) * GoldMultiplier;
+        decimal gold = (GoldBase + node.Level) * paidEnemies * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m) * GoldMultiplier * Boons.GoldFactor(boon);
         gained = gained with { Gold = gained.Gold + (int)Math.Round(gold, MidpointRounding.AwayFromZero) };
         return new StepResult(gained, RunOver: false, OffersReward: true) { LevelsReached = levels };
     }
@@ -118,10 +119,11 @@ public static class RunEvents
     }
 
     /// <summary>A campfire, Rest: health +60% of the maximum (capped at the maximum), the node finished. No mana.</summary>
-    public static StepResult Rest(Run run, MapNode node)
+    public static StepResult Rest(Run run, MapNode node, Boon? boon = null)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return new StepResult(Finished(Heal(run, RestHeal), node), RunOver: false, OffersReward: false);
+        // [E9] A campfire boon (G12 Deep Rest 100%, B10 Restless Night 40%) replaces the rest share; null = the normal 60%, so the solo path is unchanged.
+        return new StepResult(Finished(Heal(run, Boons.CampfireHealShare(boon, RestHeal)), node), RunOver: false, OffersReward: false);
     }
 
     /// <summary>A campfire, Strengthen: XP equal to two elites (<paramref name="eliteXp"/> is the content's XP of one elite, like the XP of
