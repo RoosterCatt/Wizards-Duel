@@ -52,6 +52,20 @@ public static class SampleContent
         return ContentPackLoader.Load(stream, LoadCardLevels());
     }
 
+    /// <summary>[E7c/U43] The starter pack re-leveled from a LIVE set of card lanes (id -> lane) in place of the embedded <c>card-lanes.json</c>: every pooled card's level box and PvP level
+    /// become its supplied lane, by the SAME overlay as <see cref="StarterPack"/> (<see cref="ContentPackMapper.WithLevels"/>, via <see cref="ContentPackLoader"/>). Identical to
+    /// <see cref="LoadStarterPack"/> but with the supplied lanes, so the pooled-vs-unpooled fallback is byte-for-byte the same code path. Solo play builds this from the roguelike pool file's
+    /// lanes (<c>RunPools.CardLanes()</c>) so the website's "Push to game" sets the levels live; online play keeps <see cref="StarterPack"/> (the embedded lanes) so every computer agrees
+    /// and the GameStamp does not move. Re-parses the embedded starter-pack.json once per call (callers cache it by the pool file's write time).</summary>
+    public static ContentPack PackWithLanes(IReadOnlyDictionary<string, int> cardLanes)
+    {
+        ArgumentNullException.ThrowIfNull(cardLanes);
+        using var stream = typeof(SampleContent).Assembly.GetManifestResourceStream(StarterPackResource)
+            ?? throw new InvalidOperationException(
+                $"Embedded resource '{StarterPackResource}' is missing from ArcanaDuel.Content.");
+        return ContentPackLoader.Load(stream, LoadCardLevels(), cardLanes);
+    }
+
     /// <summary>The level of the cards that have no <c>pvpLevel</c> (id to level), from <c>content/card-levels.json</c> (made by <c>tools/make-card-levels.py</c>).</summary>
     private static Dictionary<string, int> LoadCardLevels()
     {

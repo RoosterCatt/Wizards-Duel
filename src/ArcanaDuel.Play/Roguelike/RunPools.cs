@@ -96,6 +96,25 @@ public sealed class RunPools
     /// <summary>Every id in the Universal spell pool (<c>spells.universal</c>): a read-only view of the pool's ids.</summary>
     public IReadOnlyCollection<string> UniversalSpellIds() => _spellUniversalLane.Keys;
 
+    /// <summary>[E7c/U43] The effective lane of every card that appears in ANY spell pool (the seven school pools and the universal pool): id -> <see cref="SpellLane"/> for the card's own
+    /// school (the id's prefix, which E7 verified equals the card's school for every pooled card). This reproduces, from the LIVE pool file, exactly what <c>tools/make-card-lanes.py</c>
+    /// bakes into the embedded <c>card-lanes.json</c>, so solo play (<c>SampleContent.PackWithLanes</c>) re-levels pooled cards to their live website lanes. A card in no pool is absent.</summary>
+    public IReadOnlyDictionary<string, int> CardLanes()
+    {
+        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        void Add(string id)
+        {
+            if (map.ContainsKey(id)) return;
+            int dot = id.IndexOf('.');
+            string school = dot > 0 ? id[..dot] : id;
+            if (SpellLane(school, id) is int lane) map[id] = lane;
+        }
+        foreach (var school in _spellPoolLane.Values)
+            foreach (var id in school.Keys) Add(id);
+        foreach (var id in _spellUniversalLane.Keys) Add(id);
+        return map;
+    }
+
     /// <summary>The lowest lane a card sits at in ANY spell pool (the seven and universal); null = in none. For the dungeon's enchant and support packs.</summary>
     public int? AnySpellLane(string id)
     {

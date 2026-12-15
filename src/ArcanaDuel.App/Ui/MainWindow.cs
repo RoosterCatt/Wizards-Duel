@@ -81,7 +81,7 @@ internal sealed partial class MainWindow : Window
     internal DeckBook? Decks => _decks;
     internal DuelSession? Session => _session;
 
-    private void OpenDecks() => _decks = _player is null ? null : new DeckBook(Pack, Path.Combine(_folder, "players"), _player.Name);
+    private void OpenDecks() => _decks = _player is null ? null : new DeckBook(SoloPack, Path.Combine(_folder, "players"), _player.Name);   // [E7c] solo deck management/validation uses the live card levels
 
     private void Remember(Settings settings)
     {
@@ -147,7 +147,7 @@ internal sealed partial class MainWindow : Window
     private void ShowStart()
     {
         DisposeSession();
-        var start = new StartScreen(_lastChoices, _player, _decks, Pack);
+        var start = new StartScreen(_lastChoices, _player, _decks, SoloPack);   // [E7c] solo duel setup: live card levels
         start.Started += StartDuel;
         start.CardsWanted += () => { _lastChoices = start.Choices(); ShowCards(); };
         start.StatsWanted += () => { _lastChoices = start.Choices(); ShowStats(); };
@@ -172,7 +172,7 @@ internal sealed partial class MainWindow : Window
 
     private void ShowSchools(Action back)
     {
-        var page = new SchoolsPage(_lastChoices.Level);
+        var page = new SchoolsPage(_lastChoices.Level, SoloPack);   // [E7c] a solo info page: live card levels (parity with Gl2D)
         page.Closed += back;
         Content = page;
     }
@@ -205,7 +205,7 @@ internal sealed partial class MainWindow : Window
         var self = new ModesPerson(_player?.Name ?? "You", Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool : null,
             _player is null ? null : Badges.Worn(_player)?.Name, IsHost: false, IsMe: true);
         _run = null;
-        var page = new ModesPage(null, self, Pack, _modeId, runSaved: _player is not null && RogueStore.Exists(_player.Name));
+        var page = new ModesPage(null, self, SoloPack, _modeId, runSaved: _player is not null && RogueStore.Exists(_player.Name));   // [E7c] the solo modes page: live card levels
         page.ModeSelected += id => _modeId = id;
         page.BackPressed += ShowTitle;
         page.GoWanted += mode =>
@@ -230,11 +230,11 @@ internal sealed partial class MainWindow : Window
     /// <summary>The decks, and from there the editor. <paramref name="back"/>: where the player came from.</summary>
     private void ShowDecks(string school, int level, Action back)
     {
-        var page = new DeckPage(_decks!, Pack, school, level);
+        var page = new DeckPage(_decks!, SoloPack, school, level);   // [E7c] solo deck management/checks: live card levels
         page.Closed += back;
         page.ChangeWanted += deck =>
         {
-            var editor = new DeckEditor(_decks!, Pack, deck, level);
+            var editor = new DeckEditor(_decks!, SoloPack, deck, level);
             editor.Closed += () => ShowDecks(editor.Deck.School, level, back);     // its school may have been changed
             Content = editor;
         };
@@ -247,13 +247,13 @@ internal sealed partial class MainWindow : Window
     {
         back ??= ShowStart;
         int shownLevel = level ?? _lastChoices.Level;
-        var page = new CardPage(Pack.Spells, shownLevel, Pack);
+        var page = new CardPage(SoloPack.Spells, shownLevel, SoloPack);   // [E7c] the card browser: live card levels
         page.Closed += back;
         page.CreateDeckWanted += school =>
         {
             if (_decks is null) return;
             school = Logic.Palette.IsMainSchool(school) ? school! : Logic.Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool! : Logic.Palette.SchoolOrder[0];
-            var editor = new DeckEditor(_decks, Pack, _decks.Create(school, $"My {Logic.Palette.SchoolName(school)} deck"), shownLevel);
+            var editor = new DeckEditor(_decks, SoloPack, _decks.Create(school, $"My {Logic.Palette.SchoolName(school)} deck"), shownLevel);
             editor.Closed += () => ShowCards(back, level);
             Content = editor;
         };
@@ -263,7 +263,7 @@ internal sealed partial class MainWindow : Window
     private void ShowStats()
     {
         _player = _players.Find(_player!.Name) ?? _player;
-        var page = new StatsPage(_player, Pack.Spells);
+        var page = new StatsPage(_player, SoloPack.Spells);   // [E7c] solo stats page: live card levels
         page.Closed += ShowStart;
         Content = page;
     }
@@ -322,7 +322,7 @@ internal sealed partial class MainWindow : Window
         DisposeSession();
         var school = Palette.IsMainSchool(_lastBoss.School) ? _lastBoss.School
             : Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool! : _lastBoss.School;
-        var page = new BossPage(Pack, _lastBoss with { School = school }, _decks);
+        var page = new BossPage(SoloPack, _lastBoss with { School = school }, _decks);   // [E7c] solo boss fights: live card levels
         page.Closed += ShowModes;
         page.DecksWanted += s => { _lastBoss = page.Choices(); ShowDecks(s, BossFights.Level, ShowBosses); };
         page.Started += StartBoss;
@@ -336,7 +336,7 @@ internal sealed partial class MainWindow : Window
         DuelSession session;
         try
         {
-            session = DuelSession.Start(Pack, choices with
+            session = DuelSession.Start(SoloPack, choices with   // [E7c] solo boss fight: live card levels
             {
                 Rules = _settings.Rules, PlayerName = _player?.Name, HomeMade = _decks?.HomeMade,
                 Deck = _decks?.Chosen(choices.School) ?? choices.Deck,
@@ -363,7 +363,7 @@ internal sealed partial class MainWindow : Window
 
         DisposeSession();
         DuelSession session;
-        try { session = DuelSession.Start(Pack, Dressed(choices) with { Rules = _settings.Rules, PlayerName = _player?.Name, Decks = _decks?.ChosenDecks, HomeMade = _decks?.HomeMade }); }
+        try { session = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = _settings.Rules, PlayerName = _player?.Name, Decks = _decks?.ChosenDecks, HomeMade = _decks?.HomeMade }); }   // [E7c] solo practice duel: live card levels
         catch (Exception ex)
         {
             Fail("Could not start the duel.", ex);
@@ -531,7 +531,7 @@ internal sealed partial class MainWindow : Window
     /// <summary>A tournament against computers: a lobby that nobody can join.</summary>
     private void ShowTournament()
     {
-        var lobby = HostLobby.Alone(Pack, _player!.Name, Dressed(_lastChoices) with { SideSize = Math.Clamp(_settings.TournamentSize / 2, 1, DuelChoices.MaxSide), Rules = _settings.Rules }, out _)!;     // a player's name is always fine
+        var lobby = HostLobby.Alone(SoloPack, _player!.Name, Dressed(_lastChoices) with { SideSize = Math.Clamp(_settings.TournamentSize / 2, 1, DuelChoices.MaxSide), Rules = _settings.Rules }, out _)!;     // [E7c] an offline (solo) tournament: live card levels; a player's name is always fine
         lobby.SetTournament(_settings.TournamentRules);
         lobby.SetTournamentSize(_settings.TournamentSize);      // up to 32 (U14), not tied to the side size; the number of teams in a team tournament
         OpenLobby(lobby);
@@ -717,11 +717,12 @@ internal sealed partial class MainWindow : Window
         if (lobby.State.Tournament?.Draft is not { } rules) return;
         if (lobby.State.DraftStartUtc is null) return;          // the packs are not open yet (item 7): everybody is still getting draft-ready
         _draftStartLocal ??= DateTime.UtcNow;                   // the synced start: this client's receipt of the host's open signal
+        var draftPack = lobby is HostLobby { IsAlone: true } ? SoloPack : Pack;    // [E7c] an offline (Alone) draft uses the live solo levels; a net draft keeps the built-in levels (cross-play)
         if (_draft?.Rules != rules)
-            _draft = new DraftWork(Pack, rules, lobby.Me.Name, lobby.State.Level, _draftStartLocal.Value, rules.PlayersPick ? _draftPicks.ToArray() : null);
+            _draft = new DraftWork(draftPack, rules, lobby.Me.Name, lobby.State.Level, _draftStartLocal.Value, rules.PlayersPick ? _draftPicks.ToArray() : null);
         tournament.DraftOpened = true;
         if (!lobby.IsHost) lobby.SetReady(false);       // no tournament starts while they build
-        var page = new DraftPage(Pack, _draft, lobby.State.Level, lobby.State.Format, _settings.WarnOnDraftDone,
+        var page = new DraftPage(draftPack, _draft, lobby.State.Level, lobby.State.Format, _settings.WarnOnDraftDone,
             () => Remember(_settings with { WarnOnDraftDone = false }));
         void Back(ArcanaDuel.Core.Deck? deck)
         {
