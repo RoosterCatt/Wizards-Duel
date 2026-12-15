@@ -5222,7 +5222,7 @@
       "about": "The first deck of a new ice wizard: three of the school's first spell and one of each other school's.",
       "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
       "cards": [ { "spell": "ice.sleet-mite", "copies": 3 }, { "spell": "fire.spark", "copies": 1 }, { "spell": "storm.static-newt", "copies": 1 }, { "spell": "myth.dusk-flutter", "copies": 1 }, { "spell": "life.thistle-kit", "copies": 1 }, { "spell": "death.gloom-prick", "copies": 1 }, { "spell": "balance.abacus-beetle", "copies": 1 } ],
-      "sideDeck": [ { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.ice-cream-headache", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 }, { "spell": "ice.sapping-mist", "copies": 1 } ]
+      "sideDeck": [ { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.ice-cream-headache", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 }, { "spell": "ice.look-over-there", "copies": 1 } ]
     },
     {
       "id": "deck.rogue-start-ice-50", "name": "Ice Start Deck 50", "school": "ice",
@@ -5362,7 +5362,7 @@
       "about": "The first deck of a new death wizard: three of the school's first spell and one of each other school's.",
       "maxCards": 14, "maxCopies": 3, "maxSchoolCopies": 3, "maxTreasure": 5,
       "cards": [ { "spell": "death.gloom-prick", "copies": 3 }, { "spell": "fire.spark", "copies": 1 }, { "spell": "ice.sleet-mite", "copies": 1 }, { "spell": "storm.static-newt", "copies": 1 }, { "spell": "myth.dusk-flutter", "copies": 1 }, { "spell": "life.thistle-kit", "copies": 1 }, { "spell": "balance.abacus-beetle", "copies": 1 } ],
-      "sideDeck": [ { "spell": "death.sniffly-heart", "copies": 1 }, { "spell": "death.three-day-flu", "copies": 1 }, { "spell": "balance.threefold-ward", "copies": 1 }, { "spell": "fire.flare-edge", "copies": 1 }, { "spell": "ice.hailcloak", "copies": 1 } ]
+      "sideDeck": [ { "spell": "balance.threefold-ward", "copies": 1 }, { "spell": "fire.flare-edge", "copies": 1 }, { "spell": "ice.hailcloak", "copies": 1 }, { "spell": "ice.hoarfrost-snare", "copies": 1 }, { "spell": "ice.restoring-veil", "copies": 1 } ]
     },
     {
       "id": "deck.rogue-start-death-50", "name": "Death Start Deck 50", "school": "death",
@@ -5431,7 +5431,7 @@
       "id": "deck.rogue.wandering-dust-bunny", "name": "Wandering Dust Bunny (enemy deck)", "school": "death",
       "about": "A small, grumpy thing of the first floor.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "death.three-day-flu", "copies": 4 }, { "spell": "death.gloom-prick", "copies": 3 }, { "spell": "death.sniffly-heart", "copies": 3 } ]
+      "cards": [ { "spell": "death.grave-edge", "copies": 2 }, { "spell": "death.ill-omen", "copies": 2 }, { "spell": "death.mortal-snare", "copies": 2 }, { "spell": "death.gloom-prick", "copies": 2 }, { "spell": "death.restless-plate", "copies": 2 }, { "spell": "death.shroud-veil", "copies": 2 } ]
     },
     {
       "id": "deck.rogue.candlewick-scout", "name": "Candlewick Scout (enemy deck)", "school": "fire",
@@ -5449,7 +5449,7 @@
       "id": "deck.rogue.gravel-sphinx-intern", "name": "Gravel Sphinx Intern (enemy deck)", "school": "ice",
       "about": "A small, grumpy thing of the first floor.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "ice.hailcloak", "copies": 2 }, { "spell": "ice.hoarfrost-snare", "copies": 2 }, { "spell": "ice.ice-cream-headache", "copies": 2 }, { "spell": "ice.look-over-there", "copies": 2 }, { "spell": "ice.restoring-veil", "copies": 2 }, { "spell": "ice.sapping-mist", "copies": 2 }, { "spell": "ice.sleet-mite", "copies": 2 }, { "spell": "ice.icicle-eel", "copies": 2 }, { "spell": "ice.rimeball-lob", "copies": 2 } ]
+      "cards": [ { "spell": "ice.hailcloak", "copies": 2 }, { "spell": "ice.hoarfrost-snare", "copies": 2 }, { "spell": "ice.ice-cream-headache", "copies": 2 }, { "spell": "ice.look-over-there", "copies": 2 }, { "spell": "ice.restoring-veil", "copies": 2 }, { "spell": "ice.sleet-mite", "copies": 2 }, { "spell": "ice.icicle-eel", "copies": 2 }, { "spell": "ice.rimeball-lob", "copies": 2 } ]
     },
     {
       "id": "deck.rogue.thundercloud-doorman", "name": "Thundercloud Doorman (enemy deck)", "school": "storm",
@@ -5509,7 +5509,7 @@
       "id": "deck.rogue.lord-deadly-berry", "name": "Lord Deadly Berry (enemy deck)", "school": "death",
       "about": "A big thing of the first floor. It does not like visitors.",
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
-      "cards": [ { "spell": "death.three-day-flu", "copies": 2 }, { "spell": "death.gloom-prick", "copies": 2 }, { "spell": "death.sniffly-heart", "copies": 2 }, { "spell": "death.marrow-leech", "copies": 2 }, { "spell": "death.grave-edge", "copies": 2 }, { "spell": "death.restless-plate", "copies": 2 }, { "spell": "death.dull-scythe", "copies": 2 }, { "spell": "death.hollow-dirge", "copies": 2 }, { "spell": "death.shroud-veil", "copies": 2 } ]
+      "cards": [ { "spell": "death.gloom-prick", "copies": 2 }, { "spell": "death.sniffly-heart", "copies": 2 }, { "spell": "death.marrow-leech", "copies": 2 }, { "spell": "death.grave-edge", "copies": 2 }, { "spell": "death.restless-plate", "copies": 2 }, { "spell": "death.hollow-dirge", "copies": 2 }, { "spell": "death.shroud-veil", "copies": 2 } ]
     },
     {
       "id": "deck.rogue.dr-von-sparkenstein", "name": "Dr. Von Sparkenstein (enemy deck)", "school": "storm",

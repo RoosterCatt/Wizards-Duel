@@ -161,8 +161,9 @@ public class RewardSpecialSlotTests
                 if (special.IsEnchant) enchantOffers++;
             }
         }
-        // The enchantments are eligible from their level (the sun cards are level 50 and up): half of the special slots at 50 and 180, none at 10.
-        if (level >= 50) Assert.InRange(enchantOffers / 7000.0, 0.45, 0.55); else Assert.Equal(0, enchantOffers);
+        // The enchantments are eligible from their lane. E7 (U24): the sun enchants now sit in lanes 5 to 45 (was all level 50 and up), so half of the special slots at 50 and 180 as before, and at level 10
+        // only Reading Glasses (lane 5) is eligible: the special slot rolls "enchantment" on the same first roll for every school, so MEASURED exactly 3500 of the 7000 slots (was 0 when none was below 50).
+        if (level >= 50) Assert.InRange(enchantOffers / 7000.0, 0.45, 0.55); else Assert.Equal(3500, enchantOffers);
     }
 
     [Fact]
@@ -172,10 +173,18 @@ public class RewardSpecialSlotTests
         var enchants = pack.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.Level is >= 1 && s.IsEnchant).ToArray();
         int lowest = enchants.Min(s => s.Level!.Value);
         Assert.True(lowest > 1, "the premise: no enchantment is rewardable at the very first levels");
-        foreach (int level in new[] { 1, 8, 20, 35, lowest - 1 })
+        // E7 (U24): the sun enchants now sit in lanes 5 to 45 (E7-q5), so the sweep is every level STRICTLY below the lowest lane (it was the fixed list 1, 8, 20, 35, lowest - 1,
+        // which is now at or above lanes 5 and 20/35 and no longer "below").
+        foreach (int level in Enumerable.Range(1, lowest - 1))
             foreach (string school in DuelSetup.Schools)
                 for (int seed = 1; seed <= 60; seed++)
                     Assert.DoesNotContain(Rewards.CardPick(Fx.RunOf(school, level), pack, seed), s => s.IsEnchant);
+        // CONTROL (the boundary): one level up, at the lowest lane, an enchantment is eligible for every school; one level down, none is.
+        foreach (string school in DuelSetup.Schools)
+        {
+            Assert.Contains(Rewards.Eligible(pack, school, lowest), s => s.IsEnchant);
+            Assert.DoesNotContain(Rewards.Eligible(pack, school, lowest - 1), s => s.IsEnchant);
+        }
         // At and above that level they are offered, never above the run's level.
         var offered = new List<Spell>();
         for (int seed = 1; seed <= 400; seed++) offered.AddRange(Rewards.CardPick(Fx.RunOf("fire", lowest + 3), pack, seed).Where(s => s.IsEnchant));
@@ -302,5 +311,6 @@ public class RewardSpecialSlotTests
         Assert.Equal(PacksDigestWithVersionFilter, digest);
     }
 
-    private const string PacksDigestWithVersionFilter = "FC13348B054F162F";   // E3 U2 re-pin (was 05C1581EB44ACF85 before the VersionOf filter)
+    // E7 (U24) re-pin: was FC13348B054F162F. A card's level is now its website lane (card-lanes.json), which changes which cards are eligible at level 10, 50 and 150, so the ids these calls give moved.
+    private const string PacksDigestWithVersionFilter = "03E242DC8640DBE6";   // E3 U2 re-pin (was 05C1581EB44ACF85 before the VersionOf filter), then E7 U24 (was FC13348B054F162F)
 }

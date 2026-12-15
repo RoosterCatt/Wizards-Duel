@@ -170,10 +170,12 @@ public class RunGearTests
         // RE-PINNED for E1/U12 ("pvp" only): the "pvp" duel is a level-20 PvPDuel, now in the mid band (15-30), where the enemy count is a seeded 50/50. For this run (storm, seed 9,
         // arc 1, node 4) the roll gives ONE enemy instead of two, so the duel is now "B r2"/"3594A85B91944433" (was "B r3"/"010551EFEA231AD4"). PROVEN by A/B: forcing the mid band
         // back to two reproduced the old hash exactly, so only the enemy count moved it. Every other entry is a level outside 15-30 and is unchanged.
+        // E7 (U24) RE-PINNED ("pvp" only): "B r2" is unchanged but the hash moved from 3594A85B91944433 to FFC7BD1924575ECB, because the PvP level filter now reads each card's website lane
+        // (Spell.PvPLevel from card-lanes.json), which changes the PvP level filter in this level-20 duel. The other four duels did not move.
         var pinned = new[]
         {
             ("regular", "A r8", "B293E61DCF3A766B"), ("dungeon elite", "B r2", "D54E75723DCF01C1"), ("team", "A r6", "273EF7A776E2C333"),
-            ("pvp", "B r2", "3594A85B91944433"), ("floor 2", "B r7", "54915F71BED384B5"),
+            ("pvp", "B r2", "FFC7BD1924575ECB"), ("floor 2", "B r7", "54915F71BED384B5"),
         };
         var got = NoGearDuels().Select(d => (d.Name, Digest: Digest(d.Run, d.Duel))).ToArray();
         Assert.Equal(pinned.Select(p => p.Item1), got.Select(g => g.Name));

@@ -178,13 +178,19 @@ public class DungeonPackKindTests
     }
 
     [Fact]
-    public void TheRealCardFile_BelowLevel50_NoEnchantCardExists_SoThatKindIsNotOffered()
+    public void TheRealCardFile_EnchantCardsExistFromTheirLane_SoTheKindIsOfferedFromThatLevel()
     {
-        // MEASURED on the card file: the enchantment cards are level 50 ones, so an Enchant pack is never offered below 50 (not even as the seeded "other"). The choice below 50 is
-        // Universal (the snapshot has low-level cards) + the seven schools + the seeded "other" (Support only when it rolls Support; a school is already shown).
+        // E7 (U24) REWRITTEN (was TheRealCardFile_BelowLevel50_NoEnchantCardExists_SoThatKindIsNotOffered): a card's level is now its website lane (card-lanes.json), and the sun enchants sit in lanes 5 to 45
+        // (E7-q5: Reading Glasses 5, Pinch of Salt 15, Bigger Glasses 20, Spoonful of Mustard 30, Telescope Hat 35, Bowl of Chili 45; the other enchants stay at 50 and up). So the premise "no enchant card below 50" is gone: an
+        // Enchant pack is not offered BELOW the lowest enchant lane (not even as the seeded "other"), and is offered from that lane up when the "other" rolls it. The choice at every level is still
+        // Universal (when it has a card at the level) + the seven schools + the seeded "other" (Support only when it rolls Support; a school is already shown).
         var real = SampleContent.StarterPack;
-        Assert.All(real.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.IsEnchant && s.Level is not null), s => Assert.True(s.Level >= 50, s.Id));
-        for (int level = 1; level < 50; level += 7)
+        var enchants = real.Spells.Where(s => s.GoesInDecks && !s.ItemOnly && s.IsEnchant && s.Level is not null).ToArray();
+        int lowest = enchants.Min(s => s.Level!.Value);
+        Assert.Equal(5, lowest);                                                                   // MEASURED on the card file (Reading Glasses)
+        Assert.Equal(6, enchants.Count(s => s.Level < 50));                                        // the six sun enchants placed below 50
+        var levels = Enumerable.Range(1, 49).Where(l => l % 7 == 1 || l == lowest - 1 || l == lowest).ToArray();   // 1, 4, 5, 8, 15, ... 43, 50 is the control below
+        foreach (int level in levels)
         {
             var run = Wizard("fire", level);
             var node = Fx.Node(level, EventKind.Dungeon, 3);
@@ -193,19 +199,44 @@ public class DungeonPackKindTests
             bool hasUniversal = Rewards.PackOfKind(run, real, "universal", 1).Count > 0;           // the snapshot's lowest cards may be above a very low level
             Assert.Equal(hasUniversal, kinds.Contains("universal"));                               // Universal is offered exactly when it has a card at this level
             foreach (var sch in new[] { "fire", "ice", "storm", "myth", "life", "death", "balance" }) Assert.Contains(sch, kinds);
-            Assert.DoesNotContain("enchant", kinds);                                               // no enchant card below 50, so the kind is never offered
+            // The Enchant kind: only when the "other" rolls it AND an enchant card is at or below the level (the lowest lane).
+            if (other == "enchant" && level >= lowest) Assert.Contains("enchant", kinds); else Assert.DoesNotContain("enchant", kinds);
             if (other == "support") Assert.Contains("support", kinds); else Assert.DoesNotContain("support", kinds);
         }
-        // CONTROL: at 50 the enchantment pack appears when the "other" rolls it (the not-offered rule is about the data, not a hole in the code).
+        // CONTROL (below the lowest lane): when the "other" rolls Enchant at a level under the lowest lane, the kind is still not offered (the not-offered rule is the data, and it is really exercised).
+        int rolledBelow = 0;
+        for (int seed = 1; seed <= 60; seed++)
+        {
+            var run = Wizard("fire", lowest - 1, seed);
+            var node = Fx.Node(lowest - 1, EventKind.Dungeon, seed);
+            if (Rewards.OtherKind(run, RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other")) != "enchant") continue;
+            rolledBelow++;
+            Assert.DoesNotContain(RunEvents.DungeonRewards(run, node, real).Packs, p => p.Kind == "enchant");
+        }
+        Assert.True(rolledBelow > 0, "the control must roll Enchant as the other at least once");
+        // CONTROL (at the lowest lane): the enchantment pack appears when the "other" rolls it, and holds only enchants at or below the level.
         bool enchantSeen = false;
         for (int seed = 1; seed <= 60 && !enchantSeen; seed++)
+        {
+            var run = Wizard("fire", lowest, seed);
+            var node = Fx.Node(lowest, EventKind.Dungeon, seed);
+            if (Rewards.OtherKind(run, RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other")) != "enchant") continue;
+            var pk = RunEvents.DungeonRewards(run, node, real).Packs.FirstOrDefault(p => p.Kind == "enchant");
+            if (pk is null) continue;
+            enchantSeen = true;
+            Assert.All(pk.Cards, c => Assert.True(c.IsEnchant && c.Level <= lowest, c.Id));
+        }
+        Assert.True(enchantSeen);
+        // CONTROL (at 50, as before): the enchantment pack still appears when the "other" rolls it.
+        bool enchantAt50 = false;
+        for (int seed = 1; seed <= 60 && !enchantAt50; seed++)
         {
             var run = Wizard("fire", 50, seed);
             var node = Fx.Node(50, EventKind.Dungeon, seed);
             if (Rewards.OtherKind(run, RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other")) == "enchant")
-                enchantSeen = RunEvents.DungeonRewards(run, node, real).Packs.Any(p => p.Kind == "enchant");
+                enchantAt50 = RunEvents.DungeonRewards(run, node, real).Packs.Any(p => p.Kind == "enchant");
         }
-        Assert.True(enchantSeen);
+        Assert.True(enchantAt50);
     }
 
     [Fact]

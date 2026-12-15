@@ -10,7 +10,8 @@ namespace ArcanaDuel.Tests;
 /// </summary>
 public class BorrowedCardSwapTests
 {
-    private static ContentPack Pack => SampleContent.StarterPack;
+    // E7/U24: the website-lane overlay changes runtime Level/PvPLevel; this golden verifies the authored card file / card-levels research, so it loads the pre-overlay pack. The overlay is pinned by CardLaneTests.
+    private static ContentPack Pack => SampleContent.StarterPackNoLanes;
     private static Spell S(string id) => Pack.Spell(id);
 
     private static Combatant Mage(string school, int pips = 7, IReadOnlyDictionary<string, double>? resist = null) =>

@@ -12,13 +12,16 @@ namespace ArcanaDuel.Content;
 internal static class ContentPackMapper
 {
     /// <param name="cardLevels">The level of each card that has no <c>pvpLevel</c> (id to level), or null for none: <see cref="Spell.Level"/>.</param>
-    public static ContentPack Map(ContentPackDto dto, IReadOnlyDictionary<string, int>? cardLevels = null)
+    /// <param name="cardLanes">The website pool lane of each pooled card (id to lane), or null for none: a pooled card takes its lane as
+    /// <see cref="Spell.Level"/> (and <see cref="Spell.PvPLevel"/> when that stays a valid flag — see <see cref="WithLevels"/>), overriding
+    /// <paramref name="cardLevels"/> for that card (U24).</param>
+    public static ContentPack Map(ContentPackDto dto, IReadOnlyDictionary<string, int>? cardLevels = null, IReadOnlyDictionary<string, int>? cardLanes = null)
     {
         // Absent/null gear, decks, characters or encounters => empty lists (all optional in the format).
         // Gear and decks are mapped first: characters resolve their gear/deck ids against these lists.
         var gear = (dto.Gear ?? Array.Empty<GearDto?>()).Select(MapGear).ToList();
         var decks = (dto.Decks ?? Array.Empty<DeckDto?>()).Select(MapDeck).ToList();
-        var spells = WithLevels(Named(dto.Spells!.Select(MapSpell).ToList()), cardLevels);
+        var spells = WithLevels(Named(dto.Spells!.Select(MapSpell).ToList()), cardLevels, cardLanes);
         var minionSpells = (dto.MinionSpells ?? Array.Empty<SpellDto?>()).Select(MapSpell).ToList();
         var minions = (dto.Minions ?? Array.Empty<MinionDto?>()).Select(m => MapMinion(m!, id => minionSpells.Find(s => s.Id == id) ?? spells.First(s => s.Id == id))).ToList();
         var shapes = (dto.Shapes ?? Array.Empty<ShapeDto?>()).Select(s => MapShape(s!, id => minionSpells.Find(x => x.Id == id) ?? spells.First(x => x.Id == id))).ToList();
@@ -43,14 +46,27 @@ internal static class ContentPackMapper
     }
 
     /// <summary>The level of the card's level box: its own <c>pvpLevel</c>, else the card-levels map. A version without a <c>pvpLevel</c> of its own
-    /// takes its card's level (so a version never says another level than the card it is a version of); one with its own keeps it.</summary>
-    private static List<Spell> WithLevels(List<Spell> spells, IReadOnlyDictionary<string, int>? cardLevels)
+    /// takes its card's level (so a version never says another level than the card it is a version of); one with its own keeps it.
+    /// <para>[U24] The website pool lane wins over all of that: a card in <paramref name="cardLanes"/> takes its lane as <see cref="Spell.Level"/> (0 included),
+    /// and as <see cref="Spell.PvPLevel"/> too when it is 1+ and the card is PvP-allowed; a lane-0 PvP card means "any level" (null), and a pvp:false card keeps its
+    /// own PvP level (the PvP flag is left as the file set it). An unpooled version of a pooled card follows the card's lane. A card in no pool keeps the behaviour above.</para></summary>
+    private static List<Spell> WithLevels(List<Spell> spells, IReadOnlyDictionary<string, int>? cardLevels, IReadOnlyDictionary<string, int>? cardLanes = null)
     {
         int? Own(Spell s) => s.PvPLevel ?? (cardLevels is not null && cardLevels.TryGetValue(s.Id, out int n) ? (int?)n : null);
+        int? Lane(Spell s) => cardLanes is not null && cardLanes.TryGetValue(s.Id, out int l) ? l
+            : (s.VersionOf is not null && cardLanes is not null && cardLanes.TryGetValue(s.VersionOf, out int lb) ? lb : (int?)null);
         var byId = spells.ToDictionary(s => s.Id);
         for (int i = 0; i < spells.Count; i++)
         {
             var s = spells[i];
+            if (Lane(s) is int L)
+            {
+                // [U24, E7-q3] The box always shows the lane (0 included). The PvP level stays a valid flag: a pvp:false card keeps its own
+                // (no PvP flag is invented for it), a lane-0 card means "any level" which is null (the validator forbids pvpLevel 0), else the lane.
+                int? pvp = !s.AllowedInPvP ? s.PvPLevel : (L >= 1 ? (int?)L : null);
+                spells[i] = s with { Level = L, PvPLevel = pvp };
+                continue;
+            }
             int? level = s.PvPLevel is null && s.VersionOf is not null && byId.TryGetValue(s.VersionOf, out var card) ? Own(card) : Own(s);
             if (level != s.Level) spells[i] = s with { Level = level };
         }

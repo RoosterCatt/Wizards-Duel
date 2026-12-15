@@ -13,7 +13,8 @@ namespace ArcanaDuel.Tests;
 /// </summary>
 public class Cards50CardTests
 {
-    private static readonly ContentPack Pack = SampleContent.StarterPack;
+    // E7/U24: the website-lane overlay changes runtime Level/PvPLevel; this golden verifies the authored card file / card-levels research, so it loads the pre-overlay pack. The overlay is pinned by CardLaneTests.
+    private static readonly ContentPack Pack = SampleContent.StarterPackNoLanes;
 
     /// <summary>The cards up to this batch; the 226 of version 0.6 after them have their own table (Cards226Tests).</summary>
     private static readonly Spell[] Older = Pack.Spells.Take(113).ToArray();

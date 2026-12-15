@@ -205,44 +205,46 @@ public class W3DuelGoldenTests
     [Fact]
     public void A_full_PvP_duel_with_treasure_draws_a_discard_a_fizzle_and_the_level_filter_ends_with_an_exact_script()
     {
-        // The pack makes this encounter alternating PvP. In PvP a card needs the wizard's level.
-        // Cinder Adept (level 2) keeps: 3 Flint Flick (#1-3), 2 Cinder Strike (#6 #7), Scorch Lance (#10) = 6 cards, so its
-        // whole deck is its opening hand, in deck order, with no roll. Left out: Triple Tinder x2 (level 40), Smolder x2 (not in
-        // PvP), Ember Plume (40), Wildfire Sweep (not in PvP), Tally Reset (level 20) and the treasure Triple Tinder (#14):
-        // out [4 5 8 9 11 12 13 14]. Brine Warden (level 1) keeps Rimeball Lob x2 (#4 #5, no limit), Restoring Veil x2 (#8 #9)
-        // and Sapping Mist (#10, level 1: equal is allowed) = 5 cards, no roll. Left out: Tidewall x3 (40), Whiteout Squall x2
-        // (not in PvP), Tally Reset (20): out [1 2 3 6 7 11]. Starting side: the one roll, 0.2 < 0.5 = Team A (the Adept).
-        // The Warden, going second, gets an extra pip.
+        // E7 (U24): re-authored. The pack makes this encounter alternating PvP, where a card needs the wizard's level, and since U24
+        // that level is the card's website lane (content/card-lanes.json). Cinder Adept (level 2) keeps only the cards whose lane is
+        // 2 or lower: 3 Flint Flick (#1-3, lane 0) = 3 cards, so its whole main deck is its opening hand, in deck order, with no
+        // roll. Left out (above level 2 or not in PvP): Triple Tinder x2 (#4 #5), Cinder Strike x2 (#6 #7, lane 10), Smolder x2
+        // (#8 #9), Scorch Lance (#10, lane 5), Ember Plume (#11), Wildfire Sweep (#12), Tally Reset (#13), and from the side deck
+        // Triple Tinder (#14) and Scorch Lance (#16): out [4 5 6 7 8 9 10 11 12 13 14 16], leaving the side deck [#15 Flare Edge].
+        // Brine Warden (level 1) keeps Tidewall x3 (#1-3, lane 0), Restoring Veil x2 (#8 #9, lane 1) = 5 cards, no roll; its side
+        // deck keeps Restoring Veil (#12) and Hailcloak (#13, lane 1) = [#12, #13]. Left out: Rimeball Lob x2 (#4 #5, lane 10),
+        // Whiteout Squall x2 (#6 #7), Sapping Mist (#10, lane 15), Tally Reset (#11) and the side Sapping Mist (#14).
+        // Starting side: the one roll, 0.2 < 0.5 = Team A (the Adept). The Warden, going second, gets an extra pip.
+        // With no attack but Flint Flick the Adept cannot finish a 630 health Warden behind its wards, so the script ends on the
+        // round limit (4 rounds): it still shows a discard, a treasure draw, a fizzle, a ward-met hit and a charm.
         Combatant adept = null!, warden = null!;
         var adeptHow = new W3Kit.Play(
-            // Turn 1: throw away Scorch Lance, draw a treasure card (side [#15 Flare Edge, #16 Scorch Lance]: roll 0.0 = #15),
-            // cast Cinder Strike #6: roll 0.9 >= .75 fizzles. The pips stay (4) and the card goes back to the main deck.
-            (_, c) => { Throw(c, 10); c.DrawTreasure(out Card? _); return DuelAction.Cast(InHand(c, 6), warden); },
-            (_, c) => DuelAction.Cast(InHand(c, 1), warden),     // Turn 2: Flint Flick
+            // Turn 1: throw away a Flint Flick (#3), draw a treasure card (the side deck is only [#15 Flare Edge]: no roll),
+            // cast Flint Flick #1: roll 0.9 >= .75 fizzles. The pips stay and the card goes back to the main deck.
+            (_, c) => { Throw(c, 3); c.DrawTreasure(out Card? _); return DuelAction.Cast(InHand(c, 1), warden); },
+            (_, c) => DuelAction.Cast(InHand(c, 2), warden),     // Turn 2: Flint Flick #2
             (self, c) => DuelAction.Cast(InHand(c, 15), self),   // Turn 3: the treasure Flare Edge on itself
-            (_, c) => DuelAction.Cast(InHand(c, 7), warden),     // Turn 4: Cinder Strike
-            (_, c) => DuelAction.Cast(InHand(c, 6), warden));    // Turn 5: Cinder Strike again
+            (_, c) => DuelAction.Cast(InHand(c, 1), warden));    // Turn 4: Flint Flick #1 again
         var wardenHow = new W3Kit.Play(
             (self, c) => DuelAction.Cast(InHand(c, 8), self),    // Turn 1: Restoring Veil: 70% shields on fire and on storm
-            (self, c) =>                                         // Turn 2: throw away a Rimeball Lob, draw a treasure card, cast it
+            (self, c) =>                                         // Turn 2: throw away a Tidewall, draw a treasure card, cast it
             {
-                Throw(c, 4);
-                c.DrawTreasure(out var t);                       // side [#12 Veil, #13 Hailcloak, #14 Sapping Mist]: Pick(1, 3)
+                Throw(c, 1);
+                c.DrawTreasure(out var t);                       // side [#12 Restoring Veil, #13 Hailcloak]: Pick(1, 2) = #13
                 return DuelAction.Cast(t!, self);
             },
-            (_, c) => DuelAction.Cast(InHand(c, 10), adept),     // Turn 3: Sapping Mist on the Adept (a weakness on ICE only)
+            (self, c) => DuelAction.Cast(InHand(c, 2), self),    // Turn 3: Tidewall (a 45% shield against every school)
             W3Kit.Pass);                                         // Turn 4: pass
         double[] rolls =
         [
             0.2,                                                 // starting side
-            0.0, 0.9,                                            // Adept 1: treasure draw, Cinder Strike fizzles
+            0.9,                                                 // Adept 1: Flint Flick fizzles
             0.5,                                                 // Warden 1: Restoring Veil (accuracy 1.0)
             0.3, 0.5, 0.9,                                       // Adept 2: Flint Flick hits, range 0.5 = 80 + 20 = 100, crit roll
-            Pick(1, 3), 0.5,                                     // Warden 2: treasure draw = #13 Hailcloak, cast it
+            Pick(1, 2), 0.5,                                     // Warden 2: treasure draw = #13 Hailcloak, cast it
             0.5,                                                 // Adept 3: Flare Edge
-            0.5,                                                 // Warden 3: Sapping Mist
-            0.2, 0.5, 0.9,                                       // Adept 4: Cinder Strike hits, 295 + 30 = 325, crit roll
-            0.2, 0.5, 0.9,                                       // Adept 5: Cinder Strike hits, 325, crit roll
+            0.5,                                                 // Warden 3: Tidewall
+            0.3, 0.5, 0.9,                                       // Adept 4: Flint Flick hits, 100, crit roll
         ];
 
         var enc = Pack.EncounterById("enc.fire-vs-ice");
@@ -251,57 +253,55 @@ public class W3DuelGoldenTests
         warden = state.TeamB[0];
         var events = new List<DuelEvent>();
         var rng = new ScriptedRandom(rolls);
-        new DuelEngine(rng).Run(state, controllers, 20, enc.Format, null, events.Add);
+        new DuelEngine(rng).Run(state, controllers, 4, enc.Format, null, events.Add);
 
         Assert.Equal(0, rng.Remaining);
         Assert.Equal(DuelFormat.PvPAlternating, enc.Format);
         // Damage: Flint Flick 100, but the Warden's fire ward meets it first: pierce 2% leaves a 68% shield, 100 x 0.32 = 32
-        // (health 630 -> 598; the storm ward from the same card is not for fire). Flare Edge: +35% on fire. Cinder Strike
-        // #7: 325 x 1.35 = 438.75 -> 439 (598 -> 159; Sapping Mist weakens ice only, the Hailcloak guards ice only).
-        // Cinder Strike #6: 325 against 159 left: the Warden is defeated. Pips: Adept 3 +1 (round 1) = 4, +1 after each of
-        // turns 1-4, minus 1 (Flint Flick) and 3 + 3 (the Cinder Strikes) = 1. The Warden: 3 +1 (second side) +1 +1 +1 =
-        // 7, full for the rest.
+        // (health 630 -> 598; the storm ward from the same card is not for fire). That ward is used up. Flare Edge: +35% on fire.
+        // Flint Flick again: 100 x 1.35 = 135; the Warden's Tidewall (45% against every school, 43% after the 2% pierce) is the ward
+        // left that matches, 135 x 0.57 = 76.95 -> 77 (598 -> 521); the Hailcloak guards ice only. Pips: Adept 3 +1 (round 1) = 4,
+        // +1 after each of turns 1-4 = 8, minus 1 + 1 (the two landed Flint Flicks; the fizzle costs nothing) = 6. The Warden: 3 +1
+        // (second side) +1 +1 +1 +1 = 8, minus 1 (Tidewall) = 7.
         Assert.Equal(new[]
         {
             "start team 0: Cinder Adept, Brine Warden",
             "pip Brine Warden",
-            "draw Cinder Adept: #1 Flint Flick, #2 Flint Flick, #3 Flint Flick, #6 Cinder Strike, #7 Cinder Strike, #10 Scorch Lance",
-            "draw Brine Warden: #4 Rimeball Lob, #5 Rimeball Lob, #8 Restoring Veil, #9 Restoring Veil, #10 Sapping Mist",
+            "draw Cinder Adept: #1 Flint Flick, #2 Flint Flick, #3 Flint Flick",
+            "draw Brine Warden: #1 Tidewall, #2 Tidewall, #3 Tidewall, #8 Restoring Veil, #9 Restoring Veil",
             "round 1",
             "pip Cinder Adept", "pip Brine Warden",
-            "discard Cinder Adept: #10 Scorch Lance",
+            "discard Cinder Adept: #3 Flint Flick",
             "treasure Cinder Adept: #15 Flare Edge*",
-            "cast Cinder Adept #6 Cinder Strike Fizzled",
+            "cast Cinder Adept #1 Flint Flick Fizzled",
             "pip Cinder Adept",
-            "draw Cinder Adept: #6 Cinder Strike",
+            "draw Cinder Adept: #1 Flint Flick",
             "cast Brine Warden #8 Restoring Veil Resolved: Brine Warden -0 +0",
             "pip Brine Warden",
             "round 2",
-            "cast Cinder Adept #1 Flint Flick Resolved: Brine Warden -32 +0",
+            "cast Cinder Adept #2 Flint Flick Resolved: Brine Warden -32 +0",
             "pip Cinder Adept",
-            "discard Brine Warden: #4 Rimeball Lob",
+            "discard Brine Warden: #1 Tidewall",
             "treasure Brine Warden: #13 Hailcloak*",
             "cast Brine Warden #13 Hailcloak* Resolved: Brine Warden -0 +0",
             "pip Brine Warden",
             "round 3",
             "cast Cinder Adept #15 Flare Edge* Resolved: Cinder Adept -0 +0",
             "pip Cinder Adept",
-            "cast Brine Warden #10 Sapping Mist Resolved: Cinder Adept -0 +0",
+            "cast Brine Warden #2 Tidewall Resolved: Brine Warden -0 +0",
+            "pip Brine Warden",
             "round 4",
-            "cast Cinder Adept #7 Cinder Strike Resolved: Brine Warden -439 +0",
+            "cast Cinder Adept #1 Flint Flick Resolved: Brine Warden -77 +0",
             "pip Cinder Adept",
             "pass Brine Warden ChoseTo",
-            "round 5",
-            "cast Cinder Adept #6 Cinder Strike Resolved: Brine Warden -325 +0",
-            "defeated Brine Warden",
-            "over: Cinder Adept win after 5 rounds",
+            "over: no winner after 4 rounds",
         }, events.Select(Show));
 
-        // Adept: hand 2 3 (it cast #1 #7 #6, the used treasure #15 is out, and #10 was thrown away); 1 treasure card left.
-        // Warden: hand [5 9], discards 8 (cast) 4 (thrown) 10 (cast), the Hailcloak #13 is out; Tidewall, Whiteout Squall and
-        // Tally Reset were left out at the start. Two treasure cards are left in its side deck.
-        Assert.Equal("Cinder Adept: health 600, pips 1+0, hand [2 3] discard [10 1 7 6] out [4 5 8 9 11 12 13 14 15] main 0 side 1", State(adept));
-        Assert.Equal("Brine Warden: health 0, pips 7+0, hand [5 9] discard [8 4 10] out [1 2 3 6 7 11 13] main 0 side 2", State(warden));
+        // Adept: nothing left in hand (it threw #3, cast #2 and #1 and the used treasure #15 is out; the fizzled #1 came back
+        // and was drawn again), the side deck is empty. Warden: hand [3 9]; discards 8 (cast) 1 (thrown) 2 (cast); the Hailcloak
+        // #13 is out beside the cards the level filter left out at the start; the Restoring Veil #12 is still in its side deck.
+        Assert.Equal("Cinder Adept: health 600, pips 6+0, hand [] discard [3 2 1] out [4 5 6 7 8 9 10 11 12 13 14 16 15] main 0 side 0", State(adept));
+        Assert.Equal("Brine Warden: health 521, pips 7+0, hand [3 9] discard [8 1 2] out [4 5 6 7 10 11 14 13] main 0 side 1", State(warden));
     }
 
     [Fact]

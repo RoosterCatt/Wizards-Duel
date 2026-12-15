@@ -25,15 +25,18 @@ public class Row1PinTests
         return $"seed={seed} {rd.Plan.Format} P[{player}] elite[{string.Join(",", rd.EnemyElite)}] B[{enemies}]";
     }
 
-    /// <summary>The fingerprints captured on the pristine C8 tree (commit 45dc71d + Wave 1+2, BEFORE N3 and the threshold move). Row 1 is untouched by Wave 1+2.</summary>
+    /// <summary>The fingerprints captured on the pristine C8 tree (commit 45dc71d + Wave 1+2, BEFORE N3 and the threshold move). Row 1 is untouched by Wave 1+2.
+    /// E7 (U24) RE-PINNED: the Wandering Dust Bunny's deck was regenerated under the lane rule (E7-q4: the old three-card deck of three-day-flux x4, gloom-prick x3 and
+    /// sniffly-heart x3 became six two-copy cards, 12 in all). Only the bunny's deck text moved: the player seat (school, level, health, deck id, 9 cards),
+    /// the format, the elite flags and the row-1 level exemption are unchanged for all six seeds.</summary>
     private static readonly string[] Expected =
     {
-        "seed=1 PvE P[fire,1,415,deck.rogue-start-fire,9] elite[False] B[Wandering Dust Bunny;death;2;death.three-day-flux4,death.gloom-prickx3,death.sniffly-heartx3]",
-        "seed=2 PvE P[ice,1,500,deck.rogue-start-ice,9] elite[False] B[Wandering Dust Bunny;death;2;death.three-day-flux4,death.gloom-prickx3,death.sniffly-heartx3]",
-        "seed=3 PvE P[storm,1,400,deck.rogue-start-storm,9] elite[False] B[Wandering Dust Bunny;death;2;death.three-day-flux4,death.gloom-prickx3,death.sniffly-heartx3]",
-        "seed=4 PvE P[myth,1,425,deck.rogue-start-myth,9] elite[False] B[Wandering Dust Bunny;death;2;death.three-day-flux4,death.gloom-prickx3,death.sniffly-heartx3]",
-        "seed=5 PvE P[life,1,460,deck.rogue-start-life,9] elite[False] B[Wandering Dust Bunny;death;2;death.three-day-flux4,death.gloom-prickx3,death.sniffly-heartx3]",
-        "seed=6 PvE P[death,1,450,deck.rogue-start-death,9] elite[False] B[Wandering Dust Bunny;death;2;death.three-day-flux4,death.gloom-prickx3,death.sniffly-heartx3]",
+        "seed=1 PvE P[fire,1,415,deck.rogue-start-fire,9] elite[False] B[Wandering Dust Bunny;death;2;death.grave-edgex2,death.ill-omenx2,death.mortal-snarex2,death.gloom-prickx2,death.restless-platex2,death.shroud-veilx2]",
+        "seed=2 PvE P[ice,1,500,deck.rogue-start-ice,9] elite[False] B[Wandering Dust Bunny;death;2;death.grave-edgex2,death.ill-omenx2,death.mortal-snarex2,death.gloom-prickx2,death.restless-platex2,death.shroud-veilx2]",
+        "seed=3 PvE P[storm,1,400,deck.rogue-start-storm,9] elite[False] B[Wandering Dust Bunny;death;2;death.grave-edgex2,death.ill-omenx2,death.mortal-snarex2,death.gloom-prickx2,death.restless-platex2,death.shroud-veilx2]",
+        "seed=4 PvE P[myth,1,425,deck.rogue-start-myth,9] elite[False] B[Wandering Dust Bunny;death;2;death.grave-edgex2,death.ill-omenx2,death.mortal-snarex2,death.gloom-prickx2,death.restless-platex2,death.shroud-veilx2]",
+        "seed=5 PvE P[life,1,460,deck.rogue-start-life,9] elite[False] B[Wandering Dust Bunny;death;2;death.grave-edgex2,death.ill-omenx2,death.mortal-snarex2,death.gloom-prickx2,death.restless-platex2,death.shroud-veilx2]",
+        "seed=6 PvE P[death,1,450,deck.rogue-start-death,9] elite[False] B[Wandering Dust Bunny;death;2;death.grave-edgex2,death.ill-omenx2,death.mortal-snarex2,death.gloom-prickx2,death.restless-platex2,death.shroud-veilx2]",
     };
 
     [Fact]

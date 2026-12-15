@@ -7,7 +7,8 @@ namespace ArcanaDuel.Tests;
 /// docs/spells and docs/card-sources.md. To go back, give the cards below "pvp": false again.</summary>
 public sealed class PvpHouseRuleTests
 {
-    private static readonly ContentPack Pack = SampleContent.StarterPack;
+    // E7/U24: the website-lane overlay changes runtime Level/PvPLevel; this golden verifies the authored card file / card-levels research, so it loads the pre-overlay pack. The overlay is pinned by CardLaneTests.
+    private static readonly ContentPack Pack = SampleContent.StarterPackNoLanes;
 
     /// <summary>Banned by Wizard101, allowed here.</summary>
     private static readonly string[] AllowedByUs =

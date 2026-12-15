@@ -12,7 +12,8 @@ namespace ArcanaDuel.Tests;
 /// </summary>
 public class VersionCardTests
 {
-    private static readonly ContentPack Pack = SampleContent.StarterPack;
+    // E7/U24: the website-lane overlay changes runtime Level/PvPLevel; this golden verifies the authored card file / card-levels research, so it loads the pre-overlay pack. The overlay is pinned by CardLaneTests.
+    private static readonly ContentPack Pack = SampleContent.StarterPackNoLanes;
     private static readonly Spell[] Versions = Pack.Spells.Where(s => s.VersionOf is not null).ToArray();
 
     private static readonly string[] Schools = ["balance", "death", "fire", "ice", "life", "myth", "storm"];

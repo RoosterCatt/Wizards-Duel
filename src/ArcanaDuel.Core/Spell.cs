@@ -262,7 +262,8 @@ public sealed record Spell
     /// <summary>The wizard level needed to use the card in PvP. Null = any. PvE has no level check.</summary>
     public int? PvPLevel { get; init; }
 
-    /// <summary>The wizard level shown in the card's level box. From <see cref="PvPLevel"/>, else the R7 card-levels map; null = no level (empty hexagon). Not a copy of <see cref="PvPLevel"/>.</summary>
+    /// <summary>The wizard level shown in the card's level box. From <see cref="PvPLevel"/>, else the R7 card-levels map; null = no level (empty hexagon). Not a copy of <see cref="PvPLevel"/>.
+    /// [U24] A card that sits in a website pool takes that pool lane as this (and, when it stays a valid PvP flag, as <see cref="PvPLevel"/>); the pool-lane overlay, see <c>ContentPackMapper.WithLevels</c>.</summary>
     public int? Level { get; init; }
 
     /// <summary>The most copies of this card, with all versions of it, a main deck may hold, whatever the deck's own limit is. Null = no card limit.
