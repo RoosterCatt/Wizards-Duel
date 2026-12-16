@@ -290,6 +290,12 @@ public abstract record LobbyEvent
     /// (<see cref="ContestSession.ChooserFor"/>) calls <see cref="Lobby.PickBoon"/>; everyone votes the odd one out with <see cref="Lobby.VoteBoon"/>. The offers come from
     /// <see cref="ContestSession.OffersFor"/>.</summary>
     public sealed record RogueBoonOffer(RogueView View) : LobbyEvent;
+
+    // ---- [F1] the pool-transfer barrier (v0844): appended at the END, so a screen that ignores it is untouched. ----
+
+    /// <summary>The run could not start because the host's card pools could not be shared and verified on every computer (this computer failed to read them, or the host aborted after a
+    /// mismatch/timeout). <paramref name="Why"/> is plain player-facing text to show; no run session begins.</summary>
+    public sealed record RogueAborted(string Why) : LobbyEvent;
 }
 
 /// <summary>People who sit together to duel. The host's copy decides; a guest's copy shows what the host says. Everything here returns at
@@ -304,8 +310,13 @@ public abstract class Lobby : IDisposable
 
     private protected readonly object Gate = new();
     private protected readonly ContentPack Pack;
-    /// <summary>The cards this lobby plays with.</summary>
+    /// <summary>The cards this lobby plays with. LOBBY/PvP/draft/tournament pages use this (the built-in pack); a roguelike RUN uses <see cref="RunCards"/> instead.</summary>
     public ContentPack Cards => Pack;
+
+    /// <summary>[F1] The cards the active roguelike RUN plays with: the run session's pool-driven pack while a run is live, else the built-in <see cref="Pack"/>. The run screens read
+    /// this (not <see cref="Cards"/>), so the host's pool file drives the online run while every other page keeps the built-in pack. Before a run is live it equals <see cref="Pack"/>,
+    /// so start-pack and early reads are safe.</summary>
+    public ContentPack RunCards { get { lock (Gate) return Rogue?.Pack ?? Contest?.Pack ?? Pack; } }
     private protected LobbyState Now;
     private protected NetDuel? Duel;        // the last one started, also after it ended
     private protected bool IsClosed;
@@ -333,12 +344,12 @@ public abstract class Lobby : IDisposable
     /// <summary>Builds the local run session for a starting co-op run and tells the screen (the run began, then the first choice). Both host and guest call it (the host after
     /// drawing the seed, a guest on <c>RogueStart</c>), with the same run/seed and the SAME roster ids (host-authoritative, from <c>RogueStart</c>), each mapped to that
     /// computer's own copy of the people, so both build an identical party. Call with the lock held.</summary>
-    private protected void BeginRogueLocal(int run, int seed, IReadOnlyList<int> ids)
+    private protected void BeginRogueLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack)
     {
         var roster = ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).Where(p => p is not null)
             .Select(p => (p!.Id, p.Name, (string?)p.School)).ToArray();
         if (roster.Length is < RunCoop.MinPlayers or > RunCoop.MaxPlayers) return;    // the roster must be sane on this computer too
-        Rogue = RogueSession.StartCoop(run, seed, Pack, roster, hostId: 0);
+        Rogue = RogueSession.StartCoop(run, seed, runPack, roster, hostId: 0);
         Tell(new LobbyEvent.RogueRunStarted(Rogue.ViewFor(MyId)));
         OfferRogueStep();
     }
@@ -417,12 +428,12 @@ public abstract class Lobby : IDisposable
 
     /// <summary>Builds the local competitive run session (both host and guest call it, with the host-authoritative run/seed/roster from <c>RogueStart</c>), each roster id mapped to that
     /// computer's own copy of the people, so every computer builds an identical contest. Tells the screen the run began. Call with the lock held.</summary>
-    private protected void BeginContestLocal(int run, int seed, IReadOnlyList<int> ids)
+    private protected void BeginContestLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack)
     {
         var roster = ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).Where(p => p is not null)
             .Select(p => (p!.Id, p.Name, (string?)p.School)).ToArray();
         if (roster.Length is < RunContest.MinPlayers or > RunContest.MaxPlayers) return;    // the roster must be sane on this computer too
-        Contest = ContestSession.StartContest(run, seed, Pack, roster, hostId: 0);
+        Contest = ContestSession.StartContest(run, seed, runPack, roster, hostId: 0);
         Tell(new LobbyEvent.RogueRunStarted(Contest.ViewFor(MyId)));
     }
 

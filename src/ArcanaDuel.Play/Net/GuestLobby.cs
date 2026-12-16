@@ -18,6 +18,20 @@ public sealed class GuestLobby : Lobby
     private bool _inDuel;           // from the start of a duel until the screen says it is done
     private string? _whyClosed;
 
+    // ---- [F1] the pool-transfer barrier: the incoming run waits here until RogueGo, so a guest that cannot read the host's pools never begins ----
+    /// <summary>A run that has been received and verified, waiting for the host's <see cref="NetMessage.RogueGo"/> to begin. Null when none is pending.</summary>
+    private sealed class PendingRun
+    {
+        public required int Run { get; init; }
+        public required int Seed { get; init; }
+        public required RoguelikeMode Mode { get; init; }
+        public required IReadOnlyList<int> Roster { get; init; }
+        public required ContentPack RunPack { get; init; }
+    }
+    private PendingRun? _pending;
+    private readonly Dictionary<int, string> _poolParts = new();   // chunk index -> data, for the run the chunks belong to
+    private int _poolRun = -1;                                      // which run _poolParts are for
+
     public override int MyId => _id;
 
     private GuestLobby(ContentPack pack, TcpClient client, string name)
@@ -220,15 +234,36 @@ public sealed class GuestLobby : Lobby
                     Heard(line);
                 break;
 
-            case NetMessage.RogueStart rs when _joined:     // E9/W6+W10: a run begins; build this computer's own co-op or competitive session from the shared seed + roster
+            case NetMessage.RoguePool rpl when _joined:     // F1: a chunk of the host's pool bytes; buffer it until RogueStart reassembles them
                 lock (Gate)
-                    if (!IsClosed && Rogue is null or { Phase: RoguePhase.Over } && Contest is null or { Phase: ContestPhase.Over } && Enum.IsDefined(rs.Mode))
+                {
+                    if (_poolRun != rpl.Run) { _poolRun = rpl.Run; _poolParts.Clear(); }
+                    if (rpl.Chunk >= 0 && rpl.Data is not null) _poolParts[rpl.Chunk] = rpl.Data;
+                }
+                break;
+
+            case NetMessage.RogueStart rs when _joined:     // F1: distribute+verify phase — rebuild the host's run pack from the chunks, store the run as pending, and reply RogueReady (never begin yet)
+                HandleRogueStart(rs);
+                break;
+
+            case NetMessage.RogueGo rgo when _joined:       // F1: commit phase — every computer verified; begin the pending run with its stored run pack
+                lock (Gate)
+                    if (!IsClosed && _pending is { } p && p.Run == rgo.Run && Rogue is null or { Phase: RoguePhase.Over } && Contest is null or { Phase: ContestPhase.Over })
                     {
                         Rogue = null;                       // P5b: a finished run makes room for the next one in the same lobby
                         Contest = null;
-                        if (rs.Mode == RoguelikeMode.Coop) BeginRogueLocal(rs.Run, rs.Seed, rs.Players);
-                        else if (rs.Mode == RoguelikeMode.Competitive) BeginContestLocal(rs.Run, rs.Seed, rs.Players);
+                        if (p.Mode == RoguelikeMode.Coop) BeginRogueLocal(p.Run, p.Seed, p.Roster, p.RunPack);
+                        else BeginContestLocal(p.Run, p.Seed, p.Roster, p.RunPack);
+                        _pending = null;
                     }
+                break;
+
+            case NetMessage.RogueAbort rab when _joined:    // F1: a computer could not match the host's pools; drop the pending run and show why
+                bool hadPending;
+                lock (Gate) { hadPending = _pending is { } p && p.Run == rab.Run; if (hadPending) _pending = null; _poolParts.Clear(); _poolRun = -1; }
+                // Only a guest that was WAITING (had the run pending) shows the host's relayed reason: the guest that itself failed to read the pools already surfaced its own
+                // precise message in HandleRogueStart and never stored a pending run, so suppressing here keeps it from showing a second, vaguer abort dialog.
+                if (hadPending) Tell(new LobbyEvent.RogueAborted(CleanChat(rab.Why) ?? "The run could not start."));
                 break;
 
             case NetMessage.RogueChoice rc when _joined:    // the host's resolved party path (move the whole party), or a host-stamped per-player reward/chest pick (apply to that player)
@@ -280,6 +315,39 @@ public sealed class GuestLobby : Lobby
             case NetMessage.Bye:
                 _whyClosed = "The host closed the lobby.";
                 break;
+        }
+    }
+
+    /// <summary>[F1] Distribute+verify phase for an incoming run: rebuild the host's run pack from the chunks (or the built-in pack when no pool), store the run as PENDING (do not begin
+    /// yet — the run begins only on the host's <see cref="NetMessage.RogueGo"/>), and reply <see cref="NetMessage.RogueReady"/> with the hash it rebuilt (null = could not read → the run
+    /// aborts for everyone). The gate is the HOST's hash: nothing here reads a local file or the clock.</summary>
+    private void HandleRogueStart(NetMessage.RogueStart rs)
+    {
+        lock (Gate)
+        {
+            if (IsClosed || !(Rogue is null or { Phase: RoguePhase.Over }) || !(Contest is null or { Phase: ContestPhase.Over }) || !Enum.IsDefined(rs.Mode)) return;
+            Rogue = null; Contest = null; _pending = null;    // P5b: a finished run makes room for the next
+
+            ContentPack runPack;
+            string? replyHash;
+            if (rs.PoolHash is { } wantHash)
+            {
+                var bytes = RoguePoolChunks.Reassemble(_poolParts, rs.Chunks);
+                if (bytes is not null && RunPools.FromBytes(bytes) is { } made && string.Equals(made.Hash, wantHash, StringComparison.OrdinalIgnoreCase))
+                    (runPack, replyHash) = (made.RunPack, made.Hash);
+                else
+                {
+                    _poolParts.Clear(); _poolRun = -1;
+                    _line.Send(new NetMessage.RogueReady(rs.Run, null));           // could not read the host's pools
+                    Tell(new LobbyEvent.RogueAborted("The host's card pools could not be read, so the run cannot start."));
+                    return;
+                }
+            }
+            else (runPack, replyHash) = (Pack, "builtin");                          // no pool: today's built-in pack
+
+            _poolParts.Clear(); _poolRun = -1;
+            _pending = new PendingRun { Run = rs.Run, Seed = rs.Seed, Mode = rs.Mode, Roster = rs.Players, RunPack = runPack };
+            _line.Send(new NetMessage.RogueReady(rs.Run, replyHash));
         }
     }
 

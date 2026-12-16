@@ -20,6 +20,14 @@ public static class SampleContent
     private const string CardLevelsResource = "ArcanaDuel.Content.card-levels.json";
     private const string CardLanesResource = "ArcanaDuel.Content.card-lanes.json";
     private const string UniversalPoolResource = "ArcanaDuel.Content.universal-pool.json";
+    private const string RoguePoolResource = "ArcanaDuel.Content.roguelike-pools.json";
+
+    private static readonly byte[] DefaultRoguePoolCache = LoadDefaultRoguePool();
+
+    /// <summary>[F1a] The raw bytes of the embedded website pool file (<c>content/roguelike-pools.json</c>, a snapshot of the live <c>roguelike-pools.json</c>): the game's built-in default pool, used
+    /// wherever there is no Documents pool file. Treated exactly as a file's bytes (the caller parses them with <c>RunPools.Parse</c>), so the default and a file share one code path. A fresh copy
+    /// on every call: the cache is never handed out, so a caller can not change it.</summary>
+    public static byte[] DefaultRoguePoolBytes => (byte[])DefaultRoguePoolCache.Clone();
 
     public static ContentPack StarterPack { get; } = LoadStarterPack();
 
@@ -85,6 +93,16 @@ public static class SampleContent
                 $"Embedded resource '{CardLanesResource}' is missing from ArcanaDuel.Content.");
         return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(stream)
             ?? throw new InvalidOperationException($"Embedded resource '{CardLanesResource}' is empty.");
+    }
+
+    private static byte[] LoadDefaultRoguePool()
+    {
+        using var stream = typeof(SampleContent).Assembly.GetManifestResourceStream(RoguePoolResource)
+            ?? throw new InvalidOperationException(
+                $"Embedded resource '{RoguePoolResource}' is missing from ArcanaDuel.Content.");
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
     }
 
     /// <summary>Parses the embedded Universal-pool snapshot once: lane -> ids (ids in the file's order) and the flat id set (a hash set for O(1) lookup).</summary>

@@ -623,7 +623,7 @@ internal sealed partial class MainWindow : Window
         {
             LobbyStep.Modes => MakeModesPage(lobby),
             LobbyStep.Tournament => new TournamentScreen(lobby, _settings.TournamentSchools, decks: _decks),
-            LobbyStep.Roguelike => new RogueLobbyScreen(lobby),
+            LobbyStep.Roguelike => new RogueLobbyScreen(lobby, poolBytes: () => RoguePoolBytes),
             _ => new LobbyScreen(lobby, decks: _decks),
         };
         _lobbyPage = step;
@@ -764,7 +764,7 @@ internal sealed partial class MainWindow : Window
                     ShowDuel(d.Session);
                     break;
                 case LobbyEvent.RogueRunStarted or LobbyEvent.RogueChanged or LobbyEvent.RogueGate or LobbyEvent.RogueBoonOffer or LobbyEvent.RoguePathVote
-                    or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver:
+                    or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver or LobbyEvent.RogueAborted:
                     OnRogueEvent(e);            // a roguelike run with others (E9): the pages are MainWindow.RunMulti.cs
                     break;
                 case LobbyEvent.SpeedProposed sp: _duel?.AskSpeed(sp.From, sp.Speed); break;      // item 9a

@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
@@ -260,6 +262,22 @@ public sealed class RunPools
         {
             if (!System.IO.File.Exists(path)) return null;
             return Parse(System.IO.File.ReadAllText(path));
+        }
+        catch { return null; }
+    }
+
+    /// <summary>[F1] The run pack and the pool hash from raw pool-file bytes, or null when the bytes are not a readable pool file. Builds the pack EXACTLY as solo does
+    /// (<see cref="SampleContent.PackWithLanes"/> over the live lanes, then <see cref="Apply"/>), so an online run reconstructs solo's RunPack byte-for-byte from the same bytes.
+    /// The hash is the hex SHA-256 of the bytes themselves (the gate every computer compares), never of the parsed model. Never throws.</summary>
+    public static (ContentPack RunPack, string Hash)? FromBytes(byte[] bytes)
+    {
+        if (bytes is null) return null;
+        try
+        {
+            if (Parse(Encoding.UTF8.GetString(bytes)) is not { } pools) return null;
+            var runPack = Apply(SampleContent.PackWithLanes(pools.CardLanes()), pools);
+            string hash = Convert.ToHexString(SHA256.HashData(bytes));
+            return (runPack, hash);
         }
         catch { return null; }
     }

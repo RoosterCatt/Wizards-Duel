@@ -819,7 +819,7 @@ public sealed partial class AppRouter
         {
             LobbyStep.Modes => MakeModesPage(of),
             LobbyStep.Tournament => new TournamentScreen(of, settings.TournamentSchools, decks: decks),
-            LobbyStep.Roguelike => new RogueLobbyScreen(of),
+            LobbyStep.Roguelike => new RogueLobbyScreen(of, poolBytes: () => RoguePoolBytes),
             _ => new LobbyScreen(of, decks: decks),
         };
         lobbyPage = step;
@@ -954,7 +954,7 @@ public sealed partial class AppRouter
                     ShowDuel(d.Session);
                     break;
                 case LobbyEvent.RogueRunStarted or LobbyEvent.RogueChanged or LobbyEvent.RogueGate or LobbyEvent.RogueBoonOffer or LobbyEvent.RoguePathVote
-                    or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver:
+                    or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver or LobbyEvent.RogueAborted:
                     OnRogueEvent(e);            // a roguelike run with others (E9): the pages are AppRouter.RunMulti.cs
                     break;
                 case LobbyEvent.SpeedProposed sp: duel?.AskSpeed(sp.From, sp.Speed); break;      // item 9a: another person wants a speed

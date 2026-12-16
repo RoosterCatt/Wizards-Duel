@@ -17,6 +17,7 @@ internal sealed class RogueLobbyScreen : LobbyPage
     private readonly Lobby _lobby;
     private readonly HostLobby? _host;
     private readonly Func<IReadOnlyList<LocalAddress>>? _findAddresses;
+    private readonly Func<byte[]?>? _poolBytes;      // [F1] the host's pool file (or the embedded default) the window reads; null (a screen built alone): the run starts on the built-in pack
     private readonly List<(RoguelikeMode Mode, StartScreen.PickButton Pick)> _modes = new();
     private readonly List<(string? School, StartScreen.SchoolTile Tile)> _schools = new();
     private readonly TextBlock _about = PageParts.Text("", 17, Palette.Paper, 8);
@@ -26,11 +27,12 @@ internal sealed class RogueLobbyScreen : LobbyPage
     private readonly ActionButton _go;
     private readonly TextBlock _playersHead = PageParts.Text("Wizards", 20, Palette.Paper, 6, bold: true);
 
-    public RogueLobbyScreen(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses = null)
+    public RogueLobbyScreen(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses = null, Func<byte[]?>? poolBytes = null)
     {
         _lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         _host = lobby as HostLobby;
         _findAddresses = findAddresses;
+        _poolBytes = poolBytes;
         _go = _host is not null ? PageParts.Button("Start the run", "StartRun", Start, primary: true) : PageParts.Button("", "RogueReady", () => { }, primary: true);
         Background = Sketch.Felt;
         Build();
@@ -44,7 +46,7 @@ internal sealed class RogueLobbyScreen : LobbyPage
 
     private void Start()
     {
-        if (_host!.StartRoguelike() is { } why) _hint.Text = why;
+        if (_host!.StartRoguelike(_poolBytes?.Invoke()) is { } why) _hint.Text = why;
     }
 
     private void Build()

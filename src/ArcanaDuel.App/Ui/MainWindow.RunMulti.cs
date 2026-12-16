@@ -32,7 +32,7 @@ internal sealed partial class MainWindow
     internal RogueView? MultiView => _mView;
 
     private int MyId => _lobby!.Me.Id;
-    private ContentPack MultiPack => _lobby!.Cards;
+    internal ContentPack MultiPack => _lobby!.RunCards;      // [F1] the RUN's pack (the host's pools) while a run is live, else the built-in one
 
     private void ResetMultiRun()
     {
@@ -65,6 +65,10 @@ internal sealed partial class MainWindow
             case LobbyEvent.RogueGate g: Update(g.View); OnMultiGate(); break;
             case LobbyEvent.RogueBoonOffer b: Update(b.View); OnMultiBoons(); break;
             case LobbyEvent.RogueRunOver o: Update(o.View); OnMultiOver(); break;
+            case LobbyEvent.RogueAborted a:         // [F1] the host's pools could not be shared and verified: no run began, so say why and stay on the roguelike page
+                Sketch.Ask(this, "The run did not start", a.Why);
+                BackToRogueLobby();
+                break;
         }
     }
 

@@ -52,6 +52,24 @@ public sealed class HostLobby : Lobby
     private readonly Dictionary<Peer, Guest> _guests = new();
     private Hosted? _hosted;                                    // the duel the host's own person is in
 
+    /// <summary>[F1] A roguelike run that has been distributed to the seated guests and is waiting for them all to verify the host's pool pack before it begins (the 2-phase
+    /// barrier). Null when no run is being set up.</summary>
+    private sealed class PendingRun
+    {
+        public required int Run { get; init; }
+        public required int Seed { get; init; }
+        public required RoguelikeMode Mode { get; init; }
+        public required IReadOnlyList<int> Roster { get; init; }   // host-authoritative roster ids (host first)
+        public required ContentPack RunPack { get; init; }         // the host's pool-driven pack (or built-in)
+        public required string? Hash { get; init; }                // the gate: hex SHA-256 of the host's pool bytes, null = built-in
+        public readonly HashSet<int> Awaiting = new();             // seated guest ids not yet matched
+    }
+    private PendingRun? _pending;
+
+    /// <summary>[F1] Test-only seam: mangles the pool bytes a guest RECEIVES (the chunks) WITHOUT changing the hash the host stamps, so a test can drive the guest-cannot-read
+    /// abort path over real sockets. Null in the game.</summary>
+    internal Func<byte[], byte[]>? ManglePoolBytesForTest;
+
     /// <summary>Test seams for the lock order (C5 hang #2), null in the game. <see cref="JudgingGuest"/>: on a guest's line, inside the lobby's
     /// lock, just before a guest's tentative pick or take-back is handed to the host's own duel. <see cref="HostSends"/>: on the engine thread of
     /// the host's own duel, with that duel's lock held, as it hands something out.</summary>
@@ -255,7 +273,7 @@ public sealed class HostLobby : Lobby
     /// shared run seed (host-authoritative, it travels in <c>RogueStart</c>), builds the party roster from the seated people, tells every guest to begin, and builds the host's
     /// own run session. Gives the reason when it cannot start now, otherwise null. (Competitive is a later worker.)
     /// </summary>
-    public string? StartRoguelike(int? seed = null)
+    public string? StartRoguelike(byte[]? poolBytes = null, int? seed = null)
     {
         lock (Gate)
         {
@@ -263,28 +281,92 @@ public sealed class HostLobby : Lobby
             if (Now.Step != LobbyStep.Roguelike) return "This lobby is not on the roguelike page.";
             // A run that is OVER may be followed by another in the same lobby (P5b): the finished session is dropped here; a run still going refuses.
             if (Rogue is { Phase: not RoguePhase.Over } || Contest is { Phase: not ContestPhase.Over }) return "A run is already going.";
+            if (_pending is not null) return "A run is already starting.";
             Rogue = null;
             Contest = null;
             int draw = seed ?? Random.Shared.Next();
             int run = ++_lastDuel;
-            // COMPETITIVE (0.8.4.3, E9, W10): draw the shared seed, build the stable 2..8 roster, tell the guests, build the host's own coordinator. The co-op path below is unchanged.
+
+            // The mode and the host-authoritative roster (host first). Competitive needs >= 2 seated wizards, co-op >= 1.
+            RoguelikeMode mode;
+            IReadOnlyList<int> roster;
             if (Now.Roguelike == RoguelikeMode.Competitive)
             {
-                var people = RogueContestRosterIds();
-                if (people.Count < RunContest.MinPlayers) return "Not enough wizards are seated for a competitive run.";
-                foreach (var (peer, guest) in _guests)
-                    if (guest.SaidHello) peer.Send(new NetMessage.RogueStart(run, draw, RoguelikeMode.Competitive, people));
-                BeginContestLocal(run, draw, people);
-                return null;
+                roster = RogueContestRosterIds();
+                if (roster.Count < RunContest.MinPlayers) return "Not enough wizards are seated for a competitive run.";
+                mode = RoguelikeMode.Competitive;
             }
-            if (Now.Roguelike != RoguelikeMode.Coop) return "Only a co-op or competitive run can start here.";
-            var ids = RogueRosterIds();
-            if (ids.Count < RunCoop.MinPlayers) return "Nobody is seated for the run.";
+            else if (Now.Roguelike == RoguelikeMode.Coop)
+            {
+                roster = RogueRosterIds();
+                if (roster.Count < RunCoop.MinPlayers) return "Nobody is seated for the run.";
+                mode = RoguelikeMode.Coop;
+            }
+            else return "Only a co-op or competitive run can start here.";
+
+            // [F1] The host's own bytes decide the pack (determinism): parse+hash them, or fall back to the built-in pack (no pool). The hash is the gate every computer compares.
+            ContentPack runPack;
+            string? hash;
+            if (poolBytes is not null && RunPools.FromBytes(poolBytes) is { } made) { runPack = made.RunPack; hash = made.Hash; }
+            else { runPack = Pack; hash = null; }
+
+            var pending = new PendingRun { Run = run, Seed = draw, Mode = mode, Roster = roster, RunPack = runPack, Hash = hash };
+            foreach (int id in roster) if (id != 0) pending.Awaiting.Add(id);
+
+            // Distribute to the seated guests: the pool chunks (only if a pool is loaded), then RogueStart carrying the hash + chunk count. A guest the host mangles for a test
+            // receives corrupt bytes but the host still stamps the real hash, so that guest fails to match and aborts the run.
+            byte[]? wireBytes = hash is null ? null : (ManglePoolBytesForTest?.Invoke(poolBytes!) ?? poolBytes);
+            int chunks = wireBytes is null ? 0 : RoguePoolChunks.Count(wireBytes);
             foreach (var (peer, guest) in _guests)
-                if (guest.SaidHello) peer.Send(new NetMessage.RogueStart(run, draw, RoguelikeMode.Coop, ids));
-            BeginRogueLocal(run, draw, ids);
+                if (guest.SaidHello && pending.Awaiting.Contains(guest.Id))
+                {
+                    if (wireBytes is not null) foreach (var c in RoguePoolChunks.Make(run, wireBytes)) peer.Send(c);
+                    peer.Send(new NetMessage.RogueStart(run, draw, mode, roster) { PoolHash = hash, Chunks = chunks });
+                }
+
+            if (pending.Awaiting.Count == 0) { BeginPending(pending); return null; }   // solo-host: no barrier, begin at once
+            _pending = pending;
             return null;
         }
+    }
+
+    /// <summary>[F1] A guest reports it has (or has not) the run's pool pack. Matches it against the pending run's gate; a mismatch/null aborts the run for everyone, a match clears the
+    /// guest from the barrier and begins the run once every seated guest has matched. Call with the lock held.</summary>
+    private void OnRogueReady(int guestId, NetMessage.RogueReady ready)
+    {
+        if (_pending is not { } p || p.Run != ready.Run || !p.Awaiting.Contains(guestId)) return;
+        bool ok = p.Hash is null ? ready.Hash == "builtin" : string.Equals(ready.Hash, p.Hash, StringComparison.OrdinalIgnoreCase);
+        if (!ok) { AbortPending("The card pools could not be shared with everyone, so the run cannot start."); return; }
+        p.Awaiting.Remove(guestId);
+        if (p.Awaiting.Count == 0) CommitPending();
+    }
+
+    /// <summary>[F1] Every seated guest verified the host's pool pack: tell them to begin and build the host's own run session. Call with the lock held.</summary>
+    private void CommitPending()
+    {
+        if (_pending is not { } p) return;
+        foreach (var (peer, guest) in _guests)
+            if (guest.SaidHello && p.Roster.Contains(guest.Id)) peer.Send(new NetMessage.RogueGo(p.Run));
+        _pending = null;
+        BeginPending(p);
+    }
+
+    /// <summary>[F1] A computer could not match the host's pools (or the barrier could not complete): tell the seated guests, clear the pending run, and show the host why. Nobody begins.
+    /// Call with the lock held.</summary>
+    private void AbortPending(string why)
+    {
+        if (_pending is not { } p) return;
+        foreach (var (peer, guest) in _guests)
+            if (guest.SaidHello && p.Roster.Contains(guest.Id)) peer.Send(new NetMessage.RogueAbort(p.Run, why));
+        _pending = null;
+        Tell(new LobbyEvent.RogueAborted(why));
+    }
+
+    /// <summary>[F1] Builds the host's own run session for a verified run, with the host's pool-driven pack. Call with the lock held.</summary>
+    private void BeginPending(PendingRun p)
+    {
+        if (p.Mode == RoguelikeMode.Competitive) BeginContestLocal(p.Run, p.Seed, p.Roster, p.RunPack);
+        else BeginRogueLocal(p.Run, p.Seed, p.Roster, p.RunPack);
     }
 
     public override void VotePath(int nodeId)
@@ -874,6 +956,12 @@ public sealed class HostLobby : Lobby
                         RelayBoonVote(bvg.Id, rbv.Recipient, rbv.BoonId);
                 break;
 
+            case NetMessage.RogueReady rr:         // F1: a seated guest verified (or failed) the host's pool pack for a pending run
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var rdyg) && rdyg.SaidHello)
+                        OnRogueReady(rdyg.Id, rr);
+                break;
+
             case NetMessage.Say say:
                 int? from_;
                 lock (Gate) from_ = _guests.TryGetValue(from, out var speaker) && speaker.SaidHello ? speaker.Id : null;
@@ -1239,6 +1327,9 @@ public sealed class HostLobby : Lobby
             // are seeded, and opens the round if that completes the gate. GAP (banked E9-q39): the Left flag does not yet travel, so a guest's own coordinator does not know and its
             // leaver boon picks are not seeded — full cross-computer leaver-award consistency needs a RogueLeft message.
             if (Contest is not null) { Contest.SetLeft(guest.Id, true); OfferContestStep(); TryOpenContestRound(); }
+            // [F1] A guest that drops DURING the pool-transfer barrier (before the run begins) simply leaves — it was never in the run. Drop it from the barrier and, if the
+            // remaining present seated guests have all matched, begin; the Peer's silence-cut is the backstop for a guest that neither replies nor drops (it is cut, then removed here).
+            if (_pending is { } pend && pend.Awaiting.Remove(guest.Id) && pend.Awaiting.Count == 0) CommitPending();
         }
         lock (Gate) foreach (var d in _live.Values) d.Watchers.Remove(peer);
         if (duel is null) return;

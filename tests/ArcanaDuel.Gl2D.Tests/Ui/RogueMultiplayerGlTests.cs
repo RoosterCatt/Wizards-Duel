@@ -604,4 +604,87 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         Assert.False(guest.Rogue.Exists("Ben"));
         Assert.Null(guest.CurrentRun);
     }
+
+    // ---------------------------------------------------------------- [F1/W2] the host's pool file drives the online run
+
+    // A pool fixture that MOVES a real card off its shipped lane and carries a gear pool row: RunPools.Of(pack).HasGearPools is true (the built-in Pack has neither).
+    private const string PoolFixture = """
+        {"format":"wizardsduel-roguelike-pools","version":1,
+         "spells":{"universal":{},"pools":{"death":{"7":["death.three-day-flu"]}}},
+         "bazaar":{"universal":{},"pools":{},"prices":{}},
+         "gear":{"pools":{"fire":{"5":["custom.gear.flametest"]}}}}
+        """;
+
+    private string WritePool(string name, string text)
+    {
+        Directory.CreateDirectory(_root);
+        string path = Path.Combine(_root, name);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    [Fact]
+    public void The_host_seam_gives_the_pool_files_bytes_and_the_embedded_default_when_there_is_no_usable_file()
+    {
+        var router = Router("seam", "RoosterCat");
+        // NO seam and a test folder: nothing is read from Documents, the host still has the embedded default (online ALWAYS has a pool).
+        Assert.Equal(SampleContent.DefaultRoguePoolBytes, router.RoguePoolBytes);
+        // A fixture file: its bytes, byte for byte.
+        router.PoolFileForTest = WritePool("fixture.json", PoolFixture);
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(PoolFixture), router.RoguePoolBytes);
+        Assert.NotEqual(SampleContent.DefaultRoguePoolBytes, router.RoguePoolBytes);     // CONTROL: the file, not the default
+        // A missing file and a broken one both fall to the default, never to nothing.
+        router.PoolFileForTest = Path.Combine(_root, "missing.json");
+        Assert.Equal(SampleContent.DefaultRoguePoolBytes, router.RoguePoolBytes);
+        router.PoolFileForTest = WritePool("broken.json", "{ this is not json");
+        Assert.Equal(SampleContent.DefaultRoguePoolBytes, router.RoguePoolBytes);
+    }
+
+    [Fact]
+    public void An_online_run_started_by_a_host_with_a_pool_file_plays_on_that_files_pack_on_both_routers_and_the_lobby_pack_stays_built_in()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
+        host.PoolFileForTest = WritePool("host-pool.json", PoolFixture);
+        Pump(() => false, 0.3, host, guest);
+        // CONTROL (before the run): the run pack is still the built-in pack with no pools on both, and so is MultiPack.
+        Assert.Null(RunPools.Of(host.Lobby!.RunCards));
+        Assert.Null(RunPools.Of(guest.Lobby!.RunCards));
+        Assert.Null(RunPools.Of(host.MultiPack));
+
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest), $"both show the party's map: {host.CurrentRoute} / {guest.CurrentRoute}");
+        foreach (var r in new[] { host, guest })
+        {
+            var pools = RunPools.Of(r.MultiPack);
+            Assert.NotNull(pools);                                                       // this FAILS without W2: MultiPack was the lobby's built-in pack, RunPools.Of null
+            Assert.True(pools!.HasGearPools);
+            Assert.Same(r.Lobby!.RunCards, r.MultiPack);                                 // MultiPack reads the RUN pack
+            Assert.Null(RunPools.Of(r.Lobby.Cards));                                     // the lobby (PvP/draft) pack is untouched
+        }
+        Assert.Equal(7, host.MultiPack.Spell("death.three-day-flu").Level);              // the host's file moved the card; the guest got it over the wire, not from a file
+        Assert.Equal(7, guest.MultiPack.Spell("death.three-day-flu").Level);
+        Assert.NotEqual(7, SampleContent.StarterPack.Spell("death.three-day-flu").Level);
+    }
+
+    [Fact]
+    public void A_guest_that_cannot_read_the_hosts_pools_is_told_and_no_run_begins_on_either_router()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
+        var asked = new List<string>();
+        Sketch.Answer = text => { asked.Add(text); return true; };
+        host.PoolFileForTest = WritePool("host-pool.json", PoolFixture);
+        Pump(() => false, 0.3, host, guest);
+        // Play's test seam (internal to Play, so reached by reflection here): the guest RECEIVES corrupt chunks while the host stamps the real hash.
+        typeof(HostLobby).GetField("ManglePoolBytesForTest", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(host.Lobby, new Func<byte[], byte[]>(bytes => { var bad = (byte[])bytes.Clone(); bad[bad.Length / 2] ^= 0x55; return bad; }));
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => asked.Any(a => a.Contains("could not be read")) && asked.Any(a => a.Contains("could not be shared")), host, guest), "the guest and the host were told: " + string.Join(" | ", asked));
+        Pump(() => false, 0.3, host, guest);
+        Assert.False(host.InMultiRun || guest.InMultiRun);                                // nobody began
+        Assert.Equal(AppRouter.Route.RogueLobby, host.CurrentRoute);                      // both are back on the roguelike page
+        Assert.Equal(AppRouter.Route.RogueLobby, guest.CurrentRoute);
+        Assert.Null(RunPools.Of(guest.Lobby!.RunCards));                                  // and the run pack is still the built-in one
+        Assert.Single(asked, a => a.Contains("could not be read"));                       // the guest is told what happened to it (its own words)
+        Assert.Contains(asked, a => a.Contains("could not be shared"));                   // the host is told why the run did not start (Play also relays that note to the guest)
+    }
 }
