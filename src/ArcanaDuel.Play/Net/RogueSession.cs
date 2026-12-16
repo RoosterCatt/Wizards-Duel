@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play.Roguelike;
@@ -33,6 +35,12 @@ public sealed class RogueSession
     private readonly ContentPack _pack;
     /// <summary>[F1] The content pack this run is built on — the host's pool-driven run pack online, or the built-in pack. Exposed so the lobby's <c>RunCards</c> and the run screens read the RUN's pack.</summary>
     public ContentPack Pack => _pack;
+
+    /// <summary>[F3/G18] The host run pack's level-up settings (<see cref="RunPools.Of"/> of the shared run pack), or <see cref="LevelUps.BuiltIn"/> when there is no pool file. The co-op win/story
+    /// steps pass this exactly as solo does, so an online run with a custom pool matches solo; the embedded default pool carries no level-ups, so with no file it is byte-identical to today
+    /// (null and <see cref="LevelUps.BuiltIn"/> are the same to every reader). Deterministic: every computer reconstructs the run on the SAME shared pack (F1 pool transfer).</summary>
+    private LevelUps PoolLevelUps => RunPools.Of(_pack)?.LevelUps ?? LevelUps.BuiltIn;
+
     private readonly int _hostId;
     private readonly List<Member> _party = new();
     private readonly Dictionary<int, int> _pathVotes = new();    // playerId -> node id this fight's vote
@@ -49,9 +57,13 @@ public sealed class RogueSession
     private readonly Dictionary<int, ChestResult> _chest = new();   // playerId -> its own chest offer (at a chest)
     private readonly Dictionary<int, StoryResult> _storyGave = new();   // playerId -> its resolved story result (once it chose)
     private readonly Dictionary<int, DungeonReward> _prize = new();     // playerId -> its own dungeon prize (at a cleared dungeon)
+    private readonly Dictionary<int, HashSet<int>> _tookGear = new();    // [F3/G17] playerId -> the offer groups (chest = 0; a dungeon's list indices) it has already taken a gear piece from, so a doubled/forged take adds nothing extra
+    private readonly Dictionary<int, HashSet<int>> _tookReward = new();   // [F3/MF1] playerId -> the reward-OFFER indexes it has already taken a card from. The offer list stays STABLE (never removed/reordered) so the screen's index walk still reaches every offer; a second take of a taken offer is refused.
+    private readonly List<(int Player, RogueChoiceKind Kind, string Picked)> _queuedWhileFighting = new();   // [F3/MF2] run-changing choices that were relayed while THIS computer was still in its own copy of the fight; drained in arrival order the instant the fight step leaves Fighting, so every computer applies [fight step, then the choices] in one order.
+    private readonly HashSet<int> _campfireChosen = new();               // [F3/G9] players who have made their campfire Rest/Strengthen choice (one each)
 
-    /// <summary>One player's own bazaar session at a bazaar node: the shelves it sees now and how many times it has rerolled (so a buy/reroll reconstructs identically on every computer).</summary>
-    private sealed class BazaarState { public required BazaarStock Stock { get; set; } public int Rerolls { get; set; } }
+    /// <summary>One player's own bazaar session at a bazaar node: the shelves it sees now, how many times it has rerolled, and whether it has bought this visit's potion (so a buy/reroll reconstructs identically on every computer, and a bought potion does not reappear on reroll).</summary>
+    private sealed class BazaarState { public required BazaarStock Stock { get; set; } public int Rerolls { get; set; } public bool PotionBought { get; set; } }
 
     /// <summary>Choosing a node / picking rewards, in a fight, or over.</summary>
     public RoguePhase Phase { get; private set; } = RoguePhase.Choosing;
@@ -135,6 +147,8 @@ public sealed class RogueSession
             Rewards = _rewards.TryGetValue(myId, out var offers) ? offers : Array.Empty<RewardOffer>(),
             NodeKind = Phase == RoguePhase.AtNode ? _atKind : null,
             Shop = _shop.TryGetValue(myId, out var shop) ? shop.Stock : null,
+            Rerolls = _shop.TryGetValue(myId, out var shopR) ? shopR.Rerolls : 0,            // [F3/G5] the reroll count the screen reads instead of guessing
+            PotionBought = _shop.TryGetValue(myId, out var shopP) && shopP.PotionBought,     // [F3/G3] true once this visit's potion was bought (the Shop's Potion is then null)
             Chest = _chest.TryGetValue(myId, out var chest) ? chest : null,
             Story = Phase == RoguePhase.AtNode && _atKind == EventKind.Mystery && _storySeed != 0 ? Stories.For(_storySeed) : null,
             StorySeed = _storySeed,
@@ -187,6 +201,7 @@ public sealed class RogueSession
         if (LegalNodes().FirstOrDefault(n => n.Id == nodeId) is not { } node) return;
         _pathVotes.Clear();
         _rewards.Clear();       // leaving the last node: its reward offers are gone
+        _tookReward.Clear();    // [F3/MF1] and the taken-offer bookkeeping that tracks them
         ClearNodeState();
 
         if (LeadsToFight(node))
@@ -220,8 +235,8 @@ public sealed class RogueSession
             switch (_atKind)
             {
                 case EventKind.Campfire:
-                    m.Run = RunEvents.Rest(m.Run, node).Run;                       // heal now; the node is finished when the party moves on
-                    break;
+                    break;                                                         // [F3/G9] no auto-rest: the player chooses Rest OR Strengthen (a travelling choice), mirroring solo (RunEventPage.ShowCampfire)
+                                                                                   // the node is finished for everyone when the party moves on (FinishNode)
                 case EventKind.Bazaar:
                     m.Run = Bazaar.Arrive(m.Run);                                  // arrival heal
                     _shop[m.Id] = new BazaarState { Stock = Bazaar.Stock(m.Run, node, _pack), Rerolls = 0 };
@@ -246,6 +261,8 @@ public sealed class RogueSession
         _chest.Clear();
         _storyGave.Clear();
         _prize.Clear();
+        _tookGear.Clear();
+        _campfireChosen.Clear();    // [F3/G9] a new node: the campfire choice is open again
         _storySeed = 0;
     }
 
@@ -297,6 +314,7 @@ public sealed class RogueSession
             _dungeonFight = -1;
             Phase = RoguePhase.Over;
             Cleared = false;
+            _queuedWhileFighting.Clear();        // [F3/MF2] the run is over (a wipe): any choice queued mid-fight is moot and dropped identically on every computer
             return;
         }
 
@@ -309,6 +327,7 @@ public sealed class RogueSession
         var won = new DuelStep.DuelOver(Winner: 0, Rounds: 0, Fled: false) { Before = null!, After = null! };
 
         _rewards.Clear();
+        _tookReward.Clear();     // [F3/MF1] the fresh offers below start with nothing taken
         foreach (var m in _party)
         {
             int end = endHealth.TryGetValue(m.Id, out int h) ? h : m.Run.Health;
@@ -316,10 +335,10 @@ public sealed class RogueSession
             // scaled by the extra enemies), but returns at RunCoop.ReturnHealth instead of its end health. A survivor carries its own end health. Both go through the one
             // solo AfterDuel, so a party of one stays byte-identical to solo and the node is finished on every player's run.
             int carried = end > 0 ? end : RunCoop.ReturnHealth(RunGear.MaxHealth(m.Run));
-            var step = RunEvents.AfterDuel(m.Run, node, won, eventXp, enemyXp, carried);
+            var step = RunEvents.AfterDuel(m.Run, node, won, eventXp, enemyXp, carried, boon: null, levelUps: PoolLevelUps);
             m.Run = step.Run;
             // A plain fight offers this player its own seeded reward offers (W7); a dungeon fight does not (its reward is the dungeon prize after the last fight), matching solo.
-            if (_dungeonFight < 0 && RunRewards.For(node, step, _pack) is { Count: > 0 } offers) _rewards[m.Id] = offers;
+            if (_dungeonFight < 0 && RunRewards.For(node, step, _pack, PoolLevelUps) is { Count: > 0 } offers) _rewards[m.Id] = offers;
         }
 
         // [W8] A dungeon runs its three fights in a row: after a won fight that is not the last, seat the next one (health carries, a knocked-out wizard has returned low above); after the
@@ -333,11 +352,13 @@ public sealed class RogueSession
         {
             _dungeonFight = -1;
             EnterDungeonPrize(node);
+            DrainQueuedWhileFighting();          // [F3/MF2] now at the dungeon prize (Phase left Fighting): replay the mid-fight choices in order
             return;
         }
 
         _fighting = null;
         AfterStep();
+        DrainQueuedWhileFighting();              // [F3/MF2] back to Choosing/Over (Phase left Fighting): replay the mid-fight choices in order
     }
 
     /// <summary>[W8] After a dungeon's three fights are won: each player's own prize (<see cref="RunEvents.DungeonRewards"/> of their own run — the gear picks depend on the player's level) is
@@ -366,12 +387,32 @@ public sealed class RogueSession
 
     // ---- per-player reward/bazaar/chest/story/gear choices that travel, and the readiness gate ----
 
-    /// <summary>[W8] The bazaar-action prefix a <see cref="RogueChoiceKind.Bazaar"/> pick carries: "buy:&lt;spellId&gt;" to buy that spell off the shelves, or "reroll" to reroll them.</summary>
-    public const string BazaarBuy = "buy:", BazaarReroll = "reroll";
+    /// <summary>
+    /// The bazaar/backpack-action vocabulary a <see cref="RogueChoiceKind.Bazaar"/> pick carries (all against the local player's OWN run/shelves):
+    /// <list type="bullet">
+    /// <item>[W8] <c>reroll</c> (<see cref="BazaarReroll"/>): reroll the shelves (spends gold).</item>
+    /// <item>[F3/G4] <c>buy:&lt;tab&gt;:&lt;index&gt;</c> (<see cref="BazaarBuy"/>, tab ∈ school/universal/other/flat): buy the EXACT offer at that position of the shelf tab (reference match, so a card on two tabs
+    ///   at two prices charges the clicked one). <c>buy:&lt;spellId&gt;</c> still works as a defensive id fallback (first flat match).</item>
+    /// <item>[F3/G2] <c>buygear:&lt;gearId&gt;</c> (<see cref="BazaarBuyGear"/>): buy a gear piece off the shelf to the bag.</item>
+    /// <item>[F3/G3] <c>buypotion</c> (<see cref="BazaarBuyPotion"/>): buy this visit's full-heal potion (does not restock on reroll).</item>
+    /// <item>[F3/G6] <c>sellspell:&lt;spellId&gt;</c> (<see cref="BazaarSellSpell"/>) / <c>sellgear:&lt;gearId&gt;</c> (<see cref="BazaarSellGear"/>): sell from the collection/bag. These read only the run,
+    ///   so they apply at a bazaar AND from the backpack anywhere on the map (not gated on being at a bazaar node).</item>
+    /// <item>[F3/G8] <c>combine:&lt;upgradeId&gt;:&lt;dest&gt;</c> (<see cref="BazaarCombine"/>, dest a <see cref="CardDestination"/> name): a free combine, allowed at a bazaar or a campfire.</item>
+    /// </list>
+    /// A pick the shelves/pack/state does not know, or one refused (too little gold, not on the shelves), changes nothing — exactly as the solo bazaar refuses it.
+    /// </summary>
+    public const string BazaarBuy = "buy:", BazaarReroll = "reroll", BazaarBuyGear = "buygear:", BazaarBuyPotion = "buypotion",
+        BazaarSellSpell = "sellspell:", BazaarSellGear = "sellgear:", BazaarCombine = "combine:";
 
-    /// <summary>[F2/V9] The gear-action prefix a <see cref="RogueChoiceKind.Gear"/> pick carries so the ONE kind covers both the chest/dungeon reward take (a bare gear id → the bag) and the backpack
-    /// equip/unequip write-back: "equip:&lt;gearId&gt;" wears a piece from the bag, "unequip:&lt;gearId&gt;" takes a worn piece off into the bag. A bare id (no prefix) stays the reward take, unchanged.</summary>
-    public const string GearEquip = "equip:", GearUnequip = "unequip:";
+    /// <summary>[F3/G9] Campfire Rest/Strengthen actions, carried (like <see cref="BazaarReroll"/>) on the per-player <see cref="RogueChoiceKind.Bazaar"/> action channel — no NetMessage schema change.
+    /// The player chooses one at a campfire (mirroring solo's <c>RunEventPage.ShowCampfire</c>): <see cref="CampfireRest"/> heals, <see cref="CampfireStrengthen"/> gains two elites' XP (its
+    /// level-ups offer their card picks). Gated to a campfire node, one choice per player; the chosen effect reconstructs identically on every computer.</summary>
+    public const string CampfireRest = "rest", CampfireStrengthen = "strengthen";
+
+    /// <summary>[F2/V9] The gear-action prefix a <see cref="RogueChoiceKind.Gear"/> pick carries so the ONE kind covers the chest/dungeon reward take (a bare gear id → the bag), the backpack
+    /// equip/unequip write-back ("equip:&lt;gearId&gt;" wears a bag piece, "unequip:&lt;gearId&gt;" takes a worn piece off into the bag), and [F3/G19] "takeon:&lt;gearId&gt;" which takes an OFFERED
+    /// reward piece AND equips it in one travelling choice (solo's equip-on-take tick). A bare id (no prefix) stays the reward take, unchanged.</summary>
+    public const string GearEquip = "equip:", GearUnequip = "unequip:", GearTakeEquip = "takeon:";
 
     /// <summary>
     /// Applies a player's own CHOICE that travelled (a <c>RogueChoice</c>): it changes only that one player's run, so each player keeps their own school/deck/gear/gold/collection, and
@@ -392,6 +433,15 @@ public sealed class RogueSession
     {
         if (_party.FirstOrDefault(m => m.Id == playerId) is not { } m) return;
         ArgumentNullException.ThrowIfNull(picked);
+        // [F3/MF2] Each computer ends its OWN copy of the shared fight independently (ApplyFightResult is local, not relayed), but a per-player choice is relayed by the host only AFTER the
+        // host's fight step. A lagging computer can still be in its Fighting phase when that relay arrives: applying it now would diverge (a card/gear-take finds no offers yet and is dropped;
+        // an equip changes the MaxHealth the KO return-health reads). Queue any run-changing choice and replay it, in arrival order, the instant this computer's fight step leaves Fighting —
+        // so every computer applies [fight step, then the choices] in the one order the host relayed. Leave/Path are harmless during a fight (they no-op identically everywhere) and pass through.
+        if (Phase == RoguePhase.Fighting && kind is not (RogueChoiceKind.Leave or RogueChoiceKind.Path))
+        {
+            _queuedWhileFighting.Add((playerId, kind, picked));
+            return;
+        }
         switch (kind)
         {
             case RogueChoiceKind.Leave:
@@ -403,27 +453,35 @@ public sealed class RogueSession
                 m.Run = Runs.GainCards(m.Run, packCards, _pack, Runs.DefaultDestination(false));
                 break;
 
-            case RogueChoiceKind.Reward or RogueChoiceKind.Chest when _pack.AnySpell(picked) is { } card:
-                // A single card pick (a fight/level-up/story/chest offer): one copy to the collection (Runs.GainCards tries the main deck under the run's limits).
+            case RogueChoiceKind.Reward or RogueChoiceKind.Chest when TakeOfferedCard(playerId, picked) is { } card:
+                // [F3/G17] A single card pick must be a card this player was actually OFFERED now (one of _rewards[playerId]'s cards); taking it removes that offer, so a doubled or
+                // forged message can not add a copy twice or add a card that was never offered. One copy to the collection (Runs.GainCards tries the main deck under the run's limits).
                 m.Run = Runs.GainCards(m.Run, new[] { card }, _pack, Runs.DefaultDestination(false));
                 break;
 
             case RogueChoiceKind.Gear:
-                ApplyGear(m, picked);
+                ApplyGear(m, playerId, picked);
                 break;
 
-            case RogueChoiceKind.Bazaar when _shop.TryGetValue(playerId, out var shop):
-                ApplyBazaar(m, shop, picked);
+            case RogueChoiceKind.Bazaar:
+                ApplyBazaar(m, playerId, picked);
+                break;
+
+            case RogueChoiceKind.Deck when DecodeDeck(picked) is { } deck && DeckFitsRun(m.Run, deck):
+                // [F3/G7] A deck edit travels as the chosen deck serialized to JSON in the pick string; a legal edit (the run's school, within the run's gear-driven limits) is applied, an
+                // illegal or garbage payload changes nothing (ignored, like a refused bazaar action). No roll — a deck edit is deterministic from the choice alone.
+                m.Run = m.Run with { Deck = deck };
                 break;
 
             case RogueChoiceKind.Story when _atNode is { } sn && _atKind == EventKind.Mystery && _storySeed != 0 && !_storyGave.ContainsKey(playerId)
                                               && int.TryParse(picked, System.Globalization.CultureInfo.InvariantCulture, out int choice)
                                               && choice >= 0 && choice < Stories.For(_storySeed).Choices.Count:
-                var result = Stories.Resolve(m.Run, sn, _pack, _storySeed, choice);
+                var result = Stories.Resolve(m.Run, sn, _pack, _storySeed, choice, addToDeck: false, packKind: null, levelUps: PoolLevelUps);
                 m.Run = result.Step.Run;
                 _storyGave[playerId] = result;
                 // A card-reward story leaves its card to pick next (reuse the win-reward path); the levels it reached offer their picks too.
-                if (RunRewards.For(sn, result.Step, _pack) is { Count: > 0 } offers) _rewards[playerId] = offers;
+                _tookReward.Remove(playerId);       // [F3/MF1] a fresh offer list for this player starts with nothing taken
+                if (RunRewards.For(sn, result.Step, _pack, PoolLevelUps) is { Count: > 0 } offers) _rewards[playerId] = offers;
                 break;
         }
     }
@@ -431,11 +489,11 @@ public sealed class RogueSession
     /// <summary>[F2/V9] A gear action for one player: a bare id is a reward take to the bag (a chest/dungeon pick, unchanged); an <see cref="GearEquip"/>/<see cref="GearUnequip"/>-prefixed id is a backpack
     /// equip/unequip (<see cref="RunGear.Equip"/>/<see cref="RunGear.Unequip"/>), applied only when the deal succeeds (the piece is in the bag/worn and the wizard may wear it) — otherwise ignored, exactly as a
     /// refused bazaar action is. Pure: RunGear has no randomness, so every computer that applies the same choice reaches the same worn/bag state.</summary>
-    private void ApplyGear(Member m, string picked)
+    private void ApplyGear(Member m, int playerId, string picked)
     {
         if (picked.StartsWith(GearEquip, StringComparison.Ordinal))
         {
-            var deal = RunGear.Equip(m.Run, _pack, picked[GearEquip.Length..]);
+            var deal = RunGear.Equip(m.Run, _pack, picked[GearEquip.Length..]);     // a backpack write-back: unguarded by the offer list (it only moves a piece the player owns)
             if (deal.Ok) m.Run = deal.Run;
         }
         else if (picked.StartsWith(GearUnequip, StringComparison.Ordinal))
@@ -443,32 +501,213 @@ public sealed class RogueSession
             var deal = RunGear.Unequip(m.Run, _pack, picked[GearUnequip.Length..]);
             if (deal.Ok) m.Run = deal.Run;
         }
-        else if (_pack.Gear.Any(g => g.Id == picked))
-            m.Run = RunGear.Gain(m.Run, _pack, picked, equip: false);     // a reward gear id (no prefix): to the bag, as before
+        else if (picked.StartsWith(GearTakeEquip, StringComparison.Ordinal))
+        {
+            // [F3/G19] Take an OFFERED reward piece AND equip it in one travelling choice (solo's equip-on-take tick). Still passes the G17 one-take guard; RunGear.Gain(equip:true) wears it
+            // when the slot is empty or the piece is the same level or higher (RunGear.WearsOnGain), else it goes to the bag — exactly as solo's tick.
+            string id = picked[GearTakeEquip.Length..];
+            if (TakeOfferedGear(playerId, id)) m.Run = RunGear.Gain(m.Run, _pack, id, equip: true);
+        }
+        else if (TakeOfferedGear(playerId, picked))
+            m.Run = RunGear.Gain(m.Run, _pack, picked, equip: false);     // [F3/G17] a reward gear id (no prefix): only a piece this player is OFFERED now, one per offer group, to the bag
+    }
+
+    /// <summary>[F3/G17] One-take guard for a bare gear reward id: it must be a piece this player is OFFERED now — a chest piece (<see cref="ChestResult.GearPicks"/>, one piece per chest) or a
+    /// dungeon-prize piece (<see cref="DungeonReward.GearPicks"/>, one piece from each list) — and a group it has not already taken from. Returns true (and marks the group taken) when the take
+    /// is allowed; false when the id is not offered now or its group was already taken, so a doubled or forged message adds nothing extra. Equip/unequip (prefixed) do not come here.</summary>
+    private bool TakeOfferedGear(int playerId, string gearId)
+    {
+        var taken = _tookGear.TryGetValue(playerId, out var t) ? t : (_tookGear[playerId] = new HashSet<int>());
+        if (_chest.TryGetValue(playerId, out var chest))
+            return chest.GearPicks.Contains(gearId) && taken.Add(0);             // a chest is one group (0): one piece a chest
+        if (_prize.TryGetValue(playerId, out var prize))
+            for (int g = 0; g < prize.GearPicks.Count; g++)                       // a dungeon prize: one piece from each list (the list index is the group)
+                if (prize.GearPicks[g].Contains(gearId) && taken.Add(g)) return true;
+        return false;
+    }
+
+    /// <summary>[F3/MF1] The card of an offer this player holds now whose id is <paramref name="cardId"/>, marking that offer's INDEX taken so it can not be taken twice; null when no current,
+    /// not-yet-taken offer holds it (so a doubled or forged card pick adds nothing). The offer list (<see cref="_rewards"/>) is NEVER removed from or reordered — both screens walk it by index
+    /// (<c>view.Rewards[idx]</c>), so removing an offer would shift the list and make the screen skip the later offers. Instead the taken offers are tracked in a per-player index set
+    /// (<see cref="_tookReward"/>, like <see cref="_tookGear"/>). A pack offer (the dungeon/victory pack) is taken by kind elsewhere, not by a single card id, so it is skipped here.</summary>
+    private Spell? TakeOfferedCard(int playerId, string cardId)
+    {
+        if (!_rewards.TryGetValue(playerId, out var offers)) return null;
+        var taken = _tookReward.TryGetValue(playerId, out var t) ? t : (_tookReward[playerId] = new HashSet<int>());
+        for (int i = 0; i < offers.Count; i++)
+        {
+            if (offers[i].IsPack || taken.Contains(i)) continue;
+            if (offers[i].Cards.FirstOrDefault(s => s.Id == cardId) is { } card)
+            {
+                taken.Add(i);           // mark THIS offer taken; the list stays stable, so the screen's index walk still finds every other offer
+                return card;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>[F3/MF2] Replays, in arrival order, the run-changing choices that were queued while this computer was still in its own copy of the fight (see the gate in <see cref="PickReward"/>).
+    /// Called the instant the fight step leaves Fighting; by then Phase is Choosing/AtNode/Over so each replayed pick applies normally (and never re-queues).</summary>
+    private void DrainQueuedWhileFighting()
+    {
+        if (_queuedWhileFighting.Count == 0) return;
+        var pending = _queuedWhileFighting.ToArray();
+        _queuedWhileFighting.Clear();
+        foreach (var (p, k, pick) in pending) PickReward(p, k, pick);
     }
 
     /// <summary>[W8] A bazaar action for one player, against their own shelves: a buy takes the spell off the shelf and spends the gold; a reroll spends the gold and restocks (its own
     /// reroll-count seed). Nothing happens when the action is unknown or refused (not on the shelves, not enough gold) — exactly as the solo bazaar refuses it.</summary>
-    private void ApplyBazaar(Member m, BazaarState shop, string picked)
+    private void ApplyBazaar(Member m, int playerId, string picked)
     {
-        if (_atNode is not { } node) return;
+        // [F3/MF3] SELL is gated EXACTLY as solo. Solo sells SPELLS only at the bazaar (RunEventPage.Sell), and only a copy that is not locked in the deck (Runs.FreeCopies >= 1). Solo sells GEAR
+        // at the bazaar too; the solo backpack's gear-sell is DISABLED in a party run (BackpackPopup: "no sale travels in a party run"), so online grants no backpack sell either. Both are gated
+        // to a bazaar node — this grants no sell that solo refuses (Bazaar.Sell alone does NOT check FreeCopies, so without this guard a deck-locked copy could be sold, which solo forbids).
+        if (picked.StartsWith(BazaarSellSpell, StringComparison.Ordinal))
+        {
+            if (_atNode is not null && _atKind == EventKind.Bazaar && _pack.AnySpell(picked[BazaarSellSpell.Length..]) is { } spell
+                && Runs.FreeCopies(m.Run, spell.Id) >= 1)
+            {
+                var sold = Bazaar.Sell(m.Run, spell, _pack);
+                if (sold.Ok) m.Run = sold.Run;
+            }
+            return;
+        }
+        if (picked.StartsWith(BazaarSellGear, StringComparison.Ordinal))
+        {
+            if (_atNode is not null && _atKind == EventKind.Bazaar)
+            {
+                var sold = Bazaar.SellGear(m.Run, _pack, picked[BazaarSellGear.Length..]);
+                if (sold.Ok) m.Run = sold.Run;
+            }
+            return;
+        }
+        // [F3/G9] Campfire: the player chooses Rest OR Strengthen (mirrors solo RunEventPage.ShowCampfire). One choice per player; the chosen effect travels and reconstructs identically.
+        if (picked == CampfireRest || picked == CampfireStrengthen)
+        {
+            if (_atNode is not { } cf || _atKind != EventKind.Campfire || !_campfireChosen.Add(playerId)) return;
+            if (picked == CampfireRest)
+                m.Run = RunEvents.Rest(m.Run, cf).Run;                                // heal 60% of max (RunEvents.RestHeal), node finished
+            else
+            {
+                var step = RunEvents.Strengthen(m.Run, cf, Runs.EliteXp(cf.Level), PoolLevelUps);    // two elites' XP; levels reached offer card picks
+                m.Run = step.Run;
+                _tookReward.Remove(playerId);                                         // [F3/MF1] a fresh offer list starts with nothing taken
+                if (RunRewards.For(cf, step, _pack, PoolLevelUps) is { Count: > 0 } offers) _rewards[playerId] = offers;
+            }
+            return;
+        }
+        // [F3/G8] COMBINE is free (no gold, no roll) and allowed at a bazaar OR a campfire, as solo. Form "combine:<upgradeId>:<dest>".
+        if (picked.StartsWith(BazaarCombine, StringComparison.Ordinal))
+        {
+            if (_atNode is null || (_atKind != EventKind.Bazaar && _atKind != EventKind.Campfire)) return;
+            string rest = picked[BazaarCombine.Length..];
+            int bar = rest.LastIndexOf(':');
+            if (bar <= 0 || !Enum.TryParse<CardDestination>(rest[(bar + 1)..], out var dest) || _pack.AnySpell(rest[..bar]) is not { } upgrade) return;
+            var deal = Bazaar.Combine(m.Run, upgrade, _pack, dest);
+            if (deal.Ok) m.Run = deal.Run;
+            return;
+        }
+
+        // The remaining actions act on the player's OWN shelves, so they need the party to be at a bazaar node with those shelves built.
+        if (_atNode is not { } node || !_shop.TryGetValue(playerId, out var shop)) return;
         if (picked == BazaarReroll)
         {
             var deal = Bazaar.Reroll(m.Run, shop.Rerolls);
             if (!deal.Ok) return;
             m.Run = deal.Run;
             shop.Rerolls++;
-            shop.Stock = Bazaar.Stock(m.Run, node, _pack, shop.Rerolls);
+            shop.Stock = Bazaar.Stock(m.Run, node, _pack, shop.Rerolls, potionBought: shop.PotionBought);   // [F3/G3] a bought potion does not restock on reroll
         }
-        else if (picked.StartsWith(BazaarBuy, StringComparison.Ordinal))
+        else if (picked == BazaarBuyPotion)
         {
-            string id = picked[BazaarBuy.Length..];
-            if (shop.Stock.Spells.FirstOrDefault(o => o.Spell.Id == id) is not { } offer) return;
-            var deal = Bazaar.Buy(m.Run, shop.Stock, offer, _pack);
+            var deal = Bazaar.BuyPotion(m.Run, shop.Stock);
+            if (!deal.Ok) return;
+            m.Run = deal.Run;
+            shop.PotionBought = true;
+            if (deal.Stock is { } left) shop.Stock = left;
+        }
+        else if (picked.StartsWith(BazaarBuyGear, StringComparison.Ordinal))
+        {
+            var deal = Bazaar.BuyGear(m.Run, shop.Stock, _pack, picked[BazaarBuyGear.Length..], equip: false);
             if (!deal.Ok) return;
             m.Run = deal.Run;
             if (deal.Stock is { } left) shop.Stock = left;
         }
+        else if (picked.StartsWith(BazaarBuy, StringComparison.Ordinal))
+        {
+            if (ResolveOffer(shop.Stock, picked[BazaarBuy.Length..]) is not { } offer) return;
+            var deal = Bazaar.Buy(m.Run, shop.Stock, offer, _pack);     // [F3/G4] pass the EXACT shelf offer object: Bazaar.Buy reference-matches it, so a card on two tabs charges the clicked one
+            if (!deal.Ok) return;
+            m.Run = deal.Run;
+            if (deal.Stock is { } left) shop.Stock = left;
+        }
+    }
+
+    /// <summary>[F3/G4] The exact shelf offer a <c>buy:</c> pick names. "&lt;tab&gt;:&lt;index&gt;" (tab ∈ school/universal/other/flat) is the offer at that position of the shelf tab — the SAME object the
+    /// screen clicked, so <see cref="Bazaar.Buy"/>'s reference match charges that entry's own price even when a card sits on two tabs at two prices. A bare "&lt;spellId&gt;" (no index) is the defensive
+    /// id fallback: the first flat-list offer with that id. Null when it does not resolve (a bad tab/index is refused rather than buying the wrong entry).</summary>
+    private static BazaarOffer? ResolveOffer(BazaarStock stock, string rest)
+    {
+        int bar = rest.IndexOf(':');
+        if (bar > 0 && int.TryParse(rest[(bar + 1)..], System.Globalization.CultureInfo.InvariantCulture, out int index) && index >= 0)
+        {
+            IReadOnlyList<BazaarOffer>? tab = rest[..bar] switch
+            {
+                "school" => stock.SchoolSpells,
+                "universal" => stock.UniversalSpells,
+                "other" => stock.OtherSpells,
+                "flat" => stock.Spells,
+                _ => null,
+            };
+            return tab is not null && index < tab.Count ? tab[index] : null;
+        }
+        return stock.Spells.FirstOrDefault(o => o.Spell.Id == rest);
+    }
+
+    // ---- [F3/G7] the deck-edit payload: the chosen deck as JSON in the pick string (the one RogueChoice carries), validated against the run's limits before it is applied ----
+
+    private static readonly JsonSerializerOptions DeckJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    /// <summary>[F3/G7] The chosen deck of a <see cref="RogueChoiceKind.Deck"/> edit serialized to JSON, for <see cref="Lobby.EditDeck"/> to put in the travelling pick string. The deserializer
+    /// (<see cref="DecodeDeck"/>) uses the same options, so it round-trips on every computer; the string travels byte-for-byte in <see cref="NetMessage.RogueChoice.Picked"/>.</summary>
+    public static string EncodeDeck(Deck deck)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        return JsonSerializer.Serialize(deck, DeckJson);
+    }
+
+    /// <summary>The deck a <see cref="RogueChoiceKind.Deck"/> pick carries, or null when the payload is not a deck (garbage changes nothing).</summary>
+    internal static Deck? DecodeDeck(string json)
+    {
+        try { return JsonSerializer.Deserialize<Deck>(json, DeckJson); }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>[F3/G7] True when <paramref name="deck"/> is a legal deck for this run: the run's own school, and within the run's gear-driven deck limits (<see cref="RunGear.Limits"/>) — every card
+    /// exists in the pack and adds under those limits (<see cref="DeckRules.WhyNotAdd"/>), so an over-size/over-copy or wrong-school deck is rejected. Reuses the solo deck rules; rolls nothing.</summary>
+    private bool DeckFitsRun(Run run, Deck deck)
+    {
+        if (deck is not { Id.Length: > 0, Cards: not null, SideCards: not null } || !DuelSetup.IsMainSchool(deck.School)
+            || !string.Equals(deck.School, run.School, StringComparison.OrdinalIgnoreCase) || DeckRules.CleanName(deck.Name) is not { } name)
+            return false;
+        var limits = RunGear.Limits(run, _pack);
+        var test = DeckRules.New(deck.Id, name, deck.School);
+        foreach (bool treasure in new[] { false, true })
+            foreach (var c in DeckRules.Pile(deck, treasure))
+            {
+                if (c?.SpellId is not { } id || c.Copies < 1 || _pack.AnySpell(id) is not { } spell) return false;
+                for (int i = 0; i < c.Copies; i++)
+                {
+                    if (DeckRules.WhyNotAdd(test, spell, treasure, limits) is not null) return false;
+                    test = DeckRules.Add(test, spell, treasure, limits);
+                }
+            }
+        return true;
     }
 
     /// <summary>[W8] The readiness-gate "done" signal for one player at a non-fight node: they have finished (pressed Leave / made their last pick). Does nothing when the party is not
@@ -506,6 +745,16 @@ public sealed class RogueSession
     internal void GiveGoldForTest(int playerId, int gold)
     {
         if (_party.FirstOrDefault(m => m.Id == playerId) is { } m) m.Run = m.Run with { Gold = m.Run.Gold + gold };
+    }
+
+    /// <summary>TEST SEAM (internal): adds copies of a card to a player's collection, so a sell/combine test can prove a per-player deal without walking the fights to earn the copies. Changes nothing a run plays by.</summary>
+    internal void GiveCardsForTest(int playerId, string spellId, int count)
+    {
+        if (_party.FirstOrDefault(m => m.Id == playerId) is { } m)
+        {
+            var col = new Dictionary<string, int>(m.Run.Collection) { [spellId] = m.Run.Collection.GetValueOrDefault(spellId) + count };
+            m.Run = m.Run with { Collection = col };
+        }
     }
 
     // ---- the host save ----
