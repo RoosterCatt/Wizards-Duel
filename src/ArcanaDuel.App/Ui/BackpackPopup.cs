@@ -18,7 +18,7 @@ namespace ArcanaDuel.App.Ui;
 /// the window saves, so <see cref="Save"/> is the window's own save and its answer is shown here.
 /// </summary>
 /// <summary>[F2/V9] The backpack of a PARTY run (co-op): each wizard's gear is their own and travels through the lobby, so a piece put on or taken off is SENT (<see cref="Wear"/>, <see cref="TakeOff"/> get the gear id) and applies
-/// on every computer; the deck is read-only for now, and selling gear is not on. The run on show is the one the lobby last told (<see cref="BackpackPopup.Refresh"/>).</summary>
+/// on every computer; [F3/G7] the deck is edited here too (the window sends the edited deck), and selling gear is not on (a party run sells gear only at a bazaar, F-q15). The run on show is the one the lobby last told (<see cref="BackpackPopup.Refresh"/>).</summary>
 internal sealed record PartyBackpack(Action<string> Wear, Action<string> TakeOff);
 
 internal sealed class BackpackPopup : Grid
@@ -411,19 +411,19 @@ internal sealed class BackpackPopup : Grid
         string deck = _run.Deck is { } d ? $"{d.Name} ({DeckRules.Count(d, false)} cards, {DeckRules.Count(d, true)} treasure)" : "a ready-made deck of your school, dealt for each fight";
         stack.Children.Add(RunParts.Words($"Your deck: {deck}.", 19, Palette.Paper, 6));
         stack.Children.Add(RunParts.Words($"Your collection: {_run.Collection.Values.Sum()} cards. You build the deck from them, at level {_run.Level}.", 16, PageParts.Quiet, 12));
-        if (_party is not null)         // [F2/V9] a party run: the deck is read here, not edited (deck edits do not travel yet)
-        {
-            stack.Children.Add(RunParts.Words("In a party run the deck can only be read here for now.", 15, PageParts.Quiet, 2));
-            return stack;
-        }
         var edit = PageParts.Button("Edit deck", "BackpackEditDeck", () => DeckEditWanted?.Invoke(), primary: true);
         var clear = PageParts.Button("Clear", "BackpackClearDeck", ClearDeck);
         clear.Margin = new Thickness(14, 0, 0, 0);
         clear.SetReason(Runs.DeckIsEmpty(_run, _pack) ? "There is nothing in the deck to clear." : null);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         buttons.Children.Add(edit);
-        buttons.Children.Add(clear);
+        if (_party is null) buttons.Children.Add(clear);          // [F3/G7] a party run edits its deck (the window sends it, Lobby.EditDeck) but has no Clear: the gear it moves to the bag does not travel
         stack.Children.Add(buttons);
+        if (_party is not null)
+        {
+            stack.Children.Add(RunParts.Words("In a party run the deck you build here is the one your wizard fights with. Clear is not in a party run.", 15, PageParts.Quiet, 2).With(t => t.Margin = new Thickness(0, 10, 0, 0)));
+            return stack;
+        }
         stack.Children.Add(RunParts.Words(Runs.DeckIsEmpty(_run, _pack) ? "Your deck is empty: add cards before you fight, or the fight is lost on the first turn." : "Clear takes every card out of the deck, the item cards too. They go back to your collection and the gear to your bag.", 15, PageParts.Quiet, 2)
             .With(t => t.Margin = new Thickness(0, 10, 0, 0)));
         return stack;

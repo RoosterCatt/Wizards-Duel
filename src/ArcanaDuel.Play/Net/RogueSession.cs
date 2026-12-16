@@ -57,6 +57,7 @@ public sealed class RogueSession
     private readonly Dictionary<int, ChestResult> _chest = new();   // playerId -> its own chest offer (at a chest)
     private readonly Dictionary<int, StoryResult> _storyGave = new();   // playerId -> its resolved story result (once it chose)
     private readonly Dictionary<int, DungeonReward> _prize = new();     // playerId -> its own dungeon prize (at a cleared dungeon)
+    private readonly HashSet<int> _tookPrizePack = new();               // [F3/G17] players who have already taken their one dungeon-prize pack kind, so a doubled/forged pack pick (same or another kind) adds nothing extra
     private readonly Dictionary<int, HashSet<int>> _tookGear = new();    // [F3/G17] playerId -> the offer groups (chest = 0; a dungeon's list indices) it has already taken a gear piece from, so a doubled/forged take adds nothing extra
     private readonly Dictionary<int, HashSet<int>> _tookReward = new();   // [F3/MF1] playerId -> the reward-OFFER indexes it has already taken a card from. The offer list stays STABLE (never removed/reordered) so the screen's index walk still reaches every offer; a second take of a taken offer is refused.
     private readonly List<(int Player, RogueChoiceKind Kind, string Picked)> _queuedWhileFighting = new();   // [F3/MF2] run-changing choices that were relayed while THIS computer was still in its own copy of the fight; drained in arrival order the instant the fight step leaves Fighting, so every computer applies [fight step, then the choices] in one order.
@@ -261,6 +262,7 @@ public sealed class RogueSession
         _chest.Clear();
         _storyGave.Clear();
         _prize.Clear();
+        _tookPrizePack.Clear();     // [F3/G17] a new node: the dungeon-prize pack may be taken again
         _tookGear.Clear();
         _campfireChosen.Clear();    // [F3/G9] a new node: the campfire choice is open again
         _storySeed = 0;
@@ -448,8 +450,10 @@ public sealed class RogueSession
                 LeaveNode(playerId);
                 break;
 
-            case RogueChoiceKind.Reward when _prize.TryGetValue(playerId, out var prize) && prize.CardsFor(picked) is { Count: > 0 } packCards:
-                // A dungeon prize: the chosen pack kind gives the school spell and that pack's cards (all kept), to the collection.
+            case RogueChoiceKind.Reward when _prize.TryGetValue(playerId, out var prize) && !_tookPrizePack.Contains(playerId) && prize.CardsFor(picked) is { Count: > 0 } packCards:
+                // [F3/G17] A dungeon prize: the chosen pack kind gives the school spell and that pack's cards (all kept), to the collection. ONE pack per dungeon prize (as solo): marking the
+                // player taken here means a doubled or forged pack pick — the same kind or a different one — adds nothing extra. A kind the prize does not offer falls through (changes nothing).
+                _tookPrizePack.Add(playerId);
                 m.Run = Runs.GainCards(m.Run, packCards, _pack, Runs.DefaultDestination(false));
                 break;
 

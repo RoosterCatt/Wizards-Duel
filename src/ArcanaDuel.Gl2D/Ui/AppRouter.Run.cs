@@ -204,9 +204,10 @@ public sealed partial class AppRouter
     /// <summary>The Deck tab's Edit: the editor over the run's collection, at the run's level. A run with no deck yet starts from a ready-made one.</summary>
     private void ShowRunDeck() => ShowRunDeckFrom(() => ShowRunMap(BackpackPopup.Tab.Deck));
 
-    /// <summary>The deck editor over the run's collection; <paramref name="back"/> shows the page it was opened from (the map's backpack, or the bazaar, U31) once it is closed.</summary>
-    private void ShowRunDeckFrom(Action back)
+    /// <summary>The deck editor over the run's collection (on <paramref name="over"/> when a run with others asks for its own pack); <paramref name="back"/> shows the page it was opened from (the map's backpack, or the bazaar, U31) once it is closed.</summary>
+    private void ShowRunDeckFrom(Action back, ContentPack? over = null)
     {
+        var RunPack = over ?? this.RunPack;          // [F3/G7] a run with others plays on the lobby's pack (the host's pools), not the solo one
         var r = run!;
         if (decks is null) OpenDecks();
         // [E7b/U41] Drop any card the merged RunPack no longer knows (a custom spell the pool file removed or re-Pushed without) before the editor resolves cards with the loud pack.Spell

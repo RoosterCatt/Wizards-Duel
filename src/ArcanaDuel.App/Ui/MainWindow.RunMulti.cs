@@ -23,7 +23,7 @@ internal sealed partial class MainWindow
     private bool _mGateSeen;           // competitive: the lobby has told the gate or a round since this player arrived (a later quiet update then means the round is over)
     private bool _mOver;                    // competitive: this player's own run has ended (they wait for the others)
     private int _mRewardIdx;                // co-op: how many of view.Rewards this player has already picked
-    private CoopNodeState _mNodeUi = new(); // [F2/V7] co-op: what the page of the node on show remembers between its redraws (the gear taken here); fresh for each stop on the road
+    private CoopNodeState _mNodeUi = NewNodeUi(true); // [F2/V7] co-op: what the page of the node on show remembers between its redraws (the gear taken here); fresh for each stop on the road
     private bool _mBoonChanging;            // [F2/V4] competitive: the player pressed Back on the boon page, so their made choices are open to change until they choose again
     private RunMapPage? _mMap;              // the map on the screen, to redraw its side when the lobby tells news
     private Func<UIElement>? _mBuild;       // the board on the screen (not the map), to build it again from a newer view
@@ -33,13 +33,16 @@ internal sealed partial class MainWindow
     internal bool InMultiRun => _mView is not null;
     internal RogueView? MultiView => _mView;
 
+    /// <summary>[F3/G19] A fresh page state for a stop on the road: its Equip tick starts as the "Equip new gear" setting says.</summary>
+    private static CoopNodeState NewNodeUi(bool equipNewGear) => new() { EquipDefault = equipNewGear };
+
     private int MyId => _lobby!.Me.Id;
     internal ContentPack MultiPack => _lobby!.RunCards;      // [F1] the RUN's pack (the host's pools) while a run is live, else the built-in one
 
     private void ResetMultiRun()
     {
         (_mView, _mRun, _mScore, _mAtGate, _mGateSeen, _mOver, _mRewardIdx, _mMap, _mBuild, _mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
-        (_mNodeUi, _mBoonChanging) = (new CoopNodeState(), false);
+        (_mNodeUi, _mBoonChanging) = (NewNodeUi(_settings.EquipNewGear), false);
     }
 
     // ---- what the lobby tells ----
@@ -56,7 +59,7 @@ internal sealed partial class MainWindow
                 break;
             case LobbyEvent.RogueFightStarting f:
                 _mRewardIdx = 0;
-                _mNodeUi = new CoopNodeState();
+                _mNodeUi = NewNodeUi(_settings.EquipNewGear);
                 _mMap = null;
                 DisposeSession();
                 ShowRogueDuel(f.Session);
@@ -107,7 +110,7 @@ internal sealed partial class MainWindow
         var view = _mView!;
         if (view.Mode == RoguelikeMode.Coop)
         {
-            if (view.Phase == RoguePhase.AtNode) ShowMulti(() => RogueScreens.CoopNode(_mView!, MyId, _lobby!, MultiPack, _mNodeUi));
+            if (view.Phase == RoguePhase.AtNode) ShowMulti(() => RogueScreens.CoopNode(_mView!, MyId, _lobby!, MultiPack, _mNodeUi, () => CoopEditDeck(() => ShowMulti(_mBuild!))));
             else RefreshMulti();
             return;
         }
@@ -243,6 +246,21 @@ internal sealed partial class MainWindow
         ShowRunDeckFrom(() => { _mRun = _run; _run = null; if (back is not null) back(); else ShowMultiMap(BackpackPopup.Tab.Deck); });
     }
 
+    /// <summary>[F3/G7] The deck editor over this wizard's own run in a party run (the bazaar's Edit deck and the backpack's): the solo editor, on the run's pack. When it is closed an edited deck is SENT
+    /// (<see cref="Lobby.EditDeck"/>: Play refuses an illegal one and changes nothing) and <paramref name="back"/> shows the page it came from, built again from the newest view (the lobby tells the new deck).</summary>
+    private void CoopEditDeck(Action back)
+    {
+        var view = _mView!;
+        _run = view.Me;
+        ShowRunDeckFrom(() =>
+        {
+            var edited = _run?.Deck;
+            _run = null;
+            if (edited is not null && !ReferenceEquals(edited, view.Me.Deck)) _lobby!.EditDeck(edited);
+            back();
+        }, MultiPack);
+    }
+
     private void MultiEnterNode(MapNode node)
     {
         var pack = MultiPack;
@@ -316,9 +334,9 @@ internal sealed partial class MainWindow
 
     // ---- co-op: one shared run, voted road, fights together ----
 
-    private void ShowCoopStep(IReadOnlyList<MapNode> options)
+    private void ShowCoopStep(IReadOnlyList<MapNode> options, BackpackPopup.Tab? backpack = null)
     {
-        _mNodeUi = new CoopNodeState();
+        _mNodeUi = NewNodeUi(_settings.EquipNewGear);
         var view = _mView!;
         if (view.Rewards.Count > _mRewardIdx)
         {
@@ -347,9 +365,11 @@ internal sealed partial class MainWindow
         map.Closed += LeaveMultiRun;
         map.SaveQuitWanted += LeaveMultiRun;
         map.EndRunWanted += LeaveMultiRun;
+        map.DeckEditWanted += () => CoopEditDeck(() => ShowCoopStep(options, BackpackPopup.Tab.Deck));      // [F3/G7] the backpack's Deck tab edits; it comes back open at the Deck tab
         map.SpeedChosen += speed => Remember(_settings with { Speed = speed });
         _mMap = map;
         _mBuild = null;
         Content = map;
+        if (backpack is { } tab) map.OpenBackpack(tab);
     }
 }

@@ -301,4 +301,32 @@ public sealed class RogueF3SessionTests
         Assert.Equal(wornBefore, se.RunOf(0).GearWorn.Count);
         Assert.Equal(bagBefore, se.RunOf(0).GearBag.Count);
     }
+
+    // ---- G17: the dungeon-prize pack is a ONE-take (as solo); a doubled/forged pack pick adds nothing ----
+
+    /// <summary>At a cleared dungeon's prize, taking a pack kind gains the school spell + that kind's cards ONCE. A second pack pick — the same kind, or a different offered kind — adds nothing more
+    /// (one pack per prize, as solo). CONTROL: without the one-take guard (<c>_tookPrizePack</c>), the second pick calls <c>GainCards</c> again and the collection grows a second time — the
+    /// "unchanged after the second pick" assertion fails. I saw it fail with the guard removed.</summary>
+    [Fact]
+    public void G17_DungeonPrizePack_IsOneTake_SecondPickAddsNothing()
+    {
+        var s = Reach(x => x.ViewFor(0).DungeonPrize is not null, "a cleared dungeon prize");
+        var prize = s.ViewFor(0).DungeonPrize!;
+        Assert.NotEmpty(prize.Packs);
+        string kind = prize.Packs[0].Kind;
+        int before = s.RunOf(0).Collection.Values.Sum();
+
+        s.PickReward(0, RogueChoiceKind.Reward, kind);                       // first take: the pack lands
+        int afterOne = s.RunOf(0).Collection.Values.Sum();
+        Assert.True(afterOne > before, "the first pack take gained cards");
+
+        s.PickReward(0, RogueChoiceKind.Reward, kind);                       // same kind again: nothing more
+        Assert.Equal(afterOne, s.RunOf(0).Collection.Values.Sum());
+
+        if (prize.Packs.Count > 1)                                           // a different offered kind: still nothing more (one pack per prize)
+        {
+            s.PickReward(0, RogueChoiceKind.Reward, prize.Packs[1].Kind);
+            Assert.Equal(afterOne, s.RunOf(0).Collection.Values.Sum());
+        }
+    }
 }

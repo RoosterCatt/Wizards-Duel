@@ -30,7 +30,8 @@ public sealed partial class AppRouter
     private ScreenPage? mShown;
     private bool mInDuel;                   // the duel on the screen is a shared co-op fight or a PvP duel of a run with others
     private bool mBoonChanging;             // [F2/V4] competitive: the player pressed Back on the boon page to change a choice already made
-    private CoopNodeState mNode = new();    // [F2] co-op: what the player did at the node they are at (a gear taken, the rerolls made), so a page drawn again keeps it
+    private CoopNodeState mNode = new();    // [F2] co-op: what the player did at the node they are at (a gear taken, the tab shown), so a page drawn again keeps it
+    private BackpackPopup.Tab? mReopenBackpack;     // [F3/G7] co-op: the backpack tab to open again on the map once Play has applied a deck edit (the popup holds its own copy of the run)
 
     /// <summary>True while a run with others is on (a test reads it).</summary>
     internal bool InMultiRun => mView is not null;
@@ -44,7 +45,7 @@ public sealed partial class AppRouter
     private void ResetMultiRun()
     {
         (mView, mRun, mScore, mAtGate, mGateSeen, mOver, mRewardIdx, mMap, mBuild, mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
-        (mBoonChanging, mNode) = (false, new CoopNodeState());
+        (mBoonChanging, mNode, mReopenBackpack) = (false, new CoopNodeState(), null);
     }
 
     // ---- what the lobby tells ----
@@ -96,6 +97,7 @@ public sealed partial class AppRouter
         {
             if (mView is { Mode: RoguelikeMode.Coop } coop) mMap.SyncRun(coop.Me);          // [F2/V9] the party map's backpack opens on the wizard as Play has it now
             mMap.ReloadSide();
+            if (mReopenBackpack is { } tab && !mMap.BackpackOpen) { mReopenBackpack = null; mMap.OpenBackpack(tab); }      // [F3/G7] the edited deck is Play's now: the backpack opens on it
         }
         else if (mBuild is not null && ReferenceEquals(current, mShown)) ShowMulti(mBuild);
     }
@@ -113,7 +115,7 @@ public sealed partial class AppRouter
         var view = mView!;
         if (view.Mode == RoguelikeMode.Coop)
         {
-            if (view.Phase == RoguePhase.AtNode) ShowMulti(() => RogueScreens.CoopNode(mView!, MyId, lobby!, MultiPack, mNode, RefreshMulti));
+            if (view.Phase == RoguePhase.AtNode) ShowMulti(CoopNodePage);
             else RefreshMulti();
             return;
         }
@@ -127,6 +129,24 @@ public sealed partial class AppRouter
             return;
         }
         RefreshMulti();
+    }
+
+    /// <summary>[F3] The page of the non-fight node a co-op party is at, built from the newest view. Edit deck opens the solo deck editor over this wizard's deck; the edited deck goes through <see cref="Lobby.EditDeck"/>.</summary>
+    private ScreenPage CoopNodePage() => RogueScreens.CoopNode(mView!, MyId, lobby!, MultiPack, mNode, RefreshMulti, () => CoopEditDeck(() => ShowMulti(CoopNodePage)), settings.EquipNewGear);
+
+    /// <summary>[F3/G7] The deck editor of the solo run over the co-op wizard's deck (on the lobby's pack). When it is closed a changed deck travels as one choice (<see cref="Lobby.EditDeck"/>; Play refuses an illegal one)
+    /// and <paramref name="back"/> shows the page it came from; the screen's own copy of the run is thrown away, so what the page shows next is what Play holds.</summary>
+    private void CoopEditDeck(Action back)
+    {
+        var before = mView!.Me.Deck;
+        run = mView.Me;
+        ShowRunDeckFrom(() =>
+        {
+            var edited = run?.Deck;
+            run = null;
+            if (edited is not null && !ReferenceEquals(edited, before)) lobby?.EditDeck(edited);
+            back();
+        }, MultiPack);
     }
 
     private void OnMultiGate()
@@ -351,6 +371,7 @@ public sealed partial class AppRouter
         map.SaveQuitWanted += LeaveMultiRun;
         map.EndRunWanted += LeaveMultiRun;
         map.SpeedChosen += speed => Remember(settings with { Speed = speed });
+        map.DeckEditWanted += () => CoopEditDeck(() => { mReopenBackpack = BackpackPopup.Tab.Deck; ShowCoopStep(options); });      // [F3/G7] the party backpack's Deck tab edits too
         mMap = map;
         mBuild = null;
         Show(map);

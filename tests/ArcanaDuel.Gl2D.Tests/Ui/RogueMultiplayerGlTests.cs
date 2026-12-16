@@ -19,7 +19,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui;
 /// three window sizes; set <c>WIZARDSDUEL_ROGUE_SHOTS</c> to a folder to have the test write the pictures there. Each test has a CONTROL line that shows its check can tell.
 /// </summary>
 [Collection("GlSounds")]
-public sealed class RogueMultiplayerGlTests : IDisposable
+public sealed partial class RogueMultiplayerGlTests : IDisposable
 {
     private const int W = 1280, H = 720;
     private static readonly UiFonts Fonts = UiFonts.Lato();
@@ -328,7 +328,7 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         var story = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Mystery, Story = Stories.All[0] }, 0, lobby, Pack);
         Assert.Contains("Story_0", story.Buttons.Keys);
         var fire = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Campfire }, 0, lobby, Pack);
-        Assert.Equal(new[] { "NodeLeave" }, fire.Buttons.Keys);
+        Assert.Equal(new[] { "CampRest", "CampStrengthen", "NodeLeave" }, fire.Buttons.Keys);          // [F3/G9] a campfire has its two choices, then Move on
     }
 
     // ---------------------------------------------------------------- the boon in the solo pages
@@ -873,21 +873,19 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         Mount(open);
         Assert.Equal("Reroll the shelves (20 gold)", open.Buttons["RerollShelves"].Text);
         Assert.True(open.Buttons["RerollShelves"].IsEnabled);
-        // A reroll: new cards on the shelves (Play reseeds them and takes the gold). The page counts it and the next one costs 20 more.
-        var again = view with { Me = rich with { Gold = 380 }, Shop = Bazaar.Stock(rich, node, Pack, 1) };
+        // [F3/G5] A reroll: Play reseeds the shelves, takes the gold and counts it in the view (Rerolls); the next one costs 20 more, read from that count.
+        var again = view with { Me = rich with { Gold = 380 }, Shop = Bazaar.Stock(rich, node, Pack, 1), Rerolls = 1 };
         Assert.NotEqual(view.Shop!.Spells.Select(o => o.Spell.Id), again.Shop!.Spells.Select(o => o.Spell.Id));
         state.Observe(again);
-        Assert.Equal(1, state.Rerolls);
         Assert.Equal("Reroll the shelves (40 gold)", RogueScreens.CoopNode(again, 0, lobby, Pack, state).Buttons["RerollShelves"].Text);
-        // A buy only takes a card off the shelf: that is no reroll.
+        // A buy only takes a card off the shelf: the count is Play's, so it stays 1.
         var bought = again with { Me = rich with { Gold = 350 }, Shop = new BazaarStock(again.Shop!.Spells.Skip(1).ToArray(), again.Shop.Gear) };
         state.Observe(bought);
-        Assert.Equal(1, state.Rerolls);
-        // ...and a reroll after a buy (the shelves are filled up again) is one more.
-        state.Observe(bought with { Me = rich with { Gold = 310 }, Shop = Bazaar.Stock(rich, node, Pack, 2) });
-        Assert.Equal(2, state.Rerolls);
+        Assert.Equal("Reroll the shelves (40 gold)", RogueScreens.CoopNode(bought, 0, lobby, Pack, state).Buttons["RerollShelves"].Text);
+        // ...and a reroll after a buy is one more.
+        Assert.Equal("Reroll the shelves (60 gold)", RogueScreens.CoopNode(bought with { Rerolls = 2 }, 0, lobby, Pack, state).Buttons["RerollShelves"].Text);
         // Too little gold: the board is shut and says what it costs and what the wizard has.
-        var poor = again with { Me = rich with { Gold = 30 } };
+        var poor = again with { Me = rich with { Gold = 30 }, Rerolls = 2 };
         var shut = RogueScreens.CoopNode(poor, 0, lobby, Pack, state);
         var ui = Mount(shut);
         Assert.False(shut.Buttons["RerollShelves"].IsEnabled);
@@ -896,9 +894,6 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         var able = RogueScreens.CoopNode(poor with { Me = rich with { Gold = 60 } }, 0, lobby, Pack, state);
         Assert.True(able.Buttons["RerollShelves"].IsEnabled);
         Assert.Null(able.Buttons["RerollShelves"].ToolTip);
-        // Leaving the node starts the count again for the next bazaar.
-        state.Observe(coop);
-        Assert.Equal(0, state.Rerolls);
     }
 
     private static void Drive(DuelSession session)
@@ -1011,7 +1006,8 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         Assert.NotEmpty(view.Shop!.Spells);
         // V8: every shelf is the whole card, as in the solo bazaar (a card face, and the Buy board under it).
         Assert.Equal(view.Shop.Spells.Count, All<CardControl>(page).Count);
-        Assert.Equal(view.Shop.Spells.Select(o => $"Buy_{o.Spell.Id}").OrderBy(x => x), page.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)).OrderBy(x => x));
+        Assert.Equal(view.Shop.Spells.Count, page.Buttons.Keys.Count(k => k.StartsWith("Buy_", StringComparison.Ordinal)));
+        Assert.Equal(view.Shop.Spells.Select((_, i) => $"Buy_flat_{i}"), page.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)));      // [F3/G4] no pool file: the flat list, by place
         // V5: the first fight paid too little for a reroll (20 gold): the board is shut and says what it costs and what the wizard has, instead of doing nothing.
         Assert.True(view.Me.Gold is > 0 and < 20, $"gold after the first fight: {view.Me.Gold}");
         var reroll = page.Buttons["RerollShelves"];
@@ -1037,7 +1033,7 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         var after = (RogueBoardPage)host.Current;
         var shelves1 = host.MultiView!.Shop!.Spells.Select(o => o.Spell.Id).ToArray();
         Assert.NotEqual(shelves0, shelves1);                                                 // new cards (or the same cards in a new order) on the shelves...
-        Assert.Equal(shelves1.Select(id => $"Buy_{id}"), after.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)));      // ...and the page shows them, in that order
+        Assert.Equal(shelves1.Select((_, i) => $"Buy_flat_{i}"), after.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)));      // ...and the page shows them, in that order
         Assert.Equal("Reroll the shelves (40 gold)", after.Buttons["RerollShelves"].Text);   // the next one costs 20 more
         ClickElement(host, after.Buttons["RerollShelves"]);
         Assert.True(Pump(() => host.MultiView!.Me.Gold == 40, host), "the 40 gold were taken");
@@ -1111,7 +1107,7 @@ public sealed class RogueMultiplayerGlTests : IDisposable
     // ---- V9: the backpack opens in a party run
 
     [Fact]
-    public void F2_V9_the_party_map_has_the_backpack_open_with_gear_stats_and_a_deck_that_is_only_shown_and_no_text_says_it_is_shut()
+    public void F2_V9_the_party_map_has_the_backpack_open_with_gear_stats_and_an_editable_deck_and_no_text_says_it_is_shut()
     {
         var coop = RogueShots.CoopView();
         var map = RogueShots.MapWith(coop.Me, coop, 0, competitive: false);
@@ -1128,9 +1124,9 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         Assert.Equal(4, popup.StatsSummary.Count);
         Assert.Equal(coop.Me.Level.ToString(), popup.StatsSummary.First(s => s.Label == "Level").Text);
         popup.Show(BackpackPopup.Tab.Deck);
-        Assert.Null(popup.EditDeckButton);                                                     // the deck is shown, not edited, in a party run
-        Assert.Null(popup.ClearDeckButton);
-        Assert.Contains(Words(popup), w => w.Contains("can only be looked at", StringComparison.Ordinal));
+        Assert.NotNull(popup.EditDeckButton);                                                  // [F3/G7] the party deck is edited now (the edit travels through Lobby.EditDeck)
+        Assert.Null(popup.ClearDeckButton);                                                    // Clear is a local change with no travelling choice: not in a party run
+        Assert.DoesNotContain(Words(popup), w => w.Contains("can only be looked at", StringComparison.Ordinal));
         Assert.Contains(Words(popup), w => w.StartsWith("Your deck:", StringComparison.Ordinal));
         // CONTROL: a solo map's deck tab keeps its Edit deck board.
         var solo = new RunMapPage(coop.Me, PlaySpeed.Normal, Pack);
@@ -1151,7 +1147,11 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         SetRun(guest, gid, r => r with { Level = 50 });
         var me = guest.MultiView!.Me with { Level = 50 };
         var piece = Pack.Gear.First(g => RunGear.CanWear(me, g));
-        guest.Lobby!.TakeGear(piece.Id);                                                       // a piece in the bag (a chest or a dungeon gives it so)
+        // A piece in the bag (a chest or a dungeon gives it so; Play's take is now guarded by the offer [F3/G17], so the bag is filled here, on both computers, as the level above was).
+        SetRun(host, gid, r => r with { GearBag = r.GearBag.Append(piece.Id).ToArray() });
+        SetRun(guest, gid, r => r with { GearBag = r.GearBag.Append(piece.Id).ToArray() });
+        Pump(() => false, 0.3, host, guest);
+        guest.Lobby!.EquipGear("none");                                                         // any travelling choice: makes the lobby tell the view again
         Assert.True(Pump(() => guest.MultiView!.Me.GearBag.Contains(piece.Id), host, guest), "the piece is in the bag");
         var map = Assert.IsType<RunMapPage>(guest.Current);
         map.OpenBackpack(BackpackPopup.Tab.Gear);
@@ -1173,7 +1173,13 @@ public sealed class RogueMultiplayerGlTests : IDisposable
 
     // ---- V5 (the tabs): the online bazaar's spell shelves are tabs when the stock came from a pool file, as in the solo bazaar
 
-    private static IEnumerable<string> BuyIds(RogueBoardPage page) => page.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)).Select(k => k.Substring(4));
+    /// <summary>[F3/G4] The spells a page's Buy boards stand for: each board is "Buy_&lt;tab&gt;_&lt;index&gt;", so its spell is read from the view's own list of that tab.</summary>
+    private static IEnumerable<string> BuyIds(RogueBoardPage page, RogueView view) => page.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)).Select(k =>
+    {
+        var parts = k.Split('_');
+        var list = parts[1] switch { "school" => view.Shop!.SchoolSpells, "universal" => view.Shop!.UniversalSpells, "other" => view.Shop!.OtherSpells, _ => view.Shop!.Spells };
+        return list[int.Parse(parts[2])].Spell.Id;
+    });
 
     [Fact]
     public void F2_V5_a_coop_bazaar_with_pool_stock_shows_the_three_spell_tabs_and_each_tab_lists_its_own_spells_and_a_flat_stock_shows_none()
@@ -1190,49 +1196,49 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         var view = RogueShots.CoopView() with { Me = run, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = stock };
         var state = new CoopNodeState();
         state.Observe(view);                                                                 // the router tells the state of each view it gets, before the page is made
+        state.Tab = "School";
         int redraws = 0;
         var page = RogueScreens.CoopNode(view, 0, lobby, file, state, () => redraws++);
         var ui = Mount(page);
         // The three spell tabs, the school's picked first; its spells are on the shelves and no other tab's.
-        Assert.Equal(new[] { "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, page.Buttons.Keys.Where(k => k.StartsWith("BazaarTab_", StringComparison.Ordinal)));
-        Assert.Equal(new[] { "Your school", "Universal", "Other schools" }, new[] { "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }.Select(k => page.Buttons[k].Text));
+        Assert.Equal(new[] { "BazaarTab_Gear", "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, page.Buttons.Keys.Where(k => k.StartsWith("BazaarTab_", StringComparison.Ordinal)));
+        Assert.Equal(new[] { "Gear", "Your school", "Universal", "Other schools" }, new[] { "BazaarTab_Gear", "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }.Select(k => page.Buttons[k].Text));
         Assert.True(page.Buttons["BazaarTab_School"].Picked);
         Assert.False(page.Buttons["BazaarTab_Other"].Picked);
-        Assert.Equal(stock.SchoolSpells.Select(o => o.Spell.Id), BuyIds(page));
-        Assert.Contains(Words(page), w => w.Contains("Gear is not bought in a party run yet", StringComparison.Ordinal));
+        Assert.Equal(stock.SchoolSpells.Select(o => o.Spell.Id), BuyIds(page, view));
+        Assert.DoesNotContain(Words(page), w => w.Contains("not bought", StringComparison.Ordinal));      // [F3/G2] the old note is gone: gear is bought on the Gear tab
         // Pressing a tab changes only what this screen shows: the screen asks to be drawn again and the page built from the state shows that list.
         Click(ui, page.Buttons["BazaarTab_Universal"]);
         Assert.Equal(1, redraws);
         Assert.Equal("Universal", state.Tab);
         var universal = RogueScreens.CoopNode(view, 0, lobby, file, state);
-        Assert.Equal(stock.UniversalSpells.Select(o => o.Spell.Id), BuyIds(universal));
+        Assert.Equal(stock.UniversalSpells.Select(o => o.Spell.Id), BuyIds(universal, view));
         Assert.True(universal.Buttons["BazaarTab_Universal"].Picked);
         Assert.False(universal.Buttons["BazaarTab_School"].Picked);
         state.Tab = "Other";
         var other = RogueScreens.CoopNode(view, 0, lobby, file, state);
-        Assert.Equal(stock.OtherSpells.Select(o => o.Spell.Id), BuyIds(other));
+        Assert.Equal(stock.OtherSpells.Select(o => o.Spell.Id), BuyIds(other, view));
         // A tab keeps its whole card (the V8 card face per spell) and its Buy board.
         Mount(other);
         Assert.Equal(stock.OtherSpells.Count, All<CardControl>(other).Count);
         // A reroll (the shelves drawn again, 20 gold less) keeps the tab the wizard was on and the board live.
-        var again = view with { Me = run with { Gold = 4980 }, Shop = Bazaar.Stock(run, node, file, 1) };
+        var again = view with { Me = run with { Gold = 4980 }, Shop = Bazaar.Stock(run, node, file, 1), Rerolls = 1 };
         state.Observe(again);
-        Assert.Equal(1, state.Rerolls);
         Assert.Equal("Other", state.Tab);
         var afterReroll = RogueScreens.CoopNode(again, 0, lobby, file, state);
-        Assert.Equal(again.Shop!.OtherSpells.Select(o => o.Spell.Id), BuyIds(afterReroll));
+        Assert.Equal(again.Shop!.OtherSpells.Select(o => o.Spell.Id), BuyIds(afterReroll, again));
         Assert.Equal("Reroll the shelves (40 gold)", afterReroll.Buttons["RerollShelves"].Text);
         Assert.True(afterReroll.Buttons["RerollShelves"].IsEnabled);
         // Leaving the node puts the next bazaar back on the school's tab.
         state.Observe(RogueShots.CoopView());
-        Assert.Equal("School", state.Tab);
+        Assert.Equal("Gear", state.Tab);
         // CONTROL: the flat stock (no pool file: no tab lists) has no tab at all, and every spell is on the shelves at once.
         var flatRun = Runs.New(7, "fire", 2, Pack) with { Gold = 5000 };
         var flatStock = Bazaar.Stock(flatRun, BazaarTabsGlTests.At(), Pack);
         Assert.Empty(flatStock.SchoolSpells.Concat(flatStock.UniversalSpells).Concat(flatStock.OtherSpells));
         var flat = RogueScreens.CoopNode(view with { Me = flatRun, Shop = flatStock }, 0, lobby, Pack, new CoopNodeState());
         Assert.DoesNotContain(flat.Buttons.Keys, k => k.StartsWith("BazaarTab_", StringComparison.Ordinal));
-        Assert.Equal(flatStock.Spells.Select(o => o.Spell.Id), BuyIds(flat));
+        Assert.Equal(flatStock.Spells.Select(o => o.Spell.Id), BuyIds(flat, view with { Me = flatRun, Shop = flatStock }));
     }
 
     [Fact]
@@ -1243,13 +1249,13 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         var page = (RogueBoardPage)host.Current;
         var stock = host.MultiView!.Shop!;
         Assert.NotEmpty(stock.SchoolSpells.Concat(stock.UniversalSpells).Concat(stock.OtherSpells));
-        Assert.Equal(new[] { "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, page.Buttons.Keys.Where(k => k.StartsWith("BazaarTab_", StringComparison.Ordinal)));
-        Assert.Equal(stock.SchoolSpells.Select(o => o.Spell.Id), BuyIds(page));
+        Assert.Equal(new[] { "BazaarTab_Gear", "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, page.Buttons.Keys.Where(k => k.StartsWith("BazaarTab_", StringComparison.Ordinal)));
+        Assert.True(page.Buttons["BazaarTab_Gear"].Picked);                                  // [F3/G2] the Gear tab is the first, as in the solo bazaar
         ClickElement(host, page.Buttons["BazaarTab_Other"]);
         Assert.True(Pump(() => host.Current is RogueBoardPage p && !ReferenceEquals(p, page), host), "the page was drawn again");
         var after = (RogueBoardPage)host.Current;
         Assert.True(after.Buttons["BazaarTab_Other"].Picked);
-        Assert.Equal(stock.OtherSpells.Select(o => o.Spell.Id), BuyIds(after));
+        Assert.Equal(stock.OtherSpells.Select(o => o.Spell.Id), BuyIds(after, host.MultiView!));
         Assert.NotEmpty(stock.OtherSpells);
         // A real reroll on that tab: the gold is taken, the shelves are drawn again from Play's new stock, and the wizard is still on the Other tab with the dearer price on the board.
         ClickElement(host, after.Buttons["RerollShelves"]);
@@ -1257,6 +1263,6 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         Assert.True(Pump(() => host.Current is RogueBoardPage p && !ReferenceEquals(p, after) && p.Buttons["RerollShelves"].Text == "Reroll the shelves (40 gold)", host), "the page was drawn again");
         var rerolled = (RogueBoardPage)host.Current;
         Assert.True(rerolled.Buttons["BazaarTab_Other"].Picked);
-        Assert.Equal(host.MultiView!.Shop!.OtherSpells.Select(o => o.Spell.Id), BuyIds(rerolled));
+        Assert.Equal(host.MultiView!.Shop!.OtherSpells.Select(o => o.Spell.Id), BuyIds(rerolled, host.MultiView!));
     }
 }

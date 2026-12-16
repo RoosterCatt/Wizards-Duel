@@ -19,7 +19,7 @@ namespace ArcanaDuel.App.Tests;
 /// V3 the turn clock of an online fight, V4 the Back buttons of both votes, V5 the reroll (its reason when broke, new shelves when not), V7 the chest take with feedback, V8 the
 /// details of bazaar and chest items, V9 the co-op backpack. A run's map is shared by seed, so a test picks a seed whose first row holds the node it wants. Every test names its control.
 /// </summary>
-public sealed class CoopF2ScreenTests : IDisposable
+public sealed partial class CoopF2ScreenTests : IDisposable
 {
     private static ContentPack Pack => SampleContent.StarterPack;
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
@@ -372,7 +372,7 @@ public sealed class CoopF2ScreenTests : IDisposable
         var coop = RogueShots.CoopView();
         var node = Runs.NextNodes(coop.Me)[0];
         var me = coop.Me with { Gold = gold };           // Run.At is still the road behind while the party is at a node, as in a real run
-        return coop with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(me, node, Pack, rerolls) };
+        return coop with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(me, node, Pack, rerolls), Rerolls = rerolls };      // [F3/G5] the view carries the count
     }
 
     [Fact]
@@ -387,12 +387,12 @@ public sealed class CoopF2ScreenTests : IDisposable
         Assert.Contains($"{Bazaar.RerollPrice(0)} gold", (string)off.ToolTip);
         Assert.Contains("5", (string)off.ToolTip);
         // The price climbs with each reroll the shelves have had (here the third): 60 gold, and 50 is not enough.
-        var third = RogueScreens.CoopNode(BazaarView(50, 2), 0, lobby, Pack, new CoopNodeState { Rerolls = 2 });
+        var third = RogueScreens.CoopNode(BazaarView(50, 2), 0, lobby, Pack, new CoopNodeState());
         Sta.Layout(third, 1280, 720);
         Assert.False(Btn(third, "RerollShelves").IsEnabled);
         Assert.Contains($"{Bazaar.RerollPrice(2)} gold", (string)Btn(third, "RerollShelves").ToolTip);
         // CONTROL: with enough gold the same button is on, with no reason.
-        var rich = RogueScreens.CoopNode(BazaarView(Bazaar.RerollPrice(2), 2), 0, lobby, Pack, new CoopNodeState { Rerolls = 2 });
+        var rich = RogueScreens.CoopNode(BazaarView(Bazaar.RerollPrice(2), 2), 0, lobby, Pack, new CoopNodeState());
         Sta.Layout(rich, 1280, 720);
         Assert.True(Btn(rich, "RerollShelves").IsEnabled);
         Assert.Null(Btn(rich, "RerollShelves").ToolTip);
@@ -413,7 +413,7 @@ public sealed class CoopF2ScreenTests : IDisposable
         var ui = new CoopNodeState();
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(page, 1280, 720);
-        Assert.Equal(new[] { "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, All<ButtonBase>(page).Select(Id).Where(i => i.StartsWith("BazaarTab_", StringComparison.Ordinal)));
+        Assert.Equal(new[] { "BazaarTab_Gear", "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, All<ButtonBase>(page).Select(Id).Where(i => i.StartsWith("BazaarTab_", StringComparison.Ordinal)));
         // The school tab is first; each tab shows exactly its own list's cards and hides the others.
         var lists = new Dictionary<string, IReadOnlyList<BazaarOffer>> { ["School"] = stock.SchoolSpells, ["Universal"] = stock.UniversalSpells, ["Other"] = stock.OtherSpells };
         foreach (var (name, offers) in lists)
@@ -428,9 +428,8 @@ public sealed class CoopF2ScreenTests : IDisposable
             }
             Assert.Equal(name, ui.Tab);
         }
-        // The tab survives the page being built again, and the reroll button still prices from the count of rerolls sent.
-        ui.Rerolls = 1;
-        var again = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
+        // The tab survives the page being built again, and the reroll button prices from the count the VIEW carries (F3/G5).
+        var again = RogueScreens.CoopNode(view with { Rerolls = 1 }, 0, lobby, pack, ui);
         Sta.Layout(again, 1280, 720);
         Assert.Equal(Visibility.Visible, All<WrapPanel>(again).Single(w => Id(w) == "BazaarShelf_Other").Visibility);
         Assert.Contains($"({Bazaar.RerollPrice(1)} gold)", (string)Btn(again, "RerollShelves").Content);
@@ -478,6 +477,7 @@ public sealed class CoopF2ScreenTests : IDisposable
                 // V7: before the take, every Take is on.
                 Assert.All(picks, id => Assert.Equal("Take", Btn(page, $"TakeGear_{id}").Content));
                 string chosen = picks[1];
+                All<CheckBox>(page).Single(c => Id(c) == "EquipGear").IsChecked = false;      // [F3/G19] the tick is on by default and would put the piece on; this test is about the bag
                 Click(Btn(page, $"TakeGear_{chosen}"));
                 // The piece reaches the bag on this computer (the choice travelled and was applied) ...
                 Assert.True(Sta.Pump(() => host.MultiView!.Me.GearBag.Contains(chosen), Wait), "the piece is in the bag");
@@ -515,7 +515,7 @@ public sealed class CoopF2ScreenTests : IDisposable
                 Assert.Equal(7, popup.StatsTable.Count);
                 popup.Show(BackpackPopup.Tab.Deck);
                 Sta.Layout(popup, 1280, 720);
-                Assert.False(Has(popup, "BackpackEditDeck"), "the deck is read-only in a party run");
+                Assert.True(Has(popup, "BackpackEditDeck"), "[F3/G7] the deck can be edited in a party run");
                 Assert.False(Has(popup, "BackpackClearDeck"));
                 Assert.Contains(Words(popup), w => w.Contains("party run", StringComparison.Ordinal));
             }
@@ -574,6 +574,7 @@ public sealed class CoopF2ScreenTests : IDisposable
                 Walk(host, guest, path);
                 Assert.True(Sta.Pump(() => OnPage(host, "Chest") && OnPage(guest, "Chest"), Wait));
                 string piece = host.MultiView!.Chest!.GearPicks[0];
+                All<CheckBox>(Page<RogueBoardPage>(host)).Single(c => Id(c) == "EquipGear").IsChecked = false;      // [F3/G19] the tick would wear it at once; this test wears it from the backpack
                 Click(Btn(Page<RogueBoardPage>(host), $"TakeGear_{piece}"));
                 Assert.True(Sta.Pump(() => host.MultiView!.Me.GearBag.Contains(piece), Wait));
                 Press(host, "NodeLeave");
