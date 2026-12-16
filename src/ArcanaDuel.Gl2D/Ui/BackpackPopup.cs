@@ -53,7 +53,7 @@ internal sealed class BackpackPopup : Border
     private Grid? _over;
     private Element? _before;
     private bool _focusTaken;
-    private readonly Party? _party;                // [F2/V9] set in a co-op party run: gear changes travel, no sale, no deck edit
+    private readonly Party? _party;                // [F2/V9] set in a co-op party run: gear changes travel, no backpack sale (gear is sold at the bazaar, F-q15), the deck edit travels (F3/G7)
 
     public event Action? Closed;
     public event Action? DeckEditWanted;
@@ -289,7 +289,7 @@ internal sealed class BackpackPopup : Border
             line.Children.Add(b);
         }
         equip.SetReason(RunGear.CanWear(_run, piece) ? null : RunGear.Equip(_run, _pack, piece.Id).Why);
-        if (_party is not null) sell.SetReason("Gear is not sold in a party run yet.");
+        if (_party is not null) sell.SetReason("In a party run gear is sold at the bazaar, not from the backpack.");
         var kind = Cut(GearText.SlotName(piece.Slot), 14, PageParts.Quiet, false, 66);
         DockPanel.SetDock(kind, Dock.Left);
         line.Children.Add(kind);
@@ -492,20 +492,20 @@ internal sealed class BackpackPopup : Border
         string deck = _run.Deck is { } d ? $"{d.Name} ({DeckRules.Count(d, false)} cards, {DeckRules.Count(d, true)} treasure)" : "a ready-made deck of your school, dealt for each fight";
         stack.Children.Add(RunParts.Words($"Your deck: {deck}.", 19, Palette.Paper, 6));
         stack.Children.Add(RunParts.Words($"Your collection: {_run.Collection.Values.Sum()} cards. You build the deck from them, at level {_run.Level}.", 16, PageParts.Quiet, 12));
-        if (_party is not null)
-        {          // [F2/V9] a party run shows the deck; building it with others is the next update
-            stack.Children.Add(RunParts.Words("In a party run the deck can only be looked at for now. You cannot change it here.", 15, PageParts.Quiet, 2));
-            return stack;
-        }
+        // [F3/G7] A party run edits the deck too (the router sends the edited deck through Lobby.EditDeck). Clear stays out of a party run: it is a local change that has no travelling choice.
         var edit = EditDeckButton = PageParts.Button("Edit deck", () => DeckEditWanted?.Invoke(), primary: true);
         edit.HorizontalAlignment = HorizontalAlignment.Left;
-        var clear = ClearDeckButton = PageParts.Button("Clear", ClearDeck);
-        clear.Margin = new Thickness(14, 0, 0, 0);
-        clear.SetReason(Runs.DeckIsEmpty(_run, _pack) ? "There is nothing in the deck to clear." : null);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         buttons.Children.Add(edit);
-        buttons.Children.Add(clear);
+        if (_party is null)
+        {
+            var clear = ClearDeckButton = PageParts.Button("Clear", ClearDeck);
+            clear.Margin = new Thickness(14, 0, 0, 0);
+            clear.SetReason(Runs.DeckIsEmpty(_run, _pack) ? "There is nothing in the deck to clear." : null);
+            buttons.Children.Add(clear);
+        }
         stack.Children.Add(buttons);
+        if (_party is not null) return stack;
         stack.Children.Add(RunParts.Words(Runs.DeckIsEmpty(_run, _pack) ? "Your deck is empty: add cards before you fight, or the fight is lost on the first turn." : "Clear takes every card out of the deck, the item cards too. They go back to your collection and the gear to your bag.", 15, PageParts.Quiet, 2));
         return stack;
     }

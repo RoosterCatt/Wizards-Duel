@@ -58,7 +58,7 @@ internal sealed class RogueBoardPage : ScreenPage
 }
 
 /// <summary>The pages and boards of a roguelike run in a lobby, built from a <see cref="RogueView"/> and the local player's lobby id. The Gl2D twin of the WPF <c>RogueScreens</c>.</summary>
-internal static class RogueScreens
+internal static partial class RogueScreens
 {
     // ---- small parts ----
 
@@ -274,12 +274,12 @@ internal static class RogueScreens
         return new RogueBoardPage(view.Cleared ? "Floor cleared" : "The run is over", lead, left, Party(view, myId, 520), go, escape: back, buttons: new Dictionary<string, ActionButton> { ["CoopOverBack"] = go });
     }
 
-    /// <summary>[F2/V5] The tabs of a co-op bazaar whose stock came from a pool file: the id suffix of each and its words (the spell tabs of the solo bazaar; no Gear tab online yet).</summary>
-    internal static readonly (string Name, string Label)[] CoopBazaarTabs = { ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") };
+    /// <summary>[F2/V5, F3/G2] The tabs of a co-op bazaar whose stock came from a pool file: the id suffix of each and its words (the Gear tab first, then the spell tabs, as the solo bazaar).</summary>
+    internal static readonly (string Name, string Label)[] CoopBazaarTabs = { ("Gear", "Gear"), ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") };
 
     /// <summary>A non-fight node of a co-op run (<see cref="RoguePhase.AtNode"/>, W8): each player shops, picks or reads on their OWN run and then presses Move on; the party goes on when
     /// every wizard has. Every button is a call on the lobby, so the choice travels and applies on every computer.</summary>
-    internal static RogueBoardPage CoopNode(RogueView view, int myId, Lobby lobby, ContentPack pack, CoopNodeState? state = null, Action? redraw = null)
+    internal static RogueBoardPage CoopNode(RogueView view, int myId, Lobby lobby, ContentPack pack, CoopNodeState? state = null, Action? redraw = null, Action? editDeck = null, bool equipDefault = true)
     {
         state ??= new CoopNodeState();
         var keys = new Dictionary<string, ActionButton>();
@@ -288,6 +288,7 @@ internal static class RogueScreens
         string title = RunParts.KindName(kind);
         string lead;
         bool iAmDone = view.Done.Contains(myId);
+        string? mustTake = null;
         ActionButton Key(string key, ActionButton button) => keys[key] = button;
 
         // [F2/V7] One choice out of several (a chest's gear, a dungeon pack): once one is taken the page says so at once, on the taken button ("Taken") and on the others (why they are shut), and keeps
@@ -301,7 +302,18 @@ internal static class RogueScreens
                 button.SetReason(chosen is null ? null : k == chosen ? "You took this one." : "You already took one from here.");
                 button.OwnerHost?.InvalidateLayout();
             }
-            if (said is not null) PageParts.Say(said, chosen is null ? "" : $"You took {pack.Gear.FirstOrDefault(g => g.Id == chosen)?.Name ?? chosen}. It is in your bag: wear it from the backpack on the map.");
+            // [F3/G19] The words say where the piece went by what Play's view holds (worn, or in the bag), never by what the tick said.
+            if (said is not null) PageParts.Say(said, chosen is null ? "" : $"You took {pack.Gear.FirstOrDefault(g => g.Id == chosen)?.Name ?? chosen}. " + (view.Me.GearWorn.Contains(chosen) ? "It is on your wizard." : "It is in your bag: wear it from the backpack on the map."));
+        }
+
+        // [F3/G19] The Equip tick of the solo chest and dungeon pages: on, a take wears the piece when it fits (Lobby.TakeGearEquipped), else it goes to the bag (Lobby.TakeGear). It starts as the
+        // "Equip new gear" setting says and changes only this node's takes.
+        bool Equip() => state.Equip ?? equipDefault;
+        Sketch.OptionBox Tick()
+        {
+            var box = RunParts.EquipTick(Equip(), on => state.Equip = on);
+            box.Margin = new Thickness(0, 0, 0, 8);
+            return box;
         }
 
         // [F2/V7+V8] A row of gear pieces to take one of: each is the solo page's tile (name, slot, level, school, stats, the item cards) with a Take board, and all its stats while the mouse rests on it.
@@ -313,7 +325,12 @@ internal static class RogueScreens
             foreach (string id in ids)
             {
                 string gear = id;
-                var take = Key($"Gear_{id}", PageParts.Button("Take", () => { state.Chosen[group] = gear; lobby.TakeGear(gear); Sync(group, items, said); }));
+                var take = Key($"Gear_{id}", PageParts.Button("Take", () =>
+                {
+                    state.Chosen[group] = gear;
+                    if (Equip()) lobby.TakeGearEquipped(gear); else lobby.TakeGear(gear);
+                    Sync(group, items, said);
+                }));
                 items.Add((id, take, "Take"));
                 var piece = pack.Gear.FirstOrDefault(g => g.Id == id);
                 if (piece is null) { row.Children.Add(take); continue; }
@@ -329,48 +346,12 @@ internal static class RogueScreens
         {
             case EventKind.Bazaar when view.Shop is { } shop:
                 lead = $"Shop on your own gold ({view.Me.Gold}). Each wizard has their own shelves.";
-                // [F2/V8] The shelves show the cards as the solo bazaar does (the whole card, then Buy under it).
-                var shelf = new WrapPanel();
-                var shown = shop.Spells;
-                if (shop.SchoolSpells.Count + shop.UniversalSpells.Count + shop.OtherSpells.Count > 0)
-                {
-                    // [F2/V5] The stock came from the host's pool file, so the shelves are tabs as in the solo bazaar (Your school / Universal / Other schools). The tab chosen is only what this screen
-                    // shows (CoopNodeState.Tab): it changes nothing in the run, and a reroll keeps it. The Gear tab and the potion have no online buy yet, so they are not here.
-                    var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-                    foreach (var (name, label) in CoopBazaarTabs)
-                    {
-                        string tabName = name;
-                        var tab = Key($"BazaarTab_{name}", PageParts.Button(label, () => { state.Tab = tabName; redraw?.Invoke(); }));
-                        (tab.FontSize, tab.Padding, tab.Margin, tab.Picked) = (17, new Thickness(14, 4, 14, 5), new Thickness(0, 0, 8, 0), name == state.Tab);
-                        tabs.Children.Add(tab);
-                    }
-                    stack.Children.Add(tabs);
-                    stack.Children.Add(PageParts.Text("Gear is not bought in a party run yet.", 14, PageParts.Quiet, 6));
-                    shown = state.Tab switch { "Universal" => shop.UniversalSpells, "Other" => shop.OtherSpells, _ => shop.SchoolSpells };
-                }
-                foreach (var offer in shown)
-                {
-                    var column = new StackPanel { Margin = new Thickness(2, 0, 2, 4) };
-                    column.Children.Add(RunParts.Card(offer.Spell, view.Me.Level, 0.65));
-                    string id = offer.Spell.Id;
-                    var buy = Key($"Buy_{id}", PageParts.Button($"Buy {offer.Price}", () => lobby.BuySpell(id)));
-                    buy.HorizontalAlignment = HorizontalAlignment.Center;
-                    buy.SetReason(view.Me.Gold < offer.Price ? $"It costs {offer.Price} gold." : null);
-                    column.Children.Add(buy);
-                    shelf.Children.Add(column);
-                }
-                if (shown.Count == 0) shelf.Children.Add(PageParts.Text("The shelves are empty.", 17, PageParts.Quiet, 0));
-                stack.Children.Add(shelf);
-                // [F2/V5] A reroll costs 20 gold more each time (Bazaar.RerollPrice); the page counts the shelves it has seen change (CoopNodeState). Too little gold says so instead of doing nothing.
-                int rerollPrice = Bazaar.RerollPrice(state.Rerolls);
-                var reroll = Key("RerollShelves", PageParts.Button($"Reroll the shelves ({rerollPrice} gold)", lobby.RerollShop)).Above(8);
-                reroll.SetReason(view.Me.Gold < rerollPrice ? $"A reroll costs {rerollPrice} gold and you have {view.Me.Gold}." : null);
-                stack.Children.Add(reroll);
+                CoopBazaar(view, shop, lobby, pack, state, redraw, editDeck, stack, Key);
                 break;
             case EventKind.Treasure when view.Chest is { } chest:
                 lead = "A treasure chest. Take one piece of its gear for your own wizard.";
                 if (chest.GearPicks.Count == 0) stack.Children.Add(PageParts.Text("The chest is empty: no gear for you at this level.", 18, Palette.Paper, 0));
-                else GearChoice("chest", chest.GearPicks, 360, 9);
+                else { stack.Children.Add(Tick()); GearChoice("chest", chest.GearPicks, 360, 9); }
                 break;
             case EventKind.Mystery when view.Story is { } story:
                 lead = story.Intro;
@@ -387,6 +368,10 @@ internal static class RogueScreens
                 break;
             case EventKind.Dungeon when view.DungeonPrize is { } prize:
                 lead = "The dungeon is cleared. Take your prize: pieces of gear, and a pack of the kind you choose.";
+                stack.Children.Add(Tick());
+                // [F3/G16] As the solo prize: the party goes on only when a piece of each list and a kind of pack are taken (Play's gate does not ask; the board does).
+                mustTake = prize.Packs.Count > 0 && !state.Chosen.ContainsKey("pack") ? "Take a kind of pack first."
+                    : Enumerable.Range(0, prize.GearPicks.Count).Any(k => prize.GearPicks[k].Count > 0 && !state.Chosen.ContainsKey($"dungeon{k}")) ? "Take a piece from each list of gear first." : null;
                 for (int p = 0; p < prize.GearPicks.Count; p++)
                     if (prize.GearPicks[p].Count > 0)
                     {
@@ -407,8 +392,12 @@ internal static class RogueScreens
                 stack.Children.Add(packRow);
                 Sync("pack", packs, null);
                 break;
+            case EventKind.Campfire:
+                lead = "You rest at the fire. Choose one: you cannot do both.";
+                CoopCampfire(view, lobby, pack, state, redraw, stack, Key);
+                break;
             default:
-                lead = kind == EventKind.Campfire ? "The party rests by the fire: every wizard is mended." : "Nothing here but the road on.";
+                lead = "Nothing here but the road on.";
                 break;
         }
         var left = new StackPanel();
@@ -417,46 +406,42 @@ internal static class RogueScreens
         party.Margin = new Thickness(0, 14, 0, 0);
         left.Children.Add(party);
         var leave = Key("NodeLeave", RunParts.Big(iAmDone ? "Waiting for the party..." : "Move on", lobby.LeaveNode));
-        leave.SetReason(iAmDone ? "You are ready. The party goes on when everyone is." : null);
+        leave.SetReason(iAmDone ? "You are ready. The party goes on when everyone is." : mustTake);
         return new RogueBoardPage(title, lead, left, stack, leave, buttons: keys);
     }
 }
 
 /// <summary>
 /// [F2] What the local player has done at the non-fight node of a co-op run they are at, kept by the router so a page drawn again from a newer view still shows it: the choice made in each
-/// group of "take one" ("chest", "dungeon0", "pack") and how many times the shelves have been rerolled. It only REMEMBERS what the screen saw; Play decides what a take or a reroll does.
-/// The view does not carry the number of rerolls, so they are counted from the views themselves: a reroll takes gold and puts a full set of cards on the shelves, a buy takes gold and takes
-/// a card OFF them, and nothing else at a bazaar moves gold. (The price, 20 gold more each time, is then read from the count.)
+/// group of "take one" ("chest", "dungeon0", "pack", "campfire"), the tab of the bazaar, the Equip tick and where a combined card goes. It only REMEMBERS what the screen did; Play decides what a
+/// take, a reroll or a combine does, and the reroll count and the potion are read from the view ([F3/G5, G3]), never worked out here.
 /// </summary>
 internal sealed class CoopNodeState
 {
-    /// <summary>The key taken in each group of "take one" at this node (a gear id, a pack kind).</summary>
+    /// <summary>The key taken in each group of "take one" at this node (a gear id, a pack kind, "rest"/"strengthen").</summary>
     internal Dictionary<string, string> Chosen { get; } = new();
-    /// <summary>The spell tab of the bazaar this screen shows ("School", "Universal", "Other"): only what is drawn, it travels nowhere.</summary>
-    internal string Tab { get; set; } = "School";
-    /// <summary>How many times the player's shelves have been rerolled at this bazaar.</summary>
-    internal int Rerolls { get; private set; }
+    /// <summary>The tab of the bazaar this screen shows ("Gear", "School", "Universal", "Other"): only what is drawn, it travels nowhere.</summary>
+    internal string Tab { get; set; } = "Gear";
+    /// <summary>[F3/G19] This node's Equip tick; null = not touched, so it follows the "Equip new gear" setting the router passes the page.</summary>
+    internal bool? Equip { get; set; }
+    /// <summary>[F3/G8] Where the next combined upgrade goes; null = the party default (<see cref="Runs.DefaultDestination"/> of "no": the collection).</summary>
+    internal CardDestination? CombineDest { get; set; }
 
-    private int? _cards, _gold;
     private bool _atNode;
 
-    /// <summary>Reads a newer view: a new node (the party was not at one before) starts again; a bazaar's shelves and gold are compared with the last seen.</summary>
+    /// <summary>Reads a newer view: a new node (the party was not at one before) starts again.</summary>
     internal void Observe(RogueView view)
     {
         if (view.Phase != RoguePhase.AtNode) { Reset(); return; }
         if (!_atNode) { Reset(); _atNode = true; }
-        if (view.Shop is not { } shop) return;
-        int cards = shop.Spells.Count, gold = view.Me.Gold;
-        if (_gold is int goldBefore && _cards is int cardsBefore && gold < goldBefore && cards >= cardsBefore) Rerolls++;
-        (_cards, _gold) = (cards, gold);
     }
 
     private void Reset()
     {
         Chosen.Clear();
-        Tab = "School";
-        Rerolls = 0;
-        (_cards, _gold) = (null, null);
+        Tab = "Gear";
+        Equip = null;
+        CombineDest = null;
         _atNode = false;
     }
 }

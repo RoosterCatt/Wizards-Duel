@@ -115,6 +115,15 @@ internal static class RogueShots
         yield return ("rogue-coop-node-bazaar", RogueScreens.CoopNode(coop with { Me = richer, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(richer, node, pack) }, 0, lobby, pack));
         var geared = Runs.New(7, "fire", 2, pack);          // a wizard of a level the chest has gear for
         var chest = RunEvents.Chest(geared, node with { Level = geared.Level }, pack);
+        // [F3] The pool's bazaar (Gear tab and a spell tab, sell and combine lists) and a cleared dungeon's prize, on the embedded default pool at a deeper level.
+        var pools = RunPools.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes))!;
+        var pooled = RunPools.Apply(SampleContent.PackWithLanes(pools.CardLanes()), pools);
+        var deep = Runs.New(7, "fire", 2, pooled) with { Level = 25, Gold = 900 };
+        var deepNode = new MapNode(40, 5, 2, EventKind.Bazaar, 25, Array.Empty<int>());
+        var shopView = coop with { Me = deep, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(deep, deepNode, pooled) };
+        yield return ("rogue-coop-node-bazaar-gear", RogueScreens.CoopNode(shopView, 0, lobby, pooled));
+        yield return ("rogue-coop-node-bazaar-spells", RogueScreens.CoopNode(shopView, 0, lobby, pooled, new CoopNodeState { Tab = "Other" }));
+        yield return ("rogue-coop-node-dungeon-prize", RogueScreens.CoopNode(coop with { Me = deep, Phase = RoguePhase.AtNode, NodeKind = EventKind.Dungeon, DungeonPrize = RunEvents.DungeonRewards(deep, deepNode with { Kind = EventKind.Dungeon }, pooled) }, 0, lobby, pooled));
         yield return ("rogue-coop-node-chest", RogueScreens.CoopNode(coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = chest }, 0, lobby, pack));
         var story = Stories.All[0];
         yield return ("rogue-coop-node-story", RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Mystery, Story = story }, 0, lobby, pack));

@@ -41,7 +41,7 @@ public static class PageShots
         "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-floor-cleared",
         "rogue-lobby-alone-competitive", "rogue-lobby-alone-coop", "rogue-lobby-host-competitive", "rogue-lobby-guest-competitive", "rogue-lobby-host-coop",
         "rogue-comp-map", "rogue-comp-wait-gate", "rogue-comp-wait-gate-late", "rogue-comp-boons", "rogue-comp-boons-nothing", "rogue-comp-standings", "rogue-comp-wait-done",
-        "rogue-coop-map", "rogue-coop-wait-vote", "rogue-coop-reward", "rogue-coop-node-bazaar", "rogue-coop-node-chest", "rogue-coop-node-story", "rogue-coop-node-campfire", "rogue-coop-over-fell", "rogue-coop-over-cleared",
+        "rogue-coop-map", "rogue-coop-wait-vote", "rogue-coop-reward", "rogue-coop-node-bazaar", "rogue-coop-node-bazaar-gear", "rogue-coop-node-bazaar-spells", "rogue-coop-node-dungeon-prize", "rogue-coop-node-chest", "rogue-coop-node-story", "rogue-coop-node-campfire", "rogue-coop-over-fell", "rogue-coop-over-cleared",
         "end-lobby",
     };
 
