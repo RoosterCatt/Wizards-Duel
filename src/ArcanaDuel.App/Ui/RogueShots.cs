@@ -115,5 +115,5 @@ internal static class RogueShots
     internal static RunMapPage MapWith(Run run, RogueView view, int myId, bool competitive) =>
         new(run, PlaySpeed.Normal, SampleContent.StarterPack, false, false, false,
             competitive ? () => RogueScreens.CompetitiveSide(view, myId) : () => RogueScreens.Party(view, myId, 262),
-            competitive ? null : "The backpack is shut in a party run: the party shares one road.");
+            competitive ? null : new PartyBackpack(_ => { }, _ => { }));
 }

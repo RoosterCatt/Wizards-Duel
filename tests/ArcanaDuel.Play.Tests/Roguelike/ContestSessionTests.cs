@@ -19,6 +19,8 @@ public sealed class ContestSessionTests
 
     private static ContestSession Start(int seed = 7777, int n = 2) => ContestSession.StartContest(1, seed, Pack, Roster(n));
 
+    private static void Assume(bool ok, string why) => Assert.True(ok, why);
+
     /// <summary>Drives one whole PvP round on a session: everybody arrives at the gate, the round opens, the given winners beat the given losers (and the odd one out wins or loses),
     /// then the boons are picked/voted. The winner-&gt;loser map names the human pairs; <paramref name="oddWon"/> is the odd one out's result when the count is odd.</summary>
     private static void PlayRound(ContestSession s, int round, Func<int, int, int> winnerOf, bool oddWon)
@@ -132,6 +134,53 @@ public sealed class ContestSessionTests
         Assert.NotNull(oddPlan.SideA[0].Person);                    // the odd one out is a person
         Assert.Null(oddPlan.SideB[0].Person);                       // the opponent is a computer
         Assert.NotNull(oddPlan.SideB[0].School);                    // dealt a school
+    }
+
+    /// <summary>[F2/V3] Every competitive PvP round plan (a human pair and the odd one out's computer duel) carries the 30s online turn clock. CONTROL: a competitive player's own LOCAL PvE run
+    /// never comes through PvPPlanFor, so the SOLO plan builder (RunDuels.Duel) stays clock-free (TurnSeconds 0) — proving the clock is stamped by the online round, not baked into the solo path.</summary>
+    [Fact]
+    public void PvPRoundPlan_CarriesOnlineTurnClock_SoloRunStaysClockFree()
+    {
+        var s = Start(n: 3);
+        foreach (int id in s.PartyIds) s.ReportProgress(id, 0, s.ScoreOf(id), s.RunOf(id));
+        var pair = s.OpenRound()!;
+        var (a, b) = pair.Duels[0];
+        Assert.Equal(Runs.OnlineTurnSeconds, s.PvPPlanFor(a).TurnSeconds);       // the human pair's round has the clock
+        Assert.Equal(Runs.OnlineTurnSeconds, s.PvPPlanFor(b).TurnSeconds);
+        int odd = pair.OddOneOut!.Value;
+        Assert.Equal(Runs.OnlineTurnSeconds, s.PvPPlanFor(odd).TurnSeconds);     // the odd one out's computer round too
+        Assert.Equal(30, Runs.OnlineTurnSeconds);
+
+        // CONTROL (seen failing when the V3 stamp is reverted): a competitive player's own local PvE run uses the solo plan builder, which leaves TurnSeconds 0.
+        Assert.Equal(0, RunDuels.Duel(s.RunOf(a), s.RunOf(a).Map.Nodes.First(n => Runs.LeadsToFight(s.RunOf(a), n)), Pack).Plan.TurnSeconds);
+    }
+
+    /// <summary>[F2/V4] A chooser may CHANGE their boon pick while the round is still being awarded — the LAST pick before the award resolves wins, and it travels/applies deterministically.
+    /// CONTROL (seen failing when the re-pick is blocked again): the FIRST pick would stand and the final boon would be the first offer, not the changed one.</summary>
+    [Fact]
+    public void BoonPick_IsChangeable_LastPickBeforeResolveWins()
+    {
+        var s = Start(n: 3);                                          // 3 players: one human pair + one odd one out, so a pick does not immediately close the round
+        foreach (int id in s.PartyIds) s.ReportProgress(id, 0, s.ScoreOf(id), s.RunOf(id));
+        var pair = s.OpenRound()!;
+        var (a, b) = pair.Duels[0];
+        int odd = pair.OddOneOut!.Value;
+        s.RecordDuel(a, b);                                           // a beats b
+        s.RecordOdd(won: true);
+        Assert.Equal(ContestPhase.Awarding, s.Phase);
+
+        // b is the chooser of a's Good boon. b picks the first offer, then CHANGES to the second — while a's Bad pick and the odd one out's vote are still outstanding (round still Awarding).
+        var offers = s.OffersFor(a);
+        Assume(offers.Count >= 2, "a winner is offered at least two Good boons to choose between");
+        s.PickBoon(b, a, offers[0].Id);
+        s.PickBoon(b, a, offers[1].Id);                              // the change
+
+        // Finish the round so the awarded boon attaches and can be read.
+        s.PickBoon(a, b, s.OffersFor(b)[0].Id);                      // a picks b's Bad
+        foreach (int v in s.PartyIds.Where(x => x != odd)) s.VoteBoon(v, s.OffersFor(odd)[0].Id);
+        Assert.Equal(ContestPhase.Running, s.Phase);
+        Assert.Equal(offers[1].Id, s.BoonOf(a)!.Id);                 // the CHANGED (last) pick won, not the first
+        Assert.NotEqual(offers[0].Id, offers[1].Id);                 // the two offers really differ (the control bites)
     }
 
     /// <summary>The boon award: the loser picks the winner's GOOD boon, the winner picks the loser's BAD boon; both attach after the round and apply in PvE. CONTROL: the kinds are not swapped —

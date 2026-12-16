@@ -17,6 +17,10 @@ namespace ArcanaDuel.App.Ui;
 /// and speed: the Sandbox Options do not apply in a run) and Save. It shows and asks; <see cref="RunGear"/> and <see cref="Bazaar"/> decide every change of the gear and
 /// the window saves, so <see cref="Save"/> is the window's own save and its answer is shown here.
 /// </summary>
+/// <summary>[F2/V9] The backpack of a PARTY run (co-op): each wizard's gear is their own and travels through the lobby, so a piece put on or taken off is SENT (<see cref="Wear"/>, <see cref="TakeOff"/> get the gear id) and applies
+/// on every computer; the deck is read-only for now, and selling gear is not on. The run on show is the one the lobby last told (<see cref="BackpackPopup.Refresh"/>).</summary>
+internal sealed record PartyBackpack(Action<string> Wear, Action<string> TakeOff);
+
 internal sealed class BackpackPopup : Grid
 {
     public enum Tab { Gear, Stats, Deck, Settings, Save }
@@ -38,6 +42,7 @@ internal sealed class BackpackPopup : Grid
     private StackPanel _compare = new() { MinHeight = 140 };
     private string _gearNoteText = "";
     private string? _selected;                     // the bag piece picked for the compare panel
+    private readonly PartyBackpack? _party;        // [F2/V9] a party run's backpack (null = a solo or competitive run's, as it always was)
 
     public event Action? Closed;
     public event Action? DeckEditWanted;
@@ -57,9 +62,9 @@ internal sealed class BackpackPopup : Grid
     /// <summary>The window's save of the run; false when it could not be written.</summary>
     public Func<bool>? Save { get; set; }
 
-    public BackpackPopup(Run run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true)
+    public BackpackPopup(Run run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true, PartyBackpack? party = null)
     {
-        (_run, _speed, _tab, _addWon, _keepCopy, _equipGear) = (run, speed, first, addWonToDeck, keepRunSaveCopies, equipNewGear);
+        (_run, _speed, _tab, _addWon, _keepCopy, _equipGear, _party) = (run, speed, first, addWonToDeck, keepRunSaveCopies, equipNewGear, party);
         _pack = pack ?? SampleContent.StarterPack;
         Background = Theme.Brush("#cc0d2527");
         MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == this) { Closed?.Invoke(); e.Handled = true; } };
@@ -95,6 +100,14 @@ internal sealed class BackpackPopup : Grid
     }
 
     internal Tab Shown => _tab;
+
+    /// <summary>[F2/V9] A party run's lobby told a newer run (a piece put on or off travelled and came back, a take, the gold): show it, on the tab that is open.</summary>
+    internal void Refresh(Run run)
+    {
+        _run = run;
+        if (_selected is { } s && !run.GearBag.Contains(s)) _selected = null;
+        Show(_tab);
+    }
     /// <summary>The words of the Save tab after a save.</summary>
     internal string SaveNote => _saveNote.Text;
 
@@ -219,6 +232,7 @@ internal sealed class BackpackPopup : Grid
             line.Children.Add(b);
         }
         equip.SetReason(RunGear.CanWear(_run, piece) ? null : RunGear.Equip(_run, _pack, piece.Id).Why);
+        if (_party is not null) sell.SetReason("Gear is not sold in a party run.");
         line.Children.Add(PageParts.Text(GearText.SlotName(piece.Slot), 14, PageParts.Quiet).With(t => { t.Width = 58; t.VerticalAlignment = VerticalAlignment.Center; }));
         line.Children.Add(PageParts.Text(piece.Name, 16, Palette.Paper, bold: true)
             .With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
@@ -285,6 +299,7 @@ internal sealed class BackpackPopup : Grid
     {
         var deal = RunGear.Equip(_run, _pack, gearId);
         Settle(deal, deal.Ok ? $"You put on {_pack.GearById(gearId).Name}." : null);
+        if (deal.Ok) _party?.Wear(gearId);                     // [F2/V9] a party run: the choice travels, and every computer applies the same one
         if (deal.Ok) _selected = null;
         if (_tab == Tab.Gear) Show(Tab.Gear);
     }
@@ -294,12 +309,14 @@ internal sealed class BackpackPopup : Grid
     {
         var deal = RunGear.Unequip(_run, _pack, gearId);
         Settle(deal, deal.Ok ? $"You took off {_pack.GearById(gearId).Name}." : null);
+        if (deal.Ok) _party?.TakeOff(gearId);                  // [F2/V9]
         if (_tab == Tab.Gear) Show(Tab.Gear);
     }
 
     /// <summary>Sells a piece of the bag for the share <see cref="Bazaar.SellGear"/> pays, after the player says yes.</summary>
     internal void Sell(string gearId)
     {
+        if (_party is not null) return;                        // [F2/V9] no sale travels in a party run
         var piece = _pack.GearById(gearId);
         int price = Bazaar.GearSellPrice(RunGear.Price(piece));
         if (!Sketch.Ask(Window.GetWindow(this), "Sell", $"Sell {piece.Name} for {price} gold?", "Sell", "Keep it")) return;
@@ -394,6 +411,11 @@ internal sealed class BackpackPopup : Grid
         string deck = _run.Deck is { } d ? $"{d.Name} ({DeckRules.Count(d, false)} cards, {DeckRules.Count(d, true)} treasure)" : "a ready-made deck of your school, dealt for each fight";
         stack.Children.Add(RunParts.Words($"Your deck: {deck}.", 19, Palette.Paper, 6));
         stack.Children.Add(RunParts.Words($"Your collection: {_run.Collection.Values.Sum()} cards. You build the deck from them, at level {_run.Level}.", 16, PageParts.Quiet, 12));
+        if (_party is not null)         // [F2/V9] a party run: the deck is read here, not edited (deck edits do not travel yet)
+        {
+            stack.Children.Add(RunParts.Words("In a party run the deck can only be read here for now.", 15, PageParts.Quiet, 2));
+            return stack;
+        }
         var edit = PageParts.Button("Edit deck", "BackpackEditDeck", () => DeckEditWanted?.Invoke(), primary: true);
         var clear = PageParts.Button("Clear", "BackpackClearDeck", ClearDeck);
         clear.Margin = new Thickness(14, 0, 0, 0);
@@ -437,6 +459,11 @@ internal sealed class BackpackPopup : Grid
             speeds.Children.Add(pick);
         }
         stack.Children.Add(speeds);
+        if (_party is not null)         // [F2/V9] a party run keeps these rules: won cards go to the collection and gear to the bag
+        {
+            stack.Children.Add(RunParts.Words("A party run keeps its own rules: a card you win goes to your collection, and gear goes to your bag.", 15, PageParts.Quiet, 2));
+            return stack;
+        }
         stack.Children.Add(PageParts.Text("Add won cards to my deck", 17, Sketch.Letters, bottom: 4, bold: true));
         stack.Children.Add(RunParts.Words("On: a card you win or buy goes into your deck when the deck has room for it (its size and copy limits), and always into your collection. Off: it goes to your collection only, and you build the deck by hand.", 15, PageParts.Quiet, 6));
         var addWon = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };

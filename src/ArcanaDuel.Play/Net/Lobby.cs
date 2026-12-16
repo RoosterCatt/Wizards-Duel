@@ -390,6 +390,10 @@ public abstract class Lobby : IDisposable
     public void PickChestCard(string cardId) => PickReward(RogueChoiceKind.Chest, cardId);
     /// <summary>[W8] Take a gear piece from a chest or a dungeon prize (a gear id); it goes to the bag.</summary>
     public void TakeGear(string gearId) => PickReward(RogueChoiceKind.Gear, gearId);
+    /// <summary>[F2/V9] Backpack write-back: wear a gear piece from the local player's bag (a gear id). It travels per-player and applies on every computer; re-render on the next <see cref="LobbyEvent.RogueChanged"/>.</summary>
+    public void EquipGear(string gearId) => PickReward(RogueChoiceKind.Gear, RogueSession.GearEquip + gearId);
+    /// <summary>[F2/V9] Backpack write-back: take a worn gear piece off into the local player's bag (a gear id). Travels per-player like <see cref="EquipGear"/>.</summary>
+    public void UnequipGear(string gearId) => PickReward(RogueChoiceKind.Gear, RogueSession.GearUnequip + gearId);
     /// <summary>[W8] Take a cleared dungeon's pack of the chosen kind (the school spell and that pack's cards).</summary>
     public void TakeDungeonPack(string packKind) => PickReward(RogueChoiceKind.Reward, packKind);
     /// <summary>[W8] Pick a question-mark story's branch (0..2).</summary>

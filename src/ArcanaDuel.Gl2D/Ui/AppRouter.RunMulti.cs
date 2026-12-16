@@ -29,6 +29,8 @@ public sealed partial class AppRouter
     private Func<ScreenPage>? mBuild;       // the board on the screen (not the map), to build it again from a newer view
     private ScreenPage? mShown;
     private bool mInDuel;                   // the duel on the screen is a shared co-op fight or a PvP duel of a run with others
+    private bool mBoonChanging;             // [F2/V4] competitive: the player pressed Back on the boon page to change a choice already made
+    private CoopNodeState mNode = new();    // [F2] co-op: what the player did at the node they are at (a gear taken, the rerolls made), so a page drawn again keeps it
 
     /// <summary>True while a run with others is on (a test reads it).</summary>
     internal bool InMultiRun => mView is not null;
@@ -42,6 +44,7 @@ public sealed partial class AppRouter
     private void ResetMultiRun()
     {
         (mView, mRun, mScore, mAtGate, mGateSeen, mOver, mRewardIdx, mMap, mBuild, mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
+        (mBoonChanging, mNode) = (false, new CoopNodeState());
     }
 
     // ---- what the lobby tells ----
@@ -64,6 +67,7 @@ public sealed partial class AppRouter
                 break;
             case LobbyEvent.RoguePathVote v:
                 mView = v.View;
+                mNode.Observe(v.View);
                 ShowCoopStep(v.Options);
                 break;
             case LobbyEvent.RogueChanged c: UpdateMulti(c.View); OnMultiChanged(); break;
@@ -79,6 +83,8 @@ public sealed partial class AppRouter
     private void UpdateMulti(RogueView view)
     {
         mView = view;
+        mNode.Observe(view);                                                  // [F2] the node page keeps what was done at it (a gear taken, the rerolls made) while the views come
+        if (view.Contest != ContestPhase.Awarding) mBoonChanging = false;     // [F2/V4] "change my choice" lasts only while the boons are being awarded
         if (view.Mode == RoguelikeMode.Competitive && view.Scores.FirstOrDefault(s => s.Id == MyId) is { } mine)
             mScore = mScore with { PvPWins = mine.Score.PvPWins };      // the PvP wins are the contest's: a report must not wipe them
     }
@@ -86,7 +92,11 @@ public sealed partial class AppRouter
     /// <summary>The page on the screen builds again from the newest view (the scoreboard moved), or the map redraws its side.</summary>
     private void RefreshMulti()
     {
-        if (mMap is not null && ReferenceEquals(current, mMap)) mMap.ReloadSide();
+        if (mMap is not null && ReferenceEquals(current, mMap))
+        {
+            if (mView is { Mode: RoguelikeMode.Coop } coop) mMap.SyncRun(coop.Me);          // [F2/V9] the party map's backpack opens on the wizard as Play has it now
+            mMap.ReloadSide();
+        }
         else if (mBuild is not null && ReferenceEquals(current, mShown)) ShowMulti(mBuild);
     }
 
@@ -103,7 +113,7 @@ public sealed partial class AppRouter
         var view = mView!;
         if (view.Mode == RoguelikeMode.Coop)
         {
-            if (view.Phase == RoguePhase.AtNode) ShowMulti(() => RogueScreens.CoopNode(mView!, MyId, lobby!, MultiPack));
+            if (view.Phase == RoguePhase.AtNode) ShowMulti(() => RogueScreens.CoopNode(mView!, MyId, lobby!, MultiPack, mNode, RefreshMulti));
             else RefreshMulti();
             return;
         }
@@ -130,8 +140,18 @@ public sealed partial class AppRouter
     {
         mAtGate = mGateSeen = true;
         mInDuel = false;
-        ShowMulti(() => RogueScreens.BoonAward(mView!, MyId, (recipient, id, voting) => { if (voting) lobby!.VoteBoon(recipient, id); else lobby!.PickBoon(id); }));
+        ShowMulti(BoonPage);
     }
+
+    /// <summary>[F2/V4] The boon page: a choice already made can be changed until the award is over. Back lets the player pick again; the new pick or vote travels like the first (Play keeps the newest).</summary>
+    private ScreenPage BoonPage() => RogueScreens.BoonAward(mView!, MyId,
+        (recipient, id, voting) =>
+        {
+            mBoonChanging = false;
+            if (voting) lobby!.VoteBoon(recipient, id); else lobby!.PickBoon(id);
+        },
+        changing: mBoonChanging,
+        change: () => { mBoonChanging = true; RefreshMulti(); });
 
     private void OnMultiOver()
     {
@@ -318,11 +338,14 @@ public sealed partial class AppRouter
             Show(page);
             return;
         }
-        var map = new RunMapPage(view.Me, settings.Speed, MultiPack, false, false, false, () => RogueScreens.Party(mView!, MyId, 262), "The backpack is shut in a party run: the party shares one road.") { Save = () => true };
+        // [F2/V9] The backpack opens on the wizard of the view (deck, gear, stats) as in a solo run; only the road is shared. A piece put on or taken off travels (Lobby.EquipGear / UnequipGear) and applies on every computer.
+        var party = new BackpackPopup.Party(id => lobby!.EquipGear(id), id => lobby!.UnequipGear(id));
+        var map = new RunMapPage(view.Me, settings.Speed, MultiPack, false, false, false, () => RogueScreens.Party(mView!, MyId, 262), party) { Save = () => true };
         map.NodeChosen += node =>
         {
             lobby!.VotePath(node.Id);
-            ShowMulti(() => RogueScreens.CoopWait(mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken."));
+            // [F2/V4] Back returns to the map so the vote can change: the new vote travels like the first (Play keeps only a player's newest vote until the road is taken).
+            ShowMulti(() => RogueScreens.CoopWait(mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to pick another road.", back: () => ShowCoopStep(options)));
         };
         map.Closed += LeaveMultiRun;
         map.SaveQuitWanted += LeaveMultiRun;

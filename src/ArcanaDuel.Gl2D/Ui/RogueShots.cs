@@ -59,7 +59,7 @@ internal static class RogueShots
     internal static RunMapPage MapWith(RogueRun run, RogueView view, int myId, bool competitive) =>
         new(run, PlaySpeed.Normal, SampleContent.StarterPack, false, false, false,
             competitive ? () => RogueScreens.CompetitiveSide(view, myId) : () => RogueScreens.Party(view, myId, 262),
-            competitive ? null : "The backpack is shut in a party run: the party shares one road.");
+            competitive ? null : new BackpackPopup.Party(_ => { }, _ => { }));
 
     /// <summary>The pages, built lazily: each is drawn by the caller before the next is built (a lobby changes between two of them). <paramref name="addresses"/> are the lobby pages' fixed ones.</summary>
     public static IEnumerable<(string Name, Element Page)> Pages(IReadOnlyList<LocalAddress> addresses, Func<ContentPack, DuelChoices, HostLobby> openHost)
