@@ -44,6 +44,10 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(RoguePairing), "roguepairing")]
 [JsonDerivedType(typeof(RogueProgress), "rogueprogress")]
 [JsonDerivedType(typeof(RogueResult), "rogueresult")]
+[JsonDerivedType(typeof(RoguePool), "roguepool")]
+[JsonDerivedType(typeof(RogueReady), "rogueready")]
+[JsonDerivedType(typeof(RogueGo), "roguego")]
+[JsonDerivedType(typeof(RogueAbort), "rogueabort")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -125,7 +129,15 @@ internal abstract record NetMessage
     /// <summary>Host to all: a roguelike run begins. <paramref name="Seed"/> is the one shared run seed the host drew (host-authoritative, travels — every map, reward,
     /// boon-offer and pairing is reconstructed from it); <paramref name="Mode"/> the sub-mode; <paramref name="Players"/> the stable player roster (lobby ids; a leaver
     /// stays in, played by the computer, E9-q4). <paramref name="Run"/> is the run id (as a duel id is).</summary>
-    public sealed record RogueStart(int Run, int Seed, RoguelikeMode Mode, IReadOnlyList<int> Players) : NetMessage;
+    public sealed record RogueStart(int Run, int Seed, RoguelikeMode Mode, IReadOnlyList<int> Players) : NetMessage
+    {
+        /// <summary>[F1] The hex SHA-256 of the host's roguelike pool bytes that drive this run (null = today's built-in pack, no pool). Append-safe: an old message
+        /// with no field deserializes to null = built-in.</summary>
+        public string? PoolHash { get; init; }
+
+        /// <summary>[F1] How many <see cref="RoguePool"/> chunks carry the host's pool bytes (0 = built-in, none sent). Append-safe: an old message deserializes to 0.</summary>
+        public int Chunks { get; init; }
+    }
 
     /// <summary>Guest to host (relayed to the others): a player's CHOICE at a node of their run — which reward/bazaar/chest/deck/gear/story/path they picked
     /// (<paramref name="Kind"/>), by id (<paramref name="Picked"/>; a node id as text for a <see cref="RogueChoiceKind.Path"/>). Every computer applies it to its own
@@ -194,6 +206,26 @@ internal abstract record NetMessage
     public sealed record Say(ChatChannel Channel, string Text) : NetMessage;
     /// <summary>Host to guest: a line this person may read. The host fills in who said it.</summary>
     public sealed record Said(ChatLine Line) : NetMessage;
+
+    // ---- [F1] the host's roguelike pool file drives an online run (v0844): the host reads its own pool bytes (App/Gl2D seam), the gate is the HASH of those bytes, and
+    // every computer rebuilds the SAME run pack from them. A 2-phase barrier (distribute+verify, then commit) runs before the run begins, so a guest that cannot read the
+    // host's pools aborts the run for everyone rather than diverging. Nothing here reads a guest's own file or the clock — only the host's bytes decide the pack. Append-only. ----
+
+    /// <summary>Host to a seated guest: one chunk of the host's pool bytes. The WHOLE byte array is base64-encoded ONCE and that base64 STRING is split into fixed-size
+    /// substrings; <paramref name="Data"/> is this substring, <paramref name="Chunk"/> its 0-based index and <paramref name="Chunks"/> the total. The guest reassembles by
+    /// concatenating the substrings in <paramref name="Chunk"/> order and ONE <c>Convert.FromBase64String</c> (so no per-chunk base64 padding bug). A missing/short/corrupt set
+    /// is treated as a read failure.</summary>
+    public sealed record RoguePool(int Run, int Chunk, int Chunks, string Data) : NetMessage;
+
+    /// <summary>Guest to host (host-stamps the sender): this computer has the run's pool pack. <paramref name="Hash"/> is the hex SHA-256 of the bytes it rebuilt, <c>"builtin"</c>
+    /// for a built-in (no-pool) run, or null when it could not read the host's pools. The host matches it against the run's hash and begins only when every seated guest matches.</summary>
+    public sealed record RogueReady(int Run, string? Hash) : NetMessage;
+
+    /// <summary>Host to the run's seated guests: everyone verified the same pool pack, begin the run now.</summary>
+    public sealed record RogueGo(int Run) : NetMessage;
+
+    /// <summary>Host to the run's seated guests: a computer could not match the host's pools, so nobody begins. <paramref name="Why"/> is plain player-facing text.</summary>
+    public sealed record RogueAbort(int Run, string Why) : NetMessage;
 
     private static readonly JsonSerializerOptions Json = new()
     {

@@ -33,6 +33,7 @@ public sealed partial class AppRouter
     private ContentPack? soloPack;          // [E7c] the built-in pack re-leveled from the live pool file's lanes (last good read), or null when there is no file
     private ContentPack? runPack;           // soloPack with the pool file's gear and pools applied (last good read), or null when there is no file
     private long runPackStamp;              // the write time (ticks) of the file the last read was made from
+    private bool packsFromDefault;          // [F1a] soloPack/runPack were built from the embedded default pool (no Documents file), not from a file
 
     /// <summary>
     /// [E7c/U43] The pack SOLO screens use (the duel setup, decks, boss fights, offline tournaments, the roguelike): the built-in pack with every pooled card's level box and PvP level
@@ -67,7 +68,7 @@ public sealed partial class AppRouter
         }
         try
         {
-            if (!File.Exists(path)) { soloPack = null; runPack = null; runPackStamp = 0; return; }
+            if (!File.Exists(path)) { runPackStamp = 0; UseDefaultPool(); return; }
             long stamp = File.GetLastWriteTimeUtc(path).Ticks;
             if (soloPack is null || stamp != runPackStamp)
             {
@@ -76,11 +77,48 @@ public sealed partial class AppRouter
                 {
                     soloPack = SampleContent.PackWithLanes(pools.CardLanes());
                     runPack = RunPools.Apply(soloPack, pools);
+                    packsFromDefault = false;
                 }
-                else GlAppPaths.LogError("roguelike-pools.json could not be read; keeping the last pools.", new InvalidOperationException(path));
+                else
+                {
+                    GlAppPaths.LogError("roguelike-pools.json could not be read; keeping the last pools.", new InvalidOperationException(path));
+                    if (soloPack is null) UseDefaultPool();     // [F1a] a broken file with no last good read falls to the default, not the plain pack
+                }
             }
         }
         catch (Exception ex) { GlAppPaths.LogError("roguelike-pools.json", ex); }
+    }
+
+    /// <summary>[F1a] Builds <see cref="SoloPack"/> and <see cref="RunPack"/> from the embedded website pool (<see cref="SampleContent.DefaultRoguePoolBytes"/>), exactly as a file's pools would be, once
+    /// (the flag stops a rebuild on every read). If the default itself can not be parsed the packs stay null, so the getters return the plain <see cref="Pack"/>. The Gl2D twin of the WPF <c>UseDefaultPool</c>.</summary>
+    private void UseDefaultPool()
+    {
+        if (packsFromDefault) return;
+        if (RunPools.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes)) is { } pools)
+        {
+            soloPack = SampleContent.PackWithLanes(pools.CardLanes());
+            runPack = RunPools.Apply(soloPack, pools);
+            packsFromDefault = true;
+        }
+        else { soloPack = null; runPack = null; }
+    }
+
+    /// <summary>[F1/W2] The host's pool file as raw bytes, for <see cref="HostLobby.StartRoguelike"/> to pass on to every computer: the same file EnsureRunPacks would read (the test seam, else the real folder's <see cref="RunPools.DefaultPath"/>),
+    /// else the embedded default (<see cref="SampleContent.DefaultRoguePoolBytes"/>), exactly as solo. A file that is missing, unreadable or not a pool file falls to the default, so an online run
+    /// always has a pool. A test's own folder reads nothing but the default; the developer's Documents is never touched. Null only if even the default fails.</summary>
+    internal byte[]? RoguePoolBytes
+    {
+        get
+        {
+            string? path = PoolFileForTest;
+            if (path is null && folder == GlAppPaths.Folder) path = RunPools.DefaultPath;
+            try
+            {
+                if (path is not null && File.Exists(path) && File.ReadAllBytes(path) is { } bytes && RunPools.FromBytes(bytes) is not null) return bytes;
+            }
+            catch (Exception) { }
+            try { return SampleContent.DefaultRoguePoolBytes; } catch (Exception) { return null; }
+        }
     }
 
     /// <summary>"Go" of the Roguelike on the modes page: continue the saved run, or start a new one.</summary>

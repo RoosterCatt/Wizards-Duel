@@ -60,7 +60,7 @@ public sealed class RogueCoopLobbyTests : IDisposable
         Assert.Null(host.RogueState);                                    // control: no run before the start
         Assert.Null(ben.RogueState);
 
-        Assert.Null(host.StartRoguelike(seed: 1234));                    // null = started
+        Assert.Null(host.StartRoguelike(null, seed: 1234));                    // null = started
         await Until(() => host.RogueState is not null && ben.RogueState is not null, "both build a run session");
 
         // Both parties are the same two players, each with their own run from the shared seed.
@@ -93,7 +93,7 @@ public sealed class RogueCoopLobbyTests : IDisposable
         host.GoTo(LobbyStep.Roguelike);
         host.SetRoguelike(RoguelikeMode.Coop);
         await Until(() => ben.State.Roguelike == RoguelikeMode.Coop, "Ben sees co-op");
-        Assert.Null(host.StartRoguelike(seed: 20260215));
+        Assert.Null(host.StartRoguelike(null, seed: 20260215));
         await Until(() => host.RogueState is not null && ben.RogueState is not null, "both build a run session");
 
         var legal = host.RogueState!.LegalNodes();

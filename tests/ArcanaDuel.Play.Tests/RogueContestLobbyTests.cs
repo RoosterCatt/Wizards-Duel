@@ -75,7 +75,7 @@ public sealed class RogueContestLobbyTests : IDisposable
         host.GoTo(LobbyStep.Roguelike);
         host.SetRoguelike(RoguelikeMode.Competitive);
         await Until(() => all.OfType<GuestLobby>().All(g => g.State.Roguelike == RoguelikeMode.Competitive), "every guest sees competitive");
-        Assert.Null(host.StartRoguelike(seed: seed));
+        Assert.Null(host.StartRoguelike(null, seed: seed));
         await Until(() => all.All(l => l.ContestState is not null), "every computer builds a contest");
         return all.ToArray();
     }

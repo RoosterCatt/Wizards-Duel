@@ -31,6 +31,8 @@ public sealed class RogueSession
     public int Arc { get; }
 
     private readonly ContentPack _pack;
+    /// <summary>[F1] The content pack this run is built on — the host's pool-driven run pack online, or the built-in pack. Exposed so the lobby's <c>RunCards</c> and the run screens read the RUN's pack.</summary>
+    public ContentPack Pack => _pack;
     private readonly int _hostId;
     private readonly List<Member> _party = new();
     private readonly Dictionary<int, int> _pathVotes = new();    // playerId -> node id this fight's vote

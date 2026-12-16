@@ -37,6 +37,8 @@ public sealed class ContestSession
     public int Seed { get; }
 
     private readonly ContentPack _pack;
+    /// <summary>[F1] The content pack this contest is built on — the host's pool-driven run pack online, or the built-in pack. Exposed so the lobby's <c>RunCards</c> and the run screens read the RUN's pack.</summary>
+    public ContentPack Pack => _pack;
     private readonly int _hostId;
     private readonly List<Member> _party = new();
 

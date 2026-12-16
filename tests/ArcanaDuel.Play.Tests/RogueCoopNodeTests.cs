@@ -76,7 +76,7 @@ public sealed class RogueCoopNodeTests : IDisposable
         host.GoTo(LobbyStep.Roguelike);
         host.SetRoguelike(RoguelikeMode.Coop);
         await Until(() => ben.State.Roguelike == RoguelikeMode.Coop, "Ben sees co-op");
-        Assert.Null(host.StartRoguelike(seed: seed));
+        Assert.Null(host.StartRoguelike(null, seed: seed));
         await Until(() => host.RogueState is not null && ben.RogueState is not null, "both build a run session");
 
         host.VotePath(fight); ben.VotePath(fight);

@@ -37,7 +37,7 @@ public sealed partial class AppRouter
     internal RogueRun? MultiRun => mRun;
 
     private int MyId => lobby!.Me.Id;
-    private ContentPack MultiPack => lobby!.Cards;
+    internal ContentPack MultiPack => lobby!.RunCards;       // [F1] the RUN's pack (the host's pools) while a run is live, else the built-in one
 
     private void ResetMultiRun()
     {
@@ -70,6 +70,9 @@ public sealed partial class AppRouter
             case LobbyEvent.RogueGate g: UpdateMulti(g.View); OnMultiGate(); break;
             case LobbyEvent.RogueBoonOffer b: UpdateMulti(b.View); OnMultiBoons(); break;
             case LobbyEvent.RogueRunOver o: UpdateMulti(o.View); OnMultiOver(); break;
+            case LobbyEvent.RogueAborted a:         // [F1] the host's pools could not be shared and verified: no run began, so say why and stay on the roguelike page
+                Sketch.Ask(root, "The run did not start", a.Why, answered: _ => BackToRogueLobby());
+                break;
         }
     }
 

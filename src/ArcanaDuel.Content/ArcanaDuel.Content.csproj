@@ -15,6 +15,8 @@
     <EmbeddedResource Include="..\..\content\card-lanes.json" LogicalName="ArcanaDuel.Content.card-lanes.json" />
     <!-- A build-time snapshot of the pool file's Universal spell pool (tools/make-universal-pool.py), so the draft's Universal pack is the same on every computer (cross-play). -->
     <EmbeddedResource Include="..\..\content\universal-pool.json" LogicalName="ArcanaDuel.Content.universal-pool.json" />
+    <!-- F1a (0.8.4.4): a snapshot of the website pool file (content/roguelike-pools.json), the game's built-in default wherever there is no Documents pool file. Raw bytes, so the default flows through the SAME parse as a file. -->
+    <EmbeddedResource Include="..\..\content\roguelike-pools.json" LogicalName="ArcanaDuel.Content.roguelike-pools.json" />
   </ItemGroup>
 
   <ItemGroup>
