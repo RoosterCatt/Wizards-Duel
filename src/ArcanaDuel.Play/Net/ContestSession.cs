@@ -266,10 +266,17 @@ public sealed class ContestSession
     public DuelPlan PvPPlanFor(int playerId)
     {
         if (_pairing is not { } pair) throw new InvalidOperationException("No PvP round is open.");
-        if (pair.OddOneOut == playerId) return OddDuelPlan(MemberOf(playerId));
-        if (pair.OpponentOf(playerId) is not { } other) throw new InvalidOperationException("That player is not in this round.");
-        var (a, b) = playerId < other ? (playerId, other) : (other, playerId);    // a stable low→high pair order so both seats and the seed are the same on every computer
-        return PvPDuelPlan(MemberOf(a), MemberOf(b));
+        DuelPlan plan;
+        if (pair.OddOneOut == playerId) plan = OddDuelPlan(MemberOf(playerId));
+        else if (pair.OpponentOf(playerId) is not { } other) throw new InvalidOperationException("That player is not in this round.");
+        else
+        {
+            var (a, b) = playerId < other ? (playerId, other) : (other, playerId);    // a stable low→high pair order so both seats and the seed are the same on every computer
+            plan = PvPDuelPlan(MemberOf(a), MemberOf(b));
+        }
+        // [F2/V3] Every ONLINE competitive PvP round runs on a turn clock (a competitive player's own LOCAL PvE run keeps no clock — that path never comes through here). The screen's
+        // countdown then auto-passes only the LOCAL player's own turn, a travelling choice, exactly as a lobby PvP duel. Stamped here so the pure plan builders stay clock-free.
+        return plan with { TurnSeconds = Runs.OnlineTurnSeconds };
     }
 
     /// <summary>The 1v1 human duel plan: the lower-id player on team 0, the higher on team 1 (a stable order so every computer agrees), each at full health, no boon.</summary>
@@ -369,11 +376,12 @@ public sealed class ContestSession
     /// <summary>
     /// A player picks the boon for the opponent they are the chooser of (<see cref="ChooserFor"/>): a loser picking the winner's Good, or a winner picking the loser's Bad. The pick must be
     /// one of <see cref="OffersFor"/>(recipient). It becomes the recipient's pending boon (attached at <see cref="AfterRound"/>). Ignored when the chooser is not the designated one or the id is not offered.
-    /// The pick travels as a <c>RogueBoonPick</c>; every computer applies the same one.
+    /// [F2/V4] A chooser may CHANGE their pick while the round is still being awarded — the LAST pick before the award resolves (every boon of the round settled, <see cref="MaybeFinish"/>) wins, exactly as a
+    /// boon vote may be changed until it tallies (<see cref="VoteBoon"/>). The pick travels as a <c>RogueBoonPick</c> and every computer applies the same stream in the same order, so the final tally is deterministic.
     /// </summary>
     public void PickBoon(int chooserId, int recipientId, string boonId)
     {
-        if (Phase != ContestPhase.Awarding || ChooserFor(recipientId) != chooserId || _awarded.ContainsKey(recipientId)) return;
+        if (Phase != ContestPhase.Awarding || ChooserFor(recipientId) != chooserId) return;
         if (OffersFor(recipientId).FirstOrDefault(b => b.Id == boonId) is not { } boon) return;
         _awarded[recipientId] = boon;
         MaybeFinish();

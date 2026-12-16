@@ -23,6 +23,8 @@ internal sealed partial class MainWindow
     private bool _mGateSeen;           // competitive: the lobby has told the gate or a round since this player arrived (a later quiet update then means the round is over)
     private bool _mOver;                    // competitive: this player's own run has ended (they wait for the others)
     private int _mRewardIdx;                // co-op: how many of view.Rewards this player has already picked
+    private CoopNodeState _mNodeUi = new(); // [F2/V7] co-op: what the page of the node on show remembers between its redraws (the gear taken here); fresh for each stop on the road
+    private bool _mBoonChanging;            // [F2/V4] competitive: the player pressed Back on the boon page, so their made choices are open to change until they choose again
     private RunMapPage? _mMap;              // the map on the screen, to redraw its side when the lobby tells news
     private Func<UIElement>? _mBuild;       // the board on the screen (not the map), to build it again from a newer view
     private UIElement? _mShown;
@@ -37,6 +39,7 @@ internal sealed partial class MainWindow
     private void ResetMultiRun()
     {
         (_mView, _mRun, _mScore, _mAtGate, _mGateSeen, _mOver, _mRewardIdx, _mMap, _mBuild, _mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
+        (_mNodeUi, _mBoonChanging) = (new CoopNodeState(), false);
     }
 
     // ---- what the lobby tells ----
@@ -53,6 +56,7 @@ internal sealed partial class MainWindow
                 break;
             case LobbyEvent.RogueFightStarting f:
                 _mRewardIdx = 0;
+                _mNodeUi = new CoopNodeState();
                 _mMap = null;
                 DisposeSession();
                 ShowRogueDuel(f.Session);
@@ -82,7 +86,11 @@ internal sealed partial class MainWindow
     /// <summary>The page on the screen builds again from the newest view (the scoreboard moved), or the map redraws its side.</summary>
     private void RefreshMulti()
     {
-        if (_mMap is not null && ReferenceEquals(Content, _mMap)) _mMap.ReloadSide();
+        if (_mMap is not null && ReferenceEquals(Content, _mMap))
+        {
+            if (_mView is { Mode: RoguelikeMode.Coop } coop) _mMap.ShowRun(coop.Me);      // [F2/V9] the party map and its backpack read the run the lobby last told
+            else _mMap.ReloadSide();
+        }
         else if (_mBuild is not null && ReferenceEquals(Content, _mShown)) ShowMulti(_mBuild);
     }
 
@@ -99,7 +107,7 @@ internal sealed partial class MainWindow
         var view = _mView!;
         if (view.Mode == RoguelikeMode.Coop)
         {
-            if (view.Phase == RoguePhase.AtNode) ShowMulti(() => RogueScreens.CoopNode(_mView!, MyId, _lobby!, MultiPack));
+            if (view.Phase == RoguePhase.AtNode) ShowMulti(() => RogueScreens.CoopNode(_mView!, MyId, _lobby!, MultiPack, _mNodeUi));
             else RefreshMulti();
             return;
         }
@@ -107,6 +115,7 @@ internal sealed partial class MainWindow
         if (_mAtGate && _mGateSeen && view.Contest == ContestPhase.Running && view.Waiting.Count == 0)      // the round is over, its boons are on: back to the run
         {
             _mAtGate = _mGateSeen = false;
+            _mBoonChanging = false;
             _mRun = view.Me;
             if (_mOver) ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "Your run is over", "Waiting for the others to finish. The standings come then."));
             else ShowMultiMap();
@@ -126,7 +135,14 @@ internal sealed partial class MainWindow
     {
         _mAtGate = _mGateSeen = true;
         _mInDuel = false;
-        ShowMulti(() => RogueScreens.BoonAward(_mView!, MyId, (recipient, id, voting) => { if (voting) _lobby!.VoteBoon(recipient, id); else _lobby!.PickBoon(id); }));
+        ShowMulti(() => RogueScreens.BoonAward(_mView!, MyId,
+            (recipient, id, voting) =>
+            {
+                _mBoonChanging = false;                                    // [F2/V4] a new pick shuts the page again; Play keeps the last pick until the award settles
+                if (voting) _lobby!.VoteBoon(recipient, id); else _lobby!.PickBoon(id);
+                RefreshMulti();
+            },
+            changeChoice: () => { _mBoonChanging = true; RefreshMulti(); }, changing: _mBoonChanging));
     }
 
     private void OnMultiOver()
@@ -302,6 +318,7 @@ internal sealed partial class MainWindow
 
     private void ShowCoopStep(IReadOnlyList<MapNode> options)
     {
+        _mNodeUi = new CoopNodeState();
         var view = _mView!;
         if (view.Rewards.Count > _mRewardIdx)
         {
@@ -318,11 +335,14 @@ internal sealed partial class MainWindow
             Content = page;
             return;
         }
-        var map = new RunMapPage(view.Me, _settings.Speed, MultiPack, false, false, false, () => RogueScreens.Party(_mView!, MyId, 262), "The backpack is shut in a party run: the party shares one road.") { Save = () => true };
+        // [F2/V9] The backpack opens as in a solo run (deck, gear, stats), reading the wizard's own run; only the road is shared. Putting a piece on or taking it off travels through the lobby; the deck is read-only here.
+        var map = new RunMapPage(view.Me, _settings.Speed, MultiPack, false, false, false, () => RogueScreens.Party(_mView!, MyId, 262),
+            new PartyBackpack(id => _lobby!.EquipGear(id), id => _lobby!.UnequipGear(id))) { Save = () => true };
         map.NodeChosen += node =>
         {
             _lobby!.VotePath(node.Id);
-            ShowMulti(() => RogueScreens.CoopWait(_mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken."));
+            // [F2/V4] Back returns to the map, so the vote can be changed until the party's road is taken; the new vote travels the same way.
+            ShowMulti(() => RogueScreens.CoopWait(_mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to change your vote.", () => ShowCoopStep(options)));
         };
         map.Closed += LeaveMultiRun;
         map.SaveQuitWanted += LeaveMultiRun;

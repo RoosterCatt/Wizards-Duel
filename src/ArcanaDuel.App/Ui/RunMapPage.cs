@@ -63,14 +63,14 @@ internal sealed class RunMapPage : Grid
     /// <summary>The window's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
 
-    private readonly string? _backpackOff;             // [E9] why the backpack is shut (a co-op party run keeps no per-wizard gear or deck edits yet); null = open, as in a solo run
+    private readonly PartyBackpack? _party;            // [F2/V9] a co-op party run's backpack (gear travels through the lobby, the deck is read-only); null = a solo or competitive run's, as it always was
     private readonly Func<UIElement>? _sideExtra;      // [E9] a multiplayer run's own board under the wizard's numbers (the scoreboard and boon, or the party); null = a solo run's side, as it always was
 
-    /// <param name="backpackOff">[E9] Shuts the Backpack button with this reason (a party run); null = open.</param>
+    /// <param name="party">[F2/V9] The backpack of a co-op party run: its gear choices are sent, its deck is read-only; null = a solo or competitive run's.</param>
     /// <param name="sideExtra">[E9] Makes the extra board a multiplayer run shows in the side (a fresh one each time the side is drawn, <see cref="ReloadSide"/>); null = none, as in a solo run.</param>
-    public RunMapPage(Run run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true, Func<UIElement>? sideExtra = null, string? backpackOff = null)
+    public RunMapPage(Run run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true, Func<UIElement>? sideExtra = null, PartyBackpack? party = null)
     {
-        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear, _sideExtra, _backpackOff) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear, sideExtra, backpackOff);
+        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear, _sideExtra, _party) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear, sideExtra, party);
         _next = Runs.NextNodes(run).Select(n => n.Id).ToHashSet();
 
         var body = _body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -180,7 +180,6 @@ internal sealed class RunMapPage : Grid
         var pack = PageParts.Button("Backpack", "Backpack", OpenBackpack, primary: true);
         pack.HorizontalAlignment = HorizontalAlignment.Left;
         pack.Margin = new Thickness(0, 0, 0, 14);
-        if (_backpackOff is not null) pack.SetReason(_backpackOff);
         stack.Children.Add(pack);
 
         if (_sideExtra?.Invoke() is { } extra) stack.Children.Add(extra);
@@ -260,7 +259,7 @@ internal sealed class RunMapPage : Grid
     internal void OpenBackpack(BackpackPopup.Tab tab)
     {
         if (_popup is not null) return;
-        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon, _keepCopy, _equipGear) { Save = () => Save?.Invoke() ?? false };
+        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon, _keepCopy, _equipGear, _party) { Save = () => Save?.Invoke() ?? false };
         popup.Closed += CloseBackpack;
         popup.RunChanged += r =>
         {
@@ -289,6 +288,14 @@ internal sealed class RunMapPage : Grid
         _side = Side();
         SetColumn(_side, 1);
         _body.Children.Add(_side);
+    }
+
+    /// <summary>[F2/V9] A party run's lobby told a newer run (a piece put on or off came back, the gold moved): the side board and the backpack, when it is open, show it.</summary>
+    internal void ShowRun(Run run)
+    {
+        _run = run;
+        ReloadSide();
+        _popup?.Refresh(run);
     }
 
     private void CloseBackpack()

@@ -65,14 +65,14 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>The router's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
 
-    private readonly string? _backpackOff;             // [E9] why the backpack is shut (a co-op party run keeps no per-wizard gear or deck edits yet); null = open, as in a solo run
+    private readonly BackpackPopup.Party? _party;      // [F2/V9] a co-op party run: the backpack opens on the wizard of the view, and a gear change travels; null = a solo or competitive run
     private readonly Func<Element>? _sideExtra;        // [E9] a multiplayer run's own board under the wizard's numbers (the scoreboard and boon, or the party); null = a solo run's side, as it always was
 
     /// <param name="sideExtra">[E9] Makes the extra board a multiplayer run shows in the side (a fresh one each time the side is drawn, <see cref="ReloadSide"/>); null = none, as in a solo run.</param>
-    /// <param name="backpackOff">[E9] Shuts the Backpack button with this reason (a party run); null = open.</param>
-    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true, Func<Element>? sideExtra = null, string? backpackOff = null)
+    /// <param name="party">[F2/V9] The party backpack: what a gear change calls so it travels to the others (a co-op run); null = a solo or competitive run.</param>
+    public RunMapPage(RogueRun run, PlaySpeed speed, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true, Func<Element>? sideExtra = null, BackpackPopup.Party? party = null)
     {
-        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear, _sideExtra, _backpackOff) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear, sideExtra, backpackOff);
+        (_run, _speed, _pack, _addWon, _keepCopy, _equipGear, _sideExtra, _party) = (run, speed, pack, addWonToDeck, keepRunSaveCopies, equipNewGear, sideExtra, party);
         _next = Runs.NextNodes(run).Select(n => n.Id).ToHashSet();
 
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -180,7 +180,6 @@ internal sealed class RunMapPage : ScreenPage
         BackpackButton = PageParts.Button("Backpack", OpenBackpack, primary: true);
         BackpackButton.HorizontalAlignment = HorizontalAlignment.Left;
         BackpackButton.Margin = new Thickness(0, 0, 0, 14);
-        if (_backpackOff is not null) BackpackButton.SetReason(_backpackOff);
         stack.Children.Add(BackpackButton);
 
         if (_sideExtra?.Invoke() is { } extra) stack.Children.Add(extra);
@@ -228,6 +227,13 @@ internal sealed class RunMapPage : ScreenPage
         NodeChosen?.Invoke(_run.Map.Nodes.First(n => n.Id == nodeId));
     }
 
+    /// <summary>[F2/V9] A party run's wizard as Play has it now (the view is built from the session, which a taken piece or a travelled equip changes): the next backpack opens on it. Not while the backpack is
+    /// open: it holds its own copy and says the changes itself.</summary>
+    internal void SyncRun(RogueRun run)
+    {
+        if (_popup is null) _run = run;
+    }
+
     /// <summary>Draws the side board again (the wizard's numbers and, in a multiplayer run, its extra board): the run changed, or the extra board's words did.</summary>
     internal void ReloadSide()
     {
@@ -244,7 +250,7 @@ internal sealed class RunMapPage : ScreenPage
     internal void OpenBackpack(BackpackPopup.Tab tab)
     {
         if (_popup is not null) return;
-        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon, _keepCopy, _equipGear) { Save = () => Save?.Invoke() ?? false };
+        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon, _keepCopy, _equipGear, _party) { Save = () => Save?.Invoke() ?? false };
         popup.Closed += CloseBackpack;
         popup.RunChanged += r =>
         {

@@ -204,10 +204,10 @@ public sealed class RogueSessionTests
         Assert.False(s2.Cleared);
     }
 
-    // ---- each surviving player gets a solo player's XP and gold; a knocked-out player returns low with none ----
+    // ---- [F2/V2] each player on the WON fight (survivor OR knocked out) gets a solo player's XP and gold and their reward offers; a knocked-out player RETURNS LOW instead of keeping its health ----
 
     [Fact]
-    public void WonFight_SurvivorsGetSoloXpAndGold_KnockedOutReturnLow()
+    public void WonFight_EveryoneGetsSoloXpAndGold_KnockedOutReturnsLowButStillRewarded()
     {
         var s = Start(2468, Party4);
         var node = FirstFight(s)!;
@@ -215,27 +215,142 @@ public sealed class RogueSessionTests
         s.MoveTo(s.ResolvePath()!.Value);
         var fightNode = s.FightingAt!;
 
-        // What a SOLO player at this node would gain (the expected per-player number).
+        // What a SOLO player at this node would gain (the expected per-player numbers), for the survivor (carried 200) and the knocked-out wizard (carried ReturnHealth).
         var (ev, en) = RunCoop.SoloFightXp(s.RunOf(0), fightNode, Pack);
-        var soloBefore = s.RunOf(0);
-        var soloStep = RunEvents.AfterDuel(soloBefore, fightNode, new DuelStep.DuelOver(0, 0, false) { Before = null!, After = null! }, ev, en, 200);
-
-        // Player 0 survives at 200, player 3 is knocked out.
-        var healths = new Dictionary<int, int> { [0] = 200, [1] = 150, [2] = 100, [3] = 0 };
+        var won = new DuelStep.DuelOver(0, 0, false) { Before = null!, After = null! };
+        var soloSurvivor = RunEvents.AfterDuel(s.RunOf(0), fightNode, won, ev, en, 200);
         int maxDi = RunGear.MaxHealth(s.RunOf(3));
+        var soloKo = RunEvents.AfterDuel(s.RunOf(3), fightNode, won, ev, en, RunCoop.ReturnHealth(maxDi));
+
+        // Player 0 survives at 200, player 3 is knocked out (end health 0).
+        var healths = new Dictionary<int, int> { [0] = 200, [1] = 150, [2] = 100, [3] = 0 };
         s.ApplyFightResult(partyWon: true, healths);
 
         var ava = s.RunOf(0);
-        Assert.Equal(soloStep.Run.Xp, ava.Xp);                         // exactly a solo player's XP (not split by the party)
-        Assert.Equal(soloStep.Run.Gold, ava.Gold);                     // exactly a solo player's gold
-        Assert.Equal(soloStep.Run.Health, ava.Health);                 // the same health a solo player ends with (a level-up heals equally on both)
+        Assert.Equal(soloSurvivor.Run.Xp, ava.Xp);                     // exactly a solo player's XP (not split by the party)
+        Assert.Equal(soloSurvivor.Run.Gold, ava.Gold);                 // exactly a solo player's gold
+        Assert.Equal(soloSurvivor.Run.Health, ava.Health);            // the survivor keeps the health a solo player ends with
         Assert.Contains(fightNode.Id, ava.Done);
+        Assert.True(s.ViewFor(0).Rewards.Count > 0, "a won plain-duel fight offers the survivor a reward");
 
         var di = s.RunOf(3);
-        Assert.Equal(0, di.Xp);                                        // knocked out: no XP this fight
-        Assert.Equal(RunCoop.ReturnHealth(maxDi), di.Health);          // back at low health
+        // CONTROL (the old no-XP behaviour, seen failing when the V2 fix is reverted): the knocked-out wizard earns the SAME solo XP/gold as a survivor, not 0.
+        Assert.True(di.Xp > 0, "a knocked-out wizard on a won fight still earns XP");
+        Assert.Equal(ava.Xp, di.Xp);                                   // the SAME XP as the survivor (whole fights are level-independent across schools)
+        Assert.Equal(ava.Gold, di.Gold);                              // the SAME gold as the survivor
+        Assert.Equal(soloKo.Run.Xp, di.Xp);                           // matches a solo player who carried ReturnHealth
+        Assert.Equal(soloKo.Run.Gold, di.Gold);
+        Assert.Equal(soloKo.Run.Health, di.Health);                   // returns at the low ReturnHealth (through the same solo level-up healing), not its end health
+        Assert.True(di.Health < maxDi, "the knocked-out wizard returns below full health");
+        Assert.Equal(s.ViewFor(0).Rewards.Count, s.ViewFor(3).Rewards.Count);   // CONTROL: the knocked-out wizard gets the SAME reward offers as the survivor (none on revert)
         Assert.Contains(fightNode.Id, di.Done);                        // the node is still finished for them
     }
+
+    // ---- [F2/V3] every ONLINE co-op fight plan carries the 30s turn clock; the SOLO plan builders stay clock-free ----
+
+    [Fact]
+    public void CoopFightPlan_CarriesOnlineTurnClock_SoloStaysClockFree()
+    {
+        var s = Start(314159, Party4);
+        var node = FirstFight(s)!;
+        foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
+        s.MoveTo(s.ResolvePath()!.Value);
+
+        Assert.Equal(Runs.OnlineTurnSeconds, s.FightPlan().Plan.TurnSeconds);       // the online co-op fight plan has the clock
+        Assert.Equal(30, Runs.OnlineTurnSeconds);                                   // the clock is 30 seconds
+
+        // CONTROL (seen failing when the V3 stamp is reverted): the SOLO plan builders leave TurnSeconds 0, so a solo roguelike duel (and a party-of-one RunCoop plan) carry no clock.
+        Assert.Equal(0, RunDuels.Duel(s.RunOf(0), s.FightingAt!, Pack).Plan.TurnSeconds);
+        var soloParty = new[] { new CoopPlayer(s.RunOf(0), "Solo") };
+        Assert.Equal(0, RunCoop.CoopDuel(soloParty, s.FightingAt!, Pack).Plan.TurnSeconds);
+    }
+
+    // ---- [F2/V4] a CHANGED co-op path vote wins and travels deterministically (confirm: RogueSession.VotePath already overwrites) ----
+
+    [Fact]
+    public void ChangedPathVote_Wins_AndTravelsDeterministically()
+    {
+        const int seed = 77;
+        var legal = Start(seed, Roster((0, "Ava", "fire"), (1, "Bo", "ice"))).LegalNodes();
+        Assume(legal.Count >= 2, "the first row has at least two nodes");
+
+        // Two computers get the SAME choice stream: player 0 first votes legal[0], then CHANGES to legal[1]; player 1 votes legal[1]. The change makes legal[1] the 2-0 winner.
+        var a = Start(seed, Roster((0, "Ava", "fire"), (1, "Bo", "ice")));
+        var b = Start(seed, Roster((0, "Ava", "fire"), (1, "Bo", "ice")));
+        foreach (var s in new[] { a, b })
+        {
+            s.VotePath(0, legal[0].Id);
+            s.VotePath(0, legal[1].Id);     // the change
+            s.VotePath(1, legal[1].Id);
+        }
+        int ra = a.ResolvePath()!.Value, rb = b.ResolvePath()!.Value;
+        Assert.Equal(ra, rb);                                          // both computers agree
+        Assert.Equal(legal[1].Id, ra);                                 // the changed vote won
+
+        // CONTROL: WITHOUT the change it is a 1-1 tie the host (id 0, who voted legal[0]) breaks to legal[0] — so the re-vote is load-bearing, not a constant.
+        var c = Start(seed, Roster((0, "Ava", "fire"), (1, "Bo", "ice")));
+        c.VotePath(0, legal[0].Id);
+        c.VotePath(1, legal[1].Id);
+        Assert.Equal(legal[0].Id, c.ResolvePath()!.Value);
+    }
+
+    // ---- [F2/V5,V7] the co-op bazaar reroll and chest take-gear loop at the Play level (localizing: does the SESSION reseed+spend / add to the bag?) ----
+
+    /// <summary>A seed whose row-1 node is (or rolls) a fight that leads to a row-2 node of <paramref name="kind"/> that is NOT a fight, for a party of one. Returns (seed, row-1 fight id, row-2 node id).</summary>
+    private static (int Seed, int Fight, int Node) FindRow2(EventKind kind)
+    {
+        for (int seed = 1; seed < 5000; seed++)
+        {
+            var s = Start(seed, Roster((0, "Solo", "fire")));
+            var map = s.RunOf(0).Map.Nodes.ToDictionary(n => n.Id);
+            foreach (var n1 in s.LegalNodes().Where(n => Runs.LeadsToFight(s.RunOf(0), n)))
+                foreach (int n2 in n1.Next)
+                    if (map[n2].Kind == kind && !Runs.LeadsToFight(s.RunOf(0), map[n2]))
+                        return (seed, n1.Id, n2);
+        }
+        throw new InvalidOperationException($"No seed reaches a row-2 {kind}.");
+    }
+
+    /// <summary>Starts a party of one, wins the row-1 fight, moves to node <paramref name="target"/>, and leaves the session AtNode there.</summary>
+    private static RogueSession AtNode(int seed, int fight, int target)
+    {
+        var s = Start(seed, Roster((0, "Solo", "fire")));
+        s.VotePath(0, fight);
+        s.MoveTo(s.ResolvePath()!.Value);
+        s.ApplyFightResult(partyWon: true, new Dictionary<int, int> { [0] = 200 });
+        Assert.Equal(RoguePhase.Choosing, s.Phase);
+        s.VotePath(0, target);
+        s.MoveTo(s.ResolvePath()!.Value);
+        Assert.Equal(RoguePhase.AtNode, s.Phase);
+        return s;
+    }
+
+    [Fact]
+    public void CoopBazaarReroll_ReseedsShelvesAndSpendsGold_SilentlyRefusesWhenBroke()
+    {
+        var (seed, fight, bazaar) = FindRow2(EventKind.Bazaar);
+        var s = AtNode(seed, fight, bazaar);
+        Assert.Equal(EventKind.Bazaar, s.ViewFor(0).NodeKind);
+
+        // CONTROL (the likely "reroll does nothing" cause): with too little gold the reroll is SILENTLY refused — no gold spent, shelves unchanged. This is a Play-level refusal, not a screen bug.
+        s.GiveGoldForTest(0, -s.RunOf(0).Gold);                        // gold = 0
+        Assert.Equal(0, s.RunOf(0).Gold);
+        var broke = s.ViewFor(0).Shop!.Spells.Select(o => o.Spell.Id).ToArray();
+        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarReroll);
+        Assert.Equal(0, s.RunOf(0).Gold);                             // nothing spent
+        Assert.Equal(broke, s.ViewFor(0).Shop!.Spells.Select(o => o.Spell.Id));   // shelves unchanged — the reroll did nothing because the player was broke
+
+        // WITH the price in hand the Play loop works end to end: the reroll reseeds the shelves AND spends the gold.
+        int price = Bazaar.RerollPrice(0);
+        s.GiveGoldForTest(0, price);
+        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarReroll);
+        Assert.Equal(0, s.RunOf(0).Gold);                             // the price was spent
+        var after = s.ViewFor(0).Shop!.Spells.Select(o => o.Spell.Id).ToArray();
+        Assert.NotEqual(broke, after);                                // the shelves reseeded (a fresh roll keyed on the reroll count)
+    }
+
+    // NOTE (V7): the co-op chest take-gear Play loop (RogueChoiceKind.Gear → RunGear.Gain → the bag) is proven by RogueNodeContentTests.Chest_OffersGearPerPlayer, which reaches a real
+    // Treasure node and shows the gear lands in that player's bag only. So "cant take gear" is not a Play-level failure — the remaining cause is screen-side (no feedback / the backpack is shut in co-op, V9).
 
     private static void Assume(bool ok, string why) => Assert.True(ok, why);
 }

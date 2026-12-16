@@ -12,6 +12,13 @@ public static class Runs
     /// <summary>[ours] The gold a new run starts with (ruling CW). Listed for C8.</summary>
     public const int StartGold = 0;
 
+    /// <summary>[F2/V3] The turn clock, in seconds, every ONLINE roguelike duel runs on — co-op PvE fights and competitive PvP rounds alike — so one stalled player can not hold the
+    /// others forever. Stamped onto the plan ONLY by the online sessions (<see cref="ArcanaDuel.Play.Net.RogueSession.FightPlan"/>, <see cref="ArcanaDuel.Play.Net.ContestSession.PvPPlanFor"/>); the pure plan
+    /// builders (<see cref="RunDuels"/>, <see cref="RunCoop"/>) leave <see cref="DuelPlan.TurnSeconds"/> 0, so SOLO roguelike duels (and a competitive player's own local PvE run)
+    /// carry no clock. The screen's countdown then auto-passes only the LOCAL player's own turn, a choice that already travels, exactly as a lobby PvP duel does (never the wall clock
+    /// into run state, never a fast-forward of other wizards). Matches the PvE default of <see cref="GameRules.PvESeconds"/>.</summary>
+    public const int OnlineTurnSeconds = 30;
+
     /// <summary>
     /// The first state of a new run on <paramref name="floor"/> (1 to 5). The wizard is at the floor's start level (<see cref="Arc.StartLevel"/>: 1, 50, 100, 130, 170)
     /// with full health, no XP, <see cref="StartGold"/> gold and no cards. <see cref="Run.Deck"/> is the school's start deck for that level (<see cref="StartDeck"/>) when a

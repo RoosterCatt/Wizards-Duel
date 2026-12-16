@@ -279,7 +279,7 @@ public sealed class RogueMultiplayerGlTests : IDisposable
     // ---------------------------------------------------------------- the co-op pages
 
     [Fact]
-    public void The_party_shows_every_wizard_and_says_who_is_knocked_out_and_the_backpack_is_shut_in_a_party_run()
+    public void The_party_shows_every_wizard_and_says_who_is_knocked_out_and_the_backpack_is_open_in_a_party_run()
     {
         var coop = RogueShots.CoopView();
         var party = RogueScreens.Party(coop, 0);
@@ -294,8 +294,7 @@ public sealed class RogueMultiplayerGlTests : IDisposable
 
         var map = RogueShots.MapWith(coop.Me, coop, 0, competitive: false);
         Mount(map);
-        Assert.False(map.BackpackButton.IsEnabled);
-        Assert.Contains("party run", (string)map.BackpackButton.ToolTip!);
+        Assert.True(map.BackpackButton.IsEnabled);                                            // [F2/V9] it was shut ("the party shares one road"); now it opens: only the road is shared
         Assert.Single(Words(map), w => w.StartsWith("Knocked out", StringComparison.Ordinal));
     }
 
@@ -570,7 +569,7 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         var map = Assert.IsType<RunMapPage>(host.Current);
         Assert.Contains("The party", Words(map));                                           // the party in the side
         Assert.Contains(Words(map), w => w.StartsWith("Ben, level", StringComparison.Ordinal));
-        Assert.False(map.BackpackButton.IsEnabled);
+        Assert.True(map.BackpackButton.IsEnabled);                                            // [F2/V9] it was shut ("the party shares one road"); now it opens: only the road is shared
         var open = map.Nodes.First(n => n.Clickable);
         int id = open.Node.Id;
         // Each player votes for the same open place: the vote is sent and the router waits for the party.
@@ -580,6 +579,12 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         Assert.Equal(AppRouter.Route.RunMap, guest.CurrentRoute);
         Assert.IsType<RunMapPage>(guest.Current).Nodes.First(n => n.Node.Id == id).Element.Tap();
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Duel && guest.CurrentRoute == AppRouter.Route.Duel, host, guest), $"the party's fight is on both screens: {host.CurrentRoute} / {guest.CurrentRoute}");
+        // [F2/V3] The online fight has the turn clock: whoever is to choose sees the seconds run (it was 0 before the plans carried the 30 seconds).
+        var (hostDuel, guestDuel) = (Assert.IsType<DuelScreen>(host.Current), Assert.IsType<DuelScreen>(guest.Current));
+        Assert.True(Pump(() => hostDuel.InputShown || guestDuel.InputShown, host, guest), "someone is asked to choose");
+        var choosing = hostDuel.InputShown ? hostDuel : guestDuel;
+        Assert.True(Pump(() => choosing.TurnClockShown.Seconds > 0, host, guest), "the clock runs");
+        Assert.InRange(choosing.TurnClockShown.Seconds, 1, 30);
     }
 
     [Fact]
@@ -686,5 +691,572 @@ public sealed class RogueMultiplayerGlTests : IDisposable
         Assert.Null(RunPools.Of(guest.Lobby!.RunCards));                                  // and the run pack is still the built-in one
         Assert.Single(asked, a => a.Contains("could not be read"));                       // the guest is told what happened to it (its own words)
         Assert.Contains(asked, a => a.Contains("could not be shared"));                   // the host is told why the run did not start (Play also relays that note to the guest)
+    }
+
+    // ---------------------------------------------------------------- [F2] the co-op bug list on the OpenGL screens (V3 V4 V5 V7 V8 V9)
+
+    /// <summary>The first fight of a co-op run as Play builds it for the online party: the plan the host seats (30 seconds a turn), as a party of one.</summary>
+    private static ArcanaDuel.Play.Roguelike.RunDuelPlan OnlineFightPlan(int seed = 1)
+    {
+        for (; seed < 200; seed++)
+        {
+            var s = RogueSession.StartCoop(1, seed, Pack, new[] { (0, "Zed", (string?)"fire") });
+            if (s.LegalNodes().FirstOrDefault(n => n.Kind == EventKind.Duel) is not { } node) continue;
+            s.VotePath(0, node.Id);
+            s.MoveTo(s.ResolvePath()!.Value);
+            return s.FightPlan();
+        }
+        throw new InvalidOperationException("no seed has a duel on its first row");
+    }
+
+    /// <summary>What a duel screen over this plan shows as the time left on the turn clock once the player is to choose (0 = no clock), with the clock of hand.</summary>
+    private static int ClockSeconds(ArcanaDuel.Play.Roguelike.RunDuelPlan plan)
+    {
+        var now = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+        using var session = DuelSession.Start(Pack, plan);
+        var screen = new DuelScreen { Clock = () => now };
+        var host = new UiHost { Root = screen };
+        host.Layout(W, H);
+        screen.Begin(session, PlaySpeed.Instant);
+        host.Layout(W, H);
+        var wall = Stopwatch.StartNew();
+        while (!(screen.InputShown && session.IsChoosing) && wall.Elapsed.TotalSeconds < 30)
+        {
+            now = now.AddMilliseconds(50);
+            host.Tick(0.05);
+            if (screen.ActiveStep is null && !screen.InputShown) Thread.Sleep(0);
+        }
+        Assert.True(screen.InputShown && session.IsChoosing, "the player was never asked to choose");
+        for (int i = 0; i < 4; i++) { now = now.AddMilliseconds(50); host.Tick(0.05); }       // a few frames: the clock is drawn from the session's own time to choose
+        int seconds = screen.TurnClockShown.Seconds;
+        screen.Stop();
+        return seconds;
+    }
+
+    [Fact]
+    public void F2_V3_an_online_coop_fight_shows_the_30_second_turn_clock_and_a_plan_without_one_shows_none()
+    {
+        var plan = OnlineFightPlan();
+        Assert.Equal(Runs.OnlineTurnSeconds, plan.Plan.TurnSeconds);                       // Play stamps the online fight with the clock
+        int shown = ClockSeconds(plan);
+        Assert.InRange(shown, 28, 30);                                                     // the screen counts it down from the 30 seconds
+        // CONTROL: the same fight with no time to choose (what the plan was before the fix) shows no clock, so this check can tell.
+        Assert.Equal(0, ClockSeconds(plan with { Plan = plan.Plan with { TurnSeconds = 0 } }));
+    }
+
+    [Fact]
+    public void F2_V4_the_coop_wait_page_has_a_Back_button_that_takes_the_player_back_to_the_map()
+    {
+        var coop = RogueShots.CoopView();
+        bool back = false;
+        var page = RogueScreens.CoopWait(coop, 0, "Your vote is in", "Waiting.", back: () => back = true);
+        var ui = Mount(page);
+        Assert.Equal("Back", page.Buttons["VoteBack"].Text);
+        Click(ui, page.Buttons["VoteBack"]);
+        Assert.True(back);
+        // CONTROL: the wait pages that are no vote (the run begins, the fight is over) have no Back.
+        Assert.Empty(RogueScreens.CoopWait(coop, 0, "The fight is over", "Waiting.").Buttons);
+    }
+
+    [Fact]
+    public void F2_V4_a_coop_player_who_goes_Back_and_votes_again_changes_the_road_the_party_takes()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest));
+        var map = Assert.IsType<RunMapPage>(host.Current);
+        var open = map.Nodes.Where(n => n.Clickable).Select(n => n.Node.Id).ToArray();
+        Assert.True(open.Length >= 3);
+        int first = open[^1], second = open[1];                                            // not the lowest id: a tie that falls to the host's vote would pick `first`
+        map.Nodes.First(n => n.Node.Id == first).Element.Tap();
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Your vote is in" }, host, guest));
+        var wait = (RogueBoardPage)host.Current;
+        Assert.Contains("Back", wait.Buttons.Keys.Select(k => wait.Buttons[k].Text));
+        ClickElement(host, wait.Buttons["VoteBack"]);
+        Assert.Equal(AppRouter.Route.RunMap, host.CurrentRoute);                           // back on the map, to pick again
+        var again = Assert.IsType<RunMapPage>(host.Current);
+        again.Nodes.First(n => n.Node.Id == second).Element.Tap();                         // the new vote travels to the host's session
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Your vote is in" }, host, guest));
+        Assert.IsType<RunMapPage>(guest.Current).Nodes.First(n => n.Node.Id == second).Element.Tap();
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Duel && guest.CurrentRoute == AppRouter.Route.Duel, host, guest), $"{host.CurrentRoute} / {guest.CurrentRoute}");
+        // The party took the second road. Had the first vote stayed, the two votes would tie and the host's own vote (`first`) would win.
+        Assert.Equal(second, FightingAt(host));
+        Assert.NotEqual(first, FightingAt(host));
+    }
+
+    private static int? FightingAt(AppRouter router)
+    {
+        var state = typeof(Lobby).GetProperty("RogueState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(router.Lobby) as RogueSession;
+        return state?.FightingAt?.Id;
+    }
+
+    [Fact]
+    public void F2_V4_the_boon_page_has_Back_to_change_a_choice_that_is_in_and_the_new_one_is_sent()
+    {
+        var (award, _) = RogueShots.Contest(2);
+        int chooser = RogueShots.Chooser(award);
+        var first = award.ViewFor(chooser).Decisions.First(d => !d.Voting);
+        award.PickBoon(chooser, first.Recipient, first.Offers[0].Id);
+        var made = award.ViewFor(chooser);
+        Assert.True(made.Decisions.First(d => d.Recipient == first.Recipient).Made);
+        var sent = new List<(int Recipient, string Boon, bool Voting)>();
+        bool backPressed = false;
+        // The choice is in: its boards are shut and Back is there.
+        var shut = RogueScreens.BoonAward(made, chooser, (r, b, v) => sent.Add((r, b, v)), changing: false, change: () => backPressed = true);
+        var ui = Mount(shut);
+        Assert.All(shut.Buttons.Where(b => b.Key.StartsWith($"Boon_{first.Recipient}_", StringComparison.Ordinal)), b => Assert.False(b.Value.IsEnabled));
+        Click(ui, shut.Buttons["BoonBack"]);
+        Assert.True(backPressed);
+        // Back pressed: the same page drawn in "changing" mode has the boards live again and no Back; the new pick goes out.
+        var open = RogueScreens.BoonAward(made, chooser, (r, b, v) => sent.Add((r, b, v)), changing: true, change: () => backPressed = true);
+        var ui2 = Mount(open);
+        Assert.False(open.Buttons.ContainsKey("BoonBack"));
+        var pick = open.Buttons[$"Boon_{first.Recipient}_{first.Offers[2].Id}"];
+        Assert.True(pick.IsEnabled);
+        Click(ui2, pick);
+        Assert.Equal((first.Recipient, first.Offers[2].Id, false), Assert.Single(sent));
+        // CONTROL: with no choice made there is nothing to take back, so no Back.
+        var (fresh, _) = RogueShots.Contest(2);
+        Assert.False(RogueScreens.BoonAward(fresh.ViewFor(chooser), chooser, (_, _, _) => { }, change: () => { }).Buttons.ContainsKey("BoonBack"));
+    }
+
+    [Fact]
+    public void F2_V4_a_competitive_player_who_goes_Back_on_the_boon_page_changes_the_boon_the_other_wizard_gets()
+    {
+        Sketch.Answer = _ => true;
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Competitive);
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunReward && guest.CurrentRoute == AppRouter.Route.RunReward, host, guest));
+        foreach (var r in new[] { host, guest }) { ClickButton(r, "Collection only"); ClickButton(r, "Take them all"); }
+        host.Lobby!.ReportProgress(0, new PlayerScore(5), host.MultiRun!);
+        guest.Lobby!.ReportProgress(0, new PlayerScore(4), guest.MultiRun!);
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Duel && guest.CurrentRoute == AppRouter.Route.Duel, host, guest));
+        var hostDuel = Assert.IsType<DuelScreen>(host.Current);
+        var guestDuel = Assert.IsType<DuelScreen>(guest.Current);
+        Assert.True(Pump(() => hostDuel.InputShown || guestDuel.InputShown, host, guest));
+        var (loser, winner) = hostDuel.InputShown ? (host, guest) : (guest, host);
+        ClickElement(loser, ((DuelScreen)loser.Current).FleeButton);
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Boons for the round" } && guest.Current is RogueBoardPage { Title: "Boons for the round" }, host, guest));
+        var page = (RogueBoardPage)winner.Current;
+        var keys = page.Buttons.Keys.Where(k => k.StartsWith("Boon_", StringComparison.Ordinal)).ToArray();
+        string firstKey = keys[0], secondKey = keys[2];
+        Assert.NotEqual(firstKey, secondKey);
+        ClickElement(winner, page.Buttons[firstKey]);                                       // the winner picks the loser's boon...
+        Assert.True(Pump(() => winner.Current is RogueBoardPage { } p && p.Buttons.ContainsKey("BoonBack"), host, guest), "a choice that is in shows Back");
+        ClickElement(winner, ((RogueBoardPage)winner.Current).Buttons["BoonBack"]);        // ...changes their mind...
+        Assert.True(((RogueBoardPage)winner.Current).Buttons[secondKey].IsEnabled, "Back opens the boards again");
+        ClickElement(winner, ((RogueBoardPage)winner.Current).Buttons[secondKey]);         // ...and picks another
+        var loserPage = (RogueBoardPage)loser.Current;
+        ClickElement(loser, loserPage.Buttons.Values.First());
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest));
+        string wanted = secondKey[(secondKey.LastIndexOf('_') + 1)..], notWanted = firstKey[(firstKey.LastIndexOf('_') + 1)..];
+        Assert.Equal(wanted, loser.MultiView!.MyBoon!.Id);                                  // the loser got the SECOND pick
+        Assert.NotEqual(notWanted, loser.MultiView.MyBoon.Id);
+    }
+
+    // ---- V5: the bazaar's reroll, shown (price, the reason when it is too dear) and the shelves drawn again
+
+    [Fact]
+    public void F2_V5_the_reroll_board_says_what_it_costs_and_why_it_is_shut_when_there_is_too_little_gold()
+    {
+        var coop = RogueShots.CoopView();
+        var lobby = HostLobby.Alone(Pack, "Zed", new DuelChoices(), out _)!;
+        _open.Add(lobby);
+        var node = Runs.NextNodes(coop.Me)[0];
+        var rich = coop.Me with { Gold = 400 };
+        var view = coop with { Me = rich, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(rich, node, Pack) };
+        var state = new CoopNodeState();
+        state.Observe(view);
+        var open = RogueScreens.CoopNode(view, 0, lobby, Pack, state);
+        Mount(open);
+        Assert.Equal("Reroll the shelves (20 gold)", open.Buttons["RerollShelves"].Text);
+        Assert.True(open.Buttons["RerollShelves"].IsEnabled);
+        // A reroll: new cards on the shelves (Play reseeds them and takes the gold). The page counts it and the next one costs 20 more.
+        var again = view with { Me = rich with { Gold = 380 }, Shop = Bazaar.Stock(rich, node, Pack, 1) };
+        Assert.NotEqual(view.Shop!.Spells.Select(o => o.Spell.Id), again.Shop!.Spells.Select(o => o.Spell.Id));
+        state.Observe(again);
+        Assert.Equal(1, state.Rerolls);
+        Assert.Equal("Reroll the shelves (40 gold)", RogueScreens.CoopNode(again, 0, lobby, Pack, state).Buttons["RerollShelves"].Text);
+        // A buy only takes a card off the shelf: that is no reroll.
+        var bought = again with { Me = rich with { Gold = 350 }, Shop = new BazaarStock(again.Shop!.Spells.Skip(1).ToArray(), again.Shop.Gear) };
+        state.Observe(bought);
+        Assert.Equal(1, state.Rerolls);
+        // ...and a reroll after a buy (the shelves are filled up again) is one more.
+        state.Observe(bought with { Me = rich with { Gold = 310 }, Shop = Bazaar.Stock(rich, node, Pack, 2) });
+        Assert.Equal(2, state.Rerolls);
+        // Too little gold: the board is shut and says what it costs and what the wizard has.
+        var poor = again with { Me = rich with { Gold = 30 } };
+        var shut = RogueScreens.CoopNode(poor, 0, lobby, Pack, state);
+        var ui = Mount(shut);
+        Assert.False(shut.Buttons["RerollShelves"].IsEnabled);
+        Assert.Equal("A reroll costs 60 gold and you have 30.", shut.Buttons["RerollShelves"].ToolTip);
+        // CONTROL: the same page with the gold to pay has the board live and no reason.
+        var able = RogueScreens.CoopNode(poor with { Me = rich with { Gold = 60 } }, 0, lobby, Pack, state);
+        Assert.True(able.Buttons["RerollShelves"].IsEnabled);
+        Assert.Null(able.Buttons["RerollShelves"].ToolTip);
+        // Leaving the node starts the count again for the next bazaar.
+        state.Observe(coop);
+        Assert.Equal(0, state.Rerolls);
+    }
+
+    private static void Drive(DuelSession session)
+    {
+        if (!session.IsChoosing || session.HasHeldPick) return;
+        var view = session.View;
+        foreach (var card in view.Hand.Where(c => c.CanPay && !c.Spell.IsEnchant).OrderByDescending(c => c.Spell.PipCost))
+        {
+            var options = Targeting.For(view, card);
+            Seat? target = options.NeedsChoice ? options.Choices.Cast<Seat?>().FirstOrDefault() : null;
+            if (options.NeedsChoice && target is null) continue;
+            if (WhyNot.Cast(view, card.Id, true) is not null) continue;
+            if ((options.Several && options.Choices.Count > 1 ? session.CastOn(card.Id, new[] { options.Choices[0] }) : session.Cast(card.Id, target)).Accepted) return;
+        }
+        session.Pass();
+    }
+
+    private static bool WinsAlone(int seed, int fight)
+    {
+        var s = RogueSession.StartCoop(1, seed, Pack, new[] { (0, "RoosterCat", (string?)"fire") });
+        s.VotePath(0, fight);
+        s.MoveTo(s.ResolvePath()!.Value);
+        using var duel = DuelSession.Start(Pack, s.FightPlan());
+        var wall = Stopwatch.StartNew();
+        while (wall.Elapsed.TotalSeconds < 20)
+        {
+            if (duel.TryTake() is { } step) { duel.Finished(step); if (step is DuelStep.DuelOver over) return over.Winner == 0; continue; }
+            if (duel.Error is not null) return false;
+            if (duel.IsChoosing && !duel.HasHeldPick) Drive(duel); else Thread.Sleep(1);
+        }
+        return false;
+    }
+
+    /// <summary>A seed whose row-1 fight a lone wizard WINS (with <see cref="Drive"/>) and whose row 2 has a place of <paramref name="kind"/> behind it.</summary>
+    private static (int Seed, int Fight, int Node) SeedWinningTo(EventKind kind)
+    {
+        for (int seed = 1; seed < 3000; seed++)
+        {
+            var s = RogueSession.StartCoop(1, seed, Pack, new[] { (0, "RoosterCat", (string?)"fire") });
+            var run = s.RunOf(0);
+            var map = run.Map.Nodes.ToDictionary(n => n.Id);
+            foreach (var n1 in s.LegalNodes().Where(n => Runs.LeadsToFight(run, n)))
+                foreach (int n2 in n1.Next)
+                    if (map[n2].Kind == kind && !Runs.LeadsToFight(run, map[n2]) && WinsAlone(seed, n1.Id)) return (seed, n1.Id, n2);
+        }
+        throw new InvalidOperationException($"no seed wins to a row-2 {kind}");
+    }
+
+    private void DriveScreen(AppRouter router)
+    {
+        if (router.Current is DuelScreen { InputShown: true } && router.Session is { } session) Drive(session);
+    }
+
+    /// <summary>A lone host in a co-op run on <paramref name="seed"/>: the first fight won, the way to the row-2 place voted, and the page of that place on the screen.</summary>
+    private AppRouter CoopAloneAtNode(int seed, int fight, int node, Func<RogueRun, RogueRun>? beforeNode = null, bool withPool = false)
+    {
+        var host = Router("one", "RoosterCat");
+        ClickButton(host, "Play with others");
+        ClickButton(host, "Open a lobby");
+        ((ModesPage)host.Current).ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike).Pick.Tap();
+        host.Host.Layout(W, H);
+        ClickButton(host, "Go");
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RogueLobby, host));
+        ((RogueLobbyScreen)host.Current).ModeButtons.Single(m => m.Mode == RoguelikeMode.Coop).Pick.Tap();
+        Assert.True(Pump(() => host.Lobby!.State.Roguelike == RoguelikeMode.Coop, host));
+        Assert.Null(((HostLobby)host.Lobby!).StartRoguelike(withPool ? host.RoguePoolBytes : null, seed));
+        Assert.True(Pump(() => host.Current is RunMapPage, host), $"{host.CurrentRoute}");
+        ((RunMapPage)host.Current).Nodes.First(n => n.Node.Id == fight).Element.Tap();
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Duel, host));
+        Assert.True(Pump(() => { DriveScreen(host); return host.CurrentRoute != AppRouter.Route.Duel; }, 60, host), "the fight ends");
+        for (int i = 0; i < 6 && host.Current is not RunMapPage; i++)
+        {                                                                                    // the fight's card pick (a level-up or a win), as a player takes it
+            Assert.True(Pump(() => host.Current is RunMapPage || host.Current is RewardPickPage, host), $"after the fight: {host.CurrentRoute}");
+            if (host.Current is RewardPickPage reward)
+            {
+                if (reward.IsPack) { reward.ChoosePackKind(reward.PackKindButtons.Keys.First()); ClickElement(host, reward.ContinueButton!); }
+                else reward.Take(0);
+                Pump(() => false, 0.2, host);
+            }
+        }
+        var map = Assert.IsType<RunMapPage>(host.Current);
+        if (beforeNode is not null) SetRun(host, 0, beforeNode);
+        map.Nodes.First(n => n.Node.Id == node).Element.Tap();
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: not "Your vote is in" }, host), $"at the node: {host.CurrentRoute}");
+        return host;
+    }
+
+    /// <summary>Test seam: the run of a party member on THIS computer's session (Play keeps one session a computer; a lone host has the only one). Reached by reflection because Play does not offer it.</summary>
+    private static void SetRun(AppRouter router, int playerId, Func<RogueRun, RogueRun> change)
+    {
+        var session = typeof(Lobby).GetProperty("RogueState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(router.Lobby) as RogueSession
+            ?? throw new InvalidOperationException("no run session on this computer");
+        var party = (System.Collections.IEnumerable)typeof(RogueSession).GetField("_party", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(session)!;
+        foreach (object member in party)
+        {
+            var (id, run) = (member.GetType().GetProperty("Id")!, member.GetType().GetProperty("Run")!);
+            if ((int)id.GetValue(member)! == playerId) run.SetValue(member, change((RogueRun)run.GetValue(member)!));
+        }
+    }
+
+    [Fact]
+    public void F2_V5_V8_a_wizard_too_poor_to_reroll_at_a_real_online_bazaar_sees_whole_cards_and_a_shut_Reroll_that_says_why()
+    {
+        var (seed, fight, node) = SeedWinningTo(EventKind.Bazaar);
+        var host = CoopAloneAtNode(seed, fight, node);
+        var page = (RogueBoardPage)host.Current;
+        Assert.Equal("Bazaar", page.Title);
+        var view = host.MultiView!;
+        Assert.Equal(EventKind.Bazaar, view.NodeKind);
+        Assert.NotEmpty(view.Shop!.Spells);
+        // V8: every shelf is the whole card, as in the solo bazaar (a card face, and the Buy board under it).
+        Assert.Equal(view.Shop.Spells.Count, All<CardControl>(page).Count);
+        Assert.Equal(view.Shop.Spells.Select(o => $"Buy_{o.Spell.Id}").OrderBy(x => x), page.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)).OrderBy(x => x));
+        // V5: the first fight paid too little for a reroll (20 gold): the board is shut and says what it costs and what the wizard has, instead of doing nothing.
+        Assert.True(view.Me.Gold is > 0 and < 20, $"gold after the first fight: {view.Me.Gold}");
+        var reroll = page.Buttons["RerollShelves"];
+        Assert.Equal("Reroll the shelves (20 gold)", reroll.Text);
+        Assert.False(reroll.IsEnabled);
+        Assert.Equal($"A reroll costs 20 gold and you have {view.Me.Gold}.", reroll.ToolTip);
+    }
+
+    [Fact]
+    public void F2_V5_at_a_real_online_bazaar_a_reroll_draws_new_shelves_at_a_dearer_price_until_the_gold_is_spent_and_then_says_why_not()
+    {
+        var (seed, fight, node) = SeedWinningTo(EventKind.Bazaar);
+        var host = CoopAloneAtNode(seed, fight, node, run => run with { Gold = 100 });
+        var page = (RogueBoardPage)host.Current;
+        var shelves0 = host.MultiView!.Shop!.Spells.Select(o => o.Spell.Id).ToArray();
+        Assert.Equal(100, host.MultiView.Me.Gold);
+        Assert.Equal("Reroll the shelves (20 gold)", page.Buttons["RerollShelves"].Text);
+        Assert.True(page.Buttons["RerollShelves"].IsEnabled);                               // CONTROL: with the gold it is live and says nothing against
+        // Press Reroll: the session takes the gold and reseeds the shelves, and the page is drawn again from them.
+        ClickElement(host, page.Buttons["RerollShelves"]);
+        Assert.True(Pump(() => host.MultiView!.Me.Gold == 80, host), "the 20 gold were taken");
+        Assert.True(Pump(() => host.Current is RogueBoardPage p && !ReferenceEquals(p, page), host), "the page was built again");
+        var after = (RogueBoardPage)host.Current;
+        var shelves1 = host.MultiView!.Shop!.Spells.Select(o => o.Spell.Id).ToArray();
+        Assert.NotEqual(shelves0, shelves1);                                                 // new cards (or the same cards in a new order) on the shelves...
+        Assert.Equal(shelves1.Select(id => $"Buy_{id}"), after.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)));      // ...and the page shows them, in that order
+        Assert.Equal("Reroll the shelves (40 gold)", after.Buttons["RerollShelves"].Text);   // the next one costs 20 more
+        ClickElement(host, after.Buttons["RerollShelves"]);
+        Assert.True(Pump(() => host.MultiView!.Me.Gold == 40, host), "the 40 gold were taken");
+        Assert.True(Pump(() => host.Current is RogueBoardPage { } p && p.Buttons["RerollShelves"].Text == "Reroll the shelves (60 gold)", host), "the price went up again");
+        // 40 gold left, a reroll is 60: shut, with the reason.
+        var broke = ((RogueBoardPage)host.Current).Buttons["RerollShelves"];
+        Assert.False(broke.IsEnabled);
+        Assert.Equal("A reroll costs 60 gold and you have 40.", broke.ToolTip);
+    }
+
+    // ---- V7 + V8: the chest's gear
+
+    [Fact]
+    public void F2_V7_taking_a_chests_gear_says_so_on_the_board_and_shuts_the_other_piece_and_keeps_saying_so_when_the_page_is_drawn_again()
+    {
+        var coop = RogueShots.CoopView();
+        var lobby = HostLobby.Alone(Pack, "Zed", new DuelChoices(), out _)!;
+        _open.Add(lobby);
+        var node = Runs.NextNodes(coop.Me)[0];
+        var geared = Runs.New(7, "fire", 2, Pack);
+        var view = coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = RunEvents.Chest(geared, node with { Level = geared.Level }, Pack) };
+        Assert.Equal(RunEvents.ChestGearChoices, view.Chest!.GearPicks.Count);
+        var state = new CoopNodeState();
+        var page = RogueScreens.CoopNode(view, 0, lobby, Pack, state);
+        var ui = Mount(page);
+        string a = view.Chest.GearPicks[0], b = view.Chest.GearPicks[1];
+        // CONTROL (before the click): both boards say Take and are live, and nothing has been taken.
+        Assert.All(new[] { a, b }, id => { Assert.Equal("Take", page.Buttons[$"Gear_{id}"].Text); Assert.True(page.Buttons[$"Gear_{id}"].IsEnabled); });
+        Assert.DoesNotContain(Words(page), w => w.StartsWith("You took", StringComparison.Ordinal));
+        Click(ui, page.Buttons[$"Gear_{a}"]);
+        Assert.Equal("Taken", page.Buttons[$"Gear_{a}"].Text);                               // feedback on the board that was pressed
+        Assert.False(page.Buttons[$"Gear_{a}"].IsEnabled);
+        Assert.False(page.Buttons[$"Gear_{b}"].IsEnabled);                                   // the chest gives ONE piece: the other is shut and says why
+        Assert.Equal("You already took one from here.", page.Buttons[$"Gear_{b}"].ToolTip);
+        Frame(ui);
+        Assert.Contains(Words(page), w => w.StartsWith($"You took {Pack.Gear.First(g => g.Id == a).Name}.", StringComparison.Ordinal));
+        // Drawn again from a newer view (the router does so at every news): the same state, so it still says so.
+        var redrawn = RogueScreens.CoopNode(view, 0, lobby, Pack, state);
+        Mount(redrawn);
+        Assert.Equal("Taken", redrawn.Buttons[$"Gear_{a}"].Text);
+        Assert.False(redrawn.Buttons[$"Gear_{b}"].IsEnabled);
+    }
+
+    [Fact]
+    public void F2_V8_the_chest_shows_each_piece_as_the_solo_tile_with_its_stats_and_a_tip_and_an_empty_chest_shows_none()
+    {
+        var coop = RogueShots.CoopView();
+        var lobby = HostLobby.Alone(Pack, "Zed", new DuelChoices(), out _)!;
+        _open.Add(lobby);
+        var node = Runs.NextNodes(coop.Me)[0];
+        var geared = Runs.New(7, "fire", 2, Pack);
+        var chest = RunEvents.Chest(geared, node with { Level = geared.Level }, Pack);
+        var page = RogueScreens.CoopNode(coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = chest }, 0, lobby, Pack);
+        Mount(page);
+        foreach (string id in chest.GearPicks)
+        {
+            var piece = Pack.Gear.First(g => g.Id == id);
+            Assert.Contains(piece.Name, Words(page));
+            Assert.Contains(Words(page), w => w.StartsWith($"{GearText.SlotName(piece.Slot)}, level {piece.Level}", StringComparison.Ordinal));      // slot and level, as the solo tile
+            Assert.Contains(GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").First(), Words(page));                                            // and its stats
+        }
+        // The tile also holds ALL its stats for the mouse to rest on (a tip), as the solo chest does.
+        Assert.Equal(chest.GearPicks.Count, All<StickerBorder>(page).Count(t => t.ToolTip is HoverTip));
+        // CONTROL: an empty chest shows no tile and no board.
+        var empty = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = new ChestResult(chest.Step, Array.Empty<string>()) }, 0, lobby, Pack);
+        Mount(empty);
+        Assert.DoesNotContain(empty.Buttons.Keys, k => k.StartsWith("Gear_", StringComparison.Ordinal));
+        Assert.Equal(0, All<StickerBorder>(empty).Count(t => t.ToolTip is HoverTip));
+    }
+
+    // ---- V9: the backpack opens in a party run
+
+    [Fact]
+    public void F2_V9_the_party_map_has_the_backpack_open_with_gear_stats_and_a_deck_that_is_only_shown_and_no_text_says_it_is_shut()
+    {
+        var coop = RogueShots.CoopView();
+        var map = RogueShots.MapWith(coop.Me, coop, 0, competitive: false);
+        var ui = Mount(map);
+        Assert.True(map.BackpackButton.IsEnabled);
+        Assert.Null(map.BackpackButton.ToolTip);
+        Assert.DoesNotContain(Words(map), w => w.Contains("shut", StringComparison.Ordinal));
+        Click(ui, map.BackpackButton);
+        Assert.True(map.BackpackOpen);
+        var popup = map.Popup!;
+        Frame(ui);
+        Assert.Equal(8, popup.WornLines.Count);                                                // the gear tab: a line for each slot
+        popup.Show(BackpackPopup.Tab.Stats);
+        Assert.Equal(4, popup.StatsSummary.Count);
+        Assert.Equal(coop.Me.Level.ToString(), popup.StatsSummary.First(s => s.Label == "Level").Text);
+        popup.Show(BackpackPopup.Tab.Deck);
+        Assert.Null(popup.EditDeckButton);                                                     // the deck is shown, not edited, in a party run
+        Assert.Null(popup.ClearDeckButton);
+        Assert.Contains(Words(popup), w => w.Contains("can only be looked at", StringComparison.Ordinal));
+        Assert.Contains(Words(popup), w => w.StartsWith("Your deck:", StringComparison.Ordinal));
+        // CONTROL: a solo map's deck tab keeps its Edit deck board.
+        var solo = new RunMapPage(coop.Me, PlaySpeed.Normal, Pack);
+        var soloUi = Mount(solo);
+        solo.OpenBackpack(BackpackPopup.Tab.Deck);
+        Assert.NotNull(solo.Popup!.EditDeckButton);
+    }
+
+    [Fact]
+    public void F2_V9_a_piece_put_on_in_the_party_backpack_travels_to_the_session_and_is_worn_there_and_gear_is_not_sold()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest));
+        int gid = guest.Lobby!.Me.Id;                                                          // test seam: a wizard of a level that can wear gear (both computers know their copy of the guest's run)
+        SetRun(host, gid, r => r with { Level = 50 });
+        SetRun(guest, gid, r => r with { Level = 50 });
+        var me = guest.MultiView!.Me with { Level = 50 };
+        var piece = Pack.Gear.First(g => RunGear.CanWear(me, g));
+        guest.Lobby!.TakeGear(piece.Id);                                                       // a piece in the bag (a chest or a dungeon gives it so)
+        Assert.True(Pump(() => guest.MultiView!.Me.GearBag.Contains(piece.Id), host, guest), "the piece is in the bag");
+        var map = Assert.IsType<RunMapPage>(guest.Current);
+        map.OpenBackpack(BackpackPopup.Tab.Gear);
+        var popup = map.Popup!;
+        guest.Host.Layout(W, H);
+        Assert.Contains(piece.Id, popup.Bag);                                                  // the bag shows what was taken at the chest (V7)
+        Assert.False(popup.SellButton(piece.Id)!.IsEnabled);                                   // a sale has no travelling choice yet
+        Assert.NotNull(popup.SellButton(piece.Id)!.ToolTip);
+        Assert.True(popup.WearButton(piece.Id)!.IsEnabled);
+        ClickElement(guest, popup.WearButton(piece.Id)!);
+        // The choice went through the lobby: Play's view (built on THIS computer from the host's relay) now has it worn, which a change made only in the popup could not do.
+        Assert.True(Pump(() => guest.MultiView!.Me.GearWorn.Contains(piece.Id) && !guest.MultiView!.Me.GearBag.Contains(piece.Id), host, guest), "the equip travelled and Play applied it");
+        Assert.DoesNotContain(piece.Id, host.MultiView!.Me.GearWorn);                          // CONTROL: the other wizard's own gear is theirs: nothing of it came to the host's wizard
+        // And back off: it travels too.
+        Assert.True(Pump(() => popup.TakeOffButton(piece.Slot) is not null, host, guest));
+        ClickElement(guest, popup.TakeOffButton(piece.Slot)!);
+        Assert.True(Pump(() => guest.MultiView!.Me.GearBag.Contains(piece.Id) && !guest.MultiView!.Me.GearWorn.Contains(piece.Id), host, guest), "the take-off travelled");
+    }
+
+    // ---- V5 (the tabs): the online bazaar's spell shelves are tabs when the stock came from a pool file, as in the solo bazaar
+
+    private static IEnumerable<string> BuyIds(RogueBoardPage page) => page.Buttons.Keys.Where(k => k.StartsWith("Buy_", StringComparison.Ordinal)).Select(k => k.Substring(4));
+
+    [Fact]
+    public void F2_V5_a_coop_bazaar_with_pool_stock_shows_the_three_spell_tabs_and_each_tab_lists_its_own_spells_and_a_flat_stock_shows_none()
+    {
+        var (file, _, _, _) = BazaarTabsGlTests.FilePack();
+        var lobby = HostLobby.Alone(file, "Zed", new DuelChoices(), out _)!;
+        _open.Add(lobby);
+        var run = Runs.New(7, "fire", 2, file) with { Gold = 5000 };
+        var node = BazaarTabsGlTests.At();
+        var stock = Bazaar.Stock(run, node, file);
+        Assert.NotEmpty(stock.SchoolSpells);
+        Assert.NotEmpty(stock.UniversalSpells);
+        Assert.NotEmpty(stock.OtherSpells);
+        var view = RogueShots.CoopView() with { Me = run, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = stock };
+        var state = new CoopNodeState();
+        state.Observe(view);                                                                 // the router tells the state of each view it gets, before the page is made
+        int redraws = 0;
+        var page = RogueScreens.CoopNode(view, 0, lobby, file, state, () => redraws++);
+        var ui = Mount(page);
+        // The three spell tabs, the school's picked first; its spells are on the shelves and no other tab's.
+        Assert.Equal(new[] { "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, page.Buttons.Keys.Where(k => k.StartsWith("BazaarTab_", StringComparison.Ordinal)));
+        Assert.Equal(new[] { "Your school", "Universal", "Other schools" }, new[] { "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }.Select(k => page.Buttons[k].Text));
+        Assert.True(page.Buttons["BazaarTab_School"].Picked);
+        Assert.False(page.Buttons["BazaarTab_Other"].Picked);
+        Assert.Equal(stock.SchoolSpells.Select(o => o.Spell.Id), BuyIds(page));
+        Assert.Contains(Words(page), w => w.Contains("Gear is not bought in a party run yet", StringComparison.Ordinal));
+        // Pressing a tab changes only what this screen shows: the screen asks to be drawn again and the page built from the state shows that list.
+        Click(ui, page.Buttons["BazaarTab_Universal"]);
+        Assert.Equal(1, redraws);
+        Assert.Equal("Universal", state.Tab);
+        var universal = RogueScreens.CoopNode(view, 0, lobby, file, state);
+        Assert.Equal(stock.UniversalSpells.Select(o => o.Spell.Id), BuyIds(universal));
+        Assert.True(universal.Buttons["BazaarTab_Universal"].Picked);
+        Assert.False(universal.Buttons["BazaarTab_School"].Picked);
+        state.Tab = "Other";
+        var other = RogueScreens.CoopNode(view, 0, lobby, file, state);
+        Assert.Equal(stock.OtherSpells.Select(o => o.Spell.Id), BuyIds(other));
+        // A tab keeps its whole card (the V8 card face per spell) and its Buy board.
+        Mount(other);
+        Assert.Equal(stock.OtherSpells.Count, All<CardControl>(other).Count);
+        // A reroll (the shelves drawn again, 20 gold less) keeps the tab the wizard was on and the board live.
+        var again = view with { Me = run with { Gold = 4980 }, Shop = Bazaar.Stock(run, node, file, 1) };
+        state.Observe(again);
+        Assert.Equal(1, state.Rerolls);
+        Assert.Equal("Other", state.Tab);
+        var afterReroll = RogueScreens.CoopNode(again, 0, lobby, file, state);
+        Assert.Equal(again.Shop!.OtherSpells.Select(o => o.Spell.Id), BuyIds(afterReroll));
+        Assert.Equal("Reroll the shelves (40 gold)", afterReroll.Buttons["RerollShelves"].Text);
+        Assert.True(afterReroll.Buttons["RerollShelves"].IsEnabled);
+        // Leaving the node puts the next bazaar back on the school's tab.
+        state.Observe(RogueShots.CoopView());
+        Assert.Equal("School", state.Tab);
+        // CONTROL: the flat stock (no pool file: no tab lists) has no tab at all, and every spell is on the shelves at once.
+        var flatRun = Runs.New(7, "fire", 2, Pack) with { Gold = 5000 };
+        var flatStock = Bazaar.Stock(flatRun, BazaarTabsGlTests.At(), Pack);
+        Assert.Empty(flatStock.SchoolSpells.Concat(flatStock.UniversalSpells).Concat(flatStock.OtherSpells));
+        var flat = RogueScreens.CoopNode(view with { Me = flatRun, Shop = flatStock }, 0, lobby, Pack, new CoopNodeState());
+        Assert.DoesNotContain(flat.Buttons.Keys, k => k.StartsWith("BazaarTab_", StringComparison.Ordinal));
+        Assert.Equal(flatStock.Spells.Select(o => o.Spell.Id), BuyIds(flat));
+    }
+
+    [Fact]
+    public void F2_V5_at_a_real_online_bazaar_on_the_default_pool_the_tabs_are_there_and_a_tab_press_draws_the_page_again_on_that_tab()
+    {
+        var (seed, fight, node) = SeedWinningTo(EventKind.Bazaar);
+        var host = CoopAloneAtNode(seed, fight, node, run => run with { Gold = 100 }, withPool: true);       // the pool the host always has online (the embedded default)
+        var page = (RogueBoardPage)host.Current;
+        var stock = host.MultiView!.Shop!;
+        Assert.NotEmpty(stock.SchoolSpells.Concat(stock.UniversalSpells).Concat(stock.OtherSpells));
+        Assert.Equal(new[] { "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, page.Buttons.Keys.Where(k => k.StartsWith("BazaarTab_", StringComparison.Ordinal)));
+        Assert.Equal(stock.SchoolSpells.Select(o => o.Spell.Id), BuyIds(page));
+        ClickElement(host, page.Buttons["BazaarTab_Other"]);
+        Assert.True(Pump(() => host.Current is RogueBoardPage p && !ReferenceEquals(p, page), host), "the page was drawn again");
+        var after = (RogueBoardPage)host.Current;
+        Assert.True(after.Buttons["BazaarTab_Other"].Picked);
+        Assert.Equal(stock.OtherSpells.Select(o => o.Spell.Id), BuyIds(after));
+        Assert.NotEmpty(stock.OtherSpells);
+        // A real reroll on that tab: the gold is taken, the shelves are drawn again from Play's new stock, and the wizard is still on the Other tab with the dearer price on the board.
+        ClickElement(host, after.Buttons["RerollShelves"]);
+        Assert.True(Pump(() => host.MultiView!.Me.Gold == 80, host), "the 20 gold were taken");
+        Assert.True(Pump(() => host.Current is RogueBoardPage p && !ReferenceEquals(p, after) && p.Buttons["RerollShelves"].Text == "Reroll the shelves (40 gold)", host), "the page was drawn again");
+        var rerolled = (RogueBoardPage)host.Current;
+        Assert.True(rerolled.Buttons["BazaarTab_Other"].Picked);
+        Assert.Equal(host.MultiView!.Shop!.OtherSpells.Select(o => o.Spell.Id), BuyIds(rerolled));
     }
 }

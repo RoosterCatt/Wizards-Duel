@@ -262,11 +262,13 @@ public sealed class RogueSession
     {
         if (_fighting is not { } node) throw new InvalidOperationException("The party is not fighting.");
         var party = _party.Select(m => new CoopPlayer(m.Run, m.Person)).ToArray();
-        if (node.Kind == EventKind.Dungeon)
-            return RunCoop.CoopDungeonFight(party, node, _pack, _dungeonFight);       // [W8] the current one of the dungeon's three fights
-        if (node.Kind == EventKind.Mystery)
-            return RunCoop.CoopForMystery(party, node, _pack, Mystery.Roll(_party[0].Run, node));
-        return RunCoop.CoopDuel(party, node, _pack);
+        RunDuelPlan plan =
+            node.Kind == EventKind.Dungeon ? RunCoop.CoopDungeonFight(party, node, _pack, _dungeonFight)   // [W8] the current one of the dungeon's three fights
+            : node.Kind == EventKind.Mystery ? RunCoop.CoopForMystery(party, node, _pack, Mystery.Roll(_party[0].Run, node))
+            : RunCoop.CoopDuel(party, node, _pack);
+        // [F2/V3] Every ONLINE co-op fight runs on a turn clock, so one stalled wizard can not hold the whole party. The pure RunCoop builder leaves TurnSeconds 0 (solo stays
+        // byte-identical); this ONLINE session stamps it. The screen's countdown then auto-passes only the LOCAL player's own turn, a travelling choice, exactly as lobby PvP.
+        return plan with { Plan = plan.Plan with { TurnSeconds = Runs.OnlineTurnSeconds } };
     }
 
     /// <summary>[W8] The 1-based number of the dungeon fight on now (1..3), or 0 when the fight on is not a dungeon's — for a screen's "fight N of 3" label.</summary>
@@ -277,9 +279,10 @@ public sealed class RogueSession
     /// whether the party beat the enemies; <paramref name="endHealth"/> is each party member's health at the end of the fight, by lobby id (0 or below = knocked out).
     /// <list type="bullet">
     /// <item>The party LOST (a wipe, <see cref="RunCoop.PartyDown"/>): the run is over (the host deletes the save). Nothing is gained.</item>
-    /// <item>The party WON: each SURVIVING player (end health above 0) gains a SOLO player's XP and gold and keeps their end health (<see cref="RunEvents.AfterDuel"/> with the
-    /// <see cref="RunCoop.SoloFightXp"/> numbers — never split, never scaled by the extra enemies); each KNOCKED-OUT player returns at <see cref="RunCoop.ReturnHealth"/> and
-    /// gains nothing this fight. The node is finished for everyone. If the floor's boss fell the run is over as a WIN (<see cref="Cleared"/>).</item>
+    /// <item>The party WON: EVERY player gains a SOLO player's XP and gold and their own reward/level-up offers (<see cref="RunEvents.AfterDuel"/> with the
+    /// <see cref="RunCoop.SoloFightXp"/> numbers — never split, never scaled by the extra enemies), whether they survived or were knocked out ([F2/V2] a knocked-out wizard is on the
+    /// winning team, so it earns the same as a survivor). A SURVIVING player (end health above 0) keeps their end health; a KNOCKED-OUT player (end health 0 or below) returns at
+    /// <see cref="RunCoop.ReturnHealth"/> instead. The node is finished for everyone. If the floor's boss fell the run is over as a WIN (<see cref="Cleared"/>).</item>
     /// </list>
     /// Back to <see cref="RoguePhase.Choosing"/> for the next node (or <see cref="RoguePhase.Over"/>). Does nothing if the party is not fighting.
     /// </summary>
@@ -309,19 +312,14 @@ public sealed class RogueSession
         foreach (var m in _party)
         {
             int end = endHealth.TryGetValue(m.Id, out int h) ? h : m.Run.Health;
-            if (end > 0)
-            {
-                // A survivor: the solo fight's XP and gold, and their carried health. AfterDuel finishes the node on their run.
-                var step = RunEvents.AfterDuel(m.Run, node, won, eventXp, enemyXp, end);
-                m.Run = step.Run;
-                // A plain fight offers this player its own seeded reward offers (W7); a dungeon fight does not (its reward is the dungeon prize after the last fight), matching solo.
-                if (_dungeonFight < 0 && RunRewards.For(node, step, _pack) is { Count: > 0 } offers) _rewards[m.Id] = offers;
-            }
-            else
-            {
-                // Knocked out: back at low health next fight, no XP this fight. The node is still finished for them.
-                m.Run = RunEvents.Finished(m.Run, node) with { Health = RunCoop.ReturnHealth(RunGear.MaxHealth(m.Run)) };
-            }
+            // [F2/V2] A knocked-out wizard (end <= 0) is still on the winning team: it gains the SAME solo XP/gold and reward offers as a survivor (never split, never
+            // scaled by the extra enemies), but returns at RunCoop.ReturnHealth instead of its end health. A survivor carries its own end health. Both go through the one
+            // solo AfterDuel, so a party of one stays byte-identical to solo and the node is finished on every player's run.
+            int carried = end > 0 ? end : RunCoop.ReturnHealth(RunGear.MaxHealth(m.Run));
+            var step = RunEvents.AfterDuel(m.Run, node, won, eventXp, enemyXp, carried);
+            m.Run = step.Run;
+            // A plain fight offers this player its own seeded reward offers (W7); a dungeon fight does not (its reward is the dungeon prize after the last fight), matching solo.
+            if (_dungeonFight < 0 && RunRewards.For(node, step, _pack) is { Count: > 0 } offers) _rewards[m.Id] = offers;
         }
 
         // [W8] A dungeon runs its three fights in a row: after a won fight that is not the last, seat the next one (health carries, a knocked-out wizard has returned low above); after the
@@ -371,6 +369,10 @@ public sealed class RogueSession
     /// <summary>[W8] The bazaar-action prefix a <see cref="RogueChoiceKind.Bazaar"/> pick carries: "buy:&lt;spellId&gt;" to buy that spell off the shelves, or "reroll" to reroll them.</summary>
     public const string BazaarBuy = "buy:", BazaarReroll = "reroll";
 
+    /// <summary>[F2/V9] The gear-action prefix a <see cref="RogueChoiceKind.Gear"/> pick carries so the ONE kind covers both the chest/dungeon reward take (a bare gear id → the bag) and the backpack
+    /// equip/unequip write-back: "equip:&lt;gearId&gt;" wears a piece from the bag, "unequip:&lt;gearId&gt;" takes a worn piece off into the bag. A bare id (no prefix) stays the reward take, unchanged.</summary>
+    public const string GearEquip = "equip:", GearUnequip = "unequip:";
+
     /// <summary>
     /// Applies a player's own CHOICE that travelled (a <c>RogueChoice</c>): it changes only that one player's run, so each player keeps their own school/deck/gear/gold/collection, and
     /// every computer applies the host-attributed choice identically (host-as-judge, ruling E9-q18/q24). Each kind:
@@ -378,7 +380,8 @@ public sealed class RogueSession
     /// <item><see cref="RogueChoiceKind.Reward"/>: a card pick after a fight or a level-up (<paramref name="picked"/> a card id), OR — at a cleared dungeon's prize — a pack-kind pick (<paramref name="picked"/> a pack kind:
     /// the school spell and the chosen pack's cards join the collection, <see cref="RunEvents.DungeonReward.CardsFor"/>).</item>
     /// <item><see cref="RogueChoiceKind.Chest"/>: a treasure-chest level-up card pick (a card id).</item>
-    /// <item><see cref="RogueChoiceKind.Gear"/>: a gear pick from a chest or a dungeon prize (<paramref name="picked"/> a gear id) — it goes to the bag (<see cref="RunGear.Gain"/>, not auto-worn: equipping is a local backpack choice).</item>
+    /// <item><see cref="RogueChoiceKind.Gear"/>: a bare gear id is a reward take from a chest/dungeon prize — it goes to the bag (<see cref="RunGear.Gain"/>, not auto-worn). [F2/V9] A <see cref="GearEquip"/>-prefixed id
+    /// wears a bag piece (<see cref="RunGear.Equip"/>) and a <see cref="GearUnequip"/>-prefixed id takes a worn piece off (<see cref="RunGear.Unequip"/>) — the per-player backpack write-back, applied identically on every computer.</item>
     /// <item><see cref="RogueChoiceKind.Bazaar"/>: a bazaar buy (<see cref="BazaarBuy"/> + a spell id) or reroll (<see cref="BazaarReroll"/>) against that player's own shelves.</item>
     /// <item><see cref="RogueChoiceKind.Story"/>: a question-mark story branch (<paramref name="picked"/> the choice index 0..2); the reward lands through <see cref="Stories.Resolve"/>, and a card-reward choice then offers its card as a <see cref="RogueChoiceKind.Reward"/> pick.</item>
     /// <item><see cref="RogueChoiceKind.Leave"/>: the readiness-gate "done" signal — see <see cref="LeaveNode"/>.</item>
@@ -405,8 +408,8 @@ public sealed class RogueSession
                 m.Run = Runs.GainCards(m.Run, new[] { card }, _pack, Runs.DefaultDestination(false));
                 break;
 
-            case RogueChoiceKind.Gear when _pack.Gear.Any(g => g.Id == picked):
-                m.Run = RunGear.Gain(m.Run, _pack, picked, equip: false);     // to the bag; equipping is a separate local backpack choice
+            case RogueChoiceKind.Gear:
+                ApplyGear(m, picked);
                 break;
 
             case RogueChoiceKind.Bazaar when _shop.TryGetValue(playerId, out var shop):
@@ -423,6 +426,25 @@ public sealed class RogueSession
                 if (RunRewards.For(sn, result.Step, _pack) is { Count: > 0 } offers) _rewards[playerId] = offers;
                 break;
         }
+    }
+
+    /// <summary>[F2/V9] A gear action for one player: a bare id is a reward take to the bag (a chest/dungeon pick, unchanged); an <see cref="GearEquip"/>/<see cref="GearUnequip"/>-prefixed id is a backpack
+    /// equip/unequip (<see cref="RunGear.Equip"/>/<see cref="RunGear.Unequip"/>), applied only when the deal succeeds (the piece is in the bag/worn and the wizard may wear it) — otherwise ignored, exactly as a
+    /// refused bazaar action is. Pure: RunGear has no randomness, so every computer that applies the same choice reaches the same worn/bag state.</summary>
+    private void ApplyGear(Member m, string picked)
+    {
+        if (picked.StartsWith(GearEquip, StringComparison.Ordinal))
+        {
+            var deal = RunGear.Equip(m.Run, _pack, picked[GearEquip.Length..]);
+            if (deal.Ok) m.Run = deal.Run;
+        }
+        else if (picked.StartsWith(GearUnequip, StringComparison.Ordinal))
+        {
+            var deal = RunGear.Unequip(m.Run, _pack, picked[GearUnequip.Length..]);
+            if (deal.Ok) m.Run = deal.Run;
+        }
+        else if (_pack.Gear.Any(g => g.Id == picked))
+            m.Run = RunGear.Gain(m.Run, _pack, picked, equip: false);     // a reward gear id (no prefix): to the bag, as before
     }
 
     /// <summary>[W8] A bazaar action for one player, against their own shelves: a buy takes the spell off the shelf and spends the gold; a reroll spends the gold and restocks (its own

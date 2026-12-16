@@ -186,6 +186,43 @@ public sealed class RogueNodeContentTests
         }
     }
 
+    // ---- [F2/V9] the co-op backpack equip/unequip write-back travels as a per-player gear choice and applies deterministically ----
+
+    [Fact]
+    public void CoopEquipGear_Travels_PerPlayer_AndIsDeterministic()
+    {
+        var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Treasure, players: 2, baseSeed: 1);
+        foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
+        s.MoveTo(s.ResolvePath()!.Value);
+        var picks = s.ViewFor(0).Chest!.GearPicks;
+        Assert.True(picks.Count > 0, "the chest offers gear");
+        string? wearable = picks.FirstOrDefault(g => RunGear.CanWear(s.RunOf(0), Pack.GearById(g)));
+        Assert.True(wearable is not null, "a chest pick is wearable at the player's level/school");
+
+        s.PickReward(0, RogueChoiceKind.Gear, wearable!);                            // take it to the bag (the existing reward path, bare id)
+        Assert.Contains(wearable!, s.RunOf(0).GearBag);
+
+        // EQUIP via the travelling seam: it wears the piece on this player's run only.
+        s.PickReward(0, RogueChoiceKind.Gear, RogueSession.GearEquip + wearable!);
+        Assert.Contains(wearable!, s.RunOf(0).GearWorn);                            // now worn
+        Assert.DoesNotContain(wearable!, s.RunOf(0).GearBag);                       // and gone from the bag
+        Assert.DoesNotContain(wearable!, s.RunOf(1).GearWorn);                      // CONTROL: per-player — the other wizard is untouched
+
+        // UNEQUIP travels back the other way.
+        s.PickReward(0, RogueChoiceKind.Gear, RogueSession.GearUnequip + wearable!);
+        Assert.DoesNotContain(wearable!, s.RunOf(0).GearWorn);
+        Assert.Contains(wearable!, s.RunOf(0).GearBag);
+
+        // CONTROL (determinism): a second session fed the SAME take+equip stream reaches the SAME worn set — the write-back is a pure per-player choice, "only choices travel".
+        var (s2, node2) = DriveTo((_, n) => n.Kind == EventKind.Treasure, players: 2, baseSeed: 1);
+        foreach (int id in s2.PartyIds) s2.VotePath(id, node2.Id);
+        s2.MoveTo(s2.ResolvePath()!.Value);
+        s2.PickReward(0, RogueChoiceKind.Gear, wearable!);
+        s2.PickReward(0, RogueChoiceKind.Gear, RogueSession.GearEquip + wearable!);
+        s.PickReward(0, RogueChoiceKind.Gear, RogueSession.GearEquip + wearable!);   // re-equip on s to match s2's final state
+        Assert.Equal(s.RunOf(0).GearWorn.OrderBy(x => x), s2.RunOf(0).GearWorn.OrderBy(x => x));
+    }
+
     // ---- a question-mark story: a per-player branch choice gives that player its reward ----
 
     [Fact]
