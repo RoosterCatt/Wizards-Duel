@@ -384,12 +384,31 @@ public abstract class Lobby : IDisposable
     /// <summary>[W8] Screen seams for the per-player content of a non-fight node (<see cref="RoguePhase.AtNode"/>). Each sends a <c>RogueChoice</c> that the host attributes to this player and
     /// relays, so it applies to that player's run on every computer (ruling E9-q19/q24). Re-render on the next <see cref="LobbyEvent.RogueChanged"/>.</summary>
     public void BuySpell(string spellId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuy + spellId);
+    /// <summary>[F3/G4] PRIMARY bazaar buy: buy the EXACT offer at position <paramref name="index"/> of shelf tab <paramref name="tab"/> (school/universal/other, or "flat" for a no-file shelf's single
+    /// list). Identifying the exact offer makes a card that sits on two tabs at two prices charge the one the player clicked. Wave 2 screens call this form.</summary>
+    public void BuySpell(string tab, int index) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuy + tab + ":" + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    /// <summary>[F3/G2] Buy a gear piece off the local player's bazaar shelf (a gear id); it goes to the bag.</summary>
+    public void BuyGear(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyGear + gearId);
+    /// <summary>[F3/G3] Buy this visit's full-heal potion off the local player's bazaar shelf (does not restock on reroll).</summary>
+    public void BuyPotion() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyPotion);
+    /// <summary>[F3/G6] Sell one copy of a spell from the local player's collection (works at a bazaar and from the backpack anywhere on the map).</summary>
+    public void SellSpell(string spellId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + spellId);
+    /// <summary>[F3/G6] Sell a gear piece from the local player's bag (a worn piece is taken off first); works at a bazaar and from the backpack anywhere.</summary>
+    public void SellGear(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + gearId);
+    /// <summary>[F3/G8] Combine three copies of a card's base into one version <paramref name="upgradeId"/>, placed at <paramref name="dest"/> (free, no roll); allowed at a bazaar or a campfire.</summary>
+    public void Combine(string upgradeId, CardDestination dest) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarCombine + upgradeId + ":" + dest);
+    /// <summary>[F3/G7] Replace the local player's run deck with <paramref name="deck"/>; it applies only when legal for the run (its school, within the run's limits), else it is ignored.</summary>
+    public void EditDeck(Deck deck) { if (deck is not null) PickReward(RogueChoiceKind.Deck, RogueSession.EncodeDeck(deck)); }
     /// <summary>[W8] Reroll the local player's bazaar shelves (spends gold).</summary>
     public void RerollShop() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarReroll);
     /// <summary>[W8] Take a treasure-chest level-up card pick (a card id).</summary>
     public void PickChestCard(string cardId) => PickReward(RogueChoiceKind.Chest, cardId);
     /// <summary>[W8] Take a gear piece from a chest or a dungeon prize (a gear id); it goes to the bag.</summary>
     public void TakeGear(string gearId) => PickReward(RogueChoiceKind.Gear, gearId);
+    /// <summary>[F3/G19] Take an OFFERED chest/dungeon gear piece AND equip it in one travelling choice (solo's equip-on-take tick): it is worn when the slot/level allows, else bagged. Passes the G17 one-take guard.</summary>
+    public void TakeGearEquipped(string gearId) => PickReward(RogueChoiceKind.Gear, RogueSession.GearTakeEquip + gearId);
+    /// <summary>[F3/G9] Campfire: the local player chooses Rest (heal) or, when <paramref name="strengthen"/>, Strengthen (two elites' XP, which may offer level-up card picks). Travels per-player on the bazaar action channel; one choice each.</summary>
+    public void Campfire(bool strengthen) => PickReward(RogueChoiceKind.Bazaar, strengthen ? RogueSession.CampfireStrengthen : RogueSession.CampfireRest);
     /// <summary>[F2/V9] Backpack write-back: wear a gear piece from the local player's bag (a gear id). It travels per-player and applies on every computer; re-render on the next <see cref="LobbyEvent.RogueChanged"/>.</summary>
     public void EquipGear(string gearId) => PickReward(RogueChoiceKind.Gear, RogueSession.GearEquip + gearId);
     /// <summary>[F2/V9] Backpack write-back: take a worn gear piece off into the local player's bag (a gear id). Travels per-player like <see cref="EquipGear"/>.</summary>

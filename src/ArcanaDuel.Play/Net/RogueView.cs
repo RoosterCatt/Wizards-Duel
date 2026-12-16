@@ -68,6 +68,14 @@ public sealed record RogueView(
     /// <summary>[W8] The local player's own bazaar shelves (<see cref="Roguelike.Bazaar.Stock"/>) while the party is at a bazaar, else null. A buy/reroll travels and this re-renders.</summary>
     public BazaarStock? Shop { get; init; }
 
+    /// <summary>[F3/G5] How many times the local player has rerolled their bazaar shelves this visit (0 when not shopping). The next reroll costs <see cref="Roguelike.Bazaar.RerollPrice"/>(this). The
+    /// screen reads it instead of guessing. Append-only init property.</summary>
+    public int Rerolls { get; init; }
+
+    /// <summary>[F3/G3] True once the local player has bought this visit's full-heal potion (<see cref="Shop"/>'s <see cref="BazaarStock.Potion"/> is then null and a reroll does not restock it). False when
+    /// not shopping or the potion is still on the shelf. Append-only init property.</summary>
+    public bool PotionBought { get; init; }
+
     /// <summary>[W8] The local player's own treasure-chest offer (<see cref="Roguelike.RunEvents.Chest"/>: the XP is already in <see cref="Me"/>, these are the gear pieces to pick one of) while at a chest, else null.</summary>
     public ChestResult? Chest { get; init; }
 
