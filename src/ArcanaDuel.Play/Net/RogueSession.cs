@@ -174,16 +174,27 @@ public sealed class RogueSession
             StoryTaken = _storyGave.TryGetValue(myId, out var sr) ? sr : null,
             DungeonPrize = _prize.TryGetValue(myId, out var prize) ? prize : null,
             Done = _ready.ToArray(),
+            Votes = Phase == RoguePhase.Choosing ? _pathVotes.OrderBy(v => v.Key).ToDictionary(v => v.Key, v => v.Value) : new Dictionary<int, int>(),      // [P1] display only (ResolvePath reads _pathVotes itself)
         };
     }
 
     // ---- the path vote: the party picks the next node, the host breaks a tie ----
 
     /// <summary>Records one player's vote for the next node (ignored unless it is a legal node and the party is choosing). A player may change their vote until it resolves.</summary>
-    public void VotePath(int playerId, int nodeId)
+    public bool VotePath(int playerId, int nodeId)
     {
-        if (Phase != RoguePhase.Choosing || _party.All(m => m.Id != playerId)) return;
-        if (LegalNodes().Any(n => n.Id == nodeId)) _pathVotes[playerId] = nodeId;
+        if (Phase != RoguePhase.Choosing || _party.All(m => m.Id != playerId)) return false;
+        if (!LegalNodes().Any(n => n.Id == nodeId)) return false;
+        _pathVotes[playerId] = nodeId;
+        return true;
+    }
+
+    /// <summary>[P1] GUEST: notes a vote the host accepted and relayed (<c>RogueVoteSeen</c>), so this computer can show it. The host already checked it, and this computer may still be
+    /// finishing its own copy of the fight that came before (the host can be a step ahead), so only the player is checked, not the phase. A guest never resolves a road from these:
+    /// the host's resolved node travels, and <see cref="MoveTo"/> clears them.</summary>
+    public void NoteSeenVote(int playerId, int nodeId)
+    {
+        if (_party.Any(m => m.Id == playerId)) _pathVotes[playerId] = nodeId;
     }
 
     /// <summary>True once every PRESENT (non-left) player has voted, so the host may resolve the path. A party of only-leavers (none present) is also ready (the computer decides for all).</summary>

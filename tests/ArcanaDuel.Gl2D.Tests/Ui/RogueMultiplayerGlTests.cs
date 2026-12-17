@@ -380,7 +380,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
                 Assert.True(rgba.Length == w * h * 4 && DistinctColours(rgba) > 40, $"{name} at {w}x{h} came out blank");
                 if (folder is not null) PngWriter.WriteFile(Path.Combine(folder, $"{name}_{w}x{h}.png"), rgba, w, h);
                 // Nothing on show hangs out of the window: every word lies inside it, unless it is in a scroller (which scrolls it) or a shrunk side board.
-                foreach (var t in All<TextBlock>(page).Where(t => t.Text.Length > 0 && !InsideScroll(t) && !t.Text.StartsWith("Lv ", StringComparison.Ordinal)))     // a map's places scroll in their own view
+                foreach (var t in All<TextBlock>(page).Where(t => t.Text.Length > 0 && !InsideScroll(t) && !t.Text.StartsWith("Lv ", StringComparison.Ordinal) && !(page is RunMapPage && InsideVote(t))))     // a map's places (and the vote markers under them) scroll in their own view
                 {
                     var box = HoverTip.OnScreen(t);
                     Assert.True(box.Right <= w + 1 && box.Bottom <= h + 1 && box.X >= -1 && box.Y >= -1, $"{name} at {w}x{h}: \"{t.Text}\" lies outside the window at {box}");
@@ -408,6 +408,12 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var seen = new HashSet<uint>();
         for (int i = 0; i + 3 < rgba.Length && seen.Count < cap; i += 4) seen.Add((uint)(rgba[i] | rgba[i + 1] << 8 | rgba[i + 2] << 16 | rgba[i + 3] << 24));
         return seen.Count;
+    }
+
+    private static bool InsideVote(Element e)
+    {
+        for (var p = e.Parent; p is not null; p = p.Parent) if (p is VoteMarker) return true;
+        return false;
     }
 
     private static bool InsideScroll(Element e)

@@ -112,7 +112,7 @@ internal sealed partial class MainWindow
     {
         if (_mMap is not null && ReferenceEquals(Content, _mMap))
         {
-            if (_mView is { Mode: RoguelikeMode.Coop } coop) _mMap.ShowRun(coop.Me);      // [F2/V9] the party map and its backpack read the run the lobby last told
+            if (_mView is { Mode: RoguelikeMode.Coop } coop) { _mMap.ShowRun(coop.Me); _mMap.ShowVotes(coop, MyId); }      // [F2/V9] the party map and its backpack read the run the lobby last told; [P1] and who voted for which room
             else _mMap.ReloadSide();
         }
         else if (_mBuild is not null && ReferenceEquals(Content, _mShown)) ShowMulti(_mBuild);
@@ -443,6 +443,7 @@ internal sealed partial class MainWindow
             // [F2/V4] Back returns to the map, so the vote can be changed until the party's road is taken; the new vote travels the same way.
             ShowMulti(() => RogueScreens.CoopWait(_mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to change your vote.", () => ShowCoopStep(options)));
         };
+        map.ShowVotes(view, MyId);          // [P1] a vote already in (a friend was quicker) is on the map at once
         map.Closed += LeaveMultiRun;
         map.SaveQuitWanted += LeaveMultiRun;
         map.EndRunWanted += LeaveMultiRun;
