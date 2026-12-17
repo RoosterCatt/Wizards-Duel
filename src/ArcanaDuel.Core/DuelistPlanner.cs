@@ -191,9 +191,11 @@ internal sealed class DuelistPlanner
         {
             if (!CanUse(_root, i)) continue;
             double v = CastValue(_root, i, _depth);
-            // No waste (Hard): a non-damaging card gets no Tempo cushion — it must strictly beat waiting. For
-            // Medium (_noWaste false) the floor is best, so this is exactly the old `v > best` on every card.
-            double floor = _noWaste && _rawDamage[i] <= 0 ? wait : best;
+            // Softened no-waste (P2-tune, user ruling 2026-12-17 "pass less"): non-damaging cards use the same
+            // Tempo-cushioned floor as damaging ones (Medium's threshold), so Hard lays the blades/shields Medium does
+            // instead of over-passing. _noWaste stays true so Hard still CONSIDERS heals (CanUse additions); only the
+            // floor is relaxed. Medium (_noWaste false) is unchanged: its floor was already best.
+            double floor = best;
             if (v > floor && v > best) (best, choice) = (v, _options[i]);
         }
         return choice;
@@ -212,7 +214,7 @@ internal sealed class DuelistPlanner
         {
             if (!CanUse(_root, i)) continue;
             double v = CastValue(_root, i, _depth);
-            double floor = _noWaste && _rawDamage[i] <= 0 ? wait : floorDamaging;
+            double floor = floorDamaging;   // softened no-waste (see Best): same Tempo-cushioned floor for every card
             if (v > floor) found.Add((i, _options[i], v));
         }
         found.Sort((a, b) => { int c = b.Value.CompareTo(a.Value); return c != 0 ? c : a.Index.CompareTo(b.Index); });
