@@ -178,10 +178,13 @@ public sealed class GuestLobby : Lobby
                     }
                     _inDuel = true;
                     StopWatchingLocked(tellHost: false);        // the host stops sending it
-                    Duel = new NetDuel(Pack, s.Duel, s.Plan, s.You, _line.Send);
                     // E9/W7: if this computer's run has reached a fight (the host sent the resolved path first, then this Start), it is the party's shared co-op fight.
                     // E9/W10: likewise a competitive PvP round seats a duel after the host sent its RoguePairing (so Contest is already Dueling when this Start arrives).
-                    Tell(Rogue is { Phase: RoguePhase.Fighting } || Contest is { Phase: ContestPhase.Dueling }
+                    // [bugfix] A rogue/contest fight is built on the RUN's pack (RunCards), not the built-in Pack: a seat may wear pool-only gear that only the run pack holds, so the
+                    // built-in pack would throw resolving it. Lobby PvP/drafts/tournaments keep the built-in Pack. Computed before the NetDuel so both the pack and the event agree.
+                    bool rogueFight = Rogue is { Phase: RoguePhase.Fighting } || Contest is { Phase: ContestPhase.Dueling };
+                    Duel = new NetDuel(rogueFight ? RunCards : Pack, s.Duel, s.Plan, s.You, _line.Send);
+                    Tell(rogueFight
                         ? new LobbyEvent.RogueFightStarting(Duel.Session, s.Plan, s.You)
                         : new LobbyEvent.DuelStarted(Duel.Session, s.Plan, s.You));
                 }
