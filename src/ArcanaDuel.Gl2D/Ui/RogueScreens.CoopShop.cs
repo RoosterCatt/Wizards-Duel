@@ -115,6 +115,7 @@ internal static partial class RogueScreens
                 var btn = Small(key($"SellGear_{id}", PageParts.Button($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", () => lobby.SellGear(captured))));
                 DockPanel.SetDock(btn, Dock.Right);
                 line.Children.Add(btn);
+                line.Children.Add(RunParts.GearIcon(piece, 32));
                 line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(piece.Name, 16, Palette.Paper), piece.Name, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
                 RunParts.GearTip(line, piece, pack);
                 sell.Children.Add(line);

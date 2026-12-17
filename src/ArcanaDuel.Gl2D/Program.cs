@@ -32,6 +32,8 @@ public static class Program
         {
             if (Flag(args, "--cardsheet") is { } cardAt)
                 return Ui.CardSheet.Run(SheetFolder(args, cardAt), cardAt + 2 < args.Length && int.TryParse(args[cardAt + 2], out int n) ? n : 0);
+            if (Flag(args, "--gearsheet") is { } gearAt)
+                return Ui.GearSheet.Run(SheetFolder(args, gearAt));
             if (Flag(args, "--figuresheet") is { } figAt)
                 return Ui.FigureSheet.Run(SheetFolder(args, figAt));
             if (Flag(args, "--chromesheet") is { } chromeAt)
