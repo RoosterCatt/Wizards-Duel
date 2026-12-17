@@ -41,6 +41,11 @@ public sealed class EnemyModel
     /// <summary>How many casts have been seen (priors aside).</summary>
     public int CastsSeen => _casts;
 
+    /// <summary>The raw counts of what has been SEEN so far (priors aside), for the Play layer to keep between fights. Pure read:
+    /// the schools are in first-seen order, nothing here changes what the model predicts.</summary>
+    public HabitCounts Counts() => new(_casts, _attacks, _pipSum, _shields, _heals, _blades,
+        _schoolsSeen.ToDictionary(s => s, s => _schoolHits[s]));
+
     /// <summary>Takes one cast the enemy made into the picture. Only the visible facts of the cast are read.</summary>
     public void Observe(CastResult cast)
     {

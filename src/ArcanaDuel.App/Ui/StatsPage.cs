@@ -17,7 +17,16 @@ internal sealed class StatsPage : Grid
 
     public event Action? Closed;
 
-    public StatsPage(Player player, IReadOnlyList<Spell> spells)
+    private readonly StackPanel? _habitLines;                // the words of the "What Hard knows about you" panel, one TextBlock per line
+
+    /// <summary>The "Forget me" button of the "What Hard knows about you" panel; null when the page was made without a <see cref="HabitStore"/>.</summary>
+    internal ActionButton? ForgetButton { get; }
+
+    /// <summary>The lines now shown in the "What Hard knows about you" panel (empty without a <see cref="HabitStore"/>).</summary>
+    internal IReadOnlyList<string> HabitLines => _habitLines is null ? Array.Empty<string>() : _habitLines.Children.OfType<TextBlock>().Select(t => t.Text).ToArray();
+
+    /// <param name="habits">Hard's memory of this computer's players (Task 2.3): with it the page also says what Hard has learned of this player and lets them make it forget.</param>
+    public StatsPage(Player player, IReadOnlyList<Spell> spells, HabitStore? habits = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(spells);
@@ -59,6 +68,30 @@ internal sealed class StatsPage : Grid
             foreach (var panel in Panels(player, stats)) wrap.Children.Add(panel);
             all.Children.Add(wrap);
             body = all;
+        }
+        if (habits is not null)
+        {
+            var (panel, board) = PageParts.Panel(HabitWords.Heading, PanelWidth);
+            var lines = _habitLines = new StackPanel();
+            board.Children.Add(lines);
+            void Show()
+            {
+                lines.Children.Clear();
+                foreach (string line in HabitWords.Lines(habits.Find(player.Name)))
+                {
+                    var t = PageParts.Text(line, 15, Palette.Paper, bottom: 4);
+                    t.TextWrapping = TextWrapping.Wrap;
+                    lines.Children.Add(t);
+                }
+            }
+            Show();
+            ForgetButton = PageParts.Button(HabitWords.ForgetLabel, "ForgetHabits", () => { habits.Forget(player.Name); Show(); });
+            ForgetButton.ToolTip = HabitWords.ForgetTip;
+            ForgetButton.Margin = new Thickness(0, 8, 0, 0);
+            ForgetButton.HorizontalAlignment = HorizontalAlignment.Left;
+            board.Children.Add(ForgetButton);
+            panel.HorizontalAlignment = HorizontalAlignment.Center;
+            body = new StackPanel { Children = { body, panel } };
         }
         var scroll = PageParts.Scroll(body, stats.All.Duels == 0 ? VerticalAlignment.Center : VerticalAlignment.Top);
         SetRow(scroll, 1);

@@ -22,6 +22,7 @@ internal sealed partial class MainWindow : Window
     /// <summary>The version of this game, written into every replay.</summary>
     internal static string AppVersion => AppVersions.Of(typeof(MainWindow).Assembly);
     private readonly PlayerStore _players;
+    private readonly HabitStore _habits;                // what Hard has learned of the players here (Task 2.3)
     private Settings _settings;
     private DuelChoices _lastChoices;
     private Player? _player;
@@ -46,6 +47,7 @@ internal sealed partial class MainWindow : Window
         _folder = folder ?? AppPaths.Folder;
         if (_folder == AppPaths.Folder) ArcanaDuel.Play.Roguelike.RunPools.EnsureGameFolder();   // Documents\WizardsDuel for the website's "Push to game"; never writes the file
         _players = new PlayerStore(Path.Combine(_folder, "players"));
+        _habits = new HabitStore(Path.Combine(_folder, "players"));
         _replays = new ReplayBook(Path.Combine(_folder, "replays"));
         _settings = Settings.Load(_folder);
         _lastChoices = _settings.LastChoices;
@@ -263,7 +265,7 @@ internal sealed partial class MainWindow : Window
     private void ShowStats()
     {
         _player = _players.Find(_player!.Name) ?? _player;
-        var page = new StatsPage(_player, SoloPack.Spells);   // [E7c] solo stats page: live card levels
+        var page = new StatsPage(_player, SoloPack.Spells, _habits);   // [E7c] solo stats page: live card levels
         page.Closed += ShowStart;
         Content = page;
     }
@@ -363,7 +365,7 @@ internal sealed partial class MainWindow : Window
 
         DisposeSession();
         DuelSession session;
-        try { session = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = _settings.Rules, PlayerName = _player?.Name, Decks = _decks?.ChosenDecks, HomeMade = _decks?.HomeMade }); }   // [E7c] solo practice duel: live card levels
+        try { session = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = _settings.Rules, PlayerName = _player?.Name, Decks = _decks?.ChosenDecks, HomeMade = _decks?.HomeMade, PlayerHabit = _player is null ? null : _habits.PriorForPlan(_player.Name) }); }   // [E7c] solo practice duel: live card levels
         catch (Exception ex)
         {
             Fail("Could not start the duel.", ex);
@@ -388,6 +390,7 @@ internal sealed partial class MainWindow : Window
         {
             tally.Add(step);
             report.Add(step);
+            if (step is DuelStep.DuelOver) session.RememberHabits(_habits);       // Task 2.3: this computer's own file learns from the fight, host or guest
             if (step is DuelStep.DuelOver && tally.Finished is { } duel) note = Count(duel);
         };
         _duel.Ended += over => ShowEnd(over, note, _settings.Rules.ShowBattleReport && report.Done ? report : null);
@@ -603,6 +606,7 @@ internal sealed partial class MainWindow : Window
     private void OpenLobby(Lobby lobby)
     {
         _lobby = lobby;
+        if (lobby is HostLobby habitHost) habitHost.Habits = _habits;      // Task 2.3: the host's record of each person goes into the plan of a duel with a Hard computer
         if (lobby is HostLobby host) host.RunSaves = OnlineRunStore;      // [F3/G20] the host's finished steps of a run with others are saved (to the online store, never the solo save)
         _lobbyClosed = null;
         _draftStartLocal = null;

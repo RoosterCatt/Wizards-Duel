@@ -36,6 +36,15 @@ public sealed class HardAiController : DuelistAiController, IDuelWatcher
     /// <summary>Search lines evaluated on the last choice (a bounded, machine-independent work count, never time).</summary>
     public long LastChoiceWork { get; private set; }
 
+    /// <summary>What this fight has shown of each enemy that cast at least once: its raw counts (priors aside), for the caller to add into
+    /// a saved record after the duel. Read it once the duel is over (the engine has stopped feeding <see cref="Saw"/>). Pure read.</summary>
+    public IReadOnlyDictionary<Combatant, HabitCounts> Learned() =>
+        _models.Where(m => m.Value.CastsSeen > 0).ToDictionary(m => m.Key, m => m.Value.Counts());
+
+    /// <summary>The next hit Hard expects from this enemy right now (its prior and what it has seen). Damage 0 = too little to say. For the
+    /// player's "what Hard knows" view and for tests; it decides nothing.</summary>
+    public PredictedHit Expects(Combatant enemy) => ModelOf(enemy).Predict(enemy);
+
     // --- watching ----------------------------------------------------------------------------------
 
     public void Saw(DuelEvent e)
