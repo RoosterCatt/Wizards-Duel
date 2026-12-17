@@ -25,7 +25,7 @@ internal sealed class LobbyScreen : LobbyPage
     private readonly List<(string? School, StartScreen.SchoolTile Tile)> _schools = new();
     private readonly List<(DuelFormat Format, StartScreen.PickButton Pick)> _formats = new();
     private readonly List<(int Size, StartScreen.PickButton Pick)> _sizes = new();
-    private readonly List<(bool Easy, StartScreen.PickButton Pick)> _levels = new();
+    private readonly List<(Difficulty Difficulty, StartScreen.PickButton Pick)> _levels = new();
     private readonly StartScreen.LevelPick _level = new();
 
     // The host sets a computer wizard of a free place (0.8.4.1, item 11): the "Set" button of the row opens this over the circle.
@@ -222,24 +222,25 @@ internal sealed class LobbyScreen : LobbyPage
             return group;
         }
 
-        _formatGroup = Group("Match", _formats, 60, f => SetRules(s => (f, s.SideSize, s.Easy)),
+        _formatGroup = Group("Match", _formats, 60, f => SetRules(s => (f, s.SideSize, s.Difficulty)),
             (DuelFormat.PvE, "PvE", "Each side takes its turns together."), (DuelFormat.PvPAlternating, "PvP", "Turns alternate between the sides."));
-        _sizeGroup = Group("Wizards a side", _sizes, 42, n => SetRules(s => (s.Format, n, s.Easy)),
+        _sizeGroup = Group("Wizards a side", _sizes, 42, n => SetRules(s => (s.Format, n, s.Difficulty)),
             new[] { 1, 2, 3, 4, DuelChoices.MaxSide }.Select(n => (n, n.ToString(), $"{n} a side")).ToArray());
         _levelGroup = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 22, 0) };
         _levelGroup.Children.Add(PageParts.Text("Level", 14, bottom: 4));
         _levelGroup.Children.Add(_level);
-        _level.Changed += n => _host!.SetRules(_lobby.State.Format, _lobby.State.SideSize, _lobby.State.Easy, n);
+        _level.Changed += n => _host!.SetRules(_lobby.State.Format, _lobby.State.SideSize, _lobby.State.Difficulty, n);
         row.Children.Add(_levelGroup);
         _computerGroup = Group("Computer wizards", _levels, 68, e => SetRules(s => (s.Format, s.SideSize, e)),
-            (true, "Gentle", "They play simply. Computer wizards fill the places nobody took."),
-            (false, "Hard", "They think ahead. Computer wizards fill the places nobody took."));
+            (Difficulty.Easy, "Easy", "They play simply. Computer wizards fill the places nobody took."),
+            (Difficulty.Medium, "Medium", "They think ahead. Computer wizards fill the places nobody took."),
+            (Difficulty.Hard, "Hard", "They think ahead and read how you play. Computer wizards fill the places nobody took."));
     }
 
-    private void SetRules(Func<LobbyState, (DuelFormat, int, bool)> change)
+    private void SetRules(Func<LobbyState, (DuelFormat, int, Difficulty)> change)
     {
-        var (format, size, easy) = change(_lobby.State);
-        _host!.SetRules(format, size, easy);
+        var (format, size, difficulty) = change(_lobby.State);
+        _host!.SetRules(format, size, difficulty);
     }
 
     // ---- what changes ----
@@ -249,7 +250,7 @@ internal sealed class LobbyScreen : LobbyPage
     /// <summary>The deck board (its caption says "too few cards" when the chosen deck is no good for these rules). For tests; the Gl2D twin has the same name.</summary>
     internal StartScreen.DeckButton DeckBoard => _deck;
 
-    /// <summary>The rules in words, "PvE, 2 a side, level 20, gentle computer wizards" or "Boss fight (Challenge), 4 wizards vs 8 bosses, level 150".</summary>
+    /// <summary>The rules in words, "PvE, 2 a side, level 20, easy computer wizards" or "Boss fight (Challenge), 4 wizards vs 8 bosses, level 150".</summary>
     internal string RulesText => _rules.Text;
 
     /// <summary>The character ids of the bosses shown on the other side now (mode-correct, e.g. <c>boss.death.challenge</c>); empty when it is an ordinary lobby.</summary>
@@ -298,7 +299,7 @@ internal sealed class LobbyScreen : LobbyPage
         _deck.Show(_lobby.MyDeck, _lobby.Me.School is null ? "A random one" : "A ready-made one", _decks?.Problem(me.School, state.Format, state.Level, _lobby.Cards));   // [E7c-q2] the levels the lobby really plays with (built-in online), not the live solo ones
         _level.Level = boss is null ? state.Level : BossFights.Level;       // a boss fight is fixed at level 150, whatever the ordinary level was
         foreach (var (format, pick) in _formats) pick.On = format == state.Format;
-        foreach (var (easy, pick) in _levels) pick.On = easy == state.Easy;
+        foreach (var (difficulty, pick) in _levels) pick.On = difficulty == state.Difficulty;
         foreach (var (size, pick) in _sizes)
         {
             pick.On = size == state.SideSize;
@@ -308,7 +309,7 @@ internal sealed class LobbyScreen : LobbyPage
         _rules.Text = boss is { } rulesMode
             ? $"Boss fight ({rulesMode}), {BossFights.Wizards} wizards vs {BossFights.Schools.Count} bosses, level {BossFights.Level}"
             : choosingBoss ? "Boss fights: the host is choosing one."
-            : $"{(state.Format == DuelFormat.PvE ? "PvE" : "PvP")}, {state.SideSize} a side, level {state.Level}, {(state.Easy ? "gentle" : "hard")} computer wizards";
+            : $"{(state.Format == DuelFormat.PvE ? "PvE" : "PvP")}, {state.SideSize} a side, level {state.Level}, {state.Difficulty.ToString().ToLowerInvariant()} computer wizards";
 
         if (_host is not null)
         {

@@ -128,7 +128,7 @@ public class CrossPlayTests : IDisposable
             guest = joined;
             Assert.True(guest is not null, why);
 
-            lobby.SetRules(DuelFormat.PvPAlternating, 1, easy: false);
+            lobby.SetRules(DuelFormat.PvPAlternating, 1, difficulty: Difficulty.Medium);
             Assert.True(Pump(router, () => guest.State.SideSize == 1 && guest.State.Format == DuelFormat.PvPAlternating, 10), "the guest never got the rules");
             hostPage.PickSchool("fire");
             guest.PickPlace(new Seat(1, 0));

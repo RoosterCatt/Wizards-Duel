@@ -83,7 +83,7 @@ public sealed class Tournament
     private readonly ContentPack _pack;
     private readonly DuelFormat _format;
     private readonly int _level;
-    private readonly bool _easy;
+    private readonly Difficulty _difficulty;
     private readonly IReadOnlyList<Deck> _homeMade;
     private readonly Random _dice;
     private readonly Dictionary<int, WizardChoice[]> _wizards = new();      // whole, with the decks: only the owner knows those
@@ -105,7 +105,7 @@ public sealed class Tournament
     /// <summary>Every wizard has a pet place for a minion (0.8.4.1 item 8a).</summary>
     public bool PetPlaces { get; init; }
 
-    public Tournament(ContentPack pack, TournamentRules rules, DuelFormat format, int level, bool easy,
+    public Tournament(ContentPack pack, TournamentRules rules, DuelFormat format, int level, Difficulty difficulty,
         IReadOnlyList<(int Id, string Name, IReadOnlyList<WizardChoice> Wizards)> people, int size, int seed, IReadOnlyList<Deck>? homeMade = null)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -115,7 +115,7 @@ public sealed class Tournament
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));
         _format = format;
         _level = WizardLevels.Fit(level);
-        _easy = easy;
+        _difficulty = difficulty;
         _homeMade = homeMade ?? Array.Empty<Deck>();
         _dice = new Random(seed);
 
@@ -138,7 +138,7 @@ public sealed class Tournament
     /// a team that loses a team duel loses a life, the last team in wins. The lobby groups its people into <paramref name="teams"/> (team picking
     /// and the host's shuffle happen there and travel as this grouping); empty member slots and whole empty teams are filled with computers,
     /// seeded from <paramref name="seed"/>. For a solo tournament (team size 1) use the other constructor.</summary>
-    public Tournament(ContentPack pack, TournamentRules rules, DuelFormat format, int level, bool easy,
+    public Tournament(ContentPack pack, TournamentRules rules, DuelFormat format, int level, Difficulty difficulty,
         IReadOnlyList<Team> teams, int teamCount, int seed, IReadOnlyList<Deck>? homeMade = null)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -150,7 +150,7 @@ public sealed class Tournament
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));
         _format = format;
         _level = WizardLevels.Fit(level);
-        _easy = easy;
+        _difficulty = difficulty;
         _homeMade = homeMade ?? Array.Empty<Deck>();
         _dice = new Random(seed);
 
@@ -256,7 +256,7 @@ public sealed class Tournament
     private IReadOnlyList<SeatPlan> Seats(Entrant team) => MembersOf(team).Select(m =>
     {
         var w = State.Rules.RandomWizards ? Whole(new WizardChoice(null), true) : _wizards[m.Id][team.Lost];
-        return m.IsPerson ? new SeatPlan(w.School, m.Name) { Deck = w.Deck } : new SeatPlan(w.School, null, _easy) { Deck = w.Deck, Called = m.Name };
+        return m.IsPerson ? new SeatPlan(w.School, m.Name) { Deck = w.Deck } : new SeatPlan(w.School, null, _difficulty) { Deck = w.Deck, Called = m.Name };
     }).ToArray();
 
     /// <summary>The team a person (or computer) is on, by member id, or null — the local player's team, for a screen. Solo: the entrant itself.</summary>

@@ -23,7 +23,7 @@ public sealed class DuelSessionTests
 
     private static DuelChoices Choices(DuelFormat format = DuelFormat.PvE, int side = 1, int seed = 1,
         string? player = null, string? opp = null) =>
-        new() { Format = format, SideSize = side, Seed = seed, EasyOpponent = true, PlayerSchool = player, OpponentSchool = opp };
+        new() { Format = format, SideSize = side, Seed = seed, Difficulty = Difficulty.Easy, PlayerSchool = player, OpponentSchool = opp };
 
     // ============================ names ============================
 
@@ -51,7 +51,7 @@ public sealed class DuelSessionTests
     [InlineData(false)]
     public void Gentle_makes_only_the_other_side_simple(bool easy)
     {
-        var built = DuelSetup.Build(Pack, Choices(side: 4) with { EasyOpponent = easy }, new GreedyAiController(Array.Empty<Spell>()));
+        var built = DuelSetup.Build(Pack, Choices(side: 4) with { Difficulty = easy ? Difficulty.Easy : Difficulty.Medium }, new GreedyAiController(Array.Empty<Spell>()));
         Assert.All(built.State.TeamA.Skip(1), c => Assert.IsType<DuelistAiController>(built.Controllers[c]));
         Assert.All(built.State.TeamB, c => Assert.Equal(easy, built.Controllers[c] is GreedyAiController));
         Assert.Equal(easy ? "greedy" : "duelist", built.OpponentKind);

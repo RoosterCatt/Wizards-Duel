@@ -17,8 +17,8 @@ public sealed class MinionPlayTests
 
     private static DuelSession Start(Deck deck, int mine = 1, int theirs = 1, Deck? rival = null, DuelFormat format = DuelFormat.PvPAlternating) =>
         DuelSession.Start(Pack, new DuelPlan(format, 1,
-            Enumerable.Range(0, mine).Select(i => i == 0 ? new SeatPlan(deck.School, "You") { Deck = deck } : new SeatPlan("fire", Easy: true)).ToArray(),
-            Enumerable.Range(0, theirs).Select(_ => new SeatPlan(rival?.School ?? "ice", Easy: true) { Deck = rival }).ToArray()) { Level = 100 }, Me, null);
+            Enumerable.Range(0, mine).Select(i => i == 0 ? new SeatPlan(deck.School, "You") { Deck = deck } : new SeatPlan("fire", Difficulty: Difficulty.Easy)).ToArray(),
+            Enumerable.Range(0, theirs).Select(_ => new SeatPlan(rival?.School ?? "ice", Difficulty: Difficulty.Easy) { Deck = rival }).ToArray()) { Level = 100 }, Me, null);
 
     private static List<DuelStep> ToChoice(DuelSession s)
     {

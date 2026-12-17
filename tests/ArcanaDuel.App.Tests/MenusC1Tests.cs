@@ -143,7 +143,7 @@ public sealed class MenusC1Tests : IDisposable
 
     private static HostLobby OpenHost(int side = 2)
     {
-        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = side, EasyOpponent = true, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
+        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = side, Difficulty = Difficulty.Easy, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
         Assert.True(lobby is not null, why);
         return lobby!;
     }
@@ -364,8 +364,8 @@ public sealed class MenusC1Tests : IDisposable
         Assert.Equal(new Seat(0, 1), page.EditingComputer);
         TapId(page, "ComputerStorm");
         Assert.Equal(("storm", new Seat(0, 1)), (host.State.Computers![0].School, host.State.Computers[0].Seat));
-        TapId(page, "ComputerHard");
-        Assert.Equal(false, host.State.Computers[0].Easy);
+        TapId(page, "ComputerMedium");
+        Assert.Equal(Difficulty.Medium, host.State.Computers[0].Difficulty);
         var deck = page.ComputerEditor.DeckChoices().Skip(1).First();
         deck.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.NotNull(host.State.Computers[0].Deck);
@@ -381,7 +381,7 @@ public sealed class MenusC1Tests : IDisposable
         TapId(page, "ComputerRandom");
         Assert.Null(host.State.Computers![0].School);
         Assert.Null(host.State.Computers[0].Deck);
-        TapId(page, "ComputerHard");
+        TapId(page, "ComputerMedium");
         Assert.Null(host.State.Computers);
 
         // Somebody sits on the place while the host edits it: the editor closes.
@@ -413,7 +413,7 @@ public sealed class MenusC1Tests : IDisposable
         Sta.Layout(page, 1280, 720);
         page.EditComputer(new Seat(0, 1));
         Sta.Layout(page, 1280, 720);
-        Assert.Equal(2, page.ComputerEditor.PlayPicks.Count);
+        Assert.Equal(3, page.ComputerEditor.PlayPicks.Count);
         Assert.All(page.ComputerEditor.PlayPicks, p => Assert.True(Laid(p.Pick), "a duel lobby lets the host set how a computer plays"));      // CONTROL: the same editor shows them outside a boss fight
 
         // The lobby becomes a boss fight: the open editor loses Gentle and Hard (the helpers always play well), keeps the school and deck.

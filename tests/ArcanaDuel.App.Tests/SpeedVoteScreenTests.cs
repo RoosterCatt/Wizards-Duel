@@ -18,12 +18,12 @@ public sealed class SpeedVoteScreenTests
 
     /// <summary>One person against one computer: no other person, so a speed change is instant.</summary>
     private static DuelPlan Solo() => new(DuelFormat.PvE, 7,
-        new[] { new SeatPlan(null, "You") }, new[] { new SeatPlan(null, null, Easy: true) }) { StartingTeam = 0 };
+        new[] { new SeatPlan(null, "You") }, new[] { new SeatPlan(null, null, Difficulty: Difficulty.Easy) }) { StartingTeam = 0 };
 
     /// <summary>Two people against two computers: the person here has a living person teammate, so a speed change is a proposal.</summary>
     private static DuelPlan CoOp() => new(DuelFormat.PvE, 13,
         new[] { new SeatPlan(null, "You"), new SeatPlan(null, "Mate") },
-        new[] { new SeatPlan(null, null, Easy: true), new SeatPlan(null, null, Easy: true) }) { StartingTeam = 0 };
+        new[] { new SeatPlan(null, null, Difficulty: Difficulty.Easy), new SeatPlan(null, null, Difficulty: Difficulty.Easy) }) { StartingTeam = 0 };
 
     private sealed class HostLink : IDuelLink
     {

@@ -81,7 +81,7 @@ public sealed class MenusC1GlTests : IDisposable
 
     private HostLobby OpenHost(int side = 2, DuelFormat format = DuelFormat.PvPAlternating)
     {
-        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = format, SideSize = side, EasyOpponent = true, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
+        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = format, SideSize = side, Difficulty = Difficulty.Easy, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
         Assert.True(lobby is not null, why);
         _open.Add(lobby!);
         return lobby!;
@@ -467,8 +467,8 @@ public sealed class MenusC1GlTests : IDisposable
         // A school, how it plays, a deck, then Random.
         Click(ui, page.ComputerEditor.Tiles.Single(t => t.School == "storm").Tile);
         Assert.Equal(("storm", new Seat(0, 1)), (host.State.Computers![0].School, host.State.Computers[0].Seat));
-        Click(ui, page.ComputerEditor.PlayPicks.Single(p => !p.Easy).Pick);
-        Assert.Equal(false, host.State.Computers[0].Easy);
+        Click(ui, page.ComputerEditor.PlayPicks.Single(p => p.Difficulty == Difficulty.Medium).Pick);
+        Assert.Equal(Difficulty.Medium, host.State.Computers[0].Difficulty);
         var deck = page.ComputerEditor.DeckChoices().Skip(1).First();
         Click(ui, page.ComputerEditor.DeckBoard);
         Click(ui, page.ComputerEditor.DeckChoices().Skip(1).First());
@@ -486,7 +486,7 @@ public sealed class MenusC1GlTests : IDisposable
         Click(ui, page.ComputerEditor.Tiles.Single(t => t.School is null).Tile);
         Assert.Null(host.State.Computers![0].School);
         Assert.Null(host.State.Computers[0].Deck);
-        Click(ui, page.ComputerEditor.PlayPicks.Single(p => !p.Easy).Pick);
+        Click(ui, page.ComputerEditor.PlayPicks.Single(p => p.Difficulty == Difficulty.Medium).Pick);
         Assert.Null(host.State.Computers);
 
         // Somebody sits on the place while the host edits it: the editor closes.
@@ -514,7 +514,7 @@ public sealed class MenusC1GlTests : IDisposable
 
         page.EditComputer(new Seat(0, 1));
         Assert.True(page.ComputerEditor.PlaysShown);                                // a duel lobby: Gentle and Hard are there
-        Assert.Equal(2, page.ComputerEditor.PlayPicks.Count);
+        Assert.Equal(3, page.ComputerEditor.PlayPicks.Count);
 
         host.SetBoss(BossMode.Standard);
         await Until(() => guest.State.Boss is not null, "the boss fight reaches Ben");

@@ -161,7 +161,7 @@ public class SchoolPipAndTradeTests
     // ---- the duel ----
 
     private static DuelSession Start(int level = 100, DuelFormat format = DuelFormat.PvPAlternating, int seed = 5) =>
-        DuelSession.Start(Pack, new DuelChoices { Format = format, Level = level, Seed = seed, PlayerSchool = "fire", OpponentSchool = "ice", EasyOpponent = true });
+        DuelSession.Start(Pack, new DuelChoices { Format = format, Level = level, Seed = seed, PlayerSchool = "fire", OpponentSchool = "ice", Difficulty = Difficulty.Easy });
 
     /// <summary>Plays the steps until it is the player's turn and returns them.</summary>
     private static List<DuelStep> ToChoice(DuelSession s)

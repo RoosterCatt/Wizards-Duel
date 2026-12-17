@@ -253,7 +253,7 @@ public class PageSpineTests : IDisposable
 
     // ---------------------------------------------------------------- the start screen
 
-    private static DuelChoices Chosen() => new() { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Format = ArcanaDuel.Core.DuelFormat.PvPAlternating, Level = 70, EasyOpponent = true };
+    private static DuelChoices Chosen() => new() { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Format = ArcanaDuel.Core.DuelFormat.PvPAlternating, Level = 70, Difficulty = Difficulty.Easy };
 
     [Fact]
     public void Start_shows_the_remembered_choices_and_hands_them_back_unchanged()
@@ -267,7 +267,7 @@ public class PageSpineTests : IDisposable
         Assert.Equal(4, c.SideSize);
         Assert.Equal(70, c.Level);
         Assert.Equal(ArcanaDuel.Core.DuelFormat.PvPAlternating, c.Format);
-        Assert.True(c.EasyOpponent);
+        Assert.Equal(Difficulty.Easy, c.Difficulty);
         Assert.Null(c.Computers);
         Assert.Equal("70", start.LevelPicker.Shown);
         // The marks of the controls say the same.
@@ -275,7 +275,7 @@ public class PageSpineTests : IDisposable
         Assert.Equal("ice", start.OpponentTiles.Single(t => t.Tile.On).School);
         Assert.Equal(4, start.SidePicks.Single(p => p.Pick.On).Size);
         Assert.Equal(ArcanaDuel.Core.DuelFormat.PvPAlternating, start.FormatPicks.Single(p => p.Pick.On).Format);
-        Assert.True(start.OpponentPicks.Single(p => p.Pick.On).Easy);
+        Assert.Equal(Difficulty.Easy, start.OpponentPicks.Single(p => p.Pick.On).Difficulty);
     }
 
     [Fact]
@@ -288,12 +288,12 @@ public class PageSpineTests : IDisposable
         Click(host, At(start.OpponentTiles.Single(t => t.School == "death").Tile));
         Click(host, At(start.SidePicks.Single(p => p.Size == 3).Pick));
         Click(host, At(start.FormatPicks.Single(p => p.Format == ArcanaDuel.Core.DuelFormat.PvPAlternating).Pick));
-        Click(host, At(start.OpponentPicks.Single(p => p.Easy).Pick));
+        Click(host, At(start.OpponentPicks.Single(p => p.Difficulty == Difficulty.Medium).Pick));
         Click(host, At(start.LevelPicker.Higher));
         Click(host, At(start.LevelPicker.Higher));
         Draw(host);                                              // the circle follows the picks
         var c = start.Choices();
-        Assert.Equal(("storm", "death", 3, ArcanaDuel.Core.DuelFormat.PvPAlternating, true, 70), (c.PlayerSchool, c.OpponentSchool, c.SideSize, c.Format, c.EasyOpponent, c.Level));
+        Assert.Equal(("storm", "death", 3, ArcanaDuel.Core.DuelFormat.PvPAlternating, Difficulty.Medium, 70), (c.PlayerSchool, c.OpponentSchool, c.SideSize, c.Format, c.Difficulty, c.Level));
         Assert.Equal(6, start.Scene.Seats.Count);
         Assert.Equal("storm", start.Scene.Seats.Single(s => s.Seat == new Seat(0, 0)).School);
         Assert.Equal("death", start.Scene.Seats.Single(s => s.Seat == new Seat(1, 0)).School);

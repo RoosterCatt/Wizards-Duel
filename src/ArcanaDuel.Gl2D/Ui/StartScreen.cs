@@ -27,7 +27,7 @@ public sealed class StartScreen : ScreenPage
     private string? opponent;
     private DuelFormat format;
     private int side;
-    private bool easy;
+    private Difficulty difficulty = Difficulty.Medium;
     private readonly LevelPick level = new();
 
     private readonly BackdropRing scene = new();
@@ -35,7 +35,7 @@ public sealed class StartScreen : ScreenPage
     private readonly List<(string? School, SchoolTile Tile)> oppTiles = new();
     private readonly List<(DuelFormat Format, PickButton Pick)> formatPicks = new();
     private readonly List<(int Size, PickButton Pick)> sidePicks = new();
-    private readonly List<(bool Easy, PickButton Pick)> easyPicks = new();
+    private readonly List<(Difficulty Difficulty, PickButton Pick)> easyPicks = new();
     private readonly StickerBorder leftPanel = new(), rightPanel = new();
 
     /// <summary>Enter the duel with these choices.</summary>
@@ -60,7 +60,7 @@ public sealed class StartScreen : ScreenPage
     private readonly DeckButton computerDeck = new("Their deck");
     private readonly PopupLayer deckChoices = new();
     private readonly StackPanel deckList = new();
-    private readonly List<(bool Easy, PickButton Pick)> computerPlays = new();
+    private readonly List<(Difficulty Difficulty, PickButton Pick)> computerPlays = new();
     private readonly TextBlock playsCaption = PageParts.Label("", 13, "#f6e2c0");
     private readonly StackPanel plays = new() { Margin = new Thickness(3, 6, 3, 0) };
     private readonly DeckBook? decks;
@@ -80,7 +80,7 @@ public sealed class StartScreen : ScreenPage
         opponent = Palette.IsMainSchool(last.OpponentSchool) ? last.OpponentSchool : null;
         format = last.Format;
         side = Math.Clamp(last.SideSize, 1, DuelChoices.MaxSide);
-        easy = last.EasyOpponent;
+        difficulty = last.Difficulty;
         foreach (var p in last.Computers ?? Array.Empty<ComputerPick>()) picks[p.Seat] = p with { School = p.Seat == FirstOfThem ? null : p.School };
         level.Level = WizardLevels.Fit(last.Level);
         level.Changed += _ => Refresh();
@@ -167,15 +167,16 @@ public sealed class StartScreen : ScreenPage
         row.Children.Add(Gap());
 
         var levels = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (isEasy, text, tip) in new[]
+        foreach (var (choice, text, tip) in new[]
                  {
-                     (true, "Gentle", "The other side plays simply: it casts the strongest card it can pay for."),
-                     (false, "Hard", "The other side thinks ahead: it saves up, uses blades and traps, and shields."),
+                     (Difficulty.Easy, "Easy", "The other side plays simply: it casts the strongest card it can pay for."),
+                     (Difficulty.Medium, "Medium", "The other side thinks ahead: it saves up, uses blades and traps, and shields."),
+                     (Difficulty.Hard, "Hard", "The other side thinks ahead and reads how you play."),
                  })
         {
             var pick = new PickButton(text, minWidth: 72, tip: tip);
-            pick.Tapped += () => { easy = isEasy; Refresh(); };
-            easyPicks.Add((isEasy, pick));
+            pick.Tapped += () => { difficulty = choice; Refresh(); };
+            easyPicks.Add((choice, pick));
             levels.Children.Add(pick);
         }
         row.Children.Add(Group("Opponent", levels));
@@ -209,8 +210,8 @@ public sealed class StartScreen : ScreenPage
     public IReadOnlyList<(string? School, SchoolTile Tile)> OpponentTiles => oppTiles;
     public IReadOnlyList<(DuelFormat Format, PickButton Pick)> FormatPicks => formatPicks;
     public IReadOnlyList<(int Size, PickButton Pick)> SidePicks => sidePicks;
-    public IReadOnlyList<(bool Easy, PickButton Pick)> OpponentPicks => easyPicks;
-    public IReadOnlyList<(bool Easy, PickButton Pick)> ComputerPicks => computerPlays;
+    public IReadOnlyList<(Difficulty Difficulty, PickButton Pick)> OpponentPicks => easyPicks;
+    public IReadOnlyList<(Difficulty Difficulty, PickButton Pick)> ComputerPicks => computerPlays;
     public LevelPick LevelPicker => level;
     public DeckButton YourDeck => deck;
     public DeckButton TheirDeck => computerDeck;
@@ -222,8 +223,8 @@ public sealed class StartScreen : ScreenPage
     /// <summary>The choices as they stand now (what Start hands on and what is remembered).</summary>
     public DuelChoices Choices() => new()
     {
-        PlayerSchool = player, OpponentSchool = opponent, Format = format, SideSize = side, EasyOpponent = easy, Level = level.Level,
-        Computers = picks.Values.Where(p => p.School is not null || p.Deck is not null || p.Easy is not null)
+        PlayerSchool = player, OpponentSchool = opponent, Format = format, SideSize = side, Difficulty = difficulty, Level = level.Level,
+        Computers = picks.Values.Where(p => p.School is not null || p.Deck is not null || p.Difficulty is not null)
             .OrderBy(p => p.Seat.Team).ThenBy(p => p.Seat.Position).ToArray() is { Length: > 0 } kept ? kept : null,
     };
 
@@ -294,7 +295,7 @@ public sealed class StartScreen : ScreenPage
         return made;
     }
 
-    /// <summary>Under the computer's deck: Gentle or Hard for this one alone (the other side only). Tapping the lit one again leaves it to the Opponent switch of the bar.</summary>
+    /// <summary>Under the computer's deck: Easy, Medium or Hard for this one alone (the other side only). Tapping the lit one again leaves it to the Opponent switch of the bar.</summary>
     private void FillComputerParts(StackPanel sp)
     {
         computerDeck.Margin = new Thickness(3, 8, 3, 2);
@@ -309,22 +310,23 @@ public sealed class StartScreen : ScreenPage
         playsCaption.Margin = new Thickness(0, 0, 0, 5);
         plays.Children.Add(playsCaption);
         var cells = new List<Element>();
-        foreach (var (isEasy, text, tip) in new[]
+        foreach (var (choice, text, tip) in new[]
                  {
-                     (true, "Gentle", "This wizard plays simply. Click again to leave it to the Opponent switch below."),
-                     (false, "Hard", "This wizard thinks ahead. Click again to leave it to the Opponent switch below."),
+                     (Difficulty.Easy, "Easy", "This wizard plays simply. Click again to leave it to the Opponent switch below."),
+                     (Difficulty.Medium, "Medium", "This wizard thinks ahead. Click again to leave it to the Opponent switch below."),
+                     (Difficulty.Hard, "Hard", "This wizard thinks ahead and reads how you play. Click again to leave it to the Opponent switch below."),
                  })
         {
             var pick = new PickButton(text, minWidth: 40, tip: tip);
             pick.Tapped += () =>
             {
                 var p = PickOf(chosen);
-                SetComputer(p with { Easy = p.Easy == isEasy ? null : isEasy });
+                SetComputer(p with { Difficulty = p.Difficulty == choice ? null : choice });
             };
-            computerPlays.Add((isEasy, pick));
+            computerPlays.Add((choice, pick));
             cells.Add(pick);
         }
-        plays.Children.Add(Columns(2, cells));
+        plays.Children.Add(Columns(3, cells));
         sp.Children.Add(plays);
     }
 
@@ -437,12 +439,12 @@ public sealed class StartScreen : ScreenPage
             : "Click to pick the deck this wizard plays.");
         computerDeck.Visibility = pack is null ? Visibility.Collapsed : Visibility.Visible;
         plays.Visibility = chosen.Team == 1 ? Visibility.Visible : Visibility.Collapsed;
-        PageParts.Say(playsCaption, pick.Easy is null ? "Plays as the bar says" : "Plays, this one only");
-        foreach (var (isEasy, p) in computerPlays) p.On = pick.Easy == isEasy;
+        PageParts.Say(playsCaption, pick.Difficulty is null ? "Plays as the bar says" : "Plays, this one only");
+        foreach (var (choice, p) in computerPlays) p.On = pick.Difficulty == choice;
         foreach (var (f, p) in formatPicks) p.On = f == format;
         foreach (var (size, p) in sidePicks) p.On = size == side;
         deck.Show(player is null ? null : decks?.Chosen(player), "A random one", decks?.Problem(player, format, level.Level));
-        foreach (var (isEasy, p) in easyPicks) p.On = isEasy == easy;
+        foreach (var (choice, p) in easyPicks) p.On = choice == difficulty;
 
         scene.Show(side, SceneSeats(), new[] { chosen });
         OwnerHost?.InvalidateLayout();

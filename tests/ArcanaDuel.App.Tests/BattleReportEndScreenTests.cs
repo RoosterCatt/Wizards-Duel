@@ -17,7 +17,7 @@ public sealed class BattleReportEndScreenTests
 
     private static (DuelStep.DuelOver Over, BattleReport Report) PlayOne()
     {
-        using var s = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, EasyOpponent = true });
+        using var s = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, Difficulty = Difficulty.Easy });
         var report = new BattleReport();
         DuelStep.DuelOver? over = null;
         new AutoPlayer(s, AutoPlayer.Policy.Sensible, 3).Run(TimeSpan.FromSeconds(25), step =>

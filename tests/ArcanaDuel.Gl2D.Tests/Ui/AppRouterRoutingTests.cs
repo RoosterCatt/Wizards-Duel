@@ -542,7 +542,7 @@ public class AppRouterRoutingTests : IDisposable
         try
         {
             var lobby = (HostLobby)host.Lobby!;
-            lobby.SetRules(DuelFormat.PvPAlternating, 1, easy: false);
+            lobby.SetRules(DuelFormat.PvPAlternating, 1, difficulty: Difficulty.Medium);
             Assert.True(Pump(() => guest.Lobby!.State.SideSize == 1 && guest.Lobby.State.Format == DuelFormat.PvPAlternating, 10, host, guest));
             var hostPage = (LobbyScreen)host.Current;
             hostPage.PickSchool("fire");

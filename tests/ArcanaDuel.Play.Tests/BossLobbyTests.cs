@@ -143,7 +143,7 @@ public sealed class BossLobbyTests : IDisposable
             new LobbyPerson(0, "Hosty", "fire", new Seat(0, 0), true, false),
             new LobbyPerson(1, "Ben", "ice", new Seat(0, 1), true, false),
         };
-        var plan = new LobbyState(DuelFormat.PvE, BossFights.Wizards, Easy: false, people) { Boss = mode }.Plan(seed);
+        var plan = new LobbyState(DuelFormat.PvE, BossFights.Wizards, Difficulty: Difficulty.Medium, people) { Boss = mode }.Plan(seed);
         return plan with { SideA = plan.SideA.Select(s => s with { Person = null }).ToArray() };
     }
 

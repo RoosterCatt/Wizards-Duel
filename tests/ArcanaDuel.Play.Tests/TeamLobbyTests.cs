@@ -196,7 +196,7 @@ public sealed class TeamLobbyTests : IDisposable
         {
             new Tournament.Team("Alpha", new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", new[] { Wizard("fire") }), (1, "Ben", new[] { Wizard("ice") }) }),
         };
-        var good = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, false, teams, teamCount: 2, seed: 7).State;
+        var good = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, Difficulty.Medium, teams, teamCount: 2, seed: 7).State;
         Assert.True(GuestLobby.IsSane(good));                                            // a valid 2-vs-2 team state
 
         // control: a team with the wrong number of members (one, not TeamSize two) is rejected.
@@ -204,7 +204,7 @@ public sealed class TeamLobbyTests : IDisposable
         Assert.False(GuestLobby.IsSane(bad));
 
         // a solo tournament state (null members, own schools) still passes — today's shape is unchanged.
-        var solo = new Tournament(Pack, new TournamentRules(1), DuelFormat.PvPAlternating, 50, false,
+        var solo = new Tournament(Pack, new TournamentRules(1), DuelFormat.PvPAlternating, 50, Difficulty.Medium,
             new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", new[] { Wizard("storm") }) }, size: 4, seed: 1).State;
         Assert.True(GuestLobby.IsSane(solo));
     }

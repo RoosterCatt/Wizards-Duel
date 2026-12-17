@@ -18,7 +18,7 @@ public sealed class TakeBackTests
 
     // A single-player team battle: two wizards on the person's own side (the ally is a computer), against the computer.
     private static DuelChoices Choices(int seed) =>
-        new() { Format = DuelFormat.PvE, SideSize = 2, Seed = seed, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" };
+        new() { Format = DuelFormat.PvE, SideSize = 2, Seed = seed, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" };
 
     private static readonly Seat Own = new(0, 0);
 

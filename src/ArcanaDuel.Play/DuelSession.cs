@@ -93,6 +93,8 @@ public sealed class DuelSession : IDisposable
     private readonly Seat _own;
     private readonly Dictionary<Seat, Remote> _remotes = new();   // by place; filled before the thread starts
     private readonly IDuelLink? _link;
+    private readonly HabitWatch _habits;                            // Hard's memory (Task 2.3): who Hard fought
+    private bool _habitsKept;                                      // the fight has been added to a HabitStore once; guarded by _gate
     private readonly List<ReplayMove> _moves = new();               // every choice and leave of a person, for a replay; guarded by _gate
 
     // --- shared state (all guarded by _gate) ---
@@ -145,6 +147,25 @@ public sealed class DuelSession : IDisposable
     /// <summary>Which controller drives the opponent seats ("greedy" or "duelist").</summary>
     public string OpponentKind { get; }
 
+    /// <summary>What Hard saw of each person it fought in this duel (their raw counts, by username); empty when no Hard computer fought a person.
+    /// Read it once the duel is over. <see cref="RememberHabits"/> adds it to a <see cref="HabitStore"/>.</summary>
+    public IReadOnlyDictionary<string, HabitCounts> HabitsLearned() => _habits.Learned();
+
+    /// <summary>Adds this fight's observations of every person Hard fought to THIS computer's own <paramref name="store"/> (Task 2.3): every computer
+    /// that was in the fight does this for its own file, host or guest. Only once per duel (a second call changes nothing), never for somebody who
+    /// only watched. Call it when the duel is over.</summary>
+    public void RememberHabits(HabitStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (IsWatching || !_habits.Any) return;
+        lock (_gate)
+        {
+            if (_habitsKept) return;
+            _habitsKept = true;
+        }
+        foreach (var (person, counts) in _habits.Learned()) store.Merge(person, counts);
+    }
+
     /// <summary>True while the engine thread is still alive (new member; used by leak tests and the UI).</summary>
     public bool IsRunning => _thread.IsAlive;
 
@@ -158,13 +179,14 @@ public sealed class DuelSession : IDisposable
         foreach (var place in _plan.People)
             if (place != own || watching) _remotes[place] = new Remote();
         _state = built.State;
-        _controllers = built.Controllers.ToDictionary<KeyValuePair<Combatant, IDuelController>, Combatant, IDuelController>(kv => kv.Key, kv => new Watched(kv.Value, this), ReferenceEqualityComparer.Instance);
+        _controllers = built.Controllers.ToDictionary<KeyValuePair<Combatant, IDuelController>, Combatant, IDuelController>(kv => kv.Key, kv => kv.Value is IDuelWatcher ? new WatchedWatcher(kv.Value, this) : new Watched(kv.Value, this), ReferenceEqualityComparer.Instance);
         _format = built.Plan.Format;
         _startingTeam = built.StartingTeam;
         _seats = built.Seats;
         Seed = built.Plan.Seed;
         SetupWarnings = built.Warnings;
         OpponentKind = built.OpponentKind;
+        _habits = built.Habits;
         // In PvE the computer wizards plan first, then the person here, then the people elsewhere: everybody chooses at the same time
         // (user, 2026-12-05, item 8), and planning the computer allies before the local person means their picks already show on their
         // plates while the person chooses (item 12a). Treasure cards come from dice of each wizard's own, so this order changes nothing in
@@ -453,7 +475,7 @@ public sealed class DuelSession : IDisposable
     }
 
     /// <summary>Tells the session what every controller chose.</summary>
-    private sealed class Watched(IDuelController inner, DuelSession session) : IDuelController
+    private class Watched(IDuelController inner, DuelSession session) : IDuelController
     {
         public DuelAction SelectAction(DuelState duel, Combatant actor) => SelectAction(duel, actor, null);
 
@@ -463,6 +485,15 @@ public sealed class DuelSession : IDisposable
             session.OnPlanned(actor, action);
             return action;
         }
+    }
+
+    /// <summary>A wrapped controller that watches the duel (Hard): the engine tells only controllers that ARE watchers, so the wrapper must be one too
+    /// and pass what it sees on. Easy and Medium are not watchers and are wrapped as before.</summary>
+    private sealed class WatchedWatcher : Watched, IDuelWatcher
+    {
+        private readonly IDuelWatcher _watching;
+        public WatchedWatcher(IDuelController inner, DuelSession session) : base(inner, session) => _watching = (IDuelWatcher)inner;
+        public void Saw(DuelEvent e) => _watching.Saw(e);
     }
 
     // ---- UI-thread surface ----

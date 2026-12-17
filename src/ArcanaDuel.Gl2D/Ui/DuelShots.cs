@@ -81,7 +81,7 @@ public static class DuelShots
     /// <summary>Plays a short seeded PvE duel to the end for a real <see cref="BattleReport"/> and its last step.</summary>
     internal static (DuelStep.DuelOver Over, BattleReport Report) PlayForReport()
     {
-        using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, EasyOpponent = true });
+        using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, Difficulty = Difficulty.Easy });
         var report = new BattleReport();
         DuelStep.DuelOver? over = null;
         new AutoPlayer(session, AutoPlayer.Policy.Sensible, 3).Run(TimeSpan.FromSeconds(25), step =>
@@ -95,7 +95,7 @@ public static class DuelShots
     /// <summary>Drives a single-player PvE 2 against 2 to the person's first turn and holds a pick (item 12): the computer ally's plan is already on its plate (item 12a).</summary>
     internal static DuelView PlayToHeld()
     {
-        using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, EasyOpponent = true });
+        using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, Difficulty = Difficulty.Easy });
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (!session.IsChoosing && sw.Elapsed < TimeSpan.FromSeconds(10))
         {
