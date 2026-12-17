@@ -94,6 +94,15 @@ public sealed class ContestSession
         return session;
     }
 
+    /// <summary>[F3/G20] Restores each player's run from the travelled saved runs (keyed by lobby id), back in the Running phase at each player's own saved node. The saved runs travelled from the host
+    /// (<see cref="NetMessage.RogueStart.Saves"/>) — choice-derived data, never a local file — so every computer reconstructs the identical contest's runs. A player with no saved run keeps their fresh
+    /// run. NOTE (banked F-q20): only the RUN is restored, not the accumulated SCORE — the run save does not carry a score, so a resumed contest's scores start fresh; persisting scores is follow-up work.</summary>
+    public void RestoreRuns(IReadOnlyDictionary<int, Run> saves)
+    {
+        ArgumentNullException.ThrowIfNull(saves);
+        foreach (var m in _party) if (saves.TryGetValue(m.Id, out var saved)) m.Run = saved;
+    }
+
     /// <summary>A deterministic school for a player who picked "random" (null): one of the seven by a <see cref="RunSeeds.For"/> roll keyed on the seed and the player's id
     /// (purpose <c>"contest-school-{id}"</c>), so every computer picks the same school for that player (no clock, no hash order).</summary>
     private static string PickSchool(int seed, int playerId)

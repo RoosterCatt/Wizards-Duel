@@ -62,6 +62,7 @@ public sealed class HostLobby : Lobby
         public required IReadOnlyList<int> Roster { get; init; }   // host-authoritative roster ids (host first)
         public required ContentPack RunPack { get; init; }         // the host's pool-driven pack (or built-in)
         public required string? Hash { get; init; }                // the gate: hex SHA-256 of the host's pool bytes, null = built-in
+        public IReadOnlyList<NetMessage.RogueSave>? Saves { get; init; }   // [F3/G20] a RESUME: each roster player's saved run, restored after the barrier commits
         public readonly HashSet<int> Awaiting = new();             // seated guest ids not yet matched
     }
     private PendingRun? _pending;
@@ -273,7 +274,11 @@ public sealed class HostLobby : Lobby
     /// shared run seed (host-authoritative, it travels in <c>RogueStart</c>), builds the party roster from the seated people, tells every guest to begin, and builds the host's
     /// own run session. Gives the reason when it cannot start now, otherwise null. (Competitive is a later worker.)
     /// </summary>
-    public string? StartRoguelike(byte[]? poolBytes = null, int? seed = null)
+    public string? StartRoguelike(byte[]? poolBytes = null, int? seed = null) => StartOrResume(poolBytes, seed, null);
+
+    /// <summary>[F3/G20] The start-or-resume core: <paramref name="saves"/> null is a fresh start (above), non-null a RESUME (<see cref="ResumeRoguelike"/>) whose saved runs travel in
+    /// <c>RogueStart.Saves</c> and are restored once the pool barrier commits. Private because <see cref="NetMessage.RogueSave"/> is an internal wire type.</summary>
+    private string? StartOrResume(byte[]? poolBytes, int? seed, IReadOnlyList<NetMessage.RogueSave>? saves)
     {
         lock (Gate)
         {
@@ -310,7 +315,7 @@ public sealed class HostLobby : Lobby
             if (poolBytes is not null && RunPools.FromBytes(poolBytes) is { } made) { runPack = made.RunPack; hash = made.Hash; }
             else { runPack = Pack; hash = null; }
 
-            var pending = new PendingRun { Run = run, Seed = draw, Mode = mode, Roster = roster, RunPack = runPack, Hash = hash };
+            var pending = new PendingRun { Run = run, Seed = draw, Mode = mode, Roster = roster, RunPack = runPack, Hash = hash, Saves = saves };
             foreach (int id in roster) if (id != 0) pending.Awaiting.Add(id);
 
             // Distribute to the seated guests: the pool chunks (only if a pool is loaded), then RogueStart carrying the hash + chunk count. A guest the host mangles for a test
@@ -321,7 +326,7 @@ public sealed class HostLobby : Lobby
                 if (guest.SaidHello && pending.Awaiting.Contains(guest.Id))
                 {
                     if (wireBytes is not null) foreach (var c in RoguePoolChunks.Make(run, wireBytes)) peer.Send(c);
-                    peer.Send(new NetMessage.RogueStart(run, draw, mode, roster) { PoolHash = hash, Chunks = chunks });
+                    peer.Send(new NetMessage.RogueStart(run, draw, mode, roster) { PoolHash = hash, Chunks = chunks, Saves = saves });
                 }
 
             if (pending.Awaiting.Count == 0) { BeginPending(pending); return null; }   // solo-host: no barrier, begin at once
@@ -365,8 +370,56 @@ public sealed class HostLobby : Lobby
     /// <summary>[F1] Builds the host's own run session for a verified run, with the host's pool-driven pack. Call with the lock held.</summary>
     private void BeginPending(PendingRun p)
     {
-        if (p.Mode == RoguelikeMode.Competitive) BeginContestLocal(p.Run, p.Seed, p.Roster, p.RunPack);
-        else BeginRogueLocal(p.Run, p.Seed, p.Roster, p.RunPack);
+        if (p.Mode == RoguelikeMode.Competitive) BeginContestLocal(p.Run, p.Seed, p.Roster, p.RunPack, p.Saves);
+        else BeginRogueLocal(p.Run, p.Seed, p.Roster, p.RunPack, p.Saves);
+    }
+
+    /// <summary>[F3/G20] Writes the co-op run's save after a finished step (base hook, called from a finished fight and a finished non-fight node): the host keeps the one shared save in its attached
+    /// <see cref="RunSaves"/> store. Call with the lock held.</summary>
+    private protected override void SaveRogueRun()
+    {
+        if (Rogue is { } r && RunSaves is { } store) r.SaveAll(store);
+    }
+
+    /// <summary>[F3/G20] True when the seated roguelike roster all have a saved run in <paramref name="store"/>, so the host can RESUME (and a screen may show "Saved." / offer Resume). Only meaningful on
+    /// the roguelike page; false otherwise.</summary>
+    public bool RogueSaveExists(Roguelike.RunStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        lock (Gate)
+        {
+            if (Now.Step != LobbyStep.Roguelike || Now.Roguelike is not { } mode) return false;
+            var roster = Now.RunRoster(mode);
+            return roster.Count > 0 && roster.All(p => store.Exists(p.Name));
+        }
+    }
+
+    /// <summary>
+    /// [F3/G20, F-q19] Resumes a saved roguelike run (HOST only): reads each SEATED roster player's saved run from <paramref name="store"/> (keyed by name), and restarts the run from the SAME inputs the
+    /// original start used — the saved run's shared seed, the host's pool bytes and the seated roster — then restores each player's saved run, which TRAVELS to every guest in <c>RogueStart.Saves</c> so
+    /// every computer reconstructs the identical resumed run and returns to Choosing at each player's saved node (saves are after finished steps only; there is no mid-fight resume). Gives the reason when it
+    /// cannot resume now (not on the roguelike page, no mode, not enough seated, or a seated player has no usable save), otherwise null. A seated player not in the saved party, and a saved player not reseated,
+    /// are the open edge (banked F-q20): this requires every currently-seated roster player to have a save.
+    /// </summary>
+    public string? ResumeRoguelike(Roguelike.RunStore store, byte[]? poolBytes = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        lock (Gate)
+        {
+            if (IsClosed) return "The lobby is closed.";
+            if (Now.Step != LobbyStep.Roguelike || Now.Roguelike is not { } mode) return "This lobby is not on the roguelike page.";
+            if (Now.WhyNotStartRun(mode) is { } why) return why;
+            var roster = Now.RunRoster(mode);
+            var saves = new List<NetMessage.RogueSave>();
+            foreach (var p in roster)
+            {
+                if (!store.TryLoad(p.Name, out var run, out var problem) || run is null)
+                    return problem ?? $"{p.Name} has no saved run to resume.";
+                saves.Add(new NetMessage.RogueSave(p.Id, run));
+            }
+            if (saves.Count == 0) return "Nobody seated has a saved run to resume.";
+            return StartOrResume(poolBytes, saves[0].Run.Seed, saves);   // restart from the saved seed + the saved runs (reentrant lock: same thread)
+        }
     }
 
     public override void VotePath(int nodeId)
@@ -408,7 +461,7 @@ public sealed class HostLobby : Lobby
         lock (Gate)
         {
             ApplyRogueFight(over);                                   // apply the run step from the host's own finished duel, then tell the next step
-            if (Rogue is { } r && RunSaves is { } store) r.SaveAll(store);   // co-op = one shared run; the host keeps the save
+            SaveRogueRun();                                         // [F3/G20] co-op = one shared run; the host keeps the save after each finished step (a fight here, a non-fight node in AfterNodeChoice)
         }
         DuelDone(over);                                             // tear the duel down exactly as an ordinary one (SetBack: clears InDuel, drops the live duel)
     }

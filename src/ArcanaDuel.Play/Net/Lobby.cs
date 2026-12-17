@@ -344,12 +344,13 @@ public abstract class Lobby : IDisposable
     /// <summary>Builds the local run session for a starting co-op run and tells the screen (the run began, then the first choice). Both host and guest call it (the host after
     /// drawing the seed, a guest on <c>RogueStart</c>), with the same run/seed and the SAME roster ids (host-authoritative, from <c>RogueStart</c>), each mapped to that
     /// computer's own copy of the people, so both build an identical party. Call with the lock held.</summary>
-    private protected void BeginRogueLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack)
+    private protected void BeginRogueLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack, IReadOnlyList<NetMessage.RogueSave>? saves = null)
     {
         var roster = ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).Where(p => p is not null)
             .Select(p => (p!.Id, p.Name, (string?)p.School)).ToArray();
         if (roster.Length is < RunCoop.MinPlayers or > RunCoop.MaxPlayers) return;    // the roster must be sane on this computer too
         Rogue = RogueSession.StartCoop(run, seed, runPack, roster, hostId: 0);
+        if (saves is { Count: > 0 }) Rogue.RestoreRuns(saves.ToDictionary(s => s.Player, s => s.Run));   // [F3/G20] a resume: restore each player's saved run (travelled, so every computer is identical)
         Tell(new LobbyEvent.RogueRunStarted(Rogue.ViewFor(MyId)));
         OfferRogueStep();
     }
@@ -378,8 +379,13 @@ public abstract class Lobby : IDisposable
     /// for the whole party and tell the next step (the path vote). Every computer reaches this from the SAME travelled signals, so all advance together. Call with the lock held.</summary>
     private protected void AfterNodeChoice()
     {
-        if (Rogue is { } r && r.NodeGateReady) { r.FinishNode(); OfferRogueStep(); }
+        if (Rogue is { } r && r.NodeGateReady) { r.FinishNode(); SaveRogueRun(); OfferRogueStep(); }
     }
+
+    /// <summary>[F3/G20] Writes the co-op run's save after a FINISHED step (a non-fight node just finished, or a fight just ended). The host overrides it to call <see cref="RogueSession.SaveAll"/>
+    /// into its attached <c>RunStore</c>; a guest keeps no save (co-op is one shared run the host holds). Base = the guest's no-op. Called only when a step has finished, so a resumed run returns to
+    /// the last finished step (saves never carry a mid-event state).</summary>
+    private protected virtual void SaveRogueRun() { }
 
     /// <summary>[W8] Screen seams for the per-player content of a non-fight node (<see cref="RoguePhase.AtNode"/>). Each sends a <c>RogueChoice</c> that the host attributes to this player and
     /// relays, so it applies to that player's run on every computer (ruling E9-q19/q24). Re-render on the next <see cref="LobbyEvent.RogueChanged"/>.</summary>
@@ -415,10 +421,39 @@ public abstract class Lobby : IDisposable
     public void UnequipGear(string gearId) => PickReward(RogueChoiceKind.Gear, RogueSession.GearUnequip + gearId);
     /// <summary>[W8] Take a cleared dungeon's pack of the chosen kind (the school spell and that pack's cards).</summary>
     public void TakeDungeonPack(string packKind) => PickReward(RogueChoiceKind.Reward, packKind);
+    /// <summary>[F3/G13] Take a won/level-up card pick to the chosen destination (Collection / the run's main deck / treasure, under the run's limits). The bare-id <c>PickReward</c> keeps Collection.</summary>
+    public void TakeReward(string cardId, CardDestination dest) => PickReward(RogueChoiceKind.Reward, cardId + ":" + dest);
+    /// <summary>[F3/G13] Take a treasure-chest level-up card pick to the chosen destination.</summary>
+    public void TakeChestCard(string cardId, CardDestination dest) => PickReward(RogueChoiceKind.Chest, cardId + ":" + dest);
+    /// <summary>[F3/G1] Take the run's flat start pack (all cards kept) to the chosen destination.</summary>
+    public void TakeStartPack(CardDestination dest) => PickReward(RogueChoiceKind.Reward, RogueSession.RewardPackAll + ":" + dest);
+    /// <summary>[F3/G12/G15] Take a kind-choice reward pack (a boss/victory pack, or a story pack) of the chosen kind to the chosen destination.</summary>
+    public void TakePack(string packKind, CardDestination dest) => PickReward(RogueChoiceKind.Reward, packKind + ":" + dest);
     /// <summary>[W8] Pick a question-mark story's branch (0..2).</summary>
     public void ChooseStory(int choice) => PickReward(RogueChoiceKind.Story, choice.ToString(System.Globalization.CultureInfo.InvariantCulture));
     /// <summary>[W8] The readiness-gate "done" signal: this player has finished the current non-fight node. The party moves on when every present player has sent one.</summary>
     public void LeaveNode() => PickReward(RogueChoiceKind.Leave, "");
+
+    /// <summary>[F3/G21] Records the LOCAL player's roguelike badges for their OWN run on THIS computer (each computer records for its own player, co-op and competitive alike): the gear SET worn
+    /// (<see cref="RunGear.RecordSetWorn"/>, idempotent — nothing happens when no full set is worn or it is already recorded) and, when the local run has cleared its floor
+    /// (<see cref="Runs.IsFloorCleared"/>), the floors cleared (<see cref="PlayerStore.SetRogueFloors"/>). Reads only the run, so it is deterministic; the gear set matches the solo
+    /// <see cref="RunStore.Save"/> hook. Does nothing when the local player is not in a run. The screen calls it with its own <see cref="PlayerStore"/> + the local <see cref="Player"/> after each
+    /// finished step (gear set) and at run-over (floors). Returns the player as updated (write-through), so the caller may keep the fresh copy.</summary>
+    public Player RecordLocalRunBadges(PlayerStore players, Player me, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(players);
+        ArgumentNullException.ThrowIfNull(me);
+        ArgumentNullException.ThrowIfNull(pack);
+        lock (Gate)
+        {
+            Run? run = Rogue is { } r && r.PartyIds.Contains(MyId) ? r.RunOf(MyId)
+                     : Contest is { } c && c.PartyIds.Contains(MyId) ? c.RunOf(MyId) : null;
+            if (run is null) return me;
+            me = RunGear.RecordSetWorn(players, me, run, pack, out _);
+            if (Runs.IsFloorCleared(run)) me = players.SetRogueFloors(me, run.Arc, out _);
+            return me;
+        }
+    }
 
     /// <summary>The party reached a fight node (<see cref="RoguePhase.Fighting"/>): the HOST seats it as a shared networked PvE duel (the party on team 0 against the scaled
     /// enemies) and emits <see cref="LobbyEvent.RogueFightStarting"/>; a GUEST does nothing here and seats its own side when the host's <c>Start</c> arrives. Call with the
@@ -451,12 +486,13 @@ public abstract class Lobby : IDisposable
 
     /// <summary>Builds the local competitive run session (both host and guest call it, with the host-authoritative run/seed/roster from <c>RogueStart</c>), each roster id mapped to that
     /// computer's own copy of the people, so every computer builds an identical contest. Tells the screen the run began. Call with the lock held.</summary>
-    private protected void BeginContestLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack)
+    private protected void BeginContestLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack, IReadOnlyList<NetMessage.RogueSave>? saves = null)
     {
         var roster = ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).Where(p => p is not null)
             .Select(p => (p!.Id, p.Name, (string?)p.School)).ToArray();
         if (roster.Length is < RunContest.MinPlayers or > RunContest.MaxPlayers) return;    // the roster must be sane on this computer too
         Contest = ContestSession.StartContest(run, seed, runPack, roster, hostId: 0);
+        if (saves is { Count: > 0 }) Contest.RestoreRuns(saves.ToDictionary(s => s.Player, s => s.Run));   // [F3/G20] a resume: restore each player's saved run (the score is not persisted — banked F-q20)
         Tell(new LobbyEvent.RogueRunStarted(Contest.ViewFor(MyId)));
     }
 
