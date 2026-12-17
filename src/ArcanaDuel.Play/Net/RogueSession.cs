@@ -62,6 +62,7 @@ public sealed class RogueSession
     private readonly Dictionary<int, HashSet<int>> _tookReward = new();   // [F3/MF1] playerId -> the reward-OFFER indexes it has already taken a card from. The offer list stays STABLE (never removed/reordered) so the screen's index walk still reaches every offer; a second take of a taken offer is refused.
     private readonly List<(int Player, RogueChoiceKind Kind, string Picked)> _queuedWhileFighting = new();   // [F3/MF2] run-changing choices that were relayed while THIS computer was still in its own copy of the fight; drained in arrival order the instant the fight step leaves Fighting, so every computer applies [fight step, then the choices] in one order.
     private readonly HashSet<int> _campfireChosen = new();               // [F3/G9] players who have made their campfire Rest/Strengthen choice (one each)
+    private readonly Dictionary<int, List<int>> _dungeonLevels = new();   // [F3/G11] playerId -> the levels each reached ACROSS the dungeon's three fights, accumulated so the prize offers one level-up card pick per level (solo carries them to the end). Reset per node (ClearNodeState).
 
     /// <summary>One player's own bazaar session at a bazaar node: the shelves it sees now, how many times it has rerolled, and whether it has bought this visit's potion (so a buy/reroll reconstructs identically on every computer, and a bought potion does not reappear on reroll).</summary>
     private sealed class BazaarState { public required BazaarStock Stock { get; set; } public int Rerolls { get; set; } public bool PotionBought { get; set; } }
@@ -104,9 +105,26 @@ public sealed class RogueSession
         foreach (var (id, person, school) in roster)
         {
             string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
-            session._party.Add(new Member { Id = id, Person = person ?? "", Run = Runs.New(seed, sch, 1, pack) });
+            var run0 = Runs.New(seed, sch, 1, pack);
+            session._party.Add(new Member { Id = id, Person = person ?? "", Run = run0 });
+            // [F3/G1] Offer each player the deterministic start pack (RunRewards.StartPackOffer, seeded from the run seed), exactly as solo offers it at the run start. It is a flat pack
+            // (IsPack, no kind choice); the party takes it like any reward through the Reward channel (RewardPackAll + destination, G13) before the first path vote. Null = the pack is empty.
+            if (RunRewards.StartPackOffer(run0, pack) is { } startPack) session._rewards[id] = new[] { startPack };
         }
         return session;
+    }
+
+    /// <summary>[F3/G20] Restores each party member's run from the travelled saved runs (keyed by lobby id), returning the party to Choosing at each player's saved node (saves are written only after a
+    /// FINISHED step, so there is no mid-fight resume). The saved runs travelled from the host (<see cref="NetMessage.RogueStart.Saves"/>) — choice-derived data, never a local file — so every computer
+    /// reconstructs the identical resumed run. Clears the fresh build's start-pack and any other offers (a resumed run already took them). A member with no saved run keeps its fresh run.</summary>
+    public void RestoreRuns(IReadOnlyDictionary<int, Run> saves)
+    {
+        ArgumentNullException.ThrowIfNull(saves);
+        _rewards.Clear();
+        _tookReward.Clear();
+        foreach (var m in _party) if (saves.TryGetValue(m.Id, out var saved)) m.Run = saved;
+        Phase = RoguePhase.Choosing;
+        Cleared = false;
     }
 
     /// <summary>A deterministic school for a player who picked "random" (null): one of the seven, by a <see cref="RunSeeds.For"/> roll keyed on the run seed and the
@@ -243,8 +261,13 @@ public sealed class RogueSession
                     _shop[m.Id] = new BazaarState { Stock = Bazaar.Stock(m.Run, node, _pack), Rerolls = 0 };
                     break;
                 case EventKind.Treasure:
-                    _chest[m.Id] = RunEvents.Chest(m.Run, node, _pack);            // the chest's XP is in the step; gear is the pick
+                    // [F3/G10] Pass the pool's level-ups so the chest's XP can level a player up, and OFFER the solo level-up card picks for the levels reached (the gear pick stays the
+                    // chest's own, taken via _chest/_tookGear). Only the level-up offers (ForLevel set) are added — the chest's OffersReward flag is the GEAR pick, not a card pick, so the
+                    // win-reward offer of RunRewards.For is skipped here.
+                    _chest[m.Id] = RunEvents.Chest(m.Run, node, _pack, PoolLevelUps);   // the chest's XP is in the step; gear is the pick
                     m.Run = _chest[m.Id].Step.Run;
+                    _tookReward.Remove(m.Id);
+                    if (LevelUpOffers(node, _chest[m.Id].Step) is { Count: > 0 } chestOffers) _rewards[m.Id] = chestOffers;
                     break;
                 case EventKind.Mystery:                                            // a story: nothing changes until the player makes their choice
                     break;
@@ -265,6 +288,7 @@ public sealed class RogueSession
         _tookPrizePack.Clear();     // [F3/G17] a new node: the dungeon-prize pack may be taken again
         _tookGear.Clear();
         _campfireChosen.Clear();    // [F3/G9] a new node: the campfire choice is open again
+        _dungeonLevels.Clear();     // [F3/G11] a new node: start accumulating the dungeon's level-ups afresh
         _storySeed = 0;
     }
 
@@ -339,8 +363,11 @@ public sealed class RogueSession
             int carried = end > 0 ? end : RunCoop.ReturnHealth(RunGear.MaxHealth(m.Run));
             var step = RunEvents.AfterDuel(m.Run, node, won, eventXp, enemyXp, carried, boon: null, levelUps: PoolLevelUps);
             m.Run = step.Run;
-            // A plain fight offers this player its own seeded reward offers (W7); a dungeon fight does not (its reward is the dungeon prize after the last fight), matching solo.
+            // A plain fight offers this player its own seeded reward offers (W7); a dungeon fight does not offer per-fight (its card reward is the dungeon prize after the last fight), matching solo.
             if (_dungeonFight < 0 && RunRewards.For(node, step, _pack, PoolLevelUps) is { Count: > 0 } offers) _rewards[m.Id] = offers;
+            // [F3/G11] A dungeon fight: ACCUMULATE the levels this player reached across the three fights, so the prize can offer one level-up card pick per level (solo carries them to the end).
+            else if (_dungeonFight >= 0 && step.LevelsReached.Count > 0)
+                (_dungeonLevels.TryGetValue(m.Id, out var lv) ? lv : _dungeonLevels[m.Id] = new List<int>()).AddRange(step.LevelsReached);
         }
 
         // [W8] A dungeon runs its three fights in a row: after a won fight that is not the last, seat the next one (health carries, a knocked-out wizard has returned low above); after the
@@ -372,7 +399,18 @@ public sealed class RogueSession
         _atKind = EventKind.Dungeon;
         _storySeed = 0;
         _ready.Clear();
-        foreach (var m in _party) _prize[m.Id] = RunEvents.DungeonRewards(m.Run, node, _pack);
+        foreach (var m in _party)
+        {
+            _prize[m.Id] = RunEvents.DungeonRewards(m.Run, node, _pack);
+            // [F3/G11] Offer the level-up card picks for the levels this player reached across the dungeon's three fights (a synthetic step carrying the accumulated levels; OffersReward false so
+            // only the level-up offers are built, not a win-reward). Picked via the Reward channel, as every single-card pick is; the gear/pack prize stays in _prize.
+            if (_dungeonLevels.TryGetValue(m.Id, out var levels) && levels.Count > 0
+                && LevelUpOffers(node, new StepResult(m.Run, RunOver: false, OffersReward: false) { LevelsReached = levels }) is { Count: > 0 } offers)
+            {
+                _tookReward.Remove(m.Id);
+                _rewards[m.Id] = offers;
+            }
+        }
         Phase = RoguePhase.AtNode;
     }
 
@@ -450,17 +488,8 @@ public sealed class RogueSession
                 LeaveNode(playerId);
                 break;
 
-            case RogueChoiceKind.Reward when _prize.TryGetValue(playerId, out var prize) && !_tookPrizePack.Contains(playerId) && prize.CardsFor(picked) is { Count: > 0 } packCards:
-                // [F3/G17] A dungeon prize: the chosen pack kind gives the school spell and that pack's cards (all kept), to the collection. ONE pack per dungeon prize (as solo): marking the
-                // player taken here means a doubled or forged pack pick — the same kind or a different one — adds nothing extra. A kind the prize does not offer falls through (changes nothing).
-                _tookPrizePack.Add(playerId);
-                m.Run = Runs.GainCards(m.Run, packCards, _pack, Runs.DefaultDestination(false));
-                break;
-
-            case RogueChoiceKind.Reward or RogueChoiceKind.Chest when TakeOfferedCard(playerId, picked) is { } card:
-                // [F3/G17] A single card pick must be a card this player was actually OFFERED now (one of _rewards[playerId]'s cards); taking it removes that offer, so a doubled or
-                // forged message can not add a copy twice or add a card that was never offered. One copy to the collection (Runs.GainCards tries the main deck under the run's limits).
-                m.Run = Runs.GainCards(m.Run, new[] { card }, _pack, Runs.DefaultDestination(false));
+            case RogueChoiceKind.Reward or RogueChoiceKind.Chest:
+                ApplyRewardPick(m, playerId, kind, picked);
                 break;
 
             case RogueChoiceKind.Gear:
@@ -480,14 +509,97 @@ public sealed class RogueSession
             case RogueChoiceKind.Story when _atNode is { } sn && _atKind == EventKind.Mystery && _storySeed != 0 && !_storyGave.ContainsKey(playerId)
                                               && int.TryParse(picked, System.Globalization.CultureInfo.InvariantCulture, out int choice)
                                               && choice >= 0 && choice < Stories.For(_storySeed).Choices.Count:
-                var result = Stories.Resolve(m.Run, sn, _pack, _storySeed, choice, addToDeck: false, packKind: null, levelUps: PoolLevelUps);
-                m.Run = result.Step.Run;
-                _storyGave[playerId] = result;
-                // A card-reward story leaves its card to pick next (reuse the win-reward path); the levels it reached offer their picks too.
-                _tookReward.Remove(playerId);       // [F3/MF1] a fresh offer list for this player starts with nothing taken
-                if (RunRewards.For(sn, result.Step, _pack, PoolLevelUps) is { Count: > 0 } offers) _rewards[playerId] = offers;
+                ApplyStoryChoice(m, playerId, sn, choice);
                 break;
         }
+    }
+
+    /// <summary>[F3/G1] The reserved pick id that takes a FLAT reward pack (the start pack): a sentinel that no card id or pack kind can equal (ids never begin with '*'). The travelling pick is
+    /// <c>*pack:&lt;dest&gt;</c> (a <see cref="CardDestination"/> name), decoded by <see cref="SplitDest"/>. A kind-choice pack (victory/story) is taken by its kind id instead.</summary>
+    public const string RewardPackAll = "*pack";
+
+    /// <summary>[F3/G13] Splits a reward pick into its id and the chosen <see cref="CardDestination"/>: <c>&lt;id&gt;:&lt;dest&gt;</c> (dest a CardDestination name) carries the destination the screen
+    /// picked; a bare <c>&lt;id&gt;</c> (back-compat) keeps <see cref="CardDestination.Collection"/>. Split on the LAST ':' only when the suffix parses as a destination, so a card id or pack kind
+    /// (neither contains ':') is never mistaken for one. An unknown dest leaves Collection.</summary>
+    private static (string Id, CardDestination Dest) SplitDest(string picked)
+    {
+        int bar = picked.LastIndexOf(':');
+        return bar > 0 && Enum.TryParse<CardDestination>(picked[(bar + 1)..], out var dest) ? (picked[..bar], dest) : (picked, CardDestination.Collection);
+    }
+
+    /// <summary>[F3/G13] Applies a <see cref="RogueChoiceKind.Reward"/>/<see cref="RogueChoiceKind.Chest"/> pick to one player's run, honouring the chosen <see cref="CardDestination"/> (<see cref="SplitDest"/>):
+    /// <list type="bullet">
+    /// <item>a cleared DUNGEON prize's pack kind (<paramref name="playerId"/> has a <see cref="_prize"/> and the kind is offered) gives the school spell + that kind's cards, ONE pack per prize (<see cref="_tookPrizePack"/>, G17);</item>
+    /// <item>a reward PACK offer in <see cref="_rewards"/> — the FLAT start pack (<see cref="RewardPackAll"/>, G1) or a kind-choice victory/story pack (G12/G15) — gives its cards, one take per offer (<see cref="_tookReward"/>, MF1);</item>
+    /// <item>a single card pick gives that one offered card (<see cref="TakeOfferedCard"/>, G17).</item>
+    /// </list>
+    /// Each lands through <see cref="Runs.GainCards"/> at the chosen destination (Collection / the run's main deck / treasure, under the run's limits). A pick the state does not know adds nothing.</summary>
+    private void ApplyRewardPick(Member m, int playerId, RogueChoiceKind kind, string picked)
+    {
+        var (id, dest) = SplitDest(picked);
+        if (kind == RogueChoiceKind.Reward && _prize.TryGetValue(playerId, out var prize) && !_tookPrizePack.Contains(playerId) && prize.CardsFor(id) is { Count: > 0 } packCards)
+        {
+            _tookPrizePack.Add(playerId);
+            m.Run = Runs.GainCards(m.Run, packCards, _pack, dest);
+            return;
+        }
+        if (kind == RogueChoiceKind.Reward && TakeOfferedPack(playerId, id) is { Count: > 0 } offerCards)
+        {
+            m.Run = Runs.GainCards(m.Run, offerCards, _pack, dest);
+            return;
+        }
+        if (TakeOfferedCard(playerId, id) is { } card)
+            m.Run = Runs.GainCards(m.Run, new[] { card }, _pack, dest);
+    }
+
+    /// <summary>[F3/G1/G12/G15] The cards of a reward PACK offer this player holds now, marking that offer's INDEX taken (<see cref="_tookReward"/>, MF1 — the list is never reordered so the screen's index
+    /// walk still reaches every offer). A FLAT pack (no kind choice, e.g. the start pack) is taken with <paramref name="id"/> = <see cref="RewardPackAll"/> and gives all its cards; a kind-choice pack
+    /// (victory/story) is taken with the kind id and gives that kind's cards. Null when no current, not-yet-taken pack offer matches (a doubled or forged pack pick then adds nothing).</summary>
+    private IReadOnlyList<Spell>? TakeOfferedPack(int playerId, string id)
+    {
+        if (!_rewards.TryGetValue(playerId, out var offers)) return null;
+        var taken = _tookReward.TryGetValue(playerId, out var t) ? t : (_tookReward[playerId] = new HashSet<int>());
+        for (int i = 0; i < offers.Count; i++)
+        {
+            if (!offers[i].IsPack || taken.Contains(i)) continue;
+            if (offers[i].PackChoices is { Count: > 0 } choices)
+            {
+                if (choices.FirstOrDefault(o => o.Kind == id) is { } option) { taken.Add(i); return option.Cards; }
+            }
+            else if (id == RewardPackAll) { taken.Add(i); return offers[i].Cards; }
+        }
+        return null;
+    }
+
+    /// <summary>[F3/G10/G11] The LEVEL-UP card picks of <paramref name="step"/> only (<see cref="RewardOffer.ForLevel"/> set), never the win's own reward offer — for a chest's or a dungeon's XP that
+    /// levelled the player up, where the step's own reward is gear/a prize, not a card pick. The seeds are the solo level-up seeds (<see cref="RunRewards.For"/>), so a party of one matches solo.</summary>
+    private IReadOnlyList<RewardOffer> LevelUpOffers(MapNode node, StepResult step) =>
+        RunRewards.For(node, step, _pack, PoolLevelUps).Where(o => o.ForLevel is not null).ToArray();
+
+    /// <summary>[F3/G15] Resolves one player's story choice. A story that gives a PACK is DEFERRED to a U26 kind choice + destination (like the dungeon prize): the node effect is finished but no pack
+    /// cards are granted yet — a kind-choice pack offer (<see cref="RunRewards.StoryPackChoices"/>) is placed in <see cref="_rewards"/>, and the player picks a kind + destination through the Reward
+    /// channel (<see cref="ApplyRewardPick"/>). Every other story reward resolves at once (<see cref="Stories.Resolve"/> with the pool level-ups); a card-reward story then leaves its card to pick.</summary>
+    private void ApplyStoryChoice(Member m, int playerId, MapNode node, int choice)
+    {
+        var story = Stories.For(_storySeed);
+        // [U26, parity with the solo RunEventPage.Choose] A story PACK with a kind to choose (StoryPackChoices non-empty) is DEFERRED: finish the node's story effect but grant no cards yet, and offer the
+        // kind choice + destination through the Reward channel so the chosen kind and destination travel (ApplyRewardPick grants PackOfKind — the SAME cards Stories.Resolve grants for that kind). When NO
+        // kind gives a card, solo falls through to the whole-pool pack (Stories.Resolve, packKind null), so this does too.
+        if (story.Choices[choice].Reward.Kind == StoryRewardKind.Pack && RunRewards.StoryPackChoices(m.Run, node, _pack) is { Count: > 0 } choices)
+        {
+            m.Run = RunEvents.Finished(m.Run, node);
+            _storyGave[playerId] = new StoryResult(new StepResult(m.Run, RunOver: false, OffersReward: true),
+                story.Choices[choice].Result + " A pack of spell cards is yours to choose.", Array.Empty<Spell>());
+            _tookReward.Remove(playerId);
+            _rewards[playerId] = new[] { new RewardOffer(true, Array.Empty<Spell>(), null) { PackChoices = choices } };
+            return;
+        }
+        var result = Stories.Resolve(m.Run, node, _pack, _storySeed, choice, addToDeck: false, packKind: null, levelUps: PoolLevelUps);
+        m.Run = result.Step.Run;
+        _storyGave[playerId] = result;
+        // A card-reward story leaves its card to pick next (reuse the win-reward path); the levels it reached offer their picks too.
+        _tookReward.Remove(playerId);       // [F3/MF1] a fresh offer list for this player starts with nothing taken
+        if (RunRewards.For(node, result.Step, _pack, PoolLevelUps) is { Count: > 0 } offers) _rewards[playerId] = offers;
     }
 
     /// <summary>[F2/V9] A gear action for one player: a bare id is a reward take to the bag (a chest/dungeon pick, unchanged); an <see cref="GearEquip"/>/<see cref="GearUnequip"/>-prefixed id is a backpack

@@ -137,7 +137,15 @@ internal abstract record NetMessage
 
         /// <summary>[F1] How many <see cref="RoguePool"/> chunks carry the host's pool bytes (0 = built-in, none sent). Append-safe: an old message deserializes to 0.</summary>
         public int Chunks { get; init; }
+
+        /// <summary>[F3/G20] For a RESUME (host only, F-q19): each roster player's SAVED run (keyed by their lobby id in <see cref="Players"/>), so every computer rebuilds the run from the SAME
+        /// inputs the start used (seed/pool/roster) and then restores the saved state — the run travels as choice-derived data, never a local file, so every computer reconstructs the identical run.
+        /// Null = a fresh start (the default; append-safe). The party returns to Choosing at each player's saved node.</summary>
+        public IReadOnlyList<RogueSave>? Saves { get; init; }
     }
+
+    /// <summary>[F3/G20] One player's saved run carried in a resume (<see cref="RogueStart.Saves"/>): the player's lobby id and their saved <see cref="Roguelike.Run"/>.</summary>
+    public sealed record RogueSave(int Player, Roguelike.Run Run);
 
     /// <summary>Guest to host (relayed to the others): a player's CHOICE at a node of their run — which reward/bazaar/chest/deck/gear/story/path they picked
     /// (<paramref name="Kind"/>), by id (<paramref name="Picked"/>; a node id as text for a <see cref="RogueChoiceKind.Path"/>). Every computer applies it to its own

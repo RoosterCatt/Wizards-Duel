@@ -27,6 +27,7 @@ public sealed class GuestLobby : Lobby
         public required RoguelikeMode Mode { get; init; }
         public required IReadOnlyList<int> Roster { get; init; }
         public required ContentPack RunPack { get; init; }
+        public IReadOnlyList<NetMessage.RogueSave>? Saves { get; init; }   // [F3/G20] a RESUME: the travelled saved runs, restored when the run begins on RogueGo
     }
     private PendingRun? _pending;
     private readonly Dictionary<int, string> _poolParts = new();   // chunk index -> data, for the run the chunks belong to
@@ -252,8 +253,8 @@ public sealed class GuestLobby : Lobby
                     {
                         Rogue = null;                       // P5b: a finished run makes room for the next one in the same lobby
                         Contest = null;
-                        if (p.Mode == RoguelikeMode.Coop) BeginRogueLocal(p.Run, p.Seed, p.Roster, p.RunPack);
-                        else BeginContestLocal(p.Run, p.Seed, p.Roster, p.RunPack);
+                        if (p.Mode == RoguelikeMode.Coop) BeginRogueLocal(p.Run, p.Seed, p.Roster, p.RunPack, p.Saves);
+                        else BeginContestLocal(p.Run, p.Seed, p.Roster, p.RunPack, p.Saves);
                         _pending = null;
                     }
                 break;
@@ -346,7 +347,7 @@ public sealed class GuestLobby : Lobby
             else (runPack, replyHash) = (Pack, "builtin");                          // no pool: today's built-in pack
 
             _poolParts.Clear(); _poolRun = -1;
-            _pending = new PendingRun { Run = rs.Run, Seed = rs.Seed, Mode = rs.Mode, Roster = rs.Players, RunPack = runPack };
+            _pending = new PendingRun { Run = rs.Run, Seed = rs.Seed, Mode = rs.Mode, Roster = rs.Players, RunPack = runPack, Saves = rs.Saves };
             _line.Send(new NetMessage.RogueReady(rs.Run, replyHash));
         }
     }
