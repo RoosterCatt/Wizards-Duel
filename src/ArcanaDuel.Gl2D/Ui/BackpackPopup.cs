@@ -249,12 +249,16 @@ internal sealed class BackpackPopup : Border
         return b;
     }
 
+    /// <summary>[P4.2] A gear row's height, and the width of the piece's picture in it (the picture keeps the 4 : 3 of the card pictures).</summary>
+    private const double RowHeight = 36, IconWidth = 45;
+
     private Border WornRow(string slot, Gear? piece)
     {
-        var line = new DockPanel { Height = 32 };
+        var line = new DockPanel { Height = RowHeight };
         var kind = Cut(GearText.SlotName(slot), 15, PageParts.Quiet, false, 78);
         DockPanel.SetDock(kind, Dock.Left);
         line.Children.Add(kind);
+        line.Children.Add(piece is null ? new Border { Width = IconWidth + 6 } : RunParts.GearIcon(piece, IconWidth));   // [P4.2] the picture of the piece (an empty slot keeps the room)
         if (piece is not null)
         {
             var off = Small("Take off", () => TakeOff(piece.Id));
@@ -278,7 +282,7 @@ internal sealed class BackpackPopup : Border
 
     private Border BagRow(Gear piece)
     {
-        var line = new DockPanel { Height = 32 };
+        var line = new DockPanel { Height = RowHeight };
         int price = Bazaar.GearSellPrice(RunGear.Price(piece));
         var sell = Small($"Sell {price}", () => Sell(piece.Id));
         var equip = Small("Wear", () => Equip(piece.Id), primary: true);
@@ -293,6 +297,7 @@ internal sealed class BackpackPopup : Border
         var kind = Cut(GearText.SlotName(piece.Slot), 14, PageParts.Quiet, false, 66);
         DockPanel.SetDock(kind, Dock.Left);
         line.Children.Add(kind);
+        line.Children.Add(RunParts.GearIcon(piece, IconWidth));                         // [P4.2]
         line.Children.Add(Cut(piece.Name, 16, Palette.Paper, true));
         bool picked = _selected == piece.Id;
         var row = new HoverRow

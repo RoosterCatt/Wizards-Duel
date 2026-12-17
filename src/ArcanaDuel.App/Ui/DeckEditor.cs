@@ -547,11 +547,12 @@ internal sealed class DeckEditor : Grid
         var words = new StackPanel { Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(name);
         words.Children.Add(from);
-        var line = new DockPanel { Width = 250 };
+        var line = new DockPanel { Width = 290 };
         DockPanel.SetDock(mark, Dock.Left);
         DockPanel.SetDock(number, Dock.Right);
         number.VerticalAlignment = VerticalAlignment.Center;
         line.Children.Add(mark);
+        line.Children.Add(RunParts.GearIcon(piece, 40).With(p => p.Margin = new Thickness(6, 0, 0, 0)));   // [P4.2] the picture of the piece that brings the card
         line.Children.Add(number);
         line.Children.Add(words);
         var tile = new Border

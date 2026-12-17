@@ -23,6 +23,9 @@ internal static class Program
             if (Flag(args, "--figuresheet") is { } figIndex)
                 return Ui.FigureSheet.Run(figIndex + 1 < args.Length ? args[figIndex + 1] : Path.Combine(Environment.CurrentDirectory, "sheets"));
 
+            if (Flag(args, "--gearsheet") is { } gearIndex)
+                return Ui.GearSheet.Run(gearIndex + 1 < args.Length ? args[gearIndex + 1] : Path.Combine(Environment.CurrentDirectory, "sheets"));
+
             if (Flag(args, "--cardsheet") is { } cardIndex)
                 return Ui.CardSheet.Run(cardIndex + 1 < args.Length ? args[cardIndex + 1] : Path.Combine(Environment.CurrentDirectory, "sheets"),
                     cardIndex + 2 < args.Length && int.TryParse(args[cardIndex + 2], out int newest) ? newest : 0);

@@ -1119,6 +1119,7 @@ internal sealed class RunEventPage : ScreenPage
                 DockPanel.SetDock(btn, Dock.Right);
                 line.Children.Add(btn);
                 buttons.Add(($"BazaarSellGear_{id}", btn));
+                line.Children.Add(RunParts.GearIcon(piece, 32));
                 line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(piece.Name, 16, Palette.Paper), piece.Name, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
                 RunParts.GearTip(line, piece, _pack);                       // U1: its stats while the mouse rests on the line
                 sell.Children.Add(line);
