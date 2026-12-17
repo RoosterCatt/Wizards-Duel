@@ -120,11 +120,18 @@ internal sealed class DuelistPlanner
     private readonly bool _inForm;
     private readonly double _oldPact;           // what a new pact costs on top while one is running
 
+    /// <summary>Hard's "no waste": a card that does no damage must STRICTLY beat waiting; it never earns the
+    /// <see cref="Tempo"/> tie-break that lets a near-even card play only to cycle. Also lets a heal be looked
+    /// at (so Hard can heal before a predicted hit). False for Medium, so Medium is unchanged.</summary>
+    private readonly bool _noWaste;
+
     public DuelistPlanner(Combatant me, IReadOnlyList<DuelistOption> options, IReadOnlyList<Combatant> myTeam,
-        IReadOnlyList<Combatant> enemies, Combatant target, GlobalInForce? global = null, double stores = 0.0)
+        IReadOnlyList<Combatant> enemies, Combatant target, GlobalInForce? global = null, double stores = 0.0,
+        bool noWaste = false, IReadOnlyList<string>? enemySchoolsSeen = null)
     {
         _me = me;
         _enemy = target;
+        _noWaste = noWaste;
         // One copy of each is enough to choose from; a second one could not be laid on top of the first anyway.
         _options = me.Cards is null ? options.ToArray()
             : options.DistinctBy(o => (o.SourceId, o.Spell.IsDamaging ? o.Card!.Id : 0, o.Enemies)).ToArray();
@@ -133,7 +140,9 @@ internal sealed class DuelistPlanner
         _effects = _options.Select(o => o.Spell.AllEffects.ToArray()).ToArray();
         _takes = _options.Select(o => TakenBy(o, me, target)).ToArray();
         _rawDamage = _options.Select(o => RawDamage(o.Spell) * (o.Spell.IsX ? UsualX : 1)).ToArray();
-        _enemySchools = enemies.Select(e => e.SchoolId).ToArray();
+        // Which schools the enemy's hits are taken to be. Medium: the enemies' own school. Hard may pass the
+        // schools it has actually SEEN them cast (EnemyModel), so it shields and fears the right school, not a guess.
+        _enemySchools = enemySchoolsSeen is { Count: > 0 } ? enemySchoolsSeen.ToArray() : enemies.Select(e => e.SchoolId).ToArray();
         _others = enemies.Count - 1;
         _share = 1.0 / Math.Max(1, myTeam.Count(c => !c.IsDefeated));
         _income = 1.0 + me.PowerPipChance;
@@ -168,24 +177,51 @@ internal sealed class DuelistPlanner
         };
     }
 
+    /// <summary>Lines (search nodes) evaluated so far by this planner — a bounded, machine-independent count of the
+    /// work done, used by Hard's fixed work budget. Never time.</summary>
+    internal long Nodes { get; private set; }
+
     /// <summary>The first move of the best line, or null to save pips.</summary>
     public DuelistOption? Best()
     {
-        double best = Value(EndTurn(_root), _depth - 1) - Tempo;   // a played card makes room for a new one
+        double wait = Value(EndTurn(_root), _depth - 1);
+        double best = wait - Tempo;   // a played card makes room for a new one
         DuelistOption? choice = null;
         for (int i = 0; i < _options.Length; i++)
         {
             if (!CanUse(_root, i)) continue;
             double v = CastValue(_root, i, _depth);
-            if (v > best) (best, choice) = (v, _options[i]);
+            // No waste (Hard): a non-damaging card gets no Tempo cushion — it must strictly beat waiting. For
+            // Medium (_noWaste false) the floor is best, so this is exactly the old `v > best` on every card.
+            double floor = _noWaste && _rawDamage[i] <= 0 ? wait : best;
+            if (v > floor && v > best) (best, choice) = (v, _options[i]);
         }
         return choice;
     }
 
     // --- the search --------------------------------------------------------------------------------
 
+    /// <summary>The best few first moves (up to <paramref name="k"/>) by line value, highest first, ties by option
+    /// order so the list is the same on every machine. Hard re-ranks these with the enemy's PREDICTED reply.</summary>
+    internal IReadOnlyList<(DuelistOption Option, double Value)> BestFew(int k)
+    {
+        double wait = Value(EndTurn(_root), _depth - 1);
+        double floorDamaging = wait - Tempo;
+        var found = new List<(int Index, DuelistOption Option, double Value)>();
+        for (int i = 0; i < _options.Length; i++)
+        {
+            if (!CanUse(_root, i)) continue;
+            double v = CastValue(_root, i, _depth);
+            double floor = _noWaste && _rawDamage[i] <= 0 ? wait : floorDamaging;
+            if (v > floor) found.Add((i, _options[i], v));
+        }
+        found.Sort((a, b) => { int c = b.Value.CompareTo(a.Value); return c != 0 ? c : a.Index.CompareTo(b.Index); });
+        return found.Take(Math.Max(0, k)).Select(f => (f.Option, f.Value)).ToList();
+    }
+
     private double Value(in State s, int turns)
     {
+        Nodes++;
         if (s.MyHealth <= 0) return Lost(s, turns);
         if (turns == 0) return Estimate(s);
 
@@ -246,6 +282,10 @@ internal sealed class DuelistPlanner
                 case PipsEffect { Count: > 0, Shadow: false } when !atEnemy: return true;
                 case StunEffect when s.EnemyStunned == 0 && !s.EnemyStunBlock: return true;
                 case ReshuffleEffect when s.DeckCards == 0 && _me.Cards is { DiscardPile.Count: > 0 }: return true;
+                // No waste (Hard only): a heal is worth looking at when it would restore something. The strict
+                // "beat waiting" gate in Best()/Value then keeps it only when a hit is coming that makes it pay.
+                case HealEffect when _noWaste && !atEnemy && s.MyHealth < _me.MaxHealth + s.MyAbsorb: return true;
+                case HotEffect when _noWaste && !atEnemy && s.MyHealth < _me.MaxHealth + s.MyAbsorb: return true;
             }
         return false;
     }

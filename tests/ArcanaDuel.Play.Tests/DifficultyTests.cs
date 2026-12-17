@@ -25,7 +25,7 @@ public sealed class DifficultyTests
     [Theory]
     [InlineData(Difficulty.Easy, typeof(GreedyAiController), "greedy")]
     [InlineData(Difficulty.Medium, typeof(DuelistAiController), "duelist")]
-    [InlineData(Difficulty.Hard, typeof(DuelistAiController), "duelist")]       // Hard is the duelist until it has a controller of its own
+    [InlineData(Difficulty.Hard, typeof(HardAiController), "hard")]             // Task 2.2: Hard has its own controller now
     public void The_other_side_gets_the_controller_of_its_difficulty_and_your_own_side_always_the_duelist(Difficulty difficulty, Type controller, string kind)
     {
         var built = Build(Choices(difficulty));
@@ -35,12 +35,13 @@ public sealed class DifficultyTests
     }
 
     [Fact]
-    public void Medium_and_Hard_build_the_same_duel_and_Easy_does_not()
+    public void Each_difficulty_builds_its_own_controller()
     {
-        // CONTROL: the three are not all the same, so the equality below is not vacuous.
+        // Task 2.2: Hard is no longer the duelist. All three differ.
         string Controllers(Difficulty d) { var b = Build(Choices(d)); return string.Join(",", b.State.TeamB.Select(c => b.Controllers[c].GetType().Name)); }
-        Assert.Equal(Controllers(Difficulty.Medium), Controllers(Difficulty.Hard));
+        Assert.NotEqual(Controllers(Difficulty.Medium), Controllers(Difficulty.Hard));
         Assert.NotEqual(Controllers(Difficulty.Medium), Controllers(Difficulty.Easy));
+        Assert.NotEqual(Controllers(Difficulty.Hard), Controllers(Difficulty.Easy));
     }
 
     [Fact]
@@ -59,7 +60,7 @@ public sealed class DifficultyTests
         Assert.Equal(new[] { Difficulty.Hard, Difficulty.Easy, Difficulty.Hard }, plan.SideB.Select(s => s.Difficulty).ToArray());
         Assert.All(plan.SideA, s => Assert.Equal(Difficulty.Medium, s.Difficulty));
         var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new DuelistAiController(Array.Empty<Spell>()));
-        Assert.Equal(new[] { typeof(DuelistAiController), typeof(GreedyAiController), typeof(DuelistAiController) },
+        Assert.Equal(new[] { typeof(HardAiController), typeof(GreedyAiController), typeof(HardAiController) },
             built.State.TeamB.Select(c => built.Controllers[c].GetType()).ToArray());
     }
 
@@ -182,11 +183,15 @@ public sealed class DifficultyTests
     }
 
     [Fact]
-    public void Hard_plays_as_Medium_for_now_and_the_pin_can_tell_Easy_from_Medium()
+    public void Hard_now_plays_differently_from_Medium_and_Easy_and_is_repeatable()
     {
+        // Task 2.2: Hard diverges from Medium. Each difficulty gives its own duel, and Hard is deterministic.
         string medium = Pin(s => Mixed(s, Difficulty.Medium), 12);
-        Assert.Equal(medium, Pin(s => Mixed(s, Difficulty.Hard), 12));
-        Assert.NotEqual(medium, Pin(s => Mixed(s, Difficulty.Easy), 12));          // CONTROL: the hash is not blind to the controller
-        Assert.Equal(medium, Pin(s => Mixed(s, Difficulty.Medium), 12));           // and it is repeatable
+        string hard = Pin(s => Mixed(s, Difficulty.Hard), 12);
+        string easy = Pin(s => Mixed(s, Difficulty.Easy), 12);
+        Assert.NotEqual(medium, hard);
+        Assert.NotEqual(medium, easy);
+        Assert.NotEqual(hard, easy);
+        Assert.Equal(hard, Pin(s => Mixed(s, Difficulty.Hard), 12));               // repeatable: identical seeds -> identical duel
     }
 }

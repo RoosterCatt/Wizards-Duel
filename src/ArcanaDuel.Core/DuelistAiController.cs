@@ -32,7 +32,7 @@ namespace ArcanaDuel.Core;
 /// (8) <b>no restack</b> — never lay a blade/shield/trap whose card is already on that target (it would not
 /// stack). A treasure copy is a different source and does stack.</para>
 /// </summary>
-public sealed class DuelistAiController : IDuelController
+public class DuelistAiController : IDuelController
 {
     /// <summary>At or below this fraction of max health a standing wizard is "in danger" (could fall to one
     /// big level-50 hit, which commonly removes a quarter to a third of a bar).</summary>
@@ -47,7 +47,7 @@ public sealed class DuelistAiController : IDuelController
 
     private static readonly IReadOnlySet<string> NoSchools = new HashSet<string>();
 
-    private readonly IReadOnlyList<Spell> _candidates;
+    private protected readonly IReadOnlyList<Spell> _candidates;
 
     public DuelistAiController(IReadOnlyList<Spell> candidates)
     {
@@ -73,7 +73,7 @@ public sealed class DuelistAiController : IDuelController
 
     // --- top-level decision ------------------------------------------------------------------------
 
-    private DuelAction Choose(DuelState duel, Combatant actor)
+    private protected virtual DuelAction Choose(DuelState duel, Combatant actor)
     {
         ArgumentNullException.ThrowIfNull(duel);
         ArgumentNullException.ThrowIfNull(actor);
@@ -92,7 +92,7 @@ public sealed class DuelistAiController : IDuelController
 
     /// <summary>The wizards it fights. Against a side split in two teams of four (boss-4v8.md) only one team: the one a spell on all enemies
     /// hits when nobody is named (the team with more standing, the first on a tie), so what it plans and what lands agree (OURS, 0.8.3).</summary>
-    private static IReadOnlyList<Combatant> EnemiesOf(DuelState duel, Combatant actor)
+    private protected static IReadOnlyList<Combatant> EnemiesOf(DuelState duel, Combatant actor)
     {
         var all = duel.EnemiesOf(actor).Where(c => c.AsMinion is null).ToList();
         IReadOnlyList<Combatant> wizards = all;
@@ -105,7 +105,7 @@ public sealed class DuelistAiController : IDuelController
         return duel.PacifyRedirected(actor, wizards);
     }
 
-    private IEnumerable<DuelistOption> Options(Combatant actor)
+    private protected IEnumerable<DuelistOption> Options(Combatant actor)
     {
         var cards = actor.Cards;
         return cards is null
@@ -115,7 +115,7 @@ public sealed class DuelistAiController : IDuelController
 
     // --- behaviour 1: lethal now -------------------------------------------------------------------
 
-    private DuelAction? TryLethal(DuelState duel, Combatant actor, IReadOnlyList<DuelistOption> options, IReadOnlyList<Combatant> enemies)
+    private protected DuelAction? TryLethal(DuelState duel, Combatant actor, IReadOnlyList<DuelistOption> options, IReadOnlyList<Combatant> enemies)
     {
         if (enemies.Count == 0) return null;
 
@@ -202,7 +202,7 @@ public sealed class DuelistAiController : IDuelController
 
     /// <summary>Brings a minion when it has none (or room for one more, without sending its own away), the one of the highest rank it can pay for; and gets rid of one of the other side when a
     /// sure hit does it for less than that one's rank.</summary>
-    private DuelAction? TryMinions(DuelState duel, Combatant actor, IReadOnlyList<DuelistOption> options)
+    private protected DuelAction? TryMinions(DuelState duel, Combatant actor, IReadOnlyList<DuelistOption> options)
     {
         if (!duel.WouldReplace(actor))      // none yet, or room for one more (a Myth wizard, item 8): never send its own away
         {
@@ -225,7 +225,7 @@ public sealed class DuelistAiController : IDuelController
     private const double SureEnough = 0.7;
 
     /// <summary>Turns into something else when it has nothing left to hit with and will not be much easier to defeat.</summary>
-    private DuelAction? TryShape(Combatant actor, IReadOnlyList<DuelistOption> options)
+    private protected DuelAction? TryShape(Combatant actor, IReadOnlyList<DuelistOption> options)
     {
         if (actor.Shape is not null || options.Any(o => DuelistPlanner.RawDamage(o.Spell) > 0)) return null;
         var into = options.Where(o => o.Spell.Effects[0] is ShapeEffect s && s.Kind.MaxHealth * 2 >= actor.MaxHealth && Afford(actor, o.Spell))
@@ -309,13 +309,13 @@ public sealed class DuelistAiController : IDuelController
 
     private bool Afford(Combatant a, Spell s) => a.Pips.CanAfford(s);
 
-    private static DuelAction Cast(DuelistOption o, Combatant? target) =>
+    private protected static DuelAction Cast(DuelistOption o, Combatant? target) =>
         o.Card is null ? DuelAction.Cast(o.Real ?? o.Spell, target) : DuelAction.Cast(o.Card, target);
 
-    private static DuelAction Cast(DuelistOption o, IReadOnlyList<Combatant> targets) =>
+    private protected static DuelAction Cast(DuelistOption o, IReadOnlyList<Combatant> targets) =>
         o.Card is null ? DuelAction.CastOn(o.Real ?? o.Spell, targets) : DuelAction.CastOn(o.Card, targets);
 
-    private static Combatant Weakest(IReadOnlyList<Combatant> enemies)
+    private protected static Combatant Weakest(IReadOnlyList<Combatant> enemies)
     {
         enemies = DuelState.Heeding(enemies);
         var weakest = enemies[0];

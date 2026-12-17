@@ -290,16 +290,21 @@ internal static class DuelSetup
     private static IDuelController Computer(ContentPack pack, string school, DuelFormat format, int level, Difficulty difficulty, out string kind)
     {
         var candidates = LegalSchoolSpells(pack, school, format, level);
-        // The injected candidates are only used for a deckless creature; our wizards have hands, so both the
-        // greedy AI and the duelist read the hand (Core: GreedyAiController / DuelistAiController).
-        // Hard plays as Medium (the duelist) until its own controller exists.
-        if (difficulty != Difficulty.Easy)
+        // The injected candidates are only used for a deckless creature; our wizards have hands, so the greedy AI,
+        // the duelist and the hard controller all read the hand (Core: Greedy/Duelist/HardAiController).
+        switch (difficulty)
         {
-            kind = "duelist";
-            return new DuelistAiController(candidates);
+            case Difficulty.Easy:
+                kind = "greedy";
+                return new GreedyAiController(candidates);
+            case Difficulty.Hard:
+                // Priors (Task 2.3, keyed to the human seat) are not wired yet; Hard starts with a blank model.
+                kind = "hard";
+                return new HardAiController(candidates);
+            default:
+                kind = "duelist";
+                return new DuelistAiController(candidates);
         }
-        kind = "greedy";
-        return new GreedyAiController(candidates);
     }
 
     /// <summary>The pack's level-50 character for a school, or null (then the synthesised wizard is used).</summary>
