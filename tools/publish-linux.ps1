@@ -3,7 +3,7 @@
   Publishes the Linux version (the 2D game through our own OpenGL engine) as one .tar.gz for a tester.
 
 .DESCRIPTION
-  Works in Windows PowerShell 5.1 (and 7). The version is <Version> in src\ArcanaDuel.Gl2D\ArcanaDuel.Gl2D.csproj
+  Works in Windows PowerShell 5.1 (and 7). The version is <GameVersion> (else <Version>) in src\ArcanaDuel.Gl2D\ArcanaDuel.Gl2D.csproj
   (0.8.3.1 makes WizardsDuelGL-0.8.3.1-linux-x64.tar.gz). Inside: the folder WizardsDuelGL-<version> with the program
   WizardsDuelGL (one file, .NET inside, the run bit set) and TRY-THIS.txt, what the tester should try and send back.
 
@@ -26,6 +26,9 @@
 .PARAMETER SkipWindowsCheck
   Do not run the --check on Windows first.
 
+.PARAMETER WhatIf
+  Only print the version and the archive that would be made, then exit 0. Builds and writes nothing.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\publish-linux.ps1
 #>
@@ -34,7 +37,8 @@ param(
     [string]$OutputDir,
     [switch]$Replace,
     [string]$Label,
-    [switch]$SkipWindowsCheck
+    [switch]$SkipWindowsCheck,
+    [switch]$WhatIf
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,12 +51,22 @@ if (-not $OutputDir) { $OutputDir = Join-Path $root 'dist\WizardsDuelLinux' }
 $OutputDir = [System.IO.Path]::GetFullPath($OutputDir)
 
 if (-not (Test-Path -LiteralPath $project)) { throw "Cannot find the project: $project" }
-if ([System.IO.File]::ReadAllText($project) -notmatch '<Version>(\d+\.\d+\.\d+(?:\.\d+)?)</Version>') { throw "No <Version> in $project" }
-$version = $Matches[1]
+# The name of the release is <GameVersion> (3 to 5 numbers, 0.8.4.3.1); a project without one uses <Version>.
+$projectText = [System.IO.File]::ReadAllText($project)
+if ($projectText -match '<GameVersion>(\d+(?:\.\d+){2,4})</GameVersion>') { $version = $Matches[1] }
+elseif ($projectText -match '<Version>(\d+(?:\.\d+){2,4})</Version>') { $version = $Matches[1] }
+else { throw "No <GameVersion> or <Version> (x.y.z up to x.y.z.w.v) in $project" }
 if ($Label -and $Label -notmatch '^[A-Za-z0-9._-]+$') { throw "-Label may only hold letters, digits, dot, dash and underscore: '$Label'" }
 $build = if ($Label) { "$version-$Label" } else { $version }
 $archiveName = "WizardsDuelGL-$build-linux-x64.tar.gz"
 $target = Join-Path $OutputDir $archiveName
+
+# -WhatIf: say the version and the file it would make, then stop before anything is built or written.
+if ($WhatIf) {
+    Write-Host "WhatIf: version $version"
+    Write-Host "WhatIf: target  $target"
+    exit 0
+}
 if ((Test-Path -LiteralPath $target) -and -not $Replace -and -not $Label) {
     throw "Version $version is already out: $target. Raise <Version> in ArcanaDuel.Gl2D.csproj, or use -Replace. Nothing was changed."
 }

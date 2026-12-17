@@ -71,7 +71,7 @@ public sealed partial class AppRouter
     private sealed record Joining(Task<(GuestLobby? Lobby, string? WhyNot)> Task, CancellationTokenSource Cancel, OthersPage Page);
 
     /// <summary>The version of this game, written into every replay.</summary>
-    internal static string AppVersion => AppVersions.Label(typeof(AppRouter).Assembly.GetName().Version);
+    internal static string AppVersion => AppVersions.Of(typeof(AppRouter).Assembly);
 
     /// <param name="folder">Where the settings and the players are kept (null: <see cref="GlAppPaths.Folder"/>).</param>
     /// <param name="title">Begin with the title screen (the game itself); false goes straight to sign in or the start screen (as the WPF tests do).</param>

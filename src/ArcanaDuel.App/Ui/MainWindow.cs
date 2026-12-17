@@ -20,7 +20,7 @@ internal sealed partial class MainWindow : Window
     private bool _replaying;            // the duel on the screen is a replay
 
     /// <summary>The version of this game, written into every replay.</summary>
-    internal static string AppVersion => AppVersions.Label(typeof(MainWindow).Assembly.GetName().Version);
+    internal static string AppVersion => AppVersions.Of(typeof(MainWindow).Assembly);
     private readonly PlayerStore _players;
     private Settings _settings;
     private DuelChoices _lastChoices;
