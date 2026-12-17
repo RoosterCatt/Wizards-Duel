@@ -5,13 +5,15 @@ using ArcanaDuel.Core;
 namespace ArcanaDuel.Tests;
 
 /// <summary>
-/// Task 2.2 goldens for <see cref="HardAiController"/>. Hard keeps the duelist's lethal/minion/shape play but drops
-/// the eager "ally below 45% → shield/heal" reflex: every non-lethal card goes through the no-waste look-ahead, it
-/// shields the school it has SEEN the enemy cast, it aims at the most dangerous enemy, and a bounded reply check
-/// stops it swinging into a hit that would kill it.
+/// Goldens for <see cref="HardAiController"/> after P2-tune (user ruling 2026-12-17 "keep improving Hard").
+/// Hard keeps the duelist's (Medium, <see cref="DuelistAiController"/>) lethal/minion/shape play and, tuned for win
+/// rate, ALSO: eager-defends a low ally (restored, change (a)); finishes the weakest enemy (change (b)); and lays the
+/// blades/shields Medium lays instead of over-passing (softened no-waste, change (c)). On top of Medium it adds an
+/// enemy model so it shields the school it has SEEN the enemy cast (not a guess), heals before a predicted charged hit,
+/// and runs a bounded reply check so it will not swing into a hit that would kill it.
 ///
-/// Each test carries a CONTROL that the duelist (Medium, <see cref="DuelistAiController"/>) fails — the two are
-/// driven on the same scripted state and the Medium pick is the wrong one.
+/// Each behaviour test states, in its assertion comment, the move that would be picked WITHOUT the change (so the test
+/// fails if the change is reverted); where Hard now matches Medium the Medium control shows the agreement.
 /// </summary>
 public class HardAiTests
 {
@@ -30,9 +32,6 @@ public class HardAiTests
 
     private static Spell HealSp(string id, int cost, int amount, string school = Fire) =>
         new(id, id, school, cost, 1.0, TargetMode.SelfOrAlly, new SpellEffect[] { new HealEffect(amount) });
-
-    private static Spell Counter(string id, int cost, string vs, string school = Fire) =>
-        new(id, id, school, cost, 1.0, TargetMode.SingleEnemy, new SpellEffect[] { new CounterEffect(vs) });
 
     private static Combatant Actor(int pips = 7, int powerPips = 0, string school = Fire, int maxHealth = 1000) =>
         new("Actor", school, maxHealth, startingPips: pips, startingPowerPips: powerPips);
@@ -95,81 +94,93 @@ public class HardAiTests
         Assert.False(typeof(IDuelWatcher).IsAssignableFrom(typeof(GreedyAiController)));
     }
 
-    // ---- (a) no shield/heal when nothing can hit before it would matter ---------------------------
+    // ---- (a) eager ally defend, restored (user ruling 2026-12-17 "team heals/shields back") ------
 
     [Fact]
-    public void A_does_not_shield_against_an_empty_enemy_that_cannot_hit_while_Medium_wastes_the_shield()
+    public void A_eager_defends_a_low_ally_like_Medium_even_vs_an_enemy_that_has_not_hit()
     {
+        // Actor at 0.35 of its health (Medium's "in danger"), an empty enemy that has thrown nothing.
         var shield = Shield("fire.ice-ward", 1, 0.50, new[] { Ice });
         var bolt = Atk("fire.bolt", 4, 300);
 
         var hardActor = Actor(maxHealth: 1000);
-        Hurt(hardActor, 650);                                   // 0.35: Medium calls this "in danger"
+        Hurt(hardActor, 650);
         var hard = Hard(hardActor, new[] { Foe("Empty", 1000, Ice, powerPips: 0) }, null, shield, bolt);
-        Assert.Equal("fire.bolt", hard.Spell!.Id);              // no hit is coming: Hard presses the attack
+        // (a) restored: TryDefend shields the endangered ally. WITHOUT (a) Hard would press the attack ("fire.bolt"),
+        // because against an empty enemy the look-ahead sees no hit to shield.
+        Assert.Equal("fire.ice-ward", hard.Spell!.Id);
 
         var medActor = Actor(maxHealth: 1000);
         Hurt(medActor, 650);
         var medium = Medium(medActor, new[] { Foe("Empty", 1000, Ice, powerPips: 0) }, shield, bolt);
-        Assert.Equal("fire.ice-ward", medium.Spell!.Id);        // (control) Medium shields anyway, wasting the turn
+        Assert.Equal("fire.ice-ward", medium.Spell!.Id);        // the Medium defence Hard regained
     }
 
-    // ---- (b) shields the school the enemy has ACTUALLY cast, not its own school -------------------
+    // ---- (b) finish the weakest, not the most dangerous ------------------------------------------
 
     [Fact]
-    public void B_shields_the_school_it_saw_the_enemy_cast_while_Medium_guesses_the_enemys_own_school()
+    public void B_finishes_the_weakest_enemy_like_Medium_not_the_most_dangerous()
     {
-        // The enemy IS a Fire wizard but has been throwing Ice. A big hit is loaded, so a shield is worth a turn.
+        var bolt = Atk("fire.bolt", 4, 300);
+        Combatant Weak() => Foe("Weak", 400, Ice, powerPips: 0);        // low health
+        Combatant Danger() => Foe("Danger", 1000, Storm, powerPips: 5); // the big threat
+
+        var hard = Hard(Actor(pips: 5), new[] { Weak(), Danger() }, null, bolt);
+        // (b): aim at the weakest to secure the kill. WITHOUT (b) Hard aimed at the most dangerous ("Danger").
+        Assert.Equal("Weak", hard.Target!.Name);
+
+        var medium = Medium(Actor(pips: 5), new[] { Weak(), Danger() }, bolt);
+        Assert.Equal("Weak", medium.Target!.Name);                     // Medium agrees: lowest health
+    }
+
+    // ---- (c) softened no-waste: play a support card worth a turn rather than bank it --------------
+
+    [Fact]
+    public void C_plays_a_support_card_that_merely_ties_waiting_rather_than_passing()
+    {
+        // Only 1 pip: the bolt is unaffordable, so the single real option is a 1-pip shield whose value just ties
+        // waiting. Softened no-waste plays it (Hard no longer banks a turn it could use); strict no-waste would Pass.
+        var shield = Shield("fire.ice-ward", 1, 0.50, new[] { Ice });
+        var bolt = Atk("fire.bolt", 4, 300);
+
+        var hard = Hard(Actor(pips: 1, maxHealth: 1000), new[] { Foe("Foe", 1000, Ice, powerPips: 1) }, null, shield, bolt);
+        // (c) softened: the shield ties waiting and is played. WITHOUT (c) a non-damaging card had to STRICTLY beat
+        // waiting, so Hard would bank the pip and Pass (Spell == null).
+        Assert.Equal("fire.ice-ward", hard.Spell!.Id);
+    }
+
+    // ---- (model) shields the school it SAW the enemy cast, not the enemy's own school ------------
+
+    [Fact]
+    public void Model_shields_the_school_it_saw_the_enemy_cast_while_Medium_guesses_the_own_school()
+    {
+        // Actor at FULL health (TryDefend does not fire), facing a loaded Fire wizard that has been throwing Ice.
+        // A big hit is coming, so a shield is worth a turn; Hard shields what it SAW (Ice), Medium the own school (Fire).
         Spell IceShield() => Shield("fire.ice-ward", 2, 0.70, new[] { Ice });
         Spell FireShield() => Shield("fire.fire-ward", 2, 0.70, new[] { Fire });
         var bolt = Atk("fire.bolt", 4, 300);
 
-        var hardActor = Actor(maxHealth: 1000);
-        Hurt(hardActor, 650);
-        var loadedHard = Foe("Pyro", 1000, Fire, powerPips: 5);
-        var hard = Hard(hardActor, new[] { loadedHard },
-            ai => Observe(ai, Atk("x.ice", 4, 400, school: Ice), loadedHard, hardActor, 400),
+        var hardActor = Actor(maxHealth: 500);
+        var loaded = Foe("Pyro", 1000, Fire, powerPips: 7);
+        var hard = Hard(hardActor, new[] { loaded },
+            ai => Observe(ai, Atk("x.ice", 4, 400, school: Ice), loaded, hardActor, 400),
             IceShield(), FireShield(), bolt);
-        Assert.Equal("fire.ice-ward", hard.Spell!.Id);          // shields what it has SEEN: Ice
+        Assert.Equal("fire.ice-ward", hard.Spell!.Id);          // shields the SEEN school: Ice
 
-        var medActor = Actor(maxHealth: 1000);
-        Hurt(medActor, 650);
-        var medium = Medium(medActor, new[] { Foe("Pyro", 1000, Fire, powerPips: 5) }, IceShield(), FireShield(), bolt);
+        var medium = Medium(Actor(maxHealth: 500), new[] { Foe("Pyro", 1000, Fire, powerPips: 7) }, IceShield(), FireShield(), bolt);
         Assert.Equal("fire.fire-ward", medium.Spell!.Id);       // (control) Medium guesses the enemy's OWN school: Fire
     }
 
-    // ---- (c) holds a counter for a saved-up big hit on the dangerous enemy ------------------------
+    // ---- (model) heals BEFORE a predicted charged hit, not after ---------------------------------
 
     [Fact]
-    public void C_holds_a_counter_for_the_dangerous_enemys_school_while_Medium_aims_at_the_weak_one()
-    {
-        // Weak enemy: Ice, low health, empty. Dangerous enemy: Storm, loaded. A Storm counter only helps against Storm.
-        Spell StormCounter() => Counter("fire.storm-counter", 2, Storm);
-        var bolt = Atk("fire.bolt", 4, 300);
-
-        Combatant Weak() => Foe("Chip", 700, Ice, powerPips: 0);
-        Combatant Danger() => Foe("Tempest", 1000, Storm, powerPips: 5);
-
-        // Actor small enough that the loaded Storm hit would be lethal, so blocking it is worth more than attacking.
-        var hard = Hard(Actor(maxHealth: 600), new[] { Weak(), Danger() }, null, StormCounter(), bolt);
-        Assert.Equal("fire.storm-counter", hard.Spell!.Id);     // aims at the dangerous Storm wizard and counters it
-
-        var medium = Medium(Actor(maxHealth: 600), new[] { Weak(), Danger() }, StormCounter(), bolt);
-        // (control) Medium aims at the weak Ice wizard, where a Storm counter is useless, so it just attacks.
-        Assert.Equal("fire.bolt", medium.Spell!.Id);
-        Assert.Equal("Chip", medium.Target!.Name);
-    }
-
-    // ---- (d) heals BEFORE a predicted charged hit, not after --------------------------------------
-
-    [Fact]
-    public void D_heals_before_a_loaded_enemys_charged_hit_while_Medium_attacks_until_it_is_hurt()
+    public void Model_heals_before_a_loaded_enemys_charged_hit_while_Medium_attacks_until_it_is_hurt()
     {
         var heal = HealSp("fire.mend", 2, 400);
         var bolt = Atk("fire.bolt", 4, 300);
 
         var hardActor = Actor(maxHealth: 1000);
-        Hurt(hardActor, 400);                                   // 600/1000 = 0.6: NOT in danger by Medium's rule
+        Hurt(hardActor, 400);                                   // 600/1000 = 0.6: NOT "in danger" by Medium's rule
         var hard = Hard(hardActor, new[] { Foe("Loaded", 2000, Ice, powerPips: 5) }, null, heal, bolt);
         Assert.Equal("fire.mend", hard.Spell!.Id);              // foresees the charged hit and heals first
 
@@ -179,29 +190,11 @@ public class HardAiTests
         Assert.Equal("fire.bolt", medium.Spell!.Id);            // (control) not "in danger" yet, so Medium trades blows
     }
 
-    // ---- (e) targets the most dangerous enemy when it can finish nobody ---------------------------
+    // ---- (model) the reply check switches an attack to a shield once it has seen a huge hit ------
 
     [Fact]
-    public void E_aims_at_the_most_dangerous_enemy_while_Medium_always_hits_the_weakest()
+    public void Model_reply_check_switches_an_attack_to_a_shield_once_it_has_seen_the_enemy_hit_huge()
     {
-        var bolt = Atk("fire.bolt", 4, 300);
-        Combatant Weak() => Foe("Weak", 800, Ice, powerPips: 0);
-        Combatant Danger() => Foe("Danger", 1000, Storm, powerPips: 5);
-
-        var hard = Hard(Actor(pips: 5), new[] { Weak(), Danger() }, null, bolt);
-        Assert.Equal("Danger", hard.Target!.Name);              // the loaded wizard is the threat
-
-        var medium = Medium(Actor(pips: 5), new[] { Weak(), Danger() }, bolt);
-        Assert.Equal("Weak", medium.Target!.Name);              // (control) Medium always picks the lowest health
-    }
-
-    // ---- (f) the reply check changes the first move ----------------------------------------------
-
-    [Fact]
-    public void F_the_reply_check_switches_an_attack_to_a_shield_once_it_has_seen_the_enemy_hit_huge()
-    {
-        // Weak own attacks make the planner think the incoming hit is survivable, so it ranks the bolt first.
-        // Once Hard has SEEN the enemy land a huge Ice hit, the reply check sees that bolt is suicide and shields.
         var bolt = Atk("fire.bolt", 4, 400);
         var iceShield = Shield("fire.ice-ward", 2, 0.80, new[] { Ice });
 
@@ -215,7 +208,7 @@ public class HardAiTests
         var warned = Hard(warnedActor, new[] { warnedEnemy },
             ai => Observe(ai, Atk("x.ice", 4, 900, school: Ice), warnedEnemy, warnedActor, 900),
             bolt, iceShield);
-        Assert.Equal("fire.ice-ward", warned.Spell!.Id);        // reply check: the bolt is lethal, the shield survives
+        Assert.Equal("fire.ice-ward", warned.Spell!.Id);        // reply check: the bolt is suicide, the shield survives
     }
 
     private static Combatant SetTo(Combatant c, int health) { Hurt(c, c.Health - health); return c; }
