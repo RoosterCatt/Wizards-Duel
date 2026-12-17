@@ -60,12 +60,21 @@ public sealed class RunPools
     /// <see cref="LevelUps.Normalized"/>). A missing object or sub-key is <see cref="LevelUps.BuiltIn"/>'s value for that field, so a file without it plays as before. Solo play reads it; online play never does.</summary>
     public LevelUps LevelUps { get; }
 
+    /// <summary>[P3.1] One enemy's edit from the pool file's optional <c>enemies</c> section. Each field is null when the file leaves it out (or gives something unusable), and a null field
+    /// keeps the card file's value. <see cref="Deck"/> holds the entries as written (copies above 0); spell ids are checked against the run pack when <see cref="Apply"/> merges them.</summary>
+    public sealed record EnemyEdit(int? Health, int? BandFrom, int? BandTo, IReadOnlyList<DeckCard>? Deck);
+
+    /// <summary>[P3.1] <c>enemies</c> = <c>{ "&lt;character id&gt;": { "health": n, "bandFrom": n, "bandTo": n, "deck": [ {"spell":id,"copies":n} ] } }</c>, every field optional. Empty when the file has
+    /// no such section (then <see cref="Apply"/> changes no enemy at all). An edit that names a character the pack lacks is ignored by <see cref="Apply"/>.</summary>
+    public IReadOnlyDictionary<string, EnemyEdit> EnemyEdits { get; }
+
     private RunPools(
         Dictionary<string, Dictionary<int, List<string>>> spellPools, Dictionary<int, List<string>> spellUniversal,
         Dictionary<string, Dictionary<int, List<string>>> bazaarPools, Dictionary<int, List<string>> bazaarUniversal,
         Dictionary<(string, int, string), int> prices, Dictionary<string, Dictionary<int, List<string>>> gearPools,
         IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors,
-        IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells, LevelUps levelUps)
+        IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells, LevelUps levelUps,
+        IReadOnlyDictionary<string, EnemyEdit> enemyEdits)
     {
         _spellPools = spellPools;
         _spellUniversal = spellUniversal;
@@ -84,6 +93,7 @@ public sealed class RunPools
         EditedSpells = editedSpells;
         CustomSpells = customSpells;
         LevelUps = levelUps;
+        EnemyEdits = enemyEdits;
     }
 
     /// <summary>id -> the lowest lane it sits at in these lanes (a card sits in a pool once, but the min keeps it deterministic if it were listed twice).</summary>
@@ -200,6 +210,7 @@ public sealed class RunPools
         ArgumentNullException.ThrowIfNull(pools);
         var merged = MergeGear(pack, pools.EditedGear, pools.CustomGear);
         merged = MergeSpells(merged, pools);
+        merged = MergeEnemies(merged, pools.EnemyEdits);   // last: a deck card may be any spell of the MERGED pack (edited or custom ones included)
         Attached.AddOrUpdate(merged, pools);
         return merged;
     }
@@ -237,6 +248,33 @@ public sealed class RunPools
         foreach (var s in editedLeveled) if (have.Add(s.Id)) result.Add(s);   // an edited id the pack does not have is added, not lost
         foreach (var s in customLeveled) if (have.Add(s.Id)) result.Add(s);   // new cards after the pack's, so card-file order then custom
         return pack with { Spells = result };
+    }
+
+    /// <summary>[P3.1] The pack with the file's enemy edits applied to its <see cref="ContentPack.Characters"/>, or the SAME pack when there are none (so a file without the section changes
+    /// nothing). Per edit, never throwing: an id the pack lacks is skipped whole; a health that is missing or not above 0 keeps the card file's; a band that is missing either end or has
+    /// from above to keeps the card file's (and a character with no roguelike block has no band to edit); a deck card whose spell is not in <paramref name="pack"/> is dropped and the rest
+    /// kept, and a deck left with no card (or a character with no deck) keeps the original. School is not editable. Everything else of the character and its deck (limits, side deck) is kept.</summary>
+    private static ContentPack MergeEnemies(ContentPack pack, IReadOnlyDictionary<string, EnemyEdit> edits)
+    {
+        if (edits.Count == 0) return pack;
+        var spellIds = pack.Spells.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var result = pack.Characters.Select(c => edits.TryGetValue(c.Id, out var e) ? EditedEnemy(c, e, spellIds) : c).ToList();
+        return pack with { Characters = result };
+    }
+
+    private static CharacterDef EditedEnemy(CharacterDef def, EnemyEdit edit, HashSet<string> spellIds)
+    {
+        var build = def.Build;
+        if (edit.Health is int health && health > 0) build = build with { BaseMaxHealth = health };
+        if (build.Deck is { } deck && edit.Deck is { } wanted)
+        {
+            var cards = wanted.Where(c => spellIds.Contains(c.SpellId)).ToList();
+            if (cards.Count > 0) build = build with { Deck = deck with { Cards = cards } };
+        }
+        var roguelike = def.Roguelike;
+        if (roguelike is not null && edit.BandFrom is int from && edit.BandTo is int to && from <= to)
+            roguelike = roguelike with { BandFrom = from, BandTo = to };
+        return def with { Build = build, Roguelike = roguelike };
     }
 
     // ---------------- the file ----------------
@@ -302,7 +340,8 @@ public sealed class RunPools
                 Pools(Child(bazaar, "pools")), Lanes(Child(bazaar, "universal")),
                 Prices(Child(bazaar, "prices")), GearPools(Child(gear, "pools")),
                 GearList(gear, "edited"), GearList(gear, "custom"), Factors(Child(bazaar, "factors")),
-                SpellList(spells, "edited"), SpellList(spells, "custom"), ReadLevelUps(Child(root, "levelUps")));
+                SpellList(spells, "edited"), SpellList(spells, "custom"), ReadLevelUps(Child(root, "levelUps")),
+                ReadEnemyEdits(Child(root, "enemies")));
         }
         catch { return null; }
     }
@@ -333,6 +372,32 @@ public sealed class RunPools
         }
         return LevelUps.Normalized(every, heal);
     }
+
+    /// <summary>[P3.1] <c>enemies</c> -> character id to <see cref="EnemyEdit"/>. A non-object section or entry is skipped; a field that is not a whole number (or, for a deck card, has a
+    /// non-string spell or copies below 1) is read as left out. Whether the character or spell exists is not known here — <see cref="MergeEnemies"/> checks that against the pack.</summary>
+    private static Dictionary<string, EnemyEdit> ReadEnemyEdits(JsonElement? el)
+    {
+        var map = new Dictionary<string, EnemyEdit>(StringComparer.Ordinal);
+        if (el is { ValueKind: JsonValueKind.Object } obj)
+            foreach (var prop in obj.EnumerateObject())
+            {
+                if (prop.Value.ValueKind != JsonValueKind.Object) continue;
+                List<DeckCard>? deck = null;
+                if (Child(prop.Value, "deck") is { ValueKind: JsonValueKind.Array } arr)
+                {
+                    deck = new List<DeckCard>();
+                    foreach (var card in arr.EnumerateArray())
+                        if (card.ValueKind == JsonValueKind.Object && card.TryGetProperty("spell", out var spell) && spell.ValueKind == JsonValueKind.String
+                            && card.TryGetProperty("copies", out var copies) && copies.ValueKind == JsonValueKind.Number && copies.TryGetInt32(out int n) && n > 0)
+                            deck.Add(new DeckCard(spell.GetString()!, n));
+                }
+                map[prop.Name] = new EnemyEdit(ReadInt(prop.Value, "health"), ReadInt(prop.Value, "bandFrom"), ReadInt(prop.Value, "bandTo"), deck);
+            }
+        return map;
+    }
+
+    private static int? ReadInt(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : null;
 
     private static int ReadWhole(JsonElement obj, string name, int fallback) =>
         obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d) && d >= int.MinValue && d <= int.MaxValue ? (int)Math.Round(d, MidpointRounding.AwayFromZero) : fallback;
