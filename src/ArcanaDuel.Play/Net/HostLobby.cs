@@ -629,7 +629,7 @@ public sealed class HostLobby : Lobby
         {
             StopWatchingLocked();
             _hosted = duel;
-            Duel = duel.Here = new NetDuel(Pack, duel.Id, plan, mine, m =>
+            Duel = duel.Here = new NetDuel(rogue ? RunCards : Pack, duel.Id, plan, mine, m =>
             {
                 HostSends?.Invoke();
                 // The host's own tentative/take-back goes through the judge like a guest's (the host is a person too); everything else is

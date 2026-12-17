@@ -225,7 +225,13 @@ public sealed class RogueSession
 
         if (LeadsToFight(node))
         {
-            _fighting = node;
+            // [bugfix] A "?" (Mystery) node whose roll is an Event-kind fight (Event → Duel or PvPDuel) is fought as THAT event kind, exactly as solo rewrites the node
+            // (RunEventPage.Outcome) before RunDuels.Duel. Rewriting _fighting here routes FightPlan to CoopDuel (not CoopForMystery, whose Event arm throws) and makes the
+            // after-fight XP/reward path read the event node — so a party of one stays byte-identical to solo. A deterministic re-roll means every computer rewrites the same.
+            // Team/Ambush/PvP/Miniboss mysteries keep Kind = Mystery and still go through CoopForMystery.
+            _fighting = node.Kind == EventKind.Mystery && Mystery.Roll(_party[0].Run, node) is { Kind: MysteryKind.Event, Event: EventKind.Duel or EventKind.PvPDuel } outcome
+                ? node with { Kind = outcome.Event.Value }
+                : node;
             _dungeonFight = node.Kind == EventKind.Dungeon ? 0 : -1;    // [W8] a dungeon runs three fights in a row through this fight path
             Phase = RoguePhase.Fighting;
             return;
