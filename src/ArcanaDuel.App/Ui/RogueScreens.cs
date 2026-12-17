@@ -91,6 +91,84 @@ internal static class RogueScreens
         BorderBrush = Theme.Brush(mine ? Sketch.Rim : "#3a6e6f"), Background = Theme.Brush("#2f6162"),
     };
 
+    // ---- [P1] who voted for which room (co-op) ----
+
+    /// <summary>How tall one vote marker is with the gap under it: the map puts the voters of one room in lines of this height.</summary>
+    internal const double VoteSlot = 34;
+
+    /// <summary>A small wizard head, <paramref name="width"/> wide: the hat and face of the <see cref="WizardFigure"/> of the school, in the school's colour, cut from the figure's 100 x 160 frame
+    /// (brim to brim, hat tip to beard: 64 x 84 of it).</summary>
+    internal static FrameworkElement Portrait(string school, double width)
+    {
+        double k = width / 64;
+        string colour = Palette.SchoolColour(school);
+        var figure = new WizardFigure { Width = 100 * k, Height = 160 * k };
+        figure.Set(school, colour, Facing.Away, Pose.Stand);
+        Canvas.SetLeft(figure, -18 * k);
+        Canvas.SetTop(figure, -4 * k);
+        var crop = new Canvas { Width = width, Height = 84 * k, ClipToBounds = true, Background = Theme.Blend(colour, "#0e2426", 0.5) };
+        crop.Children.Add(figure);
+        return new Border { Child = crop, BorderThickness = new Thickness(1), BorderBrush = Theme.Brush(colour), CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
+    }
+
+    /// <summary>One voter of a room: their head and their name on a small plate. Mine is outlined in cream.</summary>
+    internal static FrameworkElement VoteMarker(RogueMember who, bool mine)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(Portrait(who.School, 17));
+        row.Children.Add(PageParts.Text(who.Name, 12, mine ? Sketch.Letters : Palette.Paper, 0, bold: true).With(t =>
+        {
+            t.Margin = new Thickness(4, 0, 3, 0);
+            t.MaxWidth = 72;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            t.TextWrapping = TextWrapping.NoWrap;
+            t.VerticalAlignment = VerticalAlignment.Center;
+        }));
+        var plate = new Border
+        {
+            Child = row, Height = VoteSlot - 2, Margin = new Thickness(2, 0, 2, 2), Padding = new Thickness(1), CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Left,
+            BorderThickness = new Thickness(mine ? 2.5 : 1), BorderBrush = Theme.Brush(mine ? Sketch.Edge : "#3a6e6f"), Background = Theme.Brush("#173a3b"),
+        };
+        AutomationProperties.SetAutomationId(plate, $"Vote_{who.Id}");
+        AutomationProperties.SetName(plate, who.Name + (mine ? " (you)" : ""));
+        return plate;
+    }
+
+    /// <summary>The voters of the view, room by room (the room's node id to the party members who voted for it, in lobby order). A vote of somebody the party does not list is left out.</summary>
+    internal static IEnumerable<(int Node, IReadOnlyList<RogueMember> Voters)> VotersByRoom(RogueView view) =>
+        view.Votes.GroupBy(v => v.Value).OrderBy(g => g.Key)
+            .Select(g => (g.Key, (IReadOnlyList<RogueMember>)g.OrderBy(v => v.Key).Select(v => view.Party.FirstOrDefault(m => m.Id == v.Key)).OfType<RogueMember>().ToList()))
+            .Where(r => r.Item2.Count > 0);
+
+    /// <summary>"The votes" for the page that waits once my vote is in: each room somebody voted for, with who voted for it. Null when nobody has voted.</summary>
+    internal static FrameworkElement? VoteBoard(RogueView view, int myId, double width = 520)
+    {
+        var rooms = VotersByRoom(view).Where(r => view.Me.Map.Nodes.Any(n => n.Id == r.Node)).ToList();
+        if (rooms.Count == 0) return null;
+        var stack = new StackPanel { Width = width, Margin = new Thickness(0, 0, 0, 12) };       // as wide as the party under it
+        stack.Children.Add(PageParts.Text("The votes", 17, Sketch.Letters, 4, bold: true));
+        foreach (var (nodeId, voters) in rooms)
+        {
+            var node = view.Me.Map.Nodes.First(n => n.Id == nodeId);
+            var line = new DockPanel();
+            var picture = RunParts.Picture(node.Kind, view.Me.School, 34);
+            picture.Margin = new Thickness(0, 0, 10, 0);
+            picture.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(picture, Dock.Left);
+            line.Children.Add(picture);
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            words.Children.Add(PageParts.Text($"{RunParts.KindName(node.Kind)}, level {node.Level}", 15, Palette.Paper, 3, bold: true));
+            var heads = new WrapPanel { Orientation = Orientation.Horizontal };
+            foreach (var who in voters) heads.Children.Add(VoteMarker(who, who.Id == myId).With(m => m.Margin = new Thickness(0, 0, 6, 2)));
+            words.Children.Add(heads);
+            line.Children.Add(words);
+            var plate = Plate(line, voters.Any(v => v.Id == myId));
+            AutomationProperties.SetAutomationId(plate, $"VoteRoom_{nodeId}");
+            stack.Children.Add(plate);
+        }
+        return stack;
+    }
+
     /// <summary>The wizard's block (level, health bar, gold) with the active boon under it, for the left board of a competitive page.</summary>
     internal static UIElement Me(RogueView view, bool withBoon = true)
     {
@@ -265,7 +343,9 @@ internal static class RogueScreens
     {
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292));
-        return new RogueBoardPage(title, lead, left, Party(view, myId, 520), back: back);
+        UIElement right = Party(view, myId, 520);
+        if (VoteBoard(view, myId) is { } votes) right = new StackPanel { Children = { votes, right } };      // [P1] my vote is in: who voted for which room, so far
+        return new RogueBoardPage(title, lead, left, right, back: back);
     }
 
     /// <summary>The end of a co-op run: cleared or fallen, with the party as it ended.</summary>

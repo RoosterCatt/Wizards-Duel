@@ -107,7 +107,7 @@ public sealed partial class AppRouter
     {
         if (mMap is not null && ReferenceEquals(current, mMap))
         {
-            if (mView is { Mode: RoguelikeMode.Coop } coop) mMap.SyncRun(coop.Me);          // [F2/V9] the party map's backpack opens on the wizard as Play has it now
+            if (mView is { Mode: RoguelikeMode.Coop } coop) { mMap.SyncRun(coop.Me); mMap.ShowVotes(coop, MyId); }          // [F2/V9] the party map's backpack opens on the wizard as Play has it now; [P1] and who voted for which room
             mMap.ReloadSide();
             if (mReopenBackpack is { } tab && !mMap.BackpackOpen) { mReopenBackpack = null; mMap.OpenBackpack(tab); }      // [F3/G7] the edited deck is Play's now: the backpack opens on it
         }
@@ -431,6 +431,7 @@ public sealed partial class AppRouter
             // [F2/V4] Back returns to the map so the vote can change: the new vote travels like the first (Play keeps only a player's newest vote until the road is taken).
             ShowMulti(() => RogueScreens.CoopWait(mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to pick another road.", back: () => ShowCoopStep(options)));
         };
+        map.ShowVotes(view, MyId);          // [P1] a vote already in (a friend was quicker) is on the map at once
         map.Closed += LeaveMultiRun;
         map.SaveQuitWanted += LeaveMultiRun;
         map.EndRunWanted += LeaveMultiRun;
