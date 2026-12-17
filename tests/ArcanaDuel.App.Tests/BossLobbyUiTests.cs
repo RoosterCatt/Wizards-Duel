@@ -33,7 +33,7 @@ public sealed class BossLobbyUiTests
 
     private static HostLobby Host(string name = "Hosty")
     {
-        var lobby = HostLobby.Open(Pack, name, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, EasyOpponent = true, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
+        var lobby = HostLobby.Open(Pack, name, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, Difficulty = Difficulty.Easy, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
         Assert.True(lobby is not null, why);
         return lobby!;
     }
@@ -53,7 +53,7 @@ public sealed class BossLobbyUiTests
         using var host = Host();
         var ordinary = new LobbyScreen(host);
         Sta.Layout(ordinary, 1280, 720);
-        string ordinaryRules = ordinary.RulesText;                     // "PvP, 2 a side, level 20, gentle computer wizards"
+        string ordinaryRules = ordinary.RulesText;                     // "PvP, 2 a side, level 20, easy computer wizards"
         Assert.Null(ordinary.OpenBossList);                            // CONTROL: the Duel page never opens the list by itself
         Assert.True(ordinary.OrdinaryRulesShown);
 

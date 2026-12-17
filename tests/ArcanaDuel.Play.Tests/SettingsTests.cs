@@ -53,7 +53,7 @@ public sealed class SettingsTests : IDisposable
             LastAddress = "25.1.2.3",
             LastChoices = new DuelChoices
             {
-                PlayerSchool = "storm", OpponentSchool = null, Format = DuelFormat.PvPAlternating, SideSize = 3, Seed = 42, EasyOpponent = true, Level = 120,
+                PlayerSchool = "storm", OpponentSchool = null, Format = DuelFormat.PvPAlternating, SideSize = 3, Seed = 42, Difficulty = Difficulty.Easy, Level = 120,
             },
         };
         Assert.True(s.Save(_dir));          // makes the folder
@@ -66,7 +66,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(DuelFormat.PvPAlternating, back.LastChoices.Format);
         Assert.Equal(42, back.LastChoices.Seed);
         Assert.Equal(120, back.LastChoices.Level);
-        Assert.True(back.LastChoices.EasyOpponent);
+        Assert.Equal(Difficulty.Easy, back.LastChoices.Difficulty);
         Assert.False(File.Exists(File_ + ".tmp"));
     }
 
@@ -118,7 +118,51 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(1, s.LastChoices.SideSize);             // 9 is not 1 to 4
         Assert.Equal(DuelFormat.PvPAlternating, s.LastChoices.Format);
         Assert.Null(s.LastChoices.Seed);                     // a string is not a seed
-        Assert.True(s.LastChoices.EasyOpponent);
+        Assert.Equal(Difficulty.Easy, s.LastChoices.Difficulty);     // the older easyOpponent flag is still read
+    }
+
+    private Settings LoadChoices(string lastChoices)
+    {
+        Write("{\"lastChoices\":{" + lastChoices + "}}");
+        return Settings.Load(_dir);
+    }
+
+    [Fact]
+    public void An_older_easyOpponent_flag_loads_as_Easy_or_Medium_and_a_missing_one_as_Medium()
+    {
+        Assert.Equal(Difficulty.Easy, LoadChoices("\"easyOpponent\":true").LastChoices.Difficulty);
+        Assert.Equal(Difficulty.Medium, LoadChoices("\"easyOpponent\":false").LastChoices.Difficulty);
+        Assert.Equal(Difficulty.Medium, LoadChoices("\"sideSize\":2").LastChoices.Difficulty);                 // neither key: never Easy by accident (default(Difficulty) is Easy)
+        Assert.Equal(Difficulty.Medium, Settings.Load(Path.Combine(_dir, "nothing-here")).LastChoices.Difficulty);   // no file at all
+        Assert.Equal(Difficulty.Medium, new Settings().LastChoices.Difficulty);
+        Assert.Equal(Difficulty.Medium, new DuelChoices().Difficulty);
+    }
+
+    [Fact]
+    public void The_difficulty_name_wins_over_the_older_flag_and_a_bad_one_never_throws()
+    {
+        Assert.Equal(Difficulty.Hard, LoadChoices("\"difficulty\":\"Hard\"").LastChoices.Difficulty);
+        Assert.Equal(Difficulty.Easy, LoadChoices("\"difficulty\":\"easy\"").LastChoices.Difficulty);              // case does not matter
+        Assert.Equal(Difficulty.Hard, LoadChoices("\"difficulty\":\"Hard\",\"easyOpponent\":true").LastChoices.Difficulty);
+        Assert.Equal(Difficulty.Easy, LoadChoices("\"difficulty\":\"Nightmare\",\"easyOpponent\":true").LastChoices.Difficulty);   // unknown name: falls back to the older flag
+        Assert.Equal(Difficulty.Medium, LoadChoices("\"difficulty\":\"Nightmare\"").LastChoices.Difficulty);       // unknown name, no flag: Medium
+        Assert.Equal(Difficulty.Medium, LoadChoices("\"difficulty\":7").LastChoices.Difficulty);                     // a number is not a name
+        Assert.Equal(Difficulty.Medium, LoadChoices("\"difficulty\":\"1\"").LastChoices.Difficulty);                // nor is a numeric string
+        Assert.Equal(Difficulty.Medium, LoadChoices("\"difficulty\":null").LastChoices.Difficulty);
+    }
+
+    [Theory]
+    [InlineData(Difficulty.Easy)]
+    [InlineData(Difficulty.Medium)]
+    [InlineData(Difficulty.Hard)]
+    public void The_difficulty_is_saved_as_its_name_and_comes_back(Difficulty difficulty)
+    {
+        var s = new Settings { LastChoices = new DuelChoices { Difficulty = difficulty } };
+        Assert.True(s.Save(_dir));
+        string text = File.ReadAllText(File_);
+        Assert.Contains($"\"difficulty\": \"{difficulty}\"", text);        // a string, not a number
+        Assert.DoesNotContain("easyOpponent", text);                         // the older key is read, never written
+        Assert.Equal(difficulty, Settings.Load(_dir).LastChoices.Difficulty);
     }
 
     [Fact]

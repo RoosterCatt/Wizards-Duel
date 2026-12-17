@@ -36,7 +36,7 @@ public sealed class GuestLobby : Lobby
     public override int MyId => _id;
 
     private GuestLobby(ContentPack pack, TcpClient client, string name)
-        : base(pack, new LobbyState(DuelFormat.PvE, 1, false, Array.Empty<LobbyPerson>()))
+        : base(pack, new LobbyState(DuelFormat.PvE, 1, Difficulty.Medium, Array.Empty<LobbyPerson>()))
     {
         _name = name;
         _line = new Peer(client, (_, m) => OnMessage(m), _ => OnClosed());

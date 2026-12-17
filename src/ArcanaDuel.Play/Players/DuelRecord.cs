@@ -159,7 +159,7 @@ public sealed class DuelTally
             SideSize = mine.Count,
             Level = _plan.Level,
             Opponent = theirs.Any(s => s.Person is not null) ? OpponentKind.People
-                : theirs.All(s => s.Easy) ? OpponentKind.Gentle : OpponentKind.Hard,
+                : theirs.All(s => s.Difficulty == Difficulty.Easy) ? OpponentKind.Gentle : OpponentKind.Hard,
             School = view.Player.OwnSchoolId,
             Deck = _deck,
             Against = view.People.Where(w => w.Seat.Team == 1).OrderBy(w => w.Seat.Position).Select(w => w.OwnSchoolId).ToArray(),
@@ -191,11 +191,11 @@ public sealed record TournamentRecord
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
 
     /// <summary>The tournament as this person played it; null while they are still in it.</summary>
-    /// <param name="easy">The lobby's computers play simply.</param>
-    public static TournamentRecord? Of(TournamentState? state, int me, int level, bool easy = false) => state?.Find(me) is not { Place: { } place } ? null : new TournamentRecord
+    /// <param name="difficulty">How the lobby's computers play; only Easy counts as Gentle (Medium and Hard are both Hard for the badges).</param>
+    public static TournamentRecord? Of(TournamentState? state, int me, int level, Difficulty difficulty = Difficulty.Medium) => state?.Find(me) is not { Place: { } place } ? null : new TournamentRecord
     {
         WhenUtc = DateTime.UtcNow, Place = place, Entrants = state.Entrants.Count, Lives = state.Rules.Lives, RandomWizards = state.Rules.RandomWizards,
         Level = level, People = state.Entrants.Where(e => e.IsPerson && e.Id != me).Select(e => e.Name).ToArray(),
-        Gentle = easy && !state.Entrants.Any(e => e.IsPerson && e.Id != me),
+        Gentle = difficulty == Difficulty.Easy && !state.Entrants.Any(e => e.IsPerson && e.Id != me),
     };
 }

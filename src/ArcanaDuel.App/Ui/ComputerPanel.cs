@@ -10,7 +10,7 @@ namespace ArcanaDuel.App.Ui;
 
 /// <summary>
 /// The editor of ONE computer wizard (0.8.4.1, item 11): its school (Random or one of the seven), its deck (a random one, or a ready-made or
-/// home-made one of that school) and, where it counts, how it plays (Gentle or Hard; tapping the lit one again leaves it to the lobby's setting).
+/// home-made one of that school) and, where it counts, how it plays (Easy, Medium or Hard; tapping the lit one again leaves it to the lobby's setting).
 /// It is the right-hand column of <see cref="StartScreen"/> made reusable for the boss page (the three helpers) and the lobby (a computer-filled
 /// place). It only shows a <see cref="ComputerPick"/> and hands the changed one on in <see cref="Changed"/>; whoever owns it keeps the picks.
 /// </summary>
@@ -25,14 +25,14 @@ internal sealed class ComputerPanel : StackPanel
     private readonly StartScreen.DeckButton _deck = new("Their deck", "ComputerDeck");
     private readonly Popup _choices = new() { Placement = PlacementMode.Left, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = -6 };
     private readonly StackPanel _deckList = new();
-    private readonly List<(bool Easy, StartScreen.PickButton Pick)> _playPicks = new();
+    private readonly List<(Difficulty Difficulty, StartScreen.PickButton Pick)> _playPicks = new();
     private readonly TextBlock _playsCaption = Theme.Label("", 13, Theme.Body, "#f6e2c0");
     private readonly StackPanel _playBox = new() { Margin = new Thickness(3, 6, 3, 0) };
 
     /// <summary>The player changed what this wizard is: the whole pick, with its place.</summary>
     public event Action<ComputerPick>? Changed;
 
-    /// <param name="plays">Show Gentle and Hard. Off where the computer's play style is not the player's to set (the boss fight's helpers always play well).</param>
+    /// <param name="plays">Show Easy, Medium and Hard. Off where the computer's play style is not the player's to set (the boss fight's helpers always play well).</param>
     public ComputerPanel(bool plays)
     {
         Sketch.OnBoard(_name);
@@ -76,17 +76,18 @@ internal sealed class ComputerPanel : StackPanel
             _playsCaption.HorizontalAlignment = HorizontalAlignment.Center;
             _playsCaption.Margin = new Thickness(0, 0, 0, 5);
             _playBox.Children.Add(_playsCaption);
-            var row = new UniformGrid { Columns = 2 };
-            foreach (var (easy, text, tip) in new[]
+            var row = new UniformGrid { Columns = 3 };
+            foreach (var (difficulty, text, tip) in new[]
                      {
-                         (true, "Gentle", "This wizard plays simply. Click again to leave it to the lobby's Computer wizards setting."),
-                         (false, "Hard", "This wizard thinks ahead. Click again to leave it to the lobby's Computer wizards setting."),
+                         (Difficulty.Easy, "Easy", "This wizard plays simply. Click again to leave it to the lobby's Computer wizards setting."),
+                         (Difficulty.Medium, "Medium", "This wizard thinks ahead. Click again to leave it to the lobby's Computer wizards setting."),
+                         (Difficulty.Hard, "Hard", "This wizard thinks ahead and reads how you play. Click again to leave it to the lobby's Computer wizards setting."),
                      })
             {
                 var pick = new StartScreen.PickButton(text, minWidth: 40, tip: tip);
-                pick.Tapped += () => Set(_pick with { Easy = _pick.Easy == easy ? null : easy });
+                pick.Tapped += () => Set(_pick with { Difficulty = _pick.Difficulty == difficulty ? null : difficulty });
                 AutomationProperties.SetAutomationId(pick, $"Computer{text}");
-                _playPicks.Add((easy, pick));
+                _playPicks.Add((difficulty, pick));
                 row.Children.Add(pick);
             }
             _playBox.Children.Add(row);
@@ -94,7 +95,7 @@ internal sealed class ComputerPanel : StackPanel
         }
     }
 
-    /// <summary>Whether Gentle and Hard are shown (the lobby hides them in a boss fight; no effect on a panel made without them).</summary>
+    /// <summary>Whether Easy, Medium and Hard are shown (the lobby hides them in a boss fight; no effect on a panel made without them).</summary>
     internal bool PlaysShown
     {
         get => _playBox.Visibility == Visibility.Visible;
@@ -107,8 +108,8 @@ internal sealed class ComputerPanel : StackPanel
     /// <summary>The school tiles with their pick (null = Random), for a test.</summary>
     internal IReadOnlyList<(string? School, StartScreen.SchoolTile Tile)> Tiles => _tiles;
 
-    /// <summary>Gentle and Hard, for a test (empty when the panel has no play style).</summary>
-    internal IReadOnlyList<(bool Easy, StartScreen.PickButton Pick)> PlayPicks => _playPicks;
+    /// <summary>Easy, Medium and Hard, for a test (empty when the panel has no play style).</summary>
+    internal IReadOnlyList<(Difficulty Difficulty, StartScreen.PickButton Pick)> PlayPicks => _playPicks;
 
     /// <summary>Shows a computer wizard.</summary>
     /// <param name="name">Who it is: "Helper 1", "Computer 3".</param>
@@ -132,8 +133,8 @@ internal sealed class ComputerPanel : StackPanel
         foreach (var (school, tile) in _tiles) tile.On = Same(school, _pick.School);
         _deck.Show(_pick.Deck, "A random one", tip: _pick.School is null ? "A random school plays a random deck. Pick a school to pick its deck."
             : "Click to pick the deck this wizard plays.");
-        _playsCaption.Text = _pick.Easy is null ? "Plays as the lobby says" : "Plays, this one only";
-        foreach (var (easy, pick) in _playPicks) pick.On = _pick.Easy == easy;
+        _playsCaption.Text = _pick.Difficulty is null ? "Plays as the lobby says" : "Plays, this one only";
+        foreach (var (difficulty, pick) in _playPicks) pick.On = _pick.Difficulty == difficulty;
     }
 
     private void Set(ComputerPick pick)

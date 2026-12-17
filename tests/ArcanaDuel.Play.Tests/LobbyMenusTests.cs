@@ -19,7 +19,7 @@ public sealed class LobbyMenusTests : IDisposable
 
     private HostLobby Alone(int side = 2, DuelFormat format = DuelFormat.PvPAlternating, bool easy = true)
     {
-        var lobby = HostLobby.Alone(Pack, "Hosty", new DuelChoices { Format = format, SideSize = side, EasyOpponent = easy, PlayerSchool = "fire", Level = 20 }, out string? why);
+        var lobby = HostLobby.Alone(Pack, "Hosty", new DuelChoices { Format = format, SideSize = side, Difficulty = easy ? Difficulty.Easy : Difficulty.Medium, PlayerSchool = "fire", Level = 20 }, out string? why);
         Assert.True(lobby is not null, why);
         _open.Add(lobby);
         return lobby;
@@ -27,7 +27,7 @@ public sealed class LobbyMenusTests : IDisposable
 
     private HostLobby Host(int side = 2)
     {
-        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = side, EasyOpponent = true, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
+        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = side, Difficulty = Difficulty.Easy, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
         Assert.True(lobby is not null, why);
         _open.Add(lobby);
         return lobby;
@@ -102,29 +102,29 @@ public sealed class LobbyMenusTests : IDisposable
     {
         var deck = ReadyDeck("storm");
         var seats = new[] { new LobbyPerson(0, "P0", "fire", new Seat(0, 0), true, false), new LobbyPerson(1, "P1", "ice", new Seat(1, 0), true, false) };
-        var plain = new LobbyState(DuelFormat.PvE, 3, Easy: true, seats);
-        var set = plain with { Computers = new[] { new ComputerPick(new Seat(0, 1), "storm", deck, Easy: false), new ComputerPick(new Seat(1, 2), "life", Easy: false) } };
+        var plain = new LobbyState(DuelFormat.PvE, 3, Difficulty: Difficulty.Easy, seats);
+        var set = plain with { Computers = new[] { new ComputerPick(new Seat(0, 1), "storm", deck, Difficulty: Difficulty.Medium), new ComputerPick(new Seat(1, 2), "life", Difficulty: Difficulty.Medium) } };
 
         var before = plain.Plan(7);
         var after = set.Plan(7);
         // The seat set by the host: its school, its deck of that school, how it plays.
-        Assert.Equal(("storm", deck.Id, false), (after.SideA[1].School, after.SideA[1].Deck!.Id, after.SideA[1].Easy));
-        Assert.Equal(("life", null, false), (after.SideB[2].School, after.SideB[2].Deck?.Id, after.SideB[2].Easy));
+        Assert.Equal(("storm", deck.Id, Difficulty.Medium), (after.SideA[1].School, after.SideA[1].Deck!.Id, after.SideA[1].Difficulty));
+        Assert.Equal(("life", null, Difficulty.Medium), (after.SideB[2].School, after.SideB[2].Deck?.Id, after.SideB[2].Difficulty));
         // Every other seat is what it was without the picks (random school, the lobby's Easy flag: people on both sides, so all computers play simply).
         Assert.Equal(before.SideA[0], after.SideA[0]);
         Assert.Equal(before.SideA[2], after.SideA[2]);
         Assert.Equal(before.SideB[0], after.SideB[0]);
         Assert.Equal(before.SideB[1], after.SideB[1]);
         // CONTROL: without the picks the seat is the plain computer (no school, no deck, the lobby's Easy flag), so the picks above are what set them.
-        Assert.Equal((null, null, true), (before.SideA[1].School, before.SideA[1].Deck, before.SideA[1].Easy));
-        Assert.Equal((null, true), (before.SideB[2].School, before.SideB[2].Easy));
+        Assert.Equal((null, null, Difficulty.Easy), (before.SideA[1].School, before.SideA[1].Deck, before.SideA[1].Difficulty));
+        Assert.Equal((null, Difficulty.Easy), (before.SideB[2].School, before.SideB[2].Difficulty));
     }
 
     [Fact]
     public void A_pick_never_lands_on_a_seat_with_a_person_and_a_deck_of_another_school_is_not_used()
     {
         var seats = new[] { new LobbyPerson(0, "P0", "fire", new Seat(0, 0), true, false), new LobbyPerson(1, "P1", "ice", new Seat(1, 0), true, false) };
-        var state = new LobbyState(DuelFormat.PvE, 2, Easy: false, seats)
+        var state = new LobbyState(DuelFormat.PvE, 2, Difficulty: Difficulty.Medium, seats)
         {
             Computers = new[]
             {
@@ -146,9 +146,9 @@ public sealed class LobbyMenusTests : IDisposable
         var free = new Seat(1, 1);
         while (host.TryTake() is not null) { }
 
-        host.SetComputer(free, new ComputerPick(new Seat(0, 0), "storm", deck, Easy: false));        // the place asked for counts, whatever the pick says
+        host.SetComputer(free, new ComputerPick(new Seat(0, 0), "storm", deck, Difficulty: Difficulty.Medium));        // the place asked for counts, whatever the pick says
         var set = Assert.Single(host.State.Computers!);
-        Assert.Equal((free, "storm", deck.Id, false), (set.Seat, set.School, set.Deck!.Id, set.Easy));
+        Assert.Equal((free, "storm", deck.Id, (Difficulty?)Difficulty.Medium), (set.Seat, set.School, set.Deck!.Id, set.Difficulty));
         Assert.IsType<LobbyEvent.Changed>(host.TryTake());
 
         // The places it must not take: where the host sits, outside the circle, another team.
@@ -163,8 +163,8 @@ public sealed class LobbyMenusTests : IDisposable
         // left out too; a second pick for the place replaces the first.
         host.SetComputer(free, new ComputerPick(free, "shadow", deck));
         Assert.Null(host.State.Computers);
-        host.SetComputer(free, new ComputerPick(free, "life", deck, Easy: true));
-        Assert.Equal(("life", null, true), (host.State.Computers![0].School, host.State.Computers[0].Deck?.Id, host.State.Computers[0].Easy));
+        host.SetComputer(free, new ComputerPick(free, "life", deck, Difficulty: Difficulty.Easy));
+        Assert.Equal(("life", null, (Difficulty?)Difficulty.Easy), (host.State.Computers![0].School, host.State.Computers[0].Deck?.Id, host.State.Computers[0].Difficulty));
 
         // A pick that sets nothing clears the place.
         host.SetComputer(free, new ComputerPick(free));
@@ -179,18 +179,18 @@ public sealed class LobbyMenusTests : IDisposable
         await Until(() => host.State.People.Count == 2, "Ben is there");
         var deck = ReadyDeck("storm");
         var free = host.State.People.Single(p => !p.IsHost).Place.Team == 0 ? new Seat(1, 1) : new Seat(0, 1);
-        host.SetComputer(free, new ComputerPick(free, "storm", deck, Easy: false));
+        host.SetComputer(free, new ComputerPick(free, "storm", deck, Difficulty: Difficulty.Medium));
         await Until(() => guest.State.Computers is { Count: 1 }, "Ben sees the computer");               // CONTROL: without the serialized property this stays null
         var seen = guest.State.Computers![0];
-        Assert.Equal((free, "storm", deck.Id, false), (seen.Seat, seen.School, seen.Deck!.Id, seen.Easy));
+        Assert.Equal((free, "storm", deck.Id, (Difficulty?)Difficulty.Medium), (seen.Seat, seen.School, seen.Deck!.Id, seen.Difficulty));
 
         guest.SetReady(true);
         await Until(() => host.State.WhyNotStart() is null, "everybody is ready");
         Assert.Null(host.StartDuel(seed: 11));
         LobbyEvent.DuelStarted? mine = null, theirs = null;
         await Until(() => (mine = host.TryTake() as LobbyEvent.DuelStarted ?? mine) is not null && (theirs = guest.TryTake() as LobbyEvent.DuelStarted ?? theirs) is not null, "both duels start");
-        (string?, string?, bool) Of(DuelPlan plan) => (plan.At(free).School, plan.At(free).Deck?.Id, plan.At(free).Easy);
-        Assert.Equal(("storm", deck.Id, false), Of(mine!.Plan));
+        (string?, string?, Difficulty) Of(DuelPlan plan) => (plan.At(free).School, plan.At(free).Deck?.Id, plan.At(free).Difficulty);
+        Assert.Equal(("storm", deck.Id, Difficulty.Medium), Of(mine!.Plan));
         Assert.Equal(Of(mine.Plan), Of(theirs!.Plan));
     }
 
@@ -198,11 +198,11 @@ public sealed class LobbyMenusTests : IDisposable
     public void The_plan_derives_only_from_the_state_and_the_seed()
     {
         var seats = new[] { new LobbyPerson(0, "P0", "fire", new Seat(0, 0), true, false), new LobbyPerson(1, "P1", "ice", new Seat(1, 0), true, false) };
-        LobbyState Make() => new(DuelFormat.PvE, 3, Easy: true, seats)
+        LobbyState Make() => new(DuelFormat.PvE, 3, Difficulty: Difficulty.Easy, seats)
         {
-            Computers = new[] { new ComputerPick(new Seat(0, 2), "myth", Easy: false), new ComputerPick(new Seat(1, 1), null, Easy: true) },
+            Computers = new[] { new ComputerPick(new Seat(0, 2), "myth", Difficulty: Difficulty.Medium), new ComputerPick(new Seat(1, 1), null, Difficulty: Difficulty.Easy) },
         };
-        (string?, string?, bool)[] Of(DuelPlan p) => p.SideA.Concat(p.SideB).Select(s => (s.School, s.Person, s.Easy)).ToArray();
+        (string?, string?, Difficulty)[] Of(DuelPlan p) => p.SideA.Concat(p.SideB).Select(s => (s.School, s.Person, s.Difficulty)).ToArray();
         var a = DuelSetup.DealRandomDecks(Pack, Make().Plan(21), Array.Empty<Deck>(), _ => false);
         var b = DuelSetup.DealRandomDecks(Pack, Make().Plan(21), Array.Empty<Deck>(), _ => false);
         Assert.Equal(Of(a), Of(b));
@@ -219,12 +219,12 @@ public sealed class LobbyMenusTests : IDisposable
     {
         var deck = ReadyDeck("ice");
         var host = new[] { new LobbyPerson(0, "P0", "fire", new Seat(0, 0), true, false) };
-        var plain = new LobbyState(DuelFormat.PvE, BossFights.Wizards, Easy: true, host) { Boss = BossMode.Standard };
-        var set = plain with { Computers = new[] { new ComputerPick(new Seat(0, 2), "ice", deck, Easy: true), new ComputerPick(new Seat(1, 0), "life") } };
+        var plain = new LobbyState(DuelFormat.PvE, BossFights.Wizards, Difficulty: Difficulty.Easy, host) { Boss = BossMode.Standard };
+        var set = plain with { Computers = new[] { new ComputerPick(new Seat(0, 2), "ice", deck, Difficulty: Difficulty.Easy), new ComputerPick(new Seat(1, 0), "life") } };
 
         var before = plain.Plan(9);
         var after = set.Plan(9);
-        Assert.Equal(("ice", deck.Id, false), (after.SideA[2].School, after.SideA[2].Deck!.Id, after.SideA[2].Easy));      // a leftover Easy pick does not count: the helpers of a boss fight always play well
+        Assert.Equal(("ice", deck.Id, Difficulty.Medium), (after.SideA[2].School, after.SideA[2].Deck!.Id, after.SideA[2].Difficulty));      // a leftover Easy pick does not count: the helpers of a boss fight always play well
         Assert.Equal(before.SideA[1], after.SideA[1]);
         Assert.Equal(before.SideA[3], after.SideA[3]);
         Assert.Equal(before.SideB, after.SideB);                                                      // the bosses are never touched, nor is a pick on their side

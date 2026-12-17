@@ -65,7 +65,7 @@ public sealed class SameCardTests
             Deck Of(string school, params (string Id, int N)[] cards) =>
                 cards.SelectMany(c => Enumerable.Repeat(c.Id, c.N)).Aggregate(DeckRules.New("own.1", "Test", school), (d, id) => DeckRules.Add(d, pack.Spell(id), false));
             var plan = new DuelPlan(DuelFormat.PvPAlternating, 4, new[] { new SeatPlan("myth", "Me") { Deck = Of("myth", (attack, 6)) } },
-                new[] { new SeatPlan("ice", Easy: true) { Deck = Of("ice", ("myth.stonewrap", 4)) } });
+                new[] { new SeatPlan("ice", Difficulty: Difficulty.Easy) { Deck = Of("ice", ("myth.stonewrap", 4)) } });
             var steps = new List<DuelStep>();
             using var session = DuelSession.Start(pack, plan, new Seat(0, 0), null);
             for (int waits = 0; waits < 4000 && !steps.OfType<DuelStep.Cast>().Any(c => c.Spell.Id == attack && c.Outcome == CastOutcome.Resolved);)

@@ -2,6 +2,11 @@ using ArcanaDuel.Core;
 
 namespace ArcanaDuel.Play;
 
+/// <summary>How a computer wizard plays. Easy = the simple (greedy) controller; Medium = the duelist; Hard = the duelist for now (a stronger
+/// controller comes later). <c>default(Difficulty)</c> is <see cref="Easy"/> (0) but every default in the game is <see cref="Medium"/>: give every
+/// field an explicit <c>= Difficulty.Medium</c> and read a missing or unknown value as Medium, never as Easy.</summary>
+public enum Difficulty { Easy, Medium, Hard }
+
 /// <summary>A place in the circle. Team 0 is the player's side. Position 0 to 3.</summary>
 public readonly record struct Seat(int Team, int Position);
 
@@ -20,8 +25,8 @@ public sealed record DuelChoices
     public GameRules Rules { get; init; } = new();
     /// <summary>null = new one each duel; kept in the log so a duel can be repeated.</summary>
     public int? Seed { get; init; }
-    /// <summary>The other side uses the simple (greedy) controller instead of the duelist. Your own side always uses the duelist.</summary>
-    public bool EasyOpponent { get; init; }
+    /// <summary>How the other side plays: Easy = the simple (greedy) controller, Medium and Hard = the duelist (for now). Your own side always uses the duelist.</summary>
+    public Difficulty Difficulty { get; init; } = Difficulty.Medium;
     /// <summary>The player's username, shown on the player's own wizard. null = the wizard's own name. Not remembered with the choices.</summary>
     public string? PlayerName { get; init; }
     /// <summary>The player's deck for each school. null, or no deck for the school = a ready-made one. A random school comes with a random
@@ -43,14 +48,14 @@ public sealed record DuelChoices
 /// <summary>One computer wizard as the player set it. <paramref name="Seat"/>: side 0 is the player's own (place 0 is the player).</summary>
 /// <param name="School">null = random.</param>
 /// <param name="Deck">null = a random deck of the school; a deck of another school is not used.</param>
-/// <param name="Easy">null = as the Opponent choice says (the player's own side always plays well).</param>
-public sealed record ComputerPick(Seat Seat, string? School = null, Deck? Deck = null, bool? Easy = null);
+/// <param name="Difficulty">null = as the Opponent choice says (the player's own side always plays well).</param>
+public sealed record ComputerPick(Seat Seat, string? School = null, Deck? Deck = null, Difficulty? Difficulty = null);
 
 /// <summary>One place in the circle of a duel that several people can share.</summary>
 /// <param name="School">One of the seven main schools, or null for a random one (drawn from the duel's seed).</param>
 /// <param name="Person">The username of the person who plays it, or null for the computer.</param>
-/// <param name="Easy">A computer wizard plays simply.</param>
-public sealed record SeatPlan(string? School, string? Person = null, bool Easy = false)
+/// <param name="Difficulty">How a computer wizard plays (Easy = simply).</param>
+public sealed record SeatPlan(string? School, string? Person = null, Difficulty Difficulty = Difficulty.Medium)
 {
     /// <summary>The cards of this wizard. null = one of the school's ready-made decks, drawn from the duel's seed.</summary>
     public Deck? Deck { get; init; }

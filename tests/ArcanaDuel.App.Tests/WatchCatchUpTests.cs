@@ -16,7 +16,7 @@ public sealed class WatchCatchUpTests
 
     private static Replay RecordDuel(int seed)
     {
-        using var live = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = seed, EasyOpponent = true });
+        using var live = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = seed, Difficulty = Difficulty.Easy });
         new AutoPlayer(live, AutoPlayer.Policy.Sensible, seed).Run(TimeSpan.FromSeconds(25));
         return live.Record("Watched", "test");
     }

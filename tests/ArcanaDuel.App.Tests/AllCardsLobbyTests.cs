@@ -184,7 +184,7 @@ public sealed class AllCardsLobbyTests : IDisposable
                 CardsAndBack<LobbyScreen>(guest, host, 2);
 
                 // The connection really is alive: what the host sets reaches the guest after the trip over the cards.
-                ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, 2, easy: false);
+                ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, 2, difficulty: Difficulty.Medium);
                 Assert.True(Sta.Pump(() => guest.Lobby!.State.SideSize == 2 && guest.Lobby.State.Format == DuelFormat.PvPAlternating, Wait), "the guest still hears the host");
             }
             finally { guest.SaveAndClose(); host.SaveAndClose(); }

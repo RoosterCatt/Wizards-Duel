@@ -199,10 +199,10 @@ public sealed class TournamentScreen : LobbyPage
         if (why is not null) PageParts.Say(_hint, why);
     }
 
-    private void SetRules(DuelFormat? format = null, int? size = null, bool? easy = null, int? level = null)
+    private void SetRules(DuelFormat? format = null, int? size = null, Difficulty? difficulty = null, int? level = null)
     {
         var s = _lobby.State;
-        _host?.SetRules(format ?? s.Format, size is { } n ? n / 2 : s.SideSize, easy ?? s.Easy, level);
+        _host?.SetRules(format ?? s.Format, size is { } n ? n / 2 : s.SideSize, difficulty ?? s.Difficulty, level);
     }
 
     // ---- what changes ----
@@ -304,7 +304,7 @@ public sealed class TournamentScreen : LobbyPage
                          rules.Draft is { } d ? $"A draft: {d.Packs} packs, {d.Minutes} minutes to build"
                              : rules.RandomWizards ? "A random wizard for every duel" : "Everybody picks their wizards",
                          $"{(state.Format == DuelFormat.PvE ? "PvE" : "PvP")}, level {state.Level}",
-                         $"{(state.Easy ? "Gentle" : "Hard")} computer wizards",
+                         $"{state.Difficulty} computer wizards",
                      })
                 rulesBody.Children.Add(PageParts.Text(line, 17, Palette.Paper, 5));
             rulesBody.Children.Add(PageParts.Text(_host is not null ? "The rules are locked until the tournament is over." : "The host chooses the rules.", 14));
@@ -637,8 +637,9 @@ public sealed class TournamentScreen : LobbyPage
         var level = new LevelPick { Level = state.Level, Margin = new Thickness(0, 0, 0, 8) };
         level.Changed += n => SetRules(level: n);
         body.Children.Add(level);
-        Group("Computer wizards", state.Easy, e => SetRules(easy: e),
-            (true, "Gentle", "They play simply."), (false, "Hard", "They think ahead."));
+        Group("Computer wizards", state.Difficulty, d => SetRules(difficulty: d),
+            (Difficulty.Easy, "Easy", "They play simply."), (Difficulty.Medium, "Medium", "They think ahead."),
+            (Difficulty.Hard, "Hard", "They think ahead and read how you play."));
     }
 
     /// <summary>The counter of packs, when the host's rules show one (for tests).</summary>

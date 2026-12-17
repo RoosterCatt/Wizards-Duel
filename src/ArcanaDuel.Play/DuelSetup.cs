@@ -141,8 +141,8 @@ internal static class DuelSetup
             Badge = choices.PlayerBadge, Look = choices.PlayerLooks?.GetValueOrDefault(player),
         } };
         for (int i = 1; i < side; i++) sideA.Add(new(Resolve(null, pick)));   // your side always plays well
-        var sideB = new List<SeatPlan> { new(opponent, Easy: choices.EasyOpponent) };
-        for (int i = 1; i < side; i++) sideB.Add(new(Resolve(null, pick), Easy: choices.EasyOpponent));
+        var sideB = new List<SeatPlan> { new(opponent, Difficulty: choices.Difficulty) };
+        for (int i = 1; i < side; i++) sideB.Add(new(Resolve(null, pick), Difficulty: choices.Difficulty));
         // What the player set comes on top: the dice above are rolled all the same, so the other places stay what that seed gives.
         foreach (var set in choices.Computers ?? Array.Empty<ComputerPick>())
         {
@@ -151,7 +151,7 @@ internal static class DuelSetup
             var seat = seats[set.Seat.Position];
             if (IsMainSchool(set.School)) seat = seat with { School = set.School };
             if (set.Deck is { } deck && deck.School == seat.School) seat = seat with { Deck = deck };
-            if (set.Easy is { } easy && set.Seat.Team == 1) seat = seat with { Easy = easy };
+            if (set.Difficulty is { } difficulty && set.Seat.Team == 1) seat = seat with { Difficulty = difficulty };
             seats[set.Seat.Position] = seat;
         }
         var plan = new DuelPlan(choices.Format, seed, sideA, sideB)
@@ -240,7 +240,7 @@ internal static class DuelSetup
                 if (seats[i].Person is not null) controllers[c] = person(new Seat(team, i));
                 else
                 {
-                    controllers[c] = Computer(pack, school, plan.Format, seatLevel, seats[i].Easy, out string kind);
+                    controllers[c] = Computer(pack, school, plan.Format, seatLevel, seats[i].Difficulty, out string kind);
                     if (team != own.Team) opponentKind = kind;
                 }
                 wizards.Add(c);
@@ -280,19 +280,20 @@ internal static class DuelSetup
 
     /// <summary>The computer that plays on for somebody who went away.</summary>
     public static IDuelController TakeOver(ContentPack pack, string school, DuelFormat format, int level) =>
-        Computer(pack, school, format, WizardLevels.Fit(level), easy: false, out _);
+        Computer(pack, school, format, WizardLevels.Fit(level), Difficulty.Medium, out _);
 
     public static bool IsMainSchool(string? school) => school is not null && MainSchools.Contains(school);
 
     private static string Resolve(string? school, Random pick) =>
         IsMainSchool(school) ? school! : MainSchools[pick.Next(MainSchools.Length)];
 
-    private static IDuelController Computer(ContentPack pack, string school, DuelFormat format, int level, bool easy, out string kind)
+    private static IDuelController Computer(ContentPack pack, string school, DuelFormat format, int level, Difficulty difficulty, out string kind)
     {
         var candidates = LegalSchoolSpells(pack, school, format, level);
         // The injected candidates are only used for a deckless creature; our wizards have hands, so both the
         // greedy AI and the duelist read the hand (Core: GreedyAiController / DuelistAiController).
-        if (!easy)
+        // Hard plays as Medium (the duelist) until its own controller exists.
+        if (difficulty != Difficulty.Easy)
         {
             kind = "duelist";
             return new DuelistAiController(candidates);

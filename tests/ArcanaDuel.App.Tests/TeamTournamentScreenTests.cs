@@ -288,7 +288,7 @@ public sealed class TeamTournamentScreenTests
         var rules = new TournamentRules(lives) { TeamSize = 2 };
         alone.SetTournament(rules);
         IReadOnlyList<WizardChoice> Wizards() => new[] { new WizardChoice(null), new WizardChoice(null), new WizardChoice(null) };
-        var t = new Tournament(pack, rules, DuelFormat.PvPAlternating, 60, false, new[]
+        var t = new Tournament(pack, rules, DuelFormat.PvPAlternating, 60, Difficulty.Medium, new[]
             {
                 // Our team is the SECOND (entrant 1) while the host's lobby id is 0: a screen that took its lobby id for its team would find the wrong one.
                 new Tournament.Team(null, new[] { (2, "Cleopatra", Wizards()), (3, "Odo", Wizards()) }),

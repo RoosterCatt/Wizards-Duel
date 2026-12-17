@@ -172,10 +172,10 @@ internal sealed class TournamentScreen : LobbyPage
         if (why is not null) _hint.Text = why;
     }
 
-    private void SetRules(DuelFormat? format = null, int? size = null, bool? easy = null, int? level = null)
+    private void SetRules(DuelFormat? format = null, int? size = null, Difficulty? difficulty = null, int? level = null)
     {
         var s = _lobby.State;
-        _host?.SetRules(format ?? s.Format, size is { } n ? n / 2 : s.SideSize, easy ?? s.Easy, level);
+        _host?.SetRules(format ?? s.Format, size is { } n ? n / 2 : s.SideSize, difficulty ?? s.Difficulty, level);
     }
 
     // ---- what changes ----
@@ -268,7 +268,7 @@ internal sealed class TournamentScreen : LobbyPage
                          rules.Draft is { } d ? $"A draft: {d.Packs} packs, {d.Minutes} minutes to build"
                              : rules.RandomWizards ? "A random wizard for every duel" : "Everybody picks their wizards",
                          $"{(state.Format == DuelFormat.PvE ? "PvE" : "PvP")}, level {state.Level}",
-                         $"{(state.Easy ? "Gentle" : "Hard")} computer wizards",
+                         $"{state.Difficulty} computer wizards",
                      })
                 rulesBody.Children.Add(PageParts.Text(line, 17, Palette.Paper, 5));
             rulesBody.Children.Add(PageParts.Text(_host is not null ? "The rules are locked until the tournament is over." : "The host chooses the rules.", 14));
@@ -571,8 +571,9 @@ internal sealed class TournamentScreen : LobbyPage
         var level = new StartScreen.LevelPick { Level = state.Level, Margin = new Thickness(0, 0, 0, 8) };
         level.Changed += n => SetRules(level: n);
         body.Children.Add(level);
-        Group("Computer wizards", state.Easy, e => SetRules(easy: e),
-            (true, "Gentle", "TournamentGentle", "They play simply."), (false, "Hard", "TournamentHard", "They think ahead."));
+        Group("Computer wizards", state.Difficulty, d => SetRules(difficulty: d),
+            (Difficulty.Easy, "Easy", "TournamentEasy", "They play simply."), (Difficulty.Medium, "Medium", "TournamentMedium", "They think ahead."),
+            (Difficulty.Hard, "Hard", "TournamentHard", "They think ahead and read how you play."));
     }
 
     /// <summary>The numbers of teams the host can pick for a team size: a few sensible ones and the most there is room for (32 people at most).</summary>

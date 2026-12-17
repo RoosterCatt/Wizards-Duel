@@ -29,7 +29,7 @@ public sealed class SplitScreenTests
         var deck = DeckRules.New("mine", "Mine", "death") with { Cards = [new DeckCard(Genie, 4), new DeckCard("death.dull-scythe", 3)] };
         using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices
         {
-            PlayerSchool = "death", OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = seed, EasyOpponent = true, Level = 130, SideSize = enemies,
+            PlayerSchool = "death", OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = seed, Difficulty = Difficulty.Easy, Level = 130, SideSize = enemies,
             Decks = new Dictionary<string, Deck> { ["death"] = deck },
         });
         var screen = new DuelScreen();

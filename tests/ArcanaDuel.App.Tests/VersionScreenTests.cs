@@ -163,7 +163,7 @@ public sealed class VersionScreenTests : IDisposable
     {
         using var session = DuelSession.Start(Pack, new DuelChoices
         {
-            PlayerSchool = school, OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = 3, EasyOpponent = true, Level = 130, SideSize = size,
+            PlayerSchool = school, OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = 3, Difficulty = Difficulty.Easy, Level = 130, SideSize = size,
             Decks = new Dictionary<string, Deck> { [school] = deck },
         });
         var screen = new DuelScreen();

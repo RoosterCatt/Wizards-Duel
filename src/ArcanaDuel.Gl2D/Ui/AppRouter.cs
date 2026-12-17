@@ -721,7 +721,7 @@ public sealed partial class AppRouter
         if (here.IsHost && state.Standing is null) settings = settings with { TournamentRules = rules, TournamentSize = state.TournamentSize ?? 2 * state.SideSize };
         if (lobbyScreen is TournamentScreen page) settings = settings with { TournamentSchools = page.Schools };
         if (player is null || state.Standing is not { } standing || countedTournament == standing.Id || standing.Rules.TeamSize > 1      // a team's result is not one person's record
-            || TournamentRecord.Of(standing, here.MyId, state.Level, state.Easy) is not { } record) return;
+            || TournamentRecord.Of(standing, here.MyId, state.Level, state.Difficulty) is not { } record) return;
         countedTournament = standing.Id;
         player = players.Add(player, record, out _);
     }

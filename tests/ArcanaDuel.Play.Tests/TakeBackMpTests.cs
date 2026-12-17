@@ -302,7 +302,7 @@ public sealed class TakeBackMpTests
     private static DuelPlan CoOp(int seed)
     {
         SeatPlan[] Side(int team) => Enumerable.Range(0, 3)
-            .Select(i => team == 0 ? new SeatPlan(null, $"Player{i}") : new SeatPlan(null, null, Easy: true)).ToArray();
+            .Select(i => team == 0 ? new SeatPlan(null, $"Player{i}") : new SeatPlan(null, null, Difficulty: Difficulty.Easy)).ToArray();
         return new DuelPlan(DuelFormat.PvE, seed, Side(0), Side(1)) { StartingTeam = 0 };
     }
 

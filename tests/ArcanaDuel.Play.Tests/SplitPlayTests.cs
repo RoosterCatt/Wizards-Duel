@@ -18,8 +18,8 @@ public sealed class SplitPlayTests
     {
         var deck = DeckRules.New("mine", "Mine", "death") with { Cards = [new DeckCard("death.genie-with-fine-print", 4), new DeckCard("death.dull-scythe", 3)] };
         return DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvPAlternating, 1,
-            Enumerable.Range(0, mine).Select(i => i == 0 ? new SeatPlan("death", "You") { Deck = deck } : new SeatPlan("fire", Easy: true)).ToArray(),
-            Enumerable.Range(0, theirs).Select(_ => new SeatPlan("ice", Easy: true)).ToArray()) { Level = 130 }, Me, null);
+            Enumerable.Range(0, mine).Select(i => i == 0 ? new SeatPlan("death", "You") { Deck = deck } : new SeatPlan("fire", Difficulty: Difficulty.Easy)).ToArray(),
+            Enumerable.Range(0, theirs).Select(_ => new SeatPlan("ice", Difficulty: Difficulty.Easy)).ToArray()) { Level = 130 }, Me, null);
     }
 
     private static List<DuelStep> ToChoice(DuelSession s)

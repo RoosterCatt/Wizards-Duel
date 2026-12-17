@@ -97,7 +97,7 @@ public sealed class LiveSoloLevelsGlTests : IDisposable
         book.Update(deck);
         book.Choose(deck);
 
-        var rules = new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, EasyOpponent = true, PlayerSchool = school, Level = 10 };
+        var rules = new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, Difficulty = Difficulty.Easy, PlayerSchool = school, Level = 10 };
         using var online = HostLobby.Open(builtIn, "Hosty", rules, out string? why, port: 0)!;
         Assert.True(online is not null, why);
         Assert.Equal(10, online.State.Level);                                   // below the cards' built-in level (20+), above their live solo level (1)

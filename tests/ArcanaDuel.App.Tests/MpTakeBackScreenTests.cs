@@ -20,7 +20,7 @@ public sealed class MpTakeBackScreenTests
     /// than one person.</summary>
     private static DuelPlan CoOp() => new(DuelFormat.PvE, 13,
         new[] { new SeatPlan(null, "You"), new SeatPlan(null, "Mate") },
-        new[] { new SeatPlan(null, null, Easy: true), new SeatPlan(null, null, Easy: true) }) { StartingTeam = 0 };
+        new[] { new SeatPlan(null, null, Difficulty: Difficulty.Easy), new SeatPlan(null, null, Difficulty: Difficulty.Easy) }) { StartingTeam = 0 };
 
     /// <summary>Stands in for the host's line: the person's pick travels as a tentative, a take-back as a retraction; nothing comes back on its
     /// own (the test plays the host and sends the lock).</summary>

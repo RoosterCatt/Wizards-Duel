@@ -544,7 +544,7 @@ internal sealed partial class MainWindow : Window
         if (lobby.IsHost && state.Standing is null) _settings = _settings with { TournamentRules = rules, TournamentSize = state.TournamentSize ?? 2 * state.SideSize };
         if (_lobbyScreen is TournamentScreen page) _settings = _settings with { TournamentSchools = page.Schools };
         if (_player is null || state.Standing is not { } standing || _countedTournament == standing.Id || standing.Rules.TeamSize > 1      // a team's result is not one person's record
-            || TournamentRecord.Of(standing, lobby.MyId, state.Level, state.Easy) is not { } record) return;
+            || TournamentRecord.Of(standing, lobby.MyId, state.Level, state.Difficulty) is not { } record) return;
         _countedTournament = standing.Id;
         _player = _players.Add(_player, record, out _);
     }
