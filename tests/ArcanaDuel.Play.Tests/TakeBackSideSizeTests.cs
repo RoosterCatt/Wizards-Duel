@@ -19,7 +19,7 @@ public sealed class TakeBackSideSizeTests
     private static readonly Seat Own = new(0, 0);
 
     private static DuelSession StartPvE(int sideSize, int seed = 13) => DuelSession.Start(Pack,
-        new DuelChoices { Format = DuelFormat.PvE, SideSize = sideSize, Seed = seed, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+        new DuelChoices { Format = DuelFormat.PvE, SideSize = sideSize, Seed = seed, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
 
     [Fact]
     public void Solo_PvE_commits_on_the_click_with_no_held_pick_and_no_take_back()
@@ -68,8 +68,8 @@ public sealed class TakeBackSideSizeTests
     public void Single_player_never_holds_whatever_the_side_sizes(int mine, int theirs)
     {
         using var s = DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvE, 7,
-            Enumerable.Range(0, mine).Select(i => i == 0 ? new SeatPlan("fire", "You") : new SeatPlan("fire", Easy: true)).ToArray(),
-            Enumerable.Range(0, theirs).Select(_ => new SeatPlan("ice", Easy: true)).ToArray()), Own, null);
+            Enumerable.Range(0, mine).Select(i => i == 0 ? new SeatPlan("fire", "You") : new SeatPlan("fire", Difficulty: Difficulty.Easy)).ToArray(),
+            Enumerable.Range(0, theirs).Select(_ => new SeatPlan("ice", Difficulty: Difficulty.Easy)).ToArray()), Own, null);
         Assert.False(s.CanHoldPick, "no link, so no host-judge hold, and single-player no longer holds for any side size (U32).");
         s.Flee();
     }
@@ -79,7 +79,7 @@ public sealed class TakeBackSideSizeTests
     {
         // The format still matters for the host-judge hold: PvP never holds, with or without a team. (Single-player PvE no longer holds either, so
         // CanHoldPick is false across the board for a duel with nobody else.)
-        using var s = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, Seed = 5, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+        using var s = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, Seed = 5, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
         Assert.False(s.CanHoldPick);
         s.Flee();
     }

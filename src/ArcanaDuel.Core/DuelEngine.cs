@@ -160,6 +160,21 @@ public sealed partial class DuelEngine
         duel.TurnOrder = BuildTurnOrder(duel, format, startSide);
         var order = duel.TurnOrder;
         foreach (var c in order) c.Cards?.RemoveNotAllowed(format);
+
+        // Watcher seam: every DISTINCT controller that watches the duel (IDuelWatcher) is told each event
+        // before the caller's listener, in the combatants' turn order (deterministic — never dictionary hash
+        // order). Watching only reads, so this adds no roll and leaves Easy/Medium byte-identical: with no
+        // watcher the caller's delegate is left exactly as it was.
+        var watchers = new List<IDuelWatcher>();
+        foreach (var c in order)
+            if (controllers.TryGetValue(c, out var ctrl) && ctrl is IDuelWatcher w && !watchers.Contains(w))
+                watchers.Add(w);
+        if (watchers.Count > 0)
+        {
+            var caller = onEvent;
+            onEvent = e => { foreach (var w in watchers) w.Saw(e); caller?.Invoke(e); };
+        }
+
         onEvent?.Invoke(new DuelEvent.DuelStarted(startSide, order.ToArray()));
 
         // SETUP S2 (PvP only): each wizard on the side going SECOND gets one extra starting pip.

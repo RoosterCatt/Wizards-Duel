@@ -196,7 +196,7 @@ public sealed class ModesLobbyTests : IDisposable
         Assert.Equal(people.Select(p => (p.Name, p.JoinedAt)), cy.State.People.Select(p => (p.Name, p.JoinedAt)));
 
         // the rules change (it used to re-order by Id) and the boss lobby (it used to seat by Id) keep the join order
-        host.SetRules(DuelFormat.PvPAlternating, 4, false);
+        host.SetRules(DuelFormat.PvPAlternating, 4, Difficulty.Medium);
         Assert.Equal(4, host.State.SideSize);
         Assert.Equal(new[] { "Hosty", "Zed", "Amy", "Cy" }, host.State.People.Select(p => p.Name));
         host.SetBoss(BossMode.Standard);

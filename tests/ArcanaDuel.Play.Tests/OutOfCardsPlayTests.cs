@@ -18,7 +18,7 @@ public sealed class OutOfCardsPlayTests
     {
         var choices = new DuelChoices
         {
-            Format = format, SideSize = 1, Seed = seed, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "life",
+            Format = format, SideSize = 1, Seed = seed, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "life",
             Decks = new Dictionary<string, Deck> { ["fire"] = deck },
         };
         using var session = DuelSession.Start(Pack, choices);

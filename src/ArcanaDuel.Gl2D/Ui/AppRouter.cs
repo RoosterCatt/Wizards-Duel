@@ -37,6 +37,7 @@ public sealed partial class AppRouter
     private readonly string folder;
     private readonly string version;
     private readonly PlayerStore players;
+    private readonly HabitStore habits;                // what Hard has learned of the players here (Task 2.3)
     private readonly Grid root = new();
     private Settings settings;
     private DuelChoices lastChoices;
@@ -82,6 +83,7 @@ public sealed partial class AppRouter
         if (this.folder == GlAppPaths.Folder) ArcanaDuel.Play.Roguelike.RunPools.EnsureGameFolder();   // Documents\WizardsDuel for the website's "Push to game"; never writes the file
         this.version = version ?? AppVersion;
         players = new PlayerStore(Path.Combine(this.folder, "players"));
+        habits = new HabitStore(Path.Combine(this.folder, "players"));
         replays = new ReplayBook(Path.Combine(this.folder, "replays"));
         settings = Settings.Load(this.folder);
         lastChoices = settings.LastChoices;
@@ -437,7 +439,7 @@ public sealed partial class AppRouter
     {
         if (player is null) { ShowSignIn(); return; }
         player = players.Find(player.Name) ?? player;
-        var page = new StatsPage(player, SoloPack.Spells);   // [E7c] solo stats page: live card levels
+        var page = new StatsPage(player, SoloPack.Spells, habits);   // [E7c] solo stats page: live card levels
         page.Closed += ShowStart;
         Show(page);
     }
@@ -534,7 +536,7 @@ public sealed partial class AppRouter
 
         DisposeSession();
         DuelSession started;
-        try { started = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = settings.Rules, PlayerName = player?.Name, Decks = decks?.ChosenDecks, HomeMade = decks?.HomeMade }); }   // [E7c] solo practice duel: live card levels
+        try { started = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = settings.Rules, PlayerName = player?.Name, Decks = decks?.ChosenDecks, HomeMade = decks?.HomeMade, PlayerHabit = player is null ? null : habits.PriorForPlan(player.Name) }); }   // [E7c] solo practice duel: live card levels
         catch (Exception ex)
         {
             Fail("Could not start the duel.", ex);
@@ -564,6 +566,7 @@ public sealed partial class AppRouter
         {
             tally.Add(step);
             report.Add(step);
+            if (step is DuelStep.DuelOver) started.RememberHabits(habits);       // Task 2.3: this computer's own file learns from the fight, host or guest
             if (step is DuelStep.DuelOver && tally.Finished is { } finished) note = Count(finished);
         };
         screen.Ended += over => ShowEnd(over, note, settings.Rules.ShowBattleReport && report.Done ? report : null);
@@ -721,7 +724,7 @@ public sealed partial class AppRouter
         if (here.IsHost && state.Standing is null) settings = settings with { TournamentRules = rules, TournamentSize = state.TournamentSize ?? 2 * state.SideSize };
         if (lobbyScreen is TournamentScreen page) settings = settings with { TournamentSchools = page.Schools };
         if (player is null || state.Standing is not { } standing || countedTournament == standing.Id || standing.Rules.TeamSize > 1      // a team's result is not one person's record
-            || TournamentRecord.Of(standing, here.MyId, state.Level, state.Easy) is not { } record) return;
+            || TournamentRecord.Of(standing, here.MyId, state.Level, state.Difficulty) is not { } record) return;
         countedTournament = standing.Id;
         player = players.Add(player, record, out _);
     }
@@ -799,6 +802,7 @@ public sealed partial class AppRouter
     private void OpenLobby(Lobby opened)
     {
         lobby = opened;
+        if (opened is HostLobby habitHost) habitHost.Habits = habits;      // Task 2.3: the host's record of each person goes into the plan of a duel with a Hard computer
         lobbyClosed = null;
         lobbyWait = 0;
         draftStartLocal = null;

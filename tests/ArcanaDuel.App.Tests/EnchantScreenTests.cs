@@ -21,7 +21,7 @@ public class EnchantScreenTests
         var deck = DeckRules.New("mine", "Mine", "fire") with { Cards = new[] { new DeckCard(Sauce, 4), new DeckCard(Hit, 4), new DeckCard(blade, 3) } };
         return DuelSession.Start(pack, new DuelChoices
         {
-            PlayerSchool = "fire", OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = 5, EasyOpponent = true, Level = 100,
+            PlayerSchool = "fire", OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = 5, Difficulty = Difficulty.Easy, Level = 100,
             Decks = new Dictionary<string, Deck> { ["fire"] = deck },
         });
     }

@@ -162,10 +162,19 @@ public sealed record Settings
                 ["sideSize"] = c.SideSize,
                 ["level"] = c.Level,
                 ["seed"] = c.Seed,
-                ["easyOpponent"] = c.EasyOpponent,
+                ["difficulty"] = c.Difficulty.ToString(),
             },
         };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>The opponent's difficulty of the saved choices: the <c>difficulty</c> name when it is one of the three; else the older <c>easyOpponent</c> flag
+    /// (true = Easy, false = Medium); else <paramref name="otherwise"/> (Medium). A missing or unknown value is never Easy by accident.</summary>
+    private static Difficulty ReadDifficulty(JsonElement lc, Difficulty otherwise)
+    {
+        if (Str(lc, "difficulty") is { } name && !int.TryParse(name, out _) && Enum.TryParse(name, ignoreCase: true, out Difficulty parsed) && Enum.IsDefined(parsed))
+            return parsed;
+        return Bool(lc, "easyOpponent") is { } easy ? (easy ? Difficulty.Easy : Difficulty.Medium) : otherwise;
     }
 
     /// <summary>Reads settings from text, field by field. Anything unreadable or out of range becomes its default.</summary>
@@ -216,7 +225,7 @@ public sealed record Settings
                 SideSize = side,
                 Level = Int(lc, "level") is { } level ? WizardLevels.Fit(level) : choices.Level,
                 Seed = Int(lc, "seed"),
-                EasyOpponent = Bool(lc, "easyOpponent") ?? choices.EasyOpponent,
+                Difficulty = ReadDifficulty(lc, choices.Difficulty),
             };
         }
 

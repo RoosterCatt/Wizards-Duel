@@ -114,14 +114,14 @@ public sealed class RogueScreenSeamsTests
         LobbyPerson P(int id, int joined, Seat place) => new(id, $"P{id}", null, place, false, false) { JoinedAt = joined };
         // 10 people, SideSize 5 seats all ten; the 11th has no place.
         var people = Enumerable.Range(0, 10).Select(i => P(i, 10 - i, new Seat(i % 2, i / 2))).Append(P(10, 0, LobbyState.NoSeat)).ToArray();
-        var state = new LobbyState(DuelFormat.PvPAlternating, 5, false, people);
+        var state = new LobbyState(DuelFormat.PvPAlternating, 5, Difficulty.Medium, people);
         var comp = state.RunRoster(RoguelikeMode.Competitive);
         Assert.Equal(RunContest.MaxPlayers, comp.Count);
         Assert.Equal(new[] { 9, 8, 7, 6, 5, 4, 3, 2 }, comp.Select(p => p.Id));      // by JoinedAt (1..8), never by Id; the unseated 11th is out
         Assert.Equal(RunCoop.MaxPlayers, state.RunRoster(RoguelikeMode.Coop).Count);  // co-op takes four
         Assert.Null(state.WhyNotStartRun(RoguelikeMode.Competitive));
         // CONTROL: one person is too few for a competitive run, enough for co-op (a party of one).
-        var alone = new LobbyState(DuelFormat.PvPAlternating, 1, false, new[] { P(0, 1, new Seat(0, 0)) });
+        var alone = new LobbyState(DuelFormat.PvPAlternating, 1, Difficulty.Medium, new[] { P(0, 1, new Seat(0, 0)) });
         Assert.NotNull(alone.WhyNotStartRun(RoguelikeMode.Competitive));
         Assert.Null(alone.WhyNotStartRun(RoguelikeMode.Coop));
     }

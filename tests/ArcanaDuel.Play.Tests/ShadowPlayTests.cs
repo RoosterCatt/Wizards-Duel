@@ -14,7 +14,7 @@ public sealed class ShadowPlayTests
     private static DuelSession Start(DuelFormat format, params (string Id, int Copies)[] cards)
     {
         var deck = DeckRules.New("mine", "Mine", "ice") with { Cards = cards.Select(c => new DeckCard(c.Id, c.Copies)).ToArray() };
-        return DuelSession.Start(Pack, new DuelPlan(format, 3, new[] { new SeatPlan("ice", "You") { Deck = deck } }, new[] { new SeatPlan("life", Easy: true) }) { Level = 170 }, Me, null);
+        return DuelSession.Start(Pack, new DuelPlan(format, 3, new[] { new SeatPlan("ice", "You") { Deck = deck } }, new[] { new SeatPlan("life", Difficulty: Difficulty.Easy) }) { Level = 170 }, Me, null);
     }
 
     private static List<DuelStep> ToChoice(DuelSession s)

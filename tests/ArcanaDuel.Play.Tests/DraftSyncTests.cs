@@ -99,13 +99,13 @@ public sealed class DraftSyncTests : IDisposable
         var before = host.State;
 
         host.SetGameRules(new GameRules { PvPSeconds = 45 });               // item 14: SetGameRules had no guard before
-        host.SetRules(DuelFormat.PvE, 4, easy: true, level: 100);
+        host.SetRules(DuelFormat.PvE, 4, difficulty: Difficulty.Easy, level: 100);
         host.SetComputer(new Seat(0, 1), new ComputerPick(new Seat(0, 1), "storm"));   // a free seat: would land if not locked
         host.SetBoss(BossMode.Standard);
         host.SetTournament(new TournamentRules(3) { Draft = draft with { Packs = 6 } });
 
         Assert.Equal(before.Rules, host.State.Rules);
-        Assert.Equal((before.Format, before.SideSize, before.Easy, before.Level), (host.State.Format, host.State.SideSize, host.State.Easy, host.State.Level));
+        Assert.Equal((before.Format, before.SideSize, before.Difficulty, before.Level), (host.State.Format, host.State.SideSize, host.State.Difficulty, host.State.Level));
         Assert.Null(host.State.Computers);
         Assert.Null(host.State.Boss);
         Assert.Equal(2, host.State.Tournament!.Draft!.Packs);

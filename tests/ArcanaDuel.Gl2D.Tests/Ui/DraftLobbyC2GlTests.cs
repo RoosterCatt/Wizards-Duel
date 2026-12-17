@@ -88,7 +88,7 @@ public sealed class DraftLobbyC2GlTests : IDisposable
 
     private HostLobby Alone(int size = 1, string name = "Hosty", int level = 20)
     {
-        var lobby = HostLobby.Alone(Pack, name, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = size, EasyOpponent = true, Level = level }, out string? why);
+        var lobby = HostLobby.Alone(Pack, name, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = size, Difficulty = Difficulty.Easy, Level = level }, out string? why);
         Assert.True(lobby is not null, why);
         _open.Add(lobby);
         return lobby;
@@ -96,7 +96,7 @@ public sealed class DraftLobbyC2GlTests : IDisposable
 
     private HostLobby OpenHost(int side = 2)
     {
-        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = side, EasyOpponent = true, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
+        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = side, Difficulty = Difficulty.Easy, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
         Assert.True(lobby is not null, why);
         _open.Add(lobby!);
         return lobby!;
@@ -363,7 +363,7 @@ public sealed class DraftLobbyC2GlTests : IDisposable
         // CONTROL: show the "Open your packs" board whatever DraftStartUtc says (TournamentScreen.Before): the first Null asserts fail.
         var host = OpenHost(2);
         var guest = await JoinAs(host, "Ben", "storm");
-        host.SetRules(DuelFormat.PvPAlternating, 1, true);
+        host.SetRules(DuelFormat.PvPAlternating, 1, Difficulty.Easy);
         var rules = new TournamentRules(1) { Draft = Rules(3, 10, picks: true) };
         host.SetTournament(rules);
         await Until(() => guest.State.Tournament?.Draft is not null, "the guest sees the draft");

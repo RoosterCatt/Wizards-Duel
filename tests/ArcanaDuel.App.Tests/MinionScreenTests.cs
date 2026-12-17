@@ -28,7 +28,7 @@ public sealed class MinionScreenTests
         var deck = DeckRules.New("mine", "Mine", "myth") with { Cards = cards.Select(c => new DeckCard(c.Id, c.Copies)).ToArray() };
         using var session = DuelSession.Start(Pack, new DuelChoices
         {
-            PlayerSchool = "myth", OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = 1, EasyOpponent = true, Level = 100,
+            PlayerSchool = "myth", OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = 1, Difficulty = Difficulty.Easy, Level = 100,
             Decks = new Dictionary<string, Deck> { ["myth"] = deck },
         });
         var screen = new DuelScreen();

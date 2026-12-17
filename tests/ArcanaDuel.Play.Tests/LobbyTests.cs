@@ -19,7 +19,7 @@ public sealed class LobbyTests : IDisposable
 
     private HostLobby Host(DuelFormat format = DuelFormat.PvPAlternating, int size = 1, bool easy = false, string name = "Hosty", string? school = "fire")
     {
-        var lobby = HostLobby.Open(Pack, name, new DuelChoices { Format = format, SideSize = size, EasyOpponent = easy, PlayerSchool = school }, out string? why, port: 0);
+        var lobby = HostLobby.Open(Pack, name, new DuelChoices { Format = format, SideSize = size, Difficulty = easy ? Difficulty.Easy : Difficulty.Medium, PlayerSchool = school }, out string? why, port: 0);
         Assert.True(lobby is not null, why);
         _open.Add(lobby);
         return lobby;
@@ -174,8 +174,8 @@ public sealed class LobbyTests : IDisposable
 
         ben.SetReady(true);
         await Until(() => host.State.People[1].Ready, "Ben is ready");
-        host.SetRules(DuelFormat.PvE, 1, true);               // one a side: Ben has to go to the other one, and to say ready again
-        await Until(() => ben.State is { SideSize: 1, Easy: true, Format: DuelFormat.PvE }, "Ben sees the rules");
+        host.SetRules(DuelFormat.PvE, 1, Difficulty.Easy);               // one a side: Ben has to go to the other one, and to say ready again
+        await Until(() => ben.State is { SideSize: 1, Difficulty: Difficulty.Easy, Format: DuelFormat.PvE }, "Ben sees the rules");
         Assert.Equal((new Seat(1, 0), false), (ben.Me.Place, ben.Me.Ready));
         Assert.Equal("Nobody has joined yet.", Host().StartDuel());
     }
@@ -188,10 +188,10 @@ public sealed class LobbyTests : IDisposable
         Assert.Equal(WizardLevels.Default, ben.State.Level);
         ben.SetReady(true);
         await Until(() => host.State.People[1].Ready, "Ben is ready");
-        host.SetRules(DuelFormat.PvPAlternating, 1, false, 120);
+        host.SetRules(DuelFormat.PvPAlternating, 1, Difficulty.Medium, 120);
         await Until(() => ben.State.Level == 120 && !ben.Me.Ready, "Ben sees the level and has to say ready again");
-        host.SetRules(DuelFormat.PvPAlternating, 1, true);                // the other rules leave the level as it is
-        await Until(() => ben.State.Easy, "Ben sees the rules");
+        host.SetRules(DuelFormat.PvPAlternating, 1, Difficulty.Easy);                // the other rules leave the level as it is
+        await Until(() => ben.State.Difficulty == Difficulty.Easy, "Ben sees the rules");
         Assert.Equal(120, ben.State.Level);
 
         ben.SetReady(true);
@@ -211,12 +211,12 @@ public sealed class LobbyTests : IDisposable
     public void The_plan_of_a_lobby()
     {
         LobbyPerson P(int id, int team, int pos) => new(id, $"P{id}", "fire", new Seat(team, pos), true, false);
-        var apart = new LobbyState(DuelFormat.PvE, 2, Easy: true, new[] { P(0, 0, 0), P(1, 1, 1) }).Plan(7);
-        Assert.Equal(new[] { new SeatPlan("fire", "P0"), new SeatPlan(null, null, true) }, apart.SideA);
-        Assert.Equal(new[] { new SeatPlan(null, null, true), new SeatPlan("fire", "P1") }, apart.SideB);
-        var together = new LobbyState(DuelFormat.PvE, 3, Easy: true, new[] { P(0, 0, 0), P(1, 0, 1) }).Plan(7);
-        Assert.False(together.SideA[2].Easy);                 // your own side plays well
-        Assert.All(together.SideB, s => Assert.True(s.Easy));
+        var apart = new LobbyState(DuelFormat.PvE, 2, Difficulty: Difficulty.Easy, new[] { P(0, 0, 0), P(1, 1, 1) }).Plan(7);
+        Assert.Equal(new[] { new SeatPlan("fire", "P0"), new SeatPlan(null, null, Difficulty.Easy) }, apart.SideA);
+        Assert.Equal(new[] { new SeatPlan(null, null, Difficulty.Easy), new SeatPlan("fire", "P1") }, apart.SideB);
+        var together = new LobbyState(DuelFormat.PvE, 3, Difficulty: Difficulty.Easy, new[] { P(0, 0, 0), P(1, 0, 1) }).Plan(7);
+        Assert.Equal(Difficulty.Medium, together.SideA[2].Difficulty);                 // your own side plays well
+        Assert.All(together.SideB, s => Assert.Equal(Difficulty.Easy, s.Difficulty));
         Assert.Equal(7, together.Seed);
     }
 
@@ -824,7 +824,7 @@ public sealed class LobbyTests : IDisposable
     [Fact]
     public void Messages_come_back_as_they_were()
     {
-        var plan = new DuelPlan(DuelFormat.PvPAlternating, 5, new[] { new SeatPlan("fire", "Ann") }, new[] { new SeatPlan(null, null, true) });
+        var plan = new DuelPlan(DuelFormat.PvPAlternating, 5, new[] { new SeatPlan("fire", "Ann") }, new[] { new SeatPlan(null, null, Difficulty.Easy) });
         var back = (NetMessage.Start)NetMessage.Parse(new NetMessage.Start(3, plan, new Seat(1, 2)).ToLine())!;
         Assert.Equal((3, 5, DuelFormat.PvPAlternating, new Seat(1, 2)), (back.Duel, back.Plan.Seed, back.Plan.Format, back.You));
         Assert.Equal(plan.SideA, back.Plan.SideA);

@@ -147,9 +147,9 @@ public sealed class PlayerTests : IDisposable
     private static CastHit Hit(Seat who, int damage = 0, int healing = 0, bool crit = false, bool down = false) =>
         new(who, damage, healing, 0, crit, false, false, down, false, Array.Empty<CombatantEffect>(), Array.Empty<CombatantEffect>());
 
-    private static DuelPlan TwoPlan(string? rival = null, bool easy = false) => new(DuelFormat.PvE, 1,
+    private static DuelPlan TwoPlan(string? rival = null, bool easy = false, Difficulty? difficulty = null) => new(DuelFormat.PvE, 1,
         new[] { new SeatPlan("fire", "You"), new SeatPlan("storm", "Friend") },
-        new[] { new SeatPlan("ice", rival, easy), new SeatPlan("death", null, easy) });
+        new[] { new SeatPlan("ice", rival, difficulty ?? (easy ? Difficulty.Easy : Difficulty.Medium)), new SeatPlan("death", null, difficulty ?? (easy ? Difficulty.Easy : Difficulty.Medium)) });
 
     private static DuelRecord? Count(DuelPlan plan, params DuelStep[] steps)
     {
@@ -188,6 +188,20 @@ public sealed class PlayerTests : IDisposable
         Assert.Equal(new[] { "ice", "death" }, d.Against);
         Assert.Equal(new[] { "Friend" }, d.PeopleWith);
         Assert.Empty(d.PeopleAgainst);
+    }
+
+    [Theory]
+    [InlineData(Difficulty.Easy, OpponentKind.Gentle)]
+    [InlineData(Difficulty.Medium, OpponentKind.Hard)]
+    [InlineData(Difficulty.Hard, OpponentKind.Hard)]
+    public void Only_Easy_computers_are_Gentle_for_the_badges_Medium_and_Hard_both_count_as_Hard(Difficulty difficulty, OpponentKind kind)
+    {
+        var v = TwoVsTwo();
+        var over = new DuelStep.DuelOver(0, 3, false) { Before = v, After = v };
+        Assert.Equal(kind, Count(TwoPlan(difficulty: difficulty), over)!.Opponent);
+        // One Easy computer beside a Medium one is not a Gentle duel (as before: every computer has to be simple).
+        var mixed = TwoPlan() with { SideB = new[] { new SeatPlan("ice", null, Difficulty.Easy), new SeatPlan("death", null, difficulty) } };
+        Assert.Equal(difficulty == Difficulty.Easy ? OpponentKind.Gentle : OpponentKind.Hard, Count(mixed, over)!.Opponent);
     }
 
     [Fact]

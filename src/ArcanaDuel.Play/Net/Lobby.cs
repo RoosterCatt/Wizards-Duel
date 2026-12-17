@@ -58,8 +58,8 @@ public enum RoguelikeMode
 }
 
 /// <summary>How the lobby stands. A copy: it does not change.</summary>
-/// <param name="Easy">The computer wizards play simply.</param>
-public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IReadOnlyList<LobbyPerson> People)
+/// <param name="Difficulty">How the computer wizards play. Serialized as a string; every default is Medium, never default(Difficulty) = Easy.</param>
+public sealed record LobbyState(DuelFormat Format, int SideSize, Difficulty Difficulty, IReadOnlyList<LobbyPerson> People)
 {
     /// <summary>The level of every wizard.</summary>
     public int Level { get; init; } = WizardLevels.Default;
@@ -116,7 +116,7 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IRea
     public IReadOnlyList<LiveDuel>? Live { get; init; }
 
     /// <summary>What the host set for single computer wizards of the places nobody took (0.8.4.1, item 11): school, deck, play style. A place
-    /// without one is as before: random school, random deck, the lobby's Easy flag (a boss lobby: standard). Part of the serialized record, so
+    /// without one is as before: random school, random deck, the lobby's difficulty (a boss lobby: standard = Medium). Part of the serialized record, so
     /// every computer sees it; the plan derives only from this and the seed. See <see cref="HostLobby.SetComputer"/>.</summary>
     public IReadOnlyList<ComputerPick>? Computers { get; init; }
 
@@ -131,7 +131,7 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IRea
         if (ComputerAt(place) is not { } set) return seat;
         if (DuelSetup.IsMainSchool(set.School)) seat = seat with { School = set.School };
         if (set.Deck is { } deck && deck.School == seat.School) seat = seat with { Deck = deck };
-        if (plays && set.Easy is { } easy) seat = seat with { Easy = easy };
+        if (plays && set.Difficulty is { } difficulty) seat = seat with { Difficulty = difficulty };
         return seat;
     }
 
@@ -199,13 +199,13 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IRea
                     Deck = deckOf?.Invoke(p.Id) is { } deck && deck.School == p.School ? deck : null,
                     Badge = p.Badge, Look = p.School is null ? null : p.Looks?.GetValueOrDefault(p.School),
                 }
-                : Computer(new Seat(team, i), new SeatPlan(null, null, Easy && (both || !people)))).ToArray();
+                : Computer(new Seat(team, i), new SeatPlan(null, null, both || !people ? Difficulty : Difficulty.Medium))).ToArray();
         }
         return new DuelPlan(Format, seed, Side(0), Side(1)) { Level = Level, TurnSeconds = Rules.SecondsFor(Format), Stats = Rules.Stats.IsDefault ? null : Rules.Stats.Fit(), FastPvP = Rules.FastFor(Format), PetPlaces = Rules.PetPlaces };
     }
 
     /// <summary>The 4-vs-8 boss duel (boss-4v8.md) this lobby makes: side A is the people on team 0 (their school and deck, like a normal
-    /// seat), empty wizard seats are standard computer helpers (NOT the lobby's Easy flag — the same strength single-player boss uses,
+    /// seat), empty wizard seats are standard computer helpers (NOT the lobby's difficulty — the same strength single-player boss uses,
     /// <see cref="BossFights.PlanFor"/>); side B is the eight bosses by <see cref="BossFights.IdOf"/> in <see cref="BossFights.Schools"/> order.
     /// Level 150, PvE, split side 1, team 0 casts first, no Fast PvP. Everything derives from <paramref name="seed"/>; the host fills random
     /// schools and decks of the computer seats afterwards with <see cref="DuelSetup.DealRandomDecks"/>, exactly as a normal lobby duel.</summary>
@@ -217,7 +217,7 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, bool Easy, IRea
                 Deck = deckOf?.Invoke(p.Id) is { } deck && deck.School == p.School ? deck : null,
                 Badge = p.Badge, Look = p.School is null ? null : p.Looks?.GetValueOrDefault(p.School),
             }
-            : Computer(new Seat(0, i), new SeatPlan(null), plays: false)).ToArray();      // standard (non-easy) computer helper, as single-player boss; the host sets its school and deck, never how it plays
+            : Computer(new Seat(0, i), new SeatPlan(null), plays: false)).ToArray();      // standard (Medium) computer helper, as single-player boss; the host sets its school and deck, never how it plays
         var bosses = BossFights.Schools.Select(s => new SeatPlan(null) { Character = BossFights.IdOf(s, mode) }).ToArray();
         return new DuelPlan(DuelFormat.PvE, seed, wizards, bosses)
         {

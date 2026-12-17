@@ -28,7 +28,7 @@ public sealed class LaneOOnlineTests : IDisposable
 
     private HostLobby Host(int size = 2, DuelFormat format = DuelFormat.PvPAlternating, string name = "Hosty", string? school = "fire")
     {
-        var lobby = HostLobby.Open(Pack, name, new DuelChoices { Format = format, SideSize = size, EasyOpponent = true, PlayerSchool = school, Level = 20 }, out string? why, port: 0);
+        var lobby = HostLobby.Open(Pack, name, new DuelChoices { Format = format, SideSize = size, Difficulty = Difficulty.Easy, PlayerSchool = school, Level = 20 }, out string? why, port: 0);
         Assert.True(lobby is not null, why);
         _open.Add(lobby);
         return lobby;
@@ -44,7 +44,7 @@ public sealed class LaneOOnlineTests : IDisposable
 
     private HostLobby Alone(int size = 1, string name = "Hosty")
     {
-        var lobby = HostLobby.Alone(Pack, name, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = size, EasyOpponent = true, Level = 20 }, out string? why);
+        var lobby = HostLobby.Alone(Pack, name, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = size, Difficulty = Difficulty.Easy, Level = 20 }, out string? why);
         Assert.True(lobby is not null, why);
         _open.Add(lobby);
         return lobby;
@@ -424,7 +424,7 @@ public sealed class LaneOOnlineTests : IDisposable
         Assert.False(hostPage.Go.IsEnabled);
         Assert.Equal("I am ready", guestPage.Go.Text);
         Assert.Equal("Say when you are ready.", guestPage.HintText);
-        Assert.Equal("PvP, 2 a side, level 20, gentle computer wizards", guestPage.RulesText);
+        Assert.Equal("PvP, 2 a side, level 20, easy computer wizards", guestPage.RulesText);
         // Ben's side is the left one on his screen, Hosty's on the left of Hosty's.
         Assert.Equal("Ben", guestPage.Places.First(p => p.Who is not null).Who);
         Assert.Equal("Hosty", hostPage.Places.First(p => p.Who is not null).Who);
@@ -482,17 +482,17 @@ public sealed class LaneOOnlineTests : IDisposable
         await Until(() => guest.Me.Place == new Seat(1, 1), "Ben moved");
         await Until(() => host.State.People.First(p => !p.IsHost).Place == new Seat(1, 1), "the host sees Ben move");
 
-        // The host picks the rules: PvE, one a side, gentle off.
+        // The host picks the rules: PvE, one a side, Medium.
         Assert.Equal(DuelFormat.PvPAlternating, host.State.Format);
         hostPage.Refresh();
         Frame(hostUi);
         Click(hostUi, hostPage.FormatPicks.First(f => f.Format == DuelFormat.PvE).Pick);
         Assert.Equal(DuelFormat.PvE, host.State.Format);
-        Click(hostUi, hostPage.PlayPicks.First(p => !p.Easy).Pick);
-        Assert.False(host.State.Easy);
-        await Until(() => guest.State.Format == DuelFormat.PvE && !guest.State.Easy, "the guest hears the rules");
+        Click(hostUi, hostPage.PlayPicks.First(p => p.Difficulty == Difficulty.Medium).Pick);
+        Assert.Equal(Difficulty.Medium, host.State.Difficulty);
+        await Until(() => guest.State.Format == DuelFormat.PvE && guest.State.Difficulty == Difficulty.Medium, "the guest hears the rules");
         guestPage.Refresh();
-        Assert.Equal("PvE, 2 a side, level 20, hard computer wizards", guestPage.RulesText);
+        Assert.Equal("PvE, 2 a side, level 20, medium computer wizards", guestPage.RulesText);
         Assert.True(guestPage.Go.Text == "I am ready");            // the host's change made everybody not ready
     }
 
@@ -648,7 +648,7 @@ public sealed class LaneOOnlineTests : IDisposable
         var page = new LobbyScreen(guest);
         var ui = Mount(page);
         Assert.Null(page.WatchList);
-        var third = new LobbyState(DuelFormat.PvPAlternating, 1, true, host.State.People) { Live = new[] { new LiveDuel(7, "Ana against Bo") } };
+        var third = new LobbyState(DuelFormat.PvPAlternating, 1, Difficulty.Easy, host.State.People) { Live = new[] { new LiveDuel(7, "Ana against Bo") } };
         var asked = new List<int>();
         // The page lists what the lobby says is live; here the lobby is a host nobody is fighting in, so build the list as the page does through its static helper.
         var panel = typeof(LobbyPage).GetMethod("Watchable", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
@@ -888,7 +888,7 @@ public sealed class LaneOOnlineTests : IDisposable
             (0, "Hosty", new[] { new WizardChoice("fire"), new WizardChoice("ice"), new WizardChoice("life") }),
             (1, "Ben", new[] { new WizardChoice("storm"), new WizardChoice("myth"), new WizardChoice("death") }),
         };
-        var t = new Tournament(Pack, new TournamentRules(3), DuelFormat.PvPAlternating, 20, true, people, 4, 5);
+        var t = new Tournament(Pack, new TournamentRules(3), DuelFormat.PvPAlternating, 20, Difficulty.Easy, people, 4, 5);
         var first = t.NextRound();
         foreach (var d in first) t.Report(d.Match, 0);
         t.NextRound();
@@ -1012,7 +1012,7 @@ public sealed class LaneOOnlineTests : IDisposable
             (0, "Hosty", new[] { new WizardChoice("fire"), new WizardChoice("ice"), new WizardChoice("life") }),
             (1, "Ben", new[] { new WizardChoice("storm"), new WizardChoice("myth"), new WizardChoice("death") }),
         };
-        var t = new Tournament(Pack, new TournamentRules(3), DuelFormat.PvPAlternating, 20, true, people, 4, 5);
+        var t = new Tournament(Pack, new TournamentRules(3), DuelFormat.PvPAlternating, 20, Difficulty.Easy, people, 4, 5);
         foreach (var d in t.NextRound()) t.Report(d.Match, 0);
         t.NextRound();
         var standing = new TournamentScreen(host, None, Fixed);

@@ -96,7 +96,7 @@ public sealed class HostLobby : Lobby
     public bool IsAlone => _listener is null;
 
     private HostLobby(ContentPack pack, TcpListener? listener, string name, DuelChoices rules)
-        : base(pack, new LobbyState(rules.Format, Math.Clamp(rules.SideSize, 1, DuelChoices.MaxSide), rules.EasyOpponent,
+        : base(pack, new LobbyState(rules.Format, Math.Clamp(rules.SideSize, 1, DuelChoices.MaxSide), rules.Difficulty,
             new[] { new LobbyPerson(0, name, DuelSetup.IsMainSchool(rules.PlayerSchool) ? rules.PlayerSchool : null, new Seat(0, 0), true, false) { Badge = rules.PlayerBadge, Looks = rules.PlayerLooks } }) { Level = WizardLevels.Fit(rules.Level), Rules = rules.Rules })
     {
         if (listener is null) return;
@@ -138,6 +138,10 @@ public sealed class HostLobby : Lobby
     /// <summary>The host's own decks: the computer wizards, and the host with a random school, draw from these and the ready-made ones.</summary>
     public IReadOnlyList<Deck> HomeMade { get; set; } = Array.Empty<Deck>();
 
+    /// <summary>Hard's memory of the people on THIS computer (Task 2.3), set by the screen. When a duel of this lobby has a Hard computer, the host puts what it knows of
+    /// each person into the plan (<see cref="HabitStore.Seed"/>), so the numbers travel to every computer and nobody starts Hard from a file of their own. null = Hard starts from nothing.</summary>
+    public HabitStore? Habits { get; set; }
+
     /// <summary>Where the host keeps the one shared CO-OP run (0.8.4.3, E9, W7): set by the screen to its run store, so <see cref="RogueSession.SaveAll"/> is called after each
     /// finished fight. Null = no disk save (tests that do not check saving, or a lobby with no run). Co-op is one shared run, so only the host saves.</summary>
     public Roguelike.RunStore? RunSaves { get; set; }
@@ -151,7 +155,7 @@ public sealed class HostLobby : Lobby
 
     /// <summary>Changes the rules. Everybody has to say ready again. Nothing happens when there are more people than places.</summary>
     /// <param name="level">The level of every wizard; null = as it is.</param>
-    public void SetRules(DuelFormat format, int sideSize, bool easy, int? level = null)
+    public void SetRules(DuelFormat format, int sideSize, Difficulty difficulty, int? level = null)
     {
         lock (Gate)
         {
@@ -159,8 +163,8 @@ public sealed class HostLobby : Lobby
             if (Now.Boss is not null) return;                            // the rules of a boss lobby are fixed; leave it with SetBoss(null) first
             int size = Math.Clamp(sideSize, 1, DuelChoices.MaxSide);
             int fit = WizardLevels.Fit(level ?? Now.Level);
-            if (Now.People.Count > 2 * size || (format, size, easy, fit) == (Now.Format, Now.SideSize, Now.Easy, Now.Level)) return;
-            var next = Now with { Format = format, SideSize = size, Easy = easy, Level = fit, People = Now.People.Where(p => p.Place.Position < size).ToArray() };
+            if (Now.People.Count > 2 * size || (format, size, difficulty, fit) == (Now.Format, Now.SideSize, Now.Difficulty, Now.Level)) return;
+            var next = Now with { Format = format, SideSize = size, Difficulty = difficulty, Level = fit, People = Now.People.Where(p => p.Place.Position < size).ToArray() };
             foreach (var p in Now.People.Where(p => p.Place.Position >= size))
                 next = next with { People = next.People.Append(p with { Place = next.FirstFree(p.Place.Team, 1 - p.Place.Team)!.Value }).ToArray() };
             Change(next with { People = next.People.OrderBy(p => p.JoinedAt).Select(p => p with { Ready = p.IsHost }).ToArray() });      // join order (D3), never by Id
@@ -192,9 +196,9 @@ public sealed class HostLobby : Lobby
             if (IsClosed || Now.RulesLocked || !Now.IsPlace(seat) || Now.At(seat) is not null) return;    // locked once the draft opens (item 14/BG)
             string? school = DuelSetup.IsMainSchool(pick.School) ? pick.School : null;
             var deck = school is not null && pick.Deck?.School == school && DeckRules.IsFine(Pack, pick.Deck) ? pick.Deck : null;
-            var set = new ComputerPick(seat, school, deck, pick.Easy);
+            var set = new ComputerPick(seat, school, deck, pick.Difficulty);
             var others = (Now.Computers ?? Array.Empty<ComputerPick>()).Where(c => c.Seat != seat);
-            var all = (set is { School: null, Deck: null, Easy: null } ? others : others.Append(set))
+            var all = (set is { School: null, Deck: null, Difficulty: null } ? others : others.Append(set))
                 .OrderBy(c => c.Seat.Team).ThenBy(c => c.Seat.Position).ToArray();
             if (all.SequenceEqual(Now.Computers ?? Array.Empty<ComputerPick>())) return;
             Change(Now with { Computers = all.Length > 0 ? all : null });
@@ -626,6 +630,7 @@ public sealed class HostLobby : Lobby
     /// with its duel screen and ends it with <see cref="RogueDone"/>. The non-rogue path (every existing duel/tournament/boss) is byte-identical (rogue defaults false).</summary>
     private void Begin(DuelPlan plan, IReadOnlyDictionary<int, Seat> places, Tournament.Duel? match = null, bool rogue = false)
     {
+        if (Habits is { } habits) plan = habits.Seed(plan);       // Task 2.3: the host's record of each person rides in the plan; plans with no Hard seat come back unchanged
         var duel = new Hosted { Id = ++_lastDuel, Plan = plan, Match = match, StillIn = places.Count, Title = TitleOf(plan), Teams = places.ToDictionary(p => p.Key, p => p.Value.Team) };
         // Item 12 (host-as-judge take-back): a PvE duel gets a judge. It is the only thing that decides when a side locks, so every computer
         // resolves the same picks. PvP and single duels keep their old immediate-pick path (the sessions never send a tentative there).
@@ -765,7 +770,7 @@ public sealed class HostLobby : Lobby
             {
                 var people = Now.People.Select(p => (p.Id, p.Name, WizardsOf(p.Id))).ToArray();
                 int size = Math.Clamp(Now.TournamentSize ?? 2 * Now.SideSize, Math.Max(2, people.Length), Tournament.MaxEntrants);
-                _tournament = new Tournament(Pack, rules, Now.Format, Now.Level, Now.Easy, people, size, draw, HomeMade) { TurnSeconds = Now.Rules.SecondsFor(Now.Format), Stats = Now.Rules.Stats.IsDefault ? null : Now.Rules.Stats.Fit(), FastPvP = Now.Rules.FastFor(Now.Format), PetPlaces = Now.Rules.PetPlaces };
+                _tournament = new Tournament(Pack, rules, Now.Format, Now.Level, Now.Difficulty, people, size, draw, HomeMade) { TurnSeconds = Now.Rules.SecondsFor(Now.Format), Stats = Now.Rules.Stats.IsDefault ? null : Now.Rules.Stats.Fit(), FastPvP = Now.Rules.FastFor(Now.Format), PetPlaces = Now.Rules.PetPlaces };
             }
             // The draft phase is over: clear its start stamp (the lock now rides on the running tournament, item 14) and the draft-ready flags.
             Change(Now with { Standing = _tournament.State, DraftStartUtc = null, People = Now.People.Select(p => p with { Ready = p.IsHost, DraftReady = false }).ToArray() });
@@ -797,7 +802,7 @@ public sealed class HostLobby : Lobby
             if (t >= 0) { slots[t].Add((p.Id, p.Name, WizardsOf(p.Id))); placed.Add(p.Id); }
         }
         var teams = slots.Select(s => new Tournament.Team(null, s)).ToArray();
-        return new Tournament(Pack, rules, Now.Format, Now.Level, Now.Easy, teams, count, seed, HomeMade)
+        return new Tournament(Pack, rules, Now.Format, Now.Level, Now.Difficulty, teams, count, seed, HomeMade)
             { TurnSeconds = Now.Rules.SecondsFor(Now.Format), Stats = Now.Rules.Stats.IsDefault ? null : Now.Rules.Stats.Fit(), FastPvP = Now.Rules.FastFor(Now.Format), PetPlaces = Now.Rules.PetPlaces };
     }
 

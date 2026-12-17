@@ -159,7 +159,7 @@ public class AllCardsLobbyGlTests : IDisposable
             CardsAndBack<LobbyScreen>(guest, host, AppRouter.Route.Lobby, 2);
 
             // The connection really is alive: what the host sets reaches the guest after the trip over the cards.
-            ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, 2, easy: false);
+            ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, 2, difficulty: Difficulty.Medium);
             Assert.True(Pump(() => guest.Lobby!.State.SideSize == 2 && guest.Lobby.State.Format == DuelFormat.PvPAlternating, 10, host, guest), "the guest still hears the host");
         }
         finally { host.SaveAndClose(); guest.SaveAndClose(); }
@@ -192,7 +192,7 @@ public class AllCardsLobbyGlTests : IDisposable
         try
         {
             var lobby = (HostLobby)host.Lobby!;
-            lobby.SetRules(DuelFormat.PvPAlternating, 1, easy: false);
+            lobby.SetRules(DuelFormat.PvPAlternating, 1, difficulty: Difficulty.Medium);
             Assert.True(Pump(() => guest.Lobby!.State.SideSize == 1 && guest.Lobby.State.Format == DuelFormat.PvPAlternating, 10, host, guest));
             ((LobbyScreen)host.Current).PickSchool("fire");
             ((LobbyScreen)guest.Current).PickSchool("ice");

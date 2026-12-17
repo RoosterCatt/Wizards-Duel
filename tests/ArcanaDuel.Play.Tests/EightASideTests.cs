@@ -78,12 +78,12 @@ public sealed class EightASideTests
     {
         Assert.Equal(32, Tournament.MaxEntrants);                        // U14 (0.8.4.3): up to 32 entrants
         var people = new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", new[] { new WizardChoice("storm") }) };
-        var t = new Tournament(Pack, new TournamentRules(), DuelFormat.PvPAlternating, 50, false, people, size: 32, seed: 4);
+        var t = new Tournament(Pack, new TournamentRules(), DuelFormat.PvPAlternating, 50, Difficulty.Medium, people, size: 32, seed: 4);
         Assert.Equal(32, t.State.Entrants.Count);
         Assert.Equal(32, t.State.Entrants.Select(e => e.Name).Distinct().Count());
         Assert.Equal(16, t.NextRound().Count);
         // control: one past the cap is refused, with the 2-to-32 message.
-        var over = Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(), DuelFormat.PvPAlternating, 50, false, people, size: 33, seed: 4));
+        var over = Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(), DuelFormat.PvPAlternating, 50, Difficulty.Medium, people, size: 33, seed: 4));
         Assert.StartsWith("A tournament has 2 to 32 entrants.", over.Message);
     }
 }

@@ -121,7 +121,7 @@ public static class PageShots
         yield return ("modes-solo", new ModesPage(null, soloPerson, pack));
         foreach (var page in CrowdPages(pack)) yield return page;
         yield return ("modes-roguelike-solo", new ModesPage(null, soloPerson, pack, GameModes.Roguelike));
-        var computers = new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Easy: true) } }, player, decks, pack);
+        var computers = new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Difficulty: Difficulty.Easy) } }, player, decks, pack);
         computers.Choose(new Seat(1, 1));
         yield return ("computers", computers);
         yield return ("start-screen", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, player, decks));
@@ -247,7 +247,7 @@ public static class PageShots
         yield return ("lobby-boss-computer-editor", AloneScreen(bossAlone, decks, new Seat(0, 1)));
         using var computersHost = HostLobby.Alone(pack, "RoosterCat", lobbyRules, out _)!;
         computersHost.SetComputer(new Seat(0, 1), new ComputerPick(new Seat(0, 1), "storm"));
-        computersHost.SetComputer(new Seat(1, 0), new ComputerPick(new Seat(1, 0), "ice", Easy: true));
+        computersHost.SetComputer(new Seat(1, 0), new ComputerPick(new Seat(1, 0), "ice", Difficulty: Difficulty.Easy));
         yield return ("lobby-computers", AloneScreen(computersHost, decks));
         yield return ("lobby-computer-editor", AloneScreen(computersHost, decks, new Seat(0, 1)));
 
@@ -333,7 +333,7 @@ public static class PageShots
         yield return ("tournament-guest", Screen(ben));
 
         // Made-up results, so that nobody has to fight for the picture.
-        var t = new Tournament(pack, new TournamentRules(3), DuelFormat.PvPAlternating, 60, false,
+        var t = new Tournament(pack, new TournamentRules(3), DuelFormat.PvPAlternating, 60, Difficulty.Medium,
             new[] { (0, "RoosterCat", (IReadOnlyList<WizardChoice>)mine.Select(s => new WizardChoice(s)).ToArray()), (ben.MyId, "Ben", Array.Empty<WizardChoice>()) }, 8, 12);
         TournamentScreen Show()
         {
@@ -424,7 +424,7 @@ public static class PageShots
             var rules = new TournamentRules(3) { TeamSize = 2 };
             alone.SetTournament(rules);
             IReadOnlyList<WizardChoice> Wizards() => new[] { new WizardChoice(null), new WizardChoice(null), new WizardChoice(null) };
-            var t = new Tournament(pack, rules, DuelFormat.PvPAlternating, 60, false, new[]
+            var t = new Tournament(pack, rules, DuelFormat.PvPAlternating, 60, Difficulty.Medium, new[]
                 {
                     new Tournament.Team(null, new[] { (0, "RoosterCat", Wizards()), (1, "Ben", Wizards()) }),
                     new Tournament.Team(null, new[] { (2, "Cleopatra", Wizards()), (3, "Odo", Wizards()) }),

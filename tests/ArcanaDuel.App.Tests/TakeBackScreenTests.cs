@@ -16,7 +16,7 @@ public sealed class TakeBackScreenTests
     private static readonly Seat Own = new(0, 0);
 
     private static DuelSession StartPvE(int sideSize) => DuelSession.Start(Pack,
-        new DuelChoices { Format = DuelFormat.PvE, SideSize = sideSize, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+        new DuelChoices { Format = DuelFormat.PvE, SideSize = sideSize, Seed = 13, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
 
     [Theory]
     [InlineData(2)]     // a team battle: U32 — no Confirm, nothing held

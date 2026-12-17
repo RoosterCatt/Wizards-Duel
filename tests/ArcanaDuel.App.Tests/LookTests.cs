@@ -76,7 +76,7 @@ public sealed class LookTests
                 Page("rules", new RulesPage(new GameRules()));
                 Page("rules-stats", new RulesPage(new GameRules { Stats = new WizardStats { Health = 150, StartingPips = 2, PowerPips = -20, Damage = 35 } })
                     .With(r => r.ShowTab(stats: true)));
-                Page("computers", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Easy: true) } }, pack: SampleContent.StarterPack).With(s => s.Choose(new Seat(1, 1))));
+                Page("computers", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Difficulty: Difficulty.Easy) } }, pack: SampleContent.StarterPack).With(s => s.Choose(new Seat(1, 1))));
                 var badges = new Player("RoosterCat", DateTime.UtcNow, Enumerable.Repeat(new DuelRecord { School = "storm", Result = DuelResult.Won, SideSize = 1 }, 30).ToArray())
                     { Badge = "streak.storm.25", Looks = new Dictionary<string, string> { ["storm"] = "look.silver" } };
                 Page("badges", new BadgesPage(badges, (p, b, l) => p));

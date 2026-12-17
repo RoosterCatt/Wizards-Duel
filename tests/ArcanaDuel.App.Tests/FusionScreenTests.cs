@@ -30,7 +30,7 @@ public sealed class FusionScreenTests : IDisposable
         var deck = DeckRules.New("mine", "Mine", "fire") with { Cards = new[] { new DeckCard(Flint, 4), new DeckCard(Ram, 4), new DeckCard(blade, 3) } };
         using var session = DuelSession.Start(Pack, new DuelChoices
         {
-            PlayerSchool = "fire", OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = 5, EasyOpponent = true, Level = 100,
+            PlayerSchool = "fire", OpponentSchool = "ice", Format = DuelFormat.PvPAlternating, Seed = 5, Difficulty = Difficulty.Easy, Level = 100,
             Decks = new Dictionary<string, Deck> { ["fire"] = deck },
         });
         var screen = new DuelScreen();

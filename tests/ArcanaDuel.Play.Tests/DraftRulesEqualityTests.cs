@@ -35,7 +35,7 @@ public sealed class DraftRulesEqualityTests
     {
         // As on the wire: the host's lobby state goes out as a line, and the guest parses a NEW state out of it, every time.
         var rules = new TournamentRules { Draft = new DraftRules(6, 20, Kinds(), 1234) { PlayersPick = true } };
-        var state = new LobbyState(DuelFormat.PvPAlternating, 1, true, Array.Empty<LobbyPerson>()) { Tournament = rules };
+        var state = new LobbyState(DuelFormat.PvPAlternating, 1, Difficulty.Easy, Array.Empty<LobbyPerson>()) { Tournament = rules };
         var first = Assert.IsType<NetMessage.LobbyIs>(NetMessage.Parse(new NetMessage.LobbyIs(state).ToLine())).Lobby;
         var second = Assert.IsType<NetMessage.LobbyIs>(NetMessage.Parse(new NetMessage.LobbyIs(state).ToLine())).Lobby;
 
