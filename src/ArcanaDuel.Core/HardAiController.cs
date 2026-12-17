@@ -92,13 +92,14 @@ public sealed class HardAiController : DuelistAiController, IDuelWatcher
         if (enemies.Count == 0) return null;
         var target = Weakest(enemies);   // finish the weakest (P2-tune, user ruling 2026-12-17): beats spreading damage in teams
         var seen = SchoolsSeenAgainst(enemies);
+        double enemyThreatPerPip = PriorThreatPerPip(enemies);
 
         options = options.Where(o => o.Enemies < 2 || o.Enemies == enemies.Count)
             .Select(o => o.Seen(actor.Standing, o.Spell.Mode is TargetMode.SingleEnemy or TargetMode.AllEnemies ? target.Standing : actor.Standing))
             .OfType<DuelistOption>().ToList();
 
         var planner = new DuelistPlanner(actor, options, myTeam, enemies, target, duel.Global, duel.PowerPerRound(actor),
-            noWaste: true, enemySchoolsSeen: seen);
+            noWaste: true, enemySchoolsSeen: seen, enemyThreatPerPip: enemyThreatPerPip);
         var few = planner.BestFew(ReplyK);
         LastChoiceWork = planner.Nodes;
         if (few.Count == 0) return null;
@@ -151,5 +152,17 @@ public sealed class HardAiController : DuelistAiController, IDuelWatcher
                 foreach (string s in model.SchoolsSeen())
                     if (!seen.Contains(s)) seen.Add(s);
         return seen;
+    }
+
+    /// <summary>The biggest damage-per-pip Hard REMEMBERS any heeded enemy hitting for, from the seeded priors only (never
+    /// in-fight learning, so a no-prior fight is unchanged). Lets the planner fear a known hard-hitter from turn one. 0 when
+    /// Hard has no memory of any of them.</summary>
+    private double PriorThreatPerPip(IReadOnlyList<Combatant> enemies)
+    {
+        if (_priors is null) return 0.0;
+        double worst = 0.0;
+        foreach (var e in DuelState.Heeding(enemies))
+            if (_priors.TryGetValue(e, out var prior) && prior.AvgDamagePerPip > worst) worst = prior.AvgDamagePerPip;
+        return worst;
     }
 }
