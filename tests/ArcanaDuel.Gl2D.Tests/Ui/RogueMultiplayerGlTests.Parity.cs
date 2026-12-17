@@ -522,6 +522,7 @@ public sealed partial class RogueMultiplayerGlTests
         ((RogueLobbyScreen)host.Current).ModeButtons.Single(m => m.Mode == RoguelikeMode.Coop).Pick.Tap();
         Assert.True(Pump(() => host.Lobby!.State.Roguelike == RoguelikeMode.Coop, host));
         Assert.Null(((HostLobby)host.Lobby!).StartRoguelike(null, 4242));
+        TakeStartPacks(host);
         Assert.True(Pump(() => host.Current is RunMapPage, host), $"{host.CurrentRoute}");
         var session = StateOf(host.Lobby!);
         var map = (RunMapPage)host.Current;

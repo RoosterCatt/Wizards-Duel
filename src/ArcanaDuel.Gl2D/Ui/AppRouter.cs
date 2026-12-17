@@ -819,7 +819,7 @@ public sealed partial class AppRouter
         {
             LobbyStep.Modes => MakeModesPage(of),
             LobbyStep.Tournament => new TournamentScreen(of, settings.TournamentSchools, decks: decks),
-            LobbyStep.Roguelike => new RogueLobbyScreen(of, poolBytes: () => RoguePoolBytes),
+            LobbyStep.Roguelike => MakeRogueLobbyPage(of),
             _ => new LobbyScreen(of, decks: decks),
         };
         lobbyPage = step;

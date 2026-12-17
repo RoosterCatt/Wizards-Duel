@@ -70,6 +70,9 @@ internal sealed class CoopNodeState
     /// <summary>[F3/G8] Where an upgrade of the next combine goes (the page's own pick, sent with the combine). A party run keeps its won cards in the collection, so it starts there.</summary>
     internal CardDestination CombineDest { get; set; } = Runs.DefaultDestination(false);
 
+    /// <summary>[F3/G13] Where the dungeon prize's pack goes (the page's own pick, sent with the pack's take): starts as "Add won cards to my deck" says (the window sets it), else the collection.</summary>
+    internal CardDestination PackDest { get; set; } = Runs.DefaultDestination(false);
+
     /// <summary>[F3/G9] The campfire choice this wizard sent ("rest" / "strengthen"), or null: Play takes one a campfire, so both buttons go off after it.</summary>
     internal string? CampChoice { get; set; }
 }
@@ -296,6 +299,31 @@ internal static class RogueScreens
         marks.Add(Mark);
         Mark();
         return take;
+    }
+
+    /// <summary>[F3/G13] The three-way "where it goes" of the dungeon prize's pack (Collection only / Main deck / Treasure), as the reward pages show it: the pick is kept in the page's state and sent with the pack's take.</summary>
+    private static StackPanel PackDestRow(CoopNodeState ui)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        panel.Children.Add(PageParts.Text("Where the pack goes:", 16, PageParts.Quiet, 4, bold: true));
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var piles = new List<(CardDestination Dest, ActionButton Button)>();
+        foreach (var (dest, label, id) in new[]
+        {
+            (CardDestination.Collection, "Collection only", "PackDest_Collection"),
+            (CardDestination.MainDeck, "Main deck", "PackDest_MainDeck"),
+            (CardDestination.Treasure, "Treasure", "PackDest_Treasure"),
+        })
+        {
+            var captured = dest;
+            var b = PageParts.Button(label, id, () => { ui.PackDest = captured; foreach (var (d, pb) in piles) pb.Picked = d == captured; });
+            b.Margin = new Thickness(0, 0, 8, 0);
+            b.Picked = dest == ui.PackDest;
+            piles.Add((dest, b));
+            row.Children.Add(b);
+        }
+        panel.Children.Add(row);
+        return panel;
     }
 
     /// <summary>[F3/G19] The Equip tick of a chest or dungeon page: solo's own tick, kept in the page's state.</summary>
@@ -591,10 +619,11 @@ internal static class RogueScreens
                     stack.Children.Add(row);
                 }
                 var kinds = prize.Packs.Select(o => o.Kind).ToArray();
+                if (prize.Packs.Count > 0) stack.Children.Add(PackDestRow(ui));      // [F3/G13] solo's 3-way "where it goes" for the pack of this prize
                 foreach (var option in prize.Packs)
                 {
                     string packKind = option.Kind;
-                    var packButton = PageParts.Button($"{option.Name} pack", $"Pack_{option.Kind}", () => { ui.Taken.Add("pack:" + packKind); lobby.TakeDungeonPack(packKind); foreach (var mark in marks) mark(); }).With(b => b.Margin = new Thickness(0, 4, 8, 0));
+                    var packButton = PageParts.Button($"{option.Name} pack", $"Pack_{option.Kind}", () => { ui.Taken.Add("pack:" + packKind); lobby.TakePack(packKind, ui.PackDest); foreach (var mark in marks) mark(); }).With(b => b.Margin = new Thickness(0, 4, 8, 0));
                     void MarkPack()
                     {
                         bool mine = ui.Taken.Contains("pack:" + packKind);

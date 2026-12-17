@@ -474,6 +474,12 @@ public sealed partial class CoopF2ScreenTests
                 Assert.True(Sta.Pump(() => guest.Lobby!.RogueState!.RunOf(0).Xp == run0().Xp, Wait), "and the same on the guest's computer");
                 Assert.Equal(xp1, run1().Xp);
                 Assert.Equal(health1, run1().Health);
+                // [F3 part 2] A level Strengthen reaches brings its card pick before the fire's page comes back.
+                if (run0().Level > level0)
+                {
+                    Assert.True(Sta.Pump(() => host.Content is RewardPickPage, Wait), "the level reached brings its card pick");
+                    while (host.Content is RewardPickPage) TakeOffer(host);
+                }
                 // The host's page greys both buttons; the guest's are still on (CONTROL).
                 var hostPage = Page<RogueBoardPage>(host);
                 Assert.False(BtnIn(hostPage, "CampRest").IsEnabled);

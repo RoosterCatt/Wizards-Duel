@@ -5,6 +5,7 @@ using System.Linq;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
 using RogueRun = ArcanaDuel.Play.Roguelike.Run;
 
@@ -22,6 +23,19 @@ public sealed partial class AppRouter
     private Action? runFlee;                        // set while a fight of a run is on the screen: leaving it by the menu flees it
 
     private RunStore RogueStore => rogue ??= new RunStore(Path.Combine(folder, "players"));
+
+    private RunStore? onlineRuns;
+
+    /// <summary>[F3/G20] Where a run played with others is saved and resumed from: a folder of its own beside the player files, never the solo store, so a party's run can not overwrite the player's own solo
+    /// save and a solo save is never read back as a party's run (both are keyed by the player's name).</summary>
+    internal RunStore OnlineRuns => onlineRuns ??= new RunStore(Path.Combine(folder, "online-runs"));
+
+    /// <summary>The roguelike page of a lobby: the host's lobby gets the online store, so every step of a run it starts is saved and a saved run can be resumed from this page ([F3/G20]).</summary>
+    private RogueLobbyScreen MakeRogueLobbyPage(Lobby of)
+    {
+        if (of is HostLobby host) host.RunSaves = OnlineRuns;
+        return new RogueLobbyScreen(of, poolBytes: () => RoguePoolBytes, saves: OnlineRuns);
+    }
 
     /// <summary>The run being played, or null (tests).</summary>
     internal RogueRun? CurrentRun => run;

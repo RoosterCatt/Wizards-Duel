@@ -4,6 +4,7 @@ using System.Linq;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Gl2D.Ui;
 
@@ -19,6 +20,8 @@ public sealed class RogueLobbyScreen : LobbyPage
     private readonly HostLobby? _host;
     private readonly Func<IReadOnlyList<LocalAddress>>? _findAddresses;
     private readonly Func<byte[]?>? _poolBytes;      // [F1] the host's pool file (or the embedded default) the router reads; null (a screen built alone): the run starts on the built-in pack
+    private readonly RunStore? _saves;               // [F3/G20] where an online run is saved (the router's online store); null (a screen built alone): nothing to resume
+    private readonly ActionButton _resume;           // [F3/G20] the host's "Resume the saved run" board
     private readonly List<(RoguelikeMode Mode, PickButton Pick)> _modes = new();
     private readonly List<(string? School, SchoolTile Tile)> _schools = new();
     private readonly TextBlock _about = PageParts.Text("", 17, Palette.Paper, 8);
@@ -29,12 +32,15 @@ public sealed class RogueLobbyScreen : LobbyPage
     private readonly TextBlock _playersHead = PageParts.Text("Wizards", 20, Palette.Paper, 6, bold: true);
     private readonly List<string> _names = new();
 
-    public RogueLobbyScreen(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses = null, Func<byte[]?>? poolBytes = null)
+    public RogueLobbyScreen(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses = null, Func<byte[]?>? poolBytes = null, RunStore? saves = null)
     {
         _lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         _host = lobby as HostLobby;
         _findAddresses = findAddresses;
         _poolBytes = poolBytes;
+        _saves = saves;
+        _resume = PageParts.Button("Resume the saved run", ResumeRun);
+        _resume.Visibility = Visibility.Collapsed;
         _go = _host is not null ? PageParts.Button("Start the run", Start, primary: true) : PageParts.Button("", () => { }, primary: true);
         Build();
         Refresh();
@@ -47,6 +53,13 @@ public sealed class RogueLobbyScreen : LobbyPage
     private void Start()
     {
         if (_host!.StartRoguelike(_poolBytes?.Invoke()) is { } why) PageParts.Say(_hint, why);
+    }
+
+    /// <summary>[F3/G20] Resumes the saved run (host only): Play rebuilds it from the saved runs of everybody seated and returns to the node each was at; when it cannot, the reason is the hint.</summary>
+    internal void ResumeRun()
+    {
+        if (_host is null || _saves is null) return;
+        if (_host.ResumeRoguelike(_saves, _poolBytes?.Invoke()) is { } why) PageParts.Say(_hint, why);
     }
 
     private void Build()
@@ -109,6 +122,10 @@ public sealed class RogueLobbyScreen : LobbyPage
         _go.FontSize = 18;
         _go.Padding = new Thickness(26, 9, 26, 10);
         row.Children.Add(_go);
+        _resume.FontSize = 18;
+        _resume.Padding = new Thickness(26, 9, 26, 10);
+        _resume.Margin = new Thickness(12, 0, 0, 0);
+        row.Children.Add(_resume);
         _hint.Width = 360;
         (_hint.Margin, _hint.VerticalAlignment, _hint.TextWrapping) = (new Thickness(14, 0, 0, 0), VerticalAlignment.Center, TextWrapping.Wrap);
         row.Children.Add(_hint);
@@ -128,6 +145,8 @@ public sealed class RogueLobbyScreen : LobbyPage
     internal string AboutText => _about.Text;
     internal string LimitText => _limit.Text;
     internal ActionButton GoButton => _go;
+    /// <summary>[F3/G20] The host's "Resume the saved run" board: shown only in Co-op and only when every seated wizard has a saved run (<see cref="HostLobby.RogueSaveExists"/>).</summary>
+    internal ActionButton ResumeButton => _resume;
     /// <summary>The names of the wizards who will play, in the order shown.</summary>
     internal IReadOnlyList<string> Players => _names;
     internal IReadOnlyList<(RoguelikeMode Mode, PickButton Pick)> ModeButtons => _modes;
@@ -169,6 +188,7 @@ public sealed class RogueLobbyScreen : LobbyPage
         OwnerHost?.InvalidateLayout();
 
         string? why = state.WhyNotStartRun(mode);
+        _resume.Visibility = _host is not null && _saves is not null && mode == RoguelikeMode.Coop && _host.RogueSaveExists(_saves) ? Visibility.Visible : Visibility.Collapsed;      // [F3/G20] co-op only: a competitive resume would restore the position and silently reset scores and PvP-round progress (F-q20)
         if (_host is not null)
         {
             _go.SetReason(why);
