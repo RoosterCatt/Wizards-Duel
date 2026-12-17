@@ -57,22 +57,47 @@ public static class CardArt
             bool own = Has(spellId);
             var parts = new List<DoodlePart>();
             Read(own ? spellId : "star", schoolColour, own ? Matrix2D.Identity : Matrix2D.Scale(3, 3) * Matrix2D.Translate(60, 45), dim ? Faded : 0, parts, 0);
-            string halo = dim ? "#e9e7e0" : DoodleRender.Halo;
-
-            // A picture that pokes out of the frame is made smaller, so nothing slides under the flags or off the card.
-            var (bx, by, bw, bh) = Bounds(parts);
-            double fit = Math.Min(1, Math.Min(FrameWidth / bw, FrameHeight / bh));
-            var place = fit < 1
-                ? new Matrix2D((float)fit, 0, 0, (float)fit, (float)((FrameWidth - fit * bw) / 2 - fit * bx), (float)((FrameHeight - fit * bh) / 2 - fit * by))
-                : Matrix2D.Identity;
-            return Cache[key] = new CardDrawing(dc =>
-            {
-                dc.PushTransform(place);
-                DrawParts(dc, parts, halo);
-                dc.Pop();
-            });
+            return Cache[key] = Framed(parts, dim ? "#e9e7e0" : DoodleRender.Halo);
         }
     }
+
+    /// <summary>The parts drawn in the 120 x 90 frame, with one cream edge round them all; a picture that pokes out of the frame is made smaller, so nothing slides under the flags or off the card.</summary>
+    private static CardDrawing Framed(List<DoodlePart> parts, string halo)
+    {
+        var (bx, by, bw, bh) = Bounds(parts);
+        double fit = Math.Min(1, Math.Min(FrameWidth / bw, FrameHeight / bh));
+        var place = fit < 1
+            ? new Matrix2D((float)fit, 0, 0, (float)fit, (float)((FrameWidth - fit * bw) / 2 - fit * bx), (float)((FrameHeight - fit * bh) / 2 - fit * by))
+            : Matrix2D.Identity;
+        return new CardDrawing(dc =>
+        {
+            dc.PushTransform(place);
+            DrawParts(dc, parts, halo);
+            dc.Pop();
+        });
+    }
+
+    private static readonly Dictionary<ArcanaDuel.Play.GearLookParts, CardDrawing> GearCache = new();
+
+    /// <summary>[P4.2] The picture of a gear piece, in the 120 x 90 frame: its silhouette in its base tone, its trim, its school's emblem (always in the SCHOOL colour) and its gem, placed by
+    /// <see cref="GearPictures"/>. The twin of the WPF <c>Doodles.GearFor</c>: the same placements (one shared file), the same draw order, the same fitting.</summary>
+    public static CardDrawing GearFor(ArcanaDuel.Play.GearLookParts look)
+    {
+        lock (GearCache)
+        {
+            if (GearCache.TryGetValue(look, out var done)) return done;
+            var at = GearPictures.LayoutOf(look);
+            var parts = new List<DoodlePart>();
+            Read(look.Base, look.BaseColour, Matrix2D.Identity, 0, parts, 0);
+            if (look.Trim is { } trim) Read(trim, look.TrimColour, Put(at.Trim), 0, parts, 0);
+            Read(look.Emblem, Palette.SchoolColour(look.School), Put(at.Emblem), 0, parts, 0);
+            if (look.Gem is { } gem) Read(gem, look.GemColour, Put(at.Gem), 0, parts, 0);
+            return GearCache[look] = Framed(parts, DoodleRender.Halo);
+        }
+    }
+
+    private static Matrix2D Put(GearPictures.Place at) =>
+        Matrix2D.Multiply(Matrix2D.Multiply(Matrix2D.Scale((float)at.Scale, (float)at.Scale), Matrix2D.RotateDegrees((float)at.Turn)), Matrix2D.Translate((float)at.X, (float)at.Y));
 
     /// <summary>A sign for the text of a card, round the point 0 0: a name of <c>CardSigns.Legend</c>, or a school.</summary>
     public static CardDrawing Sign(string name, bool dim)

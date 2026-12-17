@@ -650,10 +650,13 @@ public sealed class DeckEditor : ScreenPage
         var words = new StackPanel { Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(name);
         words.Children.Add(from);
-        var line = new DockPanel { Width = 250 };
+        var line = new DockPanel { Width = 290 };
         DockPanel.SetDock(mark, Dock.Left);
         DockPanel.SetDock(number, Dock.Right);
         line.Children.Add(mark);
+        var icon = RunParts.GearIcon(piece, 40);                                      // [P4.2] the picture of the piece that brings the card
+        icon.Margin = new Thickness(6, 0, 0, 0);
+        line.Children.Add(icon);
         line.Children.Add(number);
         line.Children.Add(words);
         var tile = new ItemTileBorder(() => SwitchItem(piece.Id, spell.Id))

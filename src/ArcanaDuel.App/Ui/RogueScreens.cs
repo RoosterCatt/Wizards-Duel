@@ -494,6 +494,7 @@ internal static class RogueScreens
                 btn.Padding = new Thickness(10, 3, 10, 4);
                 DockPanel.SetDock(btn, Dock.Right);
                 line.Children.Add(btn);
+                line.Children.Add(RunParts.GearIcon(piece, 32));
                 line.Children.Add(PageParts.Text(piece.Name, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
                 RunParts.GearTip(line, piece, pack);
                 sell.Children.Add(line);

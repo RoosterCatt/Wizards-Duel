@@ -74,14 +74,33 @@ internal static class RunParts
         return new PartScale(card, PartScale.Fixed(scale)) { Margin = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Center };
     }
 
+    /// <summary>[P4.2] The picture of a piece of gear, <paramref name="width"/> wide (the 120 x 90 frame of the card pictures): its look is made from its id, slot and school
+    /// (<see cref="GearPictures.PartsOf"/>) and drawn by <see cref="CardArt.GearFor"/>. Every place a piece of gear shows uses this. The twin of the WPF <c>RunParts.GearIcon</c>.</summary>
+    public static CardPicture GearIcon(Gear piece, double width)
+    {
+        var picture = new CardPicture { Width = width, Height = width * CardArt.FrameHeight / CardArt.FrameWidth, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        picture.Set(CardArt.GearFor(GearPictures.PartsOf(piece)));
+        return picture;
+    }
+
     /// <summary>A piece of gear as a small board: its name, slot, level and school, its stats (at most <paramref name="lines"/> lines, then "and N more"), the deck line and item
     /// cards of the piece, and <paramref name="button"/> under them when there is one (Buy, Take). The words come from <see cref="GearText"/>. The twin of the WPF <c>RunParts.GearTile</c>.</summary>
     public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1)
     {
         var stack = new StackPanel();
+        // [P4.2] The picture stands beside the name. The bazaar's tile (one stat line, a button) has no height to spare, and a narrower name wraps to another line: its picture stands beside the button.
+        bool compact = lines <= 1 && button is not null;
         var name = PageParts.Text(piece.Name, 16 * text, Palette.Paper, 1, bold: true);
         name.TextWrapping = TextWrapping.Wrap;
-        stack.Children.Add(name);
+        if (compact) stack.Children.Add(name);
+        else
+        {
+            name.VerticalAlignment = VerticalAlignment.Center;
+            var head = new DockPanel();
+            head.Children.Add(GearIcon(piece, 58 * text));
+            head.Children.Add(name);
+            stack.Children.Add(head);
+        }
         string school = piece.SchoolOnly ? $"{Palette.SchoolName(piece.School)} only" : "any school";
         stack.Children.Add(PageParts.Text($"{GearText.SlotName(piece.Slot)}, level {piece.Level}, {school}", 13 * text, PageParts.Quiet, 3));
         var rows = GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").ToList();
@@ -98,7 +117,16 @@ internal static class RunParts
         {
             button.HorizontalAlignment = HorizontalAlignment.Center;
             button.Margin = new Thickness(0, 6, 0, 0);
-            stack.Children.Add(button);
+            if (compact)
+            {
+                var foot = new DockPanel();
+                var icon = GearIcon(piece, 40 * text);
+                icon.Margin = new Thickness(0, 6, 6, 0);
+                foot.Children.Add(icon);
+                foot.Children.Add(button);
+                stack.Children.Add(foot);
+            }
+            else stack.Children.Add(button);
         }
         return new StickerBorder
         {
