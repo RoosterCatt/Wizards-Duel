@@ -74,4 +74,22 @@ public sealed class GameModesTests
         Assert.Equal("0.8.5", AppVersions.Label(new Version(0, 8, 5)));
         Assert.Equal("", AppVersions.Label(null));
     }
+
+    /// <summary>0.8.4.3.1: the release name has 5 numbers, a System.Version holds 4, so the label comes from the informational version TEXT (anything from the first '+' cut off),
+    /// and only when there is none from the 4-number version. CONTROL: the 4-number path alone says "0.8.4.3", which is the bug this fixes.</summary>
+    [Fact]
+    public void AppVersion_FromTheInformationalText_KeepsFiveNumbers()
+    {
+        var build = new Version(0, 8, 4, 3);
+        Assert.Equal("0.8.4.3.1", AppVersions.Label("0.8.4.3.1", build));
+        Assert.Equal("0.8.4.3.1", AppVersions.Label("0.8.4.3.1+abc123", build));            // the commit a build may add is cut off
+        Assert.Equal("0.8.4.3", AppVersions.Label("", build));                              // no text: the 4-number rule
+        Assert.Equal("0.8.4.3", AppVersions.Label(null, build));
+        Assert.Equal("0.8.4.3", AppVersions.Label("+abc123", build));                       // only a suffix is no text
+        Assert.Equal("", AppVersions.Label(null, null));
+        Assert.Equal("0.8.5", AppVersions.Label(null, new Version(0, 8, 5, 0)));            // the old rule is unchanged
+
+        Assert.Equal("0.8.4.3", AppVersions.Label(build));                                 // control: the 4-number path alone loses the .1
+        Assert.NotEqual(AppVersions.Label(build), AppVersions.Label("0.8.4.3.1", build));
+    }
 }

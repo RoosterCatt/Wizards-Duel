@@ -3,7 +3,7 @@
   Publishes the 2D version: one exe for every version (0.8.1, 0.8.2 ...), with everything inside.
 
 .DESCRIPTION
-  Works in Windows PowerShell 5.1 (and 7). The version is <Version> in ArcanaDuel.App.csproj. Version 0.8.1 becomes WizardsDuel-0.8.1.exe.
+  Works in Windows PowerShell 5.1 (and 7). The version is <GameVersion> (else <Version>) in ArcanaDuel.App.csproj. Version 0.8.1 becomes WizardsDuel-0.8.1.exe.
   Every version keeps a file of its own, so a player can go back to an older one (user, 2026-12-04, until there is a launcher). A version that is out is
   never replaced, except with -Replace. WizardsDuel-0.7.exe and WizardsDuel-0.8.exe are from before: they hold 0.7.10 and the first build of 0.8.1.
 
@@ -21,6 +21,9 @@
 .PARAMETER SkipSmokeTest
   Do not start the published program to check it.
 
+.PARAMETER WhatIf
+  Only print the version and the file name that would be made, then exit 0. Builds and writes nothing.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\publish-2d.ps1
   powershell -ExecutionPolicy Bypass -File tools\publish-2d.ps1 -OutputDir C:\Temp\WizardsDuelTest
@@ -29,7 +32,8 @@
 param(
     [string]$OutputDir,
     [switch]$Replace,
-    [switch]$SkipSmokeTest
+    [switch]$SkipSmokeTest,
+    [switch]$WhatIf
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,9 +44,19 @@ if (-not $OutputDir) { $OutputDir = Join-Path $root 'dist\WizardsDuel' }
 $OutputDir = [System.IO.Path]::GetFullPath($OutputDir)
 
 if (-not (Test-Path -LiteralPath $project)) { throw "Cannot find the app project: $project" }
-if ([System.IO.File]::ReadAllText($project) -notmatch '<Version>(\d+\.\d+\.\d+(?:\.\d+)?)</Version>') { throw "No <Version>x.y.z</Version> (or x.y.z.w) in $project" }
-$version = $Matches[1]
+# The name of the release is <GameVersion> (3 to 5 numbers, 0.8.4.3.1); a project without one uses <Version>.
+$projectText = [System.IO.File]::ReadAllText($project)
+if ($projectText -match '<GameVersion>(\d+(?:\.\d+){2,4})</GameVersion>') { $version = $Matches[1] }
+elseif ($projectText -match '<Version>(\d+(?:\.\d+){2,4})</Version>') { $version = $Matches[1] }
+else { throw "No <GameVersion> or <Version> (x.y.z up to x.y.z.w.v) in $project" }
 $target = Join-Path $OutputDir "WizardsDuel-$version.exe"
+
+# -WhatIf: say the version and the file it would make, then stop before anything is built or written.
+if ($WhatIf) {
+    Write-Host "WhatIf: version $version"
+    Write-Host "WhatIf: target  $target"
+    exit 0
+}
 
 # A version that is out stays as it is, and a running game cannot be replaced. Say so before building.
 if (Test-Path -LiteralPath $target) {

@@ -23,7 +23,7 @@ public static class Program
     /// <summary>The parchment of the menus (<c>Sketch.Parchment</c>, #ead8a6).</summary>
     public static readonly (byte R, byte G, byte B) Parchment = (0xea, 0xd8, 0xa6);
 
-    private static string Version => typeof(Program).Assembly.GetName().Version?.ToString() ?? "?";
+    internal static string Version => AppVersions.Of(typeof(Program).Assembly) is { Length: > 0 } label ? label : "?";   // 0.8.4.3.1: the informational version, not the 4-number one
 
     public static int Main(string[] args)
     {
