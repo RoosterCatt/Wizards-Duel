@@ -272,7 +272,7 @@ public class HardMeasurementTests
         var sb = new StringBuilder(Header($"MEMORY: HARD (A) vs FIXED-HABIT player (B), {size}v{size}   [B: biggest affordable attack, first enemy, never defends]")).AppendLine();
         sb.AppendLine("   Prior from a past fight (Hard x5 vs the fixed player, 1v1 PvE, seeds 1000000+), by school:");
         foreach (var (school, p) in priors)
-            sb.AppendLine($"     {school,-8} favourites [{string.Join(",", p.FavouriteSchools)}]  avgPips {p.AvgPipsBeforeBigHit:F2}  shield {p.ShieldFrequency:F2} heal {p.HealFrequency:F2} blade {p.BladeFrequency:F2}");
+            sb.AppendLine($"     {school,-8} favourites [{string.Join(",", p.FavouriteSchools)}]  avgPips {p.AvgPipsBeforeBigHit:F2}  dmg/pip {p.AvgDamagePerPip:F2}  shield {p.ShieldFrequency:F2} heal {p.HealFrequency:F2} blade {p.BladeFrequency:F2}");
         sb.AppendLine("size  fmt    seeds  no-prior win%  with-prior win%  draw% (no/with)  duels that differ (signature)  | Medium (A) vs same player, win% (reference)");
         var withPrior = HardWithPriors(priors);
         foreach (var (name, fmt) in Formats)

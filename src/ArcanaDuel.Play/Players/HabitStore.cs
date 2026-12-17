@@ -108,7 +108,8 @@ public sealed class HabitStore
     private static bool IsWhole(HabitRecord? r) =>
         r is { Counts: { } c } && PlayerName.Clean(r.Name, out _) is not null && r.Fights >= 0
         && c.Casts >= 0 && c.Attacks >= 0 && c.PipSum >= 0 && c.Shields >= 0 && c.Heals >= 0 && c.Blades >= 0
-        && c.Schools.Values.All(v => v >= 0) && double.IsFinite(c.PipSum);
+        && c.Schools.Values.All(v => v >= 0) && double.IsFinite(c.PipSum)
+        && c.DamagePerPipSum >= 0 && c.DamagePerPipN >= 0 && double.IsFinite(c.DamagePerPipSum);
 
     private static void PutAside(string path)
     {
