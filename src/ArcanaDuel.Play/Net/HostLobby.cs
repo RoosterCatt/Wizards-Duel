@@ -137,6 +137,10 @@ public sealed class HostLobby : Lobby
     /// <summary>The host's own decks: the computer wizards, and the host with a random school, draw from these and the ready-made ones.</summary>
     public IReadOnlyList<Deck> HomeMade { get; set; } = Array.Empty<Deck>();
 
+    /// <summary>Hard's memory of the people on THIS computer (Task 2.3), set by the screen. When a duel of this lobby has a Hard computer, the host puts what it knows of
+    /// each person into the plan (<see cref="HabitStore.Seed"/>), so the numbers travel to every computer and nobody starts Hard from a file of their own. null = Hard starts from nothing.</summary>
+    public HabitStore? Habits { get; set; }
+
     /// <summary>Where the host keeps the one shared CO-OP run (0.8.4.3, E9, W7): set by the screen to its run store, so <see cref="RogueSession.SaveAll"/> is called after each
     /// finished fight. Null = no disk save (tests that do not check saving, or a lobby with no run). Co-op is one shared run, so only the host saves.</summary>
     public Roguelike.RunStore? RunSaves { get; set; }
@@ -610,6 +614,7 @@ public sealed class HostLobby : Lobby
     /// with its duel screen and ends it with <see cref="RogueDone"/>. The non-rogue path (every existing duel/tournament/boss) is byte-identical (rogue defaults false).</summary>
     private void Begin(DuelPlan plan, IReadOnlyDictionary<int, Seat> places, Tournament.Duel? match = null, bool rogue = false)
     {
+        if (Habits is { } habits) plan = habits.Seed(plan);       // Task 2.3: the host's record of each person rides in the plan; plans with no Hard seat come back unchanged
         var duel = new Hosted { Id = ++_lastDuel, Plan = plan, Match = match, StillIn = places.Count, Title = TitleOf(plan), Teams = places.ToDictionary(p => p.Key, p => p.Value.Team) };
         // Item 12 (host-as-judge take-back): a PvE duel gets a judge. It is the only thing that decides when a side locks, so every computer
         // resolves the same picks. PvP and single duels keep their old immediate-pick path (the sessions never send a tentative there).

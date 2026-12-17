@@ -101,7 +101,11 @@ internal static class DuelSetup
         int? StartingTeam,
         SeatMap Seats,
         IReadOnlyList<string> Warnings,
-        string OpponentKind);
+        string OpponentKind)
+    {
+        /// <summary>Who Hard fought, for Hard's memory between fights (Task 2.3); read after the duel (<see cref="HabitWatch.Learned"/>).</summary>
+        public HabitWatch Habits { get; init; } = new();
+    }
 
     /// <summary>Track A has shipped the seven level-50 <c>char.*</c> wizards (one per school) and their decks,
     /// so the real-character path is live. The synthesised path below stays only as a defensive fallback for a
@@ -154,6 +158,9 @@ internal static class DuelSetup
             if (set.Difficulty is { } difficulty && set.Seat.Team == 1) seat = seat with { Difficulty = difficulty };
             seats[set.Seat.Position] = seat;
         }
+        // Hard's memory of the player (Task 2.3) goes into the plan, only when a Hard computer is there to use it: any other plan stays as it was.
+        if (choices.PlayerHabit is { } habit && sideA.Concat(sideB).Any(s => s.Person is null && s.Difficulty == Difficulty.Hard))
+            sideA[0] = sideA[0] with { Prior = habit };
         var plan = new DuelPlan(choices.Format, seed, sideA, sideB)
         {
             Level = WizardLevels.Fit(choices.Level), TurnSeconds = choices.Rules.SecondsFor(choices.Format),
@@ -204,6 +211,10 @@ internal static class DuelSetup
         var levels = new Dictionary<Combatant, int>();
         string opponentKind = "greedy";
         int nameIdx = 0;
+        // Hard's memory (Task 2.3): the priors the PLAN carries for the people, keyed to their wizards. Hard computers of side A are made before
+        // side B's wizards exist, so they share this one dictionary, filled as the people are made and only read once the duel is running.
+        var priors = new Dictionary<Combatant, HabitPrior>();
+        var habits = new HabitWatch();
 
         List<Combatant> Side(IReadOnlyList<SeatPlan> seats, int team, int enemies)
         {
@@ -237,10 +248,16 @@ internal static class DuelSetup
                 // [E1/U30] Extra starting pips of the plan (an ambush's player seat): only the player seat ever carries > 0, so every other seat is built as before.
                 if (seats[i].ExtraStartingPips > 0) c.GrantStartingPips(seats[i].ExtraStartingPips);
                 levels[c] = seatLevel;
-                if (seats[i].Person is not null) controllers[c] = person(new Seat(team, i));
+                if (seats[i].Person is { } who)
+                {
+                    controllers[c] = person(new Seat(team, i));
+                    habits.Person(who, team, c);
+                    if (seats[i].Prior is { } prior) priors[c] = prior;
+                }
                 else
                 {
-                    controllers[c] = Computer(pack, school, plan.Format, seatLevel, seats[i].Difficulty, out string kind);
+                    controllers[c] = Computer(pack, school, plan.Format, seatLevel, seats[i].Difficulty, out string kind, priors);
+                    if (controllers[c] is HardAiController hard) habits.Hard(team, hard);
                     if (team != own.Team) opponentKind = kind;
                 }
                 wizards.Add(c);
@@ -255,7 +272,7 @@ internal static class DuelSetup
         };
         var seats = new SeatMap(state, levels, plan, own);
         // null = the engine rolls the starting side from its own (seeded) RNG.
-        return new Built(state, controllers, plan, plan.StartingTeam, seats, warnings, opponentKind);
+        return new Built(state, controllers, plan, plan.StartingTeam, seats, warnings, opponentKind) { Habits = habits };
     }
 
     /// <summary>Every character seat names a character of the pack that has a deck, and nobody plays it but the computer.</summary>
@@ -280,14 +297,14 @@ internal static class DuelSetup
 
     /// <summary>The computer that plays on for somebody who went away.</summary>
     public static IDuelController TakeOver(ContentPack pack, string school, DuelFormat format, int level) =>
-        Computer(pack, school, format, WizardLevels.Fit(level), Difficulty.Medium, out _);
+        Computer(pack, school, format, WizardLevels.Fit(level), Difficulty.Medium, out _, null);
 
     public static bool IsMainSchool(string? school) => school is not null && MainSchools.Contains(school);
 
     private static string Resolve(string? school, Random pick) =>
         IsMainSchool(school) ? school! : MainSchools[pick.Next(MainSchools.Length)];
 
-    private static IDuelController Computer(ContentPack pack, string school, DuelFormat format, int level, Difficulty difficulty, out string kind)
+    private static IDuelController Computer(ContentPack pack, string school, DuelFormat format, int level, Difficulty difficulty, out string kind, IReadOnlyDictionary<Combatant, HabitPrior>? priors)
     {
         var candidates = LegalSchoolSpells(pack, school, format, level);
         // The injected candidates are only used for a deckless creature; our wizards have hands, so the greedy AI,
@@ -298,9 +315,9 @@ internal static class DuelSetup
                 kind = "greedy";
                 return new GreedyAiController(candidates);
             case Difficulty.Hard:
-                // Priors (Task 2.3, keyed to the human seat) are not wired yet; Hard starts with a blank model.
+                // Priors (Task 2.3) come from the plan, keyed to the people's wizards: never from a file here, so every computer starts alike.
                 kind = "hard";
-                return new HardAiController(candidates);
+                return new HardAiController(candidates, priors);
             default:
                 kind = "duelist";
                 return new DuelistAiController(candidates);

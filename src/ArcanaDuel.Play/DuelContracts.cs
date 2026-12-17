@@ -38,6 +38,10 @@ public sealed record DuelChoices
     /// left null, is as before: random school, random deck, the Opponent choice. Not remembered with the choices.</summary>
     public IReadOnlyList<ComputerPick>? Computers { get; init; }
 
+    /// <summary>[Task 2.3] What Hard has learned of the player from earlier fights (<see cref="HabitStore.PriorForPlan"/>), put on the player's seat when
+    /// the plan has a Hard computer wizard, so it travels in the plan like any other choice. null = Hard knows nothing yet. Not remembered with the choices.</summary>
+    public HabitPrior? PlayerHabit { get; init; }
+
     /// <summary>The most wizards a side: 8 against 8 (user, 2026-12-05).</summary>
     public const int MaxSide = 8;
     /// <summary>The name of the badge the player wears, and their plate trims by school (<see cref="Badges"/>). Not remembered with the choices.</summary>
@@ -98,6 +102,12 @@ public sealed record SeatPlan(string? School, string? Person = null, Difficulty 
     /// and carrying no item cards. <see cref="DuelSetup.Build"/> appends it to the worn gear and feeds the whole into the SAME <see cref="Core.StatAggregator"/>, so a boon moves stats with no
     /// new combat rule. A <see cref="Character"/> seat keeps its own gear and ignores this. null (every non-boon seat) = none, so the seat is built exactly as before.</summary>
     public IReadOnlyList<Gear>? ExtraGear { get; init; }
+
+    /// <summary>[Task 2.3, Hard's memory] What Hard has learned of the PERSON at this seat from their earlier fights against it (a small record of counts and
+    /// averages, <see cref="HabitStore"/>). The HOST fills it when it makes the plan, so it travels in the plan and every computer starts Hard from the same
+    /// numbers; nobody reads a file mid-fight. null (a computer seat, a new player, no Hard seat, every older plan or replay) = Hard starts from nothing, as before.
+    /// A new field goes at the end: the plan travels.</summary>
+    public HabitPrior? Prior { get; init; }
 }
 
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and
