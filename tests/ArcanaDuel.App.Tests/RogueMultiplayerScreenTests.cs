@@ -378,6 +378,8 @@ public sealed class RogueMultiplayerScreenTests : IDisposable
             try
             {
                 Press(host, "StartRun");
+                Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait), "both windows open with the start pack [F3 part 2]");
+                foreach (var w0 in new[] { host, guest }) Press(w0, "RewardTakeAll");
                 Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait), "both windows show the party's map");
                 var map = Page<RunMapPage>(host);
                 Assert.Equal(2, All<Border>(map).Count(b => Id(b).StartsWith("Member_", StringComparison.Ordinal)));       // the party in the side
@@ -446,6 +448,8 @@ public sealed class RogueMultiplayerScreenTests : IDisposable
             Assert.Null(RunPools.Of(host.MultiPack));
 
             Press(host, "StartRun");
+            Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait), "both windows open with the start pack [F3 part 2]");
+            foreach (var w0 in new[] { host, guest }) Press(w0, "RewardTakeAll");
             Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait), "both windows show the party's map");
             foreach (var w in new[] { host, guest })
             {

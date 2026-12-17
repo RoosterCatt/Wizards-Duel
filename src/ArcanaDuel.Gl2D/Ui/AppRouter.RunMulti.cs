@@ -24,7 +24,9 @@ public sealed partial class AppRouter
     private bool mAtGate;                   // competitive: this player has reported arriving at a PvP round and waits for it (and its boons) to be over
     private bool mGateSeen;                 // competitive: the lobby has told the gate or a round since this player arrived (a later quiet update then means the round is over)
     private bool mOver;                     // competitive: this player's own run has ended (they wait for the others)
-    private int mRewardIdx;                 // co-op: how many of view.Rewards this player has already picked
+    private int mRewardIdx;                 // co-op: how many of view.Rewards this player has already picked (of THE set below; a new set starts again at 0, [F3/G14])
+    private IReadOnlyList<RewardOffer>? mRewardSet;      // [F3/G14] co-op: the set of offers mRewardIdx counts in (Play makes a new list for each node's offers, so a different list is a new set)
+    private RewardPickPage? mRewardPage;    // [F3] co-op: the reward page on the screen, so a view that comes while the player picks does not draw it again
     private RunMapPage? mMap;               // the map on the screen, to redraw its side when the lobby tells news
     private Func<ScreenPage>? mBuild;       // the board on the screen (not the map), to build it again from a newer view
     private ScreenPage? mShown;
@@ -45,7 +47,7 @@ public sealed partial class AppRouter
     private void ResetMultiRun()
     {
         (mView, mRun, mScore, mAtGate, mGateSeen, mOver, mRewardIdx, mMap, mBuild, mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
-        (mBoonChanging, mNode, mReopenBackpack) = (false, new CoopNodeState(), null);
+        (mBoonChanging, mNode, mReopenBackpack, mRewardSet, mRewardPage) = (false, new CoopNodeState(), null, null, null);
     }
 
     // ---- what the lobby tells ----
@@ -69,6 +71,7 @@ public sealed partial class AppRouter
             case LobbyEvent.RoguePathVote v:
                 mView = v.View;
                 mNode.Observe(v.View);
+                RecordRunBadges();                      // [F3/G21] a step has finished: a full gear set worn now counts
                 ShowCoopStep(v.Options);
                 break;
             case LobbyEvent.RogueChanged c: UpdateMulti(c.View); OnMultiChanged(); break;
@@ -88,6 +91,15 @@ public sealed partial class AppRouter
         if (view.Contest != ContestPhase.Awarding) mBoonChanging = false;     // [F2/V4] "change my choice" lasts only while the boons are being awarded
         if (view.Mode == RoguelikeMode.Competitive && view.Scores.FirstOrDefault(s => s.Id == MyId) is { } mine)
             mScore = mScore with { PvPWins = mine.Score.PvPWins };      // the PvP wins are the contest's: a report must not wipe them
+        RecordRunBadges();                                                    // [F3/G21] Play's run of the local player is the truth: a set worn or a floor cleared is credited when a view says so
+    }
+
+    /// <summary>[F3/G21] Credits the local player's badges for their run in Play (<see cref="Lobby.RecordLocalRunBadges"/>: the gear set worn and, at the end, the floors cleared) and keeps the player as it comes back.
+    /// Idempotent in Play, so it can be called after every finished step and at the run's end, co-op and competitive alike.</summary>
+    private void RecordRunBadges()
+    {
+        if (lobby is null || player is null) return;
+        player = lobby.RecordLocalRunBadges(players, player, MultiPack);
     }
 
     /// <summary>The page on the screen builds again from the newest view (the scoreboard moved), or the map redraws its side.</summary>
@@ -115,7 +127,7 @@ public sealed partial class AppRouter
         var view = mView!;
         if (view.Mode == RoguelikeMode.Coop)
         {
-            if (view.Phase == RoguePhase.AtNode) ShowMulti(CoopNodePage);
+            if (view.Phase == RoguePhase.AtNode) ShowCoopNode();
             else RefreshMulti();
             return;
         }
@@ -178,7 +190,7 @@ public sealed partial class AppRouter
         mInDuel = false;
         var view = mView!;
         if (view.Mode == RoguelikeMode.Competitive) ShowMulti(() => RogueScreens.Standings(mView!, MyId, BackToRogueLobby));
-        else ShowMulti(() => RogueScreens.CoopOver(mView!, MyId, BackToRogueLobby));
+        else ShowCoopRewards(() => ShowMulti(() => RogueScreens.CoopOver(mView!, MyId, BackToRogueLobby)));      // [F3/G12] the boss's (or the last fight's) card picks come BEFORE the end page, as in a solo run
     }
 
     /// <summary>The run's end screen is done: back to the roguelike page of the lobby (the host may start another run).</summary>
@@ -244,12 +256,15 @@ public sealed partial class AppRouter
         Show(page);
     }
 
+    /// <summary>[F3/G20] The backpack's Save: true only when the run really is saved, that is, the host's store holds the saved run of every wizard seated (<see cref="HostLobby.RogueSaveExists"/>). A guest keeps no save (the host holds the run), so it is never told "Saved."</summary>
+    private bool OnlineSaved() => lobby is HostLobby host && host.RogueSaveExists(OnlineRuns);
+
     private Element MultiSide() => mView is { } view ? RogueScreens.CompetitiveSide(view, MyId) : new StackPanel();
 
     private void ShowMultiMap(BackpackPopup.Tab? backpack = null)
     {
         DisposeSession();
-        var page = new RunMapPage(mRun!, settings.Speed, MultiPack, settings.AddWonCardsToDeck, false, settings.EquipNewGear, MultiSide) { Save = () => true };
+        var page = new RunMapPage(mRun!, settings.Speed, MultiPack, settings.AddWonCardsToDeck, settings.KeepRunSaveCopyAtEveryRewardPick, settings.EquipNewGear, MultiSide) { Save = OnlineSaved };
         page.NodeChosen += MultiEnterNode;
         page.RunChanged += changed => mRun = changed;
         page.Closed += LeaveMultiRun;
@@ -257,6 +272,9 @@ public sealed partial class AppRouter
         page.EndRunWanted += LeaveMultiRun;
         page.DeckEditWanted += () => MultiEditDeck();
         page.SpeedChosen += speed => Remember(settings with { Speed = speed });
+        page.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on });                    // [F3/G25] the backpack's switches are remembered, as in a solo run
+        page.KeepCopyChosen += on => Remember(settings with { KeepRunSaveCopyAtEveryRewardPick = on });
+        page.EquipGearChosen += on => Remember(settings with { EquipNewGear = on });
         mMap = page;
         mBuild = null;
         Show(page);
@@ -294,8 +312,12 @@ public sealed partial class AppRouter
     {
         if (step.RunOver) { MultiRunEnded(step.Run, fell: true); return; }
         mRun = step.Run;
-        MultiRewards(RunRewards.For(node, step, MultiPack), 0, node);
+        MultiRewards(MultiOffers(node, step), 0, node);
     }
+
+    /// <summary>[F3/G24] The reward offers of a finished step on the RUN's pack, with the pool's level-up settings (a pick only for the levels its "reward every" says), as the solo run's fight step has them.</summary>
+    internal IReadOnlyList<RewardOffer> MultiOffers(MapNode node, StepResult step) =>
+        RunRewards.For(node, step, MultiPack, RunPools.Of(MultiPack)?.LevelUps ?? LevelUps.BuiltIn);
 
     private void MultiRewards(IReadOnlyList<RewardOffer> offers, int at, MapNode node)
     {
@@ -319,6 +341,7 @@ public sealed partial class AppRouter
         if (cleared) { MultiRunEnded(mRun!, fell: false); return; }
         int round = RunContest.RoundAfter(mRun!.Arc, node.Row) ?? -1;
         lobby!.ReportProgress(round, mScore, mRun!);
+        RecordRunBadges();                                                         // [F3/G21] the report has made this run the contest's: a set worn counts
         if (round >= 0)
         {
             mAtGate = true;
@@ -334,33 +357,74 @@ public sealed partial class AppRouter
         mOver = true;
         mRun = ended;
         lobby!.ReportProgress(-1, mScore, ended, runOver: true);
+        RecordRunBadges();                                                         // [F3/G21] the run is over: a floor cleared is credited
         string lead = fell ? "Your wizard fell. Your points stay on the board; the standings come when every wizard is done." : "The floor's boss is down. The standings come when every wizard is done.";
         ShowMulti(() => RogueScreens.Wait(mView!, MyId, fell ? "Your run is over" : "Floor cleared", lead));
     }
 
     // ---- co-op: one shared run, voted road, fights together ----
 
-    private void ShowCoopStep(IReadOnlyList<MapNode> options)
+    /// <summary>The path vote of a co-op run: first the card picks the finished step left (they gate the vote, [F3/G1, G10-G15]), then the map.</summary>
+    private void ShowCoopStep(IReadOnlyList<MapNode> options) => ShowCoopRewards(() => ShowCoopMap(options));
+
+    /// <summary>[F3/G14] The offers the local player still has to take: the view's list read from the front, but the count starts again at 0 whenever the list is a NEW one (Play builds a list for each node's
+    /// offers, so a story's or a chest's picks are never skipped for the picks the fight before gave).</summary>
+    private RewardOffer? PendingCoopReward(RogueView view)
+    {
+        if (!ReferenceEquals(view.Rewards, mRewardSet)) { mRewardSet = view.Rewards; mRewardIdx = 0; }
+        return mRewardIdx < view.Rewards.Count ? view.Rewards[mRewardIdx] : null;
+    }
+
+    /// <summary>[F3/G1, G10-G15] Shows the co-op player's offers one after the other (a start pack, a fight's, chest's, dungeon's or story's card picks, a boss's victory pack), each on the solo reward page with the 3-way
+    /// destination (starting as "Add won cards to my deck" says); a take is one call on the lobby (<see cref="Lobby.TakeReward"/> and its kin) and the next offer follows. Then <paramref name="next"/>.</summary>
+    private void ShowCoopRewards(Action next)
     {
         var view = mView!;
-        if (view.Rewards.Count > mRewardIdx)
+        if (PendingCoopReward(view) is not { } offer) { mRewardPage = null; next(); return; }
+        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        page.Taken += cards =>
         {
-            var page = new RewardPickPage(view.Rewards[mRewardIdx], view.Me.Level, null, null);
-            page.Taken += cards =>
-            {
-                foreach (var card in cards) lobby!.PickReward(RogueChoiceKind.Reward, card.Id);
-                mRewardIdx++;
-                ShowCoopStep(options);
-            };
-            page.Closed += LeaveMultiRun;
-            mMap = null;
-            mBuild = null;
-            Show(page);
+            TakeCoopOffer(offer, page, cards);
+            mRewardIdx++;
+            ShowCoopRewards(next);
+        };
+        page.Closed += LeaveMultiRun;
+        mRewardPage = page;
+        mMap = null;
+        mBuild = null;
+        Show(page);
+    }
+
+    /// <summary>One take of a co-op offer: a pack to choose a kind of (a boss's, a story's) is taken by its kind, a flat pack (the start pack) whole, a single card by its id; each with the destination of the page.</summary>
+    private void TakeCoopOffer(RewardOffer offer, RewardPickPage page, IReadOnlyList<Spell> cards)
+    {
+        var dest = page.Destination;
+        if (offer.PackChoices is not null) { if (page.ChosenKind is { } kind) lobby!.TakePack(kind, dest); }
+        else if (offer.IsPack) { if (cards.Count > 0) lobby!.TakeStartPack(dest); }
+        else
+            foreach (var card in cards)
+                if (mView is { Phase: RoguePhase.AtNode, NodeKind: EventKind.Treasure }) lobby!.TakeChestCard(card.Id, dest);
+                else lobby!.TakeReward(card.Id, dest);
+    }
+
+    /// <summary>[F3] A non-fight node of a co-op run: the card picks that came with it (a chest's or a dungeon's level-up picks, a story's card or pack, a campfire's Strengthen) first, then the node's own page. A view
+    /// that comes while the player is choosing does not draw the reward page again.</summary>
+    private void ShowCoopNode()
+    {
+        if (PendingCoopReward(mView!) is not null)
+        {
+            if (mRewardPage is null || !ReferenceEquals(current, mRewardPage)) ShowCoopRewards(() => ShowMulti(CoopNodePage));
             return;
         }
+        ShowMulti(CoopNodePage);
+    }
+
+    private void ShowCoopMap(IReadOnlyList<MapNode> options)
+    {
+        var view = mView!;
         // [F2/V9] The backpack opens on the wizard of the view (deck, gear, stats) as in a solo run; only the road is shared. A piece put on or taken off travels (Lobby.EquipGear / UnequipGear) and applies on every computer.
         var party = new BackpackPopup.Party(id => lobby!.EquipGear(id), id => lobby!.UnequipGear(id));
-        var map = new RunMapPage(view.Me, settings.Speed, MultiPack, false, false, false, () => RogueScreens.Party(mView!, MyId, 262), party) { Save = () => true };
+        var map = new RunMapPage(view.Me, settings.Speed, MultiPack, false, false, false, () => RogueScreens.Party(mView!, MyId, 262), party) { Save = OnlineSaved };
         map.NodeChosen += node =>
         {
             lobby!.VotePath(node.Id);

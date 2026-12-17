@@ -418,10 +418,11 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
 
     // ---------------------------------------------------------------- the router, over real lobbies
 
-    private AppRouter Router(string computer, string who)
+    private AppRouter Router(string computer, string who, Func<Settings, Settings>? tweak = null)
     {
         string at = Path.Combine(_root, computer);
-        new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(at, "players")).SignIn(who, out _)!.Name }.Save(at);
+        var start = new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(at, "players")).SignIn(who, out _)!.Name };
+        (tweak?.Invoke(start) ?? start).Save(at);
         var router = new AppRouter(at, title: true) { DuelClock = () => _now, HostPort = 0 };
         router.Host.Layout(W, H);
         _routers.Add(router);
@@ -465,6 +466,15 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
             Thread.Sleep(5);
         }
         return true;
+    }
+
+    /// <summary>[F3/G1] A co-op run opens with every wizard's start pack on the screen before the first road vote: each takes it whole (the board the solo start page has).</summary>
+    private void TakeStartPacks(params AppRouter[] routers)
+    {
+        Assert.True(Pump(() => routers.All(r => r.Current is RewardPickPage), routers), $"each wizard opens with the start pack: {string.Join(" / ", routers.Select(r => r.CurrentRoute))}");
+        foreach (var r in routers) ClickButton(r, "Take them all");
+        // The router's view of the wizard catches up with Play's (the pack's cards arrive with the next view) before a test goes on to edit the deck from it.
+        Assert.True(Pump(() => routers.All(r => TotalCards(r.MultiView!.Me) == TotalCards(StateOf(r.Lobby!).RunOf(r.Lobby!.Me.Id))), routers), "the screen's wizard is Play's wizard");
     }
 
     private static bool OnBoard(AppRouter router) => router.CurrentRoute == AppRouter.Route.RogueBoard;
@@ -565,6 +575,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
         Pump(() => false, 0.3, host, guest);
         ClickButton(host, "Start the run");
+        TakeStartPacks(host, guest);
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest), $"both show the party's map: {host.CurrentRoute} / {guest.CurrentRoute}");
         var map = Assert.IsType<RunMapPage>(host.Current);
         Assert.Contains("The party", Words(map));                                           // the party in the side
@@ -593,6 +604,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
         Pump(() => false, 0.3, host, guest);
         ClickButton(host, "Start the run");
+        TakeStartPacks(host, guest);
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest));
         var asked = new List<string>();
         Sketch.Answer = text => { asked.Add(text); return false; };
@@ -657,6 +669,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Assert.Null(RunPools.Of(host.MultiPack));
 
         ClickButton(host, "Start the run");
+        TakeStartPacks(host, guest);
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest), $"both show the party's map: {host.CurrentRoute} / {guest.CurrentRoute}");
         foreach (var r in new[] { host, guest })
         {
@@ -764,6 +777,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
         Pump(() => false, 0.3, host, guest);
         ClickButton(host, "Start the run");
+        TakeStartPacks(host, guest);
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest));
         var map = Assert.IsType<RunMapPage>(host.Current);
         var open = map.Nodes.Where(n => n.Clickable).Select(n => n.Node.Id).ToArray();
@@ -947,6 +961,8 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         if (router.Current is DuelScreen { InputShown: true } && router.Session is { } session) Drive(session);
     }
 
+    private int _lastFightPicks;       // how many card picks the first fight of CoopAloneAtNode showed
+
     /// <summary>A lone host in a co-op run on <paramref name="seed"/>: the first fight won, the way to the row-2 place voted, and the page of that place on the screen.</summary>
     private AppRouter CoopAloneAtNode(int seed, int fight, int node, Func<RogueRun, RogueRun>? beforeNode = null, bool withPool = false)
     {
@@ -960,15 +976,18 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         ((RogueLobbyScreen)host.Current).ModeButtons.Single(m => m.Mode == RoguelikeMode.Coop).Pick.Tap();
         Assert.True(Pump(() => host.Lobby!.State.Roguelike == RoguelikeMode.Coop, host));
         Assert.Null(((HostLobby)host.Lobby!).StartRoguelike(withPool ? host.RoguePoolBytes : null, seed));
+        TakeStartPacks(host);
         Assert.True(Pump(() => host.Current is RunMapPage, host), $"{host.CurrentRoute}");
         ((RunMapPage)host.Current).Nodes.First(n => n.Node.Id == fight).Element.Tap();
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Duel, host));
         Assert.True(Pump(() => { DriveScreen(host); return host.CurrentRoute != AppRouter.Route.Duel; }, 60, host), "the fight ends");
+        _lastFightPicks = 0;
         for (int i = 0; i < 6 && host.Current is not RunMapPage; i++)
         {                                                                                    // the fight's card pick (a level-up or a win), as a player takes it
             Assert.True(Pump(() => host.Current is RunMapPage || host.Current is RewardPickPage, host), $"after the fight: {host.CurrentRoute}");
             if (host.Current is RewardPickPage reward)
             {
+                _lastFightPicks++;
                 if (reward.IsPack) { reward.ChoosePackKind(reward.PackKindButtons.Keys.First()); ClickElement(host, reward.ContinueButton!); }
                 else reward.Take(0);
                 Pump(() => false, 0.2, host);
@@ -977,7 +996,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var map = Assert.IsType<RunMapPage>(host.Current);
         if (beforeNode is not null) SetRun(host, 0, beforeNode);
         map.Nodes.First(n => n.Node.Id == node).Element.Tap();
-        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: not "Your vote is in" }, host), $"at the node: {host.CurrentRoute}");
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: not "Your vote is in" } || (host.Current is RewardPickPage && host.MultiView is { Phase: RoguePhase.AtNode }), host), $"at the node: {host.CurrentRoute}");     // [F3] a node that brings card picks shows them first
         return host;
     }
 
@@ -1141,6 +1160,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
         Pump(() => false, 0.3, host, guest);
         ClickButton(host, "Start the run");
+        TakeStartPacks(host, guest);
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest));
         int gid = guest.Lobby!.Me.Id;                                                          // test seam: a wizard of a level that can wear gear (both computers know their copy of the guest's run)
         SetRun(host, gid, r => r with { Level = 50 });

@@ -603,6 +603,7 @@ internal sealed partial class MainWindow : Window
     private void OpenLobby(Lobby lobby)
     {
         _lobby = lobby;
+        if (lobby is HostLobby host) host.RunSaves = OnlineRunStore;      // [F3/G20] the host's finished steps of a run with others are saved (to the online store, never the solo save)
         _lobbyClosed = null;
         _draftStartLocal = null;
         _draft = null;
@@ -623,7 +624,7 @@ internal sealed partial class MainWindow : Window
         {
             LobbyStep.Modes => MakeModesPage(lobby),
             LobbyStep.Tournament => new TournamentScreen(lobby, _settings.TournamentSchools, decks: _decks),
-            LobbyStep.Roguelike => new RogueLobbyScreen(lobby, poolBytes: () => RoguePoolBytes),
+            LobbyStep.Roguelike => new RogueLobbyScreen(lobby, poolBytes: () => RoguePoolBytes, saves: OnlineRunStore),
             _ => new LobbyScreen(lobby, decks: _decks),
         };
         _lobbyPage = step;

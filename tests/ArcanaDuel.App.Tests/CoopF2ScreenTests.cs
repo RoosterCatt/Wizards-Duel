@@ -170,7 +170,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
             Vote(host, path[i]);
             Vote(guest, path[i]);
             Assert.True(Sta.Pump(() => (host.Content is DuelScreen && guest.Content is DuelScreen)
-                || (host.Content is RogueBoardPage { Title: not "Your vote is in" } && guest.Content is RogueBoardPage { Title: not "Your vote is in" }), Wait), $"both windows are at node {path[i]}");
+                || (host.Content is RogueBoardPage { Title: not "Your vote is in" } or RewardPickPage && guest.Content is RogueBoardPage { Title: not "Your vote is in" } or RewardPickPage), Wait), $"both windows are at node {path[i]}");
             if (host.Content is DuelScreen)
             {
                 foreach (var w in new[] { host, guest }) w.Lobby!.RogueDone(new DuelStep.DuelOver(0, 3, false) { Before = w.Session!.View, After = w.Session.View });
@@ -180,6 +180,8 @@ public sealed partial class CoopF2ScreenTests : IDisposable
                 Assert.True(host.Content is RunMapPage && guest.Content is RunMapPage, "the party is back on the map after the fight");
                 continue;
             }
+            // [F3 part 2, G10/G11/G15] A node that levels a wizard up shows that wizard's card picks before the node's own page: they are taken here, as a player takes them.
+            foreach (var w in new[] { host, guest }) while (w.Content is RewardPickPage) TakeOffer(w);
             if (i == path.Length - 1) break;
             Press(host, "NodeLeave");
             Press(guest, "NodeLeave");
@@ -191,6 +193,9 @@ public sealed partial class CoopF2ScreenTests : IDisposable
     private (MainWindow Host, MainWindow Guest) Started(int seed, MainWindow host, MainWindow guest)
     {
         Assert.Null(((HostLobby)host.Lobby!).StartRoguelike(host.RoguePoolBytes, seed));
+        // [F3 part 2, G1] A co-op run opens with each wizard's start pack, taken before the first vote (as solo): the windows take it, then show the party's map.
+        Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait), "both windows open with the start pack");
+        foreach (var w in new[] { host, guest }) Press(w, "RewardTakeAll");
         Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait), "both windows show the party's map");
         return (host, guest);
     }
