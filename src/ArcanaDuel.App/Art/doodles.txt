@@ -13092,3 +13092,387 @@ use scale 0 -1 0.6 0
 == gear.wand.universal
 use gear.wand.base 0 0 1 0
 use star 0 -1 1 0
+
+# ---- gear part library (P4.1, 0.8.4.5): a piece's look is MADE from parts, picked by its id (Play/GearLooks.cs): gearpart.<slot>.<n> + gearpart.trim.<n> + gearpart.gem.<n> + gearpart.emblem.<school>.<n>. ----
+# Every part is our own drawing. The frames differ: a slot silhouette (gearpart.<slot>.<n>, n 0-4) fills the card frame (120 wide, 90 tall), centred on 60 45, and is tinted by the colour the screen gives it (c; d and l are its dark and light).
+# Trims, gems and emblems are small marks drawn round 0 0 (trim about 32 wide, gem about 18, emblem about 40): the screen places and scales them on the silhouette. Emblem and base take the colour they are given; trims and gems take theirs.
+
+== gearpart.hat.0
+F c M16 64 Q60 48 104 64 Q60 80 16 64 Z
+F c M38 62 Q46 32 62 6 Q72 34 82 62 Q60 70 38 62 Z
+f d M38 62 Q46 32 62 6 Q58 34 56 66 Q46 66 38 62 Z
+L 3 l M40 56 Q60 64 80 56
+== gearpart.hat.1
+F c M16 64 Q60 48 104 64 Q60 80 16 64 Z
+F c M38 62 Q46 36 58 22 Q64 12 80 14 Q70 18 70 30 Q80 46 82 62 Q60 70 38 62 Z
+f d M38 62 Q46 36 58 22 Q58 40 56 66 Q46 66 38 62 Z
+. 80 15 3.5 l
+== gearpart.hat.2
+F c M6 66 Q60 50 114 66 Q60 84 6 66 Z
+F c M44 64 Q50 32 54 4 L62 4 Q70 32 78 64 Q60 70 44 64 Z
+f d M44 64 Q50 32 54 4 L58 4 Q56 36 56 68 Q48 68 44 64 Z
+L 4 d M45 56 Q61 62 77 56
+== gearpart.hat.3
+F c M28 72 Q22 28 60 14 Q98 28 92 72 Q60 80 28 72 Z
+F d M42 66 Q40 40 60 34 Q80 40 78 66 Q60 72 42 66 Z
+l 2 l M34 70 Q60 78 86 70
+== gearpart.hat.4
+F c M26 68 Q28 30 60 28 Q92 30 94 68 Q60 76 26 68 Z
+f d M26 68 Q28 30 60 28 Q44 40 46 72 Q34 72 26 68 Z
+L 4 l M27 60 Q60 68 93 60
+o 60 24 6 l
+== gearpart.robe.0
+F c M46 12 Q60 20 74 12 L98 44 L86 54 L80 42 L84 80 Q60 86 36 80 L40 42 L34 54 L22 44 Z
+f d M46 12 Q60 20 74 12 L66 24 Q60 28 54 24 Z
+L 3 d M60 28 L60 82
+== gearpart.robe.1
+F c M46 12 Q60 20 74 12 L98 44 L86 54 L80 42 L84 80 Q60 86 36 80 L40 42 L34 54 L22 44 Z
+f d M46 12 Q60 20 74 12 L66 24 Q60 28 54 24 Z
+L 4 l M39 56 Q60 62 81 56
+o 60 59 3.5 l
+== gearpart.robe.2
+F c M46 12 Q60 20 74 12 L96 40 L86 50 L78 38 L90 72 Q60 80 30 72 L42 38 L34 50 L24 40 Z
+f d M46 12 Q60 20 74 12 L66 24 Q60 28 54 24 Z
+L 3 l M31 70 Q60 78 89 70
+== gearpart.robe.3
+F c M44 12 Q60 18 76 12 Q98 40 102 80 Q60 88 18 80 Q22 40 44 12 Z
+F d M52 20 Q60 24 68 20 L72 82 Q60 84 48 82 Z
+o 60 22 3.5 l
+== gearpart.robe.4
+F c M48 12 Q60 18 72 12 L80 22 L106 58 Q96 68 84 56 L80 44 L82 80 Q60 86 38 80 L40 44 L36 56 Q24 68 14 58 L40 22 Z
+f d M46 12 Q60 20 74 12 L66 24 Q60 28 54 24 Z
+L 3 l M38 70 Q60 76 82 70
+== gearpart.boots.0
+F c M42 10 L68 10 L68 50 Q72 58 90 60 Q100 62 100 70 L100 74 L40 74 Z
+F d M38 74 L102 74 L102 82 L38 82 Z
+L 4 l M42 20 L68 20
+== gearpart.boots.1
+F c M42 4 L68 4 L68 50 Q72 58 90 60 Q100 62 100 70 L100 74 L40 74 Z
+F d M38 74 L102 74 L102 82 L38 82 Z
+F l M40 4 L70 4 L70 16 L40 16 Z
+L 3 d M42 30 L68 30
+== gearpart.boots.2
+F c M42 16 L68 16 L68 50 Q82 60 96 54 Q108 46 104 36 Q114 52 104 66 Q94 76 74 76 L42 76 Z
+F d M40 76 L96 76 L96 82 L40 82 Z
+L 3 l M42 24 L68 24
+== gearpart.boots.3
+F c M26 58 Q38 46 58 50 Q78 56 100 62 Q106 72 100 76 L26 76 Z
+F d M24 76 L102 76 L102 82 L24 82 Z
+L 4 l M46 50 L48 76
+L 4 l M64 54 L64 76
+== gearpart.boots.4
+F c M42 10 L68 10 L68 50 Q72 58 90 60 Q100 62 100 70 L100 74 L40 74 Z
+F d M38 74 L102 74 L102 82 L38 82 Z
+L 4 d M42 34 L68 34
+F l M52 29 L60 29 L60 39 L52 39 Z
+== gearpart.wand.0
+W 6 c M24 76 L86 16
+o 20 80 5 d
+o 90 12 4 l
+== gearpart.wand.1
+W 5 c M24 76 Q38 62 50 52 Q62 40 74 30 Q82 22 90 12
+o 44 58 3.5 d
+o 70 33 3.5 d
+. 90 12 3 l
+== gearpart.wand.2
+W 5 c M24 76 L82 20
+F l M88 2 L98 14 L88 28 L78 14 Z
+f c M88 2 L98 14 L88 14 Z
+o 22 78 5 d
+== gearpart.wand.3
+W 5 c M24 76 L80 24
+T 90 14 1.2 0
+F c M0 -11 L3.4 -3.4 L11 -3 L5 2 L7 10 L0 5.4 L-7 10 L-5 2 L-11 -3 L-3.4 -3.4 Z
+T 0 0 1 0
+o 22 78 5 d
+== gearpart.wand.4
+W 5 c M30 70 L84 18
+F l M82 20 L96 4 L98 22 Z
+o 40 62 6 l
+o 24 78 5 d
+== gearpart.athame.0
+F c M60 4 Q70 18 68 52 L52 52 Q50 18 60 4 Z
+l 2 l M60 12 L60 48
+F d M42 52 L78 52 L78 58 L42 58 Z
+F d M55 58 L65 58 L65 76 L55 76 Z
+o 60 79 4.5 l
+== gearpart.athame.1
+F c M60 4 Q72 14 62 26 Q74 36 66 46 L66 52 L52 52 Q58 42 50 32 Q60 22 52 12 Q56 8 60 4 Z
+F d M44 52 L76 52 L76 58 L44 58 Z
+F d M55 58 L65 58 L65 76 L55 76 Z
+o 60 79 4.5 l
+== gearpart.athame.2
+F c M60 4 Q82 30 70 52 L50 52 Q38 30 60 4 Z
+l 2 l M60 12 L60 48
+F d M40 52 L80 52 L80 57 L40 57 Z
+F d M55 58 L65 58 L65 76 L55 76 Z
+o 60 79 4.5 l
+== gearpart.athame.3
+F c M60 4 Q70 18 68 50 L52 50 Q50 18 60 4 Z
+l 2 l M60 12 L60 46
+F d M36 48 Q60 68 84 48 Q60 58 36 48 Z
+F d M55 60 L65 60 L65 76 L55 76 Z
+o 60 79 4.5 l
+== gearpart.athame.4
+F c M60 4 Q68 18 66 52 L54 52 Q52 18 60 4 Z
+F d M44 52 L76 52 L76 56 L44 56 Z
+o 44 54 3 l
+o 76 54 3 l
+F d M55 58 L65 58 L65 76 L55 76 Z
+W 3 d M55 80 A5 5 0 1 1 65 80 A5 5 0 1 1 55 80 Z
+== gearpart.amulet.0
+L 2.4 s M28 4 Q60 48 92 4
+o 60 58 20 c
+o 60 58 11 d
+o 60 34 3 d
+== gearpart.amulet.1
+L 2.4 s M28 4 Q60 48 92 4
+F c M60 36 L82 60 L60 84 L38 60 Z
+f d M60 36 L82 60 L60 60 Z
+o 60 34 3 d
+== gearpart.amulet.2
+L 2.4 s M28 4 Q60 48 92 4
+F c M42 38 L78 38 L78 60 Q78 76 60 84 Q42 76 42 60 Z
+L 3 d M60 40 L60 80
+o 60 34 3 d
+== gearpart.amulet.3
+L 2.4 s M28 4 Q60 48 92 4
+F c M60 36 Q86 64 74 76 Q60 88 46 76 Q34 64 60 36 Z
+. 52 66 3 l
+o 60 34 3 d
+== gearpart.amulet.4
+L 2.4 s M28 4 Q60 48 92 4
+F c M60 36 L78 46 L78 66 L60 76 L42 66 L42 46 Z
+o 60 56 6 d
+o 60 34 3 d
+== gearpart.ring.0
+W 7 c M38 54 A22 22 0 1 1 82 54 A22 22 0 1 1 38 54 Z
+o 60 30 7 d
+== gearpart.ring.1
+W 7 c M38 54 A22 22 0 1 1 82 54 A22 22 0 1 1 38 54 Z
+F c M46 16 L74 16 L78 36 L42 36 Z
+l 2 d M50 26 L70 26
+== gearpart.ring.2
+W 4 c M38 54 A22 22 0 1 1 82 54 A22 22 0 1 1 38 54 Z
+W 4 c M46 54 A14 14 0 1 1 74 54 A14 14 0 1 1 46 54 Z
+. 60 32 4 d
+== gearpart.ring.3
+W 5 c M38 54 A22 22 0 1 1 82 54 A22 22 0 1 1 38 54 Z
+F c M50 36 L52 20 L56 28 L60 18 L64 28 L68 20 L70 36 Z
+== gearpart.ring.4
+W 11 c M38 54 A22 22 0 1 1 82 54 A22 22 0 1 1 38 54 Z
+l 2 d M36 44 L44 50 M32 54 L42 56 M80 44 L72 50 M84 54 L76 56
+== gearpart.deck.0
+T 60 78 1 -26
+F l M-14 -56 L14 -56 L14 0 L-14 0 Z
+T 60 78 1 26
+F d M-14 -56 L14 -56 L14 0 L-14 0 Z
+T 60 78 1 0
+F c M-14 -56 L14 -56 L14 0 L-14 0 Z
+l 2 d M-8 -46 L8 -46
+. 0 -28 4 d
+T 0 0 1 0
+== gearpart.deck.1
+F c M32 12 L90 12 L90 78 L32 78 Z
+F d M32 12 L42 12 L42 78 L32 78 Z
+l 2 l M52 28 L80 28 M52 38 L80 38
+F l M84 38 L92 38 L92 50 L84 50 Z
+== gearpart.deck.2
+F c M28 32 L92 32 L92 76 L28 76 Z
+F d M24 20 L96 20 L96 34 L24 34 Z
+F l M54 28 L66 28 L66 42 L54 42 Z
+== gearpart.deck.3
+F c M36 36 Q22 60 30 76 Q60 86 90 76 Q98 60 84 36 Q60 42 36 36 Z
+F d M34 32 Q60 44 86 32 Q60 24 34 32 Z
+L 3 l M44 36 Q60 44 76 36
+o 60 44 3 l
+== gearpart.deck.4
+F d M32 56 L94 56 L94 68 L32 68 Z
+F l M30 46 L92 46 L92 58 L30 58 Z
+F c M28 30 L90 30 L90 48 L28 48 Z
+o 59 39 3 l
+# One mark per school, round 0 0, about 30 wide: the emblems below set it on five different grounds.
+== gearpart.mark.fire
+use flame 0 12 1 0
+== gearpart.mark.ice
+use flake 0 0 1 0
+== gearpart.mark.storm
+use bolt 0 0 1 0
+== gearpart.mark.myth
+F w M-14 0 Q0 -11 14 0 Q0 11 -14 0 Z
+. 0 0 5 y
+. 0 0 2.4 k
+== gearpart.mark.life
+use leaf 0 0 1 0
+== gearpart.mark.death
+use skull 0 0 1 0
+== gearpart.mark.balance
+use scale 0 0 0.8 0
+== gearpart.mark.universal
+use star 0 0 1.2 0
+== gearpart.emblem.fire.0
+use gearpart.mark.fire 0 0 1 0
+== gearpart.emblem.fire.1
+o 0 0 17 c
+use gearpart.mark.fire 0 0 0.8 0
+== gearpart.emblem.fire.2
+F c M0 -19 L19 0 L0 19 L-19 0 Z
+use gearpart.mark.fire 0 0 0.7 0
+== gearpart.emblem.fire.3
+F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
+use gearpart.mark.fire 0 -2 0.65 0
+== gearpart.emblem.fire.4
+o -20 0 3.5 c
+o 20 0 3.5 c
+L 3 c M-12 18 L12 18
+use gearpart.mark.fire 0 -2 0.9 0
+== gearpart.emblem.ice.0
+use gearpart.mark.ice 0 0 1 0
+== gearpart.emblem.ice.1
+o 0 0 17 c
+use gearpart.mark.ice 0 0 0.8 0
+== gearpart.emblem.ice.2
+F c M0 -19 L19 0 L0 19 L-19 0 Z
+use gearpart.mark.ice 0 0 0.7 0
+== gearpart.emblem.ice.3
+F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
+use gearpart.mark.ice 0 -2 0.65 0
+== gearpart.emblem.ice.4
+o -20 0 3.5 c
+o 20 0 3.5 c
+L 3 c M-12 18 L12 18
+use gearpart.mark.ice 0 -2 0.9 0
+== gearpart.emblem.storm.0
+use gearpart.mark.storm 0 0 1 0
+== gearpart.emblem.storm.1
+o 0 0 17 c
+use gearpart.mark.storm 0 0 0.8 0
+== gearpart.emblem.storm.2
+F c M0 -19 L19 0 L0 19 L-19 0 Z
+use gearpart.mark.storm 0 0 0.7 0
+== gearpart.emblem.storm.3
+F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
+use gearpart.mark.storm 0 -2 0.65 0
+== gearpart.emblem.storm.4
+o -20 0 3.5 c
+o 20 0 3.5 c
+L 3 c M-12 18 L12 18
+use gearpart.mark.storm 0 -2 0.9 0
+== gearpart.emblem.myth.0
+use gearpart.mark.myth 0 0 1 0
+== gearpart.emblem.myth.1
+o 0 0 17 c
+use gearpart.mark.myth 0 0 0.8 0
+== gearpart.emblem.myth.2
+F c M0 -19 L19 0 L0 19 L-19 0 Z
+use gearpart.mark.myth 0 0 0.7 0
+== gearpart.emblem.myth.3
+F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
+use gearpart.mark.myth 0 -2 0.65 0
+== gearpart.emblem.myth.4
+o -20 0 3.5 c
+o 20 0 3.5 c
+L 3 c M-12 18 L12 18
+use gearpart.mark.myth 0 -2 0.9 0
+== gearpart.emblem.life.0
+use gearpart.mark.life 0 0 1 0
+== gearpart.emblem.life.1
+o 0 0 17 c
+use gearpart.mark.life 0 0 0.8 0
+== gearpart.emblem.life.2
+F c M0 -19 L19 0 L0 19 L-19 0 Z
+use gearpart.mark.life 0 0 0.7 0
+== gearpart.emblem.life.3
+F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
+use gearpart.mark.life 0 -2 0.65 0
+== gearpart.emblem.life.4
+o -20 0 3.5 c
+o 20 0 3.5 c
+L 3 c M-12 18 L12 18
+use gearpart.mark.life 0 -2 0.9 0
+== gearpart.emblem.death.0
+use gearpart.mark.death 0 0 1 0
+== gearpart.emblem.death.1
+o 0 0 17 c
+use gearpart.mark.death 0 0 0.8 0
+== gearpart.emblem.death.2
+F c M0 -19 L19 0 L0 19 L-19 0 Z
+use gearpart.mark.death 0 0 0.7 0
+== gearpart.emblem.death.3
+F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
+use gearpart.mark.death 0 -2 0.65 0
+== gearpart.emblem.death.4
+o -20 0 3.5 c
+o 20 0 3.5 c
+L 3 c M-12 18 L12 18
+use gearpart.mark.death 0 -2 0.9 0
+== gearpart.emblem.balance.0
+use gearpart.mark.balance 0 0 1 0
+== gearpart.emblem.balance.1
+o 0 0 17 c
+use gearpart.mark.balance 0 0 0.8 0
+== gearpart.emblem.balance.2
+F c M0 -19 L19 0 L0 19 L-19 0 Z
+use gearpart.mark.balance 0 0 0.7 0
+== gearpart.emblem.balance.3
+F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
+use gearpart.mark.balance 0 -2 0.65 0
+== gearpart.emblem.balance.4
+o -20 0 3.5 c
+o 20 0 3.5 c
+L 3 c M-12 18 L12 18
+use gearpart.mark.balance 0 -2 0.9 0
+== gearpart.emblem.universal.0
+use gearpart.mark.universal 0 0 1 0
+== gearpart.emblem.universal.1
+o 0 0 17 c
+use gearpart.mark.universal 0 0 0.8 0
+== gearpart.emblem.universal.2
+F c M0 -19 L19 0 L0 19 L-19 0 Z
+use gearpart.mark.universal 0 0 0.7 0
+== gearpart.emblem.universal.3
+F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
+use gearpart.mark.universal 0 -2 0.65 0
+== gearpart.emblem.universal.4
+o -20 0 3.5 c
+o 20 0 3.5 c
+L 3 c M-12 18 L12 18
+use gearpart.mark.universal 0 -2 0.9 0
+== gearpart.trim.0
+L 3.2 c M-16 0 L16 0
+== gearpart.trim.1
+o -14 0 2.4 c
+o -7 0 2.4 c
+o 0 0 2.4 c
+o 7 0 2.4 c
+o 14 0 2.4 c
+== gearpart.trim.2
+L 2.6 c M-16 3 L-10 -3 L-4 3 L2 -3 L8 3 L14 -3
+== gearpart.trim.3
+L 2.6 c M-16 0 Q-12 7 -8 0 Q-4 7 0 0 Q4 7 8 0 Q12 7 16 0
+== gearpart.trim.4
+L 2 c M-16 -3 L16 -3
+L 2 c M-16 3 L16 3
+== gearpart.trim.5
+F c M-14 0 L-9 -4 L-4 0 L-9 4 Z
+F c M4 0 L9 -4 L14 0 L9 4 Z
+L 2 c M-4 0 L4 0
+== gearpart.gem.0
+o 0 0 7 c
+. -2.5 -2.5 2 w
+== gearpart.gem.1
+F c M0 -9 L8 0 L0 9 L-8 0 Z
+f l M-8 0 L0 -9 L0 0 Z
+== gearpart.gem.2
+F c M0 -9 Q9 2 6 6 Q0 11 -6 6 Q-9 2 0 -9 Z
+. -2 3 2 l
+== gearpart.gem.3
+F c M-5 -8 L5 -8 L8 -5 L8 5 L5 8 L-5 8 L-8 5 L-8 -5 Z
+l 1.4 l M-4 -4 L4 -4 L4 4 L-4 4 Z
+== gearpart.gem.4
+F c M0 -9 L8 -4.5 L8 4.5 L0 9 L-8 4.5 L-8 -4.5 Z
+. 0 0 3 l
+== gearpart.gem.5
+o -6 3 3.5 c
+o 6 3 3.5 c
+o 0 -4 3.5 c
