@@ -29,7 +29,7 @@ public sealed class PassLogScreenTests
     [Fact]
     public void A_pass_by_the_person_shows_in_the_log_panel_of_the_duel_screen() => Sta.Run(() =>
     {
-        using var session = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 1, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+        using var session = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 1, Seed = 13, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
         var screen = Open(session);
         string name = session.View.Player.Name;
         Assert.DoesNotContain(LogLines(screen), l => l.Contains("passes"));           // CONTROL: before the pass nothing says it
@@ -43,7 +43,7 @@ public sealed class PassLogScreenTests
     [Fact]
     public void CONTROL_a_cast_shows_the_cast_and_no_pass_line() => Sta.Run(() =>
     {
-        using var session = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 1, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+        using var session = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 1, Seed = 13, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
         var screen = Open(session);
         string name = session.View.Player.Name;
         var view = session.View;

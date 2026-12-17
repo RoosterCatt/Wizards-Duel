@@ -21,8 +21,8 @@ public sealed class MythMinionPlayTests : IDisposable
 
     private static DuelSession Start(Deck deck, int mine = 1, int theirs = 1, bool pets = false) =>
         DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvPAlternating, 1,
-            Enumerable.Range(0, mine).Select(i => i == 0 ? new SeatPlan(deck.School, "You") { Deck = deck } : new SeatPlan("fire", Easy: true)).ToArray(),
-            Enumerable.Range(0, theirs).Select(_ => new SeatPlan("ice", Easy: true)).ToArray()) { Level = 100, PetPlaces = pets }, Me, null);
+            Enumerable.Range(0, mine).Select(i => i == 0 ? new SeatPlan(deck.School, "You") { Deck = deck } : new SeatPlan("fire", Difficulty: Difficulty.Easy)).ToArray(),
+            Enumerable.Range(0, theirs).Select(_ => new SeatPlan("ice", Difficulty: Difficulty.Easy)).ToArray()) { Level = 100, PetPlaces = pets }, Me, null);
 
     private static List<DuelStep> ToChoice(DuelSession s)
     {
@@ -128,7 +128,7 @@ public sealed class MythMinionPlayTests : IDisposable
         // It travels in the plan the host sends.
         Assert.True(JsonSerializer.Deserialize<DuelPlan>(JsonSerializer.Serialize(plan))!.PetPlaces);
 
-        var lobby = new LobbyState(DuelFormat.PvPAlternating, 4, false, new[] { new LobbyPerson(1, "Host", "fire", Me, true, false) }) { Rules = on };
+        var lobby = new LobbyState(DuelFormat.PvPAlternating, 4, Difficulty.Medium, new[] { new LobbyPerson(1, "Host", "fire", Me, true, false) }) { Rules = on };
         Assert.True(lobby.Plan(5).PetPlaces);
         Assert.False((lobby with { Rules = new GameRules() }).Plan(5).PetPlaces);
     }

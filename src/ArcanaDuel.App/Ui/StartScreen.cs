@@ -26,7 +26,7 @@ internal sealed class StartScreen : Grid
     private string? _opponent;
     private DuelFormat _format;
     private int _side;
-    private bool _easy;
+    private Difficulty _difficulty = Difficulty.Medium;
     private readonly LevelPick _level = new();
 
     private readonly CircleView _scene = new();
@@ -34,7 +34,7 @@ internal sealed class StartScreen : Grid
     private readonly List<(string? School, SchoolTile Tile)> _oppTiles = new();
     private readonly List<(DuelFormat Format, PickButton Pick)> _formatPicks = new();
     private readonly List<(int Size, PickButton Pick)> _sidePicks = new();
-    private readonly List<(bool Easy, PickButton Pick)> _easyPicks = new();
+    private readonly List<(Difficulty Difficulty, PickButton Pick)> _easyPicks = new();
     private readonly Border _leftPanel = new StickerBorder();
     private readonly Border _rightPanel = new StickerBorder();
 
@@ -56,7 +56,7 @@ internal sealed class StartScreen : Grid
     private readonly DeckButton _computerDeck = new("Their deck", "ComputerDeck");
     private readonly Popup _deckChoices = new() { Placement = PlacementMode.Left, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = -6 };
     private readonly StackPanel _deckList = new();
-    private readonly List<(bool Easy, PickButton Pick)> _computerPlays = new();
+    private readonly List<(Difficulty Difficulty, PickButton Pick)> _computerPlays = new();
     private readonly TextBlock _playsCaption = Theme.Label("", 13, Theme.Body, "#f6e2c0");
     private readonly StackPanel _plays = new() { Margin = new Thickness(3, 6, 3, 0) };
     /// <summary>The decks of this school.</summary>
@@ -77,7 +77,7 @@ internal sealed class StartScreen : Grid
         _opponent = Palette.IsMainSchool(last.OpponentSchool) ? last.OpponentSchool : null;
         _format = last.Format;
         _side = Math.Clamp(last.SideSize, 1, DuelChoices.MaxSide);
-        _easy = last.EasyOpponent;
+        _difficulty = last.Difficulty;
         foreach (var p in last.Computers ?? Array.Empty<ComputerPick>()) _picks[p.Seat] = p with { School = p.Seat == FirstOfThem ? null : p.School };
         _level.Level = WizardLevels.Fit(last.Level);
         _level.Changed += _ => Refresh();
@@ -171,16 +171,17 @@ internal sealed class StartScreen : Grid
         row.Children.Add(Gap());
 
         var levels = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (easy, text, tip) in new[]
+        foreach (var (difficulty, text, tip) in new[]
                  {
-                     (true, "Gentle", "The other side plays simply: it casts the strongest card it can pay for."),
-                     (false, "Hard", "The other side thinks ahead: it saves up, uses blades and traps, and shields."),
+                     (Difficulty.Easy, "Easy", "The other side plays simply: it casts the strongest card it can pay for."),
+                     (Difficulty.Medium, "Medium", "The other side thinks ahead: it saves up, uses blades and traps, and shields."),
+                     (Difficulty.Hard, "Hard", "The other side thinks ahead and reads how you play."),
                  })
         {
             var pick = new PickButton(text, minWidth: 72, tip: tip);
-            pick.Tapped += () => { _easy = easy; Refresh(); };
+            pick.Tapped += () => { _difficulty = difficulty; Refresh(); };
             AutomationProperties.SetAutomationId(pick, $"Opponent{text}");
-            _easyPicks.Add((easy, pick));
+            _easyPicks.Add((difficulty, pick));
             levels.Children.Add(pick);
         }
         row.Children.Add(Group("Opponent", levels));
@@ -203,8 +204,8 @@ internal sealed class StartScreen : Grid
     /// <summary>The choices as they stand now (what Start hands on and what is remembered).</summary>
     internal DuelChoices Choices() => new()
     {
-        PlayerSchool = _player, OpponentSchool = _opponent, Format = _format, SideSize = _side, EasyOpponent = _easy, Level = _level.Level,
-        Computers = _picks.Values.Where(p => p.School is not null || p.Deck is not null || p.Easy is not null)
+        PlayerSchool = _player, OpponentSchool = _opponent, Format = _format, SideSize = _side, Difficulty = _difficulty, Level = _level.Level,
+        Computers = _picks.Values.Where(p => p.School is not null || p.Deck is not null || p.Difficulty is not null)
             .OrderBy(p => p.Seat.Team).ThenBy(p => p.Seat.Position).ToArray() is { Length: > 0 } kept ? kept : null,
     };
 
@@ -271,7 +272,7 @@ internal sealed class StartScreen : Grid
         return _deckList.Children.OfType<ActionButton>().ToArray();
     }
 
-    /// <summary>Under the computer's deck: Gentle or Hard for this one alone (the other side only). Tapping the lit one again
+    /// <summary>Under the computer's deck: Easy, Medium or Hard for this one alone (the other side only). Tapping the lit one again
     /// leaves it to the Opponent switch of the bar.</summary>
     private void FillComputerParts(StackPanel sp)
     {
@@ -294,21 +295,22 @@ internal sealed class StartScreen : Grid
         _playsCaption.HorizontalAlignment = HorizontalAlignment.Center;
         _playsCaption.Margin = new Thickness(0, 0, 0, 5);
         _plays.Children.Add(_playsCaption);
-        var row = new UniformGrid { Columns = 2 };
-        foreach (var (easy, text, tip) in new[]
+        var row = new UniformGrid { Columns = 3 };
+        foreach (var (difficulty, text, tip) in new[]
                  {
-                     (true, "Gentle", "This wizard plays simply. Click again to leave it to the Opponent switch below."),
-                     (false, "Hard", "This wizard thinks ahead. Click again to leave it to the Opponent switch below."),
+                     (Difficulty.Easy, "Easy", "This wizard plays simply. Click again to leave it to the Opponent switch below."),
+                     (Difficulty.Medium, "Medium", "This wizard thinks ahead. Click again to leave it to the Opponent switch below."),
+                     (Difficulty.Hard, "Hard", "This wizard thinks ahead and reads how you play. Click again to leave it to the Opponent switch below."),
                  })
         {
             var pick = new PickButton(text, minWidth: 40, tip: tip);
             pick.Tapped += () =>
             {
                 var p = PickOf(_chosen);
-                SetComputer(p with { Easy = p.Easy == easy ? null : easy });
+                SetComputer(p with { Difficulty = p.Difficulty == difficulty ? null : difficulty });
             };
             AutomationProperties.SetAutomationId(pick, $"Computer{text}");
-            _computerPlays.Add((easy, pick));
+            _computerPlays.Add((difficulty, pick));
             row.Children.Add(pick);
         }
         _plays.Children.Add(row);
@@ -410,12 +412,12 @@ internal sealed class StartScreen : Grid
             : "Click to pick the deck this wizard plays.");
         _computerDeck.Visibility = _pack is null ? Visibility.Collapsed : Visibility.Visible;
         _plays.Visibility = _chosen.Team == 1 ? Visibility.Visible : Visibility.Collapsed;
-        _playsCaption.Text = chosen.Easy is null ? "Plays as the bar says" : "Plays, this one only";
-        foreach (var (easy, pick) in _computerPlays) pick.On = chosen.Easy == easy;
+        _playsCaption.Text = chosen.Difficulty is null ? "Plays as the bar says" : "Plays, this one only";
+        foreach (var (difficulty, pick) in _computerPlays) pick.On = chosen.Difficulty == difficulty;
         foreach (var (format, pick) in _formatPicks) pick.On = format == _format;
         foreach (var (size, pick) in _sidePicks) pick.On = size == _side;
         _deck.Show(_player is null ? null : _decks?.Chosen(_player), "A random one", _decks?.Problem(_player, _format, _level.Level));
-        foreach (var (easy, pick) in _easyPicks) pick.On = easy == _easy;
+        foreach (var (difficulty, pick) in _easyPicks) pick.On = difficulty == _difficulty;
 
         _scene.Show(SceneView(), _side, Array.Empty<Seat>(), null, new[] { _chosen });
         SceneBackdrop.HidePlates(_scene);

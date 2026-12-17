@@ -15,7 +15,7 @@ public sealed class TournamentTests : IDisposable
     private static WizardChoice Wizard(string? school) => new(school);
 
     private static Tournament New(int size, TournamentRules rules, int seed = 1, params (int, string, IReadOnlyList<WizardChoice>)[] people) =>
-        new(Pack, rules, DuelFormat.PvPAlternating, 50, false, people, size, seed);
+        new(Pack, rules, DuelFormat.PvPAlternating, 50, Difficulty.Medium, people, size, seed);
 
     private static readonly (int, string, IReadOnlyList<WizardChoice>) Me = (0, "RoosterCat", new[] { Wizard("storm"), Wizard("ice"), Wizard(null) });
 
@@ -179,7 +179,7 @@ public sealed class TournamentTests : IDisposable
 
     private HostLobby Host(int size, TournamentRules rules, bool alone, bool easy = true)
     {
-        var choices = new DuelChoices { SideSize = size / 2, EasyOpponent = easy, Format = DuelFormat.PvPAlternating, Level = 20 };
+        var choices = new DuelChoices { SideSize = size / 2, Difficulty = easy ? Difficulty.Easy : Difficulty.Medium, Format = DuelFormat.PvPAlternating, Level = 20 };
         var host = alone ? HostLobby.Alone(Pack, "Hosty", choices, out string? why) : HostLobby.Open(Pack, "Hosty", choices, out why, port: 0);
         Assert.True(host is not null, why);
         _open.Add(host);
@@ -226,6 +226,12 @@ public sealed class TournamentTests : IDisposable
         Assert.Equal(played.Count, end.Matches.Count(m => m.Has(0) && m.B is not null));
         Assert.Equal(played.Count, end.Find(0)!.Won + end.Find(0)!.Lost);
         Assert.Equal((lives, random), (TournamentRecord.Of(end, 0, 20)!.Lives, TournamentRecord.Of(end, 0, 20)!.RandomWizards));
+        // The host's difficulty is Easy here: every computer wizard the tournament seated plays simply, and only Easy makes the record Gentle (Medium and Hard are Hard).
+        Assert.All(played.SelectMany(p => p.SideA.Concat(p.SideB)).Where(s => s.Person is null), s => Assert.Equal(Difficulty.Easy, s.Difficulty));
+        Assert.True(TournamentRecord.Of(end, 0, 20, Difficulty.Easy)!.Gentle);
+        Assert.False(TournamentRecord.Of(end, 0, 20, Difficulty.Medium)!.Gentle);
+        Assert.False(TournamentRecord.Of(end, 0, 20, Difficulty.Hard)!.Gentle);
+        Assert.False(TournamentRecord.Of(end, 0, 20)!.Gentle);                       // not told: Medium
         host.EndTournament();
         Assert.Null(host.State.Standing);
         Assert.Null(host.StartTournament(6));                       // and another one
@@ -292,7 +298,7 @@ public sealed class TournamentTests : IDisposable
         Assert.Null(host.StartTournament(1));
         Assert.Null(host.NextRound());
         Assert.NotNull(host.StartDuel());                                          // no single duel in between
-        host.SetRules(DuelFormat.PvE, 4, true, 100);                               // and no other rules
+        host.SetRules(DuelFormat.PvE, 4, Difficulty.Easy, 100);                               // and no other rules
         Assert.Equal((1, 20), (host.State.SideSize, host.State.Level));
         await Until(() => ben.TryTake() is LobbyEvent.DuelStarted, "Ben's duel starts");
         LobbyEvent.DuelStarted? mine = null;

@@ -16,7 +16,7 @@ public sealed class BattleReportTests
 
     private static (BattleReport Report, DuelRecord Me) Play(int seed, int side, DuelFormat format)
     {
-        using var s = DuelSession.Start(Pack, new DuelChoices { Format = format, SideSize = side, Seed = seed, EasyOpponent = true });
+        using var s = DuelSession.Start(Pack, new DuelChoices { Format = format, SideSize = side, Seed = seed, Difficulty = Difficulty.Easy });
         var tally = new DuelTally(s.Plan, s.Own);
         var report = new BattleReport();
         new AutoPlayer(s, AutoPlayer.Policy.Sensible, seed).Run(TimeSpan.FromSeconds(25), step => { tally.Add(step); report.Add(step); });

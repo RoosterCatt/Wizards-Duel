@@ -72,7 +72,7 @@ public sealed class DraftTests
         var mine = Draft.Pool(Draft.Open(Pack, draft, "RoosterCat", 50));
         var built = Draft.Build(Pack, mine, "storm", DuelFormat.PvPAlternating, 50, "Storm draft");
         var cheat = DeckRules.Ready(Pack, "fire")[0];
-        var t = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, false,
+        var t = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, Difficulty.Medium,
             new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", new[] { new WizardChoice("storm", built) }), (1, "Ben", new[] { new WizardChoice("fire", cheat) }) },
             size: 4, seed: 9);
         var duels = t.NextRound();
@@ -102,7 +102,7 @@ public sealed class DraftTests
         var cheat = DeckRules.Ready(Pack, "balance")[0];
         Assert.False(Draft.Fits(cheat, Draft.Pool(Draft.Open(Pack, draft, "Ben", 50))));
 
-        var t = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, false,
+        var t = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, Difficulty.Medium,
             new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", new[] { new WizardChoice("death", begun) }), (1, "Ben", new[] { new WizardChoice("balance", cheat) }) },
             size: 2, seed: 9);
         var seats = t.NextRound().SelectMany(d => d.Plan.SideA.Concat(d.Plan.SideB)).ToArray();
@@ -113,7 +113,7 @@ public sealed class DraftTests
         Assert.Equal("balance", seats.Single(s => s.Person == "Ben").School);
         Assert.Equal(new[] { "death" }, t.State.Entrants.Single(e => e.Id == 0).Schools);
         // Control: with no deck at all they get the school with most cards.
-        var none = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, false,
+        var none = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, Difficulty.Medium,
             new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", Array.Empty<WizardChoice>()) }, size: 2, seed: 9);
         Assert.Equal(new[] { "fire" }, none.State.Entrants.Single(e => e.Id == 0).Schools);
     }
@@ -178,12 +178,12 @@ public sealed class DraftTests
         Assert.True(Fire(pool) > inTurn, $"{Fire(pool)} {inTurn}");                                     // three fire packs: more fire (9 against 4 here)
         var built = Draft.Build(Pack, pool, "fire", DuelFormat.PvPAlternating, 50, "Fire draft");
         var rules = new TournamentRules(Lives: 1) { Draft = draft };
-        var t = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, false,
+        var t = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, Difficulty.Medium,
             new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", new[] { new WizardChoice("fire", built) { Packs = mine } }) }, size: 2, seed: 9);
         var seats = t.NextRound().SelectMany(d => d.Plan.SideA.Concat(d.Plan.SideB)).ToArray();
         Assert.Equal(built, seats.Single(s => s.Person == "RoosterCat").Deck);
         // Control: without the picks the same deck does not come out of the packs in turn, so one is built.
-        var t2 = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, false,
+        var t2 = new Tournament(Pack, rules, DuelFormat.PvPAlternating, 50, Difficulty.Medium,
             new (int, string, IReadOnlyList<WizardChoice>)[] { (0, "RoosterCat", new[] { new WizardChoice("fire", built) }) }, size: 2, seed: 9);
         Assert.NotEqual(built, t2.NextRound().SelectMany(d => d.Plan.SideA.Concat(d.Plan.SideB)).Single(s => s.Person == "RoosterCat").Deck);
     }

@@ -177,7 +177,7 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         Assert.True(joined is not null, why);
         _open.Add(joined!);
         var guest = new Guest(joined!);
-        lobby.SetRules(pve ? DuelFormat.PvE : DuelFormat.PvPAlternating, pve ? 2 : 1, easy: true);
+        lobby.SetRules(pve ? DuelFormat.PvE : DuelFormat.PvPAlternating, pve ? 2 : 1, difficulty: Difficulty.Easy);
         Assert.True(Pump(() => joined!.State.SideSize == (pve ? 2 : 1), 10, router, guest.Pump), "the guest never got the rules");
         page.PickSchool("fire");
         joined!.PickPlace(pve ? new Seat(0, 1) : new Seat(1, 0));
@@ -409,7 +409,7 @@ public sealed class DuelsWithOthersGlTests : IDisposable
 
     private static Replay RecordDuel(int seed)
     {
-        using var live = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = seed, EasyOpponent = true });
+        using var live = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = seed, Difficulty = Difficulty.Easy });
         new AutoPlayer(live, AutoPlayer.Policy.Sensible, seed).Run(TimeSpan.FromSeconds(25));
         return live.Record("Watched", "test");
     }
@@ -511,7 +511,7 @@ public sealed class DuelsWithOthersGlTests : IDisposable
 
         public HeldRig(int sideSize = 2)
         {
-            Session = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = sideSize, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+            Session = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = sideSize, Seed = 13, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
             Screen.Clock = () => clock;
             Screen.StepBegun += Steps.Add;
             Host.Root = Screen;
@@ -582,7 +582,7 @@ public sealed class DuelsWithOthersGlTests : IDisposable
     {
         // U32. RUN control: were the single-player hold restored (CanHoldPick true for single-player), the Pass would be held and HeldPick would go true.
         var router = Router(Path.Combine(folder, "nohold"), "Morgana", PlaySpeed.Fast, title: false);
-        router.StartDuel(new DuelChoices { Seed = 13, Format = DuelFormat.PvE, SideSize = 2, EasyOpponent = true });     // a team battle
+        router.StartDuel(new DuelChoices { Seed = 13, Format = DuelFormat.PvE, SideSize = 2, Difficulty = Difficulty.Easy });     // a team battle
         var screen = Assert.IsType<DuelScreen>(router.Current);
         var wall = Stopwatch.StartNew();
         while (!(screen.InputShown && router.Session!.IsChoosing))
@@ -672,7 +672,7 @@ public sealed class DuelsWithOthersGlTests : IDisposable
     public void A_live_preview_fills_a_plate_with_no_plan_and_a_planned_seat_keeps_its_own()
     {
         // RUN control: in CircleView.Show use `view.Plans` alone (drop the extraPlans overlay): the first assert fails.
-        using var s = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 5, EasyOpponent = true });
+        using var s = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 5, Difficulty = Difficulty.Easy });
         var wall = Stopwatch.StartNew();
         while (!s.IsChoosing)
         {

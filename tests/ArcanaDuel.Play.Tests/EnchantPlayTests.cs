@@ -21,7 +21,7 @@ public sealed class EnchantPlayTests
 
     private static DuelPlan Plan(Deck deck, int seed = 1, int size = 1) => new(DuelFormat.PvPAlternating, seed,
         Enumerable.Range(0, size).Select(i => new SeatPlan("fire", i == 0 ? "You" : null) { Deck = deck }).ToArray(),
-        Enumerable.Range(0, size).Select(_ => new SeatPlan("ice", Easy: true)).ToArray());
+        Enumerable.Range(0, size).Select(_ => new SeatPlan("ice", Difficulty: Difficulty.Easy)).ToArray());
 
     private static List<DuelStep> ToChoice(DuelSession s)
     {

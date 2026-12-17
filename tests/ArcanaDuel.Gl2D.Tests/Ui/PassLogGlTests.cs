@@ -23,7 +23,7 @@ public sealed class PassLogGlTests
 
         public Rig()
         {
-            Session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 1, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+            Session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 1, Seed = 13, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
             Screen.Clock = () => now;
             Host.Root = Screen;
             Host.Layout(W, H);

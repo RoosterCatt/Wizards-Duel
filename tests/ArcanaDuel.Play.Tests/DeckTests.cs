@@ -380,13 +380,13 @@ public sealed class DeckTests : IDisposable
     {
         // User, 2026-12-05, item 7. Control: the same seed without the picks.
         var deck = DeckRules.Ready(Pack, "death")[0];
-        var plain = new DuelChoices { Seed = 41, SideSize = 3, EasyOpponent = true };
+        var plain = new DuelChoices { Seed = 41, SideSize = 3, Difficulty = Difficulty.Easy };
         var set = plain with
         {
             Computers = new[]
             {
                 new ComputerPick(new Seat(0, 1), School: "life"),
-                new ComputerPick(new Seat(1, 2), School: "death", Deck: deck, Easy: false),
+                new ComputerPick(new Seat(1, 2), School: "death", Deck: deck, Difficulty: Difficulty.Medium),
                 new ComputerPick(new Seat(1, 1), School: "fire", Deck: deck),        // a deck of another school is not used
                 new ComputerPick(new Seat(0, 0), School: "storm"),                   // the player's own place is not the computer's
             },
@@ -396,10 +396,10 @@ public sealed class DeckTests : IDisposable
         Assert.Equal(before.SideA[0].School, after.SideA[0].School);
         Assert.Equal(before.SideA[2], after.SideA[2]);
         Assert.Equal(before.SideB[0], after.SideB[0]);
-        Assert.Equal(("death", deck.Id, false), (after.SideB[2].School, after.SideB[2].Deck!.Id, after.SideB[2].Easy));
+        Assert.Equal(("death", deck.Id, Difficulty.Medium), (after.SideB[2].School, after.SideB[2].Deck!.Id, after.SideB[2].Difficulty));
         Assert.Equal("fire", after.SideB[1].School);
         Assert.Equal("fire", after.SideB[1].Deck!.School);
-        Assert.True(after.SideB[1].Easy);
+        Assert.Equal(Difficulty.Easy, after.SideB[1].Difficulty);
     }
 
     [Fact]

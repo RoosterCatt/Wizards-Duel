@@ -23,7 +23,7 @@ public sealed class TeamPickRevealTests
     {
         using var s = DuelSession.Start(Pack, new DuelChoices
         {
-            Format = DuelFormat.PvE, SideSize = 2, Seed = seed, EasyOpponent = true,
+            Format = DuelFormat.PvE, SideSize = 2, Seed = seed, Difficulty = Difficulty.Easy,
         });
         var log = new List<Seen>();
         int round = 0;

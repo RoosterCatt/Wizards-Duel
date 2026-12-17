@@ -370,7 +370,7 @@ public sealed class WindowTests : IDisposable
             Assert.Equal("Computer 3", Words(window, "ComputerName"));
             TapOn(window, "TheirLife");
             ClickWizard(window, new Seat(1, 1));
-            TapOn(window, "ComputerHard");
+            TapOn(window, "ComputerMedium");
             ClickWizard(window, new Seat(0, 0));            // your own wizard is not a computer
             Assert.Equal(new Seat(1, 1), start.ChosenComputer);
             Assert.True(Sta.Descendants(start).OfType<StartScreen.SchoolTile>().Single(t => AutomationProperties.GetAutomationId(t) == "TheirStorm").On);
@@ -381,7 +381,7 @@ public sealed class WindowTests : IDisposable
             Press(window, "EnterDuel");
             Assert.True(Sta.Pump(() => window.Session?.IsChoosing == true, TimeSpan.FromSeconds(20)));
             var plan = window.Session!.Plan;
-            Assert.Equal(("life", "death", "storm", false), (plan.SideA[1].School, plan.SideB[0].School, plan.SideB[1].School, plan.SideB[1].Easy));
+            Assert.Equal(("life", "death", "storm", Difficulty.Medium), (plan.SideA[1].School, plan.SideB[0].School, plan.SideB[1].School, plan.SideB[1].Difficulty));
             Assert.Equal(AutomationProperties.GetAutomationId(deck)["ComputerDeck".Length..], plan.SideB[1].Deck!.Id);
             window.SaveAndClose();
         });
@@ -552,7 +552,7 @@ public sealed class WindowTests : IDisposable
             ToOthers(host);
             Press(host, "OpenLobby");
             ToDuelPage(host);
-            ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, size, easy: false);
+            ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, size, difficulty: Difficulty.Medium);
             Page<LobbyScreen>(host);
 
             ToOthers(guest);
@@ -645,7 +645,7 @@ public sealed class WindowTests : IDisposable
             ToOthers(host);
             Press(host, "OpenLobby");
             ToDuelPage(host);
-            ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, 2, easy: false);
+            ((HostLobby)host.Lobby!).SetRules(DuelFormat.PvPAlternating, 2, difficulty: Difficulty.Medium);
             ToOthers(guest);
             Page<OthersPage>(guest).Address = $"127.0.0.1:{((HostLobby)host.Lobby!).Port}";
             Press(guest, "Join");
@@ -973,7 +973,7 @@ public sealed class WindowTests : IDisposable
             Page<TournamentScreen>(window);
             TapOn(window, "Players4");
             TapOn(window, "Lives3");
-            TapOn(window, "TournamentGentle");
+            TapOn(window, "TournamentEasy");
             Page<TournamentScreen>(window);
             TapOn(window, "Wizard1Fire");
             TapOn(window, "Wizard2Storm");
@@ -1008,14 +1008,14 @@ public sealed class WindowTests : IDisposable
             Page<TournamentScreen>(window);
             TapOn(window, "Players4");
             TapOn(window, "Lives3");
-            TapOn(window, "TournamentGentle");
+            TapOn(window, "TournamentEasy");
             Page<TournamentScreen>(window);
             TapOn(window, "Wizard1Fire");
             TapOn(window, "Wizard2Storm");
             TapOn(window, "Wizard3Random");
             var lobby = (HostLobby)window.Lobby!;
             Assert.True(lobby.IsAlone);
-            Assert.Equal((2, true, new TournamentRules(3, false)), (lobby.State.SideSize, lobby.State.Easy, lobby.State.Tournament));
+            Assert.Equal((2, Difficulty.Easy, new TournamentRules(3, false)), (lobby.State.SideSize, lobby.State.Difficulty, lobby.State.Tournament));
             Press(window, "TournamentGo");
             Sta.Pump(() => false, ScreenFollows);
             Assert.Equal(4, lobby.State.Standing!.Entrants.Count);
@@ -1261,7 +1261,7 @@ public sealed class WindowTests : IDisposable
             Assert.True(at > 0, "the page is tall enough to scroll");    // the control: scrolling really moved it, so the check below means something
             // A lobby change rebuilds the Before() page (Refresh): the offset must not jump back to 0. 0.8.4.3 (E6 W5): the rules board gained the "People in a team" row, so the page is
             // 32 px taller and TapOn's own 1280x720 layout now clamps the offset (the page scrolls a little at 720 where it did not before); the board is tapped where it stands, at the short size, instead.
-            Tap(Sta.Descendants(screen).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == "TournamentGentle"));
+            Tap(Sta.Descendants(screen).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == "TournamentEasy"));
             Sta.Pump(() => false, ScreenFollows);
             Sta.Layout(screen, 1280, 240);
             Assert.Equal(at, screen.ScrollOffset, 1);
@@ -1370,7 +1370,7 @@ public sealed class WindowTests : IDisposable
 
             try
             {
-                lobby.SetRules(DuelFormat.PvE, 2, easy: true);
+                lobby.SetRules(DuelFormat.PvE, 2, difficulty: Difficulty.Easy);
                 Assert.True(Until(() => guest!.State.SideSize == 2, 10), "Ben never got the rules");
                 lobby.PickSchool("fire");
                 guest!.PickPlace(new Seat(0, 1));

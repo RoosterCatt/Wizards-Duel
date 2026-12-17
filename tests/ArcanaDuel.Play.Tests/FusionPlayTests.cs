@@ -20,7 +20,7 @@ public sealed class FusionPlayTests
     private static Deck DeckOf(params (Spell Spell, int Copies)[] cards) => DeckRules.New("mine", "Mine", "fire") with { Cards = cards.Select(c => new DeckCard(c.Spell.Id, c.Copies)).ToArray() };
 
     private static DuelSession Start(Deck deck) => DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvPAlternating, 1,
-        [new SeatPlan("fire", "You") { Deck = deck }], [new SeatPlan("ice", Easy: true)]), Me, null);
+        [new SeatPlan("fire", "You") { Deck = deck }], [new SeatPlan("ice", Difficulty: Difficulty.Easy)]), Me, null);
 
     private static void ToChoice(DuelSession s)
     {
@@ -130,7 +130,7 @@ public sealed class FusionPlayTests
         var pond = Pond with { AllowedInPvP = false };
         var pack = Pack with { Spells = Pack.Spells.Select(s => s.Id == pond.Id ? pond : s).ToArray() };
         var deck = DeckOf((Cat, 4), (Pond, 3));
-        using var s = DuelSession.Start(pack, new DuelPlan(DuelFormat.PvPAlternating, 1, [new SeatPlan("fire", "You") { Deck = deck }], [new SeatPlan("ice", Easy: true)]), Me, null);
+        using var s = DuelSession.Start(pack, new DuelPlan(DuelFormat.PvPAlternating, 1, [new SeatPlan("fire", "You") { Deck = deck }], [new SeatPlan("ice", Difficulty: Difficulty.Easy)]), Me, null);
         ToChoice(s);
         Assert.Equal(7, s.View.Hand.Count);
         var here = Of(s, Pond);

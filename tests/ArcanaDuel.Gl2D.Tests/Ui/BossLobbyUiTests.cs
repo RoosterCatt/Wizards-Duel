@@ -22,7 +22,7 @@ public sealed class BossLobbyUiTests : IDisposable
 
     private HostLobby Host()
     {
-        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, EasyOpponent = true, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
+        var lobby = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, Difficulty = Difficulty.Easy, PlayerSchool = "fire", Level = 20 }, out string? why, port: 0);
         Assert.True(lobby is not null, why);
         _open.Add(lobby!);
         return lobby!;
@@ -30,7 +30,7 @@ public sealed class BossLobbyUiTests : IDisposable
 
     private HostLobby Alone()
     {
-        var lobby = HostLobby.Alone(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, EasyOpponent = true, PlayerSchool = "fire", Level = 20 }, out string? why);
+        var lobby = HostLobby.Alone(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, Difficulty = Difficulty.Easy, PlayerSchool = "fire", Level = 20 }, out string? why);
         Assert.True(lobby is not null, why);
         _open.Add(lobby!);
         return lobby!;
@@ -77,7 +77,7 @@ public sealed class BossLobbyUiTests : IDisposable
         var host = Host();             // 0.8.4.2: the host's Go on the modes page is GoTo; the head has no tabs any more
         var ordinary = new LobbyScreen(host);
         Mount(ordinary);
-        string ordinaryRules = ordinary.RulesText;                     // "PvP, 2 a side, level 20, gentle computer wizards"
+        string ordinaryRules = ordinary.RulesText;                     // "PvP, 2 a side, level 20, easy computer wizards"
         Assert.Null(host.State.Boss);
         Assert.True(ordinary.OrdinaryRulesShown);
         Assert.Empty(ordinary.BossSideIds);

@@ -119,7 +119,7 @@ internal static class Shots
             // 0.8.4.1: a lobby with computer wizards the host set (item 11), and the one the host edits one of.
             using var computersHost = HostLobby.Alone(SampleContent.StarterPack, "RoosterCat", rules, out _)!;
             computersHost.SetComputer(new Seat(0, 1), new ComputerPick(new Seat(0, 1), "storm"));
-            computersHost.SetComputer(new Seat(1, 0), new ComputerPick(new Seat(1, 0), "ice", Easy: true));
+            computersHost.SetComputer(new Seat(1, 0), new ComputerPick(new Seat(1, 0), "ice", Difficulty: Difficulty.Easy));
             var sandbox = new GameRules { PvPSeconds = 45, PvESeconds = 0, FastPvP = true, Stats = new WizardStats { Health = 120, PowerPips = 5 } };
             var draft = new DraftRules(6, 20, new[] { new PackKind(PackTheme.Fusion), new PackKind(PackTheme.Minion), new PackKind(PackTheme.School, "ice", 50) }, 7);
 
@@ -153,7 +153,7 @@ internal static class Shots
                 Page("modes-solo", new ModesPage(null, soloPerson, SampleContent.StarterPack));
                 Page("modes-lobby16", new ModesPage(crowd, null, SampleContent.StarterPack, findAddresses: () => addresses).With(m => m.SyncChat()));
                 Page("modes-roguelike-solo", new ModesPage(null, soloPerson, SampleContent.StarterPack, GameModes.Roguelike));
-                Page("computers", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Easy: true) } }, player, decks, SampleContent.StarterPack).With(s => s.Choose(new Seat(1, 1))));
+                Page("computers", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Difficulty: Difficulty.Easy) } }, player, decks, SampleContent.StarterPack).With(s => s.Choose(new Seat(1, 1))));
                 Page("start-screen", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, player, decks));
                 Page("sign-in", new SignInPage(store, player));
                 Page("stats", new StatsPage(player, SampleContent.StarterPack.Spells));
@@ -239,7 +239,7 @@ internal static class Shots
     /// computer ally's plan is already on its plate (item 12a) and the person's own pick is held with a plan to preview.</summary>
     private static DuelView PlayToHeld()
     {
-        using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, EasyOpponent = true });
+        using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, Difficulty = Difficulty.Easy });
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (!session.IsChoosing && sw.Elapsed < TimeSpan.FromSeconds(10))
         {
@@ -261,7 +261,7 @@ internal static class Shots
 
     private static (DuelStep.DuelOver Over, BattleReport Report) PlayForReport()
     {
-        using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, EasyOpponent = true });
+        using var session = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 3, Difficulty = Difficulty.Easy });
         var report = new BattleReport();
         DuelStep.DuelOver? over = null;
         new AutoPlayer(session, AutoPlayer.Policy.Sensible, 3).Run(TimeSpan.FromSeconds(25), step =>
@@ -340,7 +340,7 @@ internal static class Shots
         page("tournament-guest", Screen(ben));
 
         // Made-up results, so that nobody has to fight for the picture.
-        var t = new Tournament(pack, new TournamentRules(3), DuelFormat.PvPAlternating, 60, false,
+        var t = new Tournament(pack, new TournamentRules(3), DuelFormat.PvPAlternating, 60, Difficulty.Medium,
             new[] { (0, "RoosterCat", (IReadOnlyList<WizardChoice>)mine.Select(s => new WizardChoice(s)).ToArray()), (ben.MyId, "Ben", Array.Empty<WizardChoice>()) }, 8, 12);
         void Show(string name)
         {
@@ -428,7 +428,7 @@ internal static class Shots
             var rules = new TournamentRules(3) { TeamSize = 2 };
             alone.SetTournament(rules);
             IReadOnlyList<WizardChoice> Wizards() => new[] { new WizardChoice(null), new WizardChoice(null), new WizardChoice(null) };
-            var t = new Tournament(pack, rules, DuelFormat.PvPAlternating, 60, false, new[]
+            var t = new Tournament(pack, rules, DuelFormat.PvPAlternating, 60, Difficulty.Medium, new[]
                 {
                     new Tournament.Team(null, new[] { (0, "RoosterCat", Wizards()), (1, "Ben", Wizards()) }),
                     new Tournament.Team(null, new[] { (2, "Cleopatra", Wizards()), (3, "Odo", Wizards()) }),

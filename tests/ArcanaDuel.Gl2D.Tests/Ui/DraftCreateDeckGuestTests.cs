@@ -137,7 +137,7 @@ public class DraftCreateDeckGuestTests : IDisposable
             ClickButton(guest, "Join");
             Assert.True(Pump(() => guest.CurrentRoute == AppRouter.Route.Lobby, 15, host, guest), $"the guest did not join: {guest.CurrentRoute} {others.Problem}");
 
-            hostLobby.SetRules(DuelFormat.PvPAlternating, 1, easy: true);
+            hostLobby.SetRules(DuelFormat.PvPAlternating, 1, difficulty: Difficulty.Easy);
             var rules = new TournamentRules { Draft = new DraftRules(3, 10, new[] { new PackKind(PackTheme.School, "fire") }, 7) };
             hostLobby.GoTo(LobbyStep.Tournament);
             hostLobby.SetTournament(rules);

@@ -32,11 +32,11 @@ public sealed class PassLogTests
         switch (mode)
         {
             case "solo PvE":
-                return DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 1, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+                return DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 1, Seed = 13, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
             case "team PvE":
-                return DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+                return DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 13, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
             case "PvP":
-                return DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 1, Seed = 13, EasyOpponent = true, PlayerSchool = "fire", OpponentSchool = "ice" });
+                return DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 1, Seed = 13, Difficulty = Difficulty.Easy, PlayerSchool = "fire", OpponentSchool = "ice" });
             case "boss":
                 return DuelSession.Start(Pack, new BossChoices { School = "fire", Mode = BossMode.Standard, Seed = 5 });
             case "roguelike":

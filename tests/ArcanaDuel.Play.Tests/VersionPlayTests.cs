@@ -114,7 +114,7 @@ public sealed class VersionPlayTests
     [InlineData("B", "fire.meteor-at-midnight.b")]
     public void Whoever_fuses_says_which_version_it_becomes(string? version, string made)
     {
-        using var s = DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvE, 1, [new SeatPlan(FusionSchool, "You") { Deck = Night(FusionSchool) }], [new SeatPlan("ice", Easy: true)]) { Level = 100 }, Me, null);
+        using var s = DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvE, 1, [new SeatPlan(FusionSchool, "You") { Deck = Night(FusionSchool) }], [new SeatPlan("ice", Difficulty: Difficulty.Easy)]) { Level = 100 }, Me, null);
         ToChoice(s);
         int a = s.View.Hand.First(c => c.Spell.Id == Pair[0]).Id, b = s.View.Hand.First(c => c.Spell.Id == Pair[1]).Id;
         Assert.Equal(["fire.meteor-at-midnight", "fire.meteor-at-midnight.b"], Fusing.Versions(s.View, a, b).Select(x => x.Id));
@@ -186,8 +186,8 @@ public sealed class VersionPlayTests
     public void Picked_friends_are_healed_and_nobody_else()
     {
         var deck = DeckRules.New("mine", "Mine", "life") with { Cards = [new DeckCard(Hug.Id, 4), new DeckCard("life.friendship-bracelet", 4)] };
-        using var s = DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvPAlternating, 5, [new SeatPlan("life", "You") { Deck = deck }, new SeatPlan("fire", Easy: true), new SeatPlan("ice", Easy: true)],
-            [new SeatPlan("ice", Easy: true)]) { Level = 100 }, Me, null);
+        using var s = DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvPAlternating, 5, [new SeatPlan("life", "You") { Deck = deck }, new SeatPlan("fire", Difficulty: Difficulty.Easy), new SeatPlan("ice", Difficulty: Difficulty.Easy)],
+            [new SeatPlan("ice", Difficulty: Difficulty.Easy)]) { Level = 100 }, Me, null);
         ToChoice(s);
         for (int i = 0; i < 40; i++)
         {

@@ -13,7 +13,7 @@ public sealed class TeamTournamentTests
         (id, name, schools.Select(s => new WizardChoice(s)).ToArray());
 
     private static Tournament Team(TournamentRules rules, int teamCount, int seed, params Tournament.Team[] teams) =>
-        new(Pack, rules, DuelFormat.PvPAlternating, 50, false, teams, teamCount, seed);
+        new(Pack, rules, DuelFormat.PvPAlternating, 50, Difficulty.Medium, teams, teamCount, seed);
 
     // ---- the shape: a team is the unit, built from people + computer fills ----
 
@@ -141,11 +141,11 @@ public sealed class TeamTournamentTests
     public void Team_size_one_uses_the_solo_constructor_and_oversized_team_tournaments_are_refused()
     {
         var pvp = DuelFormat.PvPAlternating;
-        Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(1) { TeamSize = 1 }, pvp, 50, false, Array.Empty<Tournament.Team>(), 2, 1));
-        Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(1) { TeamSize = 4 }, pvp, 50, false, Array.Empty<Tournament.Team>(), 9, 1));   // 9*4 = 36 > 32
-        Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(1) { TeamSize = 2 }, pvp, 50, false, Array.Empty<Tournament.Team>(), 1, 1));   // fewer than 2 teams
+        Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(1) { TeamSize = 1 }, pvp, 50, Difficulty.Medium, Array.Empty<Tournament.Team>(), 2, 1));
+        Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(1) { TeamSize = 4 }, pvp, 50, Difficulty.Medium, Array.Empty<Tournament.Team>(), 9, 1));   // 9*4 = 36 > 32
+        Assert.Throws<ArgumentException>(() => new Tournament(Pack, new TournamentRules(1) { TeamSize = 2 }, pvp, 50, Difficulty.Medium, Array.Empty<Tournament.Team>(), 1, 1));   // fewer than 2 teams
 
-        var solo = new Tournament(Pack, new TournamentRules(1), pvp, 50, false, new[] { Person(0, "RoosterCat", "storm") }, 4, 1);
+        var solo = new Tournament(Pack, new TournamentRules(1), pvp, 50, Difficulty.Medium, new[] { Person(0, "RoosterCat", "storm") }, 4, 1);
         Assert.All(solo.State.Entrants, e => Assert.Null(e.Members));                                          // solo keeps today's shape
     }
 }

@@ -22,7 +22,7 @@ public sealed class TeammatePreviewScreenTests
     {
         Sta.Run(() =>
         {
-            using var s = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 5, EasyOpponent = true });
+            using var s = DuelSession.Start(Pack, new DuelChoices { Format = DuelFormat.PvE, SideSize = 2, Seed = 5, Difficulty = Difficulty.Easy });
             AdvanceToChoose(s);
             var view = s.View;
 
