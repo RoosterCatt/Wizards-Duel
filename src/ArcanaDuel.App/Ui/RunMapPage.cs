@@ -7,6 +7,7 @@ using System.Windows.Shapes;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.App.Ui;
@@ -24,6 +25,8 @@ internal sealed class RunMapPage : Grid
     // Every size here is [ours] (0.8.4.2 C6 W-map, user: "events larger ... map scrolls up to the boss"): about twice the first map's, the rows far enough apart that two rows never touch.
     private const double ColumnWidth = 150, RowHeight = 130, NodeSize = 100, BossSize = 132, PadX = 70, PadY = 24;
     private const int Columns = 5;
+    /// <summary>[P1] How wide the markers under a room may spread: two to a line (the room's column is 150 wide, the gap between two rows has room for one line of them under the room).</summary>
+    private const double VoteWidth = 210;
     /// <summary>The least a place is drawn across, at a window wide enough for the whole map (a narrower window shrinks the map to its width, never the height).</summary>
     internal const double MinNodeSize = 96;
     /// <summary>How far under the centre of the place the player stands on, the view reaches when it follows them (the place, its ring and a little road behind).</summary>
@@ -288,6 +291,34 @@ internal sealed class RunMapPage : Grid
         _side = Side();
         SetColumn(_side, 1);
         _body.Children.Add(_side);
+    }
+
+    private Canvas? _votes;
+
+    /// <summary>[P1] A co-op party's vote for the next room: a small head and the name of each voter under the room they voted for (two to a line when several chose the same room), mine outlined.
+    /// Redrawn whenever the lobby tells a view (a vote came in or was changed); a view without votes clears them. Display only: the host resolves the road.</summary>
+    internal void ShowVotes(RogueView view, int myId)
+    {
+        if (_votes is not null) _canvas.Children.Remove(_votes);
+        _votes = new Canvas { Width = CanvasWidth, Height = CanvasHeight, IsHitTestVisible = false };
+        foreach (var (nodeId, voters) in RogueScreens.VotersByRoom(view))
+        {
+            if (_run.Map.Nodes.FirstOrDefault(n => n.Id == nodeId) is not { } node) continue;
+            var c = CentreOf(node.Row, node.Column);
+            double half = (node.Kind == EventKind.Boss ? BossSize : NodeSize) / 2;
+            // Under the room, in the gap between its row and the row below, a little over its rim so it plainly belongs to it: two markers to a line, centred on the room.
+            var stack = new StackPanel { Width = VoteWidth };
+            for (int i = 0; i < voters.Count; i += 2)
+            {
+                var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                foreach (var who in voters.Skip(i).Take(2)) line.Children.Add(RogueScreens.VoteMarker(who, who.Id == myId));
+                stack.Children.Add(line);
+            }
+            Canvas.SetLeft(stack, c.X - VoteWidth / 2);
+            Canvas.SetTop(stack, c.Y + half - 9);
+            _votes.Children.Add(stack);
+        }
+        _canvas.Children.Add(_votes);
     }
 
     /// <summary>[F2/V9] A party run's lobby told a newer run (a piece put on or off came back, the gold moved): the side board and the backpack, when it is open, show it.</summary>

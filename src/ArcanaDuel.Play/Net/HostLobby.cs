@@ -425,7 +425,18 @@ public sealed class HostLobby : Lobby
 
     public override void VotePath(int nodeId)
     {
-        lock (Gate) { Rogue?.VotePath(0, nodeId); TryResolveRogue(); }
+        lock (Gate) { if (Rogue is { } r) AcceptRogueVote(r, 0, nodeId); TryResolveRogue(); }
+    }
+
+    /// <summary>The host takes a player's path vote and, when it counted, tells every guest (<c>RogueVoteSeen</c>) and this computer's screen so each draws the marker (P1). The relay goes
+    /// out BEFORE the party's road is resolved, so on every computer the vote is seen and then the road is taken. A vote that did not count (not a legal room, not choosing) is told to no one.
+    /// Call with the lock held; the caller then calls <see cref="TryResolveRogue"/>.</summary>
+    private void AcceptRogueVote(RogueSession r, int player, int nodeId)
+    {
+        if (!r.VotePath(player, nodeId)) return;
+        foreach (var (peer, guest) in _guests)
+            if (guest.SaidHello) peer.Send(new NetMessage.RogueVoteSeen(r.Run, player, nodeId));
+        if (!r.PathVoteReady) Tell(new LobbyEvent.RogueChanged(r.ViewFor(MyId)));      // the last vote settles the road: the screen moves on instead
     }
 
     /// <summary>The host resolves the party's path once every present player has voted, and the chosen node travels to every guest (a <c>RogueChoice</c> of kind Path), then is
@@ -990,7 +1001,7 @@ public sealed class HostLobby : Lobby
             case NetMessage.RoguePathVote rpv:      // E9/W6: a guest's vote for the next co-op node
                 lock (Gate)
                     if (_guests.TryGetValue(from, out var rg) && rg.SaidHello && Rogue is { } r && r.Run == rpv.Run)
-                    { r.VotePath(rg.Id, rpv.NodeId); TryResolveRogue(); }
+                    { AcceptRogueVote(r, rg.Id, rpv.NodeId); TryResolveRogue(); }
                 break;
 
             case NetMessage.RogueChoice rc when rc.Kind != RogueChoiceKind.Path:    // E9/W7: a guest's per-player reward/chest pick; stamp the real sender and relay

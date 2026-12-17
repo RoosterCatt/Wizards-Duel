@@ -94,6 +94,11 @@ public sealed record RogueView(
     /// <summary>[W8] The lobby ids of the players who have finished the current non-fight node (pressed Leave / made their last pick). The party moves on when every PRESENT player is in here.</summary>
     public IReadOnlyList<int> Done { get; init; } = Array.Empty<int>();
 
+    /// <summary>[P1] Who voted for which room while the party is choosing the next one: lobby id to node id, ordered by lobby id. The host relays every accepted vote to every guest
+    /// (<c>NetMessage.RogueVoteSeen</c>), so every computer shows the same markers; a changed vote replaces the old one, and the votes are gone once the road is taken. Empty outside
+    /// <see cref="RoguePhase.Choosing"/> and in a competitive view. Display only: the host resolves the road from its own vote table, never from this.</summary>
+    public IReadOnlyDictionary<int, int> Votes { get; init; } = new Dictionary<int, int>();
+
     // ---- [W9] the COMPETITIVE extras (set only for RoguelikeMode.Competitive; null/empty for a co-op view, which ignores them). Each is built LOCALLY from the player's own
     // ContestSession. A co-op screen that never reads these still works off the same record; a competitive screen reads them to draw the scoreboard, the waiting gate, the
     // pairing and the active boon. Append-only init properties. ----

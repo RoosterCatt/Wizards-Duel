@@ -257,11 +257,13 @@ internal static partial class RogueScreens
     {
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292));
-        if (back is null) return new RogueBoardPage(title, lead, left, Party(view, myId, 520));
+        Element right = Party(view, myId, 520);
+        if (VoteBoard(view, myId) is { } votes) right = new StackPanel { Children = { votes, right } };      // [P1] my vote is in: who voted for which room, so far
+        if (back is null) return new RogueBoardPage(title, lead, left, right);
         // [F2/V4] A vote that is in can still be changed: Back returns to the map, and the new vote travels like the first.
         var go = PageParts.Button("Back", back);
         go.HorizontalAlignment = HorizontalAlignment.Left;
-        return new RogueBoardPage(title, lead, left, Party(view, myId, 520), go, buttons: new Dictionary<string, ActionButton> { ["VoteBack"] = go });
+        return new RogueBoardPage(title, lead, left, right, go, buttons: new Dictionary<string, ActionButton> { ["VoteBack"] = go });
     }
 
     /// <summary>The end of a co-op run: cleared or fallen, with the party as it ended.</summary>
