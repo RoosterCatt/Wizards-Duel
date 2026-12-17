@@ -55,6 +55,14 @@ public class HardAiTests
         return ai.SelectAction(duel, actor);
     }
 
+    /// <summary>Drives Hard seeded with a MEMORY (prior) of each enemy, no in-fight casts — the host's between-fight memory.</summary>
+    private static DuelAction HardSeeded(Combatant actor, Combatant[] enemies, HabitPrior prior, params Spell[] cands)
+    {
+        var duel = new DuelState(new[] { actor }, enemies);
+        var ai = new HardAiController(cands, enemies.ToDictionary(e => e, _ => prior));
+        return ai.SelectAction(duel, actor);
+    }
+
     /// <summary>Feeds the controller one cast it "saw": <paramref name="caster"/> landing <paramref name="spell"/> on
     /// <paramref name="target"/> for <paramref name="damage"/>.</summary>
     private static void Observe(HardAiController ai, Spell spell, Combatant caster, Combatant target, int damage) =>
@@ -209,6 +217,28 @@ public class HardAiTests
             ai => Observe(ai, Atk("x.ice", 4, 900, school: Ice), warnedEnemy, warnedActor, 900),
             bolt, iceShield);
         Assert.Equal("fire.ice-ward", warned.Spell!.Id);        // reply check: the bolt is suicide, the shield survives
+    }
+
+    // ---- (memory, change d) a REMEMBERED hard-hitter makes Hard defend from turn one -------------
+
+    [Fact]
+    public void Memory_of_a_hard_hitter_makes_Hard_shield_from_turn_one_while_without_memory_it_attacks()
+    {
+        // Same scripted state as the reply-check test, but the "warning" comes from Hard's MEMORY of this foe (a prior),
+        // not an in-fight cast: no casts have been seen this duel. The prior remembers the foe hitting ~225 per pip.
+        var bolt = Atk("fire.bolt", 4, 400);
+        var iceShield = Shield("fire.ice-ward", 2, 0.80, new[] { Ice });
+        var bigHitter = new HabitPrior(new[] { Ice }, AvgPipsBeforeBigHit: 4.0, AvgDamagePerPip: 225.0);
+
+        var naiveActor = SetTo(Actor(maxHealth: 1000), 500);
+        var naive = Hard(naiveActor, new[] { Foe("Bruiser", 600, Ice, powerPips: 2) }, null, bolt, iceShield);
+        Assert.Equal("fire.bolt", naive.Spell!.Id);             // no memory, nothing seen: a winnable race, it presses the attack
+
+        var warnedActor = SetTo(Actor(maxHealth: 1000), 500);
+        var warned = HardSeeded(warnedActor, new[] { Foe("Bruiser", 600, Ice, powerPips: 2) }, bigHitter, bolt, iceShield);
+        // Change (d): the remembered per-pip raises the perceived threat from turn one, so the bolt reads as suicide and
+        // Hard shields instead. WITHOUT the memory (control above) the identical state presses the attack.
+        Assert.Equal("fire.ice-ward", warned.Spell!.Id);
     }
 
     private static Combatant SetTo(Combatant c, int health) { Hurt(c, c.Health - health); return c; }
