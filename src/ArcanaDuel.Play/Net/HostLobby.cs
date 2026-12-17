@@ -51,6 +51,7 @@ public sealed class HostLobby : Lobby
     private readonly Thread? _accept;
     private readonly Dictionary<Peer, Guest> _guests = new();
     private Hosted? _hosted;                                    // the duel the host's own person is in
+    private bool _rogueFightWaits;                              // [bugfix 2026-12-17] a co-op fight is due but a party member is still on the last fight's end page
 
     /// <summary>[F1] A roguelike run that has been distributed to the seated guests and is waiting for them all to verify the host's pool pack before it begins (the 2-phase
     /// barrier). Null when no run is being set up.</summary>
@@ -445,6 +446,10 @@ public sealed class HostLobby : Lobby
     {
         if (Rogue is not { } r || r.FightingAt is null) return;
         var ids = r.PartyIds;
+        // [bugfix 2026-12-17] A dungeon's next fight is due the moment the HOST's screen ends the last one, but a guest may still be on its "duel over" page: a Start then
+        // reaches a guest that is still in the old duel, which refuses it and drops out. So the next fight waits until every party member is back (SeatWaitingRogueFight).
+        if (_hosted is not null || Now.People.Any(p => p.InDuel && ids.Contains(p.Id))) { _rogueFightWaits = true; return; }
+        _rogueFightWaits = false;
         var places = new Dictionary<int, Seat>();
         for (int i = 0; i < ids.Count; i++) places[ids[i]] = new Seat(0, i);
         Begin(r.FightPlan().Plan, places, rogue: true);
@@ -651,7 +656,15 @@ public sealed class HostLobby : Lobby
             var duel = _hosted;
             _hosted = null;
             SetBack(0, duel, winner);
+            SeatWaitingRogueFight();
         }
+    }
+
+    /// <summary>[bugfix 2026-12-17] Seats the co-op fight that waited for the party to be back from the last one (<see cref="SeatRogueFight"/>), once nobody of the party is still in it.
+    /// Call with the lock held, after somebody came back or left.</summary>
+    private void SeatWaitingRogueFight()
+    {
+        if (_rogueFightWaits) SeatRogueFight();
     }
 
     /// <summary>Somebody is back from a duel. Call with the lock held.</summary>
@@ -939,6 +952,7 @@ public sealed class HostLobby : Lobby
                         back.In = null;
                         over.Peers = over.Peers.Where(p => p != from).ToArray();
                         SetBack(back.Id, over, done.Winner);
+                        SeatWaitingRogueFight();
                     }
                 break;
 
@@ -1383,6 +1397,7 @@ public sealed class HostLobby : Lobby
             // [F1] A guest that drops DURING the pool-transfer barrier (before the run begins) simply leaves — it was never in the run. Drop it from the barrier and, if the
             // remaining present seated guests have all matched, begin; the Peer's silence-cut is the backstop for a guest that neither replies nor drops (it is cut, then removed here).
             if (_pending is { } pend && pend.Awaiting.Remove(guest.Id) && pend.Awaiting.Count == 0) CommitPending();
+            SeatWaitingRogueFight();            // [bugfix 2026-12-17] the one the next co-op fight waited for has left: seat it for the rest
         }
         lock (Gate) foreach (var d in _live.Values) d.Watchers.Remove(peer);
         if (duel is null) return;
