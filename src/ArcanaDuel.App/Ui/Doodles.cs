@@ -82,20 +82,50 @@ internal static class Doodles
         if (Cache.TryGetValue(key, out var done)) return done;
         var parts = new List<DoodlePart>();
         Read(Has(spellId) ? spellId : "star", schoolColour, Has(spellId) ? Matrix.Identity : new Matrix(3, 0, 0, 3, 60, 45), dim ? Faded : 0, parts, 0);
+        return Cache[key] = Framed(parts, dim ? "#e9e7e0" : DoodlePart.Halo);
+    }
+
+    /// <summary>The parts drawn in the 120 x 90 frame, with one cream edge round them all; a picture that pokes out of the frame is made smaller, so nothing slides under the flags or off the card.</summary>
+    private static Drawing Framed(List<DoodlePart> parts, string halo)
+    {
         var group = new DrawingGroup();
         using (var dc = group.Open())
         {
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, FrameWidth, FrameHeight));   // keeps the frame's size
-            DoodlePart.Draw(dc, parts, dim ? "#e9e7e0" : DoodlePart.Halo);
+            DoodlePart.Draw(dc, parts, halo);
         }
-        // A picture that pokes out of the frame is made smaller, so nothing slides under the flags or off the card.
         var b = group.Bounds;
         double fit = Math.Min(1, Math.Min(FrameWidth / b.Width, FrameHeight / b.Height));
         if (fit < 1)
             group.Transform = new MatrixTransform(fit, 0, 0, fit,
                 (FrameWidth - fit * b.Width) / 2 - fit * b.X, (FrameHeight - fit * b.Height) / 2 - fit * b.Y);
         group.Freeze();
-        return Cache[key] = group;
+        return group;
+    }
+
+    private static readonly Dictionary<ArcanaDuel.Play.GearLookParts, Drawing> GearCache = new();
+
+    /// <summary>[P4.2] The picture of a gear piece, in the 120 x 90 frame: its silhouette in its base tone, its trim, its school's emblem (always in the SCHOOL colour, so the school reads at tile
+    /// size) and its gem, placed by <see cref="GearPictures"/> (shared with the GL screen, so the two compose a piece the same way).</summary>
+    public static Drawing GearFor(ArcanaDuel.Play.GearLookParts look)
+    {
+        if (GearCache.TryGetValue(look, out var done)) return done;
+        var at = GearPictures.LayoutOf(look);
+        var parts = new List<DoodlePart>();
+        Read(look.Base, look.BaseColour, Matrix.Identity, 0, parts, 0);
+        if (look.Trim is { } trim) Read(trim, look.TrimColour, Put(at.Trim), 0, parts, 0);
+        Read(look.Emblem, Palette.SchoolColour(look.School), Put(at.Emblem), 0, parts, 0);
+        if (look.Gem is { } gem) Read(gem, look.GemColour, Put(at.Gem), 0, parts, 0);
+        return GearCache[look] = Framed(parts, DoodlePart.Halo);
+    }
+
+    private static Matrix Put(GearPictures.Place at)
+    {
+        var m = Matrix.Identity;
+        m.Scale(at.Scale, at.Scale);
+        m.Rotate(at.Turn);
+        m.Translate(at.X, at.Y);
+        return m;
     }
 
     private static readonly Dictionary<(string Id, string Colour, Matrix Place), IReadOnlyList<DoodlePart>> PartCache = new();

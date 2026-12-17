@@ -13311,7 +13311,8 @@ use scale 0 0 0.8 0
 == gearpart.mark.universal
 use star 0 0 1.2 0
 == gearpart.emblem.fire.0
-use gearpart.mark.fire 0 0 1 0
+F c M-14 -19 L14 -19 Q19 -19 19 -14 L19 14 Q19 19 14 19 L-14 19 Q-19 19 -19 14 L-19 -14 Q-19 -19 -14 -19 Z
+use gearpart.mark.fire 0 0 0.78 0
 == gearpart.emblem.fire.1
 o 0 0 17 c
 use gearpart.mark.fire 0 0 0.8 0
@@ -13322,12 +13323,11 @@ use gearpart.mark.fire 0 0 0.7 0
 F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
 use gearpart.mark.fire 0 -2 0.65 0
 == gearpart.emblem.fire.4
-o -20 0 3.5 c
-o 20 0 3.5 c
-L 3 c M-12 18 L12 18
-use gearpart.mark.fire 0 -2 0.9 0
+F c M-22 0 L-12 -17 L12 -17 L22 0 L12 17 L-12 17 Z
+use gearpart.mark.fire 0 0 0.72 0
 == gearpart.emblem.ice.0
-use gearpart.mark.ice 0 0 1 0
+F c M-14 -19 L14 -19 Q19 -19 19 -14 L19 14 Q19 19 14 19 L-14 19 Q-19 19 -19 14 L-19 -14 Q-19 -19 -14 -19 Z
+use gearpart.mark.ice 0 0 0.78 0
 == gearpart.emblem.ice.1
 o 0 0 17 c
 use gearpart.mark.ice 0 0 0.8 0
@@ -13338,12 +13338,11 @@ use gearpart.mark.ice 0 0 0.7 0
 F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
 use gearpart.mark.ice 0 -2 0.65 0
 == gearpart.emblem.ice.4
-o -20 0 3.5 c
-o 20 0 3.5 c
-L 3 c M-12 18 L12 18
-use gearpart.mark.ice 0 -2 0.9 0
+F c M-22 0 L-12 -17 L12 -17 L22 0 L12 17 L-12 17 Z
+use gearpart.mark.ice 0 0 0.72 0
 == gearpart.emblem.storm.0
-use gearpart.mark.storm 0 0 1 0
+F c M-14 -19 L14 -19 Q19 -19 19 -14 L19 14 Q19 19 14 19 L-14 19 Q-19 19 -19 14 L-19 -14 Q-19 -19 -14 -19 Z
+use gearpart.mark.storm 0 0 0.78 0
 == gearpart.emblem.storm.1
 o 0 0 17 c
 use gearpart.mark.storm 0 0 0.8 0
@@ -13354,12 +13353,11 @@ use gearpart.mark.storm 0 0 0.7 0
 F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
 use gearpart.mark.storm 0 -2 0.65 0
 == gearpart.emblem.storm.4
-o -20 0 3.5 c
-o 20 0 3.5 c
-L 3 c M-12 18 L12 18
-use gearpart.mark.storm 0 -2 0.9 0
+F c M-22 0 L-12 -17 L12 -17 L22 0 L12 17 L-12 17 Z
+use gearpart.mark.storm 0 0 0.72 0
 == gearpart.emblem.myth.0
-use gearpart.mark.myth 0 0 1 0
+F c M-14 -19 L14 -19 Q19 -19 19 -14 L19 14 Q19 19 14 19 L-14 19 Q-19 19 -19 14 L-19 -14 Q-19 -19 -14 -19 Z
+use gearpart.mark.myth 0 0 0.78 0
 == gearpart.emblem.myth.1
 o 0 0 17 c
 use gearpart.mark.myth 0 0 0.8 0
@@ -13370,12 +13368,11 @@ use gearpart.mark.myth 0 0 0.7 0
 F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
 use gearpart.mark.myth 0 -2 0.65 0
 == gearpart.emblem.myth.4
-o -20 0 3.5 c
-o 20 0 3.5 c
-L 3 c M-12 18 L12 18
-use gearpart.mark.myth 0 -2 0.9 0
+F c M-22 0 L-12 -17 L12 -17 L22 0 L12 17 L-12 17 Z
+use gearpart.mark.myth 0 0 0.72 0
 == gearpart.emblem.life.0
-use gearpart.mark.life 0 0 1 0
+F c M-14 -19 L14 -19 Q19 -19 19 -14 L19 14 Q19 19 14 19 L-14 19 Q-19 19 -19 14 L-19 -14 Q-19 -19 -14 -19 Z
+use gearpart.mark.life 0 0 0.78 0
 == gearpart.emblem.life.1
 o 0 0 17 c
 use gearpart.mark.life 0 0 0.8 0
@@ -13386,12 +13383,11 @@ use gearpart.mark.life 0 0 0.7 0
 F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
 use gearpart.mark.life 0 -2 0.65 0
 == gearpart.emblem.life.4
-o -20 0 3.5 c
-o 20 0 3.5 c
-L 3 c M-12 18 L12 18
-use gearpart.mark.life 0 -2 0.9 0
+F c M-22 0 L-12 -17 L12 -17 L22 0 L12 17 L-12 17 Z
+use gearpart.mark.life 0 0 0.72 0
 == gearpart.emblem.death.0
-use gearpart.mark.death 0 0 1 0
+F c M-14 -19 L14 -19 Q19 -19 19 -14 L19 14 Q19 19 14 19 L-14 19 Q-19 19 -19 14 L-19 -14 Q-19 -19 -14 -19 Z
+use gearpart.mark.death 0 0 0.78 0
 == gearpart.emblem.death.1
 o 0 0 17 c
 use gearpart.mark.death 0 0 0.8 0
@@ -13402,12 +13398,11 @@ use gearpart.mark.death 0 0 0.7 0
 F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
 use gearpart.mark.death 0 -2 0.65 0
 == gearpart.emblem.death.4
-o -20 0 3.5 c
-o 20 0 3.5 c
-L 3 c M-12 18 L12 18
-use gearpart.mark.death 0 -2 0.9 0
+F c M-22 0 L-12 -17 L12 -17 L22 0 L12 17 L-12 17 Z
+use gearpart.mark.death 0 0 0.72 0
 == gearpart.emblem.balance.0
-use gearpart.mark.balance 0 0 1 0
+F c M-14 -19 L14 -19 Q19 -19 19 -14 L19 14 Q19 19 14 19 L-14 19 Q-19 19 -19 14 L-19 -14 Q-19 -19 -14 -19 Z
+use gearpart.mark.balance 0 0 0.78 0
 == gearpart.emblem.balance.1
 o 0 0 17 c
 use gearpart.mark.balance 0 0 0.8 0
@@ -13418,12 +13413,11 @@ use gearpart.mark.balance 0 0 0.7 0
 F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
 use gearpart.mark.balance 0 -2 0.65 0
 == gearpart.emblem.balance.4
-o -20 0 3.5 c
-o 20 0 3.5 c
-L 3 c M-12 18 L12 18
-use gearpart.mark.balance 0 -2 0.9 0
+F c M-22 0 L-12 -17 L12 -17 L22 0 L12 17 L-12 17 Z
+use gearpart.mark.balance 0 0 0.72 0
 == gearpart.emblem.universal.0
-use gearpart.mark.universal 0 0 1 0
+F c M-14 -19 L14 -19 Q19 -19 19 -14 L19 14 Q19 19 14 19 L-14 19 Q-19 19 -19 14 L-19 -14 Q-19 -19 -14 -19 Z
+use gearpart.mark.universal 0 0 0.78 0
 == gearpart.emblem.universal.1
 o 0 0 17 c
 use gearpart.mark.universal 0 0 0.8 0
@@ -13434,10 +13428,8 @@ use gearpart.mark.universal 0 0 0.7 0
 F c M-15 -15 L15 -15 L15 5 Q15 15 0 20 Q-15 15 -15 5 Z
 use gearpart.mark.universal 0 -2 0.65 0
 == gearpart.emblem.universal.4
-o -20 0 3.5 c
-o 20 0 3.5 c
-L 3 c M-12 18 L12 18
-use gearpart.mark.universal 0 -2 0.9 0
+F c M-22 0 L-12 -17 L12 -17 L22 0 L12 17 L-12 17 Z
+use gearpart.mark.universal 0 0 0.72 0
 == gearpart.trim.0
 L 3.2 c M-16 0 L16 0
 == gearpart.trim.1

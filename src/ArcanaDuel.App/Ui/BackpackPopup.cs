@@ -190,11 +190,15 @@ internal sealed class BackpackPopup : Grid
         return grid;
     }
 
+    /// <summary>[P4.2] A gear row's height, and the width of the piece's picture in it (the picture keeps the 4 : 3 of the card pictures).</summary>
+    private const double RowHeight = 36, IconWidth = 45;
+
     private Border WornRow(string slot, Gear? piece)
     {
-        var line = new DockPanel { Height = 32 };
+        var line = new DockPanel { Height = RowHeight };
         var kind = PageParts.Text(GearText.SlotName(slot), 15, PageParts.Quiet).With(t => { t.Width = 66; t.VerticalAlignment = VerticalAlignment.Center; });
         line.Children.Add(kind);
+        line.Children.Add(piece is null ? new Border { Width = IconWidth + 6 } : RunParts.GearIcon(piece, IconWidth));   // [P4.2] the picture of the piece (an empty slot keeps the room)
         if (piece is not null)
         {
             var off = PageParts.Button("Take off", $"GearTakeOff_{slot}", () => TakeOff(piece.Id));
@@ -219,7 +223,7 @@ internal sealed class BackpackPopup : Grid
 
     private Border BagRow(Gear piece)
     {
-        var line = new DockPanel { Height = 32 };
+        var line = new DockPanel { Height = RowHeight };
         int price = Bazaar.GearSellPrice(RunGear.Price(piece));
         var sell = PageParts.Button($"Sell {price}", $"GearSell_{piece.Id}", () => Sell(piece.Id));
         var equip = PageParts.Button("Wear", $"GearEquip_{piece.Id}", () => Equip(piece.Id), primary: true);
@@ -234,6 +238,7 @@ internal sealed class BackpackPopup : Grid
         equip.SetReason(RunGear.CanWear(_run, piece) ? null : RunGear.Equip(_run, _pack, piece.Id).Why);
         if (_party is not null) sell.SetReason("Gear is not sold in a party run.");
         line.Children.Add(PageParts.Text(GearText.SlotName(piece.Slot), 14, PageParts.Quiet).With(t => { t.Width = 58; t.VerticalAlignment = VerticalAlignment.Center; }));
+        line.Children.Add(RunParts.GearIcon(piece, IconWidth));                         // [P4.2]
         line.Children.Add(PageParts.Text(piece.Name, 16, Palette.Paper, bold: true)
             .With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
         bool picked = _selected == piece.Id;

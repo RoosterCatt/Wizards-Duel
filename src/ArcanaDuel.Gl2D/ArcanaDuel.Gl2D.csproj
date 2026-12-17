@@ -28,6 +28,7 @@
   <ItemGroup>
     <Compile Include="..\ArcanaDuel.App\Logic\Letters.cs" Link="Logic\Letters.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\Palette.cs" Link="Logic\Palette.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\GearPictures.cs" Link="Logic\GearPictures.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\ArenaSigns.cs" Link="Logic\ArenaSigns.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\BallMotion.cs" Link="Logic\BallMotion.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\CastViews.cs" Link="Logic\CastViews.cs" />
