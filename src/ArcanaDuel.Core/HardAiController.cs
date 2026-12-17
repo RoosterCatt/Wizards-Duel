@@ -2,15 +2,16 @@ namespace ArcanaDuel.Core;
 
 /// <summary>
 /// A stronger, deterministic opponent. It keeps the duelist's (<see cref="DuelistAiController"/>, Medium) lethal,
-/// minion and shape play, but replaces Medium's eager, reactive defence with three things:
+/// defend, minion and shape play, and adds:
 ///
-/// <para><b>1. No waste.</b> Every non-lethal card — shield, heal, blade, minion, shape — goes through the
-/// look-ahead, and a card that does no damage must STRICTLY beat waiting (the planner's <c>noWaste</c>): Hard never
-/// puts up a shield or a blade only to cycle a card. There is no eager "ally below 45% → shield/heal" rule.</para>
-///
-/// <para><b>2. An enemy model.</b> It watches the duel (<see cref="IDuelWatcher"/>) and builds an
+/// <para><b>1. An enemy model.</b> It watches the duel (<see cref="IDuelWatcher"/>) and builds an
 /// <see cref="EnemyModel"/> of each foe from what it has SEEN — the schools they cast, how big their hits are. The
 /// planner then fears and shields the school the enemy ACTUALLY uses, not a guess from the enemy's own school.</para>
+///
+/// <para><b>2. The look-ahead considers heals, and plays the support cards Medium plays.</b> Hard's planner also
+/// weighs a heal before a predicted hit (<c>noWaste</c> opens heals to the search), and — tuned for win rate (P2-tune,
+/// user ruling 2026-12-17) — lays the same blades and shields Medium does rather than over-passing. It finishes the
+/// weakest enemy, as Medium does.</para>
 ///
 /// <para><b>3. A reply check.</b> For the best few first moves it plays out the enemy's PREDICTED reply (from the
 /// model) and keeps the move that still stands — so it will not swing into a hit that kills it when a shield or heal
@@ -72,22 +73,24 @@ public sealed class HardAiController : DuelistAiController, IDuelWatcher
         var enemies = EnemiesOf(duel, actor);
         var options = Options(actor).Where(o => duel.IsUsable(actor, o.Spell)).SelectMany(o => o.PerNumber(enemies.Count)).ToList();
 
-        // Kill now if you can stays first. Then minions and shaping, exactly as Medium. There is no eager TryDefend:
-        // every shield and heal goes through the no-waste look-ahead below instead.
+        // Kill now if you can stays first. Then Medium's eager ally defend (ally <= 45% -> heal/shield), restored in
+        // Hard (user ruling 2026-12-17 "team heals/shields back"): essential in team fights. Then minions, shaping,
+        // and the no-waste look-ahead.
         return TryLethal(duel, actor, options, enemies)
+            ?? TryDefend(actor, options, myTeam, enemies)
             ?? TryMinions(duel, actor, options)
             ?? TryShape(actor, options)
             ?? PlanHard(duel, actor, options, myTeam, enemies)
             ?? DuelAction.Pass;
     }
 
-    /// <summary>The no-waste look-ahead, aimed at the MOST DANGEROUS enemy (Medium aims at the weakest), fearing the
-    /// schools the enemies have actually cast, with a reply check over the best few first moves.</summary>
+    /// <summary>The look-ahead, aimed at the weakest enemy (finish it first, as Medium does), fearing the schools the
+    /// enemies have actually cast, with a reply check over the best few first moves.</summary>
     private DuelAction? PlanHard(DuelState duel, Combatant actor, IReadOnlyList<DuelistOption> options,
         IReadOnlyList<Combatant> myTeam, IReadOnlyList<Combatant> enemies)
     {
         if (enemies.Count == 0) return null;
-        var target = MostDangerous(enemies);
+        var target = Weakest(enemies);   // finish the weakest (P2-tune, user ruling 2026-12-17): beats spreading damage in teams
         var seen = SchoolsSeenAgainst(enemies);
 
         options = options.Where(o => o.Enemies < 2 || o.Enemies == enemies.Count)
@@ -136,17 +139,6 @@ public sealed class HardAiController : DuelistAiController, IDuelWatcher
             .Select(s => s.Percent).DefaultIfEmpty(0.0).Max();
         hp -= hit.Damage * (1.0 - softens);
         return hp > 0;
-    }
-
-    /// <summary>The enemy that threatens the actor most when nobody can be finished: the one with the most pips saved
-    /// up (the biggest imminent hit). Strict '&gt;' keeps the lowest index on ties, so it is deterministic.</summary>
-    private static Combatant MostDangerous(IReadOnlyList<Combatant> enemies)
-    {
-        var heeding = DuelState.Heeding(enemies);
-        var worst = heeding[0];
-        for (int i = 1; i < heeding.Count; i++)
-            if (heeding[i].Pips.PayableValue(true) > worst.Pips.PayableValue(true)) worst = heeding[i];
-        return worst;
     }
 
     /// <summary>The schools the heeded enemies have actually been seen to hit with, in enemy order then each model's

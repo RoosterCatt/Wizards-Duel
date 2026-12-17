@@ -155,7 +155,7 @@ public class DuelistAiController : IDuelController
 
     // --- behaviour 2: defend -----------------------------------------------------------------------
 
-    private DuelAction? TryDefend(Combatant actor, IReadOnlyList<DuelistOption> options,
+    private protected DuelAction? TryDefend(Combatant actor, IReadOnlyList<DuelistOption> options,
         IReadOnlyList<Combatant> myTeam, IReadOnlyList<Combatant> enemies)
     {
         var lowest = myTeam.Where(c => !c.IsDefeated)
