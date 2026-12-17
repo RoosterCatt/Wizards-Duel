@@ -93,7 +93,9 @@ public sealed class RogueSessionTests
             Assert.Equal(ra.Done, rb.Done);
         }
 
-        // CONTROL: a different seed gives a different first fight node or a different scaled fight, so the agreement is a real reconstruction, not a constant.
+        // CONTROL: a different seed gives a different first fight node or a different map, so the agreement is a real reconstruction, not a constant.
+        // [V12, 2026-12-16] The first fight's ENEMIES are now pinned across seeds (row 1 always seats the level-1 regular, never an elite), so the run's seed-variation
+        // is read from the first-fight node and, failing that, the whole map layout (ids, kinds, levels, links) - which V12 does not touch - instead of the row-1 enemies.
         var fresh = Start(seed, Party4);
         var c = Start(seed + 1, Party4);
         var fa = FirstFight(fresh)!;
@@ -101,11 +103,10 @@ public sealed class RogueSessionTests
         bool differ = fa.Id != fc.Id;
         if (!differ)
         {
-            foreach (int id in fresh.PartyIds) { fresh.VotePath(id, fa.Id); c.VotePath(id, fc.Id); }
-            fresh.MoveTo(fresh.ResolvePath()!.Value); c.MoveTo(c.ResolvePath()!.Value);
-            differ = !fresh.FightPlan().Plan.SideB.Select(s => s.School).SequenceEqual(c.FightPlan().Plan.SideB.Select(s => s.School));
+            string Map(RogueSession s) => string.Join(" ", s.RunOf(0).Map.Nodes.Select(n => $"{n.Id}:{n.Kind}:{n.Level}:{n.Row}.{n.Column}:[{string.Join(",", n.Next)}]"));
+            differ = Map(fresh) != Map(c);
         }
-        Assert.True(differ, "a different seed should change the first fight node or its enemies");
+        Assert.True(differ, "a different seed should change the first fight node or the map layout");
     }
 
     // ---- a tied path vote resolves to the host's node on both computers ----

@@ -136,22 +136,39 @@ public static class RunDuels
         var elite = new List<bool>();
         var seated = new List<string>();
         bool real = format == DuelFormat.PvE && enemyLevel is null;     // a PvP opponent stays a plain wizard
+        // [V12, user 2026-12-16] The FIRST fight of a run (row 1) always seats the arc's fixed 55 HP level-1 enemy (Arc 1's Wandering Dust Bunny) in EVERY seat - co-op
+        // scaled seats too - and never an elite. This is gated on the arc actually HAVING that enemy (RunEnemies.FirstFightEnemy): a floor without it (Arcs 2-5, a
+        // content-less pack, or a higher start level whose band-1/55 HP regular is absent) returns null and keeps its ordinary seating AND elite flag fully unchanged (F-q22).
+        var firstFight = real && node.Row == 1 ? RunEnemies.FirstFightEnemy(pack, run.Arc) : null;
         for (int s = 0; s < enemies; s++)
         {
             int i = startIndex + s;
             double school = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"enemyschool{i}{stage}")).NextDouble();
             var seat = new SeatPlan(DuelSetup.Schools[(int)(school * DuelSetup.Schools.Count)]) { Level = level };
             bool isElite = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"elite{i}{stage}")).NextDouble() < eliteChance;
+            // The enemyschool / elite / rogue rolls are STILL drawn for every seat (below), so the pinned roll order is untouched (no roll added, dropped or reordered) and,
+            // because each is an INDEPENDENT FNV seed (RunSeeds.For per purpose, no shared stream), overriding row 1's outcome shifts no other node's draws. Off row 1
+            // (firstFight is null), every value stands exactly as before.
+            if (firstFight is not null) isElite = false;                 // the fixed first enemy is a regular
             elite.Add(isElite);
             if (real)
             {
-                var wanted = kind == FightKind.Miniboss ? RoguelikeKind.Miniboss : isElite ? RoguelikeKind.Elite : RoguelikeKind.Regular;
                 double roll = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"rogue{i}{stage}")).NextDouble();
-                if (RunEnemies.Pick(pack, run.Arc, level, wanted, roll, seated) is { } id)
+                if (firstFight is { } firstId)
                 {
-                    seated.Add(id);
-                    // [P1 note 3] A PvE enemy character fields only cards at or below the fight's level, like the player's deck; row-1 nodes (level 1) are EXEMPT so row 1 is as C8.
-                    seat = new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = level > 1 ? level : null };
+                    // [V12] Every row-1 seat is the fixed 55 HP enemy directly (repeats intended, so co-op seats it in every slot); NOT added to `seated`, bypassing Pick.
+                    // The rogue roll above is still drawn (independent seed) but unused here. [P1 note 3] Row-1 nodes (level 1) are EXEMPT from the card-level cap, as C8.
+                    seat = new SeatPlan(pack.CharacterById(firstId).Build.SchoolId) { Character = firstId, CardLevelCap = level > 1 ? level : null };
+                }
+                else
+                {
+                    var wanted = kind == FightKind.Miniboss ? RoguelikeKind.Miniboss : isElite ? RoguelikeKind.Elite : RoguelikeKind.Regular;
+                    if (RunEnemies.Pick(pack, run.Arc, level, wanted, roll, seated) is { } id)
+                    {
+                        seated.Add(id);
+                        // [P1 note 3] A PvE enemy character fields only cards at or below the fight's level, like the player's deck; row-1 nodes (level 1) are EXEMPT so row 1 is as C8.
+                        seat = new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = level > 1 ? level : null };
+                    }
                 }
             }
             sideB.Add(seat);

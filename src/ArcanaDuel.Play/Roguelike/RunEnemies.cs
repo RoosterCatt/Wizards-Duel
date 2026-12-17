@@ -23,6 +23,19 @@ public static class RunEnemies
     /// <summary>True for a character that only a boss node seats, so no ordinary elite or miniboss pick may be it.</summary>
     public static bool IsBossSeat(string characterId) => Arcs.All.Any(a => BossSeats(a).Contains(characterId));
 
+    /// <summary>
+    /// [V12, user 2026-12-16] The one fixed enemy a floor's FIRST fight (row 1) always seats: the arc's regular character whose band holds level 1 and whose base health is
+    /// exactly 55 (Arc 1's Wandering Dust Bunny), or null for a floor with no such enemy (Arcs 2 to 5 until their content comes, or any content-less pack). The V12 "first
+    /// fight is always the 55 HP level-1 enemy" rule applies ONLY where this returns non-null, so a floor without it (or a higher start level) keeps its ordinary seating
+    /// (F-q22). The boss seats are never picked.
+    /// </summary>
+    public static string? FirstFightEnemy(ContentPack pack, int arc)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        return pack.Characters.FirstOrDefault(c => c.Roguelike is { Kind: RoguelikeKind.Regular } r && r.Arc == arc
+            && r.BandFrom <= 1 && r.BandTo >= 1 && c.Build.BaseMaxHealth == 55 && c.Build.Deck is not null && !IsBossSeat(c.Id))?.Id;
+    }
+
     /// <summary>The boss seats of this floor if every one of them is in the pack, else null (the boss node is then an ordinary duel).</summary>
     public static IReadOnlyList<string>? BossSeats(ContentPack pack, Arc arc)
     {

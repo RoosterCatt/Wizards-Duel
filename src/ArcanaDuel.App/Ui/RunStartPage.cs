@@ -14,9 +14,14 @@ namespace ArcanaDuel.App.Ui;
 /// </summary>
 internal sealed class RunStartPage : Grid
 {
+    /// <summary>[V11] What <see cref="Started"/> carries as the school when the player picked Random: not a school. The window turns it into one with <see cref="Runs.RandomSchool"/>
+    /// from the run's seed before <see cref="Runs.New"/> (which refuses anything but the seven).</summary>
+    internal const string RandomChoice = "random";
+
     private string _school;
     private int _floor;
     private readonly IReadOnlyList<int> _floors;
+    private readonly StartScreen.SchoolTile _randomTile;
     private readonly List<(string School, StartScreen.SchoolTile Tile)> _schoolTiles = new();
     private readonly List<(int Floor, StartScreen.PickButton Pick)> _floorPicks = new();
     private readonly TextBlock _floorWords = RunParts.Words("", 16, Palette.Paper, 4);
@@ -47,6 +52,11 @@ internal sealed class RunStartPage : Grid
             _schoolTiles.Add((school, tile));
             schoolRow.Children.Add(tile);
         }
+        // [V11] Beside the seven schools: Random. The run's school is then picked from the run seed by the window (Runs.RandomSchool), never here.
+        _randomTile = new StartScreen.SchoolTile(null) { Width = 96, ToolTip = "A school picked at random from the run's seed when the run starts." };
+        AutomationProperties.SetAutomationId(_randomTile, $"RunSchool_{RandomChoice}");
+        _randomTile.Tapped += () => { _school = RandomChoice; Refresh(); };
+        schoolRow.Children.Add(_randomTile);
         body.Children.Add(schoolRow);
 
         body.Children.Add(PageParts.Text("Start on floor", 19, Sketch.Letters, bottom: 4, bold: true));
@@ -78,12 +88,18 @@ internal sealed class RunStartPage : Grid
         Refresh();
     }
 
+    /// <summary>The school picked, or <see cref="RandomChoice"/>.</summary>
     internal string School => _school;
     internal int Floor => _floor;
     /// <summary>The floors that are offered.</summary>
     internal IReadOnlyList<int> Floors => _floorPicks.Select(f => f.Floor).ToArray();
+    /// <summary>[V11] The "Random" mark beside the seven schools.</summary>
+    internal StartScreen.SchoolTile RandomTile => _randomTile;
+    /// <summary>The seven school marks, in the order of the schools (Random is <see cref="RandomTile"/>).</summary>
+    internal IReadOnlyList<(string School, StartScreen.SchoolTile Tile)> SchoolTiles => _schoolTiles;
 
-    internal void ChooseSchool(string school) { if (Palette.IsMainSchool(school)) { _school = school; Refresh(); } }
+    /// <summary>Picks a school, or <see cref="RandomChoice"/>; anything else does nothing.</summary>
+    internal void ChooseSchool(string school) { if (school == RandomChoice || Palette.IsMainSchool(school)) { _school = school; Refresh(); } }
 
     /// <summary>Picks a floor; one that is not offered does nothing.</summary>
     internal void ChooseFloor(int floor) { if (_floors.Contains(floor)) { _floor = floor; Refresh(); } }
@@ -91,6 +107,7 @@ internal sealed class RunStartPage : Grid
     private void Refresh()
     {
         foreach (var (school, tile) in _schoolTiles) tile.On = school == _school;
+        _randomTile.On = _school == RandomChoice;       // exactly one of the seven and Random is lit
         foreach (var (floor, pick) in _floorPicks) pick.On = floor == _floor;
         var arc = Arcs.For(_floor);
         _floorWords.Text = $"Floor {_floor}: your wizard starts at level {arc.StartLevel} with full health; the boss waits near level {arc.BossMinLevel}.";
