@@ -10,9 +10,12 @@ namespace ArcanaDuel.Core;
 /// <param name="ShieldFrequency">Share of its casts that put up a shield (0..1).</param>
 /// <param name="HealFrequency">Share of its casts that heal (0..1).</param>
 /// <param name="BladeFrequency">Share of its casts that lay a blade (0..1).</param>
+/// <param name="AvgDamagePerPip">Average damage its attacks dealt per pip spent (0 = none seen). Lets a seeded model
+/// expect a real hit from turn one, before the fight shows a single cast.</param>
 public sealed record HabitPrior(
     IReadOnlyList<string> FavouriteSchools,
     double AvgPipsBeforeBigHit = 0.0,
     double ShieldFrequency = 0.0,
     double HealFrequency = 0.0,
-    double BladeFrequency = 0.0);
+    double BladeFrequency = 0.0,
+    double AvgDamagePerPip = 0.0);

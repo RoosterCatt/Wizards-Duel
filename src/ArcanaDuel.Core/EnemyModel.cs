@@ -30,12 +30,14 @@ public sealed class EnemyModel
     // Priors (Task 2.3): a starting picture before the fight shows anything. Null here means a blank model.
     private readonly IReadOnlyList<string> _priorSchools;
     private readonly double _priorAvgPips;
+    private readonly double _priorPerPip;   // observed damage-per-pip from past fights; 0 = none known
 
     public EnemyModel(string ownSchool, HabitPrior? prior = null)
     {
         _ownSchool = ownSchool;
         _priorSchools = prior?.FavouriteSchools ?? Array.Empty<string>();
         _priorAvgPips = prior?.AvgPipsBeforeBigHit ?? 0.0;
+        _priorPerPip = prior?.AvgDamagePerPip ?? 0.0;
     }
 
     /// <summary>How many casts have been seen (priors aside).</summary>
@@ -44,7 +46,7 @@ public sealed class EnemyModel
     /// <summary>The raw counts of what has been SEEN so far (priors aside), for the Play layer to keep between fights. Pure read:
     /// the schools are in first-seen order, nothing here changes what the model predicts.</summary>
     public HabitCounts Counts() => new(_casts, _attacks, _pipSum, _shields, _heals, _blades,
-        _schoolsSeen.ToDictionary(s => s, s => _schoolHits[s]));
+        _schoolsSeen.ToDictionary(s => s, s => _schoolHits[s]), _damagePerPipSum, _damagePerPipN);
 
     /// <summary>Takes one cast the enemy made into the picture. Only the visible facts of the cast are read.</summary>
     public void Observe(CastResult cast)
@@ -88,9 +90,10 @@ public sealed class EnemyModel
         return new[] { _ownSchool };
     }
 
-    /// <summary>Observed damage per pip of this enemy's attacks, or 0 when none has been seen (then the planner keeps
-    /// its own flat guess).</summary>
-    public double DamagePerPip() => _damagePerPipN > 0 ? _damagePerPipSum / _damagePerPipN : 0.0;
+    /// <summary>Observed damage per pip of this enemy's attacks. Falls back to the prior's remembered per-pip when the fight
+    /// has shown no cast yet, so a seeded model expects a real hit from turn one; 0 only when neither is known (then the
+    /// planner keeps its own flat guess).</summary>
+    public double DamagePerPip() => _damagePerPipN > 0 ? _damagePerPipSum / _damagePerPipN : _priorPerPip;
 
     /// <summary>The enemy's next big hit as the model expects it. <paramref name="enemy"/> supplies its live, visible
     /// pips. Damage 0 when nothing has been seen and no prior spoke.</summary>

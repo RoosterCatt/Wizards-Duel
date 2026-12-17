@@ -13,6 +13,10 @@ namespace ArcanaDuel.Core;
 /// <param name="Heals">Casts that healed (at once or over time).</param>
 /// <param name="Blades">Casts that laid a blade.</param>
 /// <param name="SchoolHits">How many of its hits used each school, by school id.</param>
+/// <param name="DamagePerPipSum">The summed (attack damage / its pip value) over the attacks that dealt damage. A sum, not a
+/// share, so two fights add exactly; divide by <paramref name="DamagePerPipN"/> for the average. Appended last with default 0 so
+/// a file saved before this field reads back as "none seen".</param>
+/// <param name="DamagePerPipN">How many attacks that sum covers.</param>
 public sealed record HabitCounts(
     int Casts = 0,
     int Attacks = 0,
@@ -20,7 +24,9 @@ public sealed record HabitCounts(
     int Shields = 0,
     int Heals = 0,
     int Blades = 0,
-    IReadOnlyDictionary<string, int>? SchoolHits = null)
+    IReadOnlyDictionary<string, int>? SchoolHits = null,
+    double DamagePerPipSum = 0.0,
+    int DamagePerPipN = 0)
 {
     /// <summary>Nothing seen.</summary>
     public static readonly HabitCounts None = new();
@@ -41,7 +47,8 @@ public sealed record HabitCounts(
         foreach (var (school, hits) in other.Schools)
             schools[school] = schools.GetValueOrDefault(school) + hits;
         return new HabitCounts(Casts + other.Casts, Attacks + other.Attacks, PipSum + other.PipSum,
-            Shields + other.Shields, Heals + other.Heals, Blades + other.Blades, schools);
+            Shields + other.Shields, Heals + other.Heals, Blades + other.Blades, schools,
+            DamagePerPipSum + other.DamagePerPipSum, DamagePerPipN + other.DamagePerPipN);
     }
 
     /// <summary>The picture these counts make, for seeding an <see cref="EnemyModel"/>: favourite schools most-hit first (ties by
@@ -52,6 +59,7 @@ public sealed record HabitCounts(
         var favourites = Schools.Where(s => s.Value > 0)
             .OrderByDescending(s => s.Value).ThenBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key).ToArray();
         double Share(int n) => Casts > 0 ? Math.Clamp(n / (double)Casts, 0.0, 1.0) : 0.0;
-        return new HabitPrior(favourites, Attacks > 0 ? PipSum / Attacks : 0.0, Share(Shields), Share(Heals), Share(Blades));
+        double avgPerPip = DamagePerPipN > 0 ? DamagePerPipSum / DamagePerPipN : 0.0;
+        return new HabitPrior(favourites, Attacks > 0 ? PipSum / Attacks : 0.0, Share(Shields), Share(Heals), Share(Blades), avgPerPip);
     }
 }

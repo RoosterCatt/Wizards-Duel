@@ -42,7 +42,8 @@ internal readonly record struct DuelistOption(Spell Spell, Card? Card)
 /// can fizzle is the weighted average of both outcomes, and a pip counts with the wizard's own power pip chance.
 ///
 /// <para><b>The enemy</b> is not searched. Nobody sees its hand, so it is taken to spend all its visible pips on a hit
-/// every turn, with the damage per pip of the wizard's own attacks. That makes a saved-up, bladed enemy dangerous
+/// every turn, with the damage per pip of the wizard's own attacks — or, when a caller passes one (Hard with a memory
+/// of this foe's hits), the enemy's OWN remembered damage per pip. That makes a saved-up, bladed enemy dangerous
 /// and an empty one harmless.</para>
 ///
 /// <para><b>A position</b> is worth the estimated chance to win, from who would run out of health first at the normal
@@ -111,7 +112,8 @@ internal sealed class DuelistPlanner
     private readonly double _share;             // the part of the enemies' hits that lands on this wizard
     private readonly double _income;            // pip value per turn
     private readonly double _stores;            // stored power per turn
-    private readonly double _perPip;            // expected damage per pip, fizzles included
+    private readonly double _perPip;            // expected damage per pip of MY attacks, fizzles included
+    private readonly double _enemyPerPip;       // damage per pip to FEAR from the enemy: its remembered per-pip, else _perPip as a proxy
     private readonly double _perDeckCard;       // expected damage of an unknown card
     private readonly string _mainSchool;
     private readonly State _root;
@@ -127,7 +129,7 @@ internal sealed class DuelistPlanner
 
     public DuelistPlanner(Combatant me, IReadOnlyList<DuelistOption> options, IReadOnlyList<Combatant> myTeam,
         IReadOnlyList<Combatant> enemies, Combatant target, GlobalInForce? global = null, double stores = 0.0,
-        bool noWaste = false, IReadOnlyList<string>? enemySchoolsSeen = null)
+        bool noWaste = false, IReadOnlyList<string>? enemySchoolsSeen = null, double enemyThreatPerPip = 0.0)
     {
         _me = me;
         _enemy = target;
@@ -154,6 +156,9 @@ internal sealed class DuelistPlanner
         _perPip = attacks.Count == 0 ? me.MaxHealth / 25.0
             : attacks.Average(i => _rawDamage[i] * Accuracy(_options[i].Spell) / (_options[i].Spell.IsX ? UsualX : _options[i].Spell.PipValue));
         _perDeckCard = _perPip * 1.5;
+        // The per-pip to fear from the enemy: a passed-in remembered value (Hard's memory of this foe), else MY per-pip as the
+        // old proxy. 0 (no memory, and always Medium) keeps it exactly _perPip, so no-prior and Medium play is byte-identical.
+        _enemyPerPip = enemyThreatPerPip > 0 ? enemyThreatPerPip : _perPip;
         _mainSchool = attacks.Count == 0 ? me.SchoolId : _options[attacks.MaxBy(i => _rawDamage[i])].Spell.SchoolId;
 
         var (myOut, myIn, myAuraTurns) = AuraOf(me, _mainSchool, target.SchoolId);
@@ -191,9 +196,11 @@ internal sealed class DuelistPlanner
         {
             if (!CanUse(_root, i)) continue;
             double v = CastValue(_root, i, _depth);
-            // No waste (Hard): a non-damaging card gets no Tempo cushion — it must strictly beat waiting. For
-            // Medium (_noWaste false) the floor is best, so this is exactly the old `v > best` on every card.
-            double floor = _noWaste && _rawDamage[i] <= 0 ? wait : best;
+            // Softened no-waste (P2-tune, user ruling 2026-12-17 "pass less"): non-damaging cards use the same
+            // Tempo-cushioned floor as damaging ones (Medium's threshold), so Hard lays the blades/shields Medium does
+            // instead of over-passing. _noWaste stays true so Hard still CONSIDERS heals (CanUse additions); only the
+            // floor is relaxed. Medium (_noWaste false) is unchanged: its floor was already best.
+            double floor = best;
             if (v > floor && v > best) (best, choice) = (v, _options[i]);
         }
         return choice;
@@ -212,7 +219,7 @@ internal sealed class DuelistPlanner
         {
             if (!CanUse(_root, i)) continue;
             double v = CastValue(_root, i, _depth);
-            double floor = _noWaste && _rawDamage[i] <= 0 ? wait : floorDamaging;
+            double floor = floorDamaging;   // softened no-waste (see Best): same Tempo-cushioned floor for every card
             if (v > floor) found.Add((i, _options[i], v));
         }
         found.Sort((a, b) => { int c = b.Value.CompareTo(a.Value); return c != 0 ? c : a.Index.CompareTo(b.Index); });
@@ -446,7 +453,7 @@ internal sealed class DuelistPlanner
         {
             double taken = 0.0;
             foreach (var school in _enemySchools)
-                taken += TurnResolver.Mitigate(pips * _perPip * _share / _enemySchools.Length, 0.0, s.InAura,
+                taken += TurnResolver.Mitigate(pips * _enemyPerPip * _share / _enemySchools.Length, 0.0, s.InAura,
                     Matching(s.MyWards, school), _me.ResistFor(school));
             var wards = s.MyWards;
             foreach (var school in _enemySchools) wards = Without(wards, school);
@@ -484,7 +491,8 @@ internal sealed class DuelistPlanner
     private double Estimate(in State s)
     {
         if (s.MyHealth <= 0) return Lost(s, 0);
-        double pace = _income * _perPip;
+        double pace = _income * _perPip;              // MY kill rate (my offense)
+        double enemyPace = _income * _enemyPerPip;    // the enemy's kill rate against me (its remembered per-pip, else == pace)
 
         double payable = s.Pips.PlainPips + 2.0 * (s.Pips.PowerPips + s.Pips.SchoolPips.Count);
         double boost = Factor(s.MyCharms, _mainSchool, out string main, newestFirst: false) * s.OutAura * s.MyGlobal * (1.0 + s.EnemyInAura)
@@ -504,11 +512,11 @@ internal sealed class DuelistPlanner
 
         double shield = 1.0;
         foreach (var school in _enemySchools) shield = Math.Min(shield, Factor(s.MyWards, school));
-        double threat = Math.Max(s.EnemyPips, StockHitPips) * Factor(s.EnemyCharms, _enemy.SchoolId) * s.EnemyOutAura * s.EnemyGlobal * _perPip;
-        double myHealth = s.MyHealth + (1.0 - shield) * threat * _share - (Factor(s.EnemyCharms, _enemy.SchoolId) - 1.0) * StockHitPips * _perPip * _share;
+        double threat = Math.Max(s.EnemyPips, StockHitPips) * Factor(s.EnemyCharms, _enemy.SchoolId) * s.EnemyOutAura * s.EnemyGlobal * _enemyPerPip;
+        double myHealth = s.MyHealth + (1.0 - shield) * threat * _share - (Factor(s.EnemyCharms, _enemy.SchoolId) - 1.0) * StockHitPips * _enemyPerPip * _share;
 
         double iNeed = Math.Max(0.0, enemyHealth - stock) / pace;
-        double theyNeed = Math.Max(0.0, myHealth) / (pace * _share * (_others + 1));
+        double theyNeed = Math.Max(0.0, myHealth) / (enemyPace * _share * (_others + 1));
         return Math.Pow(Patience, _depth) / (1.0 + Math.Exp((iNeed - theyNeed) / RaceScale));
     }
 
