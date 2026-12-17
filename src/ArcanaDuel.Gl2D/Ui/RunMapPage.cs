@@ -4,6 +4,7 @@ using System.Linq;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
@@ -28,6 +29,8 @@ internal sealed class RunMapPage : ScreenPage
     // Every size here is [ours] (0.8.4.2 C6 W-map, user: "events larger ... map scrolls up to the boss"), the same as the WPF page: about twice the first map's, the rows far enough apart that two rows never touch.
     private const double ColumnWidth = 150, RowHeight = 130, NodeSize = 100, BossSize = 132, PadX = 70, PadY = 24;
     private const int Columns = 5;
+    /// <summary>[P1] How wide the markers under a room may spread: two to a line (the room's column is 150 wide, the gap between two rows has room for one line of them under the room).</summary>
+    private const double VoteWidth = 210;
     /// <summary>The least a place is drawn across, at a window wide enough for the whole map (a narrower window shrinks the map to its width, never the height).</summary>
     internal const double MinNodeSize = 96;
     /// <summary>How far under the centre of the place the player stands on, the view reaches when it follows them (the place, its ring and a little road behind).</summary>
@@ -81,7 +84,7 @@ internal sealed class RunMapPage : ScreenPage
         body.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(SideWidth)));
         // Where the view goes on opening: the place the player stands on (the start: under row 1), a little road behind it at the bottom, the road ahead above.
         int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
-        _view = new MapView(DrawMap(), CanvasWidth, CanvasHeight, CentreOf(hereRow, 0).Y + FollowBelow) { Margin = new Thickness(8, 4, 8, 4) };
+        _view = new MapView(_mapCanvas = DrawMap(), CanvasWidth, CanvasHeight, CentreOf(hereRow, 0).Y + FollowBelow) { Margin = new Thickness(8, 4, 8, 4) };
         body.Children.Add(_view);
         var side = _side = ScaleBox.DownOnly();
         side.Child = Side();
@@ -226,6 +229,42 @@ internal sealed class RunMapPage : ScreenPage
         if (_popup is not null || !_next.Contains(nodeId)) return;
         NodeChosen?.Invoke(_run.Map.Nodes.First(n => n.Id == nodeId));
     }
+
+    private Canvas? _votes;
+    private Canvas? _mapCanvas;
+
+    /// <summary>[P1] A co-op party's vote for the next room: a small head and the name of each voter under the room they voted for (two to a line when several chose the same room), mine outlined.
+    /// Redrawn whenever the lobby tells a view (a vote came in or was changed); a view without votes clears them. Display only: the host resolves the road.</summary>
+    internal void ShowVotes(RogueView view, int myId)
+    {
+        if (_mapCanvas is null) return;
+        if (_votes is not null) _mapCanvas.Children.Remove(_votes);
+        _votes = new Canvas { Width = CanvasWidth, Height = CanvasHeight, IsHitTestVisible = false };
+        foreach (var (nodeId, voters) in RogueScreens.VotersByRoom(view))
+        {
+            if (_run.Map.Nodes.FirstOrDefault(n => n.Id == nodeId) is not { } node) continue;
+            var c = CentreOf(node.Row, node.Column);
+            double half = (node.Kind == EventKind.Boss ? BossSize : NodeSize) / 2;
+            // Under the room, in the gap between its row and the row below, a little over its rim so it plainly belongs to it: two markers to a line, centred on the room.
+            var stack = new StackPanel { Width = VoteWidth };
+            for (int i = 0; i < voters.Count; i += 2)
+            {
+                var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                foreach (var who in voters.Skip(i).Take(2)) line.Children.Add(RogueScreens.VoteMarkerFor(who, who.Id == myId));
+                stack.Children.Add(line);
+            }
+            Canvas.SetLeft(stack, c.X - VoteWidth / 2);
+            Canvas.SetTop(stack, c.Y + half - 9);
+            _votes.Children.Add(stack);
+        }
+        _mapCanvas.Children.Add(_votes);
+        OwnerHost?.InvalidateLayout();
+    }
+
+    /// <summary>[P1] The markers as drawn, for a test.</summary>
+    internal IReadOnlyList<VoteMarker> Votes => _votes is null ? Array.Empty<VoteMarker>() : MarkersIn(_votes).ToArray();
+
+    private static IEnumerable<VoteMarker> MarkersIn(Element e) => e is VoteMarker m ? new[] { m } : e.VisualChildren.SelectMany(MarkersIn);
 
     /// <summary>[F2/V9] A party run's wizard as Play has it now (the view is built from the session, which a taken piece or a travelled equip changes): the next backpack opens on it. Not while the backpack is
     /// open: it holds its own copy and says the changes itself.</summary>

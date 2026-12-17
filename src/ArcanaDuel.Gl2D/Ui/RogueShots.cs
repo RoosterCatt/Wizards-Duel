@@ -55,6 +55,15 @@ internal static class RogueShots
         return view with { Party = view.Party.Select(m => m.Id == 2 ? m with { Down = true, Health = 0 } : m.Id == 1 ? m with { Health = m.MaxHealth / 2 } : m).ToArray() };
     }
 
+    /// <summary>[P1] The co-op view while the party votes: each (player, row-1 room index) vote is cast on the Play session, so the markers come from the real vote table (a room the first row lacks is clamped to its last).</summary>
+    internal static RogueView CoopVoteView(params (int Player, int Room)[] votes)
+    {
+        var s = RogueSession.StartCoop(1, 4242, SampleContent.StarterPack, new[] { (0, "RoosterCat", (string?)"fire"), (1, "Ben", "storm"), (2, "Cleo", "ice") }, 0);
+        var legal = s.LegalNodes();
+        foreach (var (player, room) in votes) s.VotePath(player, legal[Math.Min(room, legal.Count - 1)].Id);
+        return s.ViewFor(0);
+    }
+
     /// <summary>The map as the router shows it in a run with others: the wizard's numbers, the scoreboard and boon (competitive) or the party (co-op) under them.</summary>
     internal static RunMapPage MapWith(RogueRun run, RogueView view, int myId, bool competitive) =>
         new(run, PlaySpeed.Normal, SampleContent.StarterPack, false, false, false,
@@ -108,6 +117,15 @@ internal static class RogueShots
         var coop = CoopView();
         yield return ("rogue-coop-map", MapWith(coop.Me, coop, 0, competitive: false));
         yield return ("rogue-coop-wait-vote", RogueScreens.CoopWait(coop, 0, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken."));
+        var voted = CoopVoteView((0, 0), (1, 1));            // [P1] two votes, two different rooms: a head and a name under each room
+        var votedMap = MapWith(voted.Me, voted, 0, competitive: false);
+        votedMap.ShowVotes(voted, 0);
+        yield return ("rogue-coop-map-votes", votedMap);
+        var stacked = CoopVoteView((0, 0), (1, 0), (2, 1));  // [P1] two voters on one room stack
+        var stackedMap = MapWith(stacked.Me, stacked, 1, competitive: false);
+        stackedMap.ShowVotes(stacked, 1);
+        yield return ("rogue-coop-map-votes-stacked", stackedMap);
+        yield return ("rogue-coop-wait-vote-votes", RogueScreens.CoopWait(voted, 0, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken."));
         yield return ("rogue-coop-reward", new RewardPickPage(RunRewards.StartPackOffer(coop.Me, pack)!, coop.Me.Level, null, null));
         var node = Runs.NextNodes(coop.Me)[0];
         using var lobby = HostLobby.Alone(pack, "RoosterCat", choices, out _)!;

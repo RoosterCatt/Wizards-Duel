@@ -48,6 +48,7 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(RogueReady), "rogueready")]
 [JsonDerivedType(typeof(RogueGo), "roguego")]
 [JsonDerivedType(typeof(RogueAbort), "rogueabort")]
+[JsonDerivedType(typeof(RogueVoteSeen), "roguevoteseen")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -164,6 +165,11 @@ internal abstract record NetMessage
     /// party's path with <see cref="Roguelike.RunCoop.ResolvePathVote"/> (host tie-break) and the winning node travels back in a <see cref="RogueChoice"/> of kind
     /// <see cref="RogueChoiceKind.Path"/>, so every computer moves the party to the same node.</summary>
     public sealed record RoguePathVote(int Run, int NodeId) : NetMessage;
+
+    /// <summary>Host to every guest (P1, 0.8.4.4): the host accepted <paramref name="Player"/>'s vote for <paramref name="NodeId"/> (a lobby id; the host's own vote too, a changed vote
+    /// replaces the old one), so every computer can draw who voted for which room. Display only: the party's road is still resolved by the host and travels as a
+    /// <see cref="RogueChoice"/> of kind <see cref="RogueChoiceKind.Path"/>. Always sent before that choice, so a guest clears the markers with the move.</summary>
+    public sealed record RogueVoteSeen(int Run, int Player, int NodeId) : NetMessage;
 
     /// <summary>Guest to host (relayed): a competitive player's boon pick from the three offered at a PvP round (<see cref="Roguelike.RunContest.OffersFor"/>). The host
     /// validates it is one of the three; it becomes the recipient's active boon. Winner picks a Good for the loser; loser picks a Bad for the winner.

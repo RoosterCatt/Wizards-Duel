@@ -286,6 +286,15 @@ public sealed class GuestLobby : Lobby
                     }
                 break;
 
+            case NetMessage.RogueVoteSeen rvs when _joined:  // P1: the host accepted a player's path vote; note it and tell the screen so it draws the marker
+                lock (Gate)
+                    if (Rogue is { } rv && rv.Run == rvs.Run)
+                    {
+                        rv.NoteSeenVote(rvs.Player, rvs.NodeId);
+                        if (rv.Phase == RoguePhase.Choosing) Tell(new LobbyEvent.RogueChanged(rv.ViewFor(MyId)));   // a guest still finishing the last fight tells nothing: the vote page will carry it
+                    }
+                break;
+
             case NetMessage.RoguePairing rpa when _joined:  // E9/W10: the host's authoritative PvP pairing; enter the dueling phase (the duels' Start messages follow)
                 lock (Gate)
                     if (Contest is { } c && c.Run == rpa.Run)
