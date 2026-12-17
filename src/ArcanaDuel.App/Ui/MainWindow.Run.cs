@@ -139,7 +139,9 @@ internal sealed partial class MainWindow
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
-            _run = Runs.New(NewRunSeed(), school, floor, RunPack);
+            int seed = NewRunSeed();            // [V11] taken once: the same seed makes the map and, for Random, the school (never the clock)
+            string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
+            _run = Runs.New(seed, actualSchool, floor, RunPack);
             ShowStartPack();
         };
         Content = page;

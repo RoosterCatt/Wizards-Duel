@@ -160,7 +160,9 @@ public sealed partial class AppRouter
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
-            run = Runs.New(NewRunSeed(), school, floor, RunPack);
+            int seed = NewRunSeed();            // [V11] taken once: the same seed makes the map and, for Random, the school (never the clock)
+            string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
+            run = Runs.New(seed, actualSchool, floor, RunPack);
             ShowStartPack();
         };
         Show(page);

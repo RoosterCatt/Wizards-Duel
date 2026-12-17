@@ -42,6 +42,12 @@ public static class Runs
             Map: MapMaker.Make(seed, arc), At: null, Done: Array.Empty<int>(), Version: Run.CurrentVersion) { GearHealth = gearHealth };
     }
 
+    /// <summary>[V11] A solo run's school picked deterministically from the run <paramref name="seed"/> alone: one of the seven main schools (<see cref="DuelSetup.Schools"/>),
+    /// chosen by a SeededRandom over a dedicated seed purpose ("random-school", node 0 / arc 0) so it never correlates with any map or event roll and never reads the clock.
+    /// Both screens call this when the player asks for a random school, so the choice is reproducible for a given seed.</summary>
+    public static string RandomSchool(int seed) =>
+        DuelSetup.Schools[(int)(new SeededRandom(RunSeeds.For(seed, 0, 0, "random-school")).NextDouble() * DuelSetup.Schools.Count)];
+
     /// <summary>The id of the start deck of a school at a floor's start level: <c>deck.rogue-start-fire</c> at level 1, <c>deck.rogue-start-fire-50</c> at 50 (100, 130, 170 alike).
     /// Made by <c>tools/make-start-decks.py</c> into the card file; the ids are the same there.</summary>
     public static string StartDeckId(string school, int startLevel) =>
