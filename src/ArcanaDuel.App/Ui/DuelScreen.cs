@@ -474,6 +474,8 @@ internal sealed class DuelScreen : Grid
         _circle.Tick(dt);
 
         if (session.Error is { } err) { _timer.Stop(); Failed?.Invoke(err); return; }
+        // A held pick (multiplayer host-judge) stops the time to choose like Pause: the time spent held does not count, so a take-back goes on from what was left.
+        if (_heldPick && _choosingSince is { } heldSince) _choosingSince = heldSince.AddMilliseconds(dt);
         TickClock(session, now);
 
         // item 12 (multiplayer host-judge): the host's lock resolves the held pick with no local confirm, so the hold ends in the session
@@ -1161,11 +1163,11 @@ internal sealed class DuelScreen : Grid
     /// <summary>The time to choose: it runs while the person here chooses, and at 0 they pass (user, 2026-12-05, item 13).</summary>
     private void TickClock(DuelSession session, DateTime now)
     {
-        bool running = session.TurnSeconds > 0 && _inputShown && session.IsChoosing && !_heldPick;
+        bool choosing = session.TurnSeconds > 0 && _inputShown && session.IsChoosing;
+        bool running = choosing && !_heldPick;
         if (!running)
         {
-            _choosingSince = null;
-            _beeped = 0;
+            if (!choosing) { _choosingSince = null; _beeped = 0; }   // a held pick keeps both: the clock stands where it was (Pump moves _choosingSince on)
             _turnClock.Show(session.IsChoosing ? "Your turn" : "", 0, 0);
             return;
         }
