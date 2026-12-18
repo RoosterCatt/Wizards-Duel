@@ -317,7 +317,11 @@ public sealed partial class RogueMultiplayerGlTests
         var a = CombinableBase(pack);
         var state = new CoopNodeState();
         var none = PageOf(lobby, s, state);
-        Assert.Empty(KeysWith(none, "Combine_"));                                                 // CONTROL (first): no copies, no panel
+        Assert.Empty(KeysWith(none, "Combine_"));                                                 // CONTROL (first): no copies, no lines and no destination buttons ...
+        Assert.Empty(KeysWith(none, "CombineDest_"));
+        Assert.Contains("Combine cards (free)", Words(none));                                     // ... but the board itself is always there (item 8), saying why
+        Assert.Contains("3 copies of the same card (A) combine into its B or C version.", Words(none));
+        Assert.Contains("You have no 3 copies yet.", Words(none));
         SetRunOn(lobby, 0, r => r with { Collection = new Dictionary<string, int>(r.Collection) { [a.Id] = 2 } });
         Assert.Empty(KeysWith(PageOf(lobby, s, state), "Combine_"));                              // two is not enough
         SetRunOn(lobby, 0, r => r with { Collection = new Dictionary<string, int>(r.Collection) { [a.Id] = 3 } });
@@ -326,6 +330,16 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.Equal(options.Select(o => $"Combine_{o.Upgrade.Id}"), KeysWith(page, "Combine_"));
         Assert.Equal(new[] { "CombineDest_Collection", "CombineDest_MainDeck", "CombineDest_Treasure" }, KeysWith(page, "CombineDest_"));
         Assert.True(page.Buttons["CombineDest_Collection"].Picked);
+        Assert.DoesNotContain("You have no 3 copies yet.", Words(page));
+        foreach (var option in options)                                                           // item 9: each line shows the upgrade card it gives, made only when wanted
+        {
+            var tip = Assert.IsType<HoverTip>(page.Buttons[$"Combine_{option.Upgrade.Id}"].Parent!.ToolTip);
+            Assert.Null(tip.Content);
+            tip.OwnerHost = ui;
+            tip.Measure(new Size(1280, 720));
+            Assert.True(tip.IsReady);
+            Assert.Equal(option.Upgrade.Letter, Assert.IsType<CardControl>(tip.Content).Letter);
+        }
         var up = options[0].Upgrade;
         int gold = s.RunOf(0).Gold, copies = s.RunOf(0).Collection[a.Id];
         Press(ui, page, $"Combine_{up.Id}");

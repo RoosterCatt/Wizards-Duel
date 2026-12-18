@@ -121,7 +121,9 @@ internal static partial class RogueScreens
                 sell.Children.Add(line);
             }
         }
-        if (CombineBoard(view, lobby, pack, state, redraw, key) is { } combine) { combine.Margin = new Thickness(0, 8, 0, 0); sell.Children.Add(combine); }
+        var combine = CombineBoard(view, lobby, pack, state, redraw, key);
+        combine.Margin = new Thickness(0, 8, 0, 0);
+        sell.Children.Add(combine);
         var board = RunParts.Board(sell, new Thickness(0, 10, 0, 0));
         stack.Children.Add(board);
     }
@@ -186,15 +188,20 @@ internal static partial class RogueScreens
         return stack;
     }
 
-    /// <summary>[F3/G8] The combine board of a bazaar or a campfire: where the upgrade goes, and one line for each upgrade the wizard can make now (three copies of a card's A), or null when there is none.</summary>
-    private static StackPanel? CombineBoard(RogueView view, Lobby lobby, ContentPack pack, CoopNodeState state, Action? redraw, Func<string, ActionButton, ActionButton> key)
+    /// <summary>[F3/G8] The combine board of a bazaar or a campfire, always shown: its heading and one line saying what combining is, then where the upgrade goes and one line for each upgrade the wizard can make now
+    /// (three copies of a card's A; each shows the upgrade card on hover), or, when there is none, a line saying there are no three copies yet and nothing to press.</summary>
+    private static StackPanel CombineBoard(RogueView view, Lobby lobby, ContentPack pack, CoopNodeState state, Action? redraw, Func<string, ActionButton, ActionButton> key)
     {
         var options = Bazaar.CombineOptions(view.Me, pack);
-        if (options.Count == 0) return null;
         var panel = new StackPanel();
         var current = state.CombineDest ?? Runs.DefaultDestination(false);
         panel.Children.Add(CoopHead("Combine cards (free)"));
-        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of a card become one upgrade. Copies outside your deck go first, then treasure, then the main deck.", 14, PageParts.Quiet, 4));
+        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of the same card (A) combine into its B or C version.", 14, PageParts.Quiet, 4));
+        if (options.Count == 0)
+        {
+            panel.Children.Add(RunParts.Words($"You have no {Bazaar.CombineCopies} copies yet.", 15, PageParts.Quiet));
+            return panel;
+        }
         var dests = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
         foreach (var (dest, label, id) in new[]
         {
@@ -218,6 +225,7 @@ internal static partial class RogueScreens
             line.Children.Add(btn);
             string label = option.Upgrade.FullName;
             line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(label, 16, Palette.Paper), label, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
+            CardBrowser.ShowCardOnHover(line, option.Upgrade, view.Me.Level);          // the card you will get, whole, while the mouse rests on the line
             panel.Children.Add(line);
         }
         return panel;
@@ -269,6 +277,6 @@ internal static partial class RogueScreens
         options.Children.Add(Option("Rest", $"{back}: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.", numbers, Choice("CampRest", "Rest", strengthen: false, primary: true)));
         options.Children.Add(Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.", reach, Choice("CampStrengthen", "Strengthen", strengthen: true, primary: false)));
         stack.Children.Add(options);
-        if (CombineBoard(view, lobby, pack, state, redraw, key) is { } combine) stack.Children.Add(RunParts.Board(combine, new Thickness(0, 6, 0, 0)));      // combining is free and does not use up the fire's choice
+        stack.Children.Add(RunParts.Board(CombineBoard(view, lobby, pack, state, redraw, key), new Thickness(0, 6, 0, 0)));      // combining is free and does not use up the fire's choice
     }
 }
