@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Gl2D.Sound;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Sound;
 using ArcanaDuel.Render.Windowing;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -195,7 +197,7 @@ public sealed class ChatView : Border
     internal void Send()
     {
         if (_lobby is null || !_canWrite) return;
-        if (Lobby.CleanChat(_box.Text) is { } text) _lobby.Say(_channel, text);
+        if (Lobby.CleanChat(_box.Text) is { } text) { _lobby.Say(_channel, text); GlSounds.Play(Sfx.ChatSent); }
         _box.Text = "";
     }
 

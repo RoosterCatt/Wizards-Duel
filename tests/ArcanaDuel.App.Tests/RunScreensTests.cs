@@ -365,6 +365,77 @@ public sealed class RunScreensTests : IDisposable
         _ = over;
     });
 
+    // ---- item 14: every solo run that ends leaves exactly one record in the player's file ----
+
+    private IReadOnlyList<RunRecord> SavedRuns(string computer = "here") =>
+        new PlayerStore(Path.Combine(_root, computer, "players")).Find("Tester")!.Runs;
+
+    [Fact]
+    public void A_lost_run_adds_exactly_one_run_record_and_no_floor() => Quiet(() =>
+    {
+        var window = Open();
+        ToModes(window);
+        var dying = Runs.New(11, "fire", 1) with { Health = 1 };
+        Assert.True(window.Rogue.Save("Tester", dying));
+        Assert.Empty(SavedRuns());                                      // CONTROL: before the fight there is none, in the file and in the window
+        Assert.Empty(window.Player!.Runs);
+        GoRogue(window);
+        EnterNode(Page<RunMapPage>(window), First(dying));
+        var session = window.Session!;
+        Assert.True(Sta.Pump(() => { if (window.Content is RunOverPage) return true; if (session.IsChoosing) session.Pass(); return false; }, Wait), "the run is over");
+
+        foreach (var runs in new[] { SavedRuns(), window.Player!.Runs })        // the file and the player the window holds say the same
+        {
+            var record = Assert.Single(runs);
+            Assert.Equal(("fire", 1, false), (record.School, record.Arc, record.Cleared));
+            Assert.Equal(dying.Level, record.Level);
+            Assert.True(record.WhenUtc > DateTime.UtcNow.AddMinutes(-5));
+        }
+        Assert.Equal(0, window.Player!.RogueFloorsCleared);
+    });
+
+    [Fact]
+    public void A_cleared_run_adds_one_record_marked_cleared_with_the_floor_credited() => Quiet(() =>
+    {
+        var window = Open();
+        ToModes(window);
+        var run = Runs.New(11, "storm", 1) with { Gold = 77, Level = 12 };
+        run = run with { Done = run.Map.Nodes.Select(n => n.Id).ToArray() };               // the boss and every node before it: the floor is cleared
+        Assert.True(window.Rogue.Save("Tester", run));
+        GoRogue(window);
+        Page<RunMapPage>(window);
+        Assert.Empty(SavedRuns());
+        typeof(MainWindow).GetMethod("EndRun", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(window, new object[] { true });
+        Page<RunOverPage>(window);
+        var record = Assert.Single(SavedRuns());
+        Assert.Equal(("storm", 1, true, 12, 77, 16), (record.School, record.Arc, record.Cleared, record.Level, record.Gold, record.RowsDone));
+        Assert.Equal(run.Done.Count, record.NodesDone);
+        Assert.Equal(1, window.Player!.RogueFloorsCleared);
+    });
+
+    [Fact]
+    public void End_Run_from_the_backpack_adds_one_record_only_when_it_is_really_ended() => Quiet(() =>
+    {
+        var window = Open();
+        var map = NewRun(window, "fire");
+        Press(window, "Backpack");
+        TapId((FrameworkElement)window.Content, "BackpackTab_Save");
+
+        Sketch.Answer = _ => false;                                     // said no: nothing ended, nothing recorded (CONTROL)
+        Press(window, "BackpackEndRun");
+        Assert.Same(map, window.Content);
+        Assert.Empty(SavedRuns());
+
+        Sketch.Answer = _ => true;
+        Press(window, "BackpackEndRun");
+        Page<RunStartPage>(window);
+        var record = Assert.Single(SavedRuns());
+        Assert.Equal(("fire", 1, false), (record.School, record.Arc, record.Cleared));
+        Assert.Equal(0, record.NodesDone);
+        Assert.Single(window.Player!.Runs);
+        Assert.Equal(0, window.Player.RogueFloorsCleared);              // an abandon is no win
+    });
+
     // ---- the pages ----
 
     [Fact]
