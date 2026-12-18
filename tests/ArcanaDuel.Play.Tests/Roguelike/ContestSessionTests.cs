@@ -64,6 +64,78 @@ public sealed class ContestSessionTests
         Assert.False(RogueSession.StartCoop(1, 7777, Pack, Roster(2)).ViewFor(0).Me.PvPRooms);
     }
 
+    /// <summary>[user 2026-12-18] A PvP room pays its winner like a normal duel there (XP, gold, a card pick), at each of the three rows; the loser gets nothing. CONTROL: the pay is held against a real
+    /// duel won in the row's first room, every room of the row and every wizard gets the same, and a round reached from no PvP room pays nobody.</summary>
+    [Fact]
+    public void AWonPvPRoom_PaysLikeANormalDuel_AndTheLoserGetsNothing()
+    {
+        foreach (int row in RunContest.PvPRows)
+        {
+            var s = Start(n: 2);
+            var room = s.RunOf(0).Map.Nodes.First(n => n.Row == row);
+            foreach (int id in s.PartyIds) s.ReportProgress(id, 0, s.ScoreOf(id), RunEvents.Finished(s.RunOf(id), room));
+            var before = s.PartyIds.Select(s.RunOf).ToArray();
+            PlayRound(s, 0, (a, b) => Math.Min(a, b), oddWon: false);
+            var pay = s.ViewFor(0).PvPPay!;
+            Assert.Same(pay.Run, s.RunOf(0));
+            // What a real duel won in the row's first room pays: the same XP, gold, health and levels.
+            var duel = before[0].Map.Nodes.First(n => n.Row == row) with { Kind = EventKind.Duel };
+            var won = RunEvents.AfterDuel(before[0], duel, RunLevelsTests.Over(0, fled: false), Runs.EventXp(duel), Runs.EnemyXp(Pack, RunDuels.Duel(before[0], duel, Pack)), before[0].Health);
+            Assert.True(won.Run.Gold > 0 && won.LevelsReached.Count > 0);
+            Assert.Equal((won.Run.Level, won.Run.Xp, won.Run.Gold, won.Run.Health), (pay.Run.Level, pay.Run.Xp, pay.Run.Gold, pay.Run.Health));
+            Assert.Equal(won.LevelsReached, pay.LevelsReached);
+            var offers = RunRewards.For(room, pay, Pack);
+            Assert.Null(offers[0].ForLevel);                                               // the win's own card, then the level-ups'
+            Assert.Equal(1 + won.LevelsReached.Count, offers.Count);
+            // Every room of the row, and the other wizard (another school), is paid the same.
+            foreach (var other in before[0].Map.Nodes.Where(n => n.Row == row))
+                foreach (var wizard in before)
+                {
+                    var paid = RunEvents.PvPRoundWon(wizard, other, Pack).Run;
+                    Assert.Equal((pay.Run.Level, pay.Run.Xp, pay.Run.Gold, other.Id), (paid.Level, paid.Xp, paid.Gold, paid.At!.Value));
+                }
+            // The loser: nothing.
+            Assert.Null(s.ViewFor(1).PvPPay);
+            Assert.Equal((before[1].Level, before[1].Xp, before[1].Gold), (s.RunOf(1).Level, s.RunOf(1).Xp, s.RunOf(1).Gold));
+            // The next report of the winner clears it: no second showing.
+            s.ReportProgress(0, -1, s.ScoreOf(0), s.RunOf(0));
+            Assert.Null(s.ViewFor(0).PvPPay);
+        }
+        var none = Start(n: 2);                                     // CONTROL: nobody stands in a PvP room
+        PlayRound(none, 0, (a, b) => Math.Min(a, b), oddWon: false);
+        Assert.Null(none.ViewFor(0).PvPPay);
+        Assert.Equal(0, none.RunOf(0).Gold);
+    }
+
+    /// <summary>A winner who left the run, or whose own run has ended, is paid nothing; the odd one out who beats the computer is paid. CONTROL: the odd one out who loses is not.</summary>
+    [Fact]
+    public void PvPPay_OnlyForAWinnerStillInTheRun_AndForTheOddOneOutWhoWins()
+    {
+        ContestSession AtTheRoom(int n)
+        {
+            var s = Start(n: n);
+            foreach (int id in s.PartyIds) s.ReportProgress(id, -1, s.ScoreOf(id), RunEvents.Finished(s.RunOf(id), s.RunOf(id).Map.Nodes.First(x => x.Row == 4)));
+            return s;
+        }
+        var left = AtTheRoom(2);
+        left.SetLeft(0, true);
+        left.ReportProgress(1, 0, left.ScoreOf(1), left.RunOf(1));
+        left.OpenRound();
+        left.RecordDuel(0, 1);
+        left.PickBoon(1, 0, left.OffersFor(0)[0].Id);
+        Assert.Equal(ContestPhase.Running, left.Phase);
+        Assert.Null(left.ViewFor(0).PvPPay);
+        Assert.Equal(0, left.RunOf(0).Gold);
+        foreach (bool oddWon in new[] { true, false })
+        {
+            var s = AtTheRoom(3);
+            int odd = RunContest.Pair(s.Seed, 0, s.PartyIds).OddOneOut!.Value;
+            PlayRound(s, 0, (a, b) => Math.Min(a, b), oddWon);
+            Assert.Equal(oddWon, s.ViewFor(odd).PvPPay is not null);
+            Assert.Equal(oddWon, s.RunOf(odd).Gold > 0);
+        }
+    }
+
     /// <summary>The gate waits for everyone, then opens; the pairing equals RunContest.Pair. CONTROL: with one player still unreported the gate is NOT ready and the round will not open.</summary>
     [Fact]
     public void Gate_WaitsForEveryone_ThenOpens_PairingMatchesRunContest()

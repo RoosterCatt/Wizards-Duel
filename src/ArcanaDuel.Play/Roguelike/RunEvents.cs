@@ -86,12 +86,32 @@ public static class RunEvents
         var done = Finished(run, node) with { Health = healthLeft is { } left ? Math.Clamp(left, 1, max) : run.Health };
         if (fled) return new StepResult(done, RunOver: false, OffersReward: false);
 
-        var won = done;
-        // [E9] An XP boon (G10/B8) scales the fight's XP; a gold boon (G9/B7) scales the gold. null (the solo path) leaves both byte-identical.
-        var (gained, levels) = RunLevels.Gain(won, eventXp + enemyXp.Sum(), boon, levelUps);
         // [E4f, E3h-gold, user 2026-12-13] A PvPDuel seats one opponent since U39 but pays the gold of the fight it was before: per enemy x the count RunDuels.EnemyCount gives the node
         // (its own seeded "enemycount" purpose, the same value the pre-U39 duel seated; a fresh SeededRandom of its own, so no other roll moves). Every other fight pays per seated enemy.
         int paidEnemies = node.Kind == EventKind.PvPDuel ? RunDuels.EnemyCount(run, node) : enemyXp.Count;
+        return Pay(done, node, eventXp + enemyXp.Sum(), paidEnemies, boon, levelUps);
+    }
+
+    /// <summary>
+    /// [user 2026-12-18: a competitive PvP room should "pay like a normal duel"] What the WINNER of a PvP round gets for the room at <paramref name="node"/>: the XP, gold and card pick of an ordinary duel won there.
+    /// What a duel pays goes by the enemies it draws, so ONE duel sets the XP and gold of the whole row, the one the row's first room would have been (<see cref="RunDuels.Duel(Run, MapNode, ContentPack, Boon?)"/>,
+    /// the same on every computer and for every player): all winners of a round are paid the same whatever road they took. No boon counts, as in the round itself. The loser gets nothing, as a wizard who flees a duel.
+    /// </summary>
+    public static StepResult PvPRoundWon(Run run, MapNode node, ContentPack pack, LevelUps? levelUps = null)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(pack);
+        var duel = run.Map.Nodes.Where(n => n.Row == node.Row).MinBy(n => n.Id)! with { Kind = EventKind.Duel };
+        var enemyXp = Runs.EnemyXp(pack, RunDuels.Duel(run, duel, pack));
+        return Pay(Finished(run, node), duel, Runs.EventXp(duel) + enemyXp.Sum(), enemyXp.Count, null, levelUps);
+    }
+
+    /// <summary>The pay of a won fight: the XP, the gold for <paramref name="paidEnemies"/> and the card pick.</summary>
+    private static StepResult Pay(Run won, MapNode node, long xp, int paidEnemies, Boon? boon, LevelUps? levelUps)
+    {
+        // [E9] An XP boon (G10/B8) scales the fight's XP; a gold boon (G9/B7) scales the gold. null (the solo path) leaves both byte-identical.
+        var (gained, levels) = RunLevels.Gain(won, xp, boon, levelUps);
         decimal gold = (GoldBase + node.Level) * paidEnemies * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m) * GoldMultiplier * Boons.GoldFactor(boon);
         gained = gained with { Gold = gained.Gold + (int)Math.Round(gold, MidpointRounding.AwayFromZero) };
         return new StepResult(gained, RunOver: false, OffersReward: true) { LevelsReached = levels };

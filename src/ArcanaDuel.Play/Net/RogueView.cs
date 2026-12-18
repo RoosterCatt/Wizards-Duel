@@ -118,6 +118,10 @@ public sealed record RogueView(
     /// <summary>[W9] While waiting at a PvP-round gate (<see cref="ContestPhase.Running"/>): the lobby ids the round is still waiting on (early arrivals see who has not come yet, E9-q5). Empty otherwise.</summary>
     public IReadOnlyList<int> Waiting { get; init; } = Array.Empty<int>();
 
+    /// <summary>[user 2026-12-18] What winning the PvP round that just ended paid the LOCAL player (<see cref="Roguelike.RunEvents.PvPRoundWon"/>; the XP and gold are already in <see cref="Me"/>), so the screen can
+    /// show its card picks before the map. Null for a loser, and once the player has reported again.</summary>
+    public StepResult? PvPPay { get; init; }
+
     // ---- [P5b] what the boon-award screen needs, built by the coordinator so no screen works it out (append-only init properties, like the rest) ----
 
     /// <summary>[P5b] The global PvP round the contest is at (the open gate's, or the last one's), or -1 before any. Competitive view only.</summary>

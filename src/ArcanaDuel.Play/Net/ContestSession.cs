@@ -62,6 +62,7 @@ public sealed class ContestSession
         public Boon? Boon { get; set; }             // the active boon applied in this player's PvE until the next PvP round, or null
         public bool Left { get; set; }
         public bool Done { get; set; }              // their local run has ended (reported)
+        public StepResult? Pay { get; set; }        // [user 2026-12-18] what winning the last PvP round paid (already in Run), until this player's next report: their screen shows its card picks
         public int PreRoundHealth { get; set; }     // the health they arrived at the gate with (restored after the round)
     }
 
@@ -157,6 +158,7 @@ public sealed class ContestSession
             Waiting = _gate?.Waiting ?? Array.Empty<int>(),
             Round = _round,
             Decisions = DecisionsFor(myId),
+            PvPPay = MemberOf(myId).Pay,
         };
     }
 
@@ -196,6 +198,7 @@ public sealed class ContestSession
         if (Phase != ContestPhase.Running || _party.FirstOrDefault(m => m.Id == playerId) is not { } m) return;
         m.Run = save;
         m.Score = score;
+        m.Pay = null;
         if (runOver) { m.Done = true; if (_party.Where(p => !p.Left).All(p => p.Done)) Phase = ContestPhase.Over; return; }
         if (reachedRound < 0) return;
 
@@ -447,7 +450,7 @@ public sealed class ContestSession
 
     /// <summary>
     /// Ends the round: restores each player's health to what they arrived with (the PvP duel was a separate full-health copy and never wounded the run), with the EXPIRING boon's G8 Second Wind
-    /// leaving them at FULL health once (<see cref="RunContest.AfterRound"/>); then attaches each player's newly-awarded boon (it applies in their PvE until the next round). Back to Running.
+    /// leaving them at FULL health once (<see cref="RunContest.AfterRound"/>); then attaches each player's newly-awarded boon (it applies in their PvE until the next round) and pays the winners (<see cref="RunEvents.PvPRoundWon"/>). Back to Running.
     /// </summary>
     private void AfterRound()
     {
@@ -456,6 +459,11 @@ public sealed class ContestSession
             var expiring = m.Boon;                                      // the boon they held through the PvE just finished (the one whose G8 may fire)
             m.Run = RunContest.AfterRound(m.Run with { Health = Math.Clamp(m.PreRoundHealth, 1, RunGear.MaxHealth(m.Run)) }, expiring);
             m.Boon = _awarded.TryGetValue(m.Id, out var won) ? won : null;
+            // [user 2026-12-18] A PvP room pays its winner like a normal duel there. Worked out on every computer from the same run, so it does not travel; the cards picked do, with the player's next report.
+            // A wizard who left or whose own run has ended is paid nothing.
+            m.Pay = _wonPvP.Contains(m.Id) && !m.Left && !m.Done && m.Run.Map.Nodes.FirstOrDefault(n => n.Id == m.Run.At) is { } room && RunContest.IsPvPRoom(m.Run, room)
+                ? RunEvents.PvPRoundWon(m.Run, room, _pack, RunPools.Of(_pack)?.LevelUps ?? LevelUps.BuiltIn) : null;
+            if (m.Pay is { } pay) m.Run = pay.Run;
         }
         _gate = null;
         _pairing = null;

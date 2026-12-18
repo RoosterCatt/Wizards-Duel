@@ -165,7 +165,7 @@ public sealed class RogueLobbyScreen : LobbyPage
         }
         foreach (var (school, tile) in _schools) tile.On = string.Equals(school, me.School, StringComparison.OrdinalIgnoreCase);
         PageParts.Say(_about, mode == RoguelikeMode.Competitive
-            ? "Everybody plays their own run on the same map. Every 4th step is a PvP room, whatever road you take: you all meet there and fight another player. Win your duel for points and a boon, lose and your opponent picks a boon that hurts. The most points at the end wins."
+            ? "Everybody plays their own run on the same map. Every 4th step is a PvP room, whatever road you take: you all meet there and fight another player. Win your duel for points, the rewards of a normal duel and a boon; lose and your opponent picks a boon that hurts. The most points at the end wins."
             : "One party shares one run. You vote for the road, fight each fight together against more enemies, and each wizard keeps their own gold, cards and gear. The run ends when every wizard is down or the floor's boss falls.");
         PageParts.Say(_limit, mode == RoguelikeMode.Competitive ? $"{RunContestMin} to {RunContestMax} wizards." : $"Up to {RunCoopMax} wizards.");
 

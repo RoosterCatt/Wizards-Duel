@@ -142,7 +142,7 @@ internal sealed partial class MainWindow
             _mBoonChanging = false;
             _mRun = view.Me;
             if (_mOver) ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "Your run is over", "Waiting for the others to finish. The standings come then."));
-            else ShowMultiMap();
+            else MultiAfterRound(view.PvPPay);
             return;
         }
         RefreshMulti();
@@ -333,7 +333,20 @@ internal sealed partial class MainWindow
     {
         if (step.RunOver) { MultiRunEnded(node, step.Run, fell: true); return; }
         _mRun = step.Run;
-        MultiRewards(MultiOffers(MultiPack, node, step), 0, node);
+        MultiRewards(MultiOffers(MultiPack, node, step), 0, () => MultiFinishStep(node));
+    }
+
+    /// <summary>[user 2026-12-18] The PvP round is over and its boons are on: the winner's card picks first (a PvP room pays like a normal duel; Play has added the XP and the gold to the run already), then the map.</summary>
+    private void MultiAfterRound(StepResult? pay)
+    {
+        if (pay is null) { ShowMultiMap(); return; }
+        var room = _mRun!.Map.Nodes.First(n => n.Id == _mRun.At);
+        MultiRewards(MultiOffers(MultiPack, room, pay), 0, () =>
+        {
+            _lobby!.ReportProgress(-1, _mScore, _mRun!);          // the picked cards are in the run every computer holds
+            RecordRunBadges();
+            ShowMultiMap();
+        });
     }
 
     /// <summary>[F3/G24] The reward offers of a finished step of a competitive run: <see cref="RunRewards.For"/> with the pool's level-up settings (<see cref="RunPools.Of"/>), the same ones the fight step used for its
@@ -341,15 +354,15 @@ internal sealed partial class MainWindow
     internal static IReadOnlyList<RewardOffer> MultiOffers(ContentPack pack, MapNode node, StepResult step) =>
         RunRewards.For(node, step, pack, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn);
 
-    private void MultiRewards(IReadOnlyList<RewardOffer> offers, int at, MapNode node)
+    private void MultiRewards(IReadOnlyList<RewardOffer> offers, int at, Action done)
     {
-        if (at >= offers.Count) { MultiFinishStep(node); return; }
+        if (at >= offers.Count) { done(); return; }
         var pack = MultiPack;
         var page = new RewardPickPage(offers[at], _mRun!.Level, _mRun, pack, Runs.DefaultDestination(_settings.AddWonCardsToDeck));
         page.Taken += cards =>
         {
             _mRun = Runs.GainCards(_mRun!, cards, pack, page.Destination);
-            MultiRewards(offers, at + 1, node);
+            MultiRewards(offers, at + 1, done);
         };
         page.Closed += LeaveMultiRun;
         Content = page;

@@ -137,7 +137,7 @@ public sealed partial class AppRouter
             mAtGate = mGateSeen = false;
             mRun = view.Me;
             if (mOver) ShowMulti(() => RogueScreens.Wait(mView!, MyId, "Your run is over", "Waiting for the others to finish. The standings come then."));
-            else ShowMultiMap();
+            else MultiAfterRound(view.PvPPay);
             return;
         }
         RefreshMulti();
@@ -318,22 +318,35 @@ public sealed partial class AppRouter
     {
         if (step.RunOver) { MultiRunEnded(step.Run, fell: true); return; }
         mRun = step.Run;
-        MultiRewards(MultiOffers(node, step), 0, node);
+        MultiRewards(MultiOffers(node, step), 0, () => MultiFinishStep(node));
+    }
+
+    /// <summary>[user 2026-12-18] The PvP round is over and its boons are on: the winner's card picks first (a PvP room pays like a normal duel; Play has added the XP and the gold to the run already), then the map.</summary>
+    private void MultiAfterRound(StepResult? pay)
+    {
+        if (pay is null) { ShowMultiMap(); return; }
+        var room = mRun!.Map.Nodes.First(n => n.Id == mRun.At);
+        MultiRewards(MultiOffers(room, pay), 0, () =>
+        {
+            lobby!.ReportProgress(-1, mScore, mRun!);          // the picked cards are in the run every computer holds
+            RecordRunBadges();
+            ShowMultiMap();
+        });
     }
 
     /// <summary>[F3/G24] The reward offers of a finished step on the RUN's pack, with the pool's level-up settings (a pick only for the levels its "reward every" says), as the solo run's fight step has them.</summary>
     internal IReadOnlyList<RewardOffer> MultiOffers(MapNode node, StepResult step) =>
         RunRewards.For(node, step, MultiPack, RunPools.Of(MultiPack)?.LevelUps ?? LevelUps.BuiltIn);
 
-    private void MultiRewards(IReadOnlyList<RewardOffer> offers, int at, MapNode node)
+    private void MultiRewards(IReadOnlyList<RewardOffer> offers, int at, Action done)
     {
-        if (at >= offers.Count) { MultiFinishStep(node); return; }
+        if (at >= offers.Count) { done(); return; }
         var pack = MultiPack;
         var page = new RewardPickPage(offers[at], mRun!.Level, mRun, pack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
         page.Taken += cards =>
         {
             mRun = Runs.GainCards(mRun!, cards, pack, page.Destination);
-            MultiRewards(offers, at + 1, node);
+            MultiRewards(offers, at + 1, done);
         };
         page.Closed += LeaveMultiRun;
         Show(page);
