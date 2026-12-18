@@ -56,13 +56,25 @@ public class HardMeasurementTests
         DuelistDuelLog.CharFor(school).Build.Deck!.Cards.Select(c => Pack.Spell(c.SpellId)).ToList();
 
     /// <summary>Plays one N-against-N duel. A null seat keeps the controller the game builds for a computer wizard (Medium).</summary>
-    private static Played Play(int size, DuelFormat format, int seed, Seat? seatA, Seat? seatB)
+    private static Played Play(int size, DuelFormat format, int seed, Seat? seatA, Seat? seatB, int kitA = -1, bool addA = true)
     {
         string[] schools = SchoolsFor(size, seed);
         EncounterSlot[] Team() =>
             schools.Select(s => new EncounterSlot(DuelistDuelLog.CharFor(s).Id, ControllerKind.Ai) { Wizard = true }).ToArray();
         var encounter = new EncounterDef($"h.{size}.{seed}", "hard measurement", Team(), Team()) { Format = format };
         var (state, built) = EncounterBuilder.Build(Pack, encounter);
+        // [P2-bigdeck] kitA >= 0 = the ASYMMETRIC mirror: ONLY Team A's wizards hold the counter-kitted deck (additive = bigger deck, else the swap) and are driven by a HardAiController that
+        // knows the kitted deck's cards; Team B is built from the PLAIN pack and untouched. Both teams are built the usual way (so the dice, seats and slot order are unchanged) and Team A is
+        // then taken from the kitted build. kitA = 0 is the kit path with an empty kit: a CONTROL that must equal the plain Hard (A) vs Medium (B) duel signature for signature.
+        if (kitA >= 0)
+        {
+            var (kState, kBuilt) = EncounterBuilder.Build(KitPackFor(kitA, format, addA), encounter);
+            var merged = new Dictionary<Combatant, IDuelController>();
+            foreach (var e in built) if (state.TeamB.Contains(e.Key)) merged[e.Key] = e.Value;
+            foreach (var e in kBuilt) if (kState.TeamA.Contains(e.Key)) merged[e.Key] = new HardAiController(e.Key.Deck!.Cards.Select(c => Pack.Spell(c.SpellId)).ToList());
+            (state, built) = (new DuelState(kState.TeamA, state.TeamB), merged);
+            seatA = null;   // Team A's controllers are already the kitted Hard ones
+        }
 
         var controllers = new Dictionary<Combatant, IDuelController>(built);
         for (int k = 0; k < size; k++)
@@ -86,6 +98,18 @@ public class HardMeasurementTests
         });
         return new Played(state, outcome, controllers, a, b);
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Kit, DuelFormat Format, bool Add), ContentPack> KitPacks = new();
+
+    /// <summary>[P2-bigdeck] The pack with every Ready wizard deck (<c>deck.wizard-&lt;school&gt;</c>, level 50) run through <see cref="ArcanaDuel.Play.HardCounterKit"/> (the swap kit or, with
+    /// <paramref name="add"/>, the additive one). Only the characters' decks change; Team A of the asymmetric mirror is built from this pack.</summary>
+    private static ContentPack KitPackFor(int kit, DuelFormat format, bool add) => KitPacks.GetOrAdd((kit, format, add), key =>
+        Pack with
+        {
+            Characters = Pack.Characters.Select(def => def.Build.Deck is { } d && d.Id == $"deck.wizard-{def.Build.SchoolId}"
+                ? def with { Build = def.Build with { Deck = ArcanaDuel.Play.HardCounterKit.Apply(Pack, d, def.Build.SchoolId, key.Format, def.Build.Level, key.Kit, key.Add) } }
+                : def).ToList(),
+        });
 
     private static readonly Seat Medium = (_, school, _) => new DuelistAiController(Candidates(school));
     private static readonly Seat HardNoPrior = (_, school, _) => new HardAiController(Candidates(school));
@@ -131,14 +155,14 @@ public class HardMeasurementTests
     }
 
     /// <summary>Team A's wins, losses and draws over <paramref name="n"/> seeds, in parallel (each duel is its own state).</summary>
-    private static CellResult Cell(int size, DuelFormat format, int firstSeed, int n, Seat seatA, Seat seatB)
+    private static CellResult Cell(int size, DuelFormat format, int firstSeed, int n, Seat seatA, Seat seatB, int kitA = -1, bool addA = true)
     {
         int wins = 0, losses = 0, draws = 0; long rounds = 0;
         var tally = new long[10];   // passes, casts, damage, no-damage casts, wizards lost; each A then B
         var signatures = new string[n];
         Parallel.For(0, n, i =>
         {
-            var p = Play(size, format, firstSeed + i, seatA, seatB);
+            var p = Play(size, format, firstSeed + i, seatA, seatB, kitA, addA);
             if (p.Outcome.Winner is null) Interlocked.Increment(ref draws);
             else if (p.Outcome.Winner == p.State.TeamA) Interlocked.Increment(ref wins);
             else Interlocked.Increment(ref losses);
@@ -194,6 +218,42 @@ public class HardMeasurementTests
                 }
     }
 
+    [Fact]
+    public void Asymmetric_kit_mirror_control_and_kit_really_fire()
+    {
+        // [P2-bigdeck] CONTROL for the asymmetric mirror: (1) the kit path with an EMPTY kit (kitA = 0, additive or swap) plays the SAME duel as the plain Hard (A) vs Medium (B), signature for
+        // signature, so any difference of a real kit is the kit and not the plumbing; (2) a real kit changes some duels; (3) Team A holds exactly k more cards (additive) / the same number
+        // (swap), the Medium side (Team B) keeps the plain Ready deck, and the kit is Team A's only.
+        foreach (int size in new[] { 1, 2 })
+            foreach (var (name, fmt) in Formats)
+                for (int seed = 0; seed < 4; seed++)
+                {
+                    string plain = Play(size, fmt, seed, HardNoPrior, Medium).Signature;
+                    Assert.Equal(plain, Play(size, fmt, seed, HardNoPrior, Medium, 0, true).Signature);
+                    Assert.Equal(plain, Play(size, fmt, seed, HardNoPrior, Medium, 0, false).Signature);
+                }
+        int differ = 0, n = 0;
+        foreach (var (name, fmt) in Formats)
+            for (int seed = 0; seed < 8; seed++, n++)
+                if (Play(2, fmt, seed, HardNoPrior, Medium).Signature != Play(2, fmt, seed, HardNoPrior, Medium, 4, true).Signature) differ++;
+        Assert.True(differ > n / 2, $"an additive kit of 4 changed only {differ}/{n} duels");
+
+        foreach (int k in new[] { 2, 4, 6 })
+            foreach (bool add in new[] { true, false })
+            {
+                var p = Play(2, DuelFormat.PvE, 3, HardNoPrior, Medium, k, add);
+                var plainP = Play(2, DuelFormat.PvE, 3, HardNoPrior, Medium);
+                for (int i = 0; i < 2; i++)
+                {
+                    int before = plainP.State.TeamA[i].Deck!.Cards.Sum(c => c.Copies);
+                    Assert.Equal(add ? before + k : before, p.State.TeamA[i].Deck!.Cards.Sum(c => c.Copies));
+                    Assert.Equal(plainP.State.TeamB[i].Deck!.Cards.Sum(c => c.Copies), p.State.TeamB[i].Deck!.Cards.Sum(c => c.Copies));       // Medium side untouched
+                    Assert.IsType<HardAiController>(p.Controllers[p.State.TeamA[i]]);
+                    Assert.IsType<DuelistAiController>(p.Controllers[p.State.TeamB[i]]);
+                }
+            }
+    }
+
     // ---- the sweep: one test per section and size, so none runs near the 5-minute hang limit (tests/hang.runsettings) ----
 
     private static readonly object FileLock = new();
@@ -233,6 +293,28 @@ public class HardMeasurementTests
             sb.AppendLine(Row(size, name, r, (r.WinPct >= 55.0 ? "PASS " : r.WinPct >= 50.0 ? "FAIL<55 " : "FAIL<50 ")));
         }
         Emit(sb.ToString());
+    }
+
+    /// <summary>[P2-bigdeck] The ASYMMETRIC mirror: Hard (A) holding the counter-kitted deck vs Medium (B) holding the plain one, P2-tune protocol (same seeds, slots, schools, starting side).
+    /// One machine-readable line per cell and k: <c>MIRROR|size|fmt|add|k|N|hardWin%|mediumWin%|draw%|hardDownPerDuel|mediumDownPerDuel|firstSeed</c>. Env: ARCANA_MIRROR_K (default "0,2,4,6"),
+    /// ARCANA_KIT_ADD=1 for the additive kit (anything else = the swap kit). k=0 is the control (the plain mirror, section 1).</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void Sweep_asymmetric_kit_mirror(int size)
+    {
+        if (_gated) return;
+        bool add = Environment.GetEnvironmentVariable("ARCANA_KIT_ADD") == "1";
+        var ks = (Environment.GetEnvironmentVariable("ARCANA_MIRROR_K") ?? "0,2,4,6").Split(',').Select(int.Parse).ToArray();
+        var sb = new StringBuilder();
+        foreach (var (name, fmt) in Formats)
+            foreach (int k in ks)
+            {
+                var r = Cell(size, fmt, First, N, HardNoPrior, Medium, k, add);
+                sb.AppendLine($"MIRROR|{size}v{size}|{name}|{(add ? "ADD" : "SWAP")}|{k}|{N}|{r.WinPct:F2}|{r.LossPct:F2}|{r.DrawPct:F2}|{r.DownPerDuel[0]:F3}|{r.DownPerDuel[1]:F3}|{First}");
+            }
+        Emit(sb.ToString().TrimEnd());
     }
 
     [Theory]
