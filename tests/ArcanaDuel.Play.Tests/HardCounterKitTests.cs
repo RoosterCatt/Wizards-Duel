@@ -106,15 +106,17 @@ public sealed class HardCounterKitTests
         new[] { new SeatPlan("fire", Difficulty: Difficulty.Hard) { Deck = Ready("fire") } });
 
     [Fact]
-    public void Building_the_same_plan_twice_gives_the_same_Hard_enemy_deck()
+    public void A_Hard_computer_enemy_gets_NO_deck_change_by_default_and_builds_deterministically()
     {
+        // [P2-bigdeck] SHIPPED wiring is OFF (DuelSetup.ShippedCounterKitSize = 0): no measured kit (swap / additive k=2/4/6 / additive weakness-only)
+        // beat Medium against player-likes, so a Hard computer seat gets NO deck change. (Hard's counter-USE lives in Core's HardAiController, not the deck.)
         var a = DuelSetup.Build(Pack, HardPlan(7), new Seat(0, 0), _ => new Passer());
         var b = DuelSetup.Build(Pack, HardPlan(7), new Seat(0, 0), _ => new Passer());
         var da = a.State.TeamB[0].Deck!; var db = b.State.TeamB[0].Deck!;
-        Assert.Equal(Counts(da), Counts(db));
-        // The kit really fired: the built Hard deck holds a counter the ready deck never had (0-pip weakness) and differs from the ready deck.
-        Assert.True(da.Allows("fire.damp-matches"));
-        Assert.False(Ready("fire").Allows("fire.damp-matches"));
+        Assert.Equal(Counts(da), Counts(db));                                                   // deterministic build
+        // No kit injected: the built Hard deck is exactly the un-kitted FillUp of the ready deck (same as an Easy/Medium seat), and holds no injected counter.
+        Assert.Equal(Counts(DeckRules.FillUp(Pack, Ready("fire"), DuelFormat.PvE, Lvl)), Counts(da));
+        Assert.False(da.Allows("fire.damp-matches"));
     }
 
     // ---- (c) co-op start proof: a Hard enemy in a real co-op fight builds and runs without throwing ----
