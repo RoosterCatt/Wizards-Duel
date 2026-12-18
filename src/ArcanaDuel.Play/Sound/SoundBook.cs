@@ -23,6 +23,8 @@ public enum Sfx
     Click, Hover,
     // the time to choose: a light beep each second while the clock is red (0.8.3, so it comes last)
     ClockBeep,
+    // a chat line goes out (user item 17, so it comes last): a soft two-note chime
+    ChatSent,
 }
 
 /// <summary>One sound: what it is, of which school where there is one for each, and short when the duel runs fast.</summary>

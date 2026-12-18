@@ -2,9 +2,11 @@ using System.Diagnostics;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
+using ArcanaDuel.Gl2D.Sound;
 using ArcanaDuel.Gl2D.Ui;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Sound;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Png;
 using ArcanaDuel.Render.Windowing;
@@ -340,6 +342,40 @@ public sealed class LaneOOnlineTests : IDisposable
         nobody.Type("hello?");
         nobody.Send();
         Assert.Empty(nobody.Shown);
+    }
+
+    [Fact]
+    public void Sending_a_line_chimes_from_Enter_and_from_the_Send_button_but_an_empty_line_does_not()
+    {
+        var host = Host();
+        var page = new LobbyScreen(host, Fixed);
+        var ui = Mount(page);
+        page.ShowChat(true);
+        Frame(ui);
+        var heard = new List<Sfx>();
+        GlSounds.Heard = cue => heard.Add(cue.Id.What);
+        try
+        {
+            Click(ui, page.Chat.Box);
+            TypeIn(ui, "Hi all");
+            Press(ui, Key.Enter);                                   // Enter goes through Send
+            Assert.Equal(new[] { Sfx.ChatSent }, heard);
+
+            page.Chat.Type("and again");
+            Click(ui, page.Chat.SendButton);                        // so does the Send button
+            Assert.Equal(new[] { Sfx.ChatSent, Sfx.ChatSent }, heard);
+            Assert.Equal(2, host.Chat.Count);
+
+            // CONTROLS: nothing to say makes no sound, by Enter or by the button.
+            heard.Clear();
+            page.Chat.Type("");
+            Click(ui, page.Chat.SendButton);
+            page.Chat.Type("    ");
+            Click(ui, page.Chat.SendButton);
+            Assert.Empty(heard);
+            Assert.Equal(2, host.Chat.Count);
+        }
+        finally { GlSounds.Heard = null; }
     }
 
     [Fact]

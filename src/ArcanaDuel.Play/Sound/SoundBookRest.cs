@@ -367,6 +367,10 @@ public static partial class SoundBook
                 // 6 dB down at 120 ms, gone at about 190 ms; a light sound under the music. Made here from those numbers, nothing taken from it.
                 t.Tone(0, 0.23, Still(700), 1.0, BeepShape);
                 return t.Done(0, 0.06);
+            case Sfx.ChatSent:      // a line goes out: two soft bell notes, the second a fourth up, quieter than a click
+                t.Bell(0, N(84), 0.22, 0.22, 0.3);
+                t.Bell(0.07, N(89), 0.3, 0.2, 0.3);
+                return t.Done(0.12, 0.07);
             default:
                 throw new ArgumentOutOfRangeException(nameof(what), what, "No recipe for this sound.");
         }
