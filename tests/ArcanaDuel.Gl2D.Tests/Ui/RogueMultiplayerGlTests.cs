@@ -565,6 +565,31 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var plan = host.Session!.Plan;
         Assert.Equal(new[] { "Ben", "RoosterCat" }, plan.SideA.Concat(plan.SideB).Select(s => s.Person).Order().ToArray());
         Assert.Equal(0, host.MultiView!.Scores.Sum(s => s.Score.Total));                    // entering the room gave no point
+
+        // The room pays its winner like a normal duel: gold, XP and a card pick before the map. CONTROL: the loser goes straight to the map with nothing.
+        Sketch.Answer = _ => true;
+        var before = host.MultiRun!;
+        Assert.True(Pump(() => ((DuelScreen)host.Current).InputShown || ((DuelScreen)guest.Current).InputShown, host, guest));
+        var (loser, winner) = ((DuelScreen)host.Current).InputShown ? (host, guest) : (guest, host);
+        ClickElement(loser, ((DuelScreen)loser.Current).FleeButton);
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Boons for the round" } && guest.Current is RogueBoardPage { Title: "Boons for the round" }, host, guest));
+        ClickElement(winner, ((RogueBoardPage)winner.Current).Buttons.Values.First());
+        Pump(() => false, 0.3, host, guest);
+        ClickElement(loser, ((RogueBoardPage)loser.Current).Buttons.Values.First());
+        Assert.True(Pump(() => winner.Current is RewardPickPage && loser.Current is RunMapPage, host, guest), $"the winner picks a card: {winner.CurrentRoute} / {loser.CurrentRoute}");
+        Assert.True(winner.MultiRun!.Gold > 0 && winner.MultiRun.Level > before.Level);
+        Assert.Equal((0, before.Level), (loser.MultiRun!.Gold, loser.MultiRun.Level));
+        for (int guard = 0; winner.Current is RewardPickPage page && guard < 30; guard++)
+        {
+            if (page.IsPack) { page.ChoosePackKind(page.PackKindButtons.Keys.First()); ClickElement(winner, page.ContinueButton!); }
+            else if (page.Cards.Count == 0) ClickElement(winner, page.ContinueButton!);
+            else page.Take(0);
+        }
+        Assert.Equal(AppRouter.Route.RunMap, winner.CurrentRoute);                           // back on the map, not at the gate again
+        int id = winner.Lobby!.Me.Id;
+        Assert.True(Pump(() => winner.MultiView!.Me.Collection.Values.Sum() == winner.MultiRun!.Collection.Values.Sum(), host, guest), "the picked cards are in the run the lobby holds");
+        Assert.Equal((winner.MultiRun!.Gold, winner.MultiRun.Level), loser.MultiView!.Party.Where(m => m.Id == id).Select(m => (m.Gold, m.Level)).Single());      // and the other computer sees the same pay
+        Assert.Equal(ContestPhase.Running, winner.MultiView!.Contest);
     }
 
     [Fact]

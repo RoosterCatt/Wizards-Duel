@@ -402,6 +402,39 @@ public sealed class RogueMultiplayerScreenTests : IDisposable
                 Assert.Equal(2, plan.SideA.Concat(plan.SideB).Count(s => !string.IsNullOrEmpty(s.Person)));
                 Assert.Single(plan.SideA);
                 Assert.Single(plan.SideB);
+
+                // The room pays its winner like a normal duel: gold, XP and a card pick before the map. CONTROL: the loser goes straight to the map with nothing.
+                var before = host.MultiView!.Me;
+                Sta.Pump(() => false, TimeSpan.FromSeconds(0.5));
+                host.Session!.Flee();
+                Assert.True(Sta.Pump(() => host.Content is RogueBoardPage { Title: "Boons for the round" } && guest.Content is RogueBoardPage { Title: "Boons for the round" }, Wait), "both get the boon page");
+                void PickFirstBoon(MainWindow w)
+                {
+                    var page = (FrameworkElement)w.Content;
+                    Sta.Layout(page, 1280, 720);
+                    Click(All<ButtonBase>(page).First(b => Id(b).StartsWith("Boon_", StringComparison.Ordinal)));
+                }
+                PickFirstBoon(guest);
+                Sta.Pump(() => false, TimeSpan.FromSeconds(0.3));
+                PickFirstBoon(host);
+                Assert.True(Sta.Pump(() => guest.Content is RewardPickPage && host.Content is RunMapPage, Wait), "the winner picks a card, the loser is on the map");
+                Assert.True(guest.MultiView!.Me.Gold > 0 && guest.MultiView.Me.Level > before.Level);
+                Assert.Equal((0, before.Level), (host.MultiView!.Me.Gold, host.MultiView.Me.Level));
+                for (int guard = 0; guest.Content is RewardPickPage page && guard < 30; guard++)
+                {
+                    if (page.IsPack)
+                    {
+                        Sta.Layout(page, 1280, 720);
+                        Click(All<ButtonBase>(page).First(b => Id(b).StartsWith("RewardPack_", StringComparison.Ordinal)));
+                        Press(guest, "RewardTakeAll");
+                    }
+                    else if (page.Cards.Count == 0) Press(guest, "RewardContinue");
+                    else page.Take(0);
+                }
+                Assert.IsType<RunMapPage>(guest.Content);                                           // back on the map, not at the gate again
+                int id = guest.Lobby!.Me.Id;
+                Assert.True(Sta.Pump(() => host.Lobby!.ContestState!.RunOf(id).Collection.Values.Sum() == guest.Lobby!.ContestState!.RunOf(id).Collection.Values.Sum()
+                    && host.Lobby.ContestState.RunOf(id).Collection.Values.Sum() > before.Collection.Values.Sum(), Wait), "the other computer holds the picked cards too");
             }
             finally { guest.SaveAndClose(); host.SaveAndClose(); }
         });
