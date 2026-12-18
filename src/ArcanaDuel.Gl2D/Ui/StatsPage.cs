@@ -70,6 +70,10 @@ public sealed class StatsPage : ScreenPage
         if (stats.All.Duels == 0)
         {
             body = PageParts.Text("No duels yet. Your first one shows up here as soon as it is over.", 22, Palette.Paper);
+            var rogue = RoguelikePanel(player.Runs);      // no duels: the Roguelike panel is still there (runs are no duels)
+            rogue.HorizontalAlignment = HorizontalAlignment.Center;
+            rogue.Margin = new Thickness(0, 16, 0, 0);
+            body = new StackPanel { Children = { body, rogue } };
         }
         else
         {
@@ -181,6 +185,27 @@ public sealed class StatsPage : ScreenPage
                 b.Children.Add(Line(this.spells.GetValueOrDefault(id)?.SchoolId ?? "", SpellName(id), PageParts.Count(casts, "cast")));
             yield return favourite;
         }
+
+        yield return RoguelikePanel(player.Runs);
+    }
+
+    /// <summary>The "Roguelike" panel (item 14): what the player's finished solo runs add up to, or "No runs yet.". The twin of the WPF page's.</summary>
+    internal static Border RoguelikePanel(IReadOnlyList<RunRecord>? runs)
+    {
+        var (panel, body) = PageParts.Panel("Roguelike", PanelWidth);
+        var s = RunHistoryStats.Of(runs);
+        if (s.Runs == 0)
+        {
+            body.Children.Add(PageParts.Text("No runs yet.", 15, Palette.Paper, bottom: 4));
+            return panel;
+        }
+        body.Children.Add(Pair("Runs finished", N(s.Runs)));
+        body.Children.Add(Pair("Runs cleared", N(s.Cleared)));
+        body.Children.Add(Pair("Best floor", N(s.BestFloor)));
+        body.Children.Add(Pair("Best level", N(s.BestLevel)));
+        foreach (var school in s.Schools.Take(MaxLines))
+            body.Children.Add(Line(school.School, Palette.SchoolName(school.School), $"{PageParts.Count(school.Runs, "run")}, {school.Cleared} cleared"));
+        return panel;
     }
 
     private string SpellName(string? id) => id is not null && spells.TryGetValue(id, out var s) ? s.FullName : "a card that is gone";

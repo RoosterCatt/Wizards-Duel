@@ -5,7 +5,9 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Sound;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Sound;
 
 namespace ArcanaDuel.App.Ui;
 
@@ -156,7 +158,7 @@ internal sealed class ChatView : DockPanel
     internal void Send()
     {
         if (_lobby is null || !_box.IsEnabled) return;
-        if (Lobby.CleanChat(_box.Text) is { } text) _lobby.Say(_channel, text);
+        if (Lobby.CleanChat(_box.Text) is { } text) { _lobby.Say(_channel, text); Sounds.Play(Sfx.ChatSent); }
         _box.Clear();
     }
 

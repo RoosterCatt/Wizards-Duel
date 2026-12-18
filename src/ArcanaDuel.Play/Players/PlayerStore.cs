@@ -25,6 +25,10 @@ public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRe
     /// (<see cref="PlayerStore.RecordGearSet"/>). A file from before this field has none.</summary>
     public IReadOnlyList<string> GearSetsWorn { get; init; } = Array.Empty<string>();
 
+    /// <summary>Every solo roguelike run they finished, won, lost or ended, oldest first (<see cref="PlayerStore.Add(Player, RunRecord, out bool)"/>, <see cref="RunHistoryStats"/>).
+    /// A file from before this field has none.</summary>
+    public IReadOnlyList<RunRecord> Runs { get; init; } = Array.Empty<RunRecord>();
+
     /// <summary>What a later version of the game saved here. All versions share the file, so it is written back as it was.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
 }
@@ -94,6 +98,10 @@ public sealed class PlayerStore
     /// <summary>Adds a finished tournament and saves it, like a duel.</summary>
     public Player Add(Player player, TournamentRecord tournament, out bool saved) =>
         Change(player, now => now with { Tournaments = (now.Tournaments ?? Array.Empty<TournamentRecord>()).Append(tournament).ToArray() }, out saved);
+
+    /// <summary>Adds a finished solo roguelike run and saves it, like a duel. It touches nothing else of the player: no duel, badge or duel statistic.</summary>
+    public Player Add(Player player, RunRecord run, out bool saved) =>
+        Change(player, now => now with { Runs = (now.Runs ?? Array.Empty<RunRecord>()).Append(run).ToArray() }, out saved);
 
     /// <summary>Saves the badge and trims they chose, like a duel.</summary>
     public Player Dress(Player player, string? badge, IReadOnlyDictionary<string, string>? looks, out bool saved) =>

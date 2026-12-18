@@ -5,11 +5,13 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
+using ArcanaDuel.App.Sound;
 using ArcanaDuel.App.Ui;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Sound;
 
 namespace ArcanaDuel.App.Tests;
 
@@ -187,6 +189,45 @@ public sealed class ModesPageTests : IDisposable
             Assert.Equal(expected, guestPage.PlayerNames);
         }
         finally { foreach (var g in guests) g.Dispose(); }
+    });
+
+    [Fact]
+    public void Chat_Send_chimes_only_when_a_line_is_really_sent() => Sta.Run(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        using var host = HostLobbyNamed("Zed");
+        using var ben = GuestOf(host, "Ben");
+        var heard = new List<Sfx>();
+        Sounds.Heard = cue => heard.Add(cue.Id.What);
+        try
+        {
+            Assert.True(Sta.Pump(() => host.State.People.Count == 2, Wait));
+            var page = new ModesPage(host, null, Pack);
+            Sta.Layout(page, 1280, 720);
+            var chat = Sta.Descendants(page).OfType<ChatView>().Single();
+
+            chat.Type("hello Ben");
+            chat.Send();                                                                              // Enter goes through Send
+            Assert.Equal(new[] { Sfx.ChatSent }, heard);
+
+            // The Send button goes through Send as well.
+            chat.Type("again");
+            var send = Sta.Descendants(chat).OfType<ActionButton>().Single(b => AutomationProperties.GetAutomationId(b) == "ChatLobbySend");
+            send.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(new[] { Sfx.ChatSent, Sfx.ChatSent }, heard);
+
+            // CONTROLS: nothing to say makes no sound (empty, only spaces), and a chat with no lobby neither.
+            heard.Clear();
+            chat.Type("");
+            chat.Send();
+            chat.Type("     ");
+            chat.Send();
+            var nobody = new ChatView(ChatChannel.Lobby);
+            nobody.Type("hello?");
+            nobody.Send();
+            Assert.Empty(heard);
+        }
+        finally { Sounds.Heard = null; }
     });
 
     [Fact]

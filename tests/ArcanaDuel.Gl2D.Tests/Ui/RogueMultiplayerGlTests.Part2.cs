@@ -440,6 +440,7 @@ public sealed partial class RogueMultiplayerGlTests
         SetRunOn(host.Lobby!, 0, r => r with { Done = r.Done.Append(boss.Id).ToArray() });
         Force(host, s => SetOver(s, cleared: true));
         Assert.True(Pump(() => store.Find("RoosterCat")!.RogueFloorsCleared == 1, host), "the floor cleared was credited at the end of the run");
+        Assert.Empty(store.Find("RoosterCat")!.Runs ?? Array.Empty<RunRecord>());      // item 14, CONTROL: a run with others ended and cleared, and the solo run record is not written for it
     }
 
     [Fact]
@@ -461,6 +462,8 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.True(Pump(() => hostPlayers.Find("RoosterCat")!.RogueFloorsCleared == 1, host, guest), "the host's floor was credited");
         Pump(() => false, 0.3, host, guest);
         Assert.Equal(0, guestPlayers.Find("Ben")!.RogueFloorsCleared);               // each computer records only its own wizard
+        Assert.Empty(hostPlayers.Find("RoosterCat")!.Runs ?? Array.Empty<RunRecord>());      // item 14, CONTROL: no solo run record for a run with others, credited or not
+        Assert.Empty(guestPlayers.Find("Ben")!.Runs ?? Array.Empty<RunRecord>());
     }
 
     // ---------------------------------------------------------------- G24: the pool's "reward every N" in a competitive run

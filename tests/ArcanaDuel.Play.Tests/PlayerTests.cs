@@ -139,6 +139,70 @@ public sealed class PlayerTests : IDisposable
         Assert.Empty(new PlayerStore(Path.Combine(_folder, "nowhere")).All());
     }
 
+    // ---- roguelike runs (item 14) ----
+
+    private static RunRecord FinishedRun(string school = "fire", int arc = 1, int level = 20, bool cleared = false) =>
+        new() { WhenUtc = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc), School = school, Arc = arc, RowsDone = 7, NodesDone = 7, Level = level, Gold = 345, Cleared = cleared };
+
+    [Fact]
+    public void A_run_is_saved_with_the_player_and_read_back_whole_and_nothing_else_changes()
+    {
+        var made = Store.SignIn("Tester", out _)!;
+        var withDuel = Store.Add(made, new DuelRecord { School = "fire" }, out _);
+        Assert.Empty(made.Runs);                                                              // control: a new player has none
+
+        var after = Store.Add(withDuel, FinishedRun("ice", 2, 61, cleared: true), out bool saved);
+        Assert.True(saved);
+        after = Store.Add(after, FinishedRun("fire", 1, 20), out _);
+        var read = new PlayerStore(_folder).Find("Tester")!;
+        Assert.Equal(2, read.Runs.Count);
+        Assert.Equal(FinishedRun("ice", 2, 61, cleared: true), read.Runs[0] with { FromLater = null });
+        Assert.Equal(FinishedRun("fire", 1, 20), read.Runs[1] with { FromLater = null });              // oldest first
+        Assert.Equal(("ice", 2, 7, 7, 61, 345, true), (read.Runs[0].School, read.Runs[0].Arc, read.Runs[0].RowsDone, read.Runs[0].NodesDone, read.Runs[0].Level, read.Runs[0].Gold, read.Runs[0].Cleared));
+        Assert.Equal(after.Runs.Count, read.Runs.Count);
+
+        // A run is no duel: the duels, their statistics and the other fields are as before.
+        Assert.Single(read.Duels);
+        Assert.Equal(1, read.Stats.All.Duels);
+        Assert.Equal((withDuel.RogueFloorsCleared, withDuel.GearSetsWorn.Count, withDuel.Badge), (read.RogueFloorsCleared, read.GearSetsWorn.Count, read.Badge));
+        Assert.Null(read.Tournaments);
+    }
+
+    [Fact]
+    public void A_player_file_from_before_has_no_runs_and_still_loads_and_a_later_runs_field_is_written_back()
+    {
+        Store.Add(Store.SignIn("Old", out _)!, new DuelRecord { School = "fire" }, out _);
+        string path = Path.Combine(_folder, "player-old.json");
+
+        // As an older game wrote it (no "runs" at all), and with "runs": null: both load with no runs, and a run can be added.
+        foreach (string patch in new[] { "remove", "null" })
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            node.Remove("runs");
+            if (patch == "null") node["runs"] = null;
+            File.WriteAllText(path, node.ToJsonString());
+            var loaded = new PlayerStore(_folder).Find("Old")!;
+            Assert.Single(loaded.Duels);
+            Assert.Empty(loaded.Runs ?? Array.Empty<RunRecord>());
+            Assert.Equal(0, RunHistoryStats.Of(loaded.Runs).Runs);
+            var after = Store.Add(loaded, FinishedRun(), out bool saved);
+            Assert.True(saved);
+            Assert.Single(new PlayerStore(_folder).Find("Old")!.Runs);
+            Assert.Single(after.Runs);
+            Assert.Single(after.Duels);
+        }
+
+        // A field of a LATER version inside a run record is kept when the file is written again.
+        var raw = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        raw["runs"]![0]!["laterToo"] = "x";
+        File.WriteAllText(path, raw.ToJsonString());
+        Store.Add(Store.Find("Old")!, FinishedRun("ice"), out _);
+        using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        var runs = file.RootElement.GetProperty("runs");
+        Assert.Equal(2, runs.GetArrayLength());
+        Assert.Equal("x", runs[0].GetProperty("laterToo").GetString());
+    }
+
     // ---- counting ----
 
     private static readonly Spell Bolt = Attack("fire.bolt", "Bolt", "fire", 2, 100, 200);
