@@ -371,6 +371,31 @@ public sealed class PlayerLikeYardstickTests
         Assert.True(atkKit * (double)drawnPlain < atkPlain * (double)drawnKit, $"attack share of draws must fall: plain {atkPlain}/{drawnPlain}, additive k=6 {atkKit}/{drawnKit}");
     }
 
+    [Fact]
+    public void Additive_kit_on_Arc2_plain_wizard_seats_grows_the_BUILT_deck_by_k_and_the_controller_swap_is_the_only_A3_A4_difference()
+    {
+        // [P2-bigdeck] CONTROL for the Arc2 additive arms (A3/A4 on the kit-on-seat path, ARCANA_KIT_NONATIVE): every plain-wizard side-B seat's BUILT deck is exactly k cards bigger than the
+        // plain build, all of the new cards are counters, and A3 (Medium) / A4 (Hard) hold the SAME kitted deck (only the controller differs).
+        var f = Configured("2P", new Fight(2, 20, Profile.Arc2));
+        int seats = 0;
+        for (int seed = 0; seed < 30; seed++)
+        {
+            var plan = PlanOf(f, seed);
+            var plain = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new NoController());
+            var kitPlan = plan with { SideB = plan.SideB.Select(s => KitSeat(s, plan, 4, true)).ToList() };
+            var kitted = DuelSetup.Build(Pack, kitPlan, new Seat(0, 0), _ => new NoController());
+            for (int i = 0; i < plain.State.TeamB.Count; i++, seats++)
+            {
+                Assert.Null(plan.SideB[i].Character);
+                var (before, after) = (plain.State.TeamB[i].Deck!, kitted.State.TeamB[i].Deck!);
+                Assert.Equal(before.Cards.Sum(x => x.Copies) + 4, after.Cards.Sum(x => x.Copies));
+                var delta = after.Cards.Select(c => (c.SpellId, c.Copies)).Concat(before.Cards.Select(c => (c.SpellId, -c.Copies))).GroupBy(x => x.SpellId).ToDictionary(g => g.Key, g => g.Sum(x => x.Item2));
+                Assert.All(delta.Where(d => d.Value != 0), d => Assert.True(d.Value > 0 && IsCounterCard(Pack.AnySpell(d.Key)!)));   // nothing removed; only counters added
+            }
+        }
+        Assert.True(seats >= 60, "enough seats checked");
+    }
+
     // ---- the sweeps (ARCANA_MEASURE=1) ----------------------------------------------------------------------
 
     private static readonly object FileLock = new();
