@@ -107,12 +107,14 @@ public sealed class PlayerLikeYardstickTests
     }
 
     private static Played Play(Fight f, int seed, PlayerLike party, Enemy enemy,
-        IReadOnlyDictionary<string, HabitPrior>? enemyPriorsBySchool = null, int kit = -1)
+        IReadOnlyDictionary<string, HabitPrior>? enemyPriorsBySchool = null, int kit = -1, bool native = false)
     {
         var plan = PlanOf(f, seed);
         // [P2-counters STEP 3] kit >= 0 = the enemy decks go through the kit path (kit 0 = the path with an empty kit, a CONTROL that must equal -1 = the plain build); the ONLY difference between arms: same seats, seeds, party, dice.
-        var buildPack = kit >= 0 ? KitPackFor(kit, f.NodeLevel, plan.Format) : Pack;
-        if (kit >= 0) plan = plan with { SideB = plan.SideB.Select(s => KitSeat(s, plan, kit)).ToList() };
+        // native = the PRODUCTION injection (plain-wizard seats only): each side-B seat is just set to Difficulty.Hard and DuelSetup.Build itself applies HardCounterKit and makes the HardAiController (no manual kit, no pack copy, no controller swap).
+        var buildPack = kit >= 0 && !native ? KitPackFor(kit, f.NodeLevel, plan.Format) : Pack;
+        if (kit >= 0 && !native) plan = plan with { SideB = plan.SideB.Select(s => KitSeat(s, plan, kit)).ToList() };
+        if (native) plan = plan with { SideB = plan.SideB.Select(s => s with { Difficulty = Difficulty.Hard }).ToList() };
         var built = DuelSetup.Build(buildPack, plan, new Seat(0, 0), _ => new NoController());
         var state = built.State;
         var controllers = new Dictionary<Combatant, IDuelController>(built.Controllers);
@@ -120,7 +122,7 @@ public sealed class PlayerLikeYardstickTests
         // Medium (the plan's own DuelistAiController) stays as built; Hard replaces it seat for seat on the same wizards and decks.
         // enemyPriorsBySchool is the MEMORY column only: when null the ctor's priors arg is null, so Hard is byte-identical to the
         // no-prior Hard; when given, every Hard enemy is seeded with a prior for each PARTY wizard, keyed by that wizard's school.
-        if (enemy == Enemy.Hard)
+        if (enemy == Enemy.Hard && !native)
             foreach (var b in state.TeamB)
                 controllers[b] = new HardAiController(Candidates(b), enemyPriorsBySchool is null ? null
                     : state.TeamA.Where(a => a.AsMinion is null).ToDictionary(a => a, a => enemyPriorsBySchool[a.OwnSchoolId]));
@@ -158,13 +160,13 @@ public sealed class PlayerLikeYardstickTests
     }
 
     private static CellResult Cell(Fight f, int firstSeed, int n, PlayerLike party, Enemy enemy,
-        IReadOnlyDictionary<string, HabitPrior>? enemyPriorsBySchool = null, int kit = -1)
+        IReadOnlyDictionary<string, HabitPrior>? enemyPriorsBySchool = null, int kit = -1, bool native = false)
     {
         int enemyWins = 0, partyWins = 0, draws = 0; long lost = 0, rounds = 0, enemies = 0, foeNoDmg = 0, foeCasts = 0, foeCounters = 0;
         var sigs = new string[n];
         Parallel.For(0, n, i =>
         {
-            var p = Play(f, firstSeed + i, party, enemy, enemyPriorsBySchool, kit);
+            var p = Play(f, firstSeed + i, party, enemy, enemyPriorsBySchool, kit, native);
             Interlocked.Add(ref foeNoDmg, p.Foes.NoDmg); Interlocked.Add(ref foeCasts, p.Foes.Casts); Interlocked.Add(ref foeCounters, p.Foes.Counters);
             if (p.Outcome.Winner is null) Interlocked.Increment(ref draws);
             else if (p.Outcome.Winner == p.State.TeamA) Interlocked.Increment(ref partyWins);
@@ -417,14 +419,55 @@ public sealed class PlayerLikeYardstickTests
         string arm = Environment.GetEnvironmentVariable("ARCANA_KIT_ARM") ?? "A4";
         int k = arm is "A3" or "A4" ? int.Parse(Environment.GetEnvironmentVariable("ARCANA_KIT_K") ?? "4") : -1;   // -1 = the plain build (A1/A2)
         var enemy = arm is "A2" or "A4" ? Enemy.Hard : Enemy.Medium;
+        // ARCANA_KIT_PROFILE: "1" (default, unset) = Arc1, the authored CHARACTER enemies (kit forced on via a pack copy); "2" = Arc2, plain-wizard enemies with a real SeatPlan.Deck,
+        // 2P cell only, node level ARCANA_KIT_NODE (default 20: a node-50 fight is lost by the party ~100%, node 20 puts the Medium enemy at 36-54% for all five types, N=100). There A4 goes through the PRODUCTION injection (native: each side-B seat set to Difficulty.Hard, DuelSetup.Build itself kits it and makes the controller).
+        bool arc2 = (Environment.GetEnvironmentVariable("ARCANA_KIT_PROFILE") ?? "1") == "2";
+        if (arc2 && cell != "2P") throw new InvalidOperationException("ARCANA_KIT_PROFILE=2 is the 2P cell only.");
+        bool native = arc2 && arm == "A4";
+        if (native && k != HardCounterKit.DefaultSize) throw new InvalidOperationException($"The production injection kits {HardCounterKit.DefaultSize} cards: ARCANA_KIT_K must be {HardCounterKit.DefaultSize} for A4 on Arc2.");
         var sb = new StringBuilder();
         foreach (var t in Types)
         {
-            var f = cell == "2P" ? TwoParty(t) : OneVOne(t);
-            var r = Cell(f, First, N, t, enemy, null, k);
-            sb.AppendLine($"KITARM|{cell}|{arm}|{Math.Max(k, 0)}|{t}|{N}|{r.EnemyPct:F2}|{r.DrawPct:F2}|{r.Lost:F3}|{r.FoeNoDmg:F2}|{r.FoeCasts:F2}|{r.FoeCounters:F2}|{r.Rounds:F2}|{First}");
+            var f = arc2 ? Configured("2P", new Fight(2, int.Parse(Environment.GetEnvironmentVariable("ARCANA_KIT_NODE") ?? "20"), Profile.Arc2, PartyLevel: t == PlayerLike.Medium ? 25 : 0))
+                : cell == "2P" ? TwoParty(t) : OneVOne(t);
+            if (native)
+            {
+                // The kit really fired through DuelSetup.Build, on EVERY seed of this sweep: count the seats, the ones kitted, the ones skipped for a null deck.
+                int seats = 0, kitted = 0, noDeck = 0;
+                for (int seed = First; seed < First + N; seed++) { var (s, kd, nd) = NativeKitFired(f, seed, k); seats += s; kitted += kd; noDeck += nd; }
+                sb.AppendLine($"KITFIRED|{t}|seeds {First}..{First + N - 1}|side-B seats {seats}|kitted {kitted}|skipped (null deck) {noDeck}");
+            }
+            var r = Cell(f, First, N, t, enemy, null, k, native);
+            sb.AppendLine($"KITARM|{cell}{(arc2 ? "-Arc2" : "")}|{arm}|{Math.Max(k, 0)}|{t}|{N}|{r.EnemyPct:F2}|{r.DrawPct:F2}|{r.Lost:F3}|{r.FoeNoDmg:F2}|{r.FoeCasts:F2}|{r.FoeCounters:F2}|{r.Rounds:F2}|{First}");
         }
         Emit(sb.ToString().TrimEnd());
+    }
+
+    /// <summary>The kit-fired-natively proof for one seed (Arc2 plain wizards): build the plan unkitted (A1) and with every side-B seat set to Difficulty.Hard (the real DuelSetup injection, A4); each built
+    /// side-B wizard of the second must hold a counter card the first lacks, hold a HardAiController, have the same main-card count, and hold exactly the deck the A3 path (HardCounterKit.Apply on the seat deck)
+    /// gives, so A3 and A4 differ only in the controller. A seat with a null Deck is skipped and counted. Returns (seats, kitted, skipped).</summary>
+    private static (int Seats, int Kitted, int NoDeck) NativeKitFired(Fight f, int seed, int kit)
+    {
+        var plan = PlanOf(f, seed);
+        var plain = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new NoController());
+        var hard = DuelSetup.Build(Pack, plan with { SideB = plan.SideB.Select(s => s with { Difficulty = Difficulty.Hard }).ToList() }, new Seat(0, 0), _ => new NoController());
+        int kitted = 0, noDeck = 0;
+        for (int i = 0; i < plan.SideB.Count; i++)
+        {
+            var seat = plan.SideB[i];
+            Assert.Null(seat.Character);                                                                  // Arc2 enemies are plain wizards, not authored characters
+            if (seat.Deck is null) { noDeck++; continue; }
+            var (before, after) = (plain.State.TeamB[i].Deck!, hard.State.TeamB[i].Deck!);
+            Assert.IsType<DuelistAiController>(plain.Controllers[plain.State.TeamB[i]]);
+            Assert.IsType<HardAiController>(hard.Controllers[hard.State.TeamB[i]]);
+            Assert.Equal(before.Cards.Sum(x => x.Copies), after.Cards.Sum(x => x.Copies));
+            Assert.True(CounterCopies(after) > CounterCopies(before), $"seed {seed} seat {i}: the production build added no counter card");
+            var expected = KitSeat(seat, plan, kit).Deck!;
+            Assert.Equal(expected.Cards.OrderBy(c => c.SpellId, StringComparer.Ordinal).Select(c => (c.SpellId, c.Copies)),
+                after.Cards.OrderBy(c => c.SpellId, StringComparer.Ordinal).Select(c => (c.SpellId, c.Copies)));   // the production kit IS HardCounterKit.Apply(seat deck, DefaultSize)
+            kitted++;
+        }
+        return (plan.SideB.Count, kitted, noDeck);
     }
 
     /// <summary>Prints the kitted decks the roguelike enemies of the 2P cell actually field (cards swapped out / in per character and kit size), for the doc's examples.</summary>
