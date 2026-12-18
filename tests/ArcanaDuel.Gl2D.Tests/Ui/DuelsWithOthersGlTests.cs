@@ -648,6 +648,41 @@ public sealed class DuelsWithOthersGlTests : IDisposable
     }
 
     [Fact]
+    public async Task A_take_back_goes_on_from_the_time_that_was_left_not_from_the_full_time()
+    {
+        // User 2026-12-18: taking a pick back must not reset the turn clock. While a pick is held the clock stands still like Pause (the held time does
+        // not count), and after the take-back it goes on from what was left. The clock is the virtual one of the router, so the seconds are exact.
+        // RUN control (the clock fix reverted in TickClock / Pump, the test seen to fail): the old code restarted from the full time (after == Turn), and
+        // counting the held time would leave about 4 seconds less: the window [before - 1, before] fails both.
+        var (router, _, guest, screen) = await StartWithOthers(pve: true, Path.Combine(folder, "retake"));
+        var session = router.Session!;
+        int Turn = session.TurnSeconds;
+        Assert.True(Turn > 10, $"the duel runs on a turn clock ({Turn})");
+        void Advance(double seconds)
+        {
+            int frames = (int)Math.Round(seconds / 0.05), n = 0;
+            Assert.True(Pump(() => n++ >= frames, 20, router, guest.Pump), "the frames did not run");
+        }
+
+        Assert.True(Pump(() => screen.InputShown && session.IsChoosing && screen.ClockLeft > 0, 20, router, guest.Pump), "it never became the host's turn");
+        Advance(2);
+        int before = screen.ClockLeft;
+        Assert.InRange(before, Turn - 4, Turn - 1);                                 // the clock ran: some seconds are gone, not all
+
+        ClickElement(router, screen.PassButton);
+        Assert.True(screen.HeldPick);
+        Advance(3);                                                                 // held for 3 more seconds: they must not count
+        Assert.True(screen.HeldPick);
+        ClickElement(router, screen.TakeBackButton);
+        Assert.False(screen.HeldPick);
+        Advance(0.3);
+        int after = screen.ClockLeft;
+
+        Assert.NotEqual(Turn, after);                                               // not reset to the full time
+        Assert.InRange(after, before - 1, before);                                  // and not reduced by the 3 held seconds
+    }
+
+    [Fact]
     public async Task A_teammates_pick_shows_on_their_plate_while_the_person_here_is_still_choosing()
     {
         // RUN control: in DuelScreen.ShowRing pass null instead of the live previews (and in RefreshPreviews): the plate stays empty and the final assert fails.
