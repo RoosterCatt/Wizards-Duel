@@ -193,12 +193,14 @@ public sealed class PlayerLikeYardstickTests
     // [P2-bigdeck] ARCANA_KIT_ADD=1 switches both kit call sites below (KitPackFor, KitSeat) to HardCounterKit's ADDITIVE mode (counters added on
     // top, deck grows by k) instead of the swap. Read once; the production (native) DuelSetup path is unaffected and never additive.
     private static readonly bool Additive = Environment.GetEnvironmentVariable("ARCANA_KIT_ADD") == "1";
+    // [P2-bigdeck variant] ARCANA_KIT_MENU=weakness fills every kit slot from the Weakness archetype (the supervisor's one most-promising variant). Constant per process, so the KitPacks cache is safe; default false leaves every gate/pin unchanged.
+    private static readonly bool WeaknessOnly = Environment.GetEnvironmentVariable("ARCANA_KIT_MENU") == "weakness";
 
     private static ContentPack KitPackFor(int kit, int nodeLevel, DuelFormat format, bool? add = null) => KitPacks.GetOrAdd((kit, nodeLevel, format, add ?? Additive), key =>
         Pack with
         {
             Characters = Pack.Characters.Select(def => def.Build.Deck is { } d && def.Roguelike is not null
-                ? def with { Build = def.Build with { Deck = HardCounterKit.Apply(Pack, DeckRules.CapCharacterDeck(Pack, d, key.Level), def.Build.SchoolId, key.Format, key.Level, key.Kit, key.Add) } }
+                ? def with { Build = def.Build with { Deck = HardCounterKit.Apply(Pack, DeckRules.CapCharacterDeck(Pack, d, key.Level), def.Build.SchoolId, key.Format, key.Level, key.Kit, key.Add, WeaknessOnly) } }
                 : def).ToList(),
         });
 
@@ -206,7 +208,7 @@ public sealed class PlayerLikeYardstickTests
     // level box number is above the node level and top the deck up with filler, so the arm would hold fewer than k counters (found by the k-counter assertion, k=6, ice).
     private static SeatPlan KitSeat(SeatPlan s, DuelPlan plan, int kit, bool? add = null) =>
         s.Character is not null ? s with { CardLevelCap = null }
-        : s.Deck is not null && s.School is { } school ? s with { Deck = HardCounterKit.Apply(Pack, s.Deck, school, plan.Format, s.Level ?? plan.Level, kit, add ?? Additive) }
+        : s.Deck is not null && s.School is { } school ? s with { Deck = HardCounterKit.Apply(Pack, s.Deck, school, plan.Format, s.Level ?? plan.Level, kit, add ?? Additive, WeaknessOnly) }
         : s;
 
     /// <summary>A counter card in the sense of <see cref="HardCounterKit"/>'s menu (weakness / mirror prism / pierce skewer / dispel-next / steal / dispel). Mirrors its own matcher.</summary>
