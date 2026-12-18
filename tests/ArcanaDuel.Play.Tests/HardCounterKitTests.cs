@@ -195,26 +195,44 @@ public sealed class HardCounterKitTests
         var party = new[] { "fire", "ice" }.Select((s, k) => new CoopPlayer(Runs.New(seed, s, 2, Pack), $"p{k}")).ToArray();
         var node = new MapNode(3, 3, 1, EventKind.Duel, 30, Array.Empty<int>());
         var basePlan = RunCoop.CoopDuel(party, node, Pack).Plan;
-        // Grow each plain-wizard enemy deck by an additive kit of 4 (a character seat has a null SeatPlan.Deck and is left as-is), and make the side Hard
-        // like the swap mirror. The production native swap in DuelSetup still runs on the grown deck but no-ops/clamps against the 60-card cap; the point
-        // is that the ADDITIVE-grown deck survives the real build + online-start path and runs.
-        var plan = basePlan with
+
+        // PURE additive: keep every enemy seat MEDIUM (never Hard) so DuelSetup's production SWAP kit never fires and the grown deck is handed straight to
+        // MakeWizard. Difficulty does not affect school resolution or seat order, so the two plans are seat-for-seat comparable on the same seed.
+        SeatPlan Med(SeatPlan s) => s with { Difficulty = Difficulty.Medium };
+        var basePlanMed = basePlan with { SideB = basePlan.SideB.Select(Med).ToList() };
+        var addPlan = basePlan with
         {
             SideB = basePlan.SideB.Select(s => s.Deck is not null && s.School is { } sc
-                ? s with { Difficulty = Difficulty.Hard, Deck = HardCounterKit.Apply(Pack, s.Deck, sc, basePlan.Format, s.Level ?? basePlan.Level, 4, additive: true) }
-                : s with { Difficulty = Difficulty.Hard }).ToList(),
+                ? Med(s) with { Deck = HardCounterKit.Apply(Pack, s.Deck, sc, basePlan.Format, s.Level ?? basePlan.Level, 4, additive: true) }
+                : Med(s)).ToList(),
         };
-        Assert.True(plan.SideB.Count >= 2, "need a 2-seat enemy side for the start proof");
-        Assert.Contains(plan.SideB, s => s.Deck is not null);   // at least one plain-wizard seat was additive-kitted, so additive really fired
+        Assert.True(addPlan.SideB.Count >= 2, "need a 2-seat enemy side for the start proof");
+        Assert.Contains(addPlan.SideB, s => s.Deck is not null);   // at least one plain-wizard seat is additive-kitted, so additive really fires
 
-        var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new Passer());
-        Assert.Equal(plan.SideB.Count, built.State.TeamB.Count);
-        // The online start path validates the BUILT deck with CanBePlayed (not IsFine); a grown deck is expected to fail IsFine, so assert only CanBePlayed.
-        foreach (var b in built.State.TeamB.Where(c => c.Deck is not null))
-            Assert.True(DeckRules.CanBePlayed(Pack, b.Deck!, plan.Format, Lvl));
+        var baseBuilt = DuelSetup.Build(Pack, basePlanMed, new Seat(0, 0), _ => new Passer());
+        var built = DuelSetup.Build(Pack, addPlan, new Seat(0, 0), _ => new Passer());
+        Assert.Equal(addPlan.SideB.Count, built.State.TeamB.Count);
 
-        var engine = new DuelEngine(new SeededRandom(plan.Seed));
-        var outcome = engine.Run(built.State, built.Controllers, 6, plan.Format, built.StartingTeam, _ => { });
+        // Each built plain-wizard enemy deck is playable (the online start path uses CanBePlayed, not IsFine), AND its main-card count GREW through the real
+        // build path vs the un-kitted build — proof the additive deck survives MakeWizard->FillUp at this node level with no swap re-firing.
+        int grew = 0;
+        for (int i = 0; i < built.State.TeamB.Count; i++)
+        {
+            var deck = built.State.TeamB[i].Deck;
+            if (deck is null) continue;
+            Assert.True(DeckRules.CanBePlayed(Pack, deck, addPlan.Format, Lvl));
+            if (addPlan.SideB[i].Deck is not null)
+            {
+                int baseCount = DeckRules.Count(baseBuilt.State.TeamB[i].Deck!, false);
+                int builtCount = DeckRules.Count(deck, false);
+                Assert.True(builtCount > baseCount, $"seat {i}: additive deck did not grow through build (un-kitted {baseCount}, built {builtCount})");
+                grew++;
+            }
+        }
+        Assert.True(grew > 0, "at least one enemy seat grew via the additive kit through the real build path");
+
+        var engine = new DuelEngine(new SeededRandom(addPlan.Seed));
+        var outcome = engine.Run(built.State, built.Controllers, 6, addPlan.Format, built.StartingTeam, _ => { });
         Assert.NotNull(outcome);   // it ran the round cap without throwing
     }
 
