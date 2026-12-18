@@ -106,7 +106,7 @@ public static class RunCoop
     private static RunDuelPlan CoopBoss(Run shared, MapNode node, ContentPack pack, IReadOnlyList<string> bossIds, IReadOnlyList<SeatPlan> sideA, int partySize)
     {
         // The boss and its elite are content seats (their deck capped to the node level), boss first; its elite flag is false, every seat beside it is an elite.
-        var sideB = bossIds.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level }).ToList();
+        var sideB = bossIds.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level, ReshuffleWhenEmpty = true }).ToList();     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
         var elite = bossIds.Select((_, i) => i > 0).ToList();
         int extras = BossSeatCount(bossIds.Count, partySize) - bossIds.Count;
         if (extras > 0)

@@ -77,7 +77,7 @@ public static class RunDuels
         // [E9] A row-15 boon covers the arc's boss, so the player's boss seat carries its stat gear (PvE); null = unchanged.
         var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraGear = BoonGear(run, playerBoon) } };
         // [P1 note 3] The boss and its elite field only cards at or below the node level (their own boss spells excepted): the boss node is always above level 1, so never exempt.
-        var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level }).ToList();
+        var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level, ReshuffleWhenEmpty = true }).ToList();     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
         // The boss is the first seat; every seat beside it is an elite.
         return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), seats.Select((_, i) => i > 0).ToArray());
@@ -171,7 +171,9 @@ public static class RunDuels
                     }
                 }
             }
-            sideB.Add(seat);
+            // [N-duel item 13, user 2026-12-18 N-q5] Every PvE roguelike enemy seat (solo or co-op: RunCoop reuses this) reshuffles its discard when its deck runs dry. A PvP opponent stays unflagged
+            // (out of cards is a loss, as before): never running out would strengthen the computer in PvP, which only the user may order. After the rolls above: no roll moves.
+            sideB.Add(seat with { ReshuffleWhenEmpty = format == DuelFormat.PvE });
         }
         return (sideB, elite);
     }
