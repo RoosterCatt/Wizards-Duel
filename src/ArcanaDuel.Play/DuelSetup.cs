@@ -243,7 +243,17 @@ internal static class DuelSetup
                 // [E9] A roguelike boon's hidden stat piece, if any: appended so it is summed by the same aggregator as the worn gear (it carries no item cards). null = unchanged.
                 if (seats[i].ExtraGear is { Count: > 0 } extra)
                     gear = gear.Count == 0 ? extra : gear.Concat(extra).ToArray();
-                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
+                // [P2-counters / P2-bigdeck, user rulings 2026-12-17 "Yes, Hard only" + 2026-12-18 "Test a bigger deck"] A Hard computer enemy COULD get
+                // counter cards added to the deck handed to it (HardCounterKit; the plan's stored deck stays un-kitted, so IsSane validates that). BUT measuring
+                // every variant (swap, additive k=2/4/6, additive weakness-only) found NONE makes Hard beat player-likes more than Medium — they all cost win rate
+                // (swap ~-12, additive ~-2 to -5, weakness-only ~-7; docs/hard-ai-measurement-2026-12.md sections 10-11). So the SHIPPED kit size is 0: no deck
+                // change. Hard's counter-USE (HardAiController.TryCounters, Core) stays on and is the safe positive. Flip ShippedCounterKitSize (and pass `additive`)
+                // only if a future measured kit clears the +10 bar; the user decides.
+                const int ShippedCounterKitSize = 0;
+                var seatDeck = seats[i].Deck;
+                if (seatDeck is not null && seats[i].Person is null && seats[i].Difficulty == Difficulty.Hard && ShippedCounterKitSize > 0)
+                    seatDeck = HardCounterKit.Apply(pack, seatDeck, school, plan.Format, seatLevel, ShippedCounterKitSize);
+                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seatDeck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
                 // [E1/U30] Extra starting pips of the plan (an ambush's player seat): only the player seat ever carries > 0, so every other seat is built as before.
                 if (seats[i].ExtraStartingPips > 0) c.GrantStartingPips(seats[i].ExtraStartingPips);
