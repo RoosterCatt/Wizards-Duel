@@ -3,8 +3,8 @@ using ArcanaDuel.Core;
 namespace ArcanaDuel.Tests;
 
 /// <summary>Item 12 (user ruling 2026-12-18, N-q4): in a PvE duel, if a winning-side wizard's cast wipes the
-/// last enemy mid-round, that side's not-yet-resolved planned casts that target only its own side (e.g. a
-/// queued heal) still land before the duel ends. Casts that could hit an enemy do not. Hand-worked rolls,
+/// last enemy mid-round, that side's not-yet-resolved planned heals on its own side
+/// still land before the duel ends. Casts that could hit an enemy do not. Hand-worked rolls,
 /// with controls for both failure directions.</summary>
 public class HealBeforeDeathTests
 {
@@ -74,5 +74,28 @@ public class HealBeforeDeathTests
         Assert.Equal(400, wLate.Health);                        // untouched: no heal, no own-side cast queued
         Assert.DoesNotContain(events, e => e is DuelEvent.SpellCast s && s.Result.Caster == wLate);
         Assert.DoesNotContain(events, e => e is DuelEvent.Passed p && p.Combatant == wLate);
+    }
+
+    [Fact]
+    public void Control_a_queued_spell_on_the_own_side_that_heals_nobody_does_not_resolve_after_the_wipe()
+    {
+        // Only heals still land (they carry health into the next fight). A card on the own side without a heal would do nothing any more.
+        var w0 = Wizard("w0");
+        var wLate = Wizard("wLate");
+        var enemy = Wizard("enemy");
+        var noHeal = new Spell("no-heal", "no-heal", "fire", 0, 1.0, TargetMode.Self, new SpellEffect[] { new ReshuffleEffect() });
+
+        var controllers = new Dictionary<Combatant, IDuelController>
+        {
+            [w0] = new W3Kit.Old(DuelAction.Cast(W3Kit.Kill, enemy)),
+            [wLate] = new W3Kit.Old(DuelAction.Cast(noHeal, wLate)),
+            [enemy] = new W3Kit.Old(),
+        };
+
+        var events = W3Kit.Go(new DuelState([w0, wLate], [enemy]), controllers, rounds: 1,
+            DuelFormat.PvE, start: 0, rolls: new[] { 0.0 });    // only Kill rolls
+
+        Assert.True(enemy.IsDefeated);
+        Assert.DoesNotContain(events, e => e is DuelEvent.SpellCast s && s.Result.Caster == wLate);
     }
 }
