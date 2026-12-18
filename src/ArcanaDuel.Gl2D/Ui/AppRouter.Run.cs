@@ -332,6 +332,7 @@ public sealed partial class AppRouter
     {
         if (player is null) return;
         if (!RogueStore.Delete(player.Name)) { Sketch.Ask(root, "End the run", "The saved run could not be deleted, so the run was not ended."); return; }
+        if (run is not null) player = players.Add(player, RunRecord.Of(run, cleared: false, DateTime.UtcNow), out _);      // item 14: an ended run is in the Roguelike stats
         run = null;
         ShowRunStart();
     }
@@ -342,6 +343,7 @@ public sealed partial class AppRouter
         var finished = run!;
         string name = player!.Name;
         if (cleared) player = players.SetRogueFloors(player, finished.Arc, out _);
+        player = players.Add(player, RunRecord.Of(finished, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         RogueStore.Delete(name);
         run = null;
         var page = new RunOverPage(finished, cleared, players.Find(name)?.RogueFloorsCleared ?? player.RogueFloorsCleared);

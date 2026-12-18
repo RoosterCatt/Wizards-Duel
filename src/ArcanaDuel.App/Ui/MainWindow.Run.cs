@@ -310,6 +310,7 @@ internal sealed partial class MainWindow
     {
         if (_player is null) return;
         if (!RogueStore.Delete(_player.Name)) { Sketch.Ask(this, "End the run", "The saved run could not be deleted, so the run was not ended."); return; }
+        if (_run is not null) _player = _players.Add(_player, RunRecord.Of(_run, cleared: false, DateTime.UtcNow), out _);      // item 14: an ended run is in the Roguelike stats
         _run = null;
         ShowRunStart();
     }
@@ -320,6 +321,7 @@ internal sealed partial class MainWindow
         var run = _run!;
         string name = _player!.Name;
         if (cleared) _player = _players.SetRogueFloors(_player, run.Arc, out _);
+        _player = _players.Add(_player, RunRecord.Of(run, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         RogueStore.Delete(name);
         _run = null;
         var page = new RunOverPage(run, cleared, _players.Find(name)?.RogueFloorsCleared ?? _player.RogueFloorsCleared);

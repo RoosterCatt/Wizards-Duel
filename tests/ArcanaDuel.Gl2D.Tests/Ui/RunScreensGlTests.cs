@@ -452,6 +452,79 @@ public sealed class RunScreensGlTests : IDisposable
         Expect<ModesPage>(router, AppRouter.Route.Modes);
     });
 
+    // ---------------------------------------------------------------- item 14: every solo run that ends leaves exactly one record in the player's file
+
+    private IReadOnlyList<RunRecord> SavedRuns(string computer = "here") =>
+        new PlayerStore(Path.Combine(_root, computer, "players")).Find("Tester")!.Runs;
+
+    [Fact]
+    public void A_lost_run_adds_exactly_one_run_record_and_no_floor() => Quiet(() =>
+    {
+        var router = Router();
+        ToModes(router);
+        var dying = Runs.New(11, "fire", 1) with { Health = 1 };
+        Assert.True(router.Rogue.Save("Tester", dying));
+        Assert.Empty(SavedRuns());                                      // CONTROL: before the fight there is none, in the file and in the router
+        Assert.Empty(router.Player!.Runs);
+        GoRogue(router);
+        EnterNode(Expect<RunMapPage>(router, AppRouter.Route.RunMap), First(dying));
+        var session = router.Session!;
+        Assert.True(Pump(router, () => { if (router.CurrentRoute == AppRouter.Route.RunOver) return true; if (session.IsChoosing) session.Pass(); return false; }), "the run is over");
+
+        foreach (var runs in new[] { SavedRuns(), router.Player!.Runs })        // the file and the player the router holds say the same
+        {
+            var record = Assert.Single(runs);
+            Assert.Equal(("fire", 1, false), (record.School, record.Arc, record.Cleared));
+            Assert.Equal(dying.Level, record.Level);
+            Assert.True(record.WhenUtc > DateTime.UtcNow.AddMinutes(-5));
+        }
+        Assert.Equal(0, router.Player!.RogueFloorsCleared);
+    });
+
+    [Fact]
+    public void A_cleared_run_adds_one_record_marked_cleared_with_the_floor_credited() => Quiet(() =>
+    {
+        var router = Router();
+        ToModes(router);
+        var run = Runs.New(11, "storm", 1) with { Gold = 77, Level = 12 };
+        run = run with { Done = run.Map.Nodes.Select(n => n.Id).ToArray() };               // the boss and every node before it: the floor is cleared
+        Assert.True(router.Rogue.Save("Tester", run));
+        GoRogue(router);
+        Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        Assert.Empty(SavedRuns());
+        typeof(AppRouter).GetMethod("EndRun", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(router, new object[] { true });
+        Expect<RunOverPage>(router, AppRouter.Route.RunOver);
+        var record = Assert.Single(SavedRuns());
+        Assert.Equal(("storm", 1, true, 12, 77, 16), (record.School, record.Arc, record.Cleared, record.Level, record.Gold, record.RowsDone));
+        Assert.Equal(run.Done.Count, record.NodesDone);
+        Assert.Equal(1, router.Player!.RogueFloorsCleared);
+    });
+
+    [Fact]
+    public void End_Run_from_the_backpack_adds_one_record_only_when_it_is_really_ended() => Quiet(() =>
+    {
+        var router = Router();
+        NewRun(router, "fire");
+        ClickButton(router, "Backpack");
+        var popup = Expect<RunMapPage>(router, AppRouter.Route.RunMap).Popup!;
+        popup.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Save).Pick.Tap();
+        router.Host.Layout(W, H);
+
+        Sketch.Answer = _ => false;                                     // said no: nothing ended, nothing recorded (CONTROL)
+        ClickButton(router, "End Run");
+        Assert.Equal(AppRouter.Route.RunMap, router.CurrentRoute);
+        Assert.Empty(SavedRuns());
+
+        Sketch.Answer = _ => true;
+        ClickButton(router, "End Run");
+        Expect<RunStartPage>(router, AppRouter.Route.RunStart);
+        var record = Assert.Single(SavedRuns());
+        Assert.Equal(("fire", 1, false), (record.School, record.Arc, record.Cleared));
+        Assert.Equal(0, record.NodesDone);
+        Assert.Single(router.Player!.Runs);
+        Assert.Equal(0, router.Player.RogueFloorsCleared);              // an abandon is no win
+    });
+
     // ---------------------------------------------------------------- the router around the pages
 
     [Fact]
