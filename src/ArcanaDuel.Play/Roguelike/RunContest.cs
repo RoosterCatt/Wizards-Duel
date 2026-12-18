@@ -73,7 +73,7 @@ public sealed record RunGate(int Round, IReadOnlyList<int> Players, IReadOnlyLis
 
 /// <summary>
 /// The headless core of a COMPETITIVE run (U42): N players (2-8, E9-q3) each play their own run on the SAME map (the same run seed) and meet at PvP
-/// rounds after rows 5, 10 and 15 of each arc. This class holds the deterministic, pure rules a screen/net layer asks for — when a PvP round is due,
+/// rounds in the rooms of rows 4, 8 and 12 of each arc. This class holds the deterministic, pure rules a screen/net layer asks for — when a PvP round is due,
 /// who fights whom, the full-health-then-restore of a round, which boons are offered, how a vote resolves, and the final standings — and nothing about
 /// screens, networks or threads. Every roll is a NEW <see cref="RunSeeds.For"/> purpose, so every computer agrees and no existing roll shifts.
 /// A boon is NEVER applied inside a PvP round: PvP rounds are always fair (full health, no boon). Boons apply to PvE only (see <see cref="RunDuels"/>
@@ -84,14 +84,14 @@ public static class RunContest
     /// <summary>[E9-q3, ours] The competitive player count: 2 (always an opponent) to 8 (a duel side's most).</summary>
     public const int MinPlayers = 2, MaxPlayers = 8;
 
-    /// <summary>[user] The rows a PvP round comes after: rows 5, 10 and 15 of each arc. Three rounds an arc.</summary>
-    public static readonly IReadOnlyList<int> PvPRows = new[] { 5, 10, 15 };
+    /// <summary>[user 2026-12-18] Every 4th row is the PvP round and nothing else: every room of rows 4, 8 and 12 of each arc (<see cref="WithPvPRooms"/>). Three rounds an arc; the next 4th row is the boss.</summary>
+    public static readonly IReadOnlyList<int> PvPRows = new[] { 4, 8, 12 };
 
-    /// <summary>Three PvP rounds an arc (after rows 5, 10, 15).</summary>
+    /// <summary>Three PvP rounds an arc (rows 4, 8, 12).</summary>
     public const int RoundsPerArc = 3;
 
     /// <summary>The local index (0, 1 or 2) of the PvP round that comes after finishing a node on this row, or null when no PvP round follows it
-    /// (every row but 5, 10 and 15). The boss row (<see cref="MapMaker.BossRow"/>) is never a gate.</summary>
+    /// (every row but 4, 8 and 12). The boss row (<see cref="MapMaker.BossRow"/>) is never a gate.</summary>
     public static int? GateIndexAfter(int row)
     {
         int i = PvPRows.ToList().IndexOf(row);
@@ -99,13 +99,37 @@ public static class RunContest
     }
 
     /// <summary>The global PvP round number for an arc (1-based) and a local gate index (0, 1, 2): <c>(arc - 1) * 3 + gateIndex</c>. So arc 1's rounds
-    /// are 0, 1, 2, arc 2's are 3, 4, 5, and so on. The row-15 round of an arc and the row-5 round of the next are consecutive (a row-15 boon covers the
-    /// boss and the next arc's rows 1-5 — the span between two rounds).</summary>
+    /// are 0, 1, 2, arc 2's are 3, 4, 5, and so on. The row-12 round of an arc and the row-4 round of the next are consecutive (a row-12 boon covers the
+    /// boss and the next arc's rows 1-3 — the span between two rounds).</summary>
     public static int GlobalRound(int arc, int gateIndex) => (arc - 1) * RoundsPerArc + gateIndex;
 
     /// <summary>The global PvP round a player reaches when they finish a node on this (arc, row), or null when the node is not a PvP gate.</summary>
     public static int? RoundAfter(int arc, int row) =>
         GateIndexAfter(row) is { } gate ? GlobalRound(arc, gate) : null;
+
+    // ---- the PvP rooms of the map ----
+
+    /// <summary>
+    /// [user 2026-12-18: "the pvp rooms should be every 4 floors, only give you that as an option, and should be against another player"] The run with the map of a competitive run: every room of the
+    /// <see cref="PvPRows"/> is a PvP room, so whatever road a player takes they meet there, and every OTHER PvP room (a computer wizard in a solo run) is an ordinary duel. A question mark follows
+    /// (<see cref="Mystery.Roll"/> reads <see cref="Run.PvPRooms"/>). Only kinds change, after the map is made: no roll moves, the roads, levels and other rooms are those of the seed.
+    /// </summary>
+    public static Run WithPvPRooms(Run run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var nodes = run.Map.Nodes.Select(n =>
+            PvPRows.Contains(n.Row) ? n with { Kind = EventKind.PvPDuel }
+            : n.Kind == EventKind.PvPDuel ? n with { Kind = EventKind.Duel } : n).ToArray();
+        return run with { Map = run.Map with { Nodes = nodes }, PvPRooms = true };
+    }
+
+    /// <summary>True for a room that IS the PvP round: entering it has no fight of its own, the player goes to the round's gate and meets another player there.</summary>
+    public static bool IsPvPRoom(Run run, MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        return run.PvPRooms && node.Kind == EventKind.PvPDuel;
+    }
 
     // ---- pairing: seeded, 1v1, without repeats; a rotating odd-one-out fights a computer ----
 
@@ -249,4 +273,8 @@ public static class RunContest
         if (kind == EventKind.Boss) score = score.WonBoss();
         return floorCleared ? score.ClearedArc() : score;
     }
+
+    /// <summary>The same for a step of this run: a PvP room adds nothing here, because its points come from the round itself (<see cref="PlayerScore.WonPvP"/>). What the screens call.</summary>
+    public static PlayerScore ScoreStep(PlayerScore score, Run run, MapNode node) =>
+        IsPvPRoom(run, node) ? score : ScoreStep(score, node.Kind, Runs.IsFloorCleared(run));
 }

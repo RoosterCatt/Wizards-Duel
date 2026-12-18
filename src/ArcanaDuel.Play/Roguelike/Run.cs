@@ -48,4 +48,8 @@ public sealed record Run(
     /// step was saved, a co-op run resumed): entering it again is a new TRY, and <see cref="RunDuels.WithTry"/> gives that try its own in-duel dice (the seed purpose <c>duel#n</c>). Count 0 or 1 = the first
     /// try, which rolls exactly as before. Empty = no node tried, and a save from before this field loads with it empty. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public IReadOnlyDictionary<int, int> FightTries { get; init; } = new Dictionary<int, int>();
+
+    /// <summary>[user 2026-12-18] A COMPETITIVE run whose map has PvP rooms: every room of rows 4, 8 and 12 (<see cref="RunContest.PvPRows"/>) is the PvP round against another player, and no other room and no
+    /// question mark is a PvP fight against the computer (<see cref="RunContest.WithPvPRooms"/>). false = every solo and co-op run. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public bool PvPRooms { get; init; }
 }

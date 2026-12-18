@@ -305,6 +305,12 @@ internal sealed partial class MainWindow
         var pack = MultiPack;
         var boon = _mView?.MyBoon;
         if (Runs.WhyNoFight(_mRun!, node, pack) is { } why) { Sketch.Ask(this, "Empty deck", why); return; }
+        if (RunContest.IsPvPRoom(_mRun!, node))          // [user 2026-12-18] a PvP room is the round against another player: no fight of its own, straight to the gate
+        {
+            _mRun = RunEvents.Finished(_mRun!, node);
+            MultiFinishStep(node);
+            return;
+        }
         if (node.Kind is EventKind.Duel or EventKind.PvPDuel or EventKind.Boss)
         {
             PlayRunFight(RunDuels.Duel(_mRun!, node, pack, boon), node, () => _mRun!, step => MultiAfterStep(node, step), boon, pack);
@@ -353,7 +359,7 @@ internal sealed partial class MainWindow
     private void MultiFinishStep(MapNode node)
     {
         bool cleared = Runs.IsFloorCleared(_mRun!);
-        _mScore = RunContest.ScoreStep(_mScore, node.Kind, cleared);
+        _mScore = RunContest.ScoreStep(_mScore, _mRun!, node);
         if (cleared) { MultiRunEnded(node, _mRun!, fell: false); return; }
         int round = RunContest.RoundAfter(_mRun!.Arc, node.Row) ?? -1;
         _lobby!.ReportProgress(round, _mScore, _mRun!);

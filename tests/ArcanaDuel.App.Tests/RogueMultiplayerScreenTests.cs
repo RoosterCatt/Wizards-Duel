@@ -369,6 +369,44 @@ public sealed class RogueMultiplayerScreenTests : IDisposable
         });
     }
 
+    /// <summary>[user 2026-12-18] From row 3 only PvP rooms are open; the first wizard to enter one waits, and when the other enters theirs the two fight each other. CONTROL: alone at the gate there is no duel yet.</summary>
+    [Fact]
+    public void In_a_competitive_run_every_room_of_the_4th_row_is_the_pvp_duel_against_the_other_player()
+    {
+        Sta.Run(() =>
+        {
+            var (host, guest) = JoinedOnTheRoguelikePage(RoguelikeMode.Competitive);
+            try
+            {
+                Press(host, "StartRun");
+                Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait));
+                Press(host, "RewardTakeAll");
+                Press(guest, "RewardTakeAll");
+                const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                foreach (var w in new[] { host, guest })                                            // both stand on row 3 now
+                {
+                    var run = w.MultiView!.Me;
+                    typeof(MainWindow).GetField("_mRun", Hidden)!.SetValue(w, run with { At = run.Map.Nodes.First(n => n.Row == 3).Id });
+                    typeof(MainWindow).GetMethod("ShowMultiMap", Hidden)!.Invoke(w, new object?[] { null });
+                    var open = Page<RunMapPage>(w).Nodes.Where(n => n.Clickable).ToArray();
+                    Assert.NotEmpty(open);
+                    Assert.All(open, n => Assert.Equal((4, EventKind.PvPDuel), (n.Node.Row, n.Node.Kind)));
+                }
+                Tap(Page<RunMapPage>(host).Nodes.First(n => n.Clickable).Element);
+                Assert.True(Sta.Pump(() => host.Content is FrameworkElement e && Words(e).Contains("Waiting at the PvP round"), Wait), "the first wizard waits at the round");
+                Sta.Pump(() => false, TimeSpan.FromSeconds(0.5));
+                Assert.IsNotType<DuelScreen>(host.Content);
+                Tap(Page<RunMapPage>(guest).Nodes.First(n => n.Clickable).Element);
+                Assert.True(Sta.Pump(() => host.Content is DuelScreen && guest.Content is DuelScreen, Wait), "the two meet");
+                var plan = host.Session!.Plan;
+                Assert.Equal(2, plan.SideA.Concat(plan.SideB).Count(s => !string.IsNullOrEmpty(s.Person)));
+                Assert.Single(plan.SideA);
+                Assert.Single(plan.SideB);
+            }
+            finally { guest.SaveAndClose(); host.SaveAndClose(); }
+        });
+    }
+
     [Fact]
     public void A_coop_run_starts_on_both_windows_with_the_party_map_a_vote_and_a_shared_fight()
     {

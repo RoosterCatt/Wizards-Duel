@@ -5,7 +5,7 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Tests.Roguelike;
 
 /// <summary>
-/// [E9 P2] The headless COMPETITIVE run core (<see cref="RunContest"/>): the score model, the PvP-round schedule (after rows 5/10/15), seeded pairing
+/// [E9 P2] The headless COMPETITIVE run core (<see cref="RunContest"/>): the score model, the PvP-round schedule (the rooms of rows 4/8/12), seeded pairing
 /// without repeats + the rotating odd-one-out, the full-health-then-restore (with the G8 Second Wind exception), the boon award flow (offers, vote,
 /// tie-break) and the final standings, plus the wiring of an active stat boon into the player's PvE duel seat (<see cref="RunDuels"/>). Every expectation
 /// is worked out by hand from the brief and the rulings, never read back from the code under test. Each rule carries a CONTROL that fails if it breaks,
@@ -42,32 +42,100 @@ public sealed class RunContestTests
         Assert.Equal(5, new PlayerScore().WonBoss().Total);
     }
 
-    // ---------- 2. PvP-round schedule: after rows 5, 10, 15 only ----------
+    // ---------- 2. PvP-round schedule: rows 4, 8, 12 only ----------
 
     [Fact]
-    public void PvPRounds_AfterRows5_10_15_Only()
+    public void PvPRounds_OnRows4_8_12_Only()
     {
-        Assert.Equal(new[] { 5, 10, 15 }, RunContest.PvPRows);
+        Assert.Equal(new[] { 4, 8, 12 }, RunContest.PvPRows);
         Assert.Equal(3, RunContest.RoundsPerArc);
 
-        // Only rows 5/10/15 are gates; every other row (incl. the boss row 16) is not.
+        // Only rows 4/8/12 are gates; every other row (incl. the boss row 16) is not.
         for (int row = 1; row <= MapMaker.BossRow; row++)
         {
             int? gate = RunContest.GateIndexAfter(row);
-            if (row is 5 or 10 or 15) Assert.Equal(row == 5 ? 0 : row == 10 ? 1 : 2, gate);
+            if (row is 4 or 8 or 12) Assert.Equal(row / 4 - 1, gate);
             else Assert.Null(gate);
         }
 
-        // Global round numbers: arc 1 -> 0,1,2; arc 2 -> 3,4,5; arc 3 row 10 -> 7.
+        // Global round numbers: arc 1 -> 0,1,2; arc 2 -> 3,4,5; arc 3 row 8 -> 7.
         Assert.Equal(new[] { 0, 1, 2 }, new[] { RunContest.GlobalRound(1, 0), RunContest.GlobalRound(1, 1), RunContest.GlobalRound(1, 2) });
         Assert.Equal(new[] { 3, 4, 5 }, new[] { RunContest.GlobalRound(2, 0), RunContest.GlobalRound(2, 1), RunContest.GlobalRound(2, 2) });
         Assert.Equal(7, RunContest.GlobalRound(3, 1));
 
         // RoundAfter ties (arc,row) to the global round, or null off a gate.
-        Assert.Equal(2, RunContest.RoundAfter(1, 15));     // arc 1, row 15 -> round 2 (covers the boss + next arc rows 1-5)
-        Assert.Equal(3, RunContest.RoundAfter(2, 5));      // the very next round is arc 2's row 5 -> consecutive, as the boon span needs
+        Assert.Equal(2, RunContest.RoundAfter(1, 12));     // arc 1, row 12 -> round 2 (covers the boss + next arc rows 1-3)
+        Assert.Equal(3, RunContest.RoundAfter(2, 4));      // the very next round is arc 2's row 4 -> consecutive, as the boon span needs
         Assert.Null(RunContest.RoundAfter(1, 16));         // the boss row is never a PvP round
         Assert.Null(RunContest.RoundAfter(1, 7));
+        Assert.Null(RunContest.RoundAfter(1, 5));          // CONTROL: the old rows are no rounds any more
+        Assert.Null(RunContest.RoundAfter(1, 15));
+    }
+
+    // ---------- 2b. the PvP rooms of the map (user, 2026-12-18) ----------
+
+    /// <summary>Over 200 seeds: every room of rows 4, 8 and 12 is a PvP room, no other room is, and the roads, levels and every other room are those of the seed.
+    /// CONTROL: the solo maps of the same seeds do have PvP rooms elsewhere, and other rooms on row 4.</summary>
+    [Fact]
+    public void PvPRooms_AreAllOfRows4_8_12_AndNothingElse()
+    {
+        int soloElsewhere = 0, soloRow4Other = 0;
+        for (int seed = 1; seed <= 200; seed++)
+        {
+            var solo = Runs.New(seed, "fire", 1);
+            var run = RunContest.WithPvPRooms(solo);
+            Assert.True(run.PvPRooms);
+            Assert.False(solo.PvPRooms);
+            Assert.Equal(solo.Map.Nodes.Count, run.Map.Nodes.Count);
+            foreach (var (was, now) in solo.Map.Nodes.Zip(run.Map.Nodes))
+            {
+                bool pvpRow = now.Row is 4 or 8 or 12;
+                Assert.Equal(pvpRow, now.Kind == EventKind.PvPDuel);
+                Assert.Equal(pvpRow, RunContest.IsPvPRoom(run, now));
+                Assert.False(RunContest.IsPvPRoom(solo, was));
+                Assert.Equal(was with { Kind = now.Kind }, now);                                    // only the kind may change
+                if (!pvpRow) Assert.Equal(was.Kind == EventKind.PvPDuel ? EventKind.Duel : was.Kind, now.Kind);
+                if (!pvpRow && was.Kind == EventKind.PvPDuel) soloElsewhere++;
+                if (was.Row == 4 && was.Kind != EventKind.PvPDuel) soloRow4Other++;
+            }
+            // Whatever road is taken: from any room of row 3 only PvP rooms are open.
+            foreach (var at in run.Map.Nodes.Where(n => n.Row == 3))
+                Assert.All(Runs.NextNodes(run with { At = at.Id }), n => Assert.Equal(EventKind.PvPDuel, n.Kind));
+        }
+        Assert.True(soloElsewhere > 0 && soloRow4Other > 0);
+    }
+
+    /// <summary>A question mark of a competitive run is never a PvP fight against the computer: it is a duel there, and every other roll is as in a solo run. CONTROL: the solo rolls do have PvP.</summary>
+    [Fact]
+    public void QuestionMark_OfACompetitiveRun_IsNeverAComputerPvP()
+    {
+        int pvp = 0;
+        for (int seed = 1; seed <= 400; seed++)
+        {
+            var solo = Runs.New(seed, "ice", 1);
+            var run = RunContest.WithPvPRooms(solo);
+            var node = solo.Map.Nodes.First(n => n.Row == 6) with { Kind = EventKind.Mystery };
+            var (was, now) = (Mystery.Roll(solo, node), Mystery.Roll(run, node));
+            if (was.Kind == MysteryKind.PvP || was.Event == EventKind.PvPDuel)
+            {
+                pvp++;
+                Assert.Equal(new MysteryOutcome(MysteryKind.Event) { Event = EventKind.Duel }, now);
+            }
+            else Assert.Equal(was, now);
+        }
+        Assert.True(pvp > 0);
+    }
+
+    /// <summary>A PvP room gives no points of its own (the round does, +3 for a win). CONTROL: a duel gives one, and so does a solo run's computer PvP room.</summary>
+    [Fact]
+    public void ScoreStep_OfAPvPRoom_AddsNothing()
+    {
+        var solo = Runs.New(5, "fire", 1);
+        var run = RunContest.WithPvPRooms(solo);
+        var room = run.Map.Nodes.First(n => n.Row == 4);
+        Assert.Equal(0, RunContest.ScoreStep(new PlayerScore(), RunEvents.Finished(run, room), room).Total);
+        Assert.Equal(1, RunContest.ScoreStep(new PlayerScore(), run, run.Map.Nodes.First(n => n.Row == 1)).Total);
+        Assert.Equal(1, RunContest.ScoreStep(new PlayerScore(), solo, room).Total);
     }
 
     // ---------- 3. the waiting gate ----------

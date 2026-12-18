@@ -23,7 +23,7 @@ public sealed class RogueAgreeTests
 
     // ---- competitive: two computers reach the same PvP round ----
 
-    /// <summary>A competitive run played to its first PvP round (after row 5 of arc 1 = round 0): two computers that know the seed and the roster compute the SAME
+    /// <summary>A competitive run played to its first PvP round (row 4 of arc 1 = round 0): two computers that know the seed and the roster compute the SAME
     /// pairing, the SAME three boon offers for a recipient, the SAME vote result, and the SAME final standings — nothing travelled but the seed and the picks/votes.
     /// CONTROL: a different run seed gives a different pairing, so the agreement is a real reconstruction, not a constant.</summary>
     [Fact]
@@ -31,7 +31,7 @@ public sealed class RogueAgreeTests
     {
         const int seed = 9981;
         var roster = new[] { 0, 1, 2, 3, 4 };           // odd count -> one odd one out fights the computer
-        int round = RunContest.RoundAfter(arc: 1, row: 5)!.Value;
+        int round = RunContest.RoundAfter(arc: 1, row: 4)!.Value;
         Assert.Equal(0, round);
 
         // Two computers, each with its OWN copy of the inputs.

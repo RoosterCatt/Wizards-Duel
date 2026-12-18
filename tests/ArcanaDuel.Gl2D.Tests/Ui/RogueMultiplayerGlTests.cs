@@ -536,6 +536,37 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Duel && guest.CurrentRoute == AppRouter.Route.Duel, host, guest), $"the PvP duel is on both screens: {host.CurrentRoute} / {guest.CurrentRoute}");
     }
 
+    /// <summary>[user 2026-12-18] From row 3 only PvP rooms are open; the first wizard to enter one waits, and when the other enters theirs the two fight each other. CONTROL: alone at the gate there is no duel yet.</summary>
+    [Fact]
+    public void In_a_competitive_run_every_room_of_the_4th_row_is_the_pvp_duel_against_the_other_player()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Competitive);
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunReward && guest.CurrentRoute == AppRouter.Route.RunReward, host, guest));
+        foreach (var r in new[] { host, guest }) { ClickButton(r, "Collection only"); ClickButton(r, "Take them all"); }
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        foreach (var r in new[] { host, guest })                                            // both stand on row 3 now
+        {
+            var run = r.MultiRun!;
+            typeof(AppRouter).GetField("mRun", Hidden)!.SetValue(r, run with { At = run.Map.Nodes.First(n => n.Row == 3).Id });
+            typeof(AppRouter).GetMethod("ShowMultiMap", Hidden)!.Invoke(r, new object?[] { null });
+            var open = Assert.IsType<RunMapPage>(r.Current).Nodes.Where(n => n.Clickable).ToArray();
+            Assert.NotEmpty(open);
+            Assert.All(open, n => Assert.Equal((4, EventKind.PvPDuel), (n.Node.Row, n.Node.Kind)));
+        }
+        void Enter(AppRouter r) => typeof(AppRouter).GetMethod("MultiEnterNode", Hidden)!.Invoke(r, new object[] { ((RunMapPage)r.Current).Nodes.First(n => n.Clickable).Node });
+        Enter(host);
+        Pump(() => false, 0.5, host, guest);
+        Assert.Equal(AppRouter.Route.RogueBoard, host.CurrentRoute);                        // waiting at the round, no fight against a computer
+        Assert.Contains("Waiting at the PvP round", Words(host.Current));
+        Enter(guest);
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Duel && guest.CurrentRoute == AppRouter.Route.Duel, host, guest), $"the two meet: {host.CurrentRoute} / {guest.CurrentRoute}");
+        var plan = host.Session!.Plan;
+        Assert.Equal(new[] { "Ben", "RoosterCat" }, plan.SideA.Concat(plan.SideB).Select(s => s.Person).Order().ToArray());
+        Assert.Equal(0, host.MultiView!.Scores.Sum(s => s.Score.Total));                    // entering the room gave no point
+    }
+
     [Fact]
     public void A_competitive_pvp_duel_ends_into_the_boon_award_and_back_to_the_run()
     {
