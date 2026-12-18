@@ -122,6 +122,38 @@ public sealed class RogueF3Part2HostTests : IDisposable
         Assert.NotEqual(savedAt, host2.RogueState!.RunOf(0).At ?? -1);
     }
 
+    // ---- [N-duel item 1] a fight left unfinished is entered again as a new try: the host saves the try count as the fight starts ----
+
+    /// <summary>The party picks a fight: <see cref="Lobby"/> moves everyone there and the HOST saves right away, so a quit mid-fight leaves the count on disk (<see cref="Run.FightTries"/> = 1, the node not
+    /// done); a resume then enters it as try 1 with other dice. CONTROL: before the pick nothing is saved, and the resumed run's seed differs from the first try's.</summary>
+    [Fact]
+    public void N_duel_Host_SavesTheFightTryAsTheFightStarts_AndAResumeRollsOtherDice()
+    {
+        var store = new RunStore(TempDir());
+        var host = AloneHost("Hosty");
+        host.RunSaves = store;
+        host.GoTo(LobbyStep.Roguelike);
+        host.SetRoguelike(RoguelikeMode.Coop);
+        Assert.Null(host.StartRoguelike(null, seed: 7));
+        Assert.False(store.Exists("Hosty"));                                                 // CONTROL: nothing is saved before the party picks a fight
+
+        var node = host.RogueState!.LegalNodes().First(n => n.Kind == EventKind.Duel);
+        int firstSeed = RunSeeds.For(7, 1, node.Id, "duel");
+        host.VotePath(node.Id);                                                              // the party (of one) picks the fight
+        Assert.Equal(RoguePhase.Fighting, host.RogueState!.Phase);
+        Assert.True(store.TryLoad("Hosty", out var saved, out string? why), why);
+        Assert.Equal(1, saved!.FightTries[node.Id]);                                         // saved as the fight starts
+        Assert.DoesNotContain(node.Id, saved.Done);                                          // before it is over
+        Assert.Equal(firstSeed, host.RogueState.FightPlan().Plan.Seed);                      // the first try rolled as always
+
+        var again = Named("Hosty", 7);                                                       // the resume: the saved run goes back into a session, the party picks the same node
+        again.RestoreRuns(new Dictionary<int, Run> { [0] = saved });
+        again.VotePath(0, node.Id);
+        again.MoveTo(again.ResolvePath()!.Value);
+        Assert.Equal(RunSeeds.For(7, 1, node.Id, "duel#1"), again.FightPlan().Plan.Seed);
+        Assert.NotEqual(firstSeed, again.FightPlan().Plan.Seed);
+    }
+
     // ---- G21: RecordLocalRunBadges credits the LOCAL player's cleared floor (parity with the solo RunOver page: SetRogueFloors(run.Arc)) ----
 
     /// <summary>When the local run has cleared its floor, <see cref="Lobby.RecordLocalRunBadges"/> credits the floor to the LOCAL player (<see cref="PlayerStore.SetRogueFloors"/> with <c>run.Arc</c>, exactly

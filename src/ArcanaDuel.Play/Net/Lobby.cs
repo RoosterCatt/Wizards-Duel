@@ -359,6 +359,7 @@ public abstract class Lobby : IDisposable
     private protected void ApplyRoguePath(int nodeId)
     {
         Rogue?.MoveTo(nodeId);
+        if (Rogue is { Phase: RoguePhase.Fighting }) SaveRogueRun();      // [N-duel item 1] a fight starts: the host saves its try count now, so a resume after a quit mid-fight rolls fresh dice
         OfferRogueStep();
     }
 

@@ -244,6 +244,9 @@ public sealed class RogueSession
                 ? node with { Kind = outcome.Event.Value }
                 : node;
             _dungeonFight = node.Kind == EventKind.Dungeon ? 0 : -1;    // [W8] a dungeon runs three fights in a row through this fight path
+            // [N-duel item 1] A fight of this node starts: count it on EVERY member's run (the plan reads the party's first run, FightPlan below), the same on every computer because every computer
+            // applies this same MoveTo. The host saves it right away (Lobby.ApplyRoguePath), so a run resumed after a quit mid-fight meets this node as its next try, with fresh in-duel dice.
+            foreach (var m in _party) m.Run = Runs.CountFightTry(m.Run, node);
             Phase = RoguePhase.Fighting;
             return;
         }
