@@ -35,7 +35,7 @@ public class ClearDeckTests
     }
 
     [Fact]
-    public void A_run_cleared_empties_main_treasure_and_item_cards_and_every_card_goes_back_to_the_collection()
+    public void A_run_cleared_empties_main_treasure_and_item_cards_keeps_the_gear_worn_and_every_card_goes_back_to_the_collection()
     {
         var run = Geared();
         var main = run.Deck!.Cards;
@@ -48,10 +48,17 @@ public class ClearDeckTests
         var after = Runs.ClearDeck(run, Pack);
 
         Assert.Equal((0, 0), (DeckRules.Count(after.Deck!, false), DeckRules.Count(after.Deck!, true)));
-        Assert.Empty(RunGear.ItemCards(after, Pack));                                             // the item cards left the deck...
-        Assert.All(run.GearWorn.Where(id => Pack.GearById(id).ItemCards.Count > 0), id => { Assert.DoesNotContain(id, after.GearWorn); Assert.Contains(id, after.GearBag); });   // ...with the piece, which is in the bag, not lost
-        Assert.True(after.GearWorn.Count < wornBefore);
-        Assert.Equal(run.GearWorn.Count + run.GearBag.Count, after.GearWorn.Count + after.GearBag.Count);
+        Assert.Empty(RunGear.ItemCards(after, Pack));                                             // the item cards left the deck (switched off)...
+        Assert.True(Runs.DeckIsEmpty(after, Pack));                                               // ...so nothing would be dealt: the fight guard still sees an empty deck
+        Assert.All(run.GearWorn.Where(id => Pack.GearById(id).ItemCards.Count > 0), id => Assert.Contains(id, after.GearWorn));   // ...but the pieces that bring them stay WORN (user 2026-12-18)
+        Assert.Equal(run.GearWorn, after.GearWorn);
+        Assert.Equal(wornBefore, after.GearWorn.Count);
+        Assert.Equal(run.GearBag, after.GearBag);                                                 // and nothing moved to the bag
+        Assert.Equal((run.GearHealth, run.Health), (after.GearHealth, after.Health));             // with the health the gear gives
+        var sources = RunGear.ItemCardSources(after, Pack);
+        Assert.NotEmpty(sources);                                                                 // the cards are still listed, to switch back on...
+        Assert.All(sources, s => Assert.Contains(RunGear.ItemKey(s.Piece.Id, s.Spell.Id), after.ItemCardsOff));   // ...each one of them off
+        Assert.Empty(run.ItemCardsOff);                                                           // CONTROL: none was off before Clear
 
         // Nothing is lost: each card of the old deck (main and treasure) is owned at least as many times as it was in the deck; a card owned more times stays at what it was.
         foreach (var id in main.Concat(run.Deck.SideCards).Select(c => c.SpellId).Distinct())

@@ -520,18 +520,15 @@ internal sealed class RunEventPage : Grid
         Grid.SetColumn(trainBoard, 1);
         options.Children.Add(restBoard);
         options.Children.Add(trainBoard);
-        UIElement body = options;
-        if (CombinePanel(withNote: true) is { } combine)           // U2/GF: combining is free and does not use up the choice of the fire
-        {
-            var both = new Grid();
-            both.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            both.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var board = RunParts.Board(combine, new Thickness(0, 10, 0, 0));
-            Grid.SetRow(board, 1);
-            both.Children.Add(options);
-            both.Children.Add(board);
-            body = both;
-        }
+        var combine = CombinePanel(withNote: true);                // U2/GF: combining is free and does not use up the choice of the fire; the board is always there
+        var both = new Grid();
+        both.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        both.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var board = RunParts.Board(combine, new Thickness(0, 10, 0, 0));
+        Grid.SetRow(board, 1);
+        both.Children.Add(options);
+        both.Children.Add(board);
+        UIElement body = both;
         Show(RunParts.Standard(_run, EventKind.Campfire, heading ?? "Campfire", "You rest at the fire. Choose one: you cannot do both.", body, place: VerticalAlignment.Stretch), heading ?? "Campfire");
     }
 
@@ -646,19 +643,60 @@ internal sealed class RunEventPage : Grid
     internal void Sell(string spellId)
     {
         if (_pack.AnySpell(spellId) is not { } spell) return;
-        if (Runs.FreeCopies(_run, spellId) < 1) { _note = $"Every copy of {spell.Name} you own is in your deck."; ShowBazaar(); return; }
+        if (Runs.FreeCopies(_run, spellId) < 1) { SellFromDeck(spell); return; }          // N-bazaar item 3: no free copy left, so the one sold is a copy out of the deck (asks first)
         var deal = Bazaar.Sell(_run, spell, _pack);
         _note = deal.Ok ? $"You sold {spell.Name} for {Bazaar.SpellSellPrice(_run, _pack, spell)} gold." : deal.Why ?? "";
         if (deal.Ok) _run = deal.Run;
         ShowBazaar();
     }
 
+    /// <summary>N-bazaar item 3: sells a copy that sits in the deck. <see cref="Bazaar.SellFromDeck"/> decides (and refuses the last card of the deck); a sale that can go is asked about first ("This takes it out of your deck.").</summary>
+    private void SellFromDeck(Spell spell)
+    {
+        var deal = Bazaar.SellFromDeck(_run, _pack, spell);
+        if (deal.Ok)
+        {
+            int price = Bazaar.SpellSellPrice(_run, _pack, spell);
+            if (!Sketch.Ask(Window.GetWindow(this), "Sell", $"Sell {spell.Name} for {price} gold? This takes it out of your deck.", "Sell", "Keep it")) return;
+            _run = deal.Run;
+            _note = $"You sold {spell.Name} for {price} gold, out of your deck.";
+        }
+        else _note = deal.Why ?? "";
+        ShowBazaar();
+    }
+
     internal void BuyGear(string gearId)
     {
+        // N-bazaar item 4b: a buy that would take a worn piece off asks first. Yes = buy, wear it and sell the old piece; No = today's buy (the old piece goes to the bag).
+        if (Bazaar.WouldReplace(_run, _stock, _pack, gearId, Equip) is { } replace
+            && Sketch.Ask(Window.GetWindow(this), "Replace your gear", replace.Question, "Sell it", "Keep it"))
+        {
+            var swap = Bazaar.BuyGearReplacing(_run, _stock, _pack, gearId);
+            _note = swap.Ok ? $"You bought {replace.New.Name}, put it on and sold {replace.Old.Name} for {replace.SellPrice} gold." : swap.Why ?? "";
+            if (swap.Ok) (_run, _stock) = (swap.Run, swap.Stock!);
+            ShowBazaar();
+            return;
+        }
         var deal = Bazaar.BuyGear(_run, _stock, _pack, gearId, Equip);
         bool worn = deal.Ok && deal.Run.GearWorn.Contains(gearId) && !_run.GearWorn.Contains(gearId);
         _note = deal.Ok ? $"You bought {_pack.GearById(gearId).Name}{(worn ? " and put it on" : "")}." : deal.Why ?? "";      // U38
         if (deal.Ok) (_run, _stock) = (deal.Run, deal.Stock!);
+        ShowBazaar();
+    }
+
+    /// <summary>N-bazaar item 4a: sells a WORN piece (<see cref="Bazaar.SellWorn"/>: it comes off, nothing is left in the bag) after asking first.</summary>
+    internal void SellWorn(string gearId)
+    {
+        var deal = Bazaar.SellWorn(_run, _pack, gearId);
+        if (deal.Ok)
+        {
+            var piece = _pack.GearById(gearId);
+            int price = Bazaar.GearSellPrice(RunGear.Price(piece));
+            if (!Sketch.Ask(Window.GetWindow(this), "Sell", $"Take off {piece.Name} and sell it for {price} gold?", "Sell", "Keep it")) return;
+            _run = deal.Run;
+            _note = $"You sold {piece.Name} for {price} gold.";
+        }
+        else _note = deal.Why ?? "";
         ShowBazaar();
     }
 
@@ -711,15 +749,21 @@ internal sealed class RunEventPage : Grid
     /// <summary>The page the player is on: the campfire or the bazaar (a question mark that turned into one is that from then on).</summary>
     private void ShowEvent() { if (_node.Kind == EventKind.Campfire) ShowCampfire(_heading); else ShowBazaar(); }
 
-    /// <summary>The combine board (U2/GF): the three-way destination and one line for each upgrade the run can make, or null when there is nothing to combine.
+    /// <summary>The combine board (U2/GF), always shown at a bazaar and a campfire: its heading and one line saying what combining is, then the three-way destination and one line for each upgrade the run can make
+    /// (each shows the upgrade card on hover), or, when it has no three copies yet, a line saying so and nothing to press.
     /// <paramref name="withNote"/>: the page has no note line of its own (the campfire), so the board says what the last combine did.</summary>
-    private StackPanel? CombinePanel(bool withNote)
+    private StackPanel CombinePanel(bool withNote)
     {
         var options = Bazaar.CombineOptions(_run, _pack);
-        if (options.Count == 0) return null;
         var panel = new StackPanel();
         panel.Children.Add(PageParts.Text("Combine cards (free)", 19, Palette.Paper, 4, bold: true));
-        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of a card become one upgrade. Copies outside your deck go first, then treasure, then the main deck.", 14, PageParts.Quiet, 4));
+        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of the same card (A) combine into its B or C version.", 14, PageParts.Quiet, 4));
+        if (options.Count == 0)
+        {
+            panel.Children.Add(RunParts.Words($"You have no {Bazaar.CombineCopies} copies yet.", 15, PageParts.Quiet, 0));
+            if (withNote) panel.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0).With(t => AutomationProperties.SetAutomationId(t, "CombineNote")));
+            return panel;
+        }
         var dests = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
         foreach (var (dest, label, id) in new[]
         {
@@ -746,6 +790,7 @@ internal sealed class RunEventPage : Grid
             DockPanel.SetDock(btn, Dock.Right);
             line.Children.Add(btn);
             line.Children.Add(PageParts.Text(option.Upgrade.FullName, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
+            CardBrowser.ShowCardOnHover(line, option.Upgrade, _run.Level);          // the card you will get, whole, while the mouse rests on the line
             panel.Children.Add(line);
         }
         if (withNote) panel.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0).With(t => AutomationProperties.SetAutomationId(t, "CombineNote")));
@@ -944,23 +989,46 @@ internal sealed class RunEventPage : Grid
         editDeck.Padding = new Thickness(10, 3, 10, 4);
         editDeck.HorizontalAlignment = HorizontalAlignment.Left;
         sell.Children.Add(editDeck);
-        sell.Children.Add(RunParts.Words("Take a card out of your deck, then sell it here.", 14, PageParts.Quiet, 6));
+        sell.Children.Add(RunParts.Words("Selling a card that is in your deck takes it out of the deck.", 14, PageParts.Quiet, 6));
+        var combine = CombinePanel(withNote: false);
+        combine.Margin = new Thickness(0, 4, 0, 10);          // above the sell lists: deck cards make those long, and a combine is easy to miss
+        sell.Children.Add(combine);
         sell.Children.Add(PageParts.Text("Sell your cards", 19, Palette.Paper, 4, bold: true));
-        var owned = _run.Collection.Keys.Select(id => (Id: id, Spell: _pack.AnySpell(id))).Where(x => x.Spell?.Level is not null && Runs.FreeCopies(_run, x.Id) > 0)
-            .OrderBy(x => x.Spell!.Name).ToArray();
-        if (owned.Length == 0) sell.Children.Add(RunParts.Words("You have no card to sell.", 15, PageParts.Quiet));
-        foreach (var (id, spell) in owned)
+        var owned = Bazaar.SellRows(_run, _pack);          // N-bazaar item 3: a card with a free copy, or one in the deck that may go (never the last card of the deck)
+        if (owned.Count == 0) sell.Children.Add(RunParts.Words("You have no card to sell.", 15, PageParts.Quiet));
+        foreach (var row in owned)
         {
+            var spell = row.Spell;
             var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-            string captured = id;
-            var btn = PageParts.Button($"Sell {Bazaar.SpellSellPrice(_run, _pack, spell!)}", $"BazaarSell_{id}", () => Sell(captured));
+            string captured = spell.Id;
+            var btn = PageParts.Button($"Sell {Bazaar.SpellSellPrice(_run, _pack, spell)}", $"BazaarSell_{spell.Id}", () => Sell(captured));
             btn.FontSize = 15;
             btn.Padding = new Thickness(10, 3, 10, 4);
             DockPanel.SetDock(btn, Dock.Right);
             line.Children.Add(btn);
-            line.Children.Add(PageParts.Text($"{spell!.Name} x{Runs.FreeCopies(_run, id)}", 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
-            CardBrowser.ShowCardOnHover(line, spell!, _run.Level);          // U1: the whole card while the mouse rests on the line
+            line.Children.Add(PageParts.Text(row.Label, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 0, 8, 0); }));      // wraps, never cut with dots: the "(M in deck)" at its end is what it is there to say
+            CardBrowser.ShowCardOnHover(line, spell, _run.Level);          // U1: the whole card while the mouse rests on the line
             sell.Children.Add(line);
+        }
+        var wornPieces = RunGear.Worn(_run, _pack);
+        if (wornPieces.Count > 0)
+        {
+            // N-bazaar item 4a: the worn pieces, each with a Sell that asks first and takes it off.
+            sell.Children.Add(PageParts.Text("You wear", 19, Palette.Paper, 4, bold: true).With(t => t.Margin = new Thickness(0, 10, 0, 4)));
+            foreach (var piece in wornPieces)
+            {
+                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+                string captured = piece.Id;
+                var btn = PageParts.Button($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", $"BazaarSellWorn_{piece.Id}", () => SellWorn(captured));
+                btn.FontSize = 15;
+                btn.Padding = new Thickness(10, 3, 10, 4);
+                DockPanel.SetDock(btn, Dock.Right);
+                line.Children.Add(btn);
+                line.Children.Add(RunParts.GearIcon(piece, 32));
+                line.Children.Add(PageParts.Text(piece.Name, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 0, 8, 0); }));      // wraps: a worn set's names all start alike, so a cut name would not tell them apart
+                RunParts.GearTip(line, piece, _pack);                       // the same hover as the bag lines: its stats while the mouse rests on the line
+                sell.Children.Add(line);
+            }
         }
         if (_run.GearBag.Count > 0)
         {
@@ -981,7 +1049,6 @@ internal sealed class RunEventPage : Grid
                 sell.Children.Add(line);
             }
         }
-        if (CombinePanel(withNote: false) is { } combine) { combine.Margin = new Thickness(0, 10, 0, 0); sell.Children.Add(combine); }
         var sellBoard = RunParts.Board(new ScrollViewer { Content = sell, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
         Grid.SetColumn(sellBoard, 1);
         main.Children.Add(sellBoard);

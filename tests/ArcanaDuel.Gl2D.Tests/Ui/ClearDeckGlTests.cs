@@ -114,7 +114,7 @@ public sealed class ClearDeckGlTests : IDisposable
     }
 
     [Fact]
-    public void Editor_Clear_InARun_EmptiesMainTreasureAndItemCards_BackToTheCollectionAndTheGearToTheBag()
+    public void Editor_Clear_InARun_EmptiesMainTreasureAndItemCards_BackToTheCollectionAndTheGearStaysWorn()
     {
         var asked = new List<string>();
         Quiet(asked, () => true, () =>
@@ -130,9 +130,15 @@ public sealed class ClearDeckGlTests : IDisposable
             Assert.Single(asked);
             Assert.Contains("item cards", asked[0], StringComparison.Ordinal);
             Assert.Equal((0, 0), (DeckRules.Count(editor.Deck, false), DeckRules.Count(editor.Deck, true)));
-            Assert.Empty(editor.ItemTiles);
+            Assert.NotEmpty(editor.ItemTiles);                                                         // the item-card row is still there (the gear is worn), every tile switched off
+            Assert.All(editor.ItemTiles, t => Assert.True(RunGear.IsItemCardOff(current, t.Piece.Id, t.Spell.Id)));
+            Assert.False(editor.HasCards);                                                             // nothing left to clear: the off cards do not count
             Assert.True(Runs.DeckIsEmpty(current, Pack));
-            Assert.Equal(before.GearWorn.Count + before.GearBag.Count, current.GearWorn.Count + current.GearBag.Count);   // the gear went to the bag, not away
+            Assert.Contains("gear stays worn", asked[0], StringComparison.Ordinal);                    // and the question says the gear is kept
+            Assert.Equal(before.GearWorn, current.GearWorn);                                           // user 2026-12-18: the gear stays worn, not moved to the bag
+            Assert.Equal(before.GearBag, current.GearBag);
+            Assert.NotEmpty(RunGear.ItemCardSources(current, Pack));                                   // CONTROL: the pieces still bring cards, all switched off
+            Assert.All(RunGear.ItemCardSources(current, Pack), s => Assert.True(RunGear.IsItemCardOff(current, s.Piece.Id, s.Spell.Id)));
             foreach (var c in deck.Cards) Assert.True(current.Collection[c.SpellId] >= DeckRules.Copies(deck, c.SpellId, false) + DeckRules.Copies(deck, c.SpellId, true));
         });
     }
@@ -164,6 +170,8 @@ public sealed class ClearDeckGlTests : IDisposable
             Assert.True(Runs.DeckIsEmpty(after, Pack) && !Runs.DeckIsEmpty(run, Pack));
             Assert.Equal((0, 0), (DeckRules.Count(after.Deck!, false), DeckRules.Count(after.Deck!, true)));
             Assert.Empty(RunGear.ItemCards(after, Pack));
+            Assert.Equal(run.GearWorn, after.GearWorn);                                                // the gear stays worn
+            Assert.Equal(run.GearBag, after.GearBag);
             Frame(host);
             Assert.False(popup.ClearDeckButton!.IsEnabled);                                            // shown again, empty: nothing to clear
             Assert.Contains("Your deck is empty", Words(popup), StringComparison.Ordinal);

@@ -16,7 +16,7 @@ namespace ArcanaDuel.App.Ui;
 /// and the piece that brings it STAYS worn, so its stats stay. All of them are asked again each time the editor is drawn, so they follow the run.</summary>
 /// <param name="Switch">A click on an item card: the piece that brings it and the card (the spell id). The window switches it with <see cref="RunGear.SwitchItemCard"/>.</param>
 /// <param name="IsOff">Whether that piece's card is switched off now (<see cref="RunGear.IsItemCardOff"/>). Null = none are.</param>
-/// <param name="Clear">The Clear button (P1 note 5): the window clears the run's deck, the item cards' gear and puts the cards back in the collection (<see cref="Runs.ClearDeck"/>).</param>
+/// <param name="Clear">The Clear button (P1 note 5): the window clears the run's deck, switches the item cards off (the gear stays worn) and puts the cards back in the collection (<see cref="Runs.ClearDeck"/>).</param>
 internal sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string, string> Switch, Action? Clear = null, Func<string, string, bool>? IsOff = null);
 
 /// <summary>Changes one of the player's own decks. All cards are on the left: a click puts one in, a right click takes one out. A card with several versions shows them first. The list
@@ -428,11 +428,11 @@ internal sealed class DeckEditor : Grid
         if (!HasCards) return;
         string words = _gear is null
             ? "Take every card out of this deck, the main cards and the treasure cards? The deck will have no cards."
-            : "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection, and the gear that brings item cards goes to your bag. A deck with no cards cannot fight.";
+            : "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection and the item cards are turned off, but your gear stays worn. A deck with no cards cannot fight.";
         if (Sketch.Ask(Window.GetWindow(this), "Clear the deck", words, "Clear", "Keep it")) ClearAll();
     }
 
-    /// <summary>The deck goes to 0 cards. In a run the window puts the cards back in the collection and the item cards' gear in the bag first (<see cref="DeckGear.Clear"/>).</summary>
+    /// <summary>The deck goes to 0 cards. In a run the window puts the cards back in the collection and switches the item cards off first (the gear stays worn) (<see cref="DeckGear.Clear"/>).</summary>
     internal void ClearAll()
     {
         _gear?.Clear?.Invoke();

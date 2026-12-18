@@ -16,7 +16,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// piece that brings it STAYS worn, so its stats stay. All of them are asked again each time the editor is drawn, so they follow the run. The Gl2D twin of the WPF <c>DeckGear</c>.</summary>
 /// <param name="Switch">A click on an item card: the piece that brings it and the card (the spell id). The router switches it with <see cref="RunGear.SwitchItemCard"/>.</param>
 /// <param name="IsOff">Whether that piece's card is switched off now (<see cref="RunGear.IsItemCardOff"/>). Null = none are.</param>
-/// <param name="Clear">The Clear button (P1 note 5): the router clears the run's deck, the item cards' gear and puts the cards back in the collection (<see cref="Runs.ClearDeck"/>).</param>
+/// <param name="Clear">The Clear button (P1 note 5): the router clears the run's deck, switches the item cards off (the gear stays worn) and puts the cards back in the collection (<see cref="Runs.ClearDeck"/>).</param>
 public sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell Spell, int Copies, Gear Piece)>> Items, Action<string, string> Switch, Action? Clear = null, Func<string, string, bool>? IsOff = null);
 
 /// <summary>
@@ -494,11 +494,11 @@ public sealed class DeckEditor : ScreenPage
         if (!HasCards) return;
         string words = _gear is null
             ? "Take every card out of this deck, the main cards and the treasure cards? The deck will have no cards."
-            : "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection, and the gear that brings item cards goes to your bag. A deck with no cards cannot fight.";
+            : "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection and the item cards are turned off, but your gear stays worn. A deck with no cards cannot fight.";
         Sketch.Ask(Over, "Clear the deck", words, "Clear", "Keep it", answered: yes => { if (yes) ClearAll(); });
     }
 
-    /// <summary>The deck goes to 0 cards. In a run the router puts the cards back in the collection and the item cards' gear in the bag first (<see cref="DeckGear.Clear"/>).</summary>
+    /// <summary>The deck goes to 0 cards. In a run the router puts the cards back in the collection and switches the item cards off first (the gear stays worn) (<see cref="DeckGear.Clear"/>).</summary>
     internal void ClearAll()
     {
         _gear?.Clear?.Invoke();
