@@ -62,11 +62,15 @@ public static class HardCounterKit
     /// deck is expected to FAIL <see cref="DeckRules.IsFine"/>; the copy limits (4 off-school, 6 own-school) still bind exactly as in swap, so an
     /// archetype already at its copy limit still falls back, and if nothing is addable the pick is null and fewer than <paramref name="kitSize"/>
     /// are added (the same clamp shape as swap). The grown deck still passes <see cref="DeckRules.CanBePlayed"/>.</para></summary>
-    public static Deck Apply(ContentPack pack, Deck deck, string school, DuelFormat format, int level, int kitSize, bool additive = false)
+    public static Deck Apply(ContentPack pack, Deck deck, string school, DuelFormat format, int level, int kitSize, bool additive = false, bool weaknessOnly = false)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(deck);
         if (kitSize <= 0) return deck;
+
+        // [P2-bigdeck variant] weaknessOnly fills every kit slot from the Weakness archetype instead of the ordered menu (the one counter that
+        // blunts the player's hit with no setup/own-damage cost); copy limits then push extra copies to other schools' weakness via the fallback. Default false = the full menu, unchanged.
+        var menu = weaknessOnly ? Enumerable.Repeat(Archetype.Weakness, kitSize).ToArray() : Menu(kitSize);
 
         var index = new Dictionary<string, int>(pack.Spells.Count);
         for (int i = 0; i < pack.Spells.Count; i++) index[pack.Spells[i].Id] = i;
@@ -80,7 +84,7 @@ public static class HardCounterKit
         //    removals never touch a card we add, so the copy room a pick sees is the same before and after removal.
         var toAdd = new List<Spell>(kitSize);
         var building = deck;
-        foreach (var slot in Menu(kitSize))
+        foreach (var slot in menu)
         {
             var pick = Resolve(slot, pack, building, school, format, level, Idx, limits);
             if (pick is null) break;                       // clamp: no addable counter left at all
