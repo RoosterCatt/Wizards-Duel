@@ -128,4 +128,112 @@ public sealed class GearHoverScreenTests
         Btn(page, $"DungeonGear_0_{gear[0][1]}").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));   // the hover changed nothing: a click still takes the piece
         Assert.Equal(gear[0][1], page.GearTaken[0]);
     });
+
+    // ---- [item 5] a long tip never covers the pointer and never leaves the screen ----
+
+    private const string LongCoat = "gear.gilded-frost-coat";            // the longest piece of the starter pack: 9 lines under its name (a 261 high tip, measured)
+
+    /// <summary>What a shown tip did: where the tip, the item and the window are on the screen (device-independent units), and what the tip says.</summary>
+    private sealed record Shown(Rect Tip, Rect Item, Rect Window, Point Pointer, double Wanted, List<string> Said);
+
+    /// <summary>Shows the piece's tooltip in a real window <paramref name="winH"/> high at the top left of the screen, over an item at <paramref name="item"/> (scaled <paramref name="scale"/> times, as a stage scales its board), the way the
+    /// tooltip service opens it (its opening cut, the item as target), and reads where WPF put it.</summary>
+    private static Shown ShowTip(string id, double winH, Rect item, double scale = 1)
+    {
+        var piece = Pack.GearById(id);
+        var on = new System.Windows.Controls.Border { Width = item.Width, Height = item.Height, Background = System.Windows.Media.Brushes.Gray };
+        FrameworkElement placed = scale == 1 ? on : new Viewbox { Child = on, Width = item.Width * scale, Height = item.Height * scale };
+        var canvas = new Canvas();
+        Canvas.SetLeft(placed, item.X);
+        Canvas.SetTop(placed, item.Y);
+        canvas.Children.Add(placed);
+        var win = new Window { Left = 0, Top = 0, Width = 1280, Height = winH, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = canvas };
+        try
+        {
+            win.Show();
+            Sta.Pump(() => false, TimeSpan.FromMilliseconds(100));
+            RunParts.GearTip(on, piece, Pack);
+            var tip = Assert.IsType<ToolTip>(on.ToolTip);
+            RunParts.FitGearTip(on, tip, piece, Pack);                       // what the tooltip service does as it opens the tip
+            tip.PlacementTarget = on;
+            tip.IsOpen = true;
+            Sta.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            var from = PresentationSource.FromVisual(on)!.CompositionTarget!.TransformFromDevice;
+            Rect Screen(FrameworkElement e) => new(from.Transform(e.PointToScreen(new Point(0, 0))), new Size(e.ActualWidth * scaleOf(e), e.ActualHeight * scaleOf(e)));
+            double scaleOf(FrameworkElement e) => ReferenceEquals(e, on) ? scale : 1;
+            var shown = Screen(on);
+            var tipAt = Screen(tip);
+            var card = (FrameworkElement)tip.Content;
+            card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var said = Words(card).ToList();
+            tip.IsOpen = false;
+            return new Shown(tipAt, shown, Screen(canvas), new Point(shown.X + shown.Width / 2, shown.Y + shown.Height / 2), card.DesiredSize.Height, said);
+        }
+        finally { win.Close(); }
+    }
+
+    private static void AssertClear(Shown s)
+    {
+        Assert.True(s.Tip.Left >= s.Window.Left - 0.5 && s.Tip.Top >= s.Window.Top - 0.5 && s.Tip.Right <= s.Window.Right + 0.5 && s.Tip.Bottom <= s.Window.Bottom + 0.5, $"tip {s.Tip} leaves the window {s.Window}");
+        Assert.False(s.Tip.IntersectsWith(s.Item), $"tip {s.Tip} lies over the item {s.Item}");
+        Assert.False(s.Tip.Contains(s.Pointer), $"tip {s.Tip} covers the pointer {s.Pointer}");
+        Assert.True(s.Tip.Height >= s.Wanted - 1, $"tip is clipped: {s.Tip.Height} high, its words need {s.Wanted}");     // WPF's old Top placement squeezed (clipped) a tip that had no room above or below
+    }
+
+    [Fact]
+    public void ALongTip_StandsBesideTheItem_NeverOverThePointerNorOffTheScreen() => Quiet(() =>
+    {
+        // CONTROL on the old Top placement: an item as tall as a scaled stage's tile, with less than the tip's height above and below it. WPF used to squeeze the tip (clipped words) there.
+        var tall = ShowTip(LongCoat, 1000, new Rect(500, 240, 214, 600));
+        AssertClear(tall);
+        Assert.True(tall.Tip.Left >= tall.Item.Right, "the tip stands on the right of the item when there is room");
+        Assert.DoesNotContain(tall.Said, w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));      // 261 high fits a 1000 high window: every word
+
+        // No room on the right: it falls to the left of the item, still clear of it.
+        var edge = ShowTip(LongCoat, 1000, new Rect(1000, 300, 260, 200));
+        AssertClear(edge);
+        Assert.True(edge.Tip.Right <= edge.Item.Left, "the tip stands on the left of the item when the right has no room");
+
+        // A scaled item (a tile of a stage scaled 1.7 times) is still cleared.
+        AssertClear(ShowTip(LongCoat, 1000, new Rect(300, 200, 214, 150), scale: 1.7));
+    });
+
+    [Fact]
+    public void ATipTallerThanTheWindow_IsCutWithAndNMore_AShortPieceIsNot() => Quiet(() =>
+    {
+        // A window 240 high leaves 228 for a tip, and the longest piece needs 261: it is cut to fit, with the tile's "and N more".
+        var cut = ShowTip(LongCoat, 240, new Rect(100, 60, 214, 120));
+        AssertClear(cut);
+        Assert.Contains(cut.Said, w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));
+        Assert.Contains(Pack.GearById(LongCoat).Name, cut.Said);
+        Assert.True(cut.Tip.Height <= 240 - 2 * GearTipLayout.ScreenMargin + 1, $"tip is {cut.Tip.Height} high in a 240 window");
+
+        // CONTROL: the same window and a short piece (one stat line): nothing is cut, every word shows.
+        var plain = ShowTip(PlainHelm, 240, new Rect(100, 60, 214, 120));
+        AssertClear(plain);
+        foreach (string line in Expected(Pack.GearById(PlainHelm))) Assert.Contains(line, plain.Said);
+        Assert.DoesNotContain(plain.Said, w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void TheTipLayout_PlacesBesideThenAboveOrBelow_AndEllipsisesAnOverLongName()
+    {
+        const double L = GearTipLayout.Gap;
+        // Right of the item, at its top.
+        Assert.Equal((300 + 100 + L, 50d), GearTipLayout.Place(300, 50, 100, 80, 300, 200, 0, 0, 1280, 720));
+        // No room on the right: the left. No room beside at all (an item as wide as the screen): below it, and above it when there is no room below.
+        Assert.Equal((900 - L - 300, 50d), GearTipLayout.Place(900, 50, 360, 80, 300, 200, 0, 0, 1280, 720));
+        var below = GearTipLayout.Place(0, 50, 1280, 80, 300, 200, 0, 0, 1280, 720);
+        Assert.Equal(130 + L, below.Y);
+        var above = GearTipLayout.Place(0, 500, 1280, 150, 300, 200, 0, 0, 1280, 720);
+        Assert.Equal(500 - L - 200, above.Y);
+        // Kept on the screen: a tip lower than the item's top is lifted so its bottom stays on the screen.
+        Assert.Equal(720 - GearTipLayout.ScreenMargin - 200, GearTipLayout.Place(300, 650, 100, 60, 300, 200, 0, 0, 1280, 720).Y);
+
+        string longName = new('W', 60);
+        Assert.Equal(GearTipLayout.NameMax, GearTipLayout.TipName(longName).Length);
+        Assert.EndsWith("\u2026", GearTipLayout.TipName(longName));
+        Assert.Equal("Cinder Helm", GearTipLayout.TipName("Cinder Helm"));                        // CONTROL: a short name is as it is
+        Assert.All(Pack.Gear, g => Assert.Equal(g.Name, GearTipLayout.TipName(g.Name)));          // and no name of the starter pack is cut
+    }
 }
