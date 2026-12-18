@@ -429,17 +429,17 @@ internal sealed class BackpackPopup : Grid
             stack.Children.Add(RunParts.Words("In a party run the deck you build here is the one your wizard fights with. Clear is not in a party run.", 15, PageParts.Quiet, 2).With(t => t.Margin = new Thickness(0, 10, 0, 0)));
             return stack;
         }
-        stack.Children.Add(RunParts.Words(Runs.DeckIsEmpty(_run, _pack) ? "Your deck is empty: add cards before you fight, or the fight is lost on the first turn." : "Clear takes every card out of the deck, the item cards too. They go back to your collection and the gear to your bag.", 15, PageParts.Quiet, 2)
+        stack.Children.Add(RunParts.Words(Runs.DeckIsEmpty(_run, _pack) ? "Your deck is empty: add cards before you fight, or the fight is lost on the first turn." : "Clear empties the deck and turns the item cards off. The cards go back to your collection and your gear stays worn.", 15, PageParts.Quiet, 2)
             .With(t => t.Margin = new Thickness(0, 10, 0, 0)));
         return stack;
     }
 
     /// <summary>"Clear" on the Deck tab (user 2026-12-09, P1 note 5): the deck goes to 0 cards, main, treasure and item cards, after one question (it is rare and costly to undo). The cards go
-    /// back to the collection and the gear that brings item cards to the bag (<see cref="Runs.ClearDeck"/>), so nothing is lost; the window keeps and saves the run as for any gear change.</summary>
+    /// back to the collection and the item cards are switched off with the gear kept worn (<see cref="Runs.ClearDeck"/>), so nothing is lost; the window keeps and saves the run as for any gear change.</summary>
     internal void ClearDeck()
     {
         if (Runs.DeckIsEmpty(_run, _pack)) return;
-        if (!Sketch.Ask(Window.GetWindow(this), "Clear the deck", "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection, and the gear that brings item cards goes to your bag. A deck with no cards cannot fight.", "Clear", "Keep it")) return;
+        if (!Sketch.Ask(Window.GetWindow(this), "Clear the deck", "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection and the item cards are turned off, but your gear stays worn. A deck with no cards cannot fight.", "Clear", "Keep it")) return;
         _run = Runs.ClearDeck(_run, _pack);
         RunChanged?.Invoke(_run);
         Show(Tab.Deck);

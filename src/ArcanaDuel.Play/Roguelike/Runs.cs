@@ -162,9 +162,10 @@ public static class Runs
     }
 
     /// <summary>[ours, P1 note 5] The run with its deck cleared, for the Clear button of the deck editor and the backpack. Nothing is lost: every card of the main and the treasure
-    /// pile goes back to the collection (at least as many copies as the deck held, as <see cref="DeckPool"/> counts them), and every worn piece that brings item cards comes off into
-    /// the bag, because item cards are part of the deck the player sees (<see cref="RunGear.ItemCards"/>). The deck keeps its name, school and limits. A run with no deck of its own
-    /// yet gets an empty one.</summary>
+    /// pile goes back to the collection (at least as many copies as the deck held, as <see cref="DeckPool"/> counts them), and every item card of the worn gear is switched OFF
+    /// (<see cref="Run.ItemCardsOff"/>, the same switch as <see cref="RunGear.SwitchItemCard"/>), because item cards are part of the deck the player sees (<see cref="RunGear.ItemCards"/>).
+    /// [user 2026-12-18] The gear itself STAYS WORN, with its stats and health: Clear no longer takes it off into the bag. The deck keeps its name, school and limits. A run with no deck
+    /// of its own yet gets an empty one.</summary>
     public static Run ClearDeck(Run run, ContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -178,8 +179,8 @@ public static class Runs
             Collection = collection,
             Deck = run.Deck is { } d ? DeckRules.Clear(d) : DeckRules.New($"run.{run.School}", "My deck", run.School),
         };
-        foreach (var piece in RunGear.Worn(cleared, pack).Where(g => g.ItemCards.Count > 0).Select(g => g.Id).ToArray())
-            cleared = RunGear.Unequip(cleared, pack, piece).Run;
+        var off = cleared.ItemCardsOff.Concat(RunGear.ItemCardSources(cleared, pack).Select(s => RunGear.ItemKey(s.Piece.Id, s.Spell.Id))).Distinct().ToArray();
+        cleared = cleared with { ItemCardsOff = off };
         return cleared;
     }
 

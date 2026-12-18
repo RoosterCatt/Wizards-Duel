@@ -77,22 +77,32 @@ public class ItemCardSwitchTests
     }
 
     [Fact]
-    public void Clear_is_as_it_was_it_still_takes_the_pieces_with_item_cards_off_and_the_switches_go_with_them()
+    public void Clear_turns_every_item_card_off_and_keeps_the_gear_worn_with_its_stats()
     {
-        var run = RunGear.SwitchItemCard(Plain(), Pack, Stick, Thump);
+        var run = RunGear.SwitchItemCard(Plain(), Pack, Stick, Thump);                                // the stick's 5 Moral Thumps are already off, the token's two are on
+        Assert.Equal(new[] { Stampede, StoryTime }, Ids(run).OrderBy(i => i).ToArray());               // CONTROL: item cards are dealt before Clear (so the empty deck below is Clear's doing)
         var cleared = Runs.ClearDeck(run, Pack);
-        Assert.DoesNotContain(Stick, cleared.GearWorn);                                               // banked FE: Clear takes off every item-card piece
-        Assert.DoesNotContain(Token, cleared.GearWorn);
+        Assert.Equal(run.GearWorn, cleared.GearWorn);                                                 // user 2026-12-18: Clear keeps the gear on: every piece, item-card ones too
+        Assert.Contains(Stick, cleared.GearWorn);
+        Assert.Contains(Token, cleared.GearWorn);
         Assert.Contains(Helm, cleared.GearWorn);
-        Assert.Empty(cleared.ItemCardsOff);
-        Assert.Empty(RunGear.ItemCards(cleared, Pack));
+        Assert.Equal(run.GearBag, cleared.GearBag);                                                   // nothing went to the bag
+        Assert.Equal((run.GearHealth, run.Health, RunGear.MaxHealth(run)), (cleared.GearHealth, cleared.Health, RunGear.MaxHealth(cleared)));
+        Assert.Equal(2, RunGear.ItemCardSources(cleared, Pack).Select(s => s.Piece.Id).Distinct().Count());   // the editor still lists both pieces' cards (to switch back on)
+        Assert.All(RunGear.ItemCardSources(cleared, Pack), s => Assert.True(RunGear.IsItemCardOff(cleared, s.Piece.Id, s.Spell.Id), $"{s.Piece.Id}|{s.Spell.Id} should be off"));
+        Assert.Equal(new[] { RunGear.ItemKey(Stick, Thump), RunGear.ItemKey(Token, StoryTime), RunGear.ItemKey(Token, Stampede) }.OrderBy(k => k), cleared.ItemCardsOff.OrderBy(k => k));   // no duplicate of the key that was already off
+        Assert.Empty(RunGear.ItemCards(cleared, Pack));                                               // so none is dealt
+        Assert.Equal(cleared.ItemCardsOff, Runs.ClearDeck(cleared, Pack).ItemCardsOff);               // clearing twice adds nothing
+        // CONTROL: one switch brings a card back, so "off" is the switch and not a lost card.
+        Assert.Equal(new[] { Thump }, Ids(RunGear.SwitchItemCard(cleared, Pack, Stick, Thump)));
     }
 
     [Fact]
     public void A_deck_with_only_switched_off_item_cards_is_empty_for_the_fight_guard()
     {
-        var run = Runs.ClearDeck(Plain(), Pack);                                                      // deck cleared: no main, no treasure, no item-card piece
-        run = RunGear.Equip(run with { GearBag = new[] { Stick } }, Pack, Stick).Run;                  // the stick back on: 5 item cards are the only cards
+        var run = Runs.ClearDeck(Plain(), Pack);                                                      // deck cleared: no main, no treasure, every item card off (the gear still worn)
+        Assert.True(Runs.DeckIsEmpty(run, Pack));
+        run = RunGear.SwitchItemCard(run, Pack, Stick, Thump);                                        // the stick's 5 Moral Thumps back on: they are the only cards
         Assert.False(Runs.DeckIsEmpty(run, Pack));                                                    // CONTROL: 5 item cards are a deck
         Assert.True(Runs.DeckIsEmpty(RunGear.SwitchItemCard(run, Pack, Stick, Thump), Pack));         // switched off: nothing would be dealt, the fight is not started
     }
