@@ -67,12 +67,12 @@ internal static class RunParts
 
     /// <summary>A piece of gear as a small board: its name, slot, level and school, its stats (at most <paramref name="lines"/> lines, then "and N more"), the deck line and item
     /// cards of the piece, and <paramref name="button"/> under them when there is one (Buy, Take). The words come from <see cref="GearText"/>.</summary>
-    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1)
+    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1, bool tip = false)
     {
         var stack = new StackPanel();
         // [P4.2] The picture stands beside the name. The bazaar's tile (one stat line, a button) has no height to spare, and a narrower name wraps to another line: its picture stands beside the button.
         bool compact = lines <= 1 && button is not null;
-        var name = PageParts.Text(piece.Name, 16 * text, Palette.Paper, 1, bold: true).With(t => t.TextWrapping = TextWrapping.Wrap);
+        var name = PageParts.Text(tip ? GearTipLayout.TipName(piece.Name) : piece.Name, 16 * text, Palette.Paper, 1, bold: true).With(t => t.TextWrapping = TextWrapping.Wrap);
         if (compact) stack.Children.Add(name);
         else
         {
@@ -112,15 +112,61 @@ internal static class RunParts
     }
 
     /// <summary>[U1] Shows all of a piece's words (every stat, the deck line, every item card: the tile cuts them at a few lines) while the mouse rests on <paramref name="on"/>. The words are
-    /// the same <see cref="GearTile"/> lines, with no button and no limit. Its automation id is <c>GearTip_&lt;id&gt;</c>, so it is never taken for the tile on the page.</summary>
+    /// the same <see cref="GearTile"/> lines, with no button. Its automation id is <c>GearTip_&lt;id&gt;</c>, so it is never taken for the tile on the page.
+    /// <para>[item 5] The tip stands beside the item (on the right, else on the left: <see cref="GearTipLayout.Place"/>), so it is never over the pointer, and when it opens it is cut to the screen's
+    /// height with "and N more" (<see cref="FitGearTip"/>) and a long name ends in an ellipsis. A piece that fits (every one of the starter pack on a window of the game's size) says every word.</para></summary>
     public static void GearTip(FrameworkElement on, Gear piece, ContentPack pack)
     {
-        var card = GearTile(piece, pack, null, lines: int.MaxValue, width: 300);
-        System.Windows.Automation.AutomationProperties.SetAutomationId(card, $"GearTip_{piece.Id}");
-        on.ToolTip = new ToolTip { Content = card, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), HasDropShadow = false };
+        var tip = new ToolTip
+        {
+            Content = GearTipCard(piece, pack, double.PositiveInfinity), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), HasDropShadow = false,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Custom,
+            CustomPopupPlacementCallback = (popup, target, _) => GearTipPlacement(on, popup, target),
+        };
+        on.ToolTip = tip;
+        on.ToolTipOpening += (_, _) => FitGearTip(on, tip, piece, pack);
         ToolTipService.SetInitialShowDelay(on, 250);
         ToolTipService.SetShowDuration(on, int.MaxValue);
-        ToolTipService.SetPlacement(on, System.Windows.Controls.Primitives.PlacementMode.Top);
+        ToolTipService.SetPlacement(on, System.Windows.Controls.Primitives.PlacementMode.Custom);
+    }
+
+    /// <summary>[item 5] The tip's board: every line of the piece, or as many as fit <paramref name="maxHeight"/> (the rest as "and N more"). The name is <see cref="GearTipLayout.TipName"/>.</summary>
+    internal static StickerBorder GearTipCard(Gear piece, ContentPack pack, double maxHeight)
+    {
+        int rows = GearTipLayout.RowCount(piece, pack);
+        StickerBorder card;
+        for (int lines = rows; ; lines--)
+        {
+            card = GearTile(piece, pack, null, lines: lines, width: 300, tip: true);
+            if (lines <= 0 || double.IsInfinity(maxHeight)) break;
+            card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (card.DesiredSize.Height <= maxHeight) break;
+        }
+        System.Windows.Automation.AutomationProperties.SetAutomationId(card, $"GearTip_{piece.Id}");
+        return card;
+    }
+
+    /// <summary>[item 5] What the tip says when it opens: the piece cut (with "and N more") to the room the window and screen leave.</summary>
+    internal static void FitGearTip(FrameworkElement on, ToolTip tip, Gear piece, ContentPack pack) =>
+        tip.Content = GearTipCard(piece, pack, GearTipLayout.MaxHeight(GearTipBounds(on).Height));
+
+    /// <summary>[item 5] The room a tip may use, in the screen's device-independent units: the window <paramref name="on"/> is in, cut to the screen (the whole screen when it is in no window).</summary>
+    internal static Rect GearTipBounds(FrameworkElement on)
+    {
+        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        if (Window.GetWindow(on)?.Content is not FrameworkElement body || PresentationSource.FromVisual(body) is not { CompositionTarget: { } ct }) return screen;
+        var at = ct.TransformFromDevice.Transform(body.PointToScreen(new Point(0, 0)));
+        var room = Rect.Intersect(new Rect(at, new Size(body.ActualWidth, body.ActualHeight)), screen);
+        return room.IsEmpty ? screen : room;
+    }
+
+    /// <summary>[item 5] The tip's place, relative to the item (the way WPF asks): <see cref="GearTipLayout.Place"/> with the item at the origin and the room <see cref="GearTipBounds"/> found.</summary>
+    internal static System.Windows.Controls.Primitives.CustomPopupPlacement[] GearTipPlacement(FrameworkElement on, Size popup, Size target)
+    {
+        var room = GearTipBounds(on);
+        var origin = PresentationSource.FromVisual(on) is { CompositionTarget: { } ct } ? ct.TransformFromDevice.Transform(on.PointToScreen(new Point(0, 0))) : new Point(room.X, room.Y);
+        var (x, y) = GearTipLayout.Place(0, 0, target.Width, target.Height, popup.Width, popup.Height, room.X - origin.X, room.Y - origin.Y, room.Width, room.Height);
+        return new[] { new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, y), System.Windows.Controls.Primitives.PopupPrimaryAxis.None) };
     }
 
     // ---- the stage of an event page (C7): one framed board, laid out at a fixed size and scaled to the window ----

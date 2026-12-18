@@ -12,8 +12,9 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// </summary>
 internal sealed class HoverTip : Element
 {
-    /// <summary>Where the content stands: beside the anchor on the left (the right when there is no room), or above it (below when there is no room).</summary>
-    internal enum Side { Left, Top }
+    /// <summary>Where the content stands: beside the anchor on the left (the right when there is no room), or above it (below when there is no room), or [item 5] beside it on the right (the left when
+    /// there is no room; below or above when there is no room at either side), at the anchor's top and kept on the screen: it is never over the anchor, so never over the pointer.</summary>
+    internal enum Side { Left, Top, Beside }
 
     private const long HostDelay = 500, Gap = 400;
     private static readonly Stopwatch Wall = Stopwatch.StartNew();
@@ -71,7 +72,9 @@ internal sealed class HoverTip : Element
         double x = RenderBounds.X, y = RenderBounds.Y;
         if (anchor?.Invoke() is { } a)
         {
-            if (side == Side.Left)
+            if (side == Side.Beside)
+                (x, y) = ArcanaDuel.Play.Roguelike.GearTipLayout.Place(a.X, a.Y, a.Width, a.Height, d.Width, d.Height, screen.X, screen.Y, screen.Width, screen.Height);
+            else if (side == Side.Left)
             {
                 x = a.Left - d.Width >= screen.Left ? a.Left - d.Width : a.Right;
                 y = a.Top;
