@@ -96,8 +96,14 @@ public sealed class CardPiles
     /// <summary>No card in the hand, none in the main deck and none in the side (treasure) deck: the wizard has nothing left to play. That is the
     /// whole out-of-cards test (user 2026-12-09, "out of cards is a loss"): the discard pile is not counted, because only a Reshuffle card IN THE
     /// HAND can bring it back (a cast Reshuffle goes out of the duel for good, <see cref="Landed"/>), so an empty hand means no reshuffle is
-    /// possible and "a reshuffle still possible counts as having cards" is already honoured. Read only, no roll.</summary>
-    public bool OutOfCards => _hand.Count == 0 && _main.Count == 0 && _side.Count == 0;
+    /// possible and "a reshuffle still possible counts as having cards" is already honoured. Exception: a <see cref="ReshuffleWhenEmpty"/> pile (a roguelike enemy) with a non-empty
+    /// discard pile is not out, it reshuffles at its next refill. Read only, no roll.</summary>
+    public bool OutOfCards => _hand.Count == 0 && _main.Count == 0 && _side.Count == 0 && !(ReshuffleWhenEmpty && _discard.Count > 0);
+
+    /// <summary>[N-duel item 13, user ruling 2026-12-18, N-q5] A roguelike ENEMY wizard (<c>SeatPlan.ReshuffleWhenEmpty</c>, Play) whose main deck runs dry shuffles its discard pile
+    /// back into the main deck at its next <see cref="Refill"/>, exactly as a cast Reshuffle card does (<see cref="Reshuffle"/>: no roll of its own, the cards are then drawn by the ordinary
+    /// random draw), and is never knocked out for it: while there is a discard pile to bring back, <see cref="OutOfCards"/> is false. false (every player, every other duel) = today's rule.</summary>
+    public bool ReshuffleWhenEmpty { get; set; }
 
     // Each read is a fresh copy, so a caller can discard while looping over the hand.
     public IReadOnlyList<Card> Hand => _hand.ToArray();
@@ -141,6 +147,9 @@ public sealed class CardPiles
     /// <summary>Draws from the main deck until the hand is full or the deck is empty. Returns the cards drawn.</summary>
     internal IReadOnlyList<Card> Refill(IRandom rng)
     {
+        // [N-duel item 13] A flagged (roguelike enemy) pile whose main deck is dry, with room in the hand and a discard pile, reshuffles it back first: Reshuffle() rolls nothing, the draw below
+        // is the ordinary one. An unflagged pile, or one whose main deck still has cards, never enters this branch, so every other duel rolls exactly as before.
+        if (ReshuffleWhenEmpty && _main.Count == 0 && _discard.Count > 0 && _hand.Count < MaxHand) Reshuffle();
         int count = Math.Min(MaxHand - _hand.Count, _main.Count);
         var drawn = new List<Card>();
         if (count == _main.Count)
