@@ -226,6 +226,7 @@ internal static class DuelSetup
                     // A boss: as the card file has it, no dice rolled for it. A run's enemy (P1 note 3) caps its authored deck to the node level, its boss spells excepted.
                     var def = pack.Characters.First(ch => ch.Id == id);
                     var boss = CharacterOf(pack, def, seats[i].CardLevelCap);
+                    if (seats[i].ReshuffleWhenEmpty && boss.Cards is { } bossPiles) bossPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
                     levels[boss] = def.Build.Level;
                     controllers[boss] = new DuelistAiController(LegalSchoolSpells(pack, def.Build.SchoolId, plan.Format, def.Build.Level));
                     if (team != own.Team) opponentKind = "duelist";
@@ -255,6 +256,7 @@ internal static class DuelSetup
                     seatDeck = HardCounterKit.Apply(pack, seatDeck, school, plan.Format, seatLevel, ShippedCounterKitSize);
                 var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seatDeck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
+                if (seats[i].ReshuffleWhenEmpty && c.Cards is { } wizardPiles) wizardPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
                 // [E1/U30] Extra starting pips of the plan (an ambush's player seat): only the player seat ever carries > 0, so every other seat is built as before.
                 if (seats[i].ExtraStartingPips > 0) c.GrantStartingPips(seats[i].ExtraStartingPips);
                 levels[c] = seatLevel;

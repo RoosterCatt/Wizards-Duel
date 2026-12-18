@@ -77,10 +77,23 @@ public static class RunDuels
         // [E9] A row-15 boon covers the arc's boss, so the player's boss seat carries its stat gear (PvE); null = unchanged.
         var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraGear = BoonGear(run, playerBoon) } };
         // [P1 note 3] The boss and its elite field only cards at or below the node level (their own boss spells excepted): the boss node is always above level 1, so never exempt.
-        var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level }).ToList();
+        var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level, ReshuffleWhenEmpty = true }).ToList();     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
         // The boss is the first seat; every seat beside it is an elite.
-        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), seats.Select((_, i) => i > 0).ToArray());
+        return new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), run, node, ""), seats.Select((_, i) => i > 0).ToArray());
+    }
+
+    /// <summary>
+    /// [N-duel item 1] The plan of a fight with the in-duel dice of its TRY. <see cref="Run.FightTries"/> counts the fights of this node started so far (the one being planned included): the first
+    /// start (count 0 or 1) returns <paramref name="dealt"/> itself, so it rolls EXACTLY as before; a later start of a node that was left unfinished (the window closed, a crash, a co-op resume)
+    /// gets the seed purpose <c>"duel" + stage + "#" + (count - 1)</c> instead, so the same node does not roll the same dice (the same second spell fizzling again). ONLY <see cref="DuelPlan.Seed"/>
+    /// changes, and it is swapped in AFTER the decks are dealt (<see cref="DuelSetup.DealRandomDecks"/> reads the seed too), so the node keeps its enemies, their decks and its level: the
+    /// enemy schools, elites and characters come from their own seed purposes, which are not touched.
+    /// </summary>
+    internal static DuelPlan WithTry(DuelPlan dealt, Run run, MapNode node, string stage)
+    {
+        int tries = run.FightTries.GetValueOrDefault(node.Id);
+        return tries <= 1 ? dealt : dealt with { Seed = RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage + "#" + (tries - 1)) };
     }
 
     /// <summary>The duel against <paramref name="enemies"/> computer wizards of the node's level (also for the later events that need another number).
@@ -117,7 +130,7 @@ public static class RunDuels
         var plan = new DuelPlan(format, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
         // Random decks for the computers only (enemies, and teammates of a team duel): the player's seat has a person, and "no" keeps it as the run has it.
         // The plain wizards of a PvP event (a PvPDuel node, a question mark's PvP wizard) hold only cards up to the event's level (P1 note 2); PvE enemies are dealt as before.
-        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), elite);
+        return new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), run, node, stage), elite);
     }
 
     /// <summary>
@@ -171,7 +184,9 @@ public static class RunDuels
                     }
                 }
             }
-            sideB.Add(seat);
+            // [N-duel item 13, user 2026-12-18 N-q5] Every PvE roguelike enemy seat (solo or co-op: RunCoop reuses this) reshuffles its discard when its deck runs dry. A PvP opponent stays unflagged
+            // (out of cards is a loss, as before): never running out would strengthen the computer in PvP, which only the user may order. After the rolls above: no roll moves.
+            sideB.Add(seat with { ReshuffleWhenEmpty = format == DuelFormat.PvE });
         }
         return (sideB, elite);
     }

@@ -42,4 +42,10 @@ public sealed record Run(
     /// <see cref="Runs.ClearNewCards"/>). The deck editor puts a small star on the tile of a card whose FAMILY has an id in it (any version of the card: the tile stands for all its versions). A new run has
     /// none, and a save from before this field loads with the empty list. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public IReadOnlyList<string> NewCardIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>[N-duel item 1] For each node id, how many times a fight of that node has been STARTED (the one on now counts; <see cref="Runs.CountFightTry"/> adds one as a fight starts and the run is saved
+    /// at once, so a quit mid-fight keeps it). A node that is finished is never entered again, so this only matters for a node whose fight was left unfinished (the window closed, a crash, a quit before the
+    /// step was saved, a co-op run resumed): entering it again is a new TRY, and <see cref="RunDuels.WithTry"/> gives that try its own in-duel dice (the seed purpose <c>duel#n</c>). Count 0 or 1 = the first
+    /// try, which rolls exactly as before. Empty = no node tried, and a save from before this field loads with it empty. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public IReadOnlyDictionary<int, int> FightTries { get; init; } = new Dictionary<int, int>();
 }

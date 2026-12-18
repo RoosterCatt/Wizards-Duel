@@ -108,6 +108,11 @@ public sealed record SeatPlan(string? School, string? Person = null, Difficulty 
     /// numbers; nobody reads a file mid-fight. null (a computer seat, a new player, no Hard seat, every older plan or replay) = Hard starts from nothing, as before.
     /// A new field goes at the end: the plan travels.</summary>
     public HabitPrior? Prior { get; init; }
+
+    /// <summary>[N-duel item 13, user ruling 2026-12-18, N-q5] A roguelike PvE ENEMY seat (side B of a run's PvE fight, solo and co-op; a PvP opponent stays unflagged, only the user may make the computer stronger in PvP): when its main deck runs dry it shuffles its discard pile back into the
+    /// main deck, as a Reshuffle card does, and is never knocked out for running out of cards (<see cref="Core.CardPiles.ReshuffleWhenEmpty"/>). It travels in the plan, so every computer builds the same
+    /// piles from the same seed. false (the default: the player, teammates, every non-roguelike seat, every older plan or replay) = out of cards is a loss, as before. A new field goes at the end: the plan travels.</summary>
+    public bool ReshuffleWhenEmpty { get; init; }
 }
 
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and
