@@ -1137,7 +1137,10 @@ internal sealed class RunEventPage : ScreenPage
         editDeck.HorizontalAlignment = HorizontalAlignment.Left;
         sell.Children.Add(editDeck);
         buttons.Add(("BazaarEditDeck", editDeck));
-        sell.Children.Add(RunParts.Words("Take a card out of your deck, then sell it here.", 14, PageParts.Quiet, 6));
+        sell.Children.Add(RunParts.Words("Selling a card that is in your deck takes it out of the deck.", 14, PageParts.Quiet, 6));
+        var combine = CombinePanel(withNote: false);
+        combine.Margin = new Thickness(0, 4, 0, 10);          // above the sell lists: deck cards make those long, and a combine is easy to miss
+        sell.Children.Add(combine);
         sell.Children.Add(PageParts.Text("Sell your cards", 19, Palette.Paper, 4, bold: true));
         var owned = Bazaar.SellRows(_run, _pack);          // N-bazaar item 3: a card with a free copy, or one in the deck that may go (never the last card of the deck)
         if (owned.Count == 0) sell.Children.Add(RunParts.Words("You have no card to sell.", 15, PageParts.Quiet));
@@ -1209,9 +1212,6 @@ internal sealed class RunEventPage : ScreenPage
                 sell.Children.Add(line);
             }
         }
-        var combine = CombinePanel(withNote: false);
-        combine.Margin = new Thickness(0, 10, 0, 0);
-        sell.Children.Add(combine);
         var sellBoard = RunParts.Board(new ScrollViewer { Content = sell });
         Grid.SetColumn(sellBoard, 1);
         main.Children.Add(sellBoard);
