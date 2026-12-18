@@ -297,7 +297,7 @@ public class HardMeasurementTests
 
     /// <summary>[P2-bigdeck] The ASYMMETRIC mirror: Hard (A) holding the counter-kitted deck vs Medium (B) holding the plain one, P2-tune protocol (same seeds, slots, schools, starting side).
     /// One machine-readable line per cell and k: <c>MIRROR|size|fmt|add|k|N|hardWin%|mediumWin%|draw%|hardDownPerDuel|mediumDownPerDuel|firstSeed</c>. Env: ARCANA_MIRROR_K (default "0,2,4,6"),
-    /// ARCANA_KIT_ADD=1 for the additive kit (anything else = the swap kit). k=0 is the control (the plain mirror, section 1).</summary>
+    /// ARCANA_MIRROR_FMT (PvE|PvP, default both), ARCANA_KIT_ADD=1 for the additive kit (anything else = the swap kit). k=0 is the control (the plain mirror, section 1).</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -308,7 +308,8 @@ public class HardMeasurementTests
         bool add = Environment.GetEnvironmentVariable("ARCANA_KIT_ADD") == "1";
         var ks = (Environment.GetEnvironmentVariable("ARCANA_MIRROR_K") ?? "0,2,4,6").Split(',').Select(int.Parse).ToArray();
         var sb = new StringBuilder();
-        foreach (var (name, fmt) in Formats)
+        string? only = Environment.GetEnvironmentVariable("ARCANA_MIRROR_FMT");   // optional "PvE" | "PvP": a 4v4 sweep at N=280 is split per format and k so no test nears the 5-minute hang cap
+        foreach (var (name, fmt) in Formats.Where(f => only is null || f.Name == only))
             foreach (int k in ks)
             {
                 var r = Cell(size, fmt, First, N, HardNoPrior, Medium, k, add);
