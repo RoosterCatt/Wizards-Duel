@@ -286,9 +286,11 @@ public sealed partial class DuelEngine
         foreach (var c in toPlan)
             planned[c] = Select(duel, c, controllers, onEvent);
 
-        foreach (var actor in order)
+        int resumeAt = order.Count;
+        for (int i = 0; i < order.Count; i++)
         {
-            if (duel.IsOver) break;
+            var actor = order[i];
+            if (duel.IsOver) { resumeAt = i; break; }
             if (actor.IsDefeated || !CanAct(duel, actor)) continue;
             // 4 against 8: a team that rests does not cast, but what it carries still ticks: every round counts (ruling V).
             if (duel.IsResting(actor)) { TickOverTimes(duel, actor, onEvent); HurtCheats(duel, onEvent); continue; }
@@ -296,7 +298,7 @@ public sealed partial class DuelEngine
             AskPact(duel, actor, onEvent);
             if (!actor.IsDefeated) TickOverTimes(duel, actor, onEvent);
             HurtCheats(duel, onEvent);
-            if (duel.IsOver) break;
+            if (duel.IsOver) { resumeAt = i; break; }
             if (actor.IsDefeated) continue;
             TakeTurn(duel, actor, onEvent, () =>
             {
@@ -306,7 +308,34 @@ public sealed partial class DuelEngine
                 else onEvent?.Invoke(new DuelEvent.Passed(actor, PassReason.NothingPlanned));
             });
         }
+
+        // Item 12 (user ruling 2026-12-18, N-q4): when a side is wiped mid-round the winning side's
+        // not-yet-resolved planned casts that target only its own side (e.g. a queued heal) still land,
+        // in order position order, each via the normal cast path (its accuracy roll and effect). Nothing
+        // else runs after the end: no over-time ticks, out-of-cards checks, pacts, cheats or minion turns.
+        if (duel.IsOver && duel.Winner is { } winners)
+            for (int j = resumeAt; j < order.Count; j++)
+            {
+                var actor = order[j];
+                if (actor.IsDefeated || actor.StunnedNextAction || actor.AsMinion is not null) continue;
+                if (!winners.Contains(actor)) continue;
+                if (planned.TryGetValue(actor, out var action) && action.Spell is { } spell && OwnSideOnly(spell))
+                    ResolveAction(duel, actor, action, onEvent);
+            }
     }
+
+    /// <summary>A target mode that reaches only the caster's own side (never an enemy): the modes a mid-round
+    /// wipe still lets the winning side resolve (item 12). Any mode that can hit an enemy is excluded.</summary>
+    private static bool IsOwnSideMode(TargetMode mode) => mode is
+        TargetMode.Self or TargetMode.SelfOrAlly or TargetMode.AllAllies
+        or TargetMode.OwnMinion or TargetMode.OtherAlly or TargetMode.SelectedAllies;
+
+    /// <summary>True when every part of the spell (its main mode, its further parts and a Better's further parts)
+    /// targets only the caster's own side, so it can never hit an enemy.</summary>
+    private static bool OwnSideOnly(Spell spell) =>
+        IsOwnSideMode(spell.Mode)
+        && spell.Also.All(p => IsOwnSideMode(p.Mode))
+        && (spell.Better is not { } better || better.Also.All(p => IsOwnSideMode(p.Mode)));
 
     /// <summary>Out of cards (user 2026-12-09): a wizard with no card in its hand, its main deck or its side deck. Creatures and minions have no hand
     /// and never count. A wizard in a polymorphed shape is left alone: the shape's own piles are not the cards it brought, and it goes back to its own

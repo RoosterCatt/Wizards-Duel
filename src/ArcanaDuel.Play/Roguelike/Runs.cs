@@ -118,6 +118,17 @@ public static class Runs
         return run.NewCardIds.Count == 0 ? run : run with { NewCardIds = Array.Empty<string>() };
     }
 
+    /// <summary>[N-duel item 1] The run with one more fight START counted for this node (<see cref="Run.FightTries"/>). Call it, and save the run, as a fight of the node begins and BEFORE its plan
+    /// is built: the plan reads the count (<see cref="RunDuels.WithTry"/>), so the first start (count 1) rolls as it always did and a node left unfinished and entered again gets new in-duel dice.
+    /// The caller checks <see cref="LeadsToFight"/> first; a node that never fights is left out of the dictionary.</summary>
+    public static Run CountFightTry(Run run, MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(node);
+        var tries = new Dictionary<int, int>(run.FightTries) { [node.Id] = run.FightTries.GetValueOrDefault(node.Id) + 1 };
+        return run with { FightTries = tries };
+    }
+
     /// <summary>Back-compat shorthand (pre-U36, the "Add won cards to my deck" setting): the main deck when <paramref name="addToDeck"/>, else the collection only. New reward pages pass the 3-way <see cref="CardDestination"/>.</summary>
     public static Run GainCards(Run run, IEnumerable<Spell> cards, ContentPack pack, bool addToDeck) => GainCards(run, cards, pack, DefaultDestination(addToDeck));
 

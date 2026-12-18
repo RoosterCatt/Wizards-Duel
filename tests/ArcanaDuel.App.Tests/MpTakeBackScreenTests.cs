@@ -18,9 +18,9 @@ public sealed class MpTakeBackScreenTests
 
     /// <summary>A 2-people-vs-2-computers PvE plan, so the person here has a living remote teammate — the host-judge path needs a side with more
     /// than one person.</summary>
-    private static DuelPlan CoOp() => new(DuelFormat.PvE, 13,
+    private static DuelPlan CoOp(int turnSeconds = 0) => new(DuelFormat.PvE, 13,
         new[] { new SeatPlan(null, "You"), new SeatPlan(null, "Mate") },
-        new[] { new SeatPlan(null, null, Difficulty: Difficulty.Easy), new SeatPlan(null, null, Difficulty: Difficulty.Easy) }) { StartingTeam = 0 };
+        new[] { new SeatPlan(null, null, Difficulty: Difficulty.Easy), new SeatPlan(null, null, Difficulty: Difficulty.Easy) }) { StartingTeam = 0, TurnSeconds = turnSeconds };
 
     /// <summary>Stands in for the host's line: the person's pick travels as a tentative, a take-back as a retraction; nothing comes back on its
     /// own (the test plays the host and sends the lock).</summary>
@@ -132,6 +132,47 @@ public sealed class MpTakeBackScreenTests
             Assert.Null(fail);
             Assert.True(retracted, "the take back did not travel to the host as a retraction.");
             Assert.True(sawRefused, "the screen never told the person their late take-back was refused.");
+            session.Flee();
+        });
+    }
+
+    /// <summary>User 2026-12-18: taking a pick back must not reset the turn clock. While a pick is held the clock stands still like Pause (the held time
+    /// does not count), and after the take-back it goes on from the time that was left. The screen runs on the wall clock, so the numbers carry a second of slack.
+    /// CONTROL (RUN: the clock fix reverted in TickClock/Pump, the test seen to fail): the old code restarted from the full time (<c>after == 30</c>), and
+    /// counting the held time would leave about 4 seconds less, so the window <c>[before - 1, before]</c> fails both.</summary>
+    [Fact]
+    public void A_take_back_goes_on_from_the_time_that_was_left_not_from_the_full_time()
+    {
+        Sta.Run(() =>
+        {
+            const int Turn = 30;
+            var link = new HostLink();
+            using var session = DuelSession.Start(Pack, CoOp(Turn), Own, link);
+            var screen = new DuelScreen();
+            Exception? fail = null;
+            screen.Failed += ex => fail = ex;
+            screen.Begin(session, PlaySpeed.Fast);
+            Sta.Layout(screen, 1600, 900);
+
+            Assert.Equal(Turn, session.TurnSeconds);
+            Assert.True(Sta.Pump(() => session.IsChoosing && !screen.HeldPick && screen.ClockLeft > 0, TimeSpan.FromSeconds(30)), "it never became the person's turn");
+            Sta.Pump(() => false, TimeSpan.FromSeconds(2));
+            int before = screen.ClockLeft;
+            Assert.InRange(before, Turn - 4, Turn - 1);                  // the clock ran: some seconds are gone, not all
+
+            screen.TestPass();
+            Assert.True(screen.HeldPick);
+            Sta.Pump(() => false, TimeSpan.FromSeconds(3));               // held for 3 more seconds: they must not count
+            Assert.True(screen.HeldPick);
+            screen.TestTakeBack();
+            Assert.False(screen.HeldPick);
+            Sta.Pump(() => false, TimeSpan.FromSeconds(0.3));
+            int after = screen.ClockLeft;
+
+            screen.Stop();
+            Assert.Null(fail);
+            Assert.NotEqual(Turn, after);                                 // not reset to the full time
+            Assert.InRange(after, before - 1, before);                    // and not reduced by the 3 held seconds
             session.Flee();
         });
     }

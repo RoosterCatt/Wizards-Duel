@@ -100,13 +100,13 @@ public static class RunCoop
         var (sideB, elite) = RunDuels.EnemySeats(shared, node, pack, enemies, RunDuels.EliteChance, DuelFormat.PvE);
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
         // A scaled PvE fight keeps the solo Duel node's XP flag; it is not consulted for the per-player payout (SoloFightXp uses the solo plan), but is set so the plan is coherent.
-        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), elite) { ScalesXpToHistoricSeats = node.Kind is EventKind.Duel };
+        return new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite) { ScalesXpToHistoricSeats = node.Kind is EventKind.Duel };
     }
 
     private static RunDuelPlan CoopBoss(Run shared, MapNode node, ContentPack pack, IReadOnlyList<string> bossIds, IReadOnlyList<SeatPlan> sideA, int partySize)
     {
         // The boss and its elite are content seats (their deck capped to the node level), boss first; its elite flag is false, every seat beside it is an elite.
-        var sideB = bossIds.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level }).ToList();
+        var sideB = bossIds.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level, ReshuffleWhenEmpty = true }).ToList();     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
         var elite = bossIds.Select((_, i) => i > 0).ToList();
         int extras = BossSeatCount(bossIds.Count, partySize) - bossIds.Count;
         if (extras > 0)
@@ -118,7 +118,7 @@ public static class RunCoop
             elite.AddRange(extraElite);
         }
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
-        return new RunDuelPlan(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), elite.ToArray());
+        return new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite.ToArray());
     }
 
     // ---- co-op seating of the PvPDuel node and the question-mark fights (W3-q2) ----
@@ -140,7 +140,7 @@ public static class RunCoop
         var (sideB, elite) = RunDuels.EnemySeats(shared, node, pack, enemies, eliteChance, format, stage, enemyLevel, kind);
         var plan = new DuelPlan(format, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
         // A PvP (or off-level) opponent holds only cards up to the fight's level, exactly as the solo Against deals them; a PvE enemy is dealt as usual.
-        var dealt = DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null);
+        var dealt = RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), shared, node, stage);
         return new RunDuelPlan(dealt, elite) { ScalesXpToHistoricSeats = scalesXp };
     }
 

@@ -219,6 +219,8 @@ internal sealed partial class MainWindow
     {
         // A fight never starts with an empty deck (P1 note 5): it would be lost on the first turn (out of cards). The map stays and says why.
         if (Runs.WhyNoFight(_run!, node, RunPack) is { } why) { Sketch.Ask(this, "Empty deck", why); return; }
+        // [N-duel item 1] A fight starts: count this try of the node and save it NOW (before the plan is built, which reads it), so a quit mid-fight leaves the node a new try, with fresh in-duel dice, not the same fight again.
+        if (Runs.LeadsToFight(_run!, node)) { _run = Runs.CountFightTry(_run!, node); SaveRun(); }
         if (node.Kind is EventKind.Duel or EventKind.PvPDuel or EventKind.Boss)
         {
             PlayRunFight(RunDuels.Duel(_run!, node, RunPack), node, () => _run!, step => AfterStep(node, step));
