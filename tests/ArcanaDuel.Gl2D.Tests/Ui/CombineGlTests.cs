@@ -17,6 +17,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui;
 public sealed class CombineGlTests
 {
     private const string A = "fire.spark", B = "fire.spark.b", C = "fire.spark.c";
+    private const string ExplainLine = "3 copies of the same card (A) combine into its B or C version.", NoCopiesLine = "You have no 3 copies yet.";
     private static readonly UiFonts Fonts = UiFonts.Lato();
     private static ContentPack Pack => SampleContent.StarterPack;
 
@@ -98,13 +99,42 @@ public sealed class CombineGlTests
         {
             var page = new RunEventPage(run, At(kind), Pack);
             Mount(page);
-            Assert.Empty(Ids(page));                                              // no line, no destination: nothing to combine
-            Assert.DoesNotContain(Words(page), t => t.StartsWith("Combine cards", StringComparison.Ordinal));
+            Assert.Empty(Ids(page));                                              // no line, no destination button: nothing to combine
+            var words = Words(page);
+            Assert.Contains(words, t => t.StartsWith("Combine cards", StringComparison.Ordinal));   // but the board is ALWAYS there (item 8) ...
+            Assert.Contains(ExplainLine, words);
+            Assert.Contains(NoCopiesLine, words);                                 // ... and says why it is empty
         }
-        // CONTROL: the third copy of the A brings the lines back on the very same page kind.
+        // CONTROL: the third copy of the A brings the lines back on the very same page kind, and the "no copies" line goes.
         var yes = new RunEventPage(Owner(A, 3), At(kind), Pack);
         Mount(yes);
         Assert.NotEmpty(Ids(yes));
+        Assert.Contains(ExplainLine, Words(yes));
+        Assert.DoesNotContain(NoCopiesLine, Words(yes));
+    });
+
+    [Theory]
+    [InlineData(EventKind.Bazaar)]
+    [InlineData(EventKind.Campfire)]
+    public void EveryCombineLine_ShowsTheResultingUpgradeCardOnHover_AsTheSellRowsDo(EventKind kind) => Quiet(() =>
+    {
+        var page = new RunEventPage(Owner(A, 3), At(kind), Pack);
+        var host = Mount(page);
+        var letters = new List<string?>();
+        foreach (var id in new[] { B, C })
+        {
+            var line = page.Button($"Combine_{id}")!.Parent!;
+            var tip = Assert.IsType<HoverTip>(line.ToolTip);
+            Assert.Null(tip.Content);                                             // made only when wanted ...
+            tip.OwnerHost = host;
+            tip.Measure(new Size(1280, 720));                                     // ... as the host does at its first draw
+            Assert.True(tip.IsReady);
+            var card = Assert.IsType<CardControl>(tip.Content);
+            Assert.Equal(Pack.Spell(id).Letter, card.Letter);                     // the card shown is the upgrade this line gives, not the A
+            Assert.NotNull(card.Letter);
+            letters.Add(card.Letter);
+        }
+        Assert.NotEqual(letters[0], letters[1]);                                  // CONTROL: the B line and the C line show different cards
     });
 
     [Fact]

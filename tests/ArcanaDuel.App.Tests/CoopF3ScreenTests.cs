@@ -347,13 +347,34 @@ public sealed partial class CoopF2ScreenTests
         Assert.NotEmpty(Bazaar.CombineOptions(me, pack));
         foreach (var option in Bazaar.CombineOptions(me, pack)) Assert.True(Has(page, $"Combine_{option.Upgrade.Id}"));
         foreach (var dest in new[] { "Collection", "MainDeck", "Treasure" }) Assert.True(Has(page, $"CombineDest_{dest}"));
-        // CONTROL: a wizard with no spare card and an empty bag sells nothing and has no combine panel.
+        Assert.DoesNotContain("You have no 3 copies yet.", Words(page));
+        // Item 9: each Combine line shows the upgrade card it gives on hover, exactly as the sell rows do (the card is only made when the mouse rests on the line).
+        foreach (var option in Bazaar.CombineOptions(me, pack))
+        {
+            var line = (FrameworkElement)Btn(page, $"Combine_{option.Upgrade.Id}").Parent;
+            var tip = Assert.IsType<ToolTip>(line.ToolTip);
+            Assert.Null(tip.Content);
+            var opening = (ToolTipEventArgs)typeof(ToolTipEventArgs).GetConstructor(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, new[] { typeof(bool) })!.Invoke(new object[] { true });
+            opening.RoutedEvent = FrameworkElement.ToolTipOpeningEvent;
+            line.RaiseEvent(opening);
+            Assert.Equal(option.Upgrade.Letter, Assert.IsType<CardControl>(tip.Content).Letter);
+        }
+        // CONTROL: a wizard with no spare card and an empty bag sells nothing and offers nothing to combine, but the combine board is still on the page (item 8).
         var (bare, _, _) = PooledBazaar(6, 100);
         var none = RogueScreens.CoopNode(bare with { Me = bare.Me with { GearBag = Array.Empty<string>(), Collection = new Dictionary<string, int>() } }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(none, 1280, 720);
         Assert.Empty(Ids(none, "BazaarSell"));
         Assert.Empty(Ids(none, "Combine_"));
-        // The campfire has the combine panel too (and no sell panel).
+        Assert.Empty(Ids(none, "CombineDest_"));
+        Assert.Contains("Combine cards (free)", Words(none));
+        Assert.Contains("3 copies of the same card (A) combine into its B or C version.", Words(none));
+        Assert.Contains("You have no 3 copies yet.", Words(none));
+        // The campfire has the combine panel too (and no sell panel), empty or not.
+        var campNone = RogueScreens.CoopNode(bare with { NodeKind = EventKind.Campfire, Shop = null, Me = bare.Me with { Collection = new Dictionary<string, int>() } }, 0, lobby, pack, new CoopNodeState());
+        Sta.Layout(campNone, 1280, 720);
+        Assert.Empty(Ids(campNone, "Combine_"));
+        Assert.Contains("Combine cards (free)", Words(campNone));
+        Assert.Contains("You have no 3 copies yet.", Words(campNone));
         var camp = RogueScreens.CoopNode(full with { NodeKind = EventKind.Campfire, Shop = null }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(camp, 1280, 720);
         foreach (var option in Bazaar.CombineOptions(me, pack)) Assert.True(Has(camp, $"Combine_{option.Upgrade.Id}"));

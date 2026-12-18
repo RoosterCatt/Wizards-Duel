@@ -157,4 +157,74 @@ public sealed class GearHoverGlTests
         Click(host, page.Button($"DungeonGear_0_{gear[0][1]}")!);                         // the hover changed nothing: a click still takes the piece
         Assert.Equal(gear[0][1], page.GearTaken[0]);
     });
+
+    // ---- [item 5] a long tip never covers the pointer and never leaves the screen ----
+
+    private const string LongCoat = "gear.gilded-frost-coat";            // the longest piece of the starter pack: 9 lines under its name (a 261 high tip, measured in the WPF twin)
+
+    /// <summary>Hangs the piece's tip on an item at <paramref name="item"/> of a host <paramref name="w"/> x <paramref name="h"/>, makes and places it as the host does at a draw, and returns where the tip and the item are and what it says.</summary>
+    private static (Rect Tip, Rect Item, Rect Screen, List<string> Said) Hover(string id, int w, int h, Rect item)
+    {
+        var on = new ArcanaDuel.Gl2D.Ui.Border { Width = item.Width, Height = item.Height };
+        var canvas = new ArcanaDuel.Gl2D.Ui.Canvas();
+        ArcanaDuel.Gl2D.Ui.Canvas.SetLeft(on, item.X);
+        ArcanaDuel.Gl2D.Ui.Canvas.SetTop(on, item.Y);
+        canvas.Children.Add(on);
+        RunParts.GearTip(on, Pack.GearById(id), Pack);
+        var host = Mount(canvas, w, h);
+        var tip = Assert.IsType<HoverTip>(on.ToolTip);
+        tip.OwnerHost = host;
+        tip.Measure(new Size(w, h));
+        Assert.True(tip.IsReady);
+        tip.Arrange(new Rect(0, 0, tip.DesiredSize.Width, tip.DesiredSize.Height));
+        return (tip.Content!.RenderBounds, HoverTip.OnScreen(on), new Rect(0, 0, w, h), Words(tip.Content!));
+    }
+
+    private static bool Over(Rect a, Rect b) => a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
+
+    private static void AssertClear(Rect tip, Rect item, Rect screen)
+    {
+        Assert.True(tip.Left >= screen.Left && tip.Top >= screen.Top && tip.Right <= screen.Right && tip.Bottom <= screen.Bottom, $"tip {tip} leaves the screen {screen}");
+        Assert.False(Over(tip, item), $"tip {tip} lies over the item {item}");
+        Assert.False(tip.Contains(item.X + item.Width / 2, item.Y + item.Height / 2), $"tip {tip} covers the pointer");
+    }
+
+    private static bool Cut(IEnumerable<string> said) => said.Any(w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));
+
+    [Fact]
+    public void ALongTip_StandsBesideTheItem_NeverOverThePointerNorOffTheScreen() => Quiet(() =>
+    {
+        // CONTROL on the old Top placement: an item with less than the tip's height above it, and whose bottom is too low for the tip below it. The old tip was pushed up over the item.
+        var (tip, item, screen, said) = Hover(LongCoat, W, H, new Rect(500, 120, 214, 560));
+        AssertClear(tip, item, screen);
+        Assert.True(tip.Left >= item.Right, "the tip stands on the right of the item when there is room");
+        Assert.False(Cut(said));                                                          // 261 high fits a 720 high screen: every word
+        foreach (string line in Expected(Pack.GearById(LongCoat))) Assert.Contains(line, said);
+
+        // No room on the right: the left of the item.
+        var edge = Hover(LongCoat, W, H, new Rect(1000, 300, 260, 200));
+        AssertClear(edge.Tip, edge.Item, edge.Screen);
+        Assert.True(edge.Tip.Right <= edge.Item.Left, "the tip stands on the left of the item when the right has no room");
+
+        // At the screen's bottom the tip is lifted to stay on it.
+        var low = Hover(LongCoat, W, H, new Rect(100, 640, 214, 70));
+        AssertClear(low.Tip, low.Item, low.Screen);
+    });
+
+    [Fact]
+    public void ATipTallerThanTheScreen_IsCutWithAndNMore_AShortPieceIsNot() => Quiet(() =>
+    {
+        // A screen 240 high leaves 228 for a tip, and the longest piece needs 261: it is cut to fit, with the tile's "and N more".
+        var cut = Hover(LongCoat, W, 240, new Rect(100, 60, 214, 120));
+        AssertClear(cut.Tip, cut.Item, cut.Screen);
+        Assert.True(Cut(cut.Said));
+        Assert.Contains(Pack.GearById(LongCoat).Name, cut.Said);
+        Assert.True(cut.Tip.Height <= 240 - 2 * GearTipLayout.ScreenMargin + 1, $"tip is {cut.Tip.Height} high on a 240 screen");
+
+        // CONTROL: the same screen and a short piece: nothing is cut, every word shows.
+        var plain = Hover(PlainHelm, W, 240, new Rect(100, 60, 214, 120));
+        AssertClear(plain.Tip, plain.Item, plain.Screen);
+        foreach (string line in Expected(Pack.GearById(PlainHelm))) Assert.Contains(line, plain.Said);
+        Assert.False(Cut(plain.Said));
+    });
 }

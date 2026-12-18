@@ -119,7 +119,9 @@ public sealed class BazaarTabsScreenTests
         // Buying a discount piece charges the discounted price (the page asks Bazaar.BuyGear) and takes it off the column.
         var first = stock.GearDiscount[0];
         int gold = page.Run.Gold;
+        Sketch.Answer = _ => false;                                                          // N-bazaar item 4b: a buy that takes a worn piece off asks first; "No" is the buy as it always was (the old piece to the bag, no gold back)
         Click(page, $"BazaarBuyGear_{first.Id}");
+        Sketch.Answer = _ => true;
         Assert.Equal(gold - first.Price, page.Run.Gold);
         Lay(page);
         Assert.DoesNotContain(first.Id, TileIds(page, "BazaarGearDiscount"));

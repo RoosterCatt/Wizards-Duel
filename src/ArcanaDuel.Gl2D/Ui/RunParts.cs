@@ -85,12 +85,12 @@ internal static class RunParts
 
     /// <summary>A piece of gear as a small board: its name, slot, level and school, its stats (at most <paramref name="lines"/> lines, then "and N more"), the deck line and item
     /// cards of the piece, and <paramref name="button"/> under them when there is one (Buy, Take). The words come from <see cref="GearText"/>. The twin of the WPF <c>RunParts.GearTile</c>.</summary>
-    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1)
+    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1, bool tip = false)
     {
         var stack = new StackPanel();
         // [P4.2] The picture stands beside the name. The bazaar's tile (one stat line, a button) has no height to spare, and a narrower name wraps to another line: its picture stands beside the button.
         bool compact = lines <= 1 && button is not null;
-        var name = PageParts.Text(piece.Name, 16 * text, Palette.Paper, 1, bold: true);
+        var name = PageParts.Text(tip ? GearTipLayout.TipName(piece.Name) : piece.Name, 16 * text, Palette.Paper, 1, bold: true);
         name.TextWrapping = TextWrapping.Wrap;
         if (compact) stack.Children.Add(name);
         else
@@ -136,9 +136,26 @@ internal static class RunParts
     }
 
     /// <summary>[U1] Shows all of a piece's words (every stat, the deck line, every item card: the tile cuts them at a few lines) while the mouse rests on <paramref name="on"/>. The words are
-    /// the same <see cref="GearTile"/> lines, with no button and no limit; the tip is only made when it is wanted. The twin of the WPF <c>RunParts.GearTip</c>.</summary>
+    /// the same <see cref="GearTile"/> lines, with no button; the tip is only made when it is wanted. The twin of the WPF <c>RunParts.GearTip</c>.
+    /// <para>[item 5] It stands beside the item (<see cref="HoverTip.Side.Beside"/>), so it is never over the pointer, and it is cut to the screen's height with "and N more" when it is made
+    /// (<see cref="GearTipCard"/>); a long name ends in an ellipsis. A piece that fits says every word.</para></summary>
     public static void GearTip(Element on, Gear piece, ContentPack pack) =>
-        on.ToolTip = new HoverTip(250, () => GearTile(piece, pack, null, lines: int.MaxValue, width: 300), HoverTip.Side.Top, () => HoverTip.OnScreen(on));
+        on.ToolTip = new HoverTip(250, () => GearTipCard(piece, pack, on.OwnerHost?.Root is { } root ? GearTipLayout.MaxHeight(root.RenderBounds.Height) : double.PositiveInfinity), HoverTip.Side.Beside, () => HoverTip.OnScreen(on));
+
+    /// <summary>[item 5] The tip's board: every line of the piece, or as many as fit <paramref name="maxHeight"/> (the rest as "and N more"). The twin of the WPF <c>RunParts.GearTipCard</c>.</summary>
+    internal static StickerBorder GearTipCard(Gear piece, ContentPack pack, double maxHeight)
+    {
+        int rows = GearTipLayout.RowCount(piece, pack);
+        StickerBorder card;
+        for (int lines = rows; ; lines--)
+        {
+            card = GearTile(piece, pack, null, lines: lines, width: 300, tip: true);
+            if (lines <= 0 || double.IsInfinity(maxHeight)) break;
+            card.Measure(new Size(10000, 10000));
+            if (card.DesiredSize.Height <= maxHeight) break;
+        }
+        return card;
+    }
 
     // ---- the stage of an event page (C7): one framed board, laid out at a fixed size and scaled to the window ----
 

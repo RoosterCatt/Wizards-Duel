@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -17,6 +18,7 @@ namespace ArcanaDuel.App.Tests;
 public sealed class CombineScreenTests
 {
     private const string A = "fire.spark", B = "fire.spark.b", C = "fire.spark.c";
+    private const string ExplainLine = "3 copies of the same card (A) combine into its B or C version.", NoCopiesLine = "You have no 3 copies yet.";
     private static ContentPack Pack => SampleContent.StarterPack;
 
     private static void Quiet(Action body) => Sta.Run(() =>
@@ -82,13 +84,43 @@ public sealed class CombineScreenTests
         {
             var page = new RunEventPage(run, At(kind), Pack);
             Sta.Layout(page, 1280, 720);
-            Assert.Empty(Ids(page));                                              // no line, no destination: nothing to combine
-            Assert.DoesNotContain(Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text), t => t.StartsWith("Combine cards", StringComparison.Ordinal));
+            Assert.Empty(Ids(page));                                              // no line, no destination button: nothing to combine
+            var words = Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains(words, t => t.StartsWith("Combine cards", StringComparison.Ordinal));   // but the board is ALWAYS there (item 8) ...
+            Assert.Contains(ExplainLine, words);
+            Assert.Contains(NoCopiesLine, words);                                 // ... and says why it is empty
         }
-        // CONTROL: the third copy of the A brings the lines back on the very same page kind.
+        // CONTROL: the third copy of the A brings the lines back on the very same page kind, and the "no copies" line goes.
         var yes = new RunEventPage(Owner(A, 3), At(kind), Pack);
         Sta.Layout(yes, 1280, 720);
         Assert.NotEmpty(Ids(yes));
+        var yesWords = Sta.Descendants(yes).OfType<TextBlock>().Select(t => t.Text).ToArray();
+        Assert.Contains(ExplainLine, yesWords);
+        Assert.DoesNotContain(NoCopiesLine, yesWords);
+    });
+
+    [Theory]
+    [InlineData(EventKind.Bazaar)]
+    [InlineData(EventKind.Campfire)]
+    public void EveryCombineLine_ShowsTheResultingUpgradeCardOnHover_AsTheSellRowsDo(EventKind kind) => Quiet(() =>
+    {
+        var page = new RunEventPage(Owner(A, 3), At(kind), Pack);
+        Sta.Layout(page, 1280, 720);
+        var letters = new List<string?>();
+        foreach (var id in new[] { B, C })
+        {
+            var line = (FrameworkElement)Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == $"Combine_{id}").Parent;
+            var tip = Assert.IsType<ToolTip>(line.ToolTip);
+            Assert.Null(tip.Content);                                             // made only when wanted ...
+            var opening = (ToolTipEventArgs)typeof(ToolTipEventArgs).GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, new[] { typeof(bool) })!.Invoke(new object[] { true });
+            opening.RoutedEvent = FrameworkElement.ToolTipOpeningEvent;
+            line.RaiseEvent(opening);                                             // ... as the mouse rests on the line
+            var card = Assert.IsType<CardControl>(tip.Content);
+            Assert.Equal(Pack.Spell(id).Letter, card.Letter);                     // the card shown is the upgrade this line gives, not the A
+            Assert.NotNull(card.Letter);
+            letters.Add(card.Letter);
+        }
+        Assert.NotEqual(letters[0], letters[1]);                                  // CONTROL: the B line and the C line show different cards
     });
 
     [Fact]
