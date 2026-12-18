@@ -46,7 +46,7 @@ public sealed class PlayerLikeYardstickTests
 
     // ---- the harness ---------------------------------------------------------------------------------
 
-    private sealed class Tally { public int Down, Casts, Passes, Damage; }
+    private sealed class Tally { public int Down, Casts, Passes, Damage, NoDmg, Counters; }
 
     private sealed record Played(DuelState State, DuelOutcome Outcome, Tally Party, Tally Foes, int Enemies, ulong Trace, IReadOnlyDictionary<Combatant, IDuelController> Controllers)
     {
@@ -107,10 +107,13 @@ public sealed class PlayerLikeYardstickTests
     }
 
     private static Played Play(Fight f, int seed, PlayerLike party, Enemy enemy,
-        IReadOnlyDictionary<string, HabitPrior>? enemyPriorsBySchool = null)
+        IReadOnlyDictionary<string, HabitPrior>? enemyPriorsBySchool = null, int kit = -1)
     {
         var plan = PlanOf(f, seed);
-        var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new NoController());
+        // [P2-counters STEP 3] kit >= 0 = the enemy decks go through the kit path (kit 0 = the path with an empty kit, a CONTROL that must equal -1 = the plain build); the ONLY difference between arms: same seats, seeds, party, dice.
+        var buildPack = kit >= 0 ? KitPackFor(kit, f.NodeLevel, plan.Format) : Pack;
+        if (kit >= 0) plan = plan with { SideB = plan.SideB.Select(s => KitSeat(s, plan, kit)).ToList() };
+        var built = DuelSetup.Build(buildPack, plan, new Seat(0, 0), _ => new NoController());
         var state = built.State;
         var controllers = new Dictionary<Combatant, IDuelController>(built.Controllers);
         for (int k = 0; k < state.TeamA.Count; k++) controllers[state.TeamA[k]] = PartyController(party, seed, k, state.TeamA[k]);
@@ -133,7 +136,12 @@ public sealed class PlayerLikeYardstickTests
             else if (e is DuelEvent.SpellCast sc)
             {
                 trace = Fnv(trace, $"C{sc.Result.Caster.Name}{sc.Result.Spell.Id}{sc.Result.Outcome}{sc.Result.TotalDamage}");
-                if (sc.Result.Landed) { var t = Of(sc.Result.Caster); t.Casts++; t.Damage += sc.Result.TotalDamage; }
+                if (sc.Result.Landed)
+                {
+                    var t = Of(sc.Result.Caster); t.Casts++; t.Damage += sc.Result.TotalDamage;
+                    if (sc.Result.TotalDamage <= 0) t.NoDmg++;        // the section-5 "wastes a spell" measure: a landed cast that did no damage
+                    if (IsCounterCard(sc.Result.Spell)) t.Counters++;
+                }
             }
             else if (e is DuelEvent.Defeated d && d.Combatant.AsMinion is null) Of(d.Combatant).Down++;
         });
@@ -141,7 +149,8 @@ public sealed class PlayerLikeYardstickTests
     }
 
     /// <summary>Enemy wins, party wins and draws over the seeds, and party wizards lost, in parallel (each duel is its own state).</summary>
-    private readonly record struct CellResult(int N, int EnemyWins, int PartyWins, int Draws, double Lost, double Rounds, double Enemies, string[] Signatures)
+    private readonly record struct CellResult(int N, int EnemyWins, int PartyWins, int Draws, double Lost, double Rounds, double Enemies, string[] Signatures,
+        double FoeNoDmg = 0, double FoeCasts = 0, double FoeCounters = 0)
     {
         public double EnemyPct => 100.0 * EnemyWins / N;
         public double PartyPct => 100.0 * PartyWins / N;
@@ -149,21 +158,55 @@ public sealed class PlayerLikeYardstickTests
     }
 
     private static CellResult Cell(Fight f, int firstSeed, int n, PlayerLike party, Enemy enemy,
-        IReadOnlyDictionary<string, HabitPrior>? enemyPriorsBySchool = null)
+        IReadOnlyDictionary<string, HabitPrior>? enemyPriorsBySchool = null, int kit = -1)
     {
-        int enemyWins = 0, partyWins = 0, draws = 0; long lost = 0, rounds = 0, enemies = 0;
+        int enemyWins = 0, partyWins = 0, draws = 0; long lost = 0, rounds = 0, enemies = 0, foeNoDmg = 0, foeCasts = 0, foeCounters = 0;
         var sigs = new string[n];
         Parallel.For(0, n, i =>
         {
-            var p = Play(f, firstSeed + i, party, enemy, enemyPriorsBySchool);
+            var p = Play(f, firstSeed + i, party, enemy, enemyPriorsBySchool, kit);
+            Interlocked.Add(ref foeNoDmg, p.Foes.NoDmg); Interlocked.Add(ref foeCasts, p.Foes.Casts); Interlocked.Add(ref foeCounters, p.Foes.Counters);
             if (p.Outcome.Winner is null) Interlocked.Increment(ref draws);
             else if (p.Outcome.Winner == p.State.TeamA) Interlocked.Increment(ref partyWins);
             else Interlocked.Increment(ref enemyWins);
             Interlocked.Add(ref lost, p.Party.Down); Interlocked.Add(ref rounds, p.Outcome.Rounds); Interlocked.Add(ref enemies, p.Enemies);
             sigs[i] = p.Signature;
         });
-        return new CellResult(n, enemyWins, partyWins, draws, (double)lost / n, (double)rounds / n, (double)enemies / n, sigs);
+        return new CellResult(n, enemyWins, partyWins, draws, (double)lost / n, (double)rounds / n, (double)enemies / n, sigs,
+            (double)foeNoDmg / n, (double)foeCasts / n, (double)foeCounters / n);
     }
+
+    // ---- the counter-kit arms (P2-counters STEP 3) ---------------------------------------------------------
+    // The roguelike's enemies are CHARACTER seats (an authored deck the plan does not carry: SeatPlan.Deck is null and DuelSetup ignores it for a Character), so the
+    // kit cannot ride on SeatPlan.Deck there. Instead the kitted deck is put on the CHARACTER of a copy of the content pack (capped to the node level exactly as
+    // DuelSetup caps it, then HardCounterKit.Apply at that level) and DuelSetup.Build runs on that pack: the real build path, nothing in src/ touched, and a kit-0 arm
+    // builds on the plain pack. A plain-wizard seat (Arc2 profile) has a real SeatPlan.Deck and is kitted directly.
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Kit, int Level, DuelFormat Format), ContentPack> KitPacks = new();
+
+    private static ContentPack KitPackFor(int kit, int nodeLevel, DuelFormat format) => KitPacks.GetOrAdd((kit, nodeLevel, format), key =>
+        Pack with
+        {
+            Characters = Pack.Characters.Select(def => def.Build.Deck is { } d && def.Roguelike is not null
+                ? def with { Build = def.Build with { Deck = HardCounterKit.Apply(Pack, DeckRules.CapCharacterDeck(Pack, d, key.Level), def.Build.SchoolId, key.Format, key.Level, key.Kit) } }
+                : def).ToList(),
+        });
+
+    // A kitted Character seat drops its CardLevelCap: the pack's deck is ALREADY capped (before the kit), and DuelSetup's own cap would otherwise strip any kit card whose
+    // level box number is above the node level and top the deck up with filler, so the arm would hold fewer than k counters (found by the k-counter assertion, k=6, ice).
+    private static SeatPlan KitSeat(SeatPlan s, DuelPlan plan, int kit) =>
+        s.Character is not null ? s with { CardLevelCap = null }
+        : s.Deck is not null && s.School is { } school ? s with { Deck = HardCounterKit.Apply(Pack, s.Deck, school, plan.Format, s.Level ?? plan.Level, kit) }
+        : s;
+
+    /// <summary>A counter card in the sense of <see cref="HardCounterKit"/>'s menu (weakness / mirror prism / pierce skewer / dispel-next / steal / dispel). Mirrors its own matcher.</summary>
+    internal static bool IsCounterCard(Spell s) =>
+        (s.Mode == TargetMode.SingleEnemy && s.AllEffects.Any(e => e is WeaknessEffect or CounterEffect or PrismEffect { IsCharm: false }))
+        || (s.Mode is TargetMode.SelfOrAlly or TargetMode.Self && s.AllEffects.Any(e => e is CharmEffect { Stat: Stat.Pierce }))
+        || s.AllEffects.Any(e => e is StealEffect or DispelEffect);
+
+    private static int CounterCopies(Deck d) =>
+        d.Cards.Sum(c => (Pack.AnySpell(c.SpellId) is { } sp && IsCounterCard(sp)) ? c.Copies : 0);
 
     // ---- the fast gates (always run) ------------------------------------------------------------------
 
@@ -225,6 +268,59 @@ public sealed class PlayerLikeYardstickTests
             // CONTROL: the other scripted habits really show on this fight's start decks (blades/shields/heals/traps are cast), or the type would silently be Aggro.
             if (type is PlayerLike.BladeStacker or PlayerLike.ShieldReactive) Assert.True(nonDamaging > 0, $"{type} never cast a support card: its habit is not exercised");
         }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void Kit_arm_puts_exactly_k_more_counter_cards_in_every_enemy_deck_and_nothing_else_changes(int k)
+    {
+        // The kit must really FIRE in the measured fight: for each seed, each side-B wizard built for the kit arm holds k more counter cards than the same wizard built
+        // for the no-kit arm, at the same main-card count; the party (side A) and the seats are identical. Both decks are read off the BUILT combatants.
+        var f = TwoParty(PlayerLike.Aggro);
+        int checkedSeats = 0, charSeats = 0;
+        for (int seed = 0; seed < 40; seed++)
+        {
+            var plan = PlanOf(f, seed);
+            var plain = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new NoController());
+            var kitPlan = plan with { SideB = plan.SideB.Select(s => KitSeat(s, plan, k)).ToList() };
+            var kitted = DuelSetup.Build(KitPackFor(k, f.NodeLevel, plan.Format), kitPlan, new Seat(0, 0), _ => new NoController());
+            Assert.Equal(plain.State.TeamA.Select(c => c.Deck!.Cards.Sum(x => x.Copies)), kitted.State.TeamA.Select(c => c.Deck!.Cards.Sum(x => x.Copies)));   // party untouched
+            for (int i = 0; i < plain.State.TeamB.Count; i++)
+            {
+                var (before, after) = (plain.State.TeamB[i].Deck!, kitted.State.TeamB[i].Deck!);
+                Assert.Equal(before.Cards.Sum(x => x.Copies), after.Cards.Sum(x => x.Copies));            // same main-card count
+                var delta = after.Cards.Select(c => (c.SpellId, c.Copies)).Concat(before.Cards.Select(c => (c.SpellId, -c.Copies)))
+                    .GroupBy(x => x.SpellId).ToDictionary(g => g.Key, g => g.Sum(x => x.Item2));
+                int added = delta.Values.Where(v => v > 0).Sum();
+                Assert.Equal(k, added);                                                                      // exactly k cards swapped in...
+                Assert.All(delta.Where(d => d.Value > 0), d => Assert.True(IsCounterCard(Pack.AnySpell(d.Key)!), $"{d.Key} added by the kit is a counter card"));   // ...all counters
+                Assert.True(CounterCopies(after) >= CounterCopies(before) + 1, $"seed {seed} seat {i}: kit k={k} must raise the counter-card count");
+                if (plan.SideB[i].Character is not null) charSeats++;
+                checkedSeats++;
+            }
+        }
+        Assert.True(checkedSeats >= 100, "enough enemy seats were checked");
+        Assert.True(charSeats > 0, "the roguelike enemy seats are Character seats: the kit went through the character-deck path");
+    }
+
+    [Fact]
+    public void Kit_path_with_an_empty_kit_is_byte_identical_to_the_plain_build_and_a_real_kit_changes_the_duel()
+    {
+        // CONTROL for the kit arms: routing the build through the kit path (kit pack, CardLevelCap dropped) with kit size 0 must reproduce the plain build exactly, so
+        // any difference of a real kit is the kit and not the plumbing; and a real kit must change at least some duels (the signature can see it).
+        var f = TwoParty(PlayerLike.Aggro);
+        int differ = 0, n = 0;
+        foreach (var type in Types)
+            foreach (var enemy in new[] { Enemy.Medium, Enemy.Hard })
+                for (int seed = 0; seed < 6; seed++, n++)
+                {
+                    string plain = Play(f, seed, type, enemy).Signature;
+                    Assert.Equal(plain, Play(f, seed, type, enemy, null, 0).Signature);
+                    if (plain != Play(f, seed, type, enemy, null, 4).Signature) differ++;
+                }
+        Assert.True(differ > n / 2, $"kit 4 changed only {differ}/{n} duels");
     }
 
     // ---- the sweeps (ARCANA_MEASURE=1) ----------------------------------------------------------------------
@@ -307,6 +403,54 @@ public sealed class PlayerLikeYardstickTests
             sb.AppendLine($"   {t,-14}  {f,-50} | {med.EnemyPct,6:F1} ({med.DrawPct,4:F1}) {med.Lost,5:F2}         | {hard.EnemyPct,6:F1} ({hard.DrawPct,4:F1}) {hard.Lost,5:F2}       | {hard.EnemyPct - med.EnemyPct,+6:F1}    | {differ,3}/{N}            | {med.Enemies:F2}        | {med.Rounds:F1}/{hard.Rounds:F1}");
         }
         Emit(sb.ToString());
+    }
+
+    /// <summary>[P2-counters STEP 3] ONE arm of the kit measurement, for one cell, over all five player-like types, one machine-readable line per type
+    /// (<c>KITARM|cell|arm|k|type|N|enemyWin%|draw%|partyLost|foeNoDmgCasts|foeCasts|foeCounterCasts|rounds|firstSeed</c>). Arms: A1 Medium no kit, A2 Hard no kit,
+    /// A3 Medium + kit(k), A4 Hard + kit(k). Env: ARCANA_KIT_CELL (2P|1V1, default 2P), ARCANA_KIT_ARM (A1..A4), ARCANA_KIT_K (2|4|6; ignored for A1/A2). One
+    /// invocation = one arm (so no single run nears the 5-minute hang limit); the doc aggregates the lines.</summary>
+    [Fact]
+    public void Sweep_kit_arm()
+    {
+        if (Gated) return;
+        string cell = Environment.GetEnvironmentVariable("ARCANA_KIT_CELL") ?? "2P";
+        string arm = Environment.GetEnvironmentVariable("ARCANA_KIT_ARM") ?? "A4";
+        int k = arm is "A3" or "A4" ? int.Parse(Environment.GetEnvironmentVariable("ARCANA_KIT_K") ?? "4") : -1;   // -1 = the plain build (A1/A2)
+        var enemy = arm is "A2" or "A4" ? Enemy.Hard : Enemy.Medium;
+        var sb = new StringBuilder();
+        foreach (var t in Types)
+        {
+            var f = cell == "2P" ? TwoParty(t) : OneVOne(t);
+            var r = Cell(f, First, N, t, enemy, null, k);
+            sb.AppendLine($"KITARM|{cell}|{arm}|{Math.Max(k, 0)}|{t}|{N}|{r.EnemyPct:F2}|{r.DrawPct:F2}|{r.Lost:F3}|{r.FoeNoDmg:F2}|{r.FoeCasts:F2}|{r.FoeCounters:F2}|{r.Rounds:F2}|{First}");
+        }
+        Emit(sb.ToString().TrimEnd());
+    }
+
+    /// <summary>Prints the kitted decks the roguelike enemies of the 2P cell actually field (cards swapped out / in per character and kit size), for the doc's examples.</summary>
+    [Fact]
+    public void Kit_example_decks_of_the_enemy_characters()
+    {
+        if (Gated) return;
+        var f = TwoParty(PlayerLike.Aggro);
+        var seen = new SortedDictionary<string, SeatPlan>();
+        for (int seed = 0; seed < 280; seed++)
+            foreach (var s in PlanOf(f, seed).SideB.Where(s => s.Character is not null)) seen.TryAdd(s.Character!, s);
+        var sb = new StringBuilder("== KIT EXAMPLES: roguelike enemy characters of the 2P cell (node lv 47, PvE), main-deck swap per kit size\n");
+        foreach (string id in seen.Keys)
+        {
+            var def = Pack.CharacterById(id);
+            var before = DeckRules.CapCharacterDeck(Pack, def.Build.Deck!, f.NodeLevel);
+            foreach (int k in new[] { 2, 4, 6 })
+            {
+                var after = KitPackFor(k, f.NodeLevel, DuelFormat.PvE).CharacterById(id).Build.Deck!;
+                var d = after.Cards.Select(c => (c.SpellId, c.Copies)).Concat(before.Cards.Select(c => (c.SpellId, -c.Copies))).GroupBy(x => x.SpellId).Where(g => g.Sum(x => x.Item2) != 0)
+                    .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (g.Key, N: g.Sum(x => x.Item2))).ToList();
+                string Fmt(IEnumerable<(string Key, int N)> xs) => string.Join(", ", xs.Select(x => $"{x.Key}{(Pack.AnySpell(x.Key)?.Level is int lv && lv > f.NodeLevel ? $"(L{lv}>cap)" : "")} x{Math.Abs(x.N)}"));
+                sb.AppendLine($"  {id} ({def.Build.SchoolId}) k={k}: OUT [{Fmt(d.Where(x => x.N < 0))}]  IN [{Fmt(d.Where(x => x.N > 0))}]");
+            }
+        }
+        Emit(sb.ToString().TrimEnd());
     }
 
     /// <summary>The MEMORY a past fight against this player-like would leave of each party SCHOOL: Hard (no prior) plays the SAME
