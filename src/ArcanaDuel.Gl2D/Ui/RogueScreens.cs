@@ -44,7 +44,7 @@ internal sealed class RogueBoardPage : ScreenPage
             DockPanel.SetDock(actions, Dock.Bottom);
             dock.Children.Add(actions);
         }
-        dock.Children.Add(new ScrollViewer { Content = right });
+        dock.Children.Add(new ScrollViewer { Content = right, ClipHitTest = true });          // what scrolls out of sight must not take the clicks meant for the board's own button under it (Move on) — the always-shown combine board makes a campfire tall enough to reach it
         var board = RunParts.Board(dock, new Thickness(8, 4, 8, 4));
         Grid.SetColumn(board, 1);
         body.Children.Add(board);

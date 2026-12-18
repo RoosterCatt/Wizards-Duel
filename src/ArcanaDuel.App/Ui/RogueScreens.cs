@@ -409,15 +409,20 @@ internal static class RogueScreens
     /// <summary>[F3/G19] The Equip tick of a chest or dungeon page: solo's own tick, kept in the page's state.</summary>
     private static CheckBox EquipBox(CoopNodeState ui) => RunParts.EquipTick(ui.Equip, on => ui.EquipTouched = on).With(b => b.Margin = new Thickness(0, 0, 0, 8));
 
-    /// <summary>[F3/G8] The combine board of a bazaar or a campfire, as solo draws it: the three-way pile and one line for each upgrade the wizard's run can make (Play's <see cref="Bazaar.CombineOptions"/>), or null when there is none.
+    /// <summary>[F3/G8] The combine board of a bazaar or a campfire, as solo draws it, always shown: its heading and one line saying what combining is, then the three-way pile and one line for each upgrade the wizard's run
+    /// can make (Play's <see cref="Bazaar.CombineOptions"/>; each shows the upgrade card on hover), or, when there is none, a line saying there are no three copies yet and nothing to press.
     /// A line's Combine is <see cref="Lobby.Combine"/> with the pile picked here.</summary>
-    private static StackPanel? CombinePanel(RogueView view, ContentPack pack, Lobby lobby, CoopNodeState ui)
+    private static StackPanel CombinePanel(RogueView view, ContentPack pack, Lobby lobby, CoopNodeState ui)
     {
         var options = Bazaar.CombineOptions(view.Me, pack);
-        if (options.Count == 0) return null;
         var panel = new StackPanel();
         panel.Children.Add(PageParts.Text("Combine cards (free)", 19, Palette.Paper, 4, bold: true));
-        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of a card become one upgrade. Copies outside your deck go first, then treasure, then the main deck.", 14, PageParts.Quiet, 4));
+        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of the same card (A) combine into its B or C version.", 14, PageParts.Quiet, 4));
+        if (options.Count == 0)
+        {
+            panel.Children.Add(RunParts.Words($"You have no {Bazaar.CombineCopies} copies yet.", 15, PageParts.Quiet, 0));
+            return panel;
+        }
         var dests = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
         var piles = new List<(CardDestination Dest, ActionButton Button)>();
         foreach (var (dest, label, id) in new[]
@@ -447,6 +452,7 @@ internal static class RogueScreens
             DockPanel.SetDock(btn, Dock.Right);
             line.Children.Add(btn);
             line.Children.Add(PageParts.Text(option.Upgrade.FullName, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
+            CardBrowser.ShowCardOnHover(line, option.Upgrade, view.Me.Level);          // the card you will get, whole, while the mouse rests on the line
             panel.Children.Add(line);
         }
         return panel;
@@ -500,7 +506,9 @@ internal static class RogueScreens
                 sell.Children.Add(line);
             }
         }
-        if (CombinePanel(view, pack, lobby, ui) is { } combine) { combine.Margin = new Thickness(0, 10, 0, 0); sell.Children.Add(combine); }
+        var combine = CombinePanel(view, pack, lobby, ui);
+        combine.Margin = new Thickness(0, 10, 0, 0);
+        sell.Children.Add(combine);
         return sell;
     }
 
@@ -746,7 +754,7 @@ internal static class RogueScreens
                     stack.Children.Add(FireOption("Rest", $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.",
                         back > 0 ? $"+{back} health, to {view.Me.Health + back} of {RunParts.MaxHealth(view.Me)}" : "You are not hurt: it changes nothing.", restButton));
                     stack.Children.Add(FireOption("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.", null, trainButton));
-                    if (CombinePanel(view, pack, lobby, ui) is { } combine) stack.Children.Add(RunParts.Board(combine, new Thickness(0, 4, 0, 0)));
+                    stack.Children.Add(RunParts.Board(CombinePanel(view, pack, lobby, ui), new Thickness(0, 4, 0, 0)));
                 }
                 else lead = "Nothing here but the road on.";
                 break;

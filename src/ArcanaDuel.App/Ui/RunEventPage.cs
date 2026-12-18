@@ -520,18 +520,15 @@ internal sealed class RunEventPage : Grid
         Grid.SetColumn(trainBoard, 1);
         options.Children.Add(restBoard);
         options.Children.Add(trainBoard);
-        UIElement body = options;
-        if (CombinePanel(withNote: true) is { } combine)           // U2/GF: combining is free and does not use up the choice of the fire
-        {
-            var both = new Grid();
-            both.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            both.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var board = RunParts.Board(combine, new Thickness(0, 10, 0, 0));
-            Grid.SetRow(board, 1);
-            both.Children.Add(options);
-            both.Children.Add(board);
-            body = both;
-        }
+        var combine = CombinePanel(withNote: true);                // U2/GF: combining is free and does not use up the choice of the fire; the board is always there
+        var both = new Grid();
+        both.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        both.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var board = RunParts.Board(combine, new Thickness(0, 10, 0, 0));
+        Grid.SetRow(board, 1);
+        both.Children.Add(options);
+        both.Children.Add(board);
+        UIElement body = both;
         Show(RunParts.Standard(_run, EventKind.Campfire, heading ?? "Campfire", "You rest at the fire. Choose one: you cannot do both.", body, place: VerticalAlignment.Stretch), heading ?? "Campfire");
     }
 
@@ -711,15 +708,21 @@ internal sealed class RunEventPage : Grid
     /// <summary>The page the player is on: the campfire or the bazaar (a question mark that turned into one is that from then on).</summary>
     private void ShowEvent() { if (_node.Kind == EventKind.Campfire) ShowCampfire(_heading); else ShowBazaar(); }
 
-    /// <summary>The combine board (U2/GF): the three-way destination and one line for each upgrade the run can make, or null when there is nothing to combine.
+    /// <summary>The combine board (U2/GF), always shown at a bazaar and a campfire: its heading and one line saying what combining is, then the three-way destination and one line for each upgrade the run can make
+    /// (each shows the upgrade card on hover), or, when it has no three copies yet, a line saying so and nothing to press.
     /// <paramref name="withNote"/>: the page has no note line of its own (the campfire), so the board says what the last combine did.</summary>
-    private StackPanel? CombinePanel(bool withNote)
+    private StackPanel CombinePanel(bool withNote)
     {
         var options = Bazaar.CombineOptions(_run, _pack);
-        if (options.Count == 0) return null;
         var panel = new StackPanel();
         panel.Children.Add(PageParts.Text("Combine cards (free)", 19, Palette.Paper, 4, bold: true));
-        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of a card become one upgrade. Copies outside your deck go first, then treasure, then the main deck.", 14, PageParts.Quiet, 4));
+        panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of the same card (A) combine into its B or C version.", 14, PageParts.Quiet, 4));
+        if (options.Count == 0)
+        {
+            panel.Children.Add(RunParts.Words($"You have no {Bazaar.CombineCopies} copies yet.", 15, PageParts.Quiet, 0));
+            if (withNote) panel.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0).With(t => AutomationProperties.SetAutomationId(t, "CombineNote")));
+            return panel;
+        }
         var dests = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
         foreach (var (dest, label, id) in new[]
         {
@@ -746,6 +749,7 @@ internal sealed class RunEventPage : Grid
             DockPanel.SetDock(btn, Dock.Right);
             line.Children.Add(btn);
             line.Children.Add(PageParts.Text(option.Upgrade.FullName, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
+            CardBrowser.ShowCardOnHover(line, option.Upgrade, _run.Level);          // the card you will get, whole, while the mouse rests on the line
             panel.Children.Add(line);
         }
         if (withNote) panel.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0).With(t => AutomationProperties.SetAutomationId(t, "CombineNote")));
@@ -981,7 +985,9 @@ internal sealed class RunEventPage : Grid
                 sell.Children.Add(line);
             }
         }
-        if (CombinePanel(withNote: false) is { } combine) { combine.Margin = new Thickness(0, 10, 0, 0); sell.Children.Add(combine); }
+        var combine = CombinePanel(withNote: false);
+        combine.Margin = new Thickness(0, 10, 0, 0);
+        sell.Children.Add(combine);
         var sellBoard = RunParts.Board(new ScrollViewer { Content = sell, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
         Grid.SetColumn(sellBoard, 1);
         main.Children.Add(sellBoard);
