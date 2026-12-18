@@ -76,7 +76,7 @@ public sealed class ContestSession
     /// <summary>
     /// Begins a competitive run. <paramref name="roster"/> is the stable player field (lobby id, seat name, picked school or null for a deterministic pick), 2..8
     /// players (<see cref="RunContest.MinPlayers"/>..<see cref="RunContest.MaxPlayers"/>, E9-q3), in a STABLE order (it never changes — a leaver stays in). Every player's
-    /// run is built from the ONE shared seed on floor 1 (<see cref="Runs.New"/>), so everyone walks the SAME map. Both host and guests call this with the same roster.
+    /// run is built from the ONE shared seed on floor 1 (<see cref="Runs.New"/>), so everyone walks the SAME map, with the PvP rooms of a competitive run (<see cref="RunContest.WithPvPRooms"/>). Both host and guests call this with the same roster.
     /// </summary>
     public static ContestSession StartContest(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0)
     {
@@ -89,7 +89,7 @@ public sealed class ContestSession
         foreach (var (id, person, school) in roster)
         {
             string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
-            session._party.Add(new Member { Id = id, Person = person ?? "", Run = Runs.New(seed, sch, 1, pack) });
+            session._party.Add(new Member { Id = id, Person = person ?? "", Run = RunContest.WithPvPRooms(Runs.New(seed, sch, 1, pack)) });
         }
         return session;
     }

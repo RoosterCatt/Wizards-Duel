@@ -47,6 +47,23 @@ public sealed class ContestSessionTests
                 s.VoteBoon(v, s.OffersFor(o)[0].Id);
     }
 
+    /// <summary>[user 2026-12-18] Every player of a contest gets the same map with the PvP rooms, and the fight of the round seats the two people, no computer. CONTROL: a co-op run has no PvP rooms.</summary>
+    [Fact]
+    public void EveryPlayer_HasThePvPRooms_AndMeetsAnotherPlayerThere()
+    {
+        var s = Start(n: 2);
+        Assert.All(s.PartyIds, id => Assert.True(s.RunOf(id).PvPRooms));
+        Assert.Equal(s.RunOf(0).Map.Nodes.Select(n => (n.Id, n.Kind)), s.RunOf(1).Map.Nodes.Select(n => (n.Id, n.Kind)));
+        var room = s.RunOf(0).Map.Nodes.First(n => n.Row == 4);
+        Assert.Equal(EventKind.PvPDuel, room.Kind);
+        foreach (int id in s.PartyIds) s.ReportProgress(id, RunContest.RoundAfter(1, room.Row)!.Value, s.ScoreOf(id), RunEvents.Finished(s.RunOf(id), room));
+        Assert.NotNull(s.OpenRound());
+        var plan = s.PvPPlanFor(0);
+        Assert.Equal("P0", Assert.Single(plan.SideA).Person);
+        Assert.Equal("P1", Assert.Single(plan.SideB).Person);
+        Assert.False(RogueSession.StartCoop(1, 7777, Pack, Roster(2)).ViewFor(0).Me.PvPRooms);
+    }
+
     /// <summary>The gate waits for everyone, then opens; the pairing equals RunContest.Pair. CONTROL: with one player still unreported the gate is NOT ready and the round will not open.</summary>
     [Fact]
     public void Gate_WaitsForEveryone_ThenOpens_PairingMatchesRunContest()

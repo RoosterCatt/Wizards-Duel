@@ -68,7 +68,7 @@ public static class Mystery
         ArgumentNullException.ThrowIfNull(node);
         var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "mystery"));
         var kind = Pick(Kinds, rng);
-        return kind switch
+        var outcome = kind switch
         {
             MysteryKind.Event => new MysteryOutcome(kind) { Event = Pick(EventsAt(node), rng) },
             // A wizard 5 below to 5 above (11 levels, equally likely), kept inside 1 to 180: at the ends the spread is only on one side.
@@ -79,6 +79,9 @@ public static class Mystery
             MysteryKind.Story => new MysteryOutcome(kind) { StorySeed = RunSeeds.For(run.Seed, run.Arc, node.Id, "story") },
             _ => new MysteryOutcome(kind),
         };
+        // [user 2026-12-18] In a competitive run PvP is only against another player (RunContest.WithPvPRooms): a question mark that rolled a computer PvP wizard is an ordinary duel. After the rolls: none moves.
+        return run.PvPRooms && (outcome is { Kind: MysteryKind.PvP } or { Event: EventKind.PvPDuel })
+            ? new MysteryOutcome(MysteryKind.Event) { Event = EventKind.Duel } : outcome;
     }
 
     /// <summary>[E2/U3, OURS] The events a question mark on this node can be: all of <see cref="Events"/>, but a treasure chest only where the map may put one
