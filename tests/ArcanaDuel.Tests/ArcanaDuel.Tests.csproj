@@ -36,6 +36,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ArcanaDuel.Core\ArcanaDuel.Core.csproj" />
     <ProjectReference Include="..\..\src\ArcanaDuel.Content\ArcanaDuel.Content.csproj" />
+    <ProjectReference Include="..\..\src\ArcanaDuel.Play\ArcanaDuel.Play.csproj" />   <!-- P2-bigdeck: the asymmetric-mirror measurement applies HardCounterKit (test-only use) -->
   </ItemGroup>
 
 </Project>
