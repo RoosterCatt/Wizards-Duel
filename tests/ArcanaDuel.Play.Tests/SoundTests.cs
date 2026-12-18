@@ -29,6 +29,31 @@ public class SoundTests
     }
 
     [Fact]
+    public void The_chat_chime_is_a_short_soft_two_note_sound_and_the_last_in_the_enum()
+    {
+        // User item 17: a small sound when a chat line is sent. Added at the END of Sfx so older numbers stay the same.
+        Assert.Equal(Sfx.ChatSent, Enum.GetValues<Sfx>()[^1]);
+        Assert.Equal((int)Sfx.ClockBeep + 1, (int)Sfx.ChatSent);
+        Assert.Contains(new SoundId(Sfx.ChatSent), SoundBook.All());
+        var clip = SoundBook.Get(new SoundId(Sfx.ChatSent));
+        Assert.InRange(clip.Seconds, 0.2, 0.7);                                             // small: well under a second
+        float peak = clip.Left.Max(Math.Abs);
+        Assert.True(peak > 0.05f && peak < SoundBook.Get(new SoundId(Sfx.YourTurn)).Left.Max(Math.Abs), $"soft: {peak}");
+        // Two notes: the start is the first note (key 84), the later part is the second (key 89), a fourth up.
+        var d = clip.Left.Select(v => (double)v).ToArray();
+        double Power(double f, int from, int to)
+        {
+            double re = 0, im = 0;
+            for (int i = from; i < to && i < d.Length; i++) { re += d[i] * Math.Cos(2 * Math.PI * f * i / Clip.Rate); im += d[i] * Math.Sin(2 * Math.PI * f * i / Clip.Rate); }
+            return re * re + im * im;
+        }
+        double first = 440 * Math.Pow(2, (84 - 69) / 12.0), second = 440 * Math.Pow(2, (89 - 69) / 12.0);
+        int early = (int)(0.06 * Clip.Rate), late = (int)(0.16 * Clip.Rate), end = (int)(0.26 * Clip.Rate);
+        Assert.True(Power(first, 0, early) > Power(second, 0, early) * 4, "the first note comes first");
+        Assert.True(Power(second, late, end) > Power(first, late, end), "the second note is the one heard later");
+    }
+
+    [Fact]
     public void Every_sound_is_there_and_none_is_silent_too_loud_or_cut_off()
     {
         var all = SoundBook.All().ToArray();
