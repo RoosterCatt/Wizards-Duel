@@ -243,7 +243,12 @@ internal static class DuelSetup
                 // [E9] A roguelike boon's hidden stat piece, if any: appended so it is summed by the same aggregator as the worn gear (it carries no item cards). null = unchanged.
                 if (seats[i].ExtraGear is { Count: > 0 } extra)
                     gear = gear.Count == 0 ? extra : gear.Concat(extra).ToArray();
-                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seats[i].Deck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
+                // [P2-counters, user 2026-12-17 "Yes, Hard only"] A Hard computer enemy gets counter cards swapped into the deck handed to it.
+                // Only a computer (Person == null) Hard seat with a resolved deck; the plan's stored deck is untouched, so IsSane still validates the un-kitted deck.
+                var seatDeck = seats[i].Deck;
+                if (seatDeck is not null && seats[i].Person is null && seats[i].Difficulty == Difficulty.Hard)
+                    seatDeck = HardCounterKit.Apply(pack, seatDeck, school, plan.Format, seatLevel, HardCounterKit.DefaultSize);
+                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seatDeck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
                 // [E1/U30] Extra starting pips of the plan (an ambush's player seat): only the player seat ever carries > 0, so every other seat is built as before.
                 if (seats[i].ExtraStartingPips > 0) c.GrantStartingPips(seats[i].ExtraStartingPips);

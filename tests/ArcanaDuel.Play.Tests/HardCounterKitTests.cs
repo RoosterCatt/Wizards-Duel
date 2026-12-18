@@ -1,0 +1,160 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play.Roguelike;
+using Xunit;
+
+namespace ArcanaDuel.Play.Tests;
+
+/// <summary>
+/// [P2-counters STEP 1] <see cref="HardCounterKit"/> (the deck transform) and its wiring into <see cref="DuelSetup"/>. Hand-worked, deterministic:
+/// the EXACT cards swapped out and in for kit 2/4/6 on each of the seven ready-made school decks are pinned below (a change to the pool or the kit
+/// rule is meant to fail these), plus determinism, a co-op start proof, and the Easy/Medium regression guard.
+/// </summary>
+public sealed class HardCounterKitTests
+{
+    private static ContentPack Pack => SampleContent.StarterPack;
+    private const DuelFormat Fmt = DuelFormat.PvPAlternating;
+    private const int Lvl = 50;
+
+    private sealed class Passer : IDuelController
+    {
+        public DuelAction SelectAction(DuelState duel, Combatant actor) => DuelAction.Pass;
+    }
+
+    private static Deck Ready(string school) => Pack.DeckById("deck.wizard-" + school);
+
+    private static Dictionary<string, int> Counts(Deck d) =>
+        d.Cards.GroupBy(c => c.SpellId).ToDictionary(g => g.Key, g => g.Sum(c => c.Copies));
+
+    /// <summary>The swap between two decks as sorted "id xN" lists (out, in), the same shape the pins below use.</summary>
+    private static (string Out, string In) Swap(Deck before, Deck after)
+    {
+        var b = Counts(before); var a = Counts(after);
+        var outs = new List<string>(); var ins = new List<string>();
+        foreach (var id in b.Keys.Union(a.Keys).OrderBy(x => x, StringComparer.Ordinal))
+        {
+            int delta = a.GetValueOrDefault(id) - b.GetValueOrDefault(id);
+            if (delta < 0) outs.Add($"{id} x{-delta}");
+            else if (delta > 0) ins.Add($"{id} x{delta}");
+        }
+        return (string.Join(", ", outs), string.Join(", ", ins));
+    }
+
+    // ---- (a) exact swaps per school and kit size, with legality and an unchanged main-card count ----
+
+    [Theory]
+    // fire
+    [InlineData("fire", 2, "fire.kindled-snare x1, fire.triple-tinder x1", "fire.damp-matches x1, fire.frosty-mirror x1")]
+    [InlineData("fire", 4, "fire.flare-edge x1, fire.kindled-snare x2, fire.triple-tinder x1", "fire.bucket-of-water x1, fire.damp-matches x1, fire.frosty-mirror x1, fire.kebab-skewer x1")]
+    [InlineData("fire", 6, "fire.flare-edge x2, fire.hearthguard x1, fire.kindled-snare x2, fire.triple-tinder x1", "fire.bucket-of-water x1, fire.damp-matches x1, fire.frosty-mirror x1, fire.kebab-skewer x1, fire.warm-handed-thief x1, storm.loosened-grip x1")]
+    // ice
+    [InlineData("ice", 2, "ice.hoarfrost-snare x1, ice.tidewall x1", "ice.sapping-mist x1, ice.toasty-mirror x1")]
+    [InlineData("ice", 4, "ice.hoarfrost-snare x2, ice.rime-edge x1, ice.tidewall x1", "ice.hair-dryer x1, ice.popsicle-skewer x1, ice.sapping-mist x1, ice.toasty-mirror x1")]
+    [InlineData("ice", 6, "ice.hailcloak x1, ice.hoarfrost-snare x2, ice.rime-edge x2, ice.tidewall x1", "ice.borrowed-coat x1, ice.hair-dryer x1, ice.popsicle-skewer x1, ice.sapping-mist x1, ice.toasty-mirror x1, storm.loosened-grip x1")]
+    // storm
+    [InlineData("storm", 2, "storm.snare-gust x2", "storm.flat-battery x1, storm.tall-tale-mirror x1")]
+    [InlineData("storm", 4, "storm.arc-edge x2, storm.snare-gust x2", "storm.flat-battery x1, storm.rubber-boots x1, storm.tall-tale-mirror x1, storm.umbrella-skewer x1")]
+    [InlineData("storm", 6, "balance.tally-reset x1, storm.arc-edge x2, storm.bolt-buckler x1, storm.snare-gust x2", "storm.flat-battery x1, storm.jump-start.b x1, storm.loosened-grip x1, storm.rubber-boots x1, storm.tall-tale-mirror x1, storm.umbrella-skewer x1")]
+    // myth
+    [InlineData("myth", 2, "myth.hollow-snare x2", "myth.cloudy-mirror x1, myth.spoiled-ending x1")]
+    [InlineData("myth", 4, "myth.hollow-snare x2, myth.mosaic-edge x2", "myth.cloudy-mirror x1, myth.plot-hole x1, myth.spoiled-ending x1, myth.story-skewer x1")]
+    [InlineData("myth", 6, "balance.tally-reset x1, myth.hollow-snare x2, myth.mosaic-edge x2, myth.stonewrap x1", "myth.cannonball-yeti.c x1, myth.cloudy-mirror x1, myth.plot-hole x1, myth.spoiled-ending x1, myth.story-skewer x1, myth.ward-breach x1")]
+    // life
+    [InlineData("life", 2, "life.bramble-snare x1, life.morning-dew x1", "life.wilted-salad x1, life.wilting-mirror x1")]
+    [InlineData("life", 4, "life.bramble-snare x2, life.morning-dew x1, life.thorn-edge x1", "life.garden-skewer x1, life.tangled-garden-hose x1, life.wilted-salad x1, life.wilting-mirror x1")]
+    [InlineData("life", 6, "life.bramble-snare x2, life.morning-dew x1, life.thorn-edge x2, life.thornwall x1", "balance.coin-behind-your-ear x1, life.garden-skewer x1, life.tangled-garden-hose x1, life.wilted-salad x1, life.wilting-mirror x1, storm.loosened-grip x1")]
+    // death
+    [InlineData("death", 2, "death.mortal-snare x2", "death.blooming-mirror x1, death.dull-scythe x1")]
+    [InlineData("death", 4, "death.grave-edge x1, death.mortal-snare x2, death.shroud-veil x1", "death.blooming-mirror x1, death.crypt-skewer x1, death.dull-scythe x1, death.garlic-bread x1")]
+    [InlineData("death", 6, "balance.tally-reset x1, death.grave-edge x2, death.mortal-snare x2, death.shroud-veil x1", "death.blooming-mirror x1, death.crypt-skewer x1, death.dull-scythe x1, death.garlic-bread x1, death.sinking-ferry.c x1, storm.loosened-grip x1")]
+    // balance
+    [InlineData("balance", 2, "balance.even-edge x1, balance.triad-snare x1", "balance.muted-resolve x1, life.wilting-mirror x1")]
+    [InlineData("balance", 4, "balance.even-edge x2, balance.triad-snare x1, balance.triad-ward x1", "balance.banana-peel x1, balance.muted-resolve x1, death.crypt-skewer x1, life.wilting-mirror x1")]
+    [InlineData("balance", 6, "balance.audit-mark x1, balance.even-edge x2, balance.tally-reset x1, balance.triad-snare x1, balance.triad-ward x1", "balance.banana-peel x1, balance.coin-behind-your-ear x1, balance.muted-resolve x1, death.crypt-skewer x1, life.wilting-mirror x1, storm.loosened-grip x1")]
+    public void Kit_swaps_the_pinned_weakest_cards_for_the_pinned_counters(string school, int kit, string expectOut, string expectIn)
+    {
+        var baseDeck = Ready(school);
+        var res = HardCounterKit.Apply(Pack, baseDeck, school, Fmt, Lvl, kit);
+
+        var (outs, ins) = Swap(baseDeck, res);
+        Assert.Equal(expectOut, outs);
+        Assert.Equal(expectIn, ins);
+
+        // The counter count equals the kit size (none of these decks hit the removal clamp), and the main-card count is unchanged.
+        Assert.Equal(kit, ins.Split(", ").Sum(x => int.Parse(x[(x.LastIndexOf('x') + 1)..])));
+        Assert.Equal(DeckRules.Count(baseDeck, false), DeckRules.Count(res, false));
+        Assert.True(DeckRules.IsFine(Pack, res), "result must be a legal deck");
+        Assert.True(DeckRules.CanBePlayed(Pack, res, Fmt, Lvl), "result must stay playable");
+    }
+
+    // ---- (b) determinism ----
+
+    [Fact]
+    public void Apply_is_a_pure_function_of_its_inputs()
+    {
+        foreach (var school in DuelSetup.Schools)
+            foreach (var kit in new[] { 2, 4, 6 })
+            {
+                var a = HardCounterKit.Apply(Pack, Ready(school), school, Fmt, Lvl, kit);
+                var b = HardCounterKit.Apply(Pack, Ready(school), school, Fmt, Lvl, kit);
+                Assert.Equal(Counts(a), Counts(b));
+            }
+    }
+
+    private static DuelPlan HardPlan(int seed) => new(DuelFormat.PvE, seed,
+        new[] { new SeatPlan("ice", "Me") },
+        new[] { new SeatPlan("fire", Difficulty: Difficulty.Hard) { Deck = Ready("fire") } });
+
+    [Fact]
+    public void Building_the_same_plan_twice_gives_the_same_Hard_enemy_deck()
+    {
+        var a = DuelSetup.Build(Pack, HardPlan(7), new Seat(0, 0), _ => new Passer());
+        var b = DuelSetup.Build(Pack, HardPlan(7), new Seat(0, 0), _ => new Passer());
+        var da = a.State.TeamB[0].Deck!; var db = b.State.TeamB[0].Deck!;
+        Assert.Equal(Counts(da), Counts(db));
+        // The kit really fired: the built Hard deck holds a counter the ready deck never had (0-pip weakness) and differs from the ready deck.
+        Assert.True(da.Allows("fire.damp-matches"));
+        Assert.False(Ready("fire").Allows("fire.damp-matches"));
+    }
+
+    // ---- (c) co-op start proof: a Hard enemy in a real co-op fight builds and runs without throwing ----
+
+    [Fact]
+    public void A_coop_fight_with_a_Hard_enemy_side_builds_and_runs()
+    {
+        const int seed = 30;
+        var party = new[] { "fire", "ice" }.Select((s, k) => new CoopPlayer(Runs.New(seed, s, 2, Pack), $"p{k}")).ToArray();
+        var node = new MapNode(3, 3, 1, EventKind.Duel, 30, Array.Empty<int>());
+        var basePlan = RunCoop.CoopDuel(party, node, Pack).Plan;
+        // Make every enemy seat Hard so the kit is exercised; a 2-seat enemy side is what we assert starts.
+        var plan = basePlan with { SideB = basePlan.SideB.Select(s => s with { Difficulty = Difficulty.Hard }).ToList() };
+        Assert.True(plan.SideB.Count >= 2, "need a 2-seat enemy side for the start proof");
+
+        var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new Passer());
+        Assert.Equal(plan.SideB.Count, built.State.TeamB.Count);
+        // Every plain (non-character) Hard enemy's built deck is legal and playable.
+        foreach (var b in built.State.TeamB.Where(c => c.Deck is not null))
+            Assert.True(DeckRules.CanBePlayed(Pack, b.Deck!, plan.Format, Lvl));
+
+        var engine = new DuelEngine(new SeededRandom(plan.Seed));
+        var outcome = engine.Run(built.State, built.Controllers, 6, plan.Format, built.StartingTeam, _ => { });
+        Assert.NotNull(outcome);   // it ran the round cap without throwing
+    }
+
+    // ---- (d) regression guard: Easy and Medium seats are untouched by the wiring ----
+
+    [Theory]
+    [InlineData(Difficulty.Easy)]
+    [InlineData(Difficulty.Medium)]
+    public void Easy_and_Medium_enemy_decks_are_not_kitted(Difficulty difficulty)
+    {
+        var plan = new DuelPlan(DuelFormat.PvE, 7,
+            new[] { new SeatPlan("ice", "Me") },
+            new[] { new SeatPlan("fire", Difficulty: difficulty) { Deck = Ready("fire") } });
+        var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new Passer());
+        // No kit: the built deck is exactly FillUp of the ready deck (the path a non-Hard seat always took), and holds no injected 0-pip weakness.
+        var expected = DeckRules.FillUp(Pack, Ready("fire"), DuelFormat.PvE, Lvl);
+        Assert.Equal(Counts(expected), Counts(built.State.TeamB[0].Deck!));
+        Assert.False(built.State.TeamB[0].Deck!.Allows("fire.damp-matches"));
+    }
+}
