@@ -60,7 +60,7 @@ public sealed class RunEventPagesTests
     }
 
     /// <summary>The scale and place of the board of a page at a window size: the board's rendered box, its scale, and whether its content fits inside it.</summary>
-    private static (double Scale, double WidthShare, double HeightShare, bool Fits, double Needed, double Room) Measure(FrameworkElement page, int w, int h)
+    private static (double Scale, double WidthShare, double HeightShare, bool Fits, double Needed, double Room) Measure(FrameworkElement page, int w, int h, bool scrollsByDesign = false)
     {
         Sta.Layout(page, w, h);
         var box = Sta.Descendants(page).OfType<Viewbox>().Single();
@@ -69,8 +69,13 @@ public sealed class RunEventPagesTests
         // Does what is in the board fit its inner height? Measure the content in the board's inner width with all the height it wants.
         var inner = (FrameworkElement)board.Child;
         double innerWidth = board.Width - board.Padding.Left - board.Padding.Right, innerHeight = board.Height - board.Padding.Top - board.Padding.Bottom;
+        // N-bazaar item 3: the bazaar's sell column lists every card of the deck now and is a ScrollViewer on purpose (so is the shelf column): a long list scrolls, it is not cut off. Such a page is measured
+        // with its scrollers held to 100 high, so what must still fit is everything that is NOT a scrolling list.
+        var held = scrollsByDesign ? Sta.Descendants(page).OfType<ScrollViewer>().Select(s => (View: s, Max: s.MaxHeight)).ToArray() : Array.Empty<(ScrollViewer View, double Max)>();
+        foreach (var (view, _) in held) view.MaxHeight = 100;
         inner.Measure(new Size(innerWidth, double.PositiveInfinity));
         double needed = inner.DesiredSize.Height;
+        foreach (var (view, max) in held) view.MaxHeight = max;
         double bodyHeight = h - ((Grid)page).RowDefinitions[0].ActualHeight - box.Margin.Top - box.Margin.Bottom;       // under the page's head
         Sta.Layout(page, w, h);                                                                                          // the measure above is only a question; lay the page out again
         return (scale, box.ActualWidth / w, box.ActualHeight / Math.Max(1, bodyHeight), needed <= innerHeight + 0.5, needed, innerHeight);
@@ -86,7 +91,7 @@ public sealed class RunEventPagesTests
         {
             foreach (var (w, h) in Sizes)
             {
-                var m = Measure(page, w, h);
+                var m = Measure(page, w, h, scrollsByDesign: name.StartsWith("run-event-bazaar", StringComparison.Ordinal));
                 string at = $"{name} at {w}x{h}";
                 Assert.True(m.Fits, $"{at}: the content needs {m.Needed:0} of {m.Room:0}, so it would be cut off");
                 Assert.True(Math.Max(m.WidthShare, m.HeightShare) >= 0.88, $"{at}: the board fills only {m.WidthShare:P0} of the width and {m.HeightShare:P0} of the height");

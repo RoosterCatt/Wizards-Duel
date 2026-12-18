@@ -377,7 +377,7 @@ public static class Bazaar
         ArgumentNullException.ThrowIfNull(stock);
         ArgumentNullException.ThrowIfNull(pack);
         if (!stock.Gear.Contains(gearId)) return new Deal(run, false, $"'{gearId}' is not on sale (already bought, or not on these shelves).") { Stock = stock };
-        int price = stock.GearOffers.FirstOrDefault(o => o.Id == gearId)?.Price ?? RunGear.Price(pack.GearById(gearId));
+        int price = ShelfGearPrice(stock, pack, gearId);
         if (run.Gold < price) return new Deal(run, false, $"It costs {price} gold and you have {run.Gold}.") { Stock = stock };
         bool inRow1 = stock.GearRow1.Contains(gearId);
         var left = stock with
@@ -406,8 +406,83 @@ public static class Bazaar
         return new Deal(healed, true, null) { Stock = stock with { Potion = null } };
     }
 
+    /// <summary>The price the shelves ask for a piece of gear: its offer's own (a discount piece [E4c] is cheaper), else the full <see cref="RunGear.Price"/>.</summary>
+    private static int ShelfGearPrice(BazaarStock stock, ContentPack pack, string gearId) =>
+        stock.GearOffers.FirstOrDefault(o => o.Id == gearId)?.Price ?? RunGear.Price(pack.GearById(gearId));
+
     /// <summary>
-    /// Sell a piece of gear of the bag (a worn piece is taken off first) for <see cref="GearSellPrice(int)"/> of its <see cref="RunGear.Price"/>. Refused: it is not in the bag.
+    /// What buying a piece of gear WOULD take off: the piece worn in the new piece's slot that <see cref="RunGear.Gain"/> with <paramref name="equip"/> on swaps into the bag
+    /// (<see cref="RunGear.WearsOnGain"/> says the new piece is worn at once and the slot is taken: the highest level worn there, the first on a tie), or null when nothing is worn there, the
+    /// new piece stays in the bag (equip off, a lower level, or a piece the wizard cannot wear). <see cref="WouldReplace"/> and <see cref="BuyGearReplacing"/> both use it.
+    /// </summary>
+    private static Gear? ReplacedBy(Run run, ContentPack pack, string gearId, bool equip)
+    {
+        if (!equip || !RunGear.WearsOnGain(run, pack, gearId)) return null;
+        var slot = pack.GearById(gearId).Slot;
+        var inSlot = RunGear.Worn(run, pack).Where(w => w.Slot == slot).ToArray();
+        return inSlot.Length == 0 ? null : inSlot.Aggregate((best, next) => next.Level > best.Level ? next : best);
+    }
+
+    /// <summary>[N-bazaar item 4b] What buying a shelf piece would sell for the player's choice: the worn <see cref="Old"/> piece it would replace, the <see cref="New"/> piece and the gold the old one
+    /// sells for (<see cref="GearSellPrice(int)"/> of its <see cref="RunGear.Price"/>). <see cref="Question"/> is the words the screen asks, the same on both screens.</summary>
+    public sealed record GearReplacement(Gear Old, Gear New, int SellPrice)
+    {
+        public string Question => $"You wear {Old.Name}. Sell it for {SellPrice} gold and wear {New.Name}?";
+    }
+
+    /// <summary>
+    /// [N-bazaar item 4b] Whether buying <paramref name="gearId"/> of the shelves is a replacement the player should be asked about: the buy would go through (the piece is on the
+    /// shelves and the gold covers its price) AND it would take a worn piece off (<see cref="ReplacedBy"/>, with the screen's "Equip" tick as <paramref name="equip"/>). Null otherwise: with the tick off,
+    /// a lower-level piece or an empty slot nothing worn is replaced, so there is nothing to ask and the screen buys as always (<see cref="BuyGear"/>, whose refusal also says why a short purse fails).
+    /// </summary>
+    public static GearReplacement? WouldReplace(Run run, BazaarStock stock, ContentPack pack, string gearId, bool equip)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(stock);
+        ArgumentNullException.ThrowIfNull(pack);
+        if (!stock.Gear.Contains(gearId) || run.Gold < ShelfGearPrice(stock, pack, gearId)) return null;
+        return ReplacedBy(run, pack, gearId, equip) is { } old ? new GearReplacement(old, pack.GearById(gearId), GearSellPrice(RunGear.Price(old))) : null;
+    }
+
+    /// <summary>
+    /// [N-bazaar item 4b] The "Yes" of "You wear X. Sell it for N gold and wear Y?": buy the shelf piece as <see cref="BuyGear"/> does with the equip tick on (its own price, the shelves without it,
+    /// the new piece worn through <see cref="RunGear.Equip"/>), AND the piece it replaced (<see cref="ReplacedBy"/>, found on the run BEFORE the buy) is sold: it leaves the bag, where the swap
+    /// put it, and <see cref="GearSellPrice(int)"/> of its <see cref="RunGear.Price"/> joins <see cref="Run.Gold"/>. Net gold = - shelf price + the old piece's sell price. Only that one piece is sold
+    /// (a second piece the data ever had worn in the slot stays in the bag, as <see cref="BuyGear"/> leaves it). Refused as <see cref="BuyGear"/> refuses (not on the shelves; gold short). When nothing is
+    /// replaced (empty slot, a lower level, a piece that cannot be worn) nothing is sold and the result is exactly <see cref="BuyGear"/>'s with equip on. The "No" is <see cref="BuyGear"/> itself, unchanged.
+    /// </summary>
+    public static Deal BuyGearReplacing(Run run, BazaarStock stock, ContentPack pack, string gearId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(stock);
+        ArgumentNullException.ThrowIfNull(pack);
+        var bought = BuyGear(run, stock, pack, gearId, equip: true);
+        if (!bought.Ok || ReplacedBy(run, pack, gearId, equip: true) is not { } old || !bought.Run.GearWorn.Contains(gearId)) return bought;
+        var bag = bought.Run.GearBag.ToList();
+        int at = bag.LastIndexOf(old.Id);                                       // the swap put the old piece at the END of the bag
+        if (at < 0) return bought;
+        bag.RemoveAt(at);
+        return bought with { Run = bought.Run with { GearBag = bag, Gold = bought.Run.Gold + GearSellPrice(RunGear.Price(old)) } };
+    }
+
+    /// <summary>
+    /// [N-bazaar item 4a] Sell a WORN piece for <see cref="GearSellPrice(int)"/> of its <see cref="RunGear.Price"/>: it comes off through <see cref="RunGear.Unequip"/> (the one wearing path, so the
+    /// gear's health leaves with it and the health follows, never under 1; its item-card switches go too) and is NOT left in the bag: the bag is exactly what it was. Refused: it is not worn (or the pack does
+    /// not know it). Gold + the sell price; nothing else moves.
+    /// </summary>
+    public static Deal SellWorn(Run run, ContentPack pack, string gearId)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        if (!run.GearWorn.Contains(gearId) || pack.Gear.FirstOrDefault(g => g.Id == gearId) is not { } piece) return new Deal(run, false, $"'{gearId}' is not worn.");
+        var off = RunGear.Unequip(run, pack, gearId);
+        if (!off.Ok) return off;
+        return new Deal(off.Run with { GearBag = run.GearBag, Gold = run.Gold + GearSellPrice(RunGear.Price(piece)) }, true, null);
+    }
+
+    /// <summary>
+    /// Sell a piece of gear of the BAG for <see cref="GearSellPrice(int)"/> of its <see cref="RunGear.Price"/>. Refused: it is not in the bag. A WORN piece is not in the bag, so this
+    /// refuses it: worn pieces are sold by <see cref="SellWorn"/>.
     /// </summary>
     public static Deal SellGear(Run run, ContentPack pack, string gearId)
     {
@@ -437,6 +512,73 @@ public static class Bazaar
         if (--collection[spell.Id] == 0) collection.Remove(spell.Id);
         int paid = pack is null ? SpellSellPrice(spell) : SpellSellPrice(run, pack, spell);
         return new Deal(run with { Gold = run.Gold + paid, Collection = collection }, true, null);
+    }
+
+    /// <summary>[N-bazaar item 3] The deck (main + treasure) is never sold below this many cards: <see cref="SellFromDeck"/> refuses the last one. There is no formal deck minimum (<see cref="DeckRules.FullEnough"/> is a fill target, not a floor);
+    /// the one hard rule is that an empty deck loses the fight on turn one (<see cref="Runs.DeckIsEmpty"/>), so a sale never makes it empty.</summary>
+    public const int DeckFloor = 1;
+
+    /// <summary>
+    /// [N-bazaar item 3] One line of the sell board's card list, one per card id: <see cref="Owned"/> copies the run owns (the more of the collection and the deck, as <see cref="Runs.DeckPool"/> counts, since a
+    /// start-deck card is in the deck and not yet in the collection), of which <see cref="InDeck"/> sit in the deck (main + treasure) and <see cref="Free"/> do not (<see cref="Runs.FreeCopies"/>).
+    /// The button sells a FREE copy while there is one (no question, as always); with none free it sells a copy out of the deck (<see cref="NeedsAsk"/>: the screen asks first, then <see cref="SellFromDeck"/>).
+    /// </summary>
+    public sealed record SellRow(Spell Spell, int Owned, int InDeck, int Free)
+    {
+        /// <summary>True when the Sell button would take the copy out of the deck (no free copy): the screen asks "This takes it out of your deck." first.</summary>
+        public bool NeedsAsk => Free < 1;
+
+        /// <summary>"Name xN" with "(M in deck)" after it when any copy is in the deck, as both screens show it.</summary>
+        public string Label => InDeck > 0 ? $"{Spell.Name} x{Owned} ({InDeck} in deck)" : $"{Spell.Name} x{Owned}";
+    }
+
+    /// <summary>
+    /// [N-bazaar item 3] The lines of the "Sell your cards" list, by card name then id (never hash order). A card with a level is listed when it has a free copy (as before) OR a copy in the deck that
+    /// <see cref="SellFromDeck"/> may take (the deck, main + treasure, has more than <see cref="DeckFloor"/> cards, so the last deck card is never offered). A spell with no level has no price and is not listed.
+    /// </summary>
+    public static IReadOnlyList<SellRow> SellRows(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        int deckCards = run.Deck is { } d ? DeckRules.Count(d, false) + DeckRules.Count(d, true) : 0;
+        var ids = run.Collection.Keys.AsEnumerable();
+        if (run.Deck is { } deck) ids = ids.Concat(deck.Cards.Concat(deck.SideCards).Select(c => c.SpellId));
+        var rows = new List<SellRow>();
+        foreach (var id in ids.Distinct())
+        {
+            if (pack.AnySpell(id) is not { Level: not null } spell) continue;
+            int inDeck = run.Deck is { } dk ? DeckRules.Copies(dk, id, false) + DeckRules.Copies(dk, id, true) : 0;
+            int free = Runs.FreeCopies(run, id);
+            if (free < 1 && !(inDeck > 0 && deckCards > DeckFloor)) continue;
+            rows.Add(new SellRow(spell, Math.Max(run.Collection.GetValueOrDefault(id), inDeck), inDeck, free));
+        }
+        return rows.OrderBy(r => r.Spell.Name).ThenBy(r => r.Spell.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>
+    /// [N-bazaar item 3] Sell one copy that sits IN THE DECK (the screen asks "This takes it out of your deck." first, and only when no copy is free: <see cref="SellRow.NeedsAsk"/>). Exactly:
+    /// ONE copy leaves the deck, the treasure pile first and the main deck only when the treasure has none (the order <see cref="Combine"/> uses); and the run owns one copy fewer:
+    /// <see cref="Runs.DeckPool"/>'s count of the card falls by exactly one. Where the collection holds as many copies as the deck or more it loses one (a copy sold is not left owned, the entry goes at
+    /// zero); where it holds fewer (a start-deck card not in the collection yet) it is left alone, the copy sold being the deck's own. <see cref="Runs.FreeCopies"/> is therefore unchanged. The price
+    /// is <see cref="SpellSellPrice(Run, ContentPack, Spell)"/> (rule 5, today's number), paid to <see cref="Run.Gold"/>. Refused: a spell with no level; no copy in the deck; and the sale that would
+    /// leave the deck (main + treasure) with fewer than <see cref="DeckFloor"/> cards. The caller saves the run.
+    /// </summary>
+    public static Deal SellFromDeck(Run run, ContentPack pack, Spell spell)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(spell);
+        if (spell.Level is null) return new Deal(run, false, $"'{spell.Id}' has no level, so it has no price.");
+        if (run.Deck is not { } deck || DeckRules.Copies(deck, spell.Id, false) + DeckRules.Copies(deck, spell.Id, true) < 1)
+            return new Deal(run, false, $"You have no copy of '{spell.Id}' in your deck.");
+        if (DeckRules.Count(deck, false) + DeckRules.Count(deck, true) <= DeckFloor)
+            return new Deal(run, false, "That is the last card in your deck. Keep at least one card in it.");
+
+        int inDeck = DeckRules.Copies(deck, spell.Id, false) + DeckRules.Copies(deck, spell.Id, true);
+        var collection = new Dictionary<string, int>(run.Collection);
+        if (collection.GetValueOrDefault(spell.Id) >= inDeck && --collection[spell.Id] == 0) collection.Remove(spell.Id);       // the collection backs the copy: it is no longer owned
+        deck = DeckRules.Remove(deck, spell.Id, DeckRules.Copies(deck, spell.Id, true) > 0);                                 // the treasure pile first, then the main deck
+        return new Deal(run with { Gold = run.Gold + SpellSellPrice(run, pack, spell), Collection = collection, Deck = deck }, true, null);
     }
 
     /// <summary>[user, 0.8.4.3 E3, U2/GF] One combine the player may make: three copies of <see cref="Base"/> (the A of a card) become one <see cref="Upgrade"/> (a version of it, B or C).</summary>
