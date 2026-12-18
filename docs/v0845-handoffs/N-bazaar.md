@@ -29,7 +29,11 @@ Supervisor calibration: Opus 4.8, medium (set 2026-12-01).
 - [DONE] Batch 1. Item 5 (hover tip) score 8/10 commit dd45872. Item 6 (Clear keeps gear) score 9/10 commit 186dadd. Both: 0-warning builds, touched test classes pass (item5: App GearHoverScreenTests 6, Gl2D GearHoverGlTests 5; item6: Play ClearDeck+ItemCardSwitch 13, App ClearDeckScreenTests 4, Gl2D ClearDeckGlTests 4), control-reverted. Pictures in scratchpad.
   - MEASURED (item 5): no starter-pack piece exceeds the screen on a game-size window (tallest tip 261px); real defect was WPF clipping/crowding + Gl2D overlap, NOT the scout's flicker loop. New shared Play\Roguelike\GearTipLayout.cs (pure geometry).
   - Item 6: Runs.cs:164-182 ClearDeck now sets ItemCardsOff instead of Unequip; strings in App/Gl2D BackpackPopup.cs + DeckEditor.cs.
-- [in progress] Batch 2: items 8 + 9 (combine board always shown + combine hover).
+- [DONE] Batch 2: items 8 + 9, score 9/10, commit 0691f03. Combine board always shown (solo RunEventPage + co-op RogueScreens, both games): heading + "3 copies of the same card (A) combine into its B or C version." + "You have no 3 copies yet." when empty; each Combine line hovers the upgrade card (CardBrowser.ShowCardOnHover). Added ClipHitTest to Gl2D RogueBoardPage scroll (taller board was stealing the Move-on button's clicks). Tests flipped+added with controls; App sweep 31 pass, Gl2D sweep 101 pass. MEASURED: panels returned null on empty before. Co-op combine action is RogueSession.cs ~734 (not 696-704) and needed no change; no separate Gl2D RogueScreens combine render (all in CoopShop.cs).
+  - Dropped line: the removal-order sentence ("Copies outside your deck go first, then treasure, then the main deck.") was replaced by the single spec line — see Q2.
+- [in progress] Batch 3: items 3 + 4 (sell deck-held copies + worn-gear sell strip & buy-replace).
+
+### Deck-minimum note (item 3): no formal minimum exists in DeckRules (FullEnough=14 is a fill target for auto-fill, not a floor; the only hard rule is the empty-deck loss guard, Runs.DeckIsEmpty). So SellFromDeck floors at 1 card in the deck (main+treasure), as the brief directs.
 
 ## Questions (for the user)
 - Q1 (item 5, minor UX): on a 1280x720 backpack, the gear hover tip lands over the Worn list because the bag rows reach the right edge (no room on the right, so it goes left). Acceptable, or should the backpack tip prefer above/below there? Shipped as-is (beside, clamped to screen).
