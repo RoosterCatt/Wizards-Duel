@@ -310,7 +310,7 @@ public sealed partial class DuelEngine
         }
 
         // Item 12 (user ruling 2026-12-18, N-q4): when a side is wiped mid-round the winning side's
-        // not-yet-resolved planned casts that target only its own side (e.g. a queued heal) still land,
+        // not-yet-resolved planned HEALS on its own side still land (a ward or an aura would do nothing any more),
         // in order position order, each via the normal cast path (its accuracy roll and effect). Nothing
         // else runs after the end: no over-time ticks, out-of-cards checks, pacts, cheats or minion turns.
         if (duel.IsOver && duel.Winner is { } winners)
@@ -319,7 +319,7 @@ public sealed partial class DuelEngine
                 var actor = order[j];
                 if (actor.IsDefeated || actor.StunnedNextAction || actor.AsMinion is not null) continue;
                 if (!winners.Contains(actor)) continue;
-                if (planned.TryGetValue(actor, out var action) && action.Spell is { } spell && OwnSideOnly(spell))
+                if (planned.TryGetValue(actor, out var action) && action.Spell is { } spell && OwnSideOnly(spell) && Heals(spell))
                     ResolveAction(duel, actor, action, onEvent);
             }
     }
@@ -336,6 +336,15 @@ public sealed partial class DuelEngine
         IsOwnSideMode(spell.Mode)
         && spell.Also.All(p => IsOwnSideMode(p.Mode))
         && (spell.Better is not { } better || better.Also.All(p => IsOwnSideMode(p.Mode)));
+
+    /// <summary>True when some part of the spell gives health at once (also one it only may give: one of several, or for a trade). Healing over time does not count:
+    /// nothing ticks after the end, so such a cast would do nothing.</summary>
+    private static bool Heals(Spell spell) =>
+        Heals(spell.Effects) || Heals(spell.CasterEffects) || spell.Also.Any(p => Heals(p.Effects)) || spell.Shares.Any(s => Heals(s.Effects))
+        || (spell.Better is { } better && (Heals(better.Effects) || better.Also.Any(p => Heals(p.Effects))));
+
+    private static bool Heals(IEnumerable<SpellEffect> effects) =>
+        effects.Any(e => e is HealEffect || (e is OneOfEffect one && Heals(one.Of)) || (e is TradeEffect trade && Heals(trade.Then)));
 
     /// <summary>Out of cards (user 2026-12-09): a wizard with no card in its hand, its main deck or its side deck. Creatures and minions have no hand
     /// and never count. A wizard in a polymorphed shape is left alone: the shape's own piles are not the cards it brought, and it goes back to its own
