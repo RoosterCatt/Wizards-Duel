@@ -52,10 +52,17 @@ public static class HardCounterKit
     /// <summary>The fallback order when an archetype slot cannot be filled from its own archetype: a second useful counter.</summary>
     private static readonly Archetype[] Fallback = { Archetype.Weakness, Archetype.Counter, Archetype.Prism, Archetype.Skewer };
 
-    /// <summary>A new deck with up to <paramref name="kitSize"/> of its weakest main-deck card copies replaced by counter cards suited to
-    /// <paramref name="school"/>. Pure and deterministic. The result satisfies <see cref="DeckRules.IsFine"/> and
-    /// <see cref="DeckRules.CanBePlayed"/>, and holds the same number of main cards as <paramref name="deck"/>.</summary>
-    public static Deck Apply(ContentPack pack, Deck deck, string school, DuelFormat format, int level, int kitSize)
+    /// <summary>A new deck with the same counter cards resolved for <paramref name="school"/> either SWAPPED in for the weakest main-deck copies
+    /// (<paramref name="additive"/> = false, the default, unchanged) or ADDED on top of the deck (<paramref name="additive"/> = true). Pure and
+    /// deterministic.
+    /// <para><b>Swap (default).</b> Up to <paramref name="kitSize"/> of the weakest main-deck card copies are replaced by the counters, so the result
+    /// satisfies <see cref="DeckRules.IsFine"/> and <see cref="DeckRules.CanBePlayed"/> and holds the same number of main cards as <paramref name="deck"/>.</para>
+    /// <para><b>Additive.</b> The counters are added on top and NOTHING is removed, so the main-card count grows by the number added (up to
+    /// <paramref name="kitSize"/>). The 60-card size cap is deliberately relaxed for the picks and the adds (a bigger deck to measure), so the grown
+    /// deck is expected to FAIL <see cref="DeckRules.IsFine"/>; the copy limits (4 off-school, 6 own-school) still bind exactly as in swap, so an
+    /// archetype already at its copy limit still falls back, and if nothing is addable the pick is null and fewer than <paramref name="kitSize"/>
+    /// are added (the same clamp shape as swap). The grown deck still passes <see cref="DeckRules.CanBePlayed"/>.</para></summary>
+    public static Deck Apply(ContentPack pack, Deck deck, string school, DuelFormat format, int level, int kitSize, bool additive = false)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(deck);
@@ -65,18 +72,31 @@ public static class HardCounterKit
         for (int i = 0; i < pack.Spells.Count; i++) index[pack.Spells[i].Id] = i;
         int Idx(string id) => index.TryGetValue(id, out var i) ? i : int.MaxValue;
 
+        // In additive mode the size cap that resolution and the adds see is raised so the deck may grow by the kit past the 60-card cap; copies stay
+        // at Standard (4 off-school / 6 own-school) so copy limits bind exactly as in swap. In swap mode limits is null = today's Standard, unchanged.
+        DeckLimits? limits = additive ? DeckLimits.Standard with { Cards = DeckRules.Count(deck, false) + kitSize } : null;
+
         // 1. Resolve the cards to add, against a virtual copy that grows as picks are made (so copy limits bind across the kit). No removals here:
         //    removals never touch a card we add, so the copy room a pick sees is the same before and after removal.
         var toAdd = new List<Spell>(kitSize);
         var building = deck;
         foreach (var slot in Menu(kitSize))
         {
-            var pick = Resolve(slot, pack, building, school, format, level, Idx);
+            var pick = Resolve(slot, pack, building, school, format, level, Idx, limits);
             if (pick is null) break;                       // clamp: no addable counter left at all
             toAdd.Add(pick);
-            building = DeckRules.Add(building, pick, false);
+            building = DeckRules.Add(building, pick, false, limits);
         }
         if (toAdd.Count == 0) return deck;
+
+        // Additive: add exactly the resolved counters on top of the deck, removing nothing, so the main-card count is original + toAdd.Count.
+        if (additive)
+        {
+            var grown = deck;
+            foreach (var spell in toAdd)
+                grown = DeckRules.Add(grown, spell, false, limits);
+            return grown;
+        }
 
         // 2. Rank removal candidates: one entry per main-deck copy, excluding copies of a card we are adding. Lowest worth first, then pack order.
         var addIds = toAdd.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
@@ -108,20 +128,20 @@ public static class HardCounterKit
 
     /// <summary>The card for one archetype slot: the cheapest legal, addable, own-school card of the archetype, else the cheapest off-school one,
     /// else (archetype missing or full) the cheapest still-addable card from the fallback archetypes. Null only when nothing anywhere is addable.</summary>
-    private static Spell? Resolve(Archetype slot, ContentPack pack, Deck building, string school, DuelFormat format, int level, Func<string, int> idx)
+    private static Spell? Resolve(Archetype slot, ContentPack pack, Deck building, string school, DuelFormat format, int level, Func<string, int> idx, DeckLimits? limits = null)
     {
-        if (Cheapest(slot, pack, building, school, format, level, idx) is { } own) return own;
+        if (Cheapest(slot, pack, building, school, format, level, idx, limits) is { } own) return own;
         foreach (var fb in Fallback)
-            if (Cheapest(fb, pack, building, school, format, level, idx) is { } s) return s;
+            if (Cheapest(fb, pack, building, school, format, level, idx, limits) is { } s) return s;
         return null;
     }
 
     /// <summary>The cheapest card of an archetype that still fits <paramref name="building"/>: own-school cards preferred over off-school, then by pip
     /// cost, then pack order, then id. Only cards that pass <see cref="DeckRules.IsAllowed"/>, go in decks, are not item-only, and that
     /// <see cref="DeckRules.WhyNotAdd"/> accepts for this deck.</summary>
-    private static Spell? Cheapest(Archetype archetype, ContentPack pack, Deck building, string school, DuelFormat format, int level, Func<string, int> idx) =>
+    private static Spell? Cheapest(Archetype archetype, ContentPack pack, Deck building, string school, DuelFormat format, int level, Func<string, int> idx, DeckLimits? limits = null) =>
         pack.Spells
-            .Where(s => s.GoesInDecks && !s.ItemOnly && Matches(archetype, s) && DeckRules.IsAllowed(s, format, level) && DeckRules.WhyNotAdd(building, s, false) is null)
+            .Where(s => s.GoesInDecks && !s.ItemOnly && Matches(archetype, s) && DeckRules.IsAllowed(s, format, level) && DeckRules.WhyNotAdd(building, s, false, limits) is null)
             .OrderByDescending(s => string.Equals(s.SchoolId, school, StringComparison.OrdinalIgnoreCase))
             .ThenBy(s => s.PipCost)
             .ThenBy(s => idx(s.Id))

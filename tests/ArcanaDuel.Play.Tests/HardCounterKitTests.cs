@@ -141,6 +141,83 @@ public sealed class HardCounterKitTests
         Assert.NotNull(outcome);   // it ran the round cap without throwing
     }
 
+    // ---- (e) ADDITIVE mode (P2-bigdeck): counters ADDED on top, nothing removed, deck grows by k ----
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void Additive_adds_exactly_k_counters_on_top_and_removes_nothing(int k)
+    {
+        foreach (var school in DuelSetup.Schools)
+        {
+            var baseDeck = Ready(school);
+            var add = HardCounterKit.Apply(Pack, baseDeck, school, Fmt, Lvl, k, additive: true);
+            var b = Counts(baseDeck); var a = Counts(add);
+
+            // No original card copy is removed: every original (id, copies) is still present at >= its original count.
+            foreach (var (id, copies) in b)
+                Assert.True(a.GetValueOrDefault(id) >= copies, $"{school}: {id} lost copies (had {copies}, now {a.GetValueOrDefault(id)})");
+
+            // Exactly k counters added on top (these seven ready decks hit no copy limit at k<=6), and the main-card count grows by exactly k.
+            int added = a.Keys.Union(b.Keys).Sum(id => Math.Max(0, a.GetValueOrDefault(id) - b.GetValueOrDefault(id)));
+            Assert.Equal(k, added);
+            Assert.Equal(DeckRules.Count(baseDeck, false) + k, DeckRules.Count(add, false));
+
+            // Every added copy is a counter card (the kit's own counter notion, reused via the harness's mirror of HardCounterKit.Matches).
+            foreach (var id in a.Keys.Where(id => a[id] > b.GetValueOrDefault(id)))
+                Assert.True(Roguelike.PlayerLikeYardstickTests.IsCounterCard(Pack.AnySpell(id) ?? Pack.Spell(id)), $"{school}: added {id} must be a counter card");
+
+            // CONTROL: swap mode on the SAME inputs does NOT raise the main-card count (byte-identical count to today).
+            var swap = HardCounterKit.Apply(Pack, baseDeck, school, Fmt, Lvl, k);
+            Assert.Equal(DeckRules.Count(baseDeck, false), DeckRules.Count(swap, false));
+        }
+    }
+
+    [Fact]
+    public void Additive_apply_is_a_pure_function_of_its_inputs()
+    {
+        foreach (var school in DuelSetup.Schools)
+            foreach (var kit in new[] { 2, 4, 6 })
+            {
+                var a = HardCounterKit.Apply(Pack, Ready(school), school, Fmt, Lvl, kit, additive: true);
+                var b = HardCounterKit.Apply(Pack, Ready(school), school, Fmt, Lvl, kit, additive: true);
+                Assert.Equal(Counts(a), Counts(b));
+            }
+    }
+
+    // ---- (f) co-op start proof for ADDITIVE: a grown enemy deck builds via DuelSetup and runs the round cap ----
+
+    [Fact]
+    public void A_coop_fight_with_an_ADDITIVE_kitted_enemy_side_builds_and_runs()
+    {
+        const int seed = 30;
+        var party = new[] { "fire", "ice" }.Select((s, k) => new CoopPlayer(Runs.New(seed, s, 2, Pack), $"p{k}")).ToArray();
+        var node = new MapNode(3, 3, 1, EventKind.Duel, 30, Array.Empty<int>());
+        var basePlan = RunCoop.CoopDuel(party, node, Pack).Plan;
+        // Grow each plain-wizard enemy deck by an additive kit of 4 (a character seat has a null SeatPlan.Deck and is left as-is), and make the side Hard
+        // like the swap mirror. The production native swap in DuelSetup still runs on the grown deck but no-ops/clamps against the 60-card cap; the point
+        // is that the ADDITIVE-grown deck survives the real build + online-start path and runs.
+        var plan = basePlan with
+        {
+            SideB = basePlan.SideB.Select(s => s.Deck is not null && s.School is { } sc
+                ? s with { Difficulty = Difficulty.Hard, Deck = HardCounterKit.Apply(Pack, s.Deck, sc, basePlan.Format, s.Level ?? basePlan.Level, 4, additive: true) }
+                : s with { Difficulty = Difficulty.Hard }).ToList(),
+        };
+        Assert.True(plan.SideB.Count >= 2, "need a 2-seat enemy side for the start proof");
+        Assert.Contains(plan.SideB, s => s.Deck is not null);   // at least one plain-wizard seat was additive-kitted, so additive really fired
+
+        var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new Passer());
+        Assert.Equal(plan.SideB.Count, built.State.TeamB.Count);
+        // The online start path validates the BUILT deck with CanBePlayed (not IsFine); a grown deck is expected to fail IsFine, so assert only CanBePlayed.
+        foreach (var b in built.State.TeamB.Where(c => c.Deck is not null))
+            Assert.True(DeckRules.CanBePlayed(Pack, b.Deck!, plan.Format, Lvl));
+
+        var engine = new DuelEngine(new SeededRandom(plan.Seed));
+        var outcome = engine.Run(built.State, built.Controllers, 6, plan.Format, built.StartingTeam, _ => { });
+        Assert.NotNull(outcome);   // it ran the round cap without throwing
+    }
+
     // ---- (d) regression guard: Easy and Medium seats are untouched by the wiring ----
 
     [Theory]
