@@ -144,6 +144,18 @@ public sealed class Combatant
     /// combatant is produced inside a builder.</summary>
     public void GrantStartingPips(int pips) => ExtraStartingPips = Math.Max(0, pips);
 
+    /// <summary>[user 2026-12-18] Begins the duel with this share of its usual maximum health, full: the maximum itself is lower, so no heal goes past it (an enemy of a lone player's ambush).
+    /// Percent from 1 to 100; rounded away from zero, at least 1. Nobody calls it unless a plan says so.</summary>
+    public void WeakenTo(int percent)
+    {
+        MaxHealth = Math.Max(1, (int)Math.Round(MaxHealth * Math.Clamp(percent, 1, 100) / 100m, MidpointRounding.AwayFromZero));
+        Health = MaxHealth;
+    }
+
+    /// <summary>[user 2026-12-18] Gains its pip of a round only every other round: rounds 1, 3, 5 and so on (PvE, roll-order step R1). In the rounds between nothing is rolled for it.
+    /// false = a pip every round, as everybody. Set from the plan; nobody sets it unless a plan says so.</summary>
+    public bool SlowPips { get; set; }
+
     public PipPool Pips { get; }
 
     // --- Phase 1 combat stats (defaults are neutral so Phase 0 behaviour is unchanged) ---

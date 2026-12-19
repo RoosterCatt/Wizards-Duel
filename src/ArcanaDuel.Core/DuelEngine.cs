@@ -204,9 +204,9 @@ public sealed partial class DuelEngine
 
             // R1. Pip generation (all living combatants, in turn order). Alternating play does this once, then
             // each wizard gains its next pip after its own turn (see ResolveAlternating).
-            // A minion that begins now gets its first one like everybody in round 1.
+            // A minion that begins now gets its first one like everybody in round 1. SlowPips (an enemy of a lone player's ambush) sits out the even rounds of a PvE duel: no pip, no roll.
             foreach (var c in order)
-                if (!c.IsDefeated && (format == DuelFormat.PvE || round == 1 || c.AsMinion is { IsNew: true }) && (duel.IsPipRound || c.AsMinion is { IsNew: true }))
+                if (!c.IsDefeated && !(c.SlowPips && format == DuelFormat.PvE && round % 2 == 0) && (format == DuelFormat.PvE || round == 1 || c.AsMinion is { IsNew: true }) && (duel.IsPipRound || c.AsMinion is { IsNew: true }))
                     NextPip(duel, c, onEvent);
             foreach (var c in order)
                 if (c.AsMinion is { } begun) begun.IsNew = false;

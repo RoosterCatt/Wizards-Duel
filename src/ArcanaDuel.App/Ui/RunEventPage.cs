@@ -170,7 +170,7 @@ internal sealed class RunEventPage : Grid
                 {
                     MysteryKind.PvP => $"A wizard of level {outcome.WizardLevel} challenges you to a duel.",
                     MysteryKind.Team => $"A team fight, {outcome.TeamSize} against {outcome.TeamSize}. Computer wizards stand at your side.",
-                    MysteryKind.Ambush => $"An ambush! {outcome.Enemies} enemies leap out at you.",
+                    MysteryKind.Ambush => $"An ambush! {outcome.Enemies} enemies leap out at you. They are weaker than usual, and slow to gather pips.",
                     _ => "A miniboss blocks the road.",
                 };
                 ShowFight("Mystery", words, RunDuels.ForMystery(_run, node, _pack, outcome, _boon), EventKind.Mystery);

@@ -113,6 +113,13 @@ public sealed record SeatPlan(string? School, string? Person = null, Difficulty 
     /// main deck, as a Reshuffle card does, and is never knocked out for running out of cards (<see cref="Core.CardPiles.ReshuffleWhenEmpty"/>). It travels in the plan, so every computer builds the same
     /// piles from the same seed. false (the default: the player, teammates, every non-roguelike seat, every older plan or replay) = out of cards is a loss, as before. A new field goes at the end: the plan travels.</summary>
     public bool ReshuffleWhenEmpty { get; init; }
+
+    /// <summary>[user 2026-12-18] The share of its usual maximum health this wizard has in the duel, in percent (1 to 100): an enemy of a lone player's ambush (<see cref="Roguelike.RunDuels.Eased"/>).
+    /// 100 (the default, every other seat, every older plan or replay) = its full health, as before. A new field goes at the end: the plan travels.</summary>
+    public int HealthPercent { get; init; } = 100;
+
+    /// <summary>[user 2026-12-18] Gains a pip only every other round, from round 1 on (<see cref="Core.Combatant.SlowPips"/>): an enemy of a lone player's ambush. false = every round, as before.</summary>
+    public bool SlowPips { get; init; }
 }
 
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and
