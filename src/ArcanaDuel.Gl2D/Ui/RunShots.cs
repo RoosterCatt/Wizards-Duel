@@ -29,6 +29,11 @@ internal static class RunShots
 
         yield return ("run-start", new RunStartPage(2, "fire"));
         yield return ("run-start-new-player", new RunStartPage(0, null));
+        var buying = new RunStartPage(1, "fire", points: 235, stashGold: 340);
+        buying.ChooseFloor(1);
+        buying.Want(new RunUpgrades(Gear: true, Cards: true, Gold: 75));
+        yield return ("run-start-upgrades", buying);
+        yield return ("run-start-gear", new StartGearPage(fresh, RunBank.GearPieces(fresh, pack), pack));
         yield return ("run-map-start", new RunMapPage(fresh, PlaySpeed.Normal));
         yield return ("run-map", new RunMapPage(mid, PlaySpeed.Normal));
         // The view follows the player: part way up the floor (8 steps), and next to the boss (14 steps: the boss row and the road to it in view).
@@ -68,11 +73,13 @@ internal static class RunShots
         }
 
         MapNode At(EventKind kind) => new(40, 5, 2, kind, mid.Level, Array.Empty<int>());
-        yield return ("run-event-bazaar", new RunEventPage(mid, At(EventKind.Bazaar), pack));
+        var stashing = new RunEventPage(mid, At(EventKind.Bazaar), pack, stash: true);
+        stashing.PutInStash(50);
+        yield return ("run-event-bazaar", stashing);
         yield return ("run-event-campfire", new RunEventPage(mid, At(EventKind.Campfire), pack));
         yield return ("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
         MapNode AtLevel50(EventKind kind) => At(kind) with { Level = geared.Level };       // the gear run's own level, so its pieces are level 50 ones
-        yield return ("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack));
+        yield return ("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack, stash: true));
         var opened = new RunEventPage(geared, AtLevel50(EventKind.Treasure), pack);
         Press(opened.Button("ChestOpen"));
         yield return ("run-event-chest-open", opened);
@@ -115,6 +122,8 @@ internal static class RunShots
         yield return ("run-reward-pack", new RewardPickPage(new RewardOffer(true, cards.Take(5).ToArray(), null), mid.Level, mid));
         yield return ("run-reward-none", new RewardPickPage(new RewardOffer(false, Array.Empty<Spell>(), null), mid.Level, mid));
         yield return ("run-over", new RunOverPage(mid, cleared: false, floorsCleared: 1));
+        yield return ("run-over-paid", new RunOverPage(mid with { Score = new PlayerScore(Fights: 9), Stashed = 150 }, cleared: false, floorsCleared: 1,
+            new Player("Tester", default, Array.Empty<DuelRecord>()) { RunPoints = 180, StashGold = 490 }));
         yield return ("run-floor-cleared", new RunOverPage(mid, cleared: true, floorsCleared: 1));
     }
 

@@ -24,14 +24,19 @@ internal sealed class RunStartPage : ScreenPage
     private readonly List<(string School, SchoolTile Tile)> _schoolTiles = new();
     private readonly List<(int Floor, PickButton Pick)> _floorPicks = new();
     private readonly TextBlock _floorWords = RunParts.Words("", 16, Palette.Paper, 4);
+    private readonly int _points, _stashGold;
+    private readonly TextBlock _gearWords = UpgradeWords(), _goldWords = UpgradeWords(), _goldTaken = PageParts.Text("", 18, Palette.Gold, 0, bold: true), _upgradeNote = RunParts.Words("", 16, Palette.Gold, 10);
 
     public event Action<string, int>? Started;
     public event Action? Closed;
 
     /// <param name="floorsCleared">The floors this player has cleared in earlier runs.</param>
     /// <param name="lastSchool">The school picked first, when it is one of the seven.</param>
-    public RunStartPage(int floorsCleared, string? lastSchool)
+    /// <param name="points">The points the player has for upgrades.</param>
+    /// <param name="stashGold">The gold in the player's stash.</param>
+    public RunStartPage(int floorsCleared, string? lastSchool, int points = 0, int stashGold = 0)
     {
+        (_points, _stashGold) = (points, stashGold);
         _floors = RunStore.StartableFloors(floorsCleared);
         _school = Palette.IsMainSchool(lastSchool) ? lastSchool! : Palette.SchoolOrder[0];
         _floor = _floors[^1];                      // the newest floor offered, as the player will most often want it
@@ -73,6 +78,33 @@ internal sealed class RunStartPage : ScreenPage
             ? "Clear a floor's boss to open the next floor as a place to start."
             : "You may start on any floor you have opened: the floor you failed on, or the one after your highest cleared floor.", 15, PageParts.Quiet, 14));
 
+        // Items 10 and 11: what the points buy for this run, and the gold taken out of the stash. Play says what is allowed (RunBank.WhyNot); nothing is paid before the run is saved.
+        body.Children.Add(PageParts.Text(RunBankText.UpgradesTitle, 19, Sketch.Letters, bottom: 2, bold: true));
+        PointsWords = RunParts.Words($"{RunBankText.YouHave(points)} {RunBankText.HowEarned}", 16, Palette.Paper, 6);
+        body.Children.Add(PointsWords);
+        GearPick.Tapped += () => Want(Upgrades with { Gear = !Upgrades.Gear });
+        CardsPick.Tapped += () => Want(Upgrades with { Cards = !Upgrades.Cards });
+        var cardsWords = UpgradeWords();
+        cardsWords.Text = RunBankText.CardsDo;
+        body.Children.Add(UpgradeRow(GearPick, _gearWords));
+        body.Children.Add(UpgradeRow(CardsPick, cardsWords));
+        ActionButton Gold(string text, Func<int> to)
+        {
+            var b = PageParts.Button(text, () => Want(Upgrades with { Gold = Math.Clamp(to(), 0, RunBank.MaxGold(_stashGold, _floor)) }));
+            b.FontSize = 16;
+            b.Padding = new Thickness(12, 3, 12, 4);
+            b.Margin = new Thickness(0, 0, 8, 0);
+            return b;
+        }
+        GoldLess = Gold("- 25", () => Upgrades.Gold - 25);
+        GoldMore = Gold("+ 25", () => Upgrades.Gold + 25);
+        GoldMost = Gold("Most", () => int.MaxValue);
+        (_goldTaken.VerticalAlignment, _goldTaken.Margin, _goldTaken.MinWidth) = (VerticalAlignment.Center, new Thickness(0, 0, 10, 0), 120);
+        var goldRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
+        foreach (var part in new Element[] { _goldTaken, GoldLess, GoldMore, GoldMost, _goldWords }) goldRow.Children.Add(part);
+        body.Children.Add(goldRow);
+        body.Children.Add(_upgradeNote);
+
         StartButton = PageParts.Button("Start the run", () => Started?.Invoke(_school, _floor), primary: true);
         StartButton.FontSize = 22;
         StartButton.Padding = new Thickness(34, 8, 34, 10);
@@ -84,6 +116,42 @@ internal sealed class RunStartPage : ScreenPage
     }
 
     protected override void Leave() => Closed?.Invoke();
+
+    private static TextBlock UpgradeWords()
+    {
+        var words = RunParts.Words("", 16, Palette.Paper, 0);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        return words;
+    }
+
+    private static StackPanel UpgradeRow(PickButton pick, TextBlock words)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        row.Children.Add(pick);
+        row.Children.Add(words);
+        return row;
+    }
+
+    /// <summary>What the player takes into the run; the router reads it when <see cref="Started"/> fires.</summary>
+    internal RunUpgrades Upgrades { get; private set; } = new();
+    /// <summary>Why the last thing asked for was refused, or "".</summary>
+    internal string UpgradeNote => _upgradeNote.Text;
+    /// <summary>The boards of the two upgrades, the three of the gold, and the line with the player's points.</summary>
+    internal PickButton GearPick { get; } = new(RunBankText.GearName, 170, null);
+    internal PickButton CardsPick { get; } = new(RunBankText.CardsName, 170, null);
+    internal ActionButton GoldLess { get; }
+    internal ActionButton GoldMore { get; }
+    internal ActionButton GoldMost { get; }
+    internal TextBlock PointsWords { get; }
+
+    /// <summary>Takes this along, or says why not and changes nothing.</summary>
+    internal void Want(RunUpgrades upgrades)
+    {
+        string? why = RunBank.WhyNot(_points, _stashGold, upgrades, _floor);
+        if (why is null) Upgrades = upgrades;
+        Refresh();
+        PageParts.Say(_upgradeNote, why ?? "");
+    }
 
     /// <summary>The "Start the run" board.</summary>
     internal ActionButton StartButton { get; }
@@ -114,5 +182,14 @@ internal sealed class RunStartPage : ScreenPage
         foreach (var (floor, pick) in _floorPicks) pick.On = floor == _floor;
         var arc = Arcs.For(_floor);
         PageParts.Say(_floorWords, $"Floor {_floor}: your wizard starts at level {arc.StartLevel} with full health; the boss waits near level {arc.BossMinLevel}.");
+        int most = RunBank.MaxGold(_stashGold, _floor);
+        if (Upgrades.Gold > most) Upgrades = Upgrades with { Gold = most };       // a lower floor allows less
+        (GearPick.On, CardsPick.On) = (Upgrades.Gear, Upgrades.Cards);
+        PageParts.Say(_gearWords, RunBankText.GearDoes(_floor));
+        PageParts.Say(_goldWords, RunBankText.GoldLine(_stashGold, _floor));
+        PageParts.Say(_goldTaken, $"Take {Upgrades.Gold} gold");
+        GoldLess.IsEnabled = Upgrades.Gold > 0;
+        GoldMore.IsEnabled = GoldMost.IsEnabled = Upgrades.Gold < most;
+        PageParts.Say(_upgradeNote, "");
     }
 }

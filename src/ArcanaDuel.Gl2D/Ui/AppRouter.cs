@@ -139,7 +139,7 @@ public sealed partial class AppRouter
         RunStartPage => Route.RunStart,
         RunMapPage => Route.RunMap,
         RunEventPage => Route.RunEvent,
-        RewardPickPage => Route.RunReward,
+        RewardPickPage or StartGearPage => Route.RunReward,
         RunOverPage => Route.RunOver,
         RogueLobbyScreen => Route.RogueLobby,
         RogueBoardPage => Route.RogueBoard,
