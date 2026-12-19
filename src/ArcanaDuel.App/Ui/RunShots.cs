@@ -24,6 +24,8 @@ internal static class RunShots
 
         page("run-start", new RunStartPage(2, "fire"));
         page("run-start-new-player", new RunStartPage(0, null));
+        page("run-start-upgrades", new RunStartPage(1, "fire", points: 235, stashGold: 340).With(p => { p.ChooseFloor(1); p.Want(new RunUpgrades(Gear: true, Cards: true, Gold: 75)); }));
+        page("run-start-gear", new StartGearPage(fresh, RunBank.GearPieces(fresh, pack), pack));
         page("run-map-start", new RunMapPage(fresh, PlaySpeed.Normal));
         page("run-map", new RunMapPage(mid, PlaySpeed.Normal));
         // The view follows the player: part way up the floor (8 steps), and next to the boss (14 steps: the boss row and the road to it in view).
@@ -55,11 +57,11 @@ internal static class RunShots
         page("run-map-backpack-save", new RunMapPage(mid, PlaySpeed.Normal).With(m => m.OpenBackpack(BackpackPopup.Tab.Save)));
 
         MapNode At(EventKind kind) => new(40, 5, 2, kind, mid.Level, Array.Empty<int>());
-        page("run-event-bazaar", new RunEventPage(mid, At(EventKind.Bazaar), pack));
+        page("run-event-bazaar", new RunEventPage(mid, At(EventKind.Bazaar), pack, stash: true).With(p => p.PutInStash(50)));
         page("run-event-campfire", new RunEventPage(mid, At(EventKind.Campfire), pack));
         page("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
         MapNode AtLevel50(EventKind kind) => At(kind) with { Level = geared.Level };       // the gear run's own level, so its pieces are level 50 ones
-        page("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack));
+        page("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack, stash: true));
         var opened = new RunEventPage(geared, AtLevel50(EventKind.Treasure), pack);
         Click(opened, "ChestOpen");
         page("run-event-chest-open", opened);
@@ -103,6 +105,8 @@ internal static class RunShots
         page("run-reward-pack", new RewardPickPage(new RewardOffer(true, cards.Take(5).ToArray(), null), mid.Level, mid));
         page("run-reward-none", new RewardPickPage(new RewardOffer(false, Array.Empty<ArcanaDuel.Core.Spell>(), null), mid.Level, mid));
         page("run-over", new RunOverPage(mid, cleared: false, floorsCleared: 1));
+        page("run-over-paid", new RunOverPage(mid with { Score = new PlayerScore(Fights: 9), Stashed = 150 }, cleared: false, floorsCleared: 1,
+            new Player("Tester", default, Array.Empty<DuelRecord>()) { RunPoints = 180, StashGold = 490 }));
         page("run-floor-cleared", new RunOverPage(mid, cleared: true, floorsCleared: 1));
     }
 
