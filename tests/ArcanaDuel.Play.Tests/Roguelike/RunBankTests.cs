@@ -28,8 +28,9 @@ public sealed class RunBankTests : IDisposable
         Assert.Equal(1, After(EventKind.PvPDuel, true));
         Assert.Equal(1, After(EventKind.Dungeon, true));
         Assert.Equal(6, After(EventKind.Boss, true));
-        foreach (var kind in new[] { EventKind.Bazaar, EventKind.Campfire, EventKind.Treasure, EventKind.Mystery }) Assert.Equal(0, After(kind, true));
-        foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Dungeon, EventKind.Boss }) Assert.Equal(0, After(kind, false));      // fled
+        foreach (var kind in new[] { EventKind.Bazaar, EventKind.Campfire, EventKind.Treasure }) Assert.Equal(0, After(kind, true));
+        Assert.InRange(After(EventKind.Mystery, true), 1, 4);      // a question mark that was a fight (N-q17): 1, or 3 or 4 for an ambush
+        foreach (var kind in new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Dungeon, EventKind.Boss, EventKind.Mystery }) Assert.Equal(0, After(kind, false));      // fled
     }
 
     [Fact]
