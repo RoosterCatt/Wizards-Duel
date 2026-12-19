@@ -25,6 +25,12 @@ public sealed record RunRecord
     public int Gold { get; init; }
     /// <summary>The floor's boss was beaten. False for a lost run and for one ended from the backpack.</summary>
     public bool Cleared { get; init; }
+    /// <summary>[items 10 and 11] The points this run paid: its score x <see cref="RunBank.PointsPerScore"/>.</summary>
+    public int Points { get; init; }
+    /// <summary>[items 10 and 11] The gold this run put in the stash.</summary>
+    public int Stashed { get; init; }
+    /// <summary>The run's seed: says whether a run has been paid already. null = a run from before the points.</summary>
+    public int? Seed { get; init; }
 
     /// <summary>What a later version of the game saved here.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
@@ -44,6 +50,9 @@ public sealed record RunRecord
             Level = run.Level,
             Gold = run.Gold,
             Cleared = cleared,
+            Points = run.Score.Total * RunBank.PointsPerScore,
+            Stashed = run.Stashed,
+            Seed = run.Seed,
         };
     }
 }

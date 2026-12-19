@@ -80,15 +80,27 @@ public static class RunRewards
         return cards.Count == 0 ? null : new RewardOffer(true, cards, null);
     }
 
+    /// <summary>[items 10 and 11] The extra card pack bought with points for a new run: the pack a won fight gives, rolled apart (purposes <c>bought-other</c>, <c>bought-pack-</c> + kind, node 0).
+    /// Null when no kind has a card.</summary>
+    public static RewardOffer? BoughtPackOffer(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        var offer = KindChoice(run, 0, pack, "bought-other", "bought-pack-");
+        return offer.PackCount == 0 ? null : offer;
+    }
+
     /// <summary>[U26/U29] A victory pack as a 3-way kind choice: Universal, a school of the player's choice, and the seeded "other" kind (<see cref="Rewards.PackChoiceKinds"/>), each giving the
     /// 4-card victory layout (<see cref="Rewards.VictoryPack"/>). Only kinds that give at least one card are offered. The "other" kind and each kind's cards are rolled from the run, floor and
     /// node, so a reload offers the same packs.</summary>
-    private static RewardOffer VictoryPackOffer(Run run, MapNode node, ContentPack pack)
+    private static RewardOffer VictoryPackOffer(Run run, MapNode node, ContentPack pack) => KindChoice(run, node.Id, pack, "pack-other", "reward-pack-");
+
+    private static RewardOffer KindChoice(Run run, int node, ContentPack pack, string otherPurpose, string packPurpose)
     {
-        int otherSeed = RunSeeds.For(run.Seed, run.Arc, node.Id, "pack-other");
+        int otherSeed = RunSeeds.For(run.Seed, run.Arc, node, otherPurpose);
         var options = Rewards.PackChoiceKinds(run, otherSeed)
             .Select(kind => new PackKindOption(kind, Rewards.PackKindName(kind),
-                Rewards.VictoryPack(run, pack, kind, RunSeeds.For(run.Seed, run.Arc, node.Id, "reward-pack-" + kind))))
+                Rewards.VictoryPack(run, pack, kind, RunSeeds.For(run.Seed, run.Arc, node, packPurpose + kind))))
             .Where(o => o.Cards.Count > 0).ToArray();
         return new RewardOffer(true, Array.Empty<Spell>(), null) { PackChoices = options, OtherKind = Rewards.OtherKind(run, otherSeed) };
     }
