@@ -154,6 +154,26 @@ public sealed class RunContestTests
         }
     }
 
+    /// <summary>[N-q17, user 2026-12-18] "1 point plus 1 point per additional enemy": a won fight in a question mark gives 1, an ambush of 3 gives 3 and of 4 gives 4, solo and online.
+    /// CONTROL: the same step not won (fled, or a bazaar or story behind the question mark) gives 0.</summary>
+    [Fact]
+    public void ScoreStep_OfAQuestionMark_GoesByTheFightBehindIt()
+    {
+        var seen = new HashSet<int>();
+        for (int seed = 1; seed <= 300; seed++)
+            foreach (var run in new[] { Runs.New(seed, "ice", 1), RunContest.WithPvPRooms(Runs.New(seed, "ice", 1)) })
+            {
+                var node = run.Map.Nodes.First(n => n.Row == 6) with { Kind = EventKind.Mystery };
+                var roll = Mystery.Roll(run, node);
+                int points = roll.Kind == MysteryKind.Ambush ? roll.Enemies : 1;
+                seen.Add(points);
+                var after = RunEvents.Finished(run, node);
+                Assert.Equal(points, RunContest.ScoreStep(new PlayerScore(), Won(after), node).Total);
+                Assert.Equal(0, RunContest.ScoreStep(new PlayerScore(), Won(after) with { Won = false }, node).Total);
+            }
+        Assert.Equal(new[] { 1, 3, 4 }, seen.Order());
+    }
+
     // ---------- 3. the waiting gate ----------
 
     [Fact]

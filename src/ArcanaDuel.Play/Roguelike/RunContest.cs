@@ -7,7 +7,7 @@ namespace ArcanaDuel.Play.Roguelike;
 /// win, <see cref="BossPoints"/> for a boss, <see cref="ArcPoints"/> for an arc cleared. <see cref="Total"/> is the sum (the PvP part is in it).
 /// Immutable; a win is added with the <c>Won*</c> helpers so no screen adds up the points itself. Deterministic — no rolls.
 /// </summary>
-/// <param name="Fights">PvE fights won (a boss is counted as <see cref="Bosses"/>, not here).</param>
+/// <param name="Fights">PvE fights won; a won ambush counts once for each of its enemies (N-q17, user 2026-12-18).</param>
 /// <param name="PvPWins">PvP-round duels won (a human opponent or, for the odd one out, the computer).</param>
 /// <param name="Bosses">Arc bosses beaten.</param>
 /// <param name="ArcsCleared">Arcs cleared.</param>
@@ -275,10 +275,14 @@ public static class RunContest
     }
 
     /// <summary>The same for a finished step: only a WON fight scores (N-q16, user 2026-12-18: a fled one adds nothing), and a PvP room adds nothing here, because its points come from the round
-    /// itself (<see cref="PlayerScore.WonPvP"/>). What the screens call.</summary>
+    /// itself (<see cref="PlayerScore.WonPvP"/>). A question mark that was a fight scores as a fight (N-q17, user 2026-12-18): 1 point, and for an ambush 1 more for each enemy beyond the first
+    /// (3 or 4 in all); which fight it was is its roll (<see cref="Mystery.Roll"/>, the same on every computer). What the screens call.</summary>
     public static PlayerScore ScoreStep(PlayerScore score, StepResult step, MapNode node)
     {
         ArgumentNullException.ThrowIfNull(step);
-        return !step.Won || IsPvPRoom(step.Run, node) ? score : ScoreStep(score, node.Kind, Runs.IsFloorCleared(step.Run));
+        if (!step.Won || IsPvPRoom(step.Run, node)) return score;
+        if (node.Kind == EventKind.Mystery)
+            return score with { Fights = score.Fights + (Mystery.Roll(step.Run, node) is { Kind: MysteryKind.Ambush, Enemies: > 1 and var enemies } ? enemies : 1) };
+        return ScoreStep(score, node.Kind, Runs.IsFloorCleared(step.Run));
     }
 }
