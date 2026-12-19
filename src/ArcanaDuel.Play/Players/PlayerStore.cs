@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play;
 
@@ -28,6 +29,12 @@ public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRe
     /// <summary>Every solo roguelike run they finished, won, lost or ended, oldest first (<see cref="PlayerStore.Add(Player, RunRecord, out bool)"/>, <see cref="RunHistoryStats"/>).
     /// A file from before this field has none.</summary>
     public IReadOnlyList<RunRecord> Runs { get; init; } = Array.Empty<RunRecord>();
+
+    /// <summary>[items 10 and 11] The points earned by solo runs and not spent yet (<see cref="RunBank"/>).</summary>
+    public int RunPoints { get; init; }
+
+    /// <summary>[items 10 and 11] The gold in the stash, for the next solo runs.</summary>
+    public int StashGold { get; init; }
 
     /// <summary>What a later version of the game saved here. All versions share the file, so it is written back as it was.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
@@ -99,9 +106,29 @@ public sealed class PlayerStore
     public Player Add(Player player, TournamentRecord tournament, out bool saved) =>
         Change(player, now => now with { Tournaments = (now.Tournaments ?? Array.Empty<TournamentRecord>()).Append(tournament).ToArray() }, out saved);
 
-    /// <summary>Adds a finished solo roguelike run and saves it, like a duel. It touches nothing else of the player: no duel, badge or duel statistic.</summary>
-    public Player Add(Player player, RunRecord run, out bool saved) =>
-        Change(player, now => now with { Runs = (now.Runs ?? Array.Empty<RunRecord>()).Append(run).ToArray() }, out saved);
+    /// <summary>Adds a finished solo roguelike run and saves it, like a duel, with the points and the stashed gold it brings. A run that has a record already (its save could not be
+    /// deleted, so it ended twice) is not paid again. It touches nothing else of the player: no duel, badge or duel statistic.</summary>
+    public Player Add(Player player, RunRecord run, out bool saved) => Change(player, now =>
+    {
+        var runs = now.Runs ?? Array.Empty<RunRecord>();
+        bool paid = run.Seed is null || runs.Any(r => r.Seed == run.Seed && r.Arc == run.Arc && string.Equals(r.School, run.School, StringComparison.OrdinalIgnoreCase));
+        return now with { Runs = runs.Append(run).ToArray(), RunPoints = now.RunPoints + (paid ? 0 : run.Points), StashGold = now.StashGold + (paid ? 0 : run.Stashed) };
+    }, out saved);
+
+    /// <summary>Takes what a new solo run was bought with out of the player's file. <paramref name="paid"/> is false, and nothing is taken, when the file has too little (another open copy of
+    /// the game spent it) or could not be written.</summary>
+    public Player Spend(Player player, RunUpgrades upgrades, int floor, out bool paid)
+    {
+        ArgumentNullException.ThrowIfNull(upgrades);
+        bool enough = false;
+        var after = Change(player, now =>
+        {
+            enough = RunBank.WhyNot(now.RunPoints, now.StashGold, upgrades, floor) is null;
+            return enough ? now with { RunPoints = now.RunPoints - upgrades.Points, StashGold = now.StashGold - upgrades.Gold } : now;
+        }, out bool saved);
+        paid = enough && saved;
+        return after;
+    }
 
     /// <summary>Saves the badge and trims they chose, like a duel.</summary>
     public Player Dress(Player player, string? badge, IReadOnlyDictionary<string, string>? looks, out bool saved) =>

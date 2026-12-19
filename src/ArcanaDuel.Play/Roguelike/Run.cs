@@ -52,4 +52,14 @@ public sealed record Run(
     /// <summary>[user 2026-12-18] A COMPETITIVE run whose map has PvP rooms: every room of rows 4, 8 and 12 (<see cref="RunContest.PvPRows"/>) is the PvP round against another player, and no other room and no
     /// question mark is a PvP fight against the computer (<see cref="RunContest.WithPvPRooms"/>). false = every solo and co-op run. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool PvPRooms { get; init; }
+
+    /// <summary>[items 10 and 11] The score of a SOLO run so far (<see cref="RunBank.Scored"/>); it pays points when the run ends. A competitive run's score is the contest's, not this one.
+    /// Not part of the save <see cref="CurrentVersion"/>, and neither are the next two: an old save loads with none.</summary>
+    public PlayerScore Score { get; init; } = new();
+
+    /// <summary>[items 10 and 11] The gold this run has put in the stash of its bazaars. It is out of the purse, and the player's from the moment the run ends, however it ends.</summary>
+    public int Stashed { get; init; }
+
+    /// <summary>[user 2026-12-18] The starting piece bought for floor 1: it counts as level 0 in this run (<see cref="RunGear.CanWear"/>). null = none, or one that needs no exception.</summary>
+    public string? StartGear { get; init; }
 }

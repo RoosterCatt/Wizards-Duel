@@ -11,6 +11,8 @@ namespace ArcanaDuel.Play.Roguelike;
 public sealed record StepResult(Run Run, bool RunOver, bool OffersReward)
 {
     public IReadOnlyList<int> LevelsReached { get; init; } = Array.Empty<int>();
+    /// <summary>The fight of this step was won (for a dungeon: all three, its prize is taken). A fled fight finishes its node as well, so only this says that it counts for a score.</summary>
+    public bool Won { get; init; }
 }
 
 /// <summary>A chest: the step (the node is finished) and the gear pieces to pick one of (<see cref="RunEvents.ChestGearChoices"/>, ids). With no gear to offer the list is
@@ -114,7 +116,7 @@ public static class RunEvents
         var (gained, levels) = RunLevels.Gain(won, xp, boon, levelUps);
         decimal gold = (GoldBase + node.Level) * paidEnemies * (node.Kind == EventKind.PvPDuel ? PvPGoldFactor : 1m) * GoldMultiplier * Boons.GoldFactor(boon);
         gained = gained with { Gold = gained.Gold + (int)Math.Round(gold, MidpointRounding.AwayFromZero) };
-        return new StepResult(gained, RunOver: false, OffersReward: true) { LevelsReached = levels };
+        return new StepResult(gained, RunOver: false, OffersReward: true) { LevelsReached = levels, Won = true };
     }
 
     /// <summary>[ours] A campfire's rest gives back this share of the maximum health. There is no mana (ruling: its rules are not researched).</summary>

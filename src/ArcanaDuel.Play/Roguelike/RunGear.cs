@@ -367,8 +367,9 @@ public static class RunGear
 
     // ---- the small rules of having gear: the bag, wearing, selling ----
 
-    /// <summary>True when the wizard may wear the piece: its level is at or below the wizard's and, for school gear, the school is the wizard's.</summary>
-    public static bool CanWear(Run run, Gear gear) => IsReal(gear) && gear.Level <= run.Level && FitsSchool(gear, run.School);
+    /// <summary>True when the wizard may wear the piece: its level is at or below the wizard's (the bought starting piece of floor 1 counts as level 0, <see cref="Run.StartGear"/>) and, for
+    /// school gear, the school is the wizard's.</summary>
+    public static bool CanWear(Run run, Gear gear) => IsReal(gear) && (gear.Level <= run.Level || gear.Id == run.StartGear) && FitsSchool(gear, run.School);
 
     /// <summary>The run with the piece in its bag (a pick of a chest or a dungeon). It is the caller's to save.</summary>
     public static Run Take(Run run, string gearId)
