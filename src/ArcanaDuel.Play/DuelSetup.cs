@@ -227,6 +227,7 @@ internal static class DuelSetup
                     var def = pack.Characters.First(ch => ch.Id == id);
                     var boss = CharacterOf(pack, def, seats[i].CardLevelCap);
                     if (seats[i].ReshuffleWhenEmpty && boss.Cards is { } bossPiles) bossPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
+                    Ease(boss, seats[i]);
                     levels[boss] = def.Build.Level;
                     controllers[boss] = new DuelistAiController(LegalSchoolSpells(pack, def.Build.SchoolId, plan.Format, def.Build.Level));
                     if (team != own.Team) opponentKind = "duelist";
@@ -255,6 +256,7 @@ internal static class DuelSetup
                 if (seatDeck is not null && seats[i].Person is null && seats[i].Difficulty == Difficulty.Hard && ShippedCounterKitSize > 0)
                     seatDeck = HardCounterKit.Apply(pack, seatDeck, school, plan.Format, seatLevel, ShippedCounterKitSize);
                 var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seatDeck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
+                Ease(c, seats[i]);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
                 if (seats[i].ReshuffleWhenEmpty && c.Cards is { } wizardPiles) wizardPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
                 // [E1/U30] Extra starting pips of the plan (an ambush's player seat): only the player seat ever carries > 0, so every other seat is built as before.
@@ -285,6 +287,13 @@ internal static class DuelSetup
         var seats = new SeatMap(state, levels, plan, own);
         // null = the engine rolls the starting side from its own (seeded) RNG.
         return new Built(state, controllers, plan, plan.StartingTeam, seats, warnings, opponentKind) { Habits = habits };
+    }
+
+    /// <summary>[user 2026-12-18] The weaker health and the slower pips of an enemy of a lone player's ambush. Every other seat is left as it was built.</summary>
+    private static void Ease(Combatant c, SeatPlan seat)
+    {
+        if (seat.HealthPercent < 100) c.WeakenTo(seat.HealthPercent);
+        c.SlowPips = seat.SlowPips;
     }
 
     /// <summary>Every character seat names a character of the pack that has a deck, and nobody plays it but the computer.</summary>

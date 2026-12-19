@@ -196,7 +196,7 @@ public static class RunCoop
         return outcome.Kind switch
         {
             MysteryKind.Team => CoopAgainst(sideA, shared, node, pack, outcome.TeamSize, RunDuels.EliteChance, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: false),
-            MysteryKind.Ambush => CoopAgainst(sideA, shared, node, pack, outcome.Enemies, RunDuels.EliteChance, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: false),
+            MysteryKind.Ambush => RunDuels.Eased(CoopAgainst(sideA, shared, node, pack, outcome.Enemies, RunDuels.EliteChance, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: false)),
             MysteryKind.PvP => CoopAgainst(sideA, shared, node, pack, 1, RunDuels.EliteChance, DuelFormat.PvPAlternating, party.Count, outcome.WizardLevel, FightKind.Regular, scalesXp: false),
             MysteryKind.Miniboss => CoopAgainst(sideA, shared, node, pack, 1, 0.0, DuelFormat.PvE, party.Count, null, FightKind.Miniboss, scalesXp: false),
             _ => throw new ArgumentException($"A '{outcome.Kind}' outcome is not a fight of its own.", nameof(outcome)),

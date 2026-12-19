@@ -191,6 +191,19 @@ public static class RunDuels
         return (sideB, elite);
     }
 
+    /// <summary>[user 2026-12-18, measured] The health of the enemies of an ambush one player faces alone, in percent: 60 when there are three, 40 when there are four. Two or fewer are not eased.
+    /// Meant to be set on the website one day, beside the level-up settings of the pool file.</summary>
+    internal static int AmbushHealthPercent(int enemies) => enemies >= 4 ? 40 : enemies == 3 ? 60 : 100;
+
+    /// <summary>[user 2026-12-18] An ambush for ONE player: every enemy has less health (<see cref="AmbushHealthPercent"/>) and gains a pip only every other round. Nothing is rolled, so the enemies, their
+    /// decks and the duel's dice are the ones they were; XP and gold go by the enemies, not by their health. A party of two or more gets no easing.</summary>
+    internal static RunDuelPlan Eased(RunDuelPlan ambush)
+    {
+        int percent = AmbushHealthPercent(ambush.Plan.SideB.Count);
+        if (ambush.Plan.SideA.Count != 1 || percent == 100) return ambush;
+        return ambush with { Plan = ambush.Plan with { SideB = ambush.Plan.SideB.Select(seat => seat with { HealthPercent = percent, SlowPips = true }).ToArray() } };
+    }
+
     /// <summary>The duel of a question mark that turned into a fight (<paramref name="outcome"/> from <see cref="Mystery.Roll"/>), so a screen never seats anybody itself:
     /// <list type="bullet">
     /// <item><b>Team</b>: <see cref="MysteryOutcome.TeamSize"/> a side, PvE. The player (seat 0, the run's school, level and health) and TeamSize - 1 computer teammates of the
@@ -214,7 +227,7 @@ public static class RunDuels
         {
             MysteryKind.Team => Against(run, node, pack, outcome.TeamSize, eliteChance, DuelFormat.PvE, teammates: outcome.TeamSize - 1, playerBoon: playerBoon),
             // [E1/U30] An ambush gives the player one extra starting pip per enemy beyond the first (enemies-1, 0 when Enemies <= 1). Every other path leaves the player seat at 0.
-            MysteryKind.Ambush => Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE, playerExtraPips: Math.Max(0, outcome.Enemies - 1), playerBoon: playerBoon),
+            MysteryKind.Ambush => Eased(Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE, playerExtraPips: Math.Max(0, outcome.Enemies - 1), playerBoon: playerBoon)),
             MysteryKind.PvP => Against(run, node, pack, 1, eliteChance, DuelFormat.PvPAlternating, enemyLevel: outcome.WizardLevel, playerBoon: playerBoon),
             MysteryKind.Miniboss => Against(run, node, pack, 1, 0.0, DuelFormat.PvE, kind: FightKind.Miniboss, playerBoon: playerBoon),
             _ => throw new ArgumentException($"A '{outcome.Kind}' outcome is not a fight of its own.", nameof(outcome)),
