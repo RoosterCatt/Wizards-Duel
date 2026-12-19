@@ -62,4 +62,8 @@ public sealed record Run(
 
     /// <summary>[user 2026-12-18] The starting piece bought for floor 1: it counts as level 0 in this run (<see cref="RunGear.CanWear"/>). null = none, or one that needs no exception.</summary>
     public string? StartGear { get; init; }
+
+    /// <summary>[user 2026-12-18] How many floors this run has cleared before the one it is on (<see cref="Runs.NextFloor"/>). 0 = it is on the floor it started on, and so is every save from before this field.
+    /// Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public int FloorsBefore { get; init; }
 }

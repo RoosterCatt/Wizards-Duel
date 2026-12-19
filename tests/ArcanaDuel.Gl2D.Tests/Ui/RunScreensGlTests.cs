@@ -500,6 +500,93 @@ public sealed class RunScreensGlTests : IDisposable
         Assert.Equal(1, router.Player!.RogueFloorsCleared);
     });
 
+    /// <summary>The router with a run whose floor is just cleared, on the page that says so.</summary>
+    private (AppRouter Router, RunOverPage Page) FloorCleared(int floor)
+    {
+        var router = Router();
+        ToModes(router);
+        var run = Runs.New(11, "storm", floor) with { Gold = 77, Level = 60, Health = 5, Score = new PlayerScore(Fights: 10), Stashed = 40 };
+        run = run with { Done = run.Map.Nodes.Select(n => n.Id).ToArray() };
+        Assert.True(router.Rogue.Save("Tester", run));
+        GoRogue(router);
+        typeof(AppRouter).GetMethod("EndRun", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(router, new object[] { true });
+        return (router, Expect<RunOverPage>(router, AppRouter.Route.RunOver));
+    }
+
+    [Fact]
+    public void A_cleared_floor_goes_on_to_the_next_with_the_same_wizard() => Quiet(() =>
+    {
+        var (router, _) = FloorCleared(1);
+        ClickButton(router, "Continue to floor 2");
+        Expect<RunMapPage>(router, AppRouter.Route.RunMap);
+        var on = router.CurrentRun!;
+        Assert.Equal(("storm", 2, 60, 77, 1), (on.School, on.Arc, on.Level, on.Gold, on.FloorsBefore));
+        Assert.Equal(WizardLevels.Exact("storm", 60).Health, on.Health);
+        Assert.Equal((50, 40), (router.Player!.RunPoints, router.Player.StashGold));      // floor 1 has paid, once
+    });
+
+    [Fact]
+    public void A_cleared_floor_can_be_left_and_continued_later_and_restarting_then_is_no_lost_run() => Quiet(() =>
+    {
+        var (router, _) = FloorCleared(1);
+        ClickButton(router, "Stop and save");
+        var modes = Expect<ModesPage>(router, AppRouter.Route.Modes);
+        Assert.Null(router.CurrentRun);
+        Assert.True(router.Rogue.TryLoad("Tester", out var saved, out _));
+        Assert.Equal((2, (int?)null), (saved!.Arc, saved.At));
+        modes.Select(GameModes.Roguelike);
+        Assert.Equal("Continue run", modes.GoButton.Text);
+
+        Sketch.Answer = _ => true;
+        ClickButton(router, "Restart run");
+        Expect<RunStartPage>(router, AppRouter.Route.RunStart);
+        Assert.True(Assert.Single(SavedRuns()).Cleared);                // floor 1, cleared; no second record for a floor 2 that never began
+        Assert.Equal((50, 40), (router.Player!.RunPoints, router.Player.StashGold));
+    });
+
+    [Fact]
+    public void The_last_floor_ends_the_run() => Quiet(() =>
+    {
+        var (router, page) = FloorCleared(5);
+        Assert.Null(page.ContinueButton);
+        Assert.Null(router.CurrentRun);
+        Assert.False(router.Rogue.Exists("Tester"));
+        ClickButton(router, "Back to the modes");
+        Expect<ModesPage>(router, AppRouter.Route.Modes);
+    });
+
+    [Fact]
+    public void Restart_run_asks_first_then_gives_the_saved_run_up_and_opens_the_run_start() => Quiet(() =>
+    {
+        var router = Router();
+        ToModes(router);
+        var modes = Expect<ModesPage>(router, AppRouter.Route.Modes);
+        modes.Select(GameModes.Roguelike);
+        Assert.Equal(Visibility.Collapsed, modes.RestartButton.Visibility);       // CONTROL: no saved run, nothing to restart
+        Assert.True(router.Rogue.Save("Tester", Runs.New(11, "storm", 1)));
+        GoRogue(router);
+        ClickButton(router, "Backpack");
+        Expect<RunMapPage>(router, AppRouter.Route.RunMap).Popup!.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Save).Pick.Tap();
+        router.Host.Layout(W, H);
+        ClickButton(router, "Save and quit");
+        modes = Expect<ModesPage>(router, AppRouter.Route.Modes);
+        modes.Select(GameModes.Roguelike);
+        Assert.Equal(Visibility.Visible, modes.RestartButton.Visibility);
+
+        var asked = new List<string>();
+        Sketch.Answer = text => { asked.Add(text); return false; };
+        ClickButton(router, "Restart run");
+        Assert.Contains("floor 1, level 1", Assert.Single(asked));
+        Expect<ModesPage>(router, AppRouter.Route.Modes);
+        Assert.True(router.Rogue.Exists("Tester"));                     // said no: everything is as it was
+
+        Sketch.Answer = _ => true;
+        ClickButton(router, "Restart run");
+        Expect<RunStartPage>(router, AppRouter.Route.RunStart);
+        Assert.False(router.Rogue.Exists("Tester"));
+        Assert.False(Assert.Single(SavedRuns()).Cleared);
+    });
+
     [Fact]
     public void End_Run_from_the_backpack_adds_one_record_only_when_it_is_really_ended() => Quiet(() =>
     {

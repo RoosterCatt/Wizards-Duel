@@ -30,5 +30,24 @@ public static class RunBankText
         return lines;
     }
 
+    /// <summary>What the page of a cleared floor says. <paramref name="next"/> is the run on the next floor (<see cref="Runs.NextFloor"/>), null after the last one.</summary>
+    public static string Cleared(Run run, Run? next)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return next is null
+            ? $"The boss of floor {run.Arc} is down. That was the last floor: your run is complete."
+            : $"The boss of floor {run.Arc} is down and your run is saved. Go on to floor {next.Arc} now, or stop here and continue later. You keep your level, cards, gear and gold, and begin floor {next.Arc} at full health.";
+    }
+
+    public static string GoOn(Run next) => $"Continue to floor {(next ?? throw new ArgumentNullException(nameof(next))).Arc}";
+    public const string StopHere = "Stop and save";
+    public const string NextNotSaved = "Your run could not be saved. You can go on to the next floor, but if you stop now the saved run is the one from before the boss.";
+
+    public const string Restart = "Restart run";
+    /// <summary>The question of "Restart run". <paramref name="saved"/> is null when the saved run cannot be read.</summary>
+    public static string RestartQuestion(Run? saved) => saved is null
+        ? "Start a new run? Your saved run cannot be read. It is deleted for good."
+        : $"Start a new run? Your saved run (floor {saved.Arc}, level {saved.Level}) is deleted for good. You keep the points it earned and the gold it stashed.";
+
     public const string NotPaid = "Your points or your stash have changed since this page opened, or your player file could not be saved. The run was not started and nothing was spent.";
 }

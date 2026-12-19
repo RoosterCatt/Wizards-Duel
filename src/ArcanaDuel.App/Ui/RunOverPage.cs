@@ -7,23 +7,26 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.App.Ui;
 
 /// <summary>
-/// The end of a run: lost (the save is gone, the floors cleared before are kept) or a floor cleared (its boss is down: the save is gone, the next floor is open to
-/// start). It only tells; the window has already done the deleting and the keeping. One framed board (0.8.4.2, C7): the drawing and the wizard on the left, the words
+/// The end of a run: lost (the save is gone, the floors cleared before are kept) or a floor cleared (its boss is down: the run is saved at the start of the next floor, and the player goes
+/// on or stops; after floor 5 it is complete). It only tells; the window has already done the saving, the deleting and the keeping. One framed board (0.8.4.2, C7): the drawing and the wizard on the left, the words
 /// and the five floors (cleared ones filled) on the right.
 /// </summary>
 internal sealed class RunOverPage : Grid
 {
     public event Action? Closed;
+    /// <summary>"Continue to floor N" of a cleared floor.</summary>
+    public event Action? Continued;
 
     /// <param name="run">The run as it was when it ended.</param>
     /// <param name="cleared">The floor's boss was beaten.</param>
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
     /// <param name="player">The player as the run left them, for the points and the gold it brought; null = those lines are left out.</param>
-    public RunOverPage(Run run, bool cleared, int floorsCleared, Player? player = null)
+    /// <param name="next">The run on the next floor, saved and waiting; null = the run is over.</param>
+    public RunOverPage(Run run, bool cleared, int floorsCleared, Player? player = null, Run? next = null)
     {
         string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
         string lead = cleared
-            ? $"The boss of floor {run.Arc} is down. You can start a new run on the next floor from the modes page."
+            ? RunBankText.Cleared(run, next)
             : $"Your {Palette.SchoolName(run.School)} wizard fell on floor {run.Arc}, at level {run.Level}. The run is gone, but the floors you cleared stay cleared.";
 
         var content = new StackPanel();
@@ -49,10 +52,12 @@ internal sealed class RunOverPage : Grid
             foreach (string line in RunBankText.Ended(run, player.RunPoints, player.StashGold)) bank.Children.Add(RunParts.Words(line, 21, Palette.Gold, 4));
             content.Children.Add(bank);
         }
-        var back = RunParts.Big("Back to the modes", "RunOverModes", () => Closed?.Invoke());
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        if (next is not null) actions.Children.Add(RunParts.Big(RunBankText.GoOn(next), "RunOverContinue", () => Continued?.Invoke()));
+        actions.Children.Add(RunParts.Big(next is null ? "Back to the modes" : RunBankText.StopHere, "RunOverModes", () => Closed?.Invoke(), primary: next is null));
 
         RunParts.Rows(this, RunParts.Head(cleared ? "Floor cleared" : "Run over", null),
-            RunParts.Standard(run, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, back, dim: !cleared));
+            RunParts.Standard(run, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared));
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 }

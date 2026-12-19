@@ -107,8 +107,11 @@ internal static class RunShots
         page("run-over", new RunOverPage(mid, cleared: false, floorsCleared: 1));
         page("run-over-paid", new RunOverPage(mid with { Score = new PlayerScore(Fights: 9), Stashed = 150 }, cleared: false, floorsCleared: 1,
             new Player("Tester", default, Array.Empty<DuelRecord>()) { RunPoints = 180, StashGold = 490 }));
-        page("run-floor-cleared", new RunOverPage(mid, cleared: true, floorsCleared: 1));
+        page("run-floor-cleared", new RunOverPage(Cleared(mid), cleared: true, floorsCleared: 1, next: Runs.NextFloor(Cleared(mid))));
     }
+
+    /// <summary>This run with its floor's boss beaten.</summary>
+    private static Run Cleared(Run run) => run with { Level = 58, Score = new PlayerScore(Fights: 14, Bosses: 1), Done = run.Map.Nodes.Select(n => n.Id).ToArray() };
 
     /// <summary>Every school's wizard in the hat, robe, boots and wand of its own school's gear, and one in the plain universal set, in a row (the looks of the gear data).</summary>
     private static FrameworkElement GearFigures()
