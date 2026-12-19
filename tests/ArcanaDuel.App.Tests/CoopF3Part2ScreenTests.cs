@@ -734,6 +734,50 @@ public sealed partial class CoopF2ScreenTests
         });
     }
 
+    /// <summary>[N-q16, user 2026-12-18] Online too a fled fight scores nothing and a fled boss stays. CONTROL: the same fight won scores its point.</summary>
+    [Fact]
+    public void A_fled_fight_of_a_competitive_run_scores_nothing_and_a_fled_boss_stays()
+    {
+        Sta.Run(() =>
+        {
+            var (host, guest) = CompetitiveOnTheMap("q16");
+            Sketch.Answer = _ => true;
+            try
+            {
+                var field = typeof(MainWindow).GetField("_mRun", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                Run Mine() => (Run)field.GetValue(host)!;
+                int Score() => ((PlayerScore)typeof(MainWindow).GetField("_mScore", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!).Total;
+                void FleeFrom(MapNode node)
+                {
+                    Reflect(host, "MultiEnterNode", node);
+                    var duel = Page<DuelScreen>(host);
+                    All<CombatButton>(duel).Single(b => b.Text == "Flee").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    Assert.True(Sta.Pump(() => host.Content is RunMapPage, Wait), "back on the map");
+                }
+
+                var first = Runs.NextNodes(Mine())[0];
+                FleeFrom(first);
+                Assert.Equal(new[] { first.Id }, Mine().Done);                              // an ordinary room is finished all the same
+                Assert.Equal(0, Score());
+                Reflect(host, "MultiAfterStep", first, new StepResult(Mine(), RunOver: false, OffersReward: false) { Won = true });
+                Assert.Equal(1, Score());                                                  // CONTROL
+
+                var run = Mine() with { Level = 45, Health = 1000 };
+                while (Runs.NextNodes(run)[0].Kind != EventKind.Boss) run = RunEvents.Finished(run, Runs.NextNodes(run)[0]);
+                field.SetValue(host, run);
+                var boss = Runs.NextNodes(run)[0];
+                for (int attempt = 1; attempt <= 2; attempt++)
+                {
+                    FleeFrom(boss);
+                    Assert.Equal(boss.Id, Runs.NextNodes(Mine())[0].Id);
+                    Assert.Equal(attempt, Mine().FightTries[boss.Id]);                     // fresh dice each time
+                }
+                Assert.Equal(1, Score());
+            }
+            finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
+        });
+    }
+
     /// <summary>A pool file of the embedded default's content whose level-up rule gives a card pick only every <paramref name="rewardEvery"/> levels.</summary>
     private string PoolFileWithRewardEvery(string tag, int rewardEvery)
     {

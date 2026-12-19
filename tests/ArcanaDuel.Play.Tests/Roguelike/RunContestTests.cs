@@ -133,9 +133,25 @@ public sealed class RunContestTests
         var solo = Runs.New(5, "fire", 1);
         var run = RunContest.WithPvPRooms(solo);
         var room = run.Map.Nodes.First(n => n.Row == 4);
-        Assert.Equal(0, RunContest.ScoreStep(new PlayerScore(), RunEvents.Finished(run, room), room).Total);
-        Assert.Equal(1, RunContest.ScoreStep(new PlayerScore(), run, run.Map.Nodes.First(n => n.Row == 1)).Total);
-        Assert.Equal(1, RunContest.ScoreStep(new PlayerScore(), solo, room).Total);
+        Assert.Equal(0, RunContest.ScoreStep(new PlayerScore(), Won(RunEvents.Finished(run, room)), room).Total);
+        Assert.Equal(1, RunContest.ScoreStep(new PlayerScore(), Won(run), run.Map.Nodes.First(n => n.Row == 1)).Total);
+        Assert.Equal(1, RunContest.ScoreStep(new PlayerScore(), Won(solo), room).Total);
+    }
+
+    private static StepResult Won(Run run) => new(run, RunOver: false, OffersReward: true) { Won = true };
+
+    /// <summary>[N-q16, user 2026-12-18] Only a won fight scores. CONTROL: the same steps won give 1 for a duel and 1 + 5 + 2 for the boss.</summary>
+    [Fact]
+    public void ScoreStep_OfAFledFight_AddsNothing()
+    {
+        var run = RunContest.WithPvPRooms(Runs.New(5, "fire", 1));
+        var (duel, boss) = (run.Map.Nodes.First(n => n.Row == 1), run.Map.Nodes.Single(n => n.Kind == EventKind.Boss));
+        foreach (var (node, won) in new[] { (duel, 1), (boss, 8) })
+        {
+            var after = RunEvents.Finished(run, node);
+            Assert.Equal(0, RunContest.ScoreStep(new PlayerScore(), Won(after) with { Won = false }, node).Total);
+            Assert.Equal(won, RunContest.ScoreStep(new PlayerScore(), Won(after), node).Total);
+        }
     }
 
     // ---------- 3. the waiting gate ----------

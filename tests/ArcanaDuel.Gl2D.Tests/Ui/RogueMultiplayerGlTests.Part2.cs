@@ -466,6 +466,46 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.Empty(guestPlayers.Find("Ben")!.Runs ?? Array.Empty<RunRecord>());
     }
 
+    /// <summary>[N-q16, user 2026-12-18] Online too a fled fight scores nothing and a fled boss stays. CONTROL: the same fight won scores its point.</summary>
+    [Fact]
+    public void A_fled_fight_of_a_competitive_run_scores_nothing_and_a_fled_boss_stays()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Competitive);
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.Current is RewardPickPage && guest.Current is RewardPickPage, host, guest));
+        foreach (var r in new[] { host, guest }) { ClickButton(r, "Collection only"); ClickButton(r, "Take them all"); }
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        void Call(string method, params object[] args) => typeof(AppRouter).GetMethod(method, hidden)!.Invoke(host, args);
+        int Score() => ((PlayerScore)typeof(AppRouter).GetField("mScore", hidden)!.GetValue(host)!).Total;
+        void FleeFrom(MapNode node)
+        {
+            Call("MultiEnterNode", node);
+            Assert.IsType<DuelScreen>(host.Current);
+            ((Action)typeof(AppRouter).GetField("runFlee", hidden)!.GetValue(host)!)();
+            Assert.True(Pump(() => host.Current is RunMapPage, host, guest), "back on the map");
+        }
+
+        var first = Runs.NextNodes(host.MultiRun!)[0];
+        FleeFrom(first);
+        Assert.Equal(new[] { first.Id }, host.MultiRun!.Done);                        // an ordinary room is finished all the same
+        Assert.Equal(0, Score());
+        Call("MultiAfterStep", first, new StepResult(host.MultiRun!, RunOver: false, OffersReward: false) { Won = true });
+        Assert.Equal(1, Score());                                                     // CONTROL
+
+        var run = host.MultiRun! with { Level = 45, Health = 1000 };
+        while (Runs.NextNodes(run)[0].Kind != EventKind.Boss) run = RunEvents.Finished(run, Runs.NextNodes(run)[0]);
+        typeof(AppRouter).GetField("mRun", hidden)!.SetValue(host, run);
+        var boss = Runs.NextNodes(run)[0];
+        for (int attempt = 1; attempt <= 2; attempt++)
+        {
+            FleeFrom(boss);
+            Assert.Equal(boss.Id, Runs.NextNodes(host.MultiRun!)[0].Id);
+            Assert.Equal(attempt, host.MultiRun!.FightTries[boss.Id]);                // fresh dice each time
+        }
+        Assert.Equal(1, Score());
+    }
+
     // ---------------------------------------------------------------- G24: the pool's "reward every N" in a competitive run
 
     private const string PoolEveryTwo = """

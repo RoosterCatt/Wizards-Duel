@@ -143,6 +143,27 @@ public class RunLevelsTests : IDisposable
         static Run Stepped(Run r) => r with { Done = new[] { 3 }, At = 3 };
     }
 
+    /// <summary>[N-q16, user 2026-12-18] A boss that was fled (or not beaten at the round limit) is not beaten: it stays on the map as the next fight, and the wounds stay. CONTROL: a won one clears the floor.</summary>
+    [Fact]
+    public void Flee_OfTheBoss_LeavesItOnTheMap()
+    {
+        var run = Runs.New(11, "fire", 1) with { Level = 45, Health = 900 };
+        while (Runs.NextNodes(run)[0].Kind != EventKind.Boss) run = RunEvents.Finished(run, Runs.NextNodes(run)[0]);
+        var boss = Runs.NextNodes(run)[0];
+        foreach (var outcome in new[] { Fled, Draw })
+        {
+            var step = RunEvents.AfterDuel(run, boss, outcome, 999, new long[] { 999 }, healthLeft: 123);
+            Assert.Equal((false, false, false), (step.RunOver, step.OffersReward, step.Won));
+            Assert.Equal((run.At, 123, run.Xp, run.Gold), (step.Run.At, step.Run.Health, step.Run.Xp, step.Run.Gold));
+            Assert.Equal(run.Done, step.Run.Done);
+            Assert.False(Runs.IsFloorCleared(step.Run));
+            Assert.Equal(boss.Id, Assert.Single(Runs.NextNodes(step.Run)).Id);
+        }
+        Assert.True(Runs.IsFloorCleared(RunEvents.AfterDuel(run, boss, Won, 999, new long[] { 999 }, healthLeft: 123).Run));
+        Assert.Contains("boss stays", RunEvents.FleeWords(boss));
+        Assert.DoesNotContain("boss", RunEvents.FleeWords(Node(2)));
+    }
+
     // ---- many levels ----
 
     [Fact]

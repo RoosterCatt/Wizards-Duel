@@ -11,7 +11,7 @@ namespace ArcanaDuel.Play.Roguelike;
 public sealed record StepResult(Run Run, bool RunOver, bool OffersReward)
 {
     public IReadOnlyList<int> LevelsReached { get; init; } = Array.Empty<int>();
-    /// <summary>The fight of this step was won (for a dungeon: all three, its prize is taken). A fled fight finishes its node as well, so only this says that it counts for a score.</summary>
+    /// <summary>The fight of this step was won (for a dungeon: all three, its prize is taken). A fled fight finishes its node as well (not a boss), so only this says that it counts for a score.</summary>
     public bool Won { get; init; }
 }
 
@@ -68,7 +68,7 @@ public static class RunEvents
     /// for a PvP node, x <see cref="GoldMultiplier"/> (P1 note 9), rounded half away from zero. A reward is offered. The node is finished: <see cref="Run.At"/> is the node and its id joins
     /// <see cref="Run.Done"/>.</item>
     /// <item><b>Flee</b>: the health the player had when leaving (<paramref name="healthLeft"/>, clamped like a win; null = the run's) is kept, so a
-    /// flee is no free heal. No XP, no gold, no reward. The node is finished as above.</item>
+    /// flee is no free heal. No XP, no gold, no reward. The node is finished as above, but NOT a boss (N-q16, user 2026-12-18): it is not beaten, stays on the map and can be fought again.</item>
     /// <item><b>No result</b> (a draw at the round limit, or a duel that broke off): treated like a flee.</item>
     /// <item><b>Loss</b>: the run is over; nothing is changed or given.</item>
     /// </list>
@@ -85,13 +85,20 @@ public static class RunEvents
 
         // Win and flee both carry the player's health at the end of the duel into the run (a fled player stays wounded).
         int max = RunGear.MaxHealth(run);
-        var done = Finished(run, node) with { Health = healthLeft is { } left ? Math.Clamp(left, 1, max) : run.Health };
+        var done = (fled && node.Kind == EventKind.Boss ? run : Finished(run, node)) with { Health = healthLeft is { } left ? Math.Clamp(left, 1, max) : run.Health };
         if (fled) return new StepResult(done, RunOver: false, OffersReward: false);
 
         // [E4f, E3h-gold, user 2026-12-13] A PvPDuel seats one opponent since U39 but pays the gold of the fight it was before: per enemy x the count RunDuels.EnemyCount gives the node
         // (its own seeded "enemycount" purpose, the same value the pre-U39 duel seated; a fresh SeededRandom of its own, so no other roll moves). Every other fight pays per seated enemy.
         int paidEnemies = node.Kind == EventKind.PvPDuel ? RunDuels.EnemyCount(run, node) : enemyXp.Count;
         return Pay(done, node, eventXp + enemyXp.Sum(), paidEnemies, boon, levelUps);
+    }
+
+    /// <summary>The question before a fight of a run is fled, for both games. A fled boss is not beaten (<see cref="AfterDuel"/>), so there it says so.</summary>
+    public static string FleeWords(MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return "Flee this fight? You keep your wounds, and gain no XP, gold or card." + (node.Kind == EventKind.Boss ? " The boss stays on the map: you have to beat it to clear the floor." : "");
     }
 
     /// <summary>

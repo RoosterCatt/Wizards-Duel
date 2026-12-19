@@ -266,6 +266,29 @@ public sealed class StashAndPointsGlTests : IDisposable
     }
 
     [Fact]
+    public void A_fled_boss_is_not_beaten_and_waits_on_the_map() => Quiet(() =>
+    {
+        var router = Router();
+        ToModes(router);
+        var run = Runs.New(11, "fire", 1, Pack) with { Level = 45, Health = 1000 };
+        while (First(run).Kind != EventKind.Boss) run = RunEvents.Finished(run, First(run));
+        Assert.True(router.Rogue.Save("Tester", run));
+        GoRogue(router);
+        var boss = First(run);
+        for (int attempt = 1; attempt <= 2; attempt++)                             // it can be fought again, and fled again
+        {
+            EnterNode(Expect<RunMapPage>(router, AppRouter.Route.RunMap), boss);
+            Assert.Contains("boss stays", Expect<DuelScreen>(router, AppRouter.Route.Duel).FleeWords);
+            router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape));
+            Assert.True(Pump(router, () => router.CurrentRoute == AppRouter.Route.RunMap), "after the flee the map is shown");
+            Assert.True(router.Rogue.TryLoad("Tester", out var saved, out _));
+            Assert.Equal(boss.Id, First(saved!).Id);
+            Assert.Equal(attempt, saved!.FightTries[boss.Id]);                     // fresh dice each time
+        }
+        Assert.Equal((0, 0), (Saved.RogueFloorsCleared, router.CurrentRun!.Score.Total));
+    });
+
+    [Fact]
     public void A_lost_run_pays_its_points_and_its_stash_and_says_so() => Quiet(() =>
     {
         var router = Router();

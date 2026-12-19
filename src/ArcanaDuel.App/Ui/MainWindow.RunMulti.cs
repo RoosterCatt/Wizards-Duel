@@ -311,6 +311,7 @@ internal sealed partial class MainWindow
             MultiFinishStep(node);
             return;
         }
+        if (Runs.LeadsToFight(_mRun!, node)) _mRun = Runs.CountFightTry(_mRun!, node);          // a fled boss is fought again with fresh dice, as in a solo run
         if (node.Kind is EventKind.Duel or EventKind.PvPDuel or EventKind.Boss)
         {
             PlayRunFight(RunDuels.Duel(_mRun!, node, pack, boon), node, () => _mRun!, step => MultiAfterStep(node, step), boon, pack);
@@ -333,6 +334,7 @@ internal sealed partial class MainWindow
     {
         if (step.RunOver) { MultiRunEnded(node, step.Run, fell: true); return; }
         _mRun = step.Run;
+        _mScore = RunContest.ScoreStep(_mScore, step, node);          // the points of a won fight (Play's rule)
         MultiRewards(MultiOffers(MultiPack, node, step), 0, () => MultiFinishStep(node));
     }
 
@@ -368,11 +370,10 @@ internal sealed partial class MainWindow
         Content = page;
     }
 
-    /// <summary>A node is done and its rewards are taken: the points (Play's rule), the report to the lobby and then the map, the wait at a PvP round's gate, or the end of this player's run.</summary>
+    /// <summary>A node is done and its rewards are taken: the report to the lobby and then the map, the wait at a PvP round's gate, or the end of this player's run.</summary>
     private void MultiFinishStep(MapNode node)
     {
         bool cleared = Runs.IsFloorCleared(_mRun!);
-        _mScore = RunContest.ScoreStep(_mScore, _mRun!, node);
         if (cleared) { MultiRunEnded(node, _mRun!, fell: false); return; }
         int round = RunContest.RoundAfter(_mRun!.Arc, node.Row) ?? -1;
         _lobby!.ReportProgress(round, _mScore, _mRun!);
