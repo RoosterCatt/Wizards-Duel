@@ -373,22 +373,39 @@ public sealed partial class AppRouter
     {
         if (player is null) return;
         if (!RogueStore.Delete(player.Name)) { Sketch.Ask(root, "End the run", "The saved run could not be deleted, so the run was not ended."); return; }
-        if (run is not null) player = players.Add(player, RunRecord.Of(run, cleared: false, DateTime.UtcNow), out _);      // item 14: an ended run is in the Roguelike stats
+        if (run is not null && !Runs.IsBetweenFloors(run)) player = players.Add(player, RunRecord.Of(run, cleared: false, DateTime.UtcNow), out _);      // item 14: an ended run is in the Roguelike stats
         run = null;
         ShowRunStart();
     }
 
-    /// <summary>The run is over: lost, or its floor cleared. Its save is deleted; the floors cleared are kept with the player.</summary>
+    /// <summary>"Restart run" of the modes page (user 2026-12-18): after one question the saved run is given up as by End Run, and the run-start page opens for a new one.</summary>
+    private void RestartRun()
+    {
+        if (player is null) return;
+        RogueStore.TryLoad(player.Name, out var saved, out _);          // one that cannot be read can still be deleted
+        Sketch.Ask(root, RunBankText.Restart, RunBankText.RestartQuestion(saved), RunBankText.Restart, "Keep it", answered: yes =>
+        {
+            if (!yes) return;
+            run = saved;
+            AbandonRun();
+        });
+    }
+
+    /// <summary>The run is lost, or its floor cleared; the floors cleared are kept with the player. A lost run's save is deleted. A cleared floor's run is saved at the start of the next floor at once, so
+    /// going on and stopping are the same save (user 2026-12-18); after the last floor the run is over.</summary>
     private void EndRun(bool cleared)
     {
         var finished = run!;
         string name = player!.Name;
         if (cleared) player = players.SetRogueFloors(player, finished.Arc, out _);
         player = players.Add(player, RunRecord.Of(finished, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
-        RogueStore.Delete(name);
-        run = null;
-        var page = new RunOverPage(finished, cleared, players.Find(name)?.RogueFloorsCleared ?? player.RogueFloorsCleared, player);
+        run = cleared ? Runs.NextFloor(finished) : null;
+        bool saved = run is null || SaveRun();
+        if (run is null) RogueStore.Delete(name);
+        var page = new RunOverPage(finished, cleared, players.Find(name)?.RogueFloorsCleared ?? player.RogueFloorsCleared, player, run);
+        page.Continued += () => ShowRunMap();
         page.Closed += ShowModes;
         Show(page);
+        if (!saved) Sketch.Ask(root, "Roguelike", RunBankText.NextNotSaved);
     }
 }

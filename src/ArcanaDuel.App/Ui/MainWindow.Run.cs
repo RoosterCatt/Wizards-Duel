@@ -352,22 +352,36 @@ internal sealed partial class MainWindow
     {
         if (_player is null) return;
         if (!RogueStore.Delete(_player.Name)) { Sketch.Ask(this, "End the run", "The saved run could not be deleted, so the run was not ended."); return; }
-        if (_run is not null) _player = _players.Add(_player, RunRecord.Of(_run, cleared: false, DateTime.UtcNow), out _);      // item 14: an ended run is in the Roguelike stats
+        if (_run is not null && !Runs.IsBetweenFloors(_run)) _player = _players.Add(_player, RunRecord.Of(_run, cleared: false, DateTime.UtcNow), out _);      // item 14: an ended run is in the Roguelike stats
         _run = null;
         ShowRunStart();
     }
 
-    /// <summary>The run is over: lost, or its floor cleared. Its save is deleted; the floors cleared are kept with the player.</summary>
+    /// <summary>"Restart run" of the modes page (user 2026-12-18): after one question the saved run is given up as by End Run, and the run-start page opens for a new one.</summary>
+    private void RestartRun()
+    {
+        if (_player is null) return;
+        RogueStore.TryLoad(_player.Name, out var saved, out _);         // one that cannot be read can still be deleted
+        if (!Sketch.Ask(this, RunBankText.Restart, RunBankText.RestartQuestion(saved), RunBankText.Restart, "Keep it")) return;
+        _run = saved;
+        AbandonRun();
+    }
+
+    /// <summary>The run is lost, or its floor cleared; the floors cleared are kept with the player. A lost run's save is deleted. A cleared floor's run is saved at the start of the next floor at once, so
+    /// going on and stopping are the same save (user 2026-12-18); after the last floor the run is over.</summary>
     private void EndRun(bool cleared)
     {
         var run = _run!;
         string name = _player!.Name;
         if (cleared) _player = _players.SetRogueFloors(_player, run.Arc, out _);
         _player = _players.Add(_player, RunRecord.Of(run, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
-        RogueStore.Delete(name);
-        _run = null;
-        var page = new RunOverPage(run, cleared, _players.Find(name)?.RogueFloorsCleared ?? _player.RogueFloorsCleared, _player);
+        _run = cleared ? Runs.NextFloor(run) : null;
+        bool saved = _run is null || SaveRun();
+        if (_run is null) RogueStore.Delete(name);
+        var page = new RunOverPage(run, cleared, _players.Find(name)?.RogueFloorsCleared ?? _player.RogueFloorsCleared, _player, _run);
+        page.Continued += () => ShowRunMap();
         page.Closed += ShowModes;
         Content = page;
+        if (!saved) Sketch.Ask(this, "Roguelike", RunBankText.NextNotSaved);
     }
 }

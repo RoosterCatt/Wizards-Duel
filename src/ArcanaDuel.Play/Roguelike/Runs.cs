@@ -79,6 +79,27 @@ public static class Runs
         return run.Map.Nodes.Any(n => n.Kind == EventKind.Boss && run.Done.Contains(n.Id));
     }
 
+    /// <summary>[user 2026-12-18] The run at the start of the next floor, after its boss was beaten: the wizard keeps the level, experience, gold, cards, deck and gear and is healed to full, on the new floor's
+    /// map (made from the run's seed, as a run started there would have it). The score and the stashed gold begin at 0 again: the cleared floor has paid them (<see cref="Players.RunRecord"/>). It rolls
+    /// nothing of its own. null when the floor is not cleared, and after the last floor.</summary>
+    public static Run? NextFloor(Run run)
+    {
+        if (!IsFloorCleared(run) || run.Arc >= Arcs.All.Count) return null;
+        var arc = Arcs.For(run.Arc + 1);
+        return run with
+        {
+            Arc = arc.Number, Map = MapMaker.Make(run.Seed, arc), At = null, Done = Array.Empty<int>(), FightTries = new Dictionary<int, int>(),
+            Health = WizardLevels.Exact(run.School, run.Level).Health + run.GearHealth, Score = new(), Stashed = 0, FloorsBefore = run.FloorsBefore + 1,
+        };
+    }
+
+    /// <summary>True for a run that cleared a floor and has not begun the next one: giving it up is no lost run, its last floor is recorded as cleared already.</summary>
+    public static bool IsBetweenFloors(Run run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return run.FloorsBefore > 0 && run.At is null && run.Done.Count == 0 && run.FightTries.Count == 0;
+    }
+
     /// <summary>The run with one copy of each of these cards added to its collection (a card pick, a pack, a dungeon's prize).</summary>
     public static Run WithCards(Run run, IEnumerable<Spell> cards)
     {

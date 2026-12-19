@@ -5,6 +5,7 @@ using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Render.Draw2D;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -41,6 +42,7 @@ public sealed class ModesPage : LobbyPage
     private readonly StackPanel _about = new() { Width = 330 };
     private readonly TextBlock _note = PageParts.Text("", 16, PageParts.Bad, 4);
     private readonly ActionButton _go;
+    private readonly ActionButton _restart;             // beside "Continue run": throw the saved run away and start a new one
     private BossList? _list;
 
     /// <summary>A mode was picked (to look at it).</summary>
@@ -51,6 +53,8 @@ public sealed class ModesPage : LobbyPage
     public event Action? BackPressed;
     /// <summary>Alone, a boss fight was chosen in the list.</summary>
     public event Action? BossesChosen;
+    /// <summary>Alone, with a saved roguelike run: "Restart run". The router asks and starts a new one.</summary>
+    public event Action? RestartWanted;
 
     /// <param name="lobby">The lobby this page shows; null = alone (then <paramref name="self"/> is the only plate).</param>
     /// <param name="pack">The cards, for the list of boss fights alone.</param>
@@ -86,6 +90,10 @@ public sealed class ModesPage : LobbyPage
         _go.FontSize = 22;
         _go.Padding = new Thickness(34, 8, 34, 10);
         _go.HorizontalAlignment = HorizontalAlignment.Right;
+        _restart = PageParts.Button(RunBankText.Restart, () => RestartWanted?.Invoke());
+        _restart.FontSize = 22;
+        _restart.Padding = new Thickness(26, 8, 26, 10);
+        _restart.Margin = new Thickness(0, 0, 14, 0);
         Place(body, Box(null, Corner()), 1, 1);
         Grid.SetRow(body, 1);
         Body.Children.Add(body);
@@ -204,6 +212,7 @@ public sealed class ModesPage : LobbyPage
     internal bool IsAvailable(string id) => Available(GameModes.Find(id)!);
 
     internal ActionButton GoButton => _go;
+    internal ActionButton RestartButton => _restart;
 
     /// <summary>The words in the corner (the mode's name), its preview drawing id and the lines about it.</summary>
     internal string CornerTitle => _cornerTitle.Text;
@@ -231,8 +240,11 @@ public sealed class ModesPage : LobbyPage
     private Element Corner()
     {
         var dock = new DockPanel();
-        DockPanel.SetDock(_go, Dock.Bottom);
-        dock.Children.Add(_go);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(_restart);
+        buttons.Children.Add(_go);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        dock.Children.Add(buttons);
         DockPanel.SetDock(_note, Dock.Bottom);
         dock.Children.Add(_note);
         DockPanel.SetDock(_cornerTitle, Dock.Top);
@@ -272,7 +284,9 @@ public sealed class ModesPage : LobbyPage
 
         // A mode that cannot be started here says so in the corner; a guest's Go says whose it is in its tip.
         string? grey = Available(mode) ? null : InLobby ? $"{mode.Title} is not ready for lobbies yet." : $"{mode.Title} is not ready to play yet.";
-        _go.Text = mode.Id == GameModes.Roguelike && _runSaved ? "Continue run" : "Go";
+        bool waiting = mode.Id == GameModes.Roguelike && _runSaved;
+        _go.Text = waiting ? "Continue run" : "Go";
+        _restart.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
         _go.SetReason(grey ?? (_lobby is not null && _host is null ? $"Only {people.First(p => p.IsHost).Name} picks what to play." : null));
         PageParts.Say(_note, grey ?? "");
 

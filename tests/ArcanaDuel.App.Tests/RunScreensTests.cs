@@ -413,6 +413,119 @@ public sealed class RunScreensTests : IDisposable
         Assert.Equal(1, window.Player!.RogueFloorsCleared);
     });
 
+    /// <summary>The window with a run whose floor is just cleared, on the page that says so.</summary>
+    private (MainWindow Window, Run Finished) FloorCleared(int floor)
+    {
+        var window = Open();
+        ToModes(window);
+        var run = Runs.New(11, "storm", floor) with { Gold = 77, Level = 60, Health = 5, Score = new PlayerScore(Fights: 10), Stashed = 40 };
+        run = run with { Done = run.Map.Nodes.Select(n => n.Id).ToArray() };
+        Assert.True(window.Rogue.Save("Tester", run));
+        GoRogue(window);
+        typeof(MainWindow).GetMethod("EndRun", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(window, new object[] { true });
+        Page<RunOverPage>(window);
+        return (window, run);
+    }
+
+    [Fact]
+    public void A_cleared_floor_goes_on_to_the_next_with_the_same_wizard() => Quiet(() =>
+    {
+        var (window, _) = FloorCleared(1);
+        Press(window, "RunOverContinue");
+        Page<RunMapPage>(window);
+        var on = window.CurrentRun!;
+        Assert.Equal(("storm", 2, 60, 77, 1), (on.School, on.Arc, on.Level, on.Gold, on.FloorsBefore));
+        Assert.Equal(WizardLevels.Exact("storm", 60).Health, on.Health);
+        Assert.Equal((50, 40), (window.Player!.RunPoints, window.Player.StashGold));      // floor 1 has paid, once
+    });
+
+    [Fact]
+    public void A_cleared_floor_can_be_left_and_continued_later_and_giving_it_up_then_is_no_lost_run() => Quiet(() =>
+    {
+        var (window, _) = FloorCleared(1);
+        Press(window, "RunOverModes");
+        var modes = Page<ModesPage>(window);
+        Assert.Null(window.CurrentRun);
+        modes.Select(GameModes.Roguelike);
+        Assert.Equal("Continue run", modes.GoButton.Content);
+        Press(window, "ModesGo");
+        Page<RunMapPage>(window);
+        Assert.Equal((2, (int?)null), (window.CurrentRun!.Arc, window.CurrentRun.At));
+
+        Press(window, "Backpack");
+        TapId((FrameworkElement)window.Content, "BackpackTab_Save");
+        Sketch.Answer = _ => true;
+        Press(window, "BackpackEndRun");
+        Page<RunStartPage>(window);
+        Assert.True(Assert.Single(SavedRuns()).Cleared);                // floor 1, cleared; no second record for a floor 2 that never began
+        Assert.Equal((50, 40), (window.Player!.RunPoints, window.Player.StashGold));
+    });
+
+    [Fact]
+    public void The_last_floor_ends_the_run() => Quiet(() =>
+    {
+        var (window, _) = FloorCleared(5);
+        Assert.Null(window.CurrentRun);
+        Assert.False(window.Rogue.Exists("Tester"));
+        Press(window, "RunOverModes");
+        Page<ModesPage>(window);
+    });
+
+    [Fact]
+    public void Restart_run_asks_first_then_gives_the_saved_run_up_and_opens_the_run_start() => Quiet(() =>
+    {
+        var window = Open();
+        ToModes(window);
+        var modes = Page<ModesPage>(window);
+        modes.Select(GameModes.Roguelike);
+        Assert.Equal(Visibility.Collapsed, modes.RestartButton.Visibility);       // CONTROL: no saved run, nothing to restart
+        var old = Runs.New(11, "storm", 1) with { Level = 12, Score = new PlayerScore(Fights: 3), Stashed = 40 };
+        Assert.True(window.Rogue.Save("Tester", old));
+        GoRogue(window);
+        Press(window, "Backpack");
+        TapId((FrameworkElement)window.Content, "BackpackTab_Save");
+        Press(window, "BackpackSaveQuit");
+        modes = Page<ModesPage>(window);
+        Assert.Equal(Visibility.Visible, modes.RestartButton.Visibility);
+        modes.Select(GameModes.Duel);
+        Assert.Equal(Visibility.Collapsed, modes.RestartButton.Visibility);
+        modes.Select(GameModes.Roguelike);
+
+        var asked = new List<string>();
+        Sketch.Answer = text => { asked.Add(text); return false; };
+        Press(window, "ModesRestartRun");
+        Assert.Contains("floor 1, level 12", Assert.Single(asked));
+        Assert.Same(modes, window.Content);
+        Assert.True(window.Rogue.Exists("Tester"));                     // said no: everything is as it was
+        Assert.Empty(SavedRuns());
+
+        Sketch.Answer = _ => true;
+        Press(window, "ModesRestartRun");
+        Page<RunStartPage>(window);
+        Assert.False(window.Rogue.Exists("Tester"));
+        Assert.False(Assert.Single(SavedRuns()).Cleared);
+        Assert.Equal((15, 40), (window.Player!.RunPoints, window.Player.StashGold));      // what the old run earned is kept
+    });
+
+    [Fact]
+    public void Restart_run_works_on_a_save_that_cannot_be_read() => Quiet(() =>
+    {
+        var window = Open();
+        ToModes(window);
+        File.WriteAllText(Path.Combine(_root, "here", "players", "rogue-tester.json"), "broken");
+        Sketch.Answer = _ => false;
+        var modes = Page<ModesPage>(window);
+        modes.Select(GameModes.Roguelike);
+        Press(window, "ModesGo");                                       // asks about the damaged run; "Keep it" goes back to the modes
+        modes = Page<ModesPage>(window);
+        modes.Select(GameModes.Roguelike);
+        Sketch.Answer = _ => true;
+        Press(window, "ModesRestartRun");
+        Page<RunStartPage>(window);
+        Assert.False(window.Rogue.Exists("Tester"));
+        Assert.Empty(SavedRuns());
+    });
+
     [Fact]
     public void End_Run_from_the_backpack_adds_one_record_only_when_it_is_really_ended() => Quiet(() =>
     {

@@ -383,6 +383,7 @@ public sealed partial class AppRouter
             }
         };
         page.BossesChosen += ShowBosses;
+        page.RestartWanted += RestartRun;
         Show(page);
     }
 

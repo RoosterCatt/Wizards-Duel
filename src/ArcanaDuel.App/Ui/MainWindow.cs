@@ -226,6 +226,7 @@ internal sealed partial class MainWindow : Window
             }
         };
         page.BossesChosen += ShowBosses;
+        page.RestartWanted += RestartRun;
         Content = page;
     }
 

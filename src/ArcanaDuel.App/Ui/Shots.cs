@@ -153,6 +153,7 @@ internal static class Shots
                 Page("modes-solo", new ModesPage(null, soloPerson, SampleContent.StarterPack));
                 Page("modes-lobby16", new ModesPage(crowd, null, SampleContent.StarterPack, findAddresses: () => addresses).With(m => m.SyncChat()));
                 Page("modes-roguelike-solo", new ModesPage(null, soloPerson, SampleContent.StarterPack, GameModes.Roguelike));
+                Page("modes-roguelike-saved", new ModesPage(null, soloPerson, SampleContent.StarterPack, GameModes.Roguelike, runSaved: true));
                 Page("computers", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Difficulty: Difficulty.Easy) } }, player, decks, SampleContent.StarterPack).With(s => s.Choose(new Seat(1, 1))));
                 Page("start-screen", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, player, decks));
                 Page("sign-in", new SignInPage(store, player));

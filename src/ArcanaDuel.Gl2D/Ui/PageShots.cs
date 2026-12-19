@@ -29,7 +29,7 @@ public static class PageShots
     /// <summary>The names of the pictures (without size and extension), in the order they are made.</summary>
     public static readonly IReadOnlyList<string> Names = new[]
     {
-        "title", "schools", "rules", "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "modes-solo", "modes-lobby16", "modes-roguelike-solo", "computers", "start-screen", "sign-in", "stats", "stats-empty", "badges", "decks", "decks-ready-made",
+        "title", "schools", "rules", "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "modes-solo", "modes-lobby16", "modes-roguelike-solo", "modes-roguelike-saved", "computers", "start-screen", "sign-in", "stats", "stats-empty", "badges", "decks", "decks-ready-made",
         "deck-editor", "deck-editor-versions", "deck-editor-minion-spells", "draft-create-deck", "draft-done-are-you-sure", "draft-deck-locked", "fusing-versions", "cards", "cards-signs", "replays", "others", "others-problem",
         "lobby-host", "lobby-host-no-hamachi", "lobby-guest", "lobby-boss-list", "lobby-boss", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "lobby-all-cards",
         "tournament-one-life", "tournament-three-lives", "tournament-random", "tournament-draft-ready", "tournament-draft-opened", "tournament-host", "tournament-guest",
@@ -121,6 +121,7 @@ public static class PageShots
         yield return ("modes-solo", new ModesPage(null, soloPerson, pack));
         foreach (var page in CrowdPages(pack)) yield return page;
         yield return ("modes-roguelike-solo", new ModesPage(null, soloPerson, pack, GameModes.Roguelike));
+        yield return ("modes-roguelike-saved", new ModesPage(null, soloPerson, pack, GameModes.Roguelike, runSaved: true));
         var computers = new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 4, Computers = new[] { new ComputerPick(new Seat(1, 1), "storm", Difficulty: Difficulty.Easy) } }, player, decks, pack);
         computers.Choose(new Seat(1, 1));
         yield return ("computers", computers);
