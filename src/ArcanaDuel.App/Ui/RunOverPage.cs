@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.App.Ui;
@@ -17,7 +18,8 @@ internal sealed class RunOverPage : Grid
     /// <param name="run">The run as it was when it ended.</param>
     /// <param name="cleared">The floor's boss was beaten.</param>
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
-    public RunOverPage(Run run, bool cleared, int floorsCleared)
+    /// <param name="player">The player as the run left them, for the points and the gold it brought; null = those lines are left out.</param>
+    public RunOverPage(Run run, bool cleared, int floorsCleared, Player? player = null)
     {
         string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
         string lead = cleared
@@ -40,6 +42,13 @@ internal sealed class RunOverPage : Grid
             floors.Children.Add(tile);
         }
         content.Children.Add(floors);
+        if (player is not null)
+        {
+            var bank = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(bank, "RunOverBank");
+            foreach (string line in RunBankText.Ended(run, player.RunPoints, player.StashGold)) bank.Children.Add(RunParts.Words(line, 21, Palette.Gold, 4));
+            content.Children.Add(bank);
+        }
         var back = RunParts.Big("Back to the modes", "RunOverModes", () => Closed?.Invoke());
 
         RunParts.Rows(this, RunParts.Head(cleared ? "Floor cleared" : "Run over", null),

@@ -135,15 +135,41 @@ internal sealed partial class MainWindow
     private void ShowRunStart()
     {
         _player = _players.Find(_player!.Name) ?? _player;
-        var page = new RunStartPage(_player.RogueFloorsCleared, _lastChoices.PlayerSchool);
+        var page = new RunStartPage(_player.RogueFloorsCleared, _lastChoices.PlayerSchool, _player.RunPoints, _player.StashGold);
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
             int seed = NewRunSeed();            // [V11] taken once: the same seed makes the map and, for Random, the school (never the clock)
             string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
-            _run = Runs.New(seed, actualSchool, floor, RunPack);
-            ShowStartPack();
+            _upgrades = page.Upgrades;
+            var fresh = Runs.New(seed, actualSchool, floor, RunPack);
+            _run = fresh with { Gold = fresh.Gold + _upgrades.Gold };
+            ShowStartGear();
         };
+        Content = page;
+    }
+
+    /// <summary>[items 10 and 11] What the new run was asked to start with; paid when the run is saved for the first time (<see cref="StartRun"/>), so leaving before that costs nothing.</summary>
+    private RunUpgrades _upgrades = new();
+
+    /// <summary>The starting gear, when it was bought: a pick of one, worn at once. Then the extra pack.</summary>
+    private void ShowStartGear()
+    {
+        var pieces = _upgrades.Gear ? RunBank.GearPieces(_run!, RunPack) : Array.Empty<string>();
+        if (pieces.Count == 0) { _upgrades = _upgrades with { Gear = false }; ShowBoughtPack(); return; }       // a pack with no gear: nothing to give, nothing to pay
+        var page = new StartGearPage(_run!, pieces, RunPack);
+        page.Taken += id => { _run = RunBank.WearStartGear(_run!, RunPack, id); ShowBoughtPack(); };
+        page.Closed += ShowModes;
+        Content = page;
+    }
+
+    /// <summary>The extra card pack, when it was bought. Then the start pack every run has.</summary>
+    private void ShowBoughtPack()
+    {
+        if (!_upgrades.Cards || RunRewards.BoughtPackOffer(_run!, RunPack) is not { } offer) { _upgrades = _upgrades with { Cards = false }; ShowStartPack(); return; }
+        var page = new RewardPickPage(offer, _run!.Level, _run, RunPack, Runs.DefaultDestination(_settings.AddWonCardsToDeck));
+        page.Taken += cards => { _run = Runs.GainCards(_run!, cards, RunPack, page.Destination); ShowStartPack(); };
+        page.Closed += ShowModes;
         Content = page;
     }
 
@@ -165,7 +191,21 @@ internal sealed partial class MainWindow
 
     private void StartRun()
     {
-        if (!SaveRun()) Sketch.Ask(this, "Roguelike", "The new run could not be saved, so it will not be there to continue.");
+        bool saved = SaveRun();
+        if (!_upgrades.IsNothing)
+        {
+            _player = _players.Spend(_player!, _upgrades, _run!.Arc, out bool paid);
+            _upgrades = new();
+            if (!paid)
+            {
+                RogueStore.Delete(_player.Name);
+                _run = null;
+                Sketch.Ask(this, "Roguelike", RunBankText.NotPaid);
+                ShowRunStart();
+                return;
+            }
+        }
+        if (!saved) Sketch.Ask(this, "Roguelike", "The new run could not be saved, so it will not be there to continue.");
         ShowRunMap();
     }
 
@@ -226,7 +266,7 @@ internal sealed partial class MainWindow
             PlayRunFight(RunDuels.Duel(_run!, node, RunPack), node, () => _run!, step => AfterStep(node, step));
             return;
         }
-        var page = new RunEventPage(_run!, node, RunPack) { AddWonCardsToDeck = _settings.AddWonCardsToDeck, EquipNewGear = _settings.EquipNewGear };
+        var page = new RunEventPage(_run!, node, RunPack, stash: true) { AddWonCardsToDeck = _settings.AddWonCardsToDeck, EquipNewGear = _settings.EquipNewGear };
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Content = page; page.FightEnded(step); });
         page.DeckEditWanted += () =>                // U31: the bazaar's Edit deck: the editor works on the page's own run (_run is the one before the node) and the bazaar gets the edited run back
         {
@@ -281,7 +321,7 @@ internal sealed partial class MainWindow
     private void AfterStep(MapNode node, StepResult step)
     {
         if (step.RunOver) { EndRun(cleared: false); return; }
-        _run = step.Run;
+        _run = RunBank.Scored(step, node);          // a won fight adds to the run's score (items 10 and 11)
         ShowRewards(RunRewards.For(node, step, RunPack, RunPools.Of(RunPack)?.LevelUps ?? LevelUps.BuiltIn), 0);
     }
 
@@ -326,7 +366,7 @@ internal sealed partial class MainWindow
         _player = _players.Add(_player, RunRecord.Of(run, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         RogueStore.Delete(name);
         _run = null;
-        var page = new RunOverPage(run, cleared, _players.Find(name)?.RogueFloorsCleared ?? _player.RogueFloorsCleared);
+        var page = new RunOverPage(run, cleared, _players.Find(name)?.RogueFloorsCleared ?? _player.RogueFloorsCleared, _player);
         page.Closed += ShowModes;
         Content = page;
     }

@@ -85,12 +85,17 @@ internal sealed class RunEventPage : Grid
     /// Starts as the "Equip new gear" setting says; changing it changes only this page's pieces, never the setting.</summary>
     internal bool Equip => _equip ?? _equipNewGear;
 
+    private readonly bool _hasStash;
+    private readonly int _stashedBefore;        // what the run had stashed when it came here: Take back gives only what was put in at this bazaar
+
     private readonly Boon? _boon;               // [E9] the competitive run's active boon (null = a solo run: every call below is then the one it always was)
 
     /// <param name="boon">[E9, competitive] The active boon: it scales the bazaar's spell prices, the campfire's rest and the fights this page seats (the same optional <see cref="Boon"/> the Play functions take). Null = solo, unchanged.</param>
-    public RunEventPage(Run run, MapNode node, ContentPack pack, Boon? boon = null)
+    /// <param name="stash">[items 10 and 11] A solo run: its bazaars have the gold stash. Online runs leave it off.</param>
+    public RunEventPage(Run run, MapNode node, ContentPack pack, Boon? boon = null, bool stash = false)
     {
         (_run, _node, _pack, _boon) = (run, node, pack, boon);
+        (_hasStash, _stashedBefore) = (stash, run.Stashed);
         _heading = RunParts.KindName(node.Kind);
         RunParts.Rows(this, _headHolder, _view);       // the head is filled by Show
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
@@ -477,7 +482,7 @@ internal sealed class RunEventPage : Grid
         if (PrizeRefusal() is not null) return;
         var run = Runs.GainCards(_run, _packKind is { } kind ? _prize!.CardsFor(kind) : _prize!.SchoolSpell is { } own ? new[] { own } : Array.Empty<Spell>(), _pack, PrizeDestination);
         foreach (var id in _gearTaken) if (id is not null) run = RunGear.Gain(run, _pack, id, Equip);        // U38: worn at once when the Equip tick is on and it fits, else the bag
-        Finished?.Invoke(new StepResult(run, RunOver: false, OffersReward: false) { LevelsReached = _levels.ToArray() });
+        Finished?.Invoke(new StepResult(run, RunOver: false, OffersReward: false) { LevelsReached = _levels.ToArray(), Won = true });
     }
 
     // ---- a campfire ----
@@ -706,6 +711,47 @@ internal sealed class RunEventPage : Grid
         _note = deal.Ok ? $"You sold {_pack.GearById(gearId).Name} for {Bazaar.GearSellPrice(RunGear.Price(_pack.GearById(gearId)))} gold." : deal.Why ?? "";
         if (deal.Ok) _run = deal.Run;
         ShowBazaar();
+    }
+
+    // ---- the stash (items 10 and 11): gold for the next runs ----
+
+    internal void PutInStash(int gold)
+    {
+        int before = _run.Stashed;
+        _run = RunBank.PutIn(_run, gold);
+        _note = $"You put {_run.Stashed - before} gold in your stash.";
+        ShowBazaar();
+    }
+
+    internal void TakeBackStash()
+    {
+        int before = _run.Gold;
+        _run = RunBank.TakeBack(_run, _stashedBefore);
+        _note = $"You took {_run.Gold - before} gold back.";
+        ShowBazaar();
+    }
+
+    private StackPanel StashPanel()
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        panel.Children.Add(PageParts.Text(RunBankText.StashTitle, 19, Palette.Paper, 2, bold: true));
+        panel.Children.Add(RunParts.Words(RunBankText.StashedLine(_run.Stashed), 16, Palette.Gold, 2).With(t => AutomationProperties.SetAutomationId(t, "StashLine")));
+        panel.Children.Add(RunParts.Words(RunBankText.StashSafe, 14, PageParts.Quiet, 6));
+        var row = new WrapPanel();
+        void Add(string text, string id, Action click, string? whyNot)
+        {
+            var b = PageParts.Button(text, id, click);
+            b.FontSize = 15;
+            b.Padding = new Thickness(10, 3, 10, 4);
+            b.Margin = new Thickness(0, 0, 6, 4);
+            b.SetReason(whyNot);
+            row.Children.Add(b);
+        }
+        foreach (int gold in new[] { 10, 50 }) Add($"+ {gold}", $"StashPut_{gold}", () => PutInStash(gold), _run.Gold >= gold ? null : $"You have {_run.Gold} gold.");
+        Add("All", "StashPutAll", () => PutInStash(_run.Gold), _run.Gold > 0 ? null : "You have no gold.");
+        Add("Take back", "StashBack", TakeBackStash, _run.Stashed > _stashedBefore ? null : "You put nothing in at this bazaar.");
+        panel.Children.Add(row);
+        return panel;
     }
 
     internal void Reroll()
@@ -984,6 +1030,7 @@ internal sealed class RunEventPage : Grid
         main.Children.Add(new ScrollViewer { Content = shop, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });      // a long name that wraps pushes the shelves down: they scroll, not get cut off
 
         var sell = new StackPanel();
+        if (_hasStash) sell.Children.Add(StashPanel());
         var editDeck = PageParts.Button("Edit deck", "BazaarEditDeck", EditDeck);          // U31: the same deck editor as the backpack's; a card taken out of the deck is sold below
         editDeck.FontSize = 15;
         editDeck.Padding = new Thickness(10, 3, 10, 4);
