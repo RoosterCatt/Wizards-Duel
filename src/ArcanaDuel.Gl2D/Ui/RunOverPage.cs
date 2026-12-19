@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 using RogueRun = ArcanaDuel.Play.Roguelike.Run;
 
@@ -17,7 +19,8 @@ internal sealed class RunOverPage : ScreenPage
     /// <param name="run">The run as it was when it ended.</param>
     /// <param name="cleared">The floor's boss was beaten.</param>
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
-    public RunOverPage(RogueRun run, bool cleared, int floorsCleared)
+    /// <param name="player">The player as the run left them, for the points and the gold it brought; null = those lines are left out.</param>
+    public RunOverPage(RogueRun run, bool cleared, int floorsCleared, Player? player = null)
     {
         Cleared = cleared;
         string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
@@ -37,6 +40,13 @@ internal sealed class RunOverPage : ScreenPage
             });
         }
         content.Children.Add(floors);
+        if (player is not null)
+        {
+            BankLines = RunBankText.Ended(run, player.RunPoints, player.StashGold);
+            var bank = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
+            foreach (string line in BankLines) bank.Children.Add(RunParts.Words(line, 21, Palette.Gold, 4));
+            content.Children.Add(bank);
+        }
         Title = PageParts.Text(title, 34, Palette.Paper, 6, bold: true);
         ModesButton = RunParts.Big("Back to the modes", () => Closed?.Invoke());
         var board = RunParts.Standard(run, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, ModesButton, dim: !cleared, place: VerticalAlignment.Center);
@@ -52,4 +62,6 @@ internal sealed class RunOverPage : ScreenPage
     /// <summary>The big words of the page.</summary>
     internal TextBlock Title { get; }
     internal bool Cleared { get; }
+    /// <summary>The lines about the points and the stash gold the run brought; none without a player.</summary>
+    internal IReadOnlyList<string> BankLines { get; } = Array.Empty<string>();
 }

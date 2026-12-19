@@ -156,15 +156,41 @@ public sealed partial class AppRouter
     private void ShowRunStart()
     {
         player = players.Find(player!.Name) ?? player;
-        var page = new RunStartPage(player.RogueFloorsCleared, lastChoices.PlayerSchool);
+        var page = new RunStartPage(player.RogueFloorsCleared, lastChoices.PlayerSchool, player.RunPoints, player.StashGold);
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
             int seed = NewRunSeed();            // [V11] taken once: the same seed makes the map and, for Random, the school (never the clock)
             string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
-            run = Runs.New(seed, actualSchool, floor, RunPack);
-            ShowStartPack();
+            upgrades = page.Upgrades;
+            var fresh = Runs.New(seed, actualSchool, floor, RunPack);
+            run = fresh with { Gold = fresh.Gold + upgrades.Gold };
+            ShowStartGear();
         };
+        Show(page);
+    }
+
+    /// <summary>[items 10 and 11] What the new run was asked to start with; paid when the run is saved for the first time (<see cref="StartRun"/>), so leaving before that costs nothing.</summary>
+    private RunUpgrades upgrades = new();
+
+    /// <summary>The starting gear, when it was bought: a pick of one, worn at once. Then the extra pack. The twin of the WPF <c>ShowStartGear</c>.</summary>
+    private void ShowStartGear()
+    {
+        var pieces = upgrades.Gear ? RunBank.GearPieces(run!, RunPack) : Array.Empty<string>();
+        if (pieces.Count == 0) { upgrades = upgrades with { Gear = false }; ShowBoughtPack(); return; }       // a pack with no gear: nothing to give, nothing to pay
+        var page = new StartGearPage(run!, pieces, RunPack);
+        page.Taken += id => { run = RunBank.WearStartGear(run!, RunPack, id); ShowBoughtPack(); };
+        page.Closed += ShowModes;
+        Show(page);
+    }
+
+    /// <summary>The extra card pack, when it was bought. Then the start pack every run has.</summary>
+    private void ShowBoughtPack()
+    {
+        if (!upgrades.Cards || RunRewards.BoughtPackOffer(run!, RunPack) is not { } offer) { upgrades = upgrades with { Cards = false }; ShowStartPack(); return; }
+        var page = new RewardPickPage(offer, run!.Level, run, RunPack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        page.Taken += cards => { run = Runs.GainCards(run!, cards, RunPack, page.Destination); ShowStartPack(); };
+        page.Closed += ShowModes;
         Show(page);
     }
 
@@ -186,7 +212,20 @@ public sealed partial class AppRouter
 
     private void StartRun()
     {
-        if (SaveRun()) ShowRunMap();
+        bool saved = SaveRun();
+        if (!upgrades.IsNothing)
+        {
+            player = players.Spend(player!, upgrades, run!.Arc, out bool paid);
+            upgrades = new();
+            if (!paid)
+            {
+                RogueStore.Delete(player.Name);
+                run = null;
+                Sketch.Ask(root, "Roguelike", RunBankText.NotPaid, answered: _ => ShowRunStart());
+                return;
+            }
+        }
+        if (saved) ShowRunMap();
         else Sketch.Ask(root, "Roguelike", "The new run could not be saved, so it will not be there to continue.", answered: _ => ShowRunMap());
     }
 
@@ -248,7 +287,7 @@ public sealed partial class AppRouter
             PlayRunFight(RunDuels.Duel(run!, node, RunPack), node, () => run!, step => AfterStep(node, step));
             return;
         }
-        var page = new RunEventPage(run!, node, RunPack) { AddWonCardsToDeck = settings.AddWonCardsToDeck, EquipNewGear = settings.EquipNewGear };
+        var page = new RunEventPage(run!, node, RunPack, stash: true) { AddWonCardsToDeck = settings.AddWonCardsToDeck, EquipNewGear = settings.EquipNewGear };
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Show(page); page.FightEnded(step); });
         page.DeckEditWanted += () =>                // U31: the bazaar's Edit deck: the editor works on the page's own run (run is the one before the node) and the bazaar gets the edited run back
         {
@@ -303,7 +342,7 @@ public sealed partial class AppRouter
     private void AfterStep(MapNode node, StepResult step)
     {
         if (step.RunOver) { EndRun(cleared: false); return; }
-        run = step.Run;
+        run = RunBank.Scored(step, node);          // a won fight adds to the run's score (items 10 and 11)
         ShowRewards(RunRewards.For(node, step, RunPack, RunPools.Of(RunPack)?.LevelUps ?? LevelUps.BuiltIn), 0);
     }
 
@@ -348,7 +387,7 @@ public sealed partial class AppRouter
         player = players.Add(player, RunRecord.Of(finished, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         RogueStore.Delete(name);
         run = null;
-        var page = new RunOverPage(finished, cleared, players.Find(name)?.RogueFloorsCleared ?? player.RogueFloorsCleared);
+        var page = new RunOverPage(finished, cleared, players.Find(name)?.RogueFloorsCleared ?? player.RogueFloorsCleared, player);
         page.Closed += ShowModes;
         Show(page);
     }
