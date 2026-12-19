@@ -274,7 +274,11 @@ public static class RunContest
         return floorCleared ? score.ClearedArc() : score;
     }
 
-    /// <summary>The same for a step of this run: a PvP room adds nothing here, because its points come from the round itself (<see cref="PlayerScore.WonPvP"/>). What the screens call.</summary>
-    public static PlayerScore ScoreStep(PlayerScore score, Run run, MapNode node) =>
-        IsPvPRoom(run, node) ? score : ScoreStep(score, node.Kind, Runs.IsFloorCleared(run));
+    /// <summary>The same for a finished step: only a WON fight scores (N-q16, user 2026-12-18: a fled one adds nothing), and a PvP room adds nothing here, because its points come from the round
+    /// itself (<see cref="PlayerScore.WonPvP"/>). What the screens call.</summary>
+    public static PlayerScore ScoreStep(PlayerScore score, StepResult step, MapNode node)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        return !step.Won || IsPvPRoom(step.Run, node) ? score : ScoreStep(score, node.Kind, Runs.IsFloorCleared(step.Run));
+    }
 }

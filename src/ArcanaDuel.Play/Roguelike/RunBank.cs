@@ -27,12 +27,12 @@ public static class RunBank
     /// <summary>The pieces to pick the starting one of.</summary>
     public const int GearChoices = 3;
 
-    /// <summary>The run of a finished step with the step's score added. Only a step that was WON scores: a fight that was fled finishes its node too.</summary>
+    /// <summary>The run of a finished step with the step's score added. Only a step that was WON scores.</summary>
     public static Run Scored(StepResult step, MapNode node)
     {
         ArgumentNullException.ThrowIfNull(step);
         ArgumentNullException.ThrowIfNull(node);
-        return step.Won ? step.Run with { Score = RunContest.ScoreStep(step.Run.Score, step.Run, node) } : step.Run;
+        return step.Run with { Score = RunContest.ScoreStep(step.Run.Score, step, node) };
     }
 
     // ---- the stash of a bazaar ----

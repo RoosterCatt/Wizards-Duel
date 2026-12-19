@@ -272,6 +272,30 @@ public sealed class StashAndPointsScreenTests : IDisposable
     });
 
     [Fact]
+    public void A_fled_boss_is_not_beaten_and_waits_on_the_map() => Quiet(() =>
+    {
+        var window = Open();
+        ToModes(window);
+        var run = Runs.New(11, "fire", 1, Pack) with { Level = 45, Health = 1000 };
+        while (First(run).Kind != EventKind.Boss) run = RunEvents.Finished(run, First(run));
+        Assert.True(window.Rogue.Save("Tester", run));
+        GoRogue(window);
+        var boss = First(run);
+        for (int attempt = 1; attempt <= 2; attempt++)                             // it can be fought again, and fled again
+        {
+            EnterNode(Page<RunMapPage>(window), boss);
+            var duel = Page<DuelScreen>(window);
+            Assert.Contains("boss stays", duel.FleeWords);
+            Sta.Descendants(duel).OfType<CombatButton>().Single(b => b.Text == "Flee").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.True(Sta.Pump(() => window.Content is RunMapPage, Wait), "after the flee the map is shown");
+            Assert.True(window.Rogue.TryLoad("Tester", out var saved, out _));
+            Assert.Equal(boss.Id, First(saved!).Id);
+            Assert.Equal(attempt, saved!.FightTries[boss.Id]);                     // fresh dice each time
+        }
+        Assert.Equal((0, 0), (Saved.RogueFloorsCleared, window.CurrentRun!.Score.Total));
+    });
+
+    [Fact]
     public void A_fled_fight_scores_nothing_and_ending_the_run_pays_the_stash() => Quiet(() =>
     {
         var window = Open();
