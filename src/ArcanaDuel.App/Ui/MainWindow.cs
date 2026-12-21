@@ -235,6 +235,7 @@ internal sealed partial class MainWindow : Window
     {
         var page = new DeckPage(_decks!, SoloPack, school, level);   // [E7c] solo deck management/checks: live card levels
         page.Closed += back;
+        page.GearSetsWanted += of => ShowGearSets(of, level, back);
         page.ChangeWanted += deck =>
         {
             var editor = new DeckEditor(_decks!, SoloPack, deck, level);
@@ -344,7 +345,7 @@ internal sealed partial class MainWindow : Window
                 Rules = _settings.Rules, PlayerName = _player?.Name, HomeMade = _decks?.HomeMade,
                 Deck = _decks?.Chosen(choices.School) ?? choices.Deck,
                 PlayerBadge = _player is null ? null : Badges.Worn(_player)?.Name,
-                PlayerLook = _player is null ? null : Badges.WornLook(_player, choices.School)?.Id,
+                PlayerLook = _player is null ? null : Badges.WornLook(_player, choices.School)?.Id, Gear = MyGear,
             });
         }
         catch (Exception ex)
@@ -354,6 +355,16 @@ internal sealed partial class MainWindow : Window
         }
         _inBossFight = true;
         ShowDuel(session);
+    }
+
+    /// <summary>[task 6.4] The gear of the player for a duel or a lobby. null = the run pack, which reads the pool file, is not even asked: no gear is found.</summary>
+    private DuelGear? MyGear => _player is { GearFound.Count: > 0 } me ? DuelGear.Of(me, RunPack) : null;
+
+    /// <summary>Tells a lobby what the player wears, whenever the lobby is shown: the sets may just have changed.</summary>
+    private void WearGearIn(Lobby lobby)
+    {
+        lobby.GearFile = () => RoguePoolBytes;
+        if (_player is { } me) lobby.WearGear(MyGear ?? new DuelGear(Pack, Array.Empty<GearSet>(), 0));
     }
 
     // ---- a duel against the computer ----
@@ -366,7 +377,7 @@ internal sealed partial class MainWindow : Window
 
         DisposeSession();
         DuelSession session;
-        try { session = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = _settings.Rules, PlayerName = _player?.Name, Decks = _decks?.ChosenDecks, HomeMade = _decks?.HomeMade, PlayerHabit = _player is null ? null : _habits.PriorForPlan(_player.Name) }); }   // [E7c] solo practice duel: live card levels
+        try { session = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = _settings.Rules, PlayerName = _player?.Name, Decks = _decks?.ChosenDecks, HomeMade = _decks?.HomeMade, PlayerHabit = _player is null ? null : _habits.PriorForPlan(_player.Name), Gear = MyGear }); }   // [E7c] solo practice duel: live card levels
         catch (Exception ex)
         {
             Fail("Could not start the duel.", ex);
@@ -746,6 +757,7 @@ internal sealed partial class MainWindow : Window
     private void ShowLobby()
     {
         if (_lobby is HostLobby host && _decks is not null) host.HomeMade = _decks.HomeMade;    // they may just have changed a deck
+        if (_lobby is { } geared) WearGearIn(geared);
         MatchLobbyPage();
         _lobbyScreen!.Refresh();
         Content = _lobbyScreen;

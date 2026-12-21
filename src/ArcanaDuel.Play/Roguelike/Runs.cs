@@ -38,7 +38,7 @@ public static class Runs
             Health: WizardLevels.Exact(school!, arc.StartLevel).Health + gearHealth, Gold: StartGold,
             Collection: new Dictionary<string, int>(), Deck: pack is null ? null : StartDeck(pack, school!, arc.StartLevel),
             GearWorn: gear, GearBag: Array.Empty<string>(),
-            Map: MapMaker.Make(seed, arc), At: null, Done: Array.Empty<int>(), Version: Run.CurrentVersion) { GearHealth = gearHealth };
+            Map: MapMaker.Make(seed, arc), At: null, Done: Array.Empty<int>(), Version: Run.CurrentVersion) { GearHealth = gearHealth, GearFound = gear };
     }
 
     /// <summary>[V11] A solo run's school picked deterministically from the run <paramref name="seed"/> alone: one of the seven main schools (<see cref="DuelSetup.Schools"/>),

@@ -20,12 +20,23 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
     /// <summary>The rules and cards are the ones of this copy of the game, so it goes as it went. Otherwise it may go differently.</summary>
     [JsonIgnore] public bool SameGame => Stamp == GameStamp.Value;
 
+    /// <summary>[task 6.4] The pieces the wizards wear (<see cref="SeatPlan.GearIds"/>), whole: the pool file they came from may be another one by now, or that of somebody else. null = nobody wears any.</summary>
+    public IReadOnlyList<Gear>? Gear { get; init; }
+
+    internal static IReadOnlyList<Gear>? WornIn(ContentPack pack, DuelPlan plan) =>
+        plan.SideA.Concat(plan.SideB).SelectMany(s => s.GearIds ?? Array.Empty<string>()).Distinct().Select(pack.GearById).ToArray() is { Length: > 0 } worn ? worn : null;
+
+    /// <summary>The pack this duel is played with: the pieces it was fought with, in the place of those of the pack.</summary>
+    private static ContentPack PackOf(ContentPack pack, Replay replay) =>
+        replay.Gear is not { } worn ? pack : pack with { Gear = worn.Concat(pack.Gear.Where(g => worn.All(w => w.Id != g.Id))).ToArray() };
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter() },
         MaxDepth = 32,
         WriteIndented = false,
+        IncludeFields = true,       // the item cards of a piece are pairs, and those have fields only
     };
 
     internal static string StampNow => GameStamp.Value;
@@ -74,13 +85,15 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
         if (!plan.SideA.Concat(plan.SideB).All(s => s is not null && (s.School is null || DuelSetup.IsMainSchool(s.School))
                 && (s.Deck is null || (s.Deck.School == s.School && DeckRules.IsFine(pack, s.Deck)))) || !plan.HasSaneStart) return false;
         if (r.ViewFrom.Team is not (0 or 1) || r.ViewFrom.Position < 0 || r.ViewFrom.Position >= (r.ViewFrom.Team == 0 ? plan.SideA : plan.SideB).Count) return false;
+        if (r.Gear is { } worn && !worn.All(g => g is { Id: not null, ItemCards: not null } && g.ItemCards.All(c => pack.Spells.Any(s => s.Id == c.SpellId)))) return false;
+        if (!DuelSetup.HasGear(PackOf(pack, r), plan)) return false;
         return r.Moves.All(m => m is not null && (m.Gone || m.Choice is not null));
     }
 
     /// <summary>Starts the duel and feeds it every move: it then goes on by itself, at the pace the screen takes its steps.</summary>
     public DuelSession Play(ContentPack pack)
     {
-        var session = DuelSession.Watch(pack, Plan, ViewFrom);
+        var session = DuelSession.Watch(PackOf(pack, this), Plan, ViewFrom);
         var people = Plan.People.ToHashSet();
         foreach (var move in Moves)
         {

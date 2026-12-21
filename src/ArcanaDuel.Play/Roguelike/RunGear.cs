@@ -337,6 +337,16 @@ public static class RunGear
         return players.RecordGearSet(player, key, out saved);
     }
 
+    /// <summary>[task 6.1] Puts every piece the run ever had on the player's list (<see cref="PlayerStore.Found"/>): <see cref="Run.GearFound"/>, and what it wears and carries, for a run from before
+    /// that field. Gives the player as they are now; <paramref name="saved"/> false when nothing was new or the file could not be written. Called where <see cref="RecordSetWorn"/> is:
+    /// <see cref="RunStore.Save"/> for solo runs, <see cref="ArcanaDuel.Play.Net.Lobby.RecordLocalRunBadges"/> for runs with others. Boss cheats off makes no difference here: a found piece is no badge.</summary>
+    public static Player RecordFound(PlayerStore players, Player player, Run run, out bool saved)
+    {
+        ArgumentNullException.ThrowIfNull(players);
+        ArgumentNullException.ThrowIfNull(run);
+        return players.Found(player, run.GearFound.Concat(run.GearWorn).Concat(run.GearBag), out saved);
+    }
+
     /// <summary>The worn gear's ids for a seat of a plan: null when nothing is worn (a plan with no gear is the plan it always was). [rule 7] An id the pack no longer has is left out, so
     /// the duel's gear step (<see cref="DuelSetup.GearOf"/>, which is loud on an unknown id in a general plan) never sees it and never throws for a run.</summary>
     internal static IReadOnlyList<string>? WornIds(Run run, ContentPack pack)
@@ -403,12 +413,13 @@ public static class RunGear
     /// school gear, the school is the wizard's.</summary>
     public static bool CanWear(Run run, Gear gear) => IsReal(gear) && (gear.Level <= run.Level || gear.Id == run.StartGear) && FitsSchool(gear, run.School);
 
-    /// <summary>The run with the piece in its bag (a pick of a chest or a dungeon). It is the caller's to save.</summary>
+    /// <summary>The run with the piece in its bag (a pick of a chest or a dungeon). It is the caller's to save. Every piece a run gains comes through here, so here it is listed as found
+    /// (<see cref="Run.GearFound"/>).</summary>
     public static Run Take(Run run, string gearId)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentException.ThrowIfNullOrEmpty(gearId);
-        return run with { GearBag = run.GearBag.Append(gearId).ToArray() };
+        return run with { GearBag = run.GearBag.Append(gearId).ToArray(), GearFound = run.GearFound.Contains(gearId) ? run.GearFound : run.GearFound.Append(gearId).ToArray() };
     }
 
     /// <summary>[U38, ours] A gained piece (a chest or dungeon pick, a bazaar buy): the run with the piece in the bag (<see cref="Take"/>) and, when <paramref name="equip"/> is on and

@@ -73,4 +73,8 @@ public sealed record Run(
     /// <summary>[task 5.5] "Boss cheats" was off when the run started (<see cref="GameRules.BossCheats"/>; online the host's): its bosses do not cheat and it earns no badge, also on its
     /// later floors and after a save. A run keeps what it started with. false = cheats on, as every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool CheatsOff { get; init; }
+
+    /// <summary>[task 6.1] Every piece of gear this run ever had, each once, also the ones sold since: the start set (<see cref="Runs.New"/>) and all it gained (<see cref="RunGear.Take"/>). It goes
+    /// into the player's file whenever the run is recorded (<see cref="RunGear.RecordFound"/>). Empty for a save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public IReadOnlyList<string> GearFound { get; init; } = Array.Empty<string>();
 }

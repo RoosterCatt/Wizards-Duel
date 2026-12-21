@@ -1369,4 +1369,21 @@ public sealed class RunScreensGlTests : IDisposable
         // CONTROL: the file was empty with seven pieces on (above), and no other school's set was recorded.
         Assert.DoesNotContain("gear.ice.50", Badges.EarnedBy(file.Find("Tester")!).Select(b => b.Id));
     });
+
+    [Fact]
+    public void Saving_the_run_puts_the_gear_it_found_on_the_players_list_and_the_router_knows_it() => Quiet(() =>
+    {
+        // 0.8.4.4, task 6.1.
+        var router = Router();
+        ToModes(router);
+        string piece = Pack.Gear.First(g => RunGear.IsReal(g) && !g.SchoolOnly).Id;
+        Assert.True(router.Rogue.Save("Tester", RunGear.Take(Runs.New(11, "fire", 1, Pack), piece)));
+        Assert.Empty(router.Player!.GearFound);                                                   // CONTROL: the router has not saved anything yet
+        GoRogue(router);
+        Expect<RunMapPage>(router, AppRouter.Route.RunMap).OpenBackpack(BackpackPopup.Tab.Save);
+        router.Host.Layout(W, H);
+        ClickElement(router, Find<BackpackPopup>(router.Root)!.SaveButton!);
+        Assert.Equal(new[] { piece }, router.Player!.GearFound);
+        Assert.Equal(new[] { piece }, new PlayerStore(Path.Combine(_root, "here", "players")).Find("Tester")!.GearFound);
+    });
 }

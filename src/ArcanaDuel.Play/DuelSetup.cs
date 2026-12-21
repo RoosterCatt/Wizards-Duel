@@ -1,5 +1,6 @@
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
+using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play;
 
@@ -172,7 +173,73 @@ internal static class DuelSetup
             Stats = choices.Rules.Stats.IsDefault ? null : choices.Rules.Stats.Fit(),
             FastPvP = choices.Rules.FastFor(choices.Format), PetPlaces = choices.Rules.PetPlaces,
         };
-        return DealRandomDecks(pack, plan, choices.HomeMade ?? Array.Empty<Deck>(), _ => choices.PlayerSchool is null);
+        plan = DealRandomDecks(pack, plan, choices.HomeMade ?? Array.Empty<Deck>(), _ => choices.PlayerSchool is null);
+        return choices.Gear is { } gear ? Dress(pack, plan, choices.Rules, gear.RunPack, gear.BestFound, _ => gear.Sets) : plan;
+    }
+
+    // ---- gear (task 6.4): only ids go into the plan; nothing here takes a roll of the duel ----
+
+    /// <summary>The plan with everybody's gear: people wear the set of the plan's level out of <paramref name="setsOf"/> their place, computer wizards a set of their own when the rules say so. A
+    /// character of the card file keeps what it has. The same plan when nobody wears any. The duel has to be built with <see cref="GearSets.PackFor"/> of the same two packs.</summary>
+    /// <param name="cards">The pack of the duel's cards.</param>
+    /// <param name="runPack">Where the pieces and their pools come from.</param>
+    internal static DuelPlan Dress(ContentPack cards, DuelPlan plan, GameRules rules, ContentPack runPack, int bestFound, Func<Seat, IReadOnlyList<GearSet>?> setsOf)
+    {
+        if (!rules.Gear) return plan;
+        var pack = GearSets.PackFor(cards, runPack);
+        int level = WizardLevels.Fit(plan.Level);
+        // A place without a school gets it only when the duel is built, out of the seed. Build it once to see: settling it here would move every roll after it.
+        IReadOnlyList<Combatant>[]? drawn = null;
+        string SchoolOf(SeatPlan seat, Seat place)
+        {
+            if (seat.School is { } school) return school;
+            if (drawn is null)
+            {
+                var state = Build(cards, plan, new Seat(0, 0), _ => new GreedyAiController(Array.Empty<Spell>())).State;
+                drawn = new[] { state.TeamA, state.TeamB };
+            }
+            return drawn[place.Team][place.Position].OwnSchoolId;
+        }
+        SeatPlan[] Side(int team, IReadOnlyList<SeatPlan> seats) => seats.Select((seat, i) =>
+        {
+            var place = new Seat(team, i);
+            if (seat.Character is not null) return seat;
+            if (seat.Person is not null)
+                return setsOf(place) is { Count: > 0 } sets ? seat with { GearIds = PersonGear(pack, sets, SchoolOf(seat, place), level) } : seat;
+            return rules.ComputerGear && bestFound > 0
+                ? seat with { GearIds = ComputerWears(pack, runPack, SchoolOf(seat, place), level, bestFound, RunSeeds.For(plan.Seed, team, i, "computer-gear")) } : seat;
+        }).ToArray();
+        var dressed = plan with { SideA = Side(0, plan.SideA), SideB = Side(1, plan.SideB) };
+        return WearsGear(dressed) ? dressed : plan;
+    }
+
+    internal static bool WearsGear(DuelPlan plan) => plan.SideA.Concat(plan.SideB).Any(s => s.GearIds is { Count: > 0 });
+
+    /// <summary>Every piece the plan's wizards wear is in the pack, with its item cards: a check for plans that come from elsewhere.</summary>
+    internal static bool HasGear(ContentPack pack, DuelPlan plan) => plan.SideA.Concat(plan.SideB).SelectMany(s => s.GearIds ?? Array.Empty<string>()).Distinct()
+        .All(id => pack.Gear.FirstOrDefault(g => g.Id == id) is { } gear && gear.ItemCards.All(c => pack.Spells.Any(s => s.Id == c.SpellId)));
+
+    /// <summary>What a person with these sets wears, or null for nothing.</summary>
+    internal static IReadOnlyList<string>? PersonGear(ContentPack pack, IReadOnlyList<GearSet> sets, string school, int level) =>
+        GearSets.Worn(sets, pack, school, level).Ids is { Count: > 0 } ids ? ids : null;
+
+    /// <summary>What a computer wizard wears: <see cref="ComputerGear"/>, without a piece the duel's pack can not play (one with a home-made card of the pool file). null for nothing.</summary>
+    internal static IReadOnlyList<string>? ComputerWears(ContentPack pack, ContentPack runPack, string school, int level, int bestFound, int seed) =>
+        PersonGear(pack, new[] { new GearSet(school, level, ComputerGear(runPack, school, level, bestFound, seed).ToDictionary(id => runPack.GearById(id).Slot)) }, school, level);
+
+    /// <summary>The set of a computer wizard (user, N-q26): for each slot one piece of the pools of <paramref name="pack"/> at the duel's level or the nearest below, never above
+    /// <paramref name="bestFound"/> (0 = nothing at all), its kind drawn as in a chest. The same for the same <paramref name="seed"/>. In the order of the slots.
+    /// [ours] A slot with no piece at that level gets one of the nearest level below that has one.</summary>
+    public static IReadOnlyList<string> ComputerGear(ContentPack pack, string school, int duelLevel, int bestFound, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        int top = Math.Min(duelLevel, bestFound);
+        var bySlot = new Dictionary<string, IReadOnlyList<Gear>>();
+        for (int at = top; at >= 1 && bySlot.Count < RunGear.Slots.Count; at = at / Rewards.PackBand * Rewards.PackBand - 1)
+            foreach (var slot in RunGear.Pool(pack, school, at).Where(g => g.Level <= top).GroupBy(g => g.Slot))
+                if (RunGear.Slots.Contains(slot.Key)) bySlot.TryAdd(slot.Key, slot.ToArray());
+        var dice = new SeededRandom(seed);
+        return RunGear.Slots.Where(bySlot.ContainsKey).SelectMany(s => RunGear.DrawByTier(bySlot[s], 1, RunGear.CommonChance, dice, RunGear.SchoolChance)).Select(g => g.Id).ToArray();
     }
 
     /// <summary>Gives every computer wizard, and the people <paramref name="random"/> says yes to, a school if it has none yet and a random deck:

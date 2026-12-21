@@ -25,6 +25,12 @@ public sealed class HostLobby : Lobby
         public Deck? Deck;
         public IReadOnlyList<WizardChoice> Wizards = Array.Empty<WizardChoice>();
         public readonly DateTime Since = DateTime.UtcNow;
+        // [task 6.4]
+        public readonly Dictionary<string, IReadOnlyList<GearSet>> Sets = new();       // by school
+        public readonly HashSet<string> HasGear = new(), Asked = new(), SentGear = new();     // the gear files (HostGear.Hash) this computer has said it has / was asked about and has not settled / was sent
+        public IReadOnlyList<string> LeftOut = Array.Empty<string>();
+        public LeftOutKey? LeftOutFor;
+        public int? WantsToWatch;                                                       // a duel whose gear file is on its way
     }
 
     /// <summary>A duel that people of this lobby fight. A tournament has several at the same time, and the host need not be in one.</summary>
@@ -41,6 +47,8 @@ public sealed class HostLobby : Lobby
         public readonly List<Peer> Watchers = new();
         public DuelSession? HereWatch;                          // the host watches it
         public required IReadOnlyDictionary<int, int> Teams { get; init; }    // the side of each person who fights it, also after they left
+        public required ContentPack Pack { get; init; }         // what this duel is built with
+        public HostGear? Gear { get; init; }                    // [task 6.4] where its gear comes from; null = nobody wears gear of a set
         public DuelJudge? Judge;                                // item 12: the host-as-judge take-back for a multiplayer PvE duel (null otherwise)
     }
 
@@ -145,6 +153,158 @@ public sealed class HostLobby : Lobby
     /// <summary>Where the host keeps the one shared CO-OP run (0.8.4.3, E9, W7): set by the screen to its run store, so <see cref="RogueSession.SaveAll"/> is called after each
     /// finished fight. Null = no disk save (tests that do not check saving, or a lobby with no run). Co-op is one shared run, so only the host saves.</summary>
     public Roguelike.RunStore? RunSaves { get; set; }
+
+    // ---- [task 6.4] gear in duels and tournaments ----
+    // The host's rules, the host's pool file and the sets of each person give every wizard's gear, as ids in the plan. A guest builds the duel with the same file: it is asked whether it has
+    // it, gets it when not, and the duel begins once every guest who fights has said so (the start is then made once more from the beginning, so it uses the lobby as it is by then).
+
+    private readonly Dictionary<string, HostGear> _gearFiles = new();       // by hash, those that were read
+    private GearWait? _gearWait;
+
+    /// <summary>A start that waits for guests who do not have the gear file yet.</summary>
+    private sealed record GearWait(string Hash, HashSet<int> Awaiting, Func<string?> Again, (LobbyStep, BossMode?, TournamentRules?) Page);
+
+    private (LobbyStep, BossMode?, TournamentRules?) Page => (Now.Step, Now.Boss, Now.Tournament);
+
+    public override void WearGear(DuelGear gear)
+    {
+        ArgumentNullException.ThrowIfNull(gear);
+        lock (Gate)
+        {
+            if (IsClosed) return;
+            Mine = gear;
+            _leftOutFor = null;
+            TellLeftOut();
+        }
+    }
+
+    private HostGear? _gearNow;
+
+    /// <summary>The gear of this computer as it is now; the file is read again, at each start and not when the lobby is only shown (it takes a third of a second). Call with the lock held.</summary>
+    private HostGear ReadGear()
+    {
+        if (IsAlone) return _gearNow = new HostGear(Mine?.RunPack ?? Pack, HostGear.BuiltIn, null);
+        var bytes = GearFile?.Invoke();
+        string hash = bytes is null ? HostGear.BuiltIn : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        if (_gearFiles.TryGetValue(hash, out var known)) return _gearNow = known;
+        return _gearNow = _gearFiles[hash] = bytes is not null && RunPools.FromBytes(bytes) is { } made ? new HostGear(made.RunPack, hash, bytes) : new HostGear(Pack, HostGear.BuiltIn, null);
+    }
+
+    private IReadOnlyList<GearSet> SetsOf(int id) => id == 0 ? Mine?.Sets ?? Array.Empty<GearSet>()
+        : _guests.Values.FirstOrDefault(g => g.Id == id)?.Sets.Values.SelectMany(s => s).ToArray() ?? Array.Empty<GearSet>();
+
+    /// <summary>Whether a duel of this lobby can have gear at all; without any the file is not even read. Call with the lock held.</summary>
+    private bool AnyGear => Now.Rules.Gear && (Now.People.Any(p => SetsOf(p.Id).Count > 0) || (Now.Rules.ComputerGear && Mine is { BestFound: > 0 }));
+
+    /// <summary>Whether a start has to wait for a guest who does not have this file yet; then they are asked, and <paramref name="again"/> starts once more when all have it. Call with the lock held.</summary>
+    private bool WaitForGear(HostGear gear, IEnumerable<int> people, Func<string?> again)
+    {
+        if (gear.Bytes is null) return false;
+        var missing = _guests.Where(g => people.Contains(g.Value.Id) && !g.Value.HasGear.Contains(gear.Hash)).ToArray();
+        if (missing.Length == 0) return false;
+        _gearWait = new GearWait(gear.Hash, missing.Select(g => g.Value.Id).ToHashSet(), again, Page);
+        foreach (var (peer, guest) in missing) AskForGear(peer, guest, gear);
+        Tell(new LobbyEvent.News($"Sending the gear to {NamesOf(_gearWait.Awaiting)}."));
+        return true;
+    }
+
+    /// <summary>Once is enough: a second question before the first is settled would get a second "no", which means that the file could not be read.</summary>
+    private static void AskForGear(Peer peer, Guest guest, HostGear gear)
+    {
+        if (guest.Asked.Add(gear.Hash)) peer.Send(new NetMessage.GearFile(gear.Hash));
+    }
+
+    private string NamesOf(IEnumerable<int> ids) => string.Join(", ", Now.People.Where(p => ids.Contains(p.Id)).Select(p => p.Name));
+
+    private string? WhyGearWaits => _gearWait is { } wait && wait.Page == Page ? $"The gear is still on its way to {NamesOf(wait.Awaiting)}." : null;
+
+    /// <summary>A guest says whether they have the file. Call with the lock held.</summary>
+    private void OnHaveGear(Peer from, Guest guest, NetMessage.HaveGear answer)
+    {
+        if (_gearFiles.GetValueOrDefault(answer.Hash ?? "") is not { Bytes: { } bytes } gear) return;
+        if (answer.Has)
+        {
+            guest.HasGear.Add(gear.Hash);
+            guest.Asked.Remove(gear.Hash);
+            if (guest.WantsToWatch is { } duel) LetWatch(from, guest, duel);
+            GearCame(guest.Id, gear.Hash);
+        }
+        else if (guest.SentGear.Add(gear.Hash))
+        {
+            int id = ++_lastDuel;
+            bytes = ManglePoolBytesForTest?.Invoke(bytes) ?? bytes;
+            foreach (var chunk in RoguePoolChunks.Make(id, bytes)) from.Send(chunk);
+            from.Send(new NetMessage.GearFile(gear.Hash, id, RoguePoolChunks.Count(bytes)));
+        }
+        else
+        {
+            guest.SentGear.Remove(gear.Hash);       // another start asks and sends it once more
+            guest.Asked.Remove(gear.Hash);
+            guest.WantsToWatch = null;
+            if (_gearWait is not { } wait || wait.Hash != gear.Hash || !wait.Awaiting.Contains(guest.Id)) return;
+            _gearWait = null;
+            Tell(new LobbyEvent.News($"{NamesOf(new[] { guest.Id })} could not read the gear of your game, so it did not start. You can turn Gear off in the Sandbox Options."));
+        }
+    }
+
+    /// <summary>A guest has the file, or left: the start goes on when it was the last one. Call with the lock held.</summary>
+    private void GearCame(int id, string? hash = null)
+    {
+        if (_gearWait is not { } wait || (hash ?? wait.Hash) != wait.Hash || !wait.Awaiting.Remove(id) || wait.Awaiting.Count > 0) return;
+        _gearWait = null;
+        if (IsClosed || wait.Page != Page) return;        // the host went to another page meanwhile
+        if (wait.Again() is { } why) Tell(new LobbyEvent.News(why));
+    }
+
+    /// <summary>Lets a guest watch a duel, once they have the file of its gear. Call with the lock held.</summary>
+    private void LetWatch(Peer from, Guest guest, int duel)
+    {
+        guest.WantsToWatch = null;
+        if (guest.In is not null || !_live.TryGetValue(duel, out var seen) || IsOver(seen)) return;
+        if (seen.Gear is { Bytes: not null } gear && !guest.HasGear.Contains(gear.Hash))
+        {
+            guest.WantsToWatch = duel;
+            AskForGear(from, guest, gear);
+            return;
+        }
+        foreach (var d in _live.Values) d.Watchers.Remove(from);
+        seen.Watchers.Add(from);
+        from.Send(new NetMessage.Watching(seen.Id, seen.Plan, seen.Past.ToArray(), seen.Gear?.Hash));
+    }
+
+    /// <summary>What the pieces somebody does not wear depend on; they are looked up again only when this changes.</summary>
+    private sealed record LeftOutKey(bool On, int Level, string Schools, string? File);
+    private LeftOutKey? _leftOutFor;
+
+    /// <summary>Tells everybody which pieces of their sets the host's game does not have, for the schools they may play here. Call with the lock held.</summary>
+    private void TellLeftOut()
+    {
+        if (!AnyGear && LeftOut.Count == 0 && _guests.Values.All(g => g.LeftOut.Count == 0)) return;
+        bool on = AnyGear;
+        ContentPack? pack = null;
+        int level = Now.Boss is not null ? BossFights.Level : Now.Level;
+        IReadOnlyList<string>? New(int id, LeftOutKey? last, out LeftOutKey key)
+        {
+            var person = Now.People.FirstOrDefault(p => p.Id == id);
+            IEnumerable<string?> picked = Now.Tournament is not { } rules ? new[] { person?.School }
+                : rules.RandomWizards || rules.Draft is not null || WizardsOf(id).Count == 0 ? new string?[] { null } : WizardsOf(id).Select(w => w.School);
+            var schools = picked.Contains(null) ? DuelSetup.Schools : picked.Select(s => s!).Distinct().ToArray();
+            if (on && _gearNow is null) ReadGear();
+            key = new LeftOutKey(on, level, string.Join(",", schools), _gearNow?.Hash);
+            if (key == last) return null;
+            if (!on || person is null) return Array.Empty<string>();
+            pack ??= GearSets.PackFor(Pack, _gearNow!.RunPack);
+            return schools.SelectMany(s => GearSets.Worn(SetsOf(id), pack, s, level).LeftOut).Distinct().ToArray();
+        }
+        if (New(0, _leftOutFor, out _leftOutFor) is { } mine && !mine.SequenceEqual(LeftOut))
+        {
+            LeftOut = mine;
+            Tell(new LobbyEvent.Changed());
+        }
+        foreach (var (peer, guest) in _guests)
+            if (guest.SaidHello && New(guest.Id, guest.LeftOutFor, out guest.LeftOutFor) is { } theirs && !theirs.SequenceEqual(guest.LeftOut))
+                peer.Send(new NetMessage.GearLeftOut(guest.LeftOut = theirs));
+    }
 
     // ---- the host's person ----
 
@@ -613,13 +773,22 @@ public sealed class HostLobby : Lobby
             if (IsClosed) return "The lobby is closed.";
             if (Now.WhyNotStart() is { } why) return why;
             if (Now.IsTournamentOn) return "The tournament is still going on.";
+            if (WhyGearWaits is { } waits) return waits;
 
             var plan = Now.Plan(seed ?? Random.Shared.Next(), id => id == 0 ? MyDeck : _guests.Values.FirstOrDefault(g => g.Id == id)?.Deck);
             var me = Now.People.First(p => p.IsHost);
             plan = DuelSetup.DealRandomDecks(Pack, plan, HomeMade, place => place == me.Place && me.School is null);
+            HostGear? gear = null;
+            if (AnyGear)
+            {
+                var file = ReadGear();
+                plan = DuelSetup.Dress(Pack, plan, Now.Rules, file.RunPack, Mine?.BestFound ?? 0, place => Now.At(place) is { } p ? SetsOf(p.Id) : null);
+                if (DuelSetup.WearsGear(plan)) gear = file;
+                if (gear is not null && WaitForGear(gear, Now.People.Where(p => Now.IsPlace(p.Place)).Select(p => p.Id), () => StartDuel(seed))) return null;
+            }
             Now = Now with { People = Now.People.Select(p => p with { Ready = p.IsHost }).ToArray() };
             // Only seated people are in the duel; unseated people (E6a) stay in the lobby and may watch the live duel.
-            Begin(plan, Now.People.Where(p => Now.IsPlace(p.Place)).ToDictionary(p => p.Id, p => p.Place));
+            Begin(plan, Now.People.Where(p => Now.IsPlace(p.Place)).ToDictionary(p => p.Id, p => p.Place), gear: gear);
             return null;
         }
     }
@@ -628,10 +797,11 @@ public sealed class HostLobby : Lobby
     /// others after their start. <paramref name="rogue"/> (0.8.4.3, E9, W7): this is a shared CO-OP run fight — everything is seated exactly as any networked
     /// PvE duel, only the local start event is a <see cref="LobbyEvent.RogueFightStarting"/> instead of a <see cref="LobbyEvent.DuelStarted"/>, so the screen seats it
     /// with its duel screen and ends it with <see cref="RogueDone"/>. The non-rogue path (every existing duel/tournament/boss) is byte-identical (rogue defaults false).</summary>
-    private void Begin(DuelPlan plan, IReadOnlyDictionary<int, Seat> places, Tournament.Duel? match = null, bool rogue = false)
+    private void Begin(DuelPlan plan, IReadOnlyDictionary<int, Seat> places, Tournament.Duel? match = null, bool rogue = false, HostGear? gear = null)
     {
         if (Habits is { } habits) plan = habits.Seed(plan);       // Task 2.3: the host's record of each person rides in the plan; plans with no Hard seat come back unchanged
-        var duel = new Hosted { Id = ++_lastDuel, Plan = plan, Match = match, StillIn = places.Count, Title = TitleOf(plan), Teams = places.ToDictionary(p => p.Key, p => p.Value.Team) };
+        var duel = new Hosted { Id = ++_lastDuel, Plan = plan, Match = match, StillIn = places.Count, Title = TitleOf(plan), Teams = places.ToDictionary(p => p.Key, p => p.Value.Team),
+            Pack = rogue ? RunCards : gear is not null ? GearSets.PackFor(Pack, gear.RunPack) : Pack, Gear = gear };
         // Item 12 (host-as-judge take-back): a PvE duel gets a judge. It is the only thing that decides when a side locks, so every computer
         // resolves the same picks. PvP and single duels keep their old immediate-pick path (the sessions never send a tentative there).
         if (plan.Format == DuelFormat.PvE) duel.Judge = new DuelJudge(places.Values.ToDictionary(s => s, s => s.Team));
@@ -642,7 +812,7 @@ public sealed class HostLobby : Lobby
             if (!guest.SaidHello || !places.TryGetValue(guest.Id, out var at)) continue;
             (guest.In, guest.At) = (duel, at);
             foreach (var d in _live.Values) d.Watchers.Remove(peer);        // a duel of their own: no more watching
-            peer.Send(new NetMessage.Start(duel.Id, plan, at));
+            peer.Send(new NetMessage.Start(duel.Id, plan, at, gear?.Hash));
             peers.Add(peer);
         }
         duel.Peers = peers.ToArray();
@@ -650,7 +820,7 @@ public sealed class HostLobby : Lobby
         {
             StopWatchingLocked();
             _hosted = duel;
-            Duel = duel.Here = new NetDuel(rogue ? RunCards : Pack, duel.Id, plan, mine, m =>
+            Duel = duel.Here = new NetDuel(duel.Pack, duel.Id, plan, mine, m =>
             {
                 HostSends?.Invoke();
                 // The host's own tentative/take-back goes through the judge like a guest's (the host is a person too); everything else is
@@ -762,16 +932,28 @@ public sealed class HostLobby : Lobby
             if (Now.Tournament is not { } rules) return "This lobby plays single duels.";
             if (Now.IsTournamentOn) return "The tournament is still going on.";
             if (Now.WhyNotStart() is { } why) return why;
+            if (WhyGearWaits is { } waits) return waits;
             int draw = seed ?? Random.Shared.Next();
             // U14/E6b: a tournament's places do not matter, so EVERY person enters (seated AND unseated alike), not just the seated ones. The size is
             // the host-set one, DECOUPLED from the ≤8 duel side size (team mode: the team count; solo: the entrant count, falling back to 2×SideSize).
-            if (rules.TeamSize > 1) _tournament = StartTeams(rules, draw);
+            Tournament tournament;
+            if (rules.TeamSize > 1) tournament = StartTeams(rules, draw);
             else
             {
                 var people = Now.People.Select(p => (p.Id, p.Name, WizardsOf(p.Id))).ToArray();
                 int size = Math.Clamp(Now.TournamentSize ?? 2 * Now.SideSize, Math.Max(2, people.Length), Tournament.MaxEntrants);
-                _tournament = new Tournament(Pack, rules, Now.Format, Now.Level, Now.Difficulty, people, size, draw, HomeMade) { TurnSeconds = Now.Rules.SecondsFor(Now.Format), Stats = Now.Rules.Stats.IsDefault ? null : Now.Rules.Stats.Fit(), FastPvP = Now.Rules.FastFor(Now.Format), PetPlaces = Now.Rules.PetPlaces };
+                tournament = new Tournament(Pack, rules, Now.Format, Now.Level, Now.Difficulty, people, size, draw, HomeMade) { TurnSeconds = Now.Rules.SecondsFor(Now.Format), Stats = Now.Rules.Stats.IsDefault ? null : Now.Rules.Stats.Fit(), FastPvP = Now.Rules.FastFor(Now.Format), PetPlaces = Now.Rules.PetPlaces };
             }
+            if (AnyGear)
+            {
+                var file = ReadGear();
+                if (tournament.WearGear(Now.Rules, file.RunPack, Mine?.BestFound ?? 0, Now.People.ToDictionary(p => p.Id, p => SetsOf(p.Id))))
+                {
+                    tournament.GearFile = file;
+                    if (WaitForGear(file, Now.People.Select(p => p.Id), () => StartTournament(seed))) return null;
+                }
+            }
+            _tournament = tournament;
             // The draft phase is over: clear its start stamp (the lock now rides on the running tournament, item 14) and the draft-ready flags.
             Change(Now with { Standing = _tournament.State, DraftStartUtc = null, People = Now.People.Select(p => p with { Ready = p.IsHost, DraftReady = false }).ToArray() });
             return null;
@@ -856,14 +1038,14 @@ public sealed class HostLobby : Lobby
         }
         AddSide(match.A, 0);
         if (match.B is { } b) AddSide(b, 1);
-        if (places.Count > 0) { Begin(duel.Plan, places, duel); return; }
-        _live[++_lastDuel] = new Hosted { Id = _lastDuel, Plan = duel.Plan, Match = duel, Title = TitleOf(duel.Plan), Teams = new Dictionary<int, int>() };     // computers alone: watched from its plan
+        if (places.Count > 0) { Begin(duel.Plan, places, duel, gear: _tournament.GearFile); return; }
+        _live[++_lastDuel] = new Hosted { Id = _lastDuel, Plan = duel.Plan, Match = duel, Title = TitleOf(duel.Plan), Teams = new Dictionary<int, int>(), Pack = _tournament.Pack, Gear = _tournament.GearFile };     // computers alone: watched from its plan
 
         var tournament = _tournament;
         Task.Run(() =>
         {
             int side;
-            try { side = Tournament.Fight(Pack, duel.Plan); }
+            try { side = Tournament.Fight(tournament.Pack, duel.Plan); }
             catch (Exception) { side = new Random(duel.Plan.Seed).Next(2); }      // two computers must not stop everybody's tournament
             lock (Gate)
             {
@@ -903,6 +1085,7 @@ public sealed class HostLobby : Lobby
         Tell(new LobbyEvent.Changed());
         foreach (var (peer, guest) in _guests)
             if (guest.SaidHello) peer.Send(new NetMessage.LobbyIs(next));
+        TellLeftOut();
     }
 
     // ---- guests ----
@@ -995,12 +1178,22 @@ public sealed class HostLobby : Lobby
 
             case NetMessage.Watch w:
                 lock (Gate)
-                    if (_guests.TryGetValue(from, out var watcher) && watcher.SaidHello && watcher.In is null && _live.TryGetValue(w.Duel, out var seen) && !IsOver(seen))
+                    if (_guests.TryGetValue(from, out var watcher) && watcher.SaidHello) LetWatch(from, watcher, w.Duel);
+                break;
+
+            case NetMessage.MyGear mg:              // [task 6.4] a guest's sets; whether they may wear a piece is looked at when a duel starts
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var geared) && geared.SaidHello && DuelSetup.IsMainSchool(mg.School))
                     {
-                        foreach (var d in _live.Values) d.Watchers.Remove(from);
-                        seen.Watchers.Add(from);
-                        from.Send(new NetMessage.Watching(seen.Id, seen.Plan, seen.Past.ToArray()));
+                        geared.Sets[mg.School] = HostGear.Sane(mg.School, mg.Sets);
+                        geared.LeftOutFor = null;
+                        TellLeftOut();
                     }
+                break;
+
+            case NetMessage.HaveGear hg:
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var having) && having.SaidHello) OnHaveGear(from, having, hg);
                 break;
 
             case NetMessage.RoguePathVote rpv:      // E9/W6: a guest's vote for the next co-op node
@@ -1305,7 +1498,7 @@ public sealed class HostLobby : Lobby
         {
             if (IsClosed || _hosted is not null || !_live.TryGetValue(duel, out var seen) || IsOver(seen)) return;   // item 10: a finished duel is not watched
             StopWatchingLocked();
-            session = DuelSession.Watch(Pack, seen.Plan);
+            session = DuelSession.Watch(seen.Pack, seen.Plan);
             foreach (var m in seen.Past) FeedWatched(session, m);
             seen.HereWatch = session;
             _watched = seen;
@@ -1413,6 +1606,7 @@ public sealed class HostLobby : Lobby
             // [F1] A guest that drops DURING the pool-transfer barrier (before the run begins) simply leaves — it was never in the run. Drop it from the barrier and, if the
             // remaining present seated guests have all matched, begin; the Peer's silence-cut is the backstop for a guest that neither replies nor drops (it is cut, then removed here).
             if (_pending is { } pend && pend.Awaiting.Remove(guest.Id) && pend.Awaiting.Count == 0) CommitPending();
+            GearCame(guest.Id);
             SeatWaitingRogueFight();            // [bugfix 2026-12-17] the one the next co-op fight waited for has left: seat it for the rest
         }
         lock (Gate) foreach (var d in _live.Values) d.Watchers.Remove(peer);

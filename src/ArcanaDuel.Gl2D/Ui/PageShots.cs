@@ -35,6 +35,7 @@ public static class PageShots
         "tournament-one-life", "tournament-three-lives", "tournament-random", "tournament-draft-ready", "tournament-draft-opened", "tournament-host", "tournament-guest",
         "tournament-drawn", "tournament-round", "tournament-finished-duel", "tournament-over",
         "tournament-team-lobby", "tournament-team-standings", "tournament-team-over", "modes-lobby32", "lobby-sitout32", "tournament-lobby32", "tournament-team-lobby32",
+        "gearsets", "gearsets-high", "gearsets-lower", "gearsets-no-set", "gearsets-nothing-found",
         "run-start", "run-start-new-player", "run-start-upgrades", "run-start-gear", "run-map-start", "run-map", "run-map-mid", "run-map-boss",
         "run-map-backpack-gear-empty", "run-map-backpack-gear", "run-map-backpack-gear-hat", "run-gear-figures", "run-gear-kinds", "run-deck-editor-gear", "run-map-backpack-stats", "run-map-backpack-deck", "run-map-backpack-deck-empty", "run-map-backpack-settings", "run-map-backpack-save",
         "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-bazaar-gear", "run-event-chest-open", "run-event-dungeon-prize", "run-event-dungeon-prize-picked", "run-event-mystery", "run-event-story", "run-event-story-told", "run-event-dungeon", "run-event-mystery-ambush", "run-event-mystery-team", "run-event-mystery-pvp", "run-event-mystery-miniboss", "run-event-dungeon-elite",
@@ -156,6 +157,7 @@ public static class PageShots
         foreach (var page in LobbyPages(pack, decks)) yield return page;
         foreach (var page in TournamentPages(pack, decks)) yield return page;
         foreach (var page in TeamPages(pack, decks)) yield return page;
+        foreach (var page in RunShots.GearSetPages(temp)) yield return page;
         foreach (var page in RunShots.Pages()) yield return page;
         foreach (var page in RogueShots.Pages(Addresses, OpenHost)) yield return page;      // 0.8.4.3 E9 (P5c): the roguelike run with others
         yield return ("end-lobby", EndScene.WithCircle(new EndScreen(broken, fromLobby: true)));

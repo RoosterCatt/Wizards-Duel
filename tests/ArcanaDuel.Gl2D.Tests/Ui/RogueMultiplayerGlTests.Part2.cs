@@ -435,6 +435,7 @@ public sealed partial class RogueMultiplayerGlTests
         SetRunOn(host.Lobby!, 0, r => r with { GearWorn = set });
         Force(host, _ => { });
         Assert.True(Pump(() => (store.Find("RoosterCat")!.GearSetsWorn ?? Array.Empty<string>()).Contains($"{school}.50"), host), "the set worn was recorded");
+        Assert.True(set.ToHashSet().SetEquals(store.Find("RoosterCat")!.GearFound));      // task 6.1: and the pieces are on the list of found gear
         // The boss of the floor down: the run is over and the floor is credited.
         var boss = host.MultiView!.Me.Map.Nodes.First(n => n.Kind == EventKind.Boss);
         SetRunOn(host.Lobby!, 0, r => r with { Done = r.Done.Append(boss.Id).ToArray() });

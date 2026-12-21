@@ -26,6 +26,8 @@ internal sealed class DeckPage : Grid
     public event Action? Closed;
     /// <summary>The player wants to change this deck, one of their own.</summary>
     public event Action<Deck>? ChangeWanted;
+    /// <summary>The player wants the gearsets of this school (<see cref="GearSetPage"/>).</summary>
+    public event Action<string>? GearSetsWanted;
 
     /// <param name="level">The level the player duels at: it says which cards PvP allows.</param>
     public DeckPage(DeckBook book, ContentPack pack, string school, int level)
@@ -58,6 +60,12 @@ internal sealed class DeckPage : Grid
             _schools.Add((s, pick));
             head.Children.Add(pick);
         }
+        head.Children.Add(PageParts.Button("Gearsets", "GearSets", () => GearSetsWanted?.Invoke(_school)).With(b =>
+        {
+            b.Margin = new Thickness(18, 0, 0, 0);
+            b.VerticalAlignment = VerticalAlignment.Center;
+            b.ToolTip = "What your wizards wear in duels.";
+        }));
         SetColumnSpan(head, 2);
         Children.Add(head);
 

@@ -103,6 +103,63 @@ public sealed class RogueF3LoopbackTests : IDisposable
     private static int Coll(Lobby l, int player, string id) => l.RogueState!.RunOf(player).Collection.GetValueOrDefault(id);
     private static bool InBag(Lobby l, int player, string id) => l.RogueState!.RunOf(player).GearBag.Contains(id);
 
+    // ---- 0.8.4.4, task 6.1: the gear found, on each computer for its own player ----
+
+    [Fact]
+    public async Task Gear_bought_in_a_party_is_found_by_its_buyer_only_even_when_it_was_sold_again()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "wd-found-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (host, ben) = await StartRun(7);
+            await WalkTo(host, ben, r => r.ViewFor(0).NodeKind == EventKind.Bazaar && r.ViewFor(0).Shop!.Gear.Count > 0 && r.ViewFor(1).Shop!.Gear.Count > 0, "a bazaar with gear for both");
+            foreach (var lobby in new Lobby[] { host, ben })
+            {
+                lobby.RogueState!.GiveGoldForTest(0, 100000);
+                lobby.RogueState!.GiveGoldForTest(1, 100000);
+            }
+            string mine = host.RogueState!.ViewFor(0).Shop!.Gear[0];
+            string his = ben.RogueState!.ViewFor(1).Shop!.Gear.First(g => g != mine);
+            // Each buys one piece and sells it again: no piece is left in either run, on either computer.
+            host.PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyGear + mine);
+            host.PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + mine);
+            ben.PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyGear + his);
+            ben.PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + his);
+            await Until(() => new Lobby[] { host, ben }.All(l => l.RogueState!.RunOf(0).GearFound.Contains(mine) && l.RogueState!.RunOf(1).GearFound.Contains(his)
+                && !InBag(l, 0, mine) && !InBag(l, 1, his)), "both deals are on both computers");
+
+            var (hosts, bens) = (new PlayerStore(Path.Combine(folder, "host")), new PlayerStore(Path.Combine(folder, "ben")));
+            var me = host.RecordLocalRunBadges(hosts, hosts.SignIn("Hosty", out _)!, Pack);
+            var him = ben.RecordLocalRunBadges(bens, bens.SignIn("Ben", out _)!, Pack);
+            Assert.Equal(new[] { mine }, me.GearFound);
+            Assert.Equal(new[] { his }, him.GearFound);
+            Assert.Equal(new[] { mine }, hosts.Find("Hosty")!.GearFound);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public async Task Gear_of_a_competitive_run_is_found_by_its_own_player()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "wd-found-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var host = Host();
+            var ben = await Guest(host, "Ben", "ice");
+            host.GoTo(LobbyStep.Roguelike);
+            host.SetRoguelike(RoguelikeMode.Competitive);
+            await Until(() => ben.State.Roguelike == RoguelikeMode.Competitive, "Ben sees competitive");
+            Assert.Null(host.StartRoguelike(null, seed: 7));
+            await Until(() => host.ContestState is not null && ben.ContestState is not null, "both build the contest");
+            host.ReportProgress(-1, new PlayerScore(), RunGear.Take(host.ContestState!.RunOf(0), "gear.mine"));
+            await Until(() => ben.ContestState!.RunOf(0).GearFound.Contains("gear.mine"), "the report reached Ben");
+            var (hosts, bens) = (new PlayerStore(Path.Combine(folder, "host")), new PlayerStore(Path.Combine(folder, "ben")));
+            Assert.Equal(new[] { "gear.mine" }, host.RecordLocalRunBadges(hosts, hosts.SignIn("Hosty", out _)!, Pack).GearFound);
+            Assert.Empty(ben.RecordLocalRunBadges(bens, bens.SignIn("Ben", out _)!, Pack).GearFound);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
     // ---- G7: deck edit lands on every computer ----
 
     [Fact]

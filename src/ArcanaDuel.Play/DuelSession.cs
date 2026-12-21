@@ -212,7 +212,7 @@ public sealed class DuelSession : IDisposable
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(choices);
 
-        return Start(pack, DuelSetup.PlanFor(pack, choices), new Seat(0, 0), link: null);
+        return Start(WithGear(pack, choices.Gear), DuelSetup.PlanFor(pack, choices), new Seat(0, 0), link: null);
     }
 
     /// <summary>Builds the 4 against 8 boss fight (boss-4v8.md) for the player in place (0, 0) and starts the engine thread.</summary>
@@ -221,8 +221,10 @@ public sealed class DuelSession : IDisposable
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(choices);
 
-        return Start(pack, BossFights.PlanFor(pack, choices), new Seat(0, 0), link: null);
+        return Start(WithGear(pack, choices.Gear), BossFights.PlanFor(pack, choices), new Seat(0, 0), link: null);
     }
+
+    private static ContentPack WithGear(ContentPack pack, DuelGear? gear) => gear is null ? pack : GearSets.PackFor(pack, gear.RunPack);
 
     /// <summary>Builds the duel of a roguelike run (<c>RunDuels</c>: the player is place (0, 0), everybody else a computer) and starts the engine thread.</summary>
     public static DuelSession Start(ContentPack pack, Roguelike.RunDuelPlan run)
@@ -260,7 +262,7 @@ public sealed class DuelSession : IDisposable
     public Replay Record(string title, string version)
     {
         lock (_gate)
-            return new Replay(version, Replay.StampNow, title, DateTime.UtcNow, _plan, _own, _moves.ToArray());
+            return new Replay(version, Replay.StampNow, title, DateTime.UtcNow, _plan, _own, _moves.ToArray()) { Gear = Replay.WornIn(_pack, _plan) };
     }
 
     /// <summary>True for a duel somebody here only watches.</summary>

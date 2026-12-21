@@ -28,6 +28,7 @@ public sealed class RulesPage : ScreenPage
     private readonly List<(bool On, PickButton Pick)> report = new();
     private readonly List<(bool On, PickButton Pick)> pets = new();
     private readonly List<(bool On, PickButton Pick)> cheats = new();
+    private readonly List<(bool On, PickButton Pick)> gear = new(), computerGear = new();
     private readonly BackpackTab rulesTab, statsTab;
     private readonly StickerBorder bag;
     private readonly Element rulesBody, statsBody;
@@ -153,6 +154,10 @@ public sealed class RulesPage : ScreenPage
     /// <summary>The On or Off board of the pet places (0.8.4.1, item 8a).</summary>
     internal PickButton PetPick(bool on) => pets.Single(f => f.On == on).Pick;
 
+    /// <summary>The On or Off board of "Gear" and of "Gear for computer wizards" (task 6.4).</summary>
+    internal PickButton GearPick(bool on) => gear.Single(f => f.On == on).Pick;
+    internal PickButton ComputerGearPick(bool on) => computerGear.Single(f => f.On == on).Pick;
+
     /// <summary>The On or Off board of the boss cheats (task 5.5).</summary>
     internal PickButton CheatsPick(bool on) => cheats.Single(f => f.On == on).Pick;
 
@@ -174,10 +179,24 @@ public sealed class RulesPage : ScreenPage
         body.Children.Add(Row(true, "In PvE"));
         body.Children.Add(Row(false, "In PvP"));
 
+        // The switches stand two beside each other (task 6.4): one under the other the page would shrink too much to read on a small window.
+        var switches = new Grid();
+        foreach (double share in new[] { 1.0, 1.0 }) switches.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star) });
+        var cells = Enumerable.Range(0, 6).Select(i =>
+        {
+            if (i % 2 == 0) switches.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var cell = new StackPanel { Margin = new Thickness(i % 2 * 14, 0, (1 - i % 2) * 14, 0) };
+            Grid.SetRow(cell, i / 2);
+            Grid.SetColumn(cell, i % 2);
+            switches.Children.Add(cell);
+            return cell;
+        }).ToArray();
+        body.Children.Add(switches);
+
         var fastHead = PageParts.Text("Fast PvP", 20, Sketch.Heading, bold: true, bottom: 6);
         fastHead.Margin = new Thickness(0, 18, 0, 6);
-        body.Children.Add(fastHead);
-        body.Children.Add(PageParts.Text("In duels against people, every attack has 20% more pierce, and damage grows by 10% each round, " +
+        cells[0].Children.Add(fastHead);
+        cells[0].Children.Add(PageParts.Text("In duels against people, every attack has 20% more pierce, and damage grows by 10% each round, " +
             "up to 200%. Healing stays as it is.", 16, bottom: 10));
         var fastRow = new WrapPanel();
         foreach (bool on in new[] { false, true })
@@ -196,12 +215,12 @@ public sealed class RulesPage : ScreenPage
             fast.Add((o, pick));
             fastRow.Children.Add(pick);
         }
-        body.Children.Add(fastRow);
+        cells[0].Children.Add(fastRow);
 
         var reportHead = PageParts.Text("Battle report", 20, Sketch.Heading, bold: true, bottom: 6);
         reportHead.Margin = new Thickness(0, 18, 0, 6);
-        body.Children.Add(reportHead);
-        body.Children.Add(PageParts.Text("After a duel, show what each wizard did: damage, healing, the biggest hit, who was knocked out, " +
+        cells[1].Children.Add(reportHead);
+        cells[1].Children.Add(PageParts.Text("After a duel, show what each wizard did: damage, healing, the biggest hit, who was knocked out, " +
             "and who did the most.", 16, bottom: 10));
         var reportRow = new WrapPanel();
         foreach (bool on in new[] { false, true })
@@ -220,12 +239,12 @@ public sealed class RulesPage : ScreenPage
             report.Add((o, pick));
             reportRow.Children.Add(pick);
         }
-        body.Children.Add(reportRow);
+        cells[1].Children.Add(reportRow);
 
         var petHead = PageParts.Text("Minion places", 20, Sketch.Heading, bold: true, bottom: 6);
         petHead.Margin = new Thickness(0, 18, 0, 6);
-        body.Children.Add(petHead);
-        body.Children.Add(PageParts.Text("With this on, a minion stands just behind its wizard on a place of its own, so full sides (4 against 4, 8 against 8) can have minions too. " +
+        cells[2].Children.Add(petHead);
+        cells[2].Children.Add(PageParts.Text("With this on, a minion stands just behind its wizard on a place of its own, so full sides (4 against 4, 8 against 8) can have minions too. " +
             "A Myth wizard has it beside its three on the free places.", 16, bottom: 10));
         var petRow = new WrapPanel();
         foreach (bool on in new[] { false, true })
@@ -244,12 +263,12 @@ public sealed class RulesPage : ScreenPage
             pets.Add((o, pick));
             petRow.Children.Add(pick);
         }
-        body.Children.Add(petRow);
+        cells[2].Children.Add(petRow);
 
         var cheatHead = PageParts.Text("Boss cheats", 20, Sketch.Heading, bold: true, bottom: 6);
         cheatHead.Margin = new Thickness(0, 18, 0, 6);
-        body.Children.Add(cheatHead);
-        body.Children.Add(PageParts.Text("Bosses cheat: they answer what you do out of turn and for nothing. With this off no boss cheats, in boss fights and in the Roguelike, but that fight or run earns no badge. A run keeps what it started with.", 16, bottom: 10));
+        cells[3].Children.Add(cheatHead);
+        cells[3].Children.Add(PageParts.Text("Bosses cheat: they answer what you do out of turn and for nothing. With this off no boss cheats, in boss fights and in the Roguelike, but that fight or run earns no badge. A run keeps what it started with.", 16, bottom: 10));
         var cheatRow = new WrapPanel();
         foreach (bool on in new[] { false, true })
         {
@@ -267,8 +286,39 @@ public sealed class RulesPage : ScreenPage
             cheats.Add((o, pick));
             cheatRow.Children.Add(pick);
         }
-        body.Children.Add(cheatRow);
+        cells[3].Children.Add(cheatRow);
+
+        AddSwitch(cells[4], "Gear", "You wear the gear of your gearset in duels, boss fights and tournaments. With this off nobody wears any, computer wizards included. The Roguelike keeps its own gear.",
+            gear, "People wear their gearsets.", "Nobody wears gear.", (r, on) => r with { Gear = on });
+        AddSwitch(cells[5], "Gear for computer wizards", "Computer wizards wear gear too: a drawn set for the level of the duel, never of a higher level than the best piece you have found. The bosses keep what they have.",
+            computerGear, "Computer wizards wear gear too.", "Computer wizards wear no gear.", (r, on) => r with { ComputerGear = on });
         return body;
+    }
+
+    /// <summary>A heading, what it does, and an Off and an On board (task 6.4).</summary>
+    private void AddSwitch(Panel body, string heading, string words, List<(bool On, PickButton Pick)> picks, string tipOn, string tipOff, Func<GameRules, bool, GameRules> set)
+    {
+        var head = PageParts.Text(heading, 20, Sketch.Heading, bold: true, bottom: 6);
+        head.Margin = new Thickness(0, 18, 0, 6);
+        body.Children.Add(head);
+        body.Children.Add(PageParts.Text(words, 16, bottom: 10));
+        var row = new WrapPanel();
+        foreach (bool on in new[] { false, true })
+        {
+            bool o = on;
+            var pick = new PickButton(o ? "On" : "Off", minWidth: 70, tip: o ? tipOn : tipOff) { Margin = new Thickness(0, 0, 6, 6) };
+            pick.Tapped += () =>
+            {
+                if (readOnly) return;
+                rules = set(rules, o);
+                Refresh();
+                Changed?.Invoke(rules);
+            };
+            if (readOnly) Lock(pick);
+            picks.Add((o, pick));
+            row.Children.Add(pick);
+        }
+        body.Children.Add(row);
     }
 
     private Element StatsBody()
@@ -357,6 +407,8 @@ public sealed class RulesPage : ScreenPage
         foreach (var (on, pick) in report) pick.On = on == rules.ShowBattleReport;
         foreach (var (on, pick) in pets) pick.On = on == rules.PetPlaces;
         foreach (var (on, pick) in cheats) pick.On = on == rules.BossCheats;
+        foreach (var (on, pick) in gear) pick.On = on == rules.Gear;
+        foreach (var (on, pick) in computerGear) pick.On = on == rules.ComputerGear;
     }
 
     /// <summary>A tab of the bag: a picture and a word. The chosen one is the colour of the panel and joins it; the others are dark wood.</summary>

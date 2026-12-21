@@ -74,6 +74,12 @@ public sealed class ScrollViewer : Element
     /// <summary>How many pixels the content is scrolled down from the top.</summary>
     public double VerticalOffset { get; private set; }
 
+    public void ScrollToTop()
+    {
+        VerticalOffset = 0;
+        OwnerHost?.InvalidateLayout();
+    }
+
     public double BarWidth { get; set; } = 12;
     public Brush TrackBrush { get; set; } = SolidColorBrush.Hex("#5a3a16");
     public Brush ThumbBrush { get; set; } = SolidColorBrush.Hex("#9c8248");

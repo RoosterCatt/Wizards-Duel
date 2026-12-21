@@ -229,7 +229,13 @@ public sealed partial class AppRouter
         else Sketch.Ask(root, "Roguelike", "The new run could not be saved, so it will not be there to continue.", answered: _ => ShowRunMap());
     }
 
-    private bool SaveRun() => run is not null && player is not null && RogueStore.Save(player.Name, run);
+    private bool SaveRun()
+    {
+        if (run is null || player is null) return false;
+        bool saved = RogueStore.Save(player.Name, run);
+        player = players.Find(player.Name) ?? player;          // the save may have put gear the run found, or a set it wears, in the player's file
+        return saved;
+    }
 
     /// <summary>U40: with the setting "Keep a copy of the run save at every reward pick" on, writes a timestamped COPY of the run as it is after the pick (beside the live save, never over it; the newest
     /// <see cref="RunStore.MaxCopies"/> are kept). Off (the default): does nothing. A copy that cannot be written never stops the run. The twin of the WPF <c>KeepCopyOfPick</c>.</summary>

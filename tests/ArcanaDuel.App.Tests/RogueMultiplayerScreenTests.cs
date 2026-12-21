@@ -467,6 +467,33 @@ public sealed class RogueMultiplayerScreenTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Gear_found_in_a_party_run_is_listed_on_the_computer_of_its_own_wizard_only() => Sta.Run(() =>
+    {
+        // 0.8.4.4, task 6.1: the first news of the run after the piece came puts it in the file, not only the end of the step.
+        var (host, guest) = JoinedOnTheRoguelikePage(RoguelikeMode.Coop);
+        try
+        {
+            Press(host, "StartRun");
+            Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait), "both windows open with the start pack");
+            foreach (var w in new[] { host, guest }) Press(w, "RewardTakeAll");
+            Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait), "both windows show the party's map");
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            foreach (var w in new[] { host, guest })
+            {
+                var session = typeof(Lobby).GetProperty("RogueState", Hidden)!.GetValue(w.Lobby)!;
+                object zed = ((System.Collections.IEnumerable)typeof(RogueSession).GetField("_party", Hidden)!.GetValue(session)!).Cast<object>().First();       // the host's wizard, on both computers
+                var run = zed.GetType().GetProperty("Run")!;
+                run.SetValue(zed, RunGear.Take((Run)run.GetValue(zed)!, "gear.mine"));
+                w.OnRogueEvent(new LobbyEvent.RogueChanged(((RogueSession)session).ViewFor(w.Lobby!.MyId)));
+            }
+            Assert.Equal(new[] { "gear.mine" }, new PlayerStore(Path.Combine(_root, "one", "players")).Find("RoosterCat")!.GearFound);
+            Assert.Equal(new[] { "gear.mine" }, host.Player!.GearFound);
+            Assert.Empty(new PlayerStore(Path.Combine(_root, "two", "players")).Find("Ben")!.GearFound);
+        }
+        finally { guest.SaveAndClose(); host.SaveAndClose(); }
+    });
+
     // ---------------------------------------------------------------- [F1/W2] the host's pool file drives the online run
 
     // A pool fixture that MOVES a real card off its shipped lane and carries a gear pool row: RunPools.Of(pack).HasGearPools is true (the built-in Pack has neither).

@@ -30,6 +30,8 @@ public sealed partial class AppRouter
         RunStart, RunMap, RunEvent, RunReward, RunOver,
         /// <summary>The roguelike page of a lobby (0.8.4.3, E9) and the boards of a run with others (waits, boons, standings, party, node pages).</summary>
         RogueLobby, RogueBoard,
+        /// <summary>What a wizard wears in duels (0.8.4.4), opened from the decks.</summary>
+        GearSets,
     }
 
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -128,6 +130,7 @@ public sealed partial class AppRouter
         CardPage => Route.Cards,
         DeckPage => Route.Decks,
         DeckEditor => Route.DeckEditor,
+        GearSetPage => Route.GearSets,
         StatsPage => Route.Stats,
         BadgesPage => Route.Badges,
         BossPage => Route.Bosses,
@@ -408,6 +411,7 @@ public sealed partial class AppRouter
         var book = decks;
         var page = new DeckPage(book, SoloPack, school, level);   // [E7c] solo deck management/checks: live card levels
         page.Closed += back;
+        page.GearSetsWanted += of => ShowGearSets(of, level, back);
         page.ChangeWanted += deck =>
         {
             var editor = new DeckEditor(book, SoloPack, deck, level);
@@ -514,7 +518,7 @@ public sealed partial class AppRouter
                 Rules = settings.Rules, PlayerName = player?.Name, HomeMade = decks?.HomeMade,
                 Deck = decks?.Chosen(choices.School) ?? choices.Deck,
                 PlayerBadge = player is null ? null : Badges.Worn(player)?.Name,
-                PlayerLook = player is null ? null : Badges.WornLook(player, choices.School)?.Id,
+                PlayerLook = player is null ? null : Badges.WornLook(player, choices.School)?.Id, Gear = MyGear,
             });
         }
         catch (Exception ex)
@@ -524,6 +528,16 @@ public sealed partial class AppRouter
         }
         inBossFight = true;
         ShowDuel(started);
+    }
+
+    /// <summary>[task 6.4] The gear of the player for a duel or a lobby. null = the run pack, which reads the pool file, is not even asked: no gear is found.</summary>
+    private DuelGear? MyGear => player is { GearFound.Count: > 0 } me ? DuelGear.Of(me, RunPack) : null;
+
+    /// <summary>Tells a lobby what the player wears, whenever the lobby is shown: the sets may just have changed.</summary>
+    private void WearGearIn(Lobby shown)
+    {
+        shown.GearFile = () => RoguePoolBytes;
+        if (player is { } me) shown.WearGear(MyGear ?? new DuelGear(Pack, Array.Empty<GearSet>(), 0));
     }
 
     // ---------------------------------------------------------------- the duel
@@ -537,7 +551,7 @@ public sealed partial class AppRouter
 
         DisposeSession();
         DuelSession started;
-        try { started = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = settings.Rules, PlayerName = player?.Name, Decks = decks?.ChosenDecks, HomeMade = decks?.HomeMade, PlayerHabit = player is null ? null : habits.PriorForPlan(player.Name) }); }   // [E7c] solo practice duel: live card levels
+        try { started = DuelSession.Start(SoloPack, Dressed(choices) with { Rules = settings.Rules, PlayerName = player?.Name, Decks = decks?.ChosenDecks, HomeMade = decks?.HomeMade, PlayerHabit = player is null ? null : habits.PriorForPlan(player.Name), Gear = MyGear }); }   // [E7c] solo practice duel: live card levels
         catch (Exception ex)
         {
             Fail("Could not start the duel.", ex);
@@ -934,6 +948,7 @@ public sealed partial class AppRouter
     private void ShowLobby()
     {
         if (lobby is HostLobby host && decks is not null) host.HomeMade = decks.HomeMade;    // they may just have changed a deck
+        if (lobby is { } geared) WearGearIn(geared);
         MatchLobbyPage();
         lobbyScreen!.Refresh();
         Show(lobbyScreen);

@@ -105,6 +105,7 @@ internal sealed partial class MainWindow
         TakeView(view);
         if (view.Mode == RoguelikeMode.Competitive && view.Scores.FirstOrDefault(s => s.Id == MyId) is { } mine)
             _mScore = _mScore with { PvPWins = mine.Score.PvPWins };      // the PvP wins are the contest's: a report must not wipe them
+        RecordRunBadges();          // [task 6.1] gear bought or won counts as found at once, as in the Linux version
     }
 
     /// <summary>The page on the screen builds again from the newest view (the scoreboard moved), or the map redraws its side.</summary>

@@ -274,6 +274,8 @@ internal sealed class TournamentScreen : LobbyPage
             rulesBody.Children.Add(PageParts.Text(_host is not null ? "The rules are locked until the tournament is over." : "The host chooses the rules.", 14));
         }
 
+        if (_lobby.GearWords is { } gear) rulesBody.Children.Add(PageParts.Text(gear, 15, Palette.Paper, 5).With(t => t.TextWrapping = TextWrapping.Wrap));       // task 6.4
+
         var (mine, body) = PageParts.Panel(rules.Draft is not null ? "Your draft" : rules.RandomWizards ? "Random wizards" : rules.Lives == 1 ? "Your wizard" : "Your three wizards", 792);
         if (rules.Draft is { } draft)
         {

@@ -45,6 +45,16 @@ public sealed record GameRules
 
     /// <summary>What a lobby says when the host has turned boss cheats off; null when they are on.</summary>
     public string? CheatsOffWords => BossCheats ? null : "Boss cheats are off: the bosses do not cheat, and no badge is earned.";
+
+    /// <summary>"Gear" (user, N-q24): people wear their gearset (<see cref="GearSets"/>) in duels, boss fights and tournaments. On by default, also for a file of before. Off = no gear for anybody,
+    /// computer wizards included. A Roguelike run keeps its own gear either way. Online the host's counts.</summary>
+    public bool Gear { get; init; } = true;
+
+    /// <summary>"Gear for computer wizards" (user, N-q24, N-q26): they wear a set too (<see cref="DuelSetup.ComputerGear"/>). Off by default; nothing while <see cref="Gear"/> is off.</summary>
+    public bool ComputerGear { get; init; }
+
+    /// <summary>What a lobby says when the host has turned gear off; null when it is on.</summary>
+    public string? GearOffWords => Gear ? null : "Gear is off: nobody wears any.";
 }
 
 /// <summary>
@@ -151,6 +161,7 @@ public sealed record Settings
             {
                 ["pveSeconds"] = Rules.PvESeconds, ["pvpSeconds"] = Rules.PvPSeconds, ["fastPvp"] = Rules.FastPvP,
                 ["showBattleReport"] = Rules.ShowBattleReport, ["petPlaces"] = Rules.PetPlaces, ["bossCheats"] = Rules.BossCheats,
+                ["gear"] = Rules.Gear, ["computerGear"] = Rules.ComputerGear,
                 ["stats"] = new JsonObject(WizardStats.Sliders.Select(s => KeyValuePair.Create(Camel(s.Id), (JsonNode?)s.Get(Rules.Stats)))),
             },
             ["tournament"] = new JsonObject
@@ -264,6 +275,7 @@ public sealed record Settings
                 ShowBattleReport = r.TryGetProperty("showBattleReport", out var rep) && rep.ValueKind is JsonValueKind.True or JsonValueKind.False ? rep.GetBoolean() : game.ShowBattleReport,
                 PetPlaces = r.TryGetProperty("petPlaces", out var pets) && pets.ValueKind is JsonValueKind.True or JsonValueKind.False ? pets.GetBoolean() : game.PetPlaces,
                 BossCheats = Bool(r, "bossCheats") ?? game.BossCheats,
+                Gear = Bool(r, "gear") ?? game.Gear, ComputerGear = Bool(r, "computerGear") ?? game.ComputerGear,
                 Stats = r.TryGetProperty("stats", out var st) && st.ValueKind == JsonValueKind.Object
                     ? WizardStats.Sliders.Aggregate(new WizardStats(), (s, slider) =>
                         Int(st, Camel(slider.Id)) is { } v && v >= slider.Min && v <= slider.Max ? slider.Set(s, v) : s)

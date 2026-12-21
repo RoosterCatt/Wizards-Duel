@@ -32,6 +32,8 @@ public sealed class DeckPage : ScreenPage
     public event Action? Closed;
     /// <summary>The player wants to change this deck, one of their own.</summary>
     public event Action<Deck>? ChangeWanted;
+    /// <summary>The player wants the gearsets of this school (<see cref="GearSetPage"/>).</summary>
+    public event Action<string>? GearSetsWanted;
 
     /// <param name="level">The level the player duels at: it says which cards PvP allows.</param>
     public DeckPage(DeckBook book, ContentPack pack, string school, int level)
@@ -67,6 +69,11 @@ public sealed class DeckPage : ScreenPage
             _schools.Add((s, pick));
             head.Children.Add(pick);
         }
+        GearSetsButton = PageParts.Button("Gearsets", () => GearSetsWanted?.Invoke(_school));
+        GearSetsButton.Margin = new Thickness(18, 0, 0, 0);
+        GearSetsButton.VerticalAlignment = VerticalAlignment.Center;
+        GearSetsButton.ToolTip = "What your wizards wear in duels.";
+        head.Children.Add(GearSetsButton);
         Grid.SetColumnSpan(head, 2);
         Body.Children.Add(head);
 
@@ -89,6 +96,9 @@ public sealed class DeckPage : ScreenPage
 
     /// <summary>The Back board.</summary>
     public ActionButton BackButton { get; }
+
+    /// <summary>The board to the gearsets.</summary>
+    internal ActionButton GearSetsButton { get; }
 
     /// <summary>The boards of the head, one per school, in the order of <see cref="Palette.SchoolOrder"/>.</summary>
     internal IReadOnlyList<(string School, PickButton Pick)> SchoolPicks => _schools;

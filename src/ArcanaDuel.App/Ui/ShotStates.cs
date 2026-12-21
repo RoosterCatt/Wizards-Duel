@@ -1,6 +1,7 @@
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.App.Ui;
 
@@ -117,6 +118,25 @@ internal static class ShotStates
             YourTurn: true, Selected: null, Array.Empty<Seat>(),
             "Your turn. Pick a card, draw treasure, or pass.",
             new[] { LogLine.Plain("Round 3."), LogLine.Plain("Your turn.") });
+    }
+
+    /// <summary>The pack of the gearset pages (task 6.3).</summary>
+    public static ArcanaDuel.Content.ContentPack GearPack { get; } = GearSets.PackFor(ArcanaDuel.Content.SampleContent.StarterPack,
+        RunPools.FromBytes(ArcanaDuel.Content.SampleContent.DefaultRoguePoolBytes)!.Value.RunPack);
+
+    /// <summary>A player who has found 40 hats, the ones with the longest names among them, and a few pieces of every other slot, with a full fire set at level 50 and at level 180.</summary>
+    public static Player GearSetPlayer(PlayerStore store)
+    {
+        var fire = GearPack.Gear.Where(g => RunGear.IsReal(g) && RunGear.FitsSchool(g, "fire") && g.ItemCards.All(c => GearPack.Spells.Any(s => s.Id == c.SpellId))).ToArray();
+        Gear[] Best(int level) => RunGear.Slots.Select(slot => fire.Where(g => g.Slot == slot && g.Level <= level).OrderByDescending(g => g.Level).ThenByDescending(g => g.SchoolOnly)
+            .ThenByDescending(g => GearText.Stats(g).Count).ThenBy(g => g.Id, StringComparer.Ordinal).First()).ToArray();
+        var (fifty, top) = (Best(50), Best(180));
+        var hats = fire.Where(g => g.Slot == "hat" && g.Level <= 50).OrderByDescending(g => g.Name.Length).ThenBy(g => g.Id, StringComparer.Ordinal).Take(40);
+        var more = RunGear.Slots.Skip(1).SelectMany(slot => fire.Where(g => g.Slot == slot && g.Level is 30 or 40 or 100).Take(4));
+        var player = store.Found(store.SignIn("RoosterCat", out _)!, fifty.Concat(top).Concat(hats).Concat(more).Select(g => g.Id), out _);
+        foreach (var (level, pieces) in new[] { (50, fifty), (180, top) })
+            player = store.SaveGearSet(player, new GearSet("fire", level, pieces.ToDictionary(g => g.Slot, g => g.Id)), out _);
+        return player;
     }
 
     public static Shot Big3v3()

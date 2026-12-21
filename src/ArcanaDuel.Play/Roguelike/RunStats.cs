@@ -70,9 +70,15 @@ public sealed record RunStats(
             GearIds = RunGear.WornIds(run, pack),
             ItemCardsOff = RunGear.ItemsOff(run),
         };
-        var foe = new SeatPlan(run.School) { Level = run.Level };
-        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, run.At ?? 0, "stats"),
-            new[] { player }, new[] { foe }) { Level = run.Level };
+        return Of(player, RunSeeds.For(run.Seed, run.Arc, run.At ?? 0, "stats"), pack);
+    }
+
+    /// <summary>The same for any seat of a duel (the gearset page, <see cref="GearSetEditor"/>). <paramref name="player"/> has a level.</summary>
+    internal static RunStats Of(SeatPlan player, int seed, ContentPack pack)
+    {
+        var foe = new SeatPlan(player.School) { Level = player.Level };
+        var plan = new DuelPlan(DuelFormat.PvE, seed,
+            new[] { player }, new[] { foe }) { Level = player.Level!.Value };
 
         var wizard = DuelSetup.Build(pack, plan, new Seat(0, 0),
             _ => new GreedyAiController(Array.Empty<Spell>())).State.TeamA[0];

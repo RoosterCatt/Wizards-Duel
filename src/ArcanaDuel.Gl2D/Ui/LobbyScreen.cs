@@ -48,6 +48,7 @@ public sealed class LobbyScreen : LobbyPage
     // The ordinary-rules groups, hidden while a boss fight is on (its rules are fixed: PvE, 4 wizards, level 150, standard computers).
     private StackPanel? _formatGroup, _sizeGroup, _levelGroup, _computerGroup;
     private readonly TextBlock _rules = PageParts.Text("", 17, Palette.Paper);
+    private readonly TextBlock _gear = PageParts.Text("", 15, Palette.Paper, 6);       // task 6.4: gear is off, or which pieces are left out; hidden when there is nothing to say
     private readonly TextBlock _hint = PageParts.Text("", 16);
     private readonly ActionButton _go;
     private readonly Action _goClick;
@@ -168,6 +169,8 @@ public sealed class LobbyScreen : LobbyPage
 
         var strip = new StackPanel();
         strip.Children.Add(schools);
+        (_gear.HorizontalAlignment, _gear.MaxWidth, _gear.TextWrapping) = (HorizontalAlignment.Center, 1000, TextWrapping.Wrap);
+        strip.Children.Add(_gear);
         strip.Children.Add(row);
         var bar = BarOf(strip, new Thickness(16, 8, 16, 12));
         Grid.SetRow(bar, 3);
@@ -272,6 +275,7 @@ public sealed class LobbyScreen : LobbyPage
 
     /// <summary>The rules in words ("PvE, 1 a side, level 50, easy computer wizards" or "Boss fight (Challenge), 4 wizards vs 8 bosses, level 150").</summary>
     internal string RulesText => _rules.Text;
+    internal string GearText => _gear.Visibility == Visibility.Visible ? _gear.Text : "";
 
     /// <summary>The character ids of the bosses shown on the other side now (mode-correct, e.g. <c>boss.death.challenge</c>); empty when it is an ordinary lobby.</summary>
     internal IReadOnlyList<string> BossSideIds => _bossSideIds;
@@ -361,6 +365,9 @@ public sealed class LobbyScreen : LobbyPage
             ? $"Boss fight ({rulesMode}), {BossFights.Wizards} wizards vs {BossFights.Schools.Count} bosses, level {BossFights.Level}" + (state.Rules.CheatsOffWords is { } off ? $". {off}" : "")
             : choosingBoss ? "Boss fights: the host is choosing one."
             : $"{(state.Format == DuelFormat.PvE ? "PvE" : "PvP")}, {state.SideSize} a side, level {state.Level}, {state.Difficulty.ToString().ToLowerInvariant()} computer wizards");
+        string? gear = _lobby.GearWords;
+        PageParts.Say(_gear, gear ?? "");
+        _gear.Visibility = gear is null ? Visibility.Collapsed : Visibility.Visible;
 
         if (_host is not null)
         {

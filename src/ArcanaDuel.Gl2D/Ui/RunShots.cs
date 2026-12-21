@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Ui;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -16,6 +17,19 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// pieces in its bag.</summary>
 internal static class RunShots
 {
+    /// <summary>[0.8.4.4, task 6.3] The gearset page: a full set, the highest one, an empty level that wears a lower set, one without any set, and a player who has found nothing.</summary>
+    public static IEnumerable<(string Name, Element Page)> GearSetPages(string folder)
+    {
+        var store = new PlayerStore(System.IO.Path.Combine(folder, "gearsets"));
+        var player = ShotStates.GearSetPlayer(store);
+        GearSetPage At(string school, int level) => new(store, player, ShotStates.GearPack, school, level);
+        yield return ("gearsets", At("fire", 50));
+        yield return ("gearsets-high", At("fire", 180));
+        yield return ("gearsets-lower", At("fire", 100));
+        yield return ("gearsets-no-set", At("ice", 10));
+        yield return ("gearsets-nothing-found", new GearSetPage(store, store.SignIn("Ben", out _), ShotStates.GearPack, "fire", 50));
+    }
+
     public static IEnumerable<(string Name, Element Page)> Pages()
     {
         var pack = RunPools.FromBytes(SampleContent.DefaultRoguePoolBytes)!.Value.RunPack;          // what a run is played with: the gear of both kinds

@@ -49,6 +49,10 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(RogueGo), "roguego")]
 [JsonDerivedType(typeof(RogueAbort), "rogueabort")]
 [JsonDerivedType(typeof(RogueVoteSeen), "roguevoteseen")]
+[JsonDerivedType(typeof(MyGear), "mygear")]
+[JsonDerivedType(typeof(GearFile), "gearfile")]
+[JsonDerivedType(typeof(HaveGear), "havegear")]
+[JsonDerivedType(typeof(GearLeftOut), "gearleftout")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -62,7 +66,8 @@ internal abstract record NetMessage
     /// <summary>Guest to host: how I want to stand in the lobby, and my deck. Only the host gets it; the others see it when the duel starts.
     /// <paramref name="DraftReady"/>: in a draft, this person has picked all their packs (user, 0.8.4.1, item 7).</summary>
     public sealed record Pick(string? School, Seat Place, bool Ready, Deck? Deck = null, IReadOnlyList<WizardChoice>? Wizards = null, bool DraftReady = false, int? Team = null) : NetMessage;
-    public sealed record Start(int Duel, DuelPlan Plan, Seat You) : NetMessage;
+    /// <param name="Gear">The <see cref="HostGear.Hash"/> of the file its gear comes from; null = nobody wears gear of a set.</param>
+    public sealed record Start(int Duel, DuelPlan Plan, Seat You, string? Gear = null) : NetMessage;
 
     // ---- in a duel; the host passes them on and fills in the place itself ----
     public sealed record Choice(int Duel, Seat Place, SeatChoice What) : NetMessage;
@@ -82,7 +87,7 @@ internal abstract record NetMessage
     /// <summary>A guest wants to watch a duel that goes on (user, 2026-12-05, item 12).</summary>
     public sealed record Watch(int Duel) : NetMessage;
     /// <summary>The host's answer: the plan and every choice so far. What comes later follows as <see cref="Choice"/> and <see cref="Gone"/>.</summary>
-    public sealed record Watching(int Duel, DuelPlan Plan, IReadOnlyList<NetMessage> Past) : NetMessage;
+    public sealed record Watching(int Duel, DuelPlan Plan, IReadOnlyList<NetMessage> Past, string? Gear = null) : NetMessage;
     /// <summary>The guest does not watch any more.</summary>
     public sealed record Unwatch(int Duel) : NetMessage;
 
@@ -240,6 +245,22 @@ internal abstract record NetMessage
 
     /// <summary>Host to the run's seated guests: a computer could not match the host's pools, so nobody begins. <paramref name="Why"/> is plain player-facing text.</summary>
     public sealed record RogueAbort(int Run, string Why) : NetMessage;
+
+    // ---- [task 6.4] gear in duels. The ids of what everybody wears are in the plan; the pieces come from the host's pool file, which goes to a guest once, as RoguePool chunks,
+    // and only when a duel needs it. ----
+
+    /// <summary>Guest to host: all of my gearsets for one school (one message each, so a line stays small).</summary>
+    public sealed record MyGear(string School, IReadOnlyList<GearSet> Sets) : NetMessage;
+
+    /// <summary>Host to guest: the coming duel needs the gear of this file. <paramref name="Chunks"/> 0: do you have it? Else: here it is, the <see cref="RoguePool"/> chunks with
+    /// the number <paramref name="Id"/> came before this.</summary>
+    public sealed record GearFile(string Hash, int Id = 0, int Chunks = 0) : NetMessage;
+
+    /// <summary>Guest to host, the answer to a <see cref="GearFile"/>.</summary>
+    public sealed record HaveGear(string Hash, bool Has) : NetMessage;
+
+    /// <summary>Host to guest: pieces of your sets that the host's game does not have, so you do not wear them.</summary>
+    public sealed record GearLeftOut(IReadOnlyList<string> Ids) : NetMessage;
 
     private static readonly JsonSerializerOptions Json = new()
     {

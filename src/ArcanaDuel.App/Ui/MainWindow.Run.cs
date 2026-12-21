@@ -209,7 +209,13 @@ internal sealed partial class MainWindow
         ShowRunMap();
     }
 
-    private bool SaveRun() => _run is not null && _player is not null && RogueStore.Save(_player.Name, _run);
+    private bool SaveRun()
+    {
+        if (_run is null || _player is null) return false;
+        bool saved = RogueStore.Save(_player.Name, _run);
+        _player = _players.Find(_player.Name) ?? _player;          // the save may have put gear the run found, or a set it wears, in the player's file
+        return saved;
+    }
 
     /// <summary>U40: with the setting "Keep a copy of the run save at every reward pick" on, writes a timestamped COPY of the run as it is after the pick (beside the live save, never over it; the newest
     /// <see cref="RunStore.MaxCopies"/> are kept). Off (the default): does nothing. A copy that cannot be written never stops the run: it is only for looking at a lost pick afterwards.</summary>

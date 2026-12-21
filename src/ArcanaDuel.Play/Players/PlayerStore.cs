@@ -40,8 +40,38 @@ public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRe
     /// <summary>[items 10 and 11] The gold in the stash, for the next solo runs.</summary>
     public int StashGold { get; init; }
 
+    /// <summary>[0.8.4.4, task 6.1] The ids of every piece of gear this player ever found, won, bought or made in a Roguelike run, or started one with, in the order found, each once. Kept here,
+    /// outside the run save, so a lost run does not lose it; only ever added to (<see cref="PlayerStore.Found"/>). A file from before this field has none.</summary>
+    [JsonConverter(typeof(GearFoundJson))] public IReadOnlyList<string> GearFound { get; init; } = Array.Empty<string>();
+
+    /// <summary>[0.8.4.4, task 6.2] What they wear in duels and tournaments: one set for each school and level (<see cref="Play.GearSets"/>, <see cref="PlayerStore.SaveGearSet"/>).</summary>
+    [JsonConverter(typeof(GearSetsJson))] public IReadOnlyList<GearSet> GearSets { get; init; } = Array.Empty<GearSet>();
+
     /// <summary>What a later version of the game saved here. All versions share the file, so it is written back as it was.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
+
+    private sealed class GearFoundJson() : WholeOnesJson<string>(id => id.Length > 0) { }
+    private sealed class GearSetsJson() : WholeOnesJson<GearSet>(s => s is { School: not null, BySlot: not null } && s.BySlot.Values.All(id => id is not null)) { }
+}
+
+/// <summary>A list in the player's file of which the broken entries are left out, so an entry somebody changed by hand does not make the whole file unreadable. No list at all = an empty one.</summary>
+internal abstract class WholeOnesJson<T>(Func<T, bool> whole) : JsonConverter<IReadOnlyList<T>> where T : class
+{
+    public override bool HandleNull => true;
+
+    public override IReadOnlyList<T> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        var json = JsonElement.ParseValue(ref reader);
+        return json.ValueKind == JsonValueKind.Array ? json.EnumerateArray().Select(e => One(e, options)).OfType<T>().Distinct().ToArray() : Array.Empty<T>();
+    }
+
+    private T? One(JsonElement json, JsonSerializerOptions options)
+    {
+        try { return json.Deserialize<T>(options) is { } one && whole(one) ? one : null; }
+        catch (JsonException) { return null; }
+    }
+
+    public override void Write(Utf8JsonWriter writer, IReadOnlyList<T> value, JsonSerializerOptions options) => JsonSerializer.Serialize(writer, value.ToArray(), options);
 }
 
 /// <summary>
@@ -155,6 +185,25 @@ public sealed class PlayerStore
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         return Change(player, now => (now.GearSetsWorn ?? Array.Empty<string>()).Contains(key, StringComparer.OrdinalIgnoreCase)
             ? now : now with { GearSetsWorn = (now.GearSetsWorn ?? Array.Empty<string>()).Append(key.ToLowerInvariant()).ToArray() }, out saved);
+    }
+
+    /// <summary>Adds these pieces of gear to the ones the player has found, like a duel. A piece on the list already is not listed again; with nothing new the file is not written
+    /// (<paramref name="saved"/> false).</summary>
+    public Player Found(Player player, IEnumerable<string> gearIds, out bool saved)
+    {
+        ArgumentNullException.ThrowIfNull(gearIds);
+        saved = false;
+        var ids = gearIds.ToArray();
+        if (ids.All(player.GearFound.Contains)) return player;
+        if (Find(player.Name) is { } now && ids.All(now.GearFound.Contains)) return now;          // another open copy of the game, or a save of the run, wrote them
+        return Change(player, now => now with { GearFound = now.GearFound.Union(ids).ToArray() }, out saved);
+    }
+
+    /// <summary>Saves a gearset, like a duel. It takes the place of the one of the same school and level; the others stay.</summary>
+    public Player SaveGearSet(Player player, GearSet set, out bool saved)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        return Change(player, now => now with { GearSets = now.GearSets.Where(s => !GearSets.IsFor(s, set.School, set.Level)).Append(set).ToArray() }, out saved);
     }
 
     private Player Change(Player player, Func<Player, Player> change, out bool saved)

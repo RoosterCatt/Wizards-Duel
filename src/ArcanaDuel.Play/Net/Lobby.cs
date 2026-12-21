@@ -322,6 +322,32 @@ public abstract class Lobby : IDisposable
     private protected bool IsClosed;
     private readonly Queue<LobbyEvent> _events = new();
 
+    // ---- [task 6.4] the gear people wear in duels and tournaments ----
+    private protected DuelGear? Mine;                                               // this computer's own
+    private protected IReadOnlyList<string> LeftOut = Array.Empty<string>();        // pieces of it that the host's game does not have
+
+    /// <summary>Gives this computer's pool file as bytes, set by the screen before <see cref="WearGear"/>. The host's is the one that counts; a guest looks whether it has the same.</summary>
+    public Func<byte[]?>? GearFile { get; set; }
+
+    /// <summary>What this person wears in the duels of this lobby. The screen calls it whenever the player comes back to the lobby: the sets may be others by then.</summary>
+    public abstract void WearGear(DuelGear gear);
+
+    /// <summary>What the pages of the lobby say about gear: that the host turned it off, or which pieces of this person the host's game does not have. Null when there is nothing to say.</summary>
+    public string? GearWords
+    {
+        get
+        {
+            lock (Gate)
+            {
+                if (Now.Rules.GearOffWords is { } off) return off;
+                if (Mine is not { } gear || LeftOut.Count == 0) return null;
+                const int most = 4;
+                var names = LeftOut.Select(id => gear.RunPack.Gear.FirstOrDefault(g => g.Id == id)?.Name ?? "a piece your game does not have now").Distinct().ToArray();
+                return $"The host's game does not have this gear, so you do not wear it: {string.Join(", ", names.Take(most))}{(names.Length > most ? $" and {names.Length - most} more" : "")}.";
+            }
+        }
+    }
+
     // ---- a co-op roguelike run (0.8.4.3, E9, W6) ----
     // Both the host and every guest hold ONE RogueSession and feed it the same travelled choices (the shared seed + roster from RogueStart, then each resolved path), so
     // every computer reconstructs the same run — "only choices travel". The host is the judge: it resolves a path vote and the chosen node travels to all. The live seating
@@ -451,6 +477,7 @@ public abstract class Lobby : IDisposable
                      : Contest is { } c && c.PartyIds.Contains(MyId) ? c.RunOf(MyId) : null;
             if (run is null) return me;
             me = RunGear.RecordSetWorn(players, me, run, pack, out _);
+            me = RunGear.RecordFound(players, me, run, out _);          // [task 6.1] the gear this player found in it, also what they sold again
             if (Runs.IsFloorCleared(run)) me = players.SetRogueFloors(me, run.Arc, out _, forBadges: !run.CheatsOff);
             return me;
         }

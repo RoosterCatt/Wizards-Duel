@@ -47,6 +47,9 @@ public sealed record DuelChoices
     /// <summary>The name of the badge the player wears, and their plate trims by school (<see cref="Badges"/>). Not remembered with the choices.</summary>
     public string? PlayerBadge { get; init; }
     public IReadOnlyDictionary<string, string>? PlayerLooks { get; init; }
+
+    /// <summary>[task 6.4] The gear of the player, worn as <see cref="GameRules.Gear"/> and <see cref="GameRules.ComputerGear"/> of <see cref="Rules"/> say. null = nobody wears any. Not remembered with the choices.</summary>
+    public DuelGear? Gear { get; init; }
 }
 
 /// <summary>One computer wizard as the player set it. <paramref name="Seat"/>: side 0 is the player's own (place 0 is the player).</summary>

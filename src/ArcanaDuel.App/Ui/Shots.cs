@@ -191,6 +191,7 @@ internal static class Shots
                 Page("deck-editor-minion-spells", MinionSpells(w, h));
                 TournamentPages(Page, addresses, decks);
                 TeamPages(Page, addresses, decks);
+                RunShots.GearSetPages(Page, temp);
                 RunShots.Pages(Page);
                 RogueShots.Pages(Page);
                 Page("end-lobby", new EndScreen(broken, fromLobby: true));

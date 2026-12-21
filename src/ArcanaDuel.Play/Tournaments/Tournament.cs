@@ -105,6 +105,33 @@ public sealed class Tournament
     /// <summary>Every wizard has a pet place for a minion (0.8.4.1 item 8a).</summary>
     public bool PetPlaces { get; init; }
 
+    /// <summary>The gear file of its duels, for a lobby with guests; null = nobody wears gear.</summary>
+    internal Net.HostGear? GearFile { get; set; }
+
+    // [task 6.4] What everybody wears, as it was when the tournament began (WearGear). null = nobody wears any.
+    private (ContentPack Pack, ContentPack RunPack, bool Computers, int BestFound, IReadOnlyDictionary<int, IReadOnlyList<GearSet>> Sets)? _gear;
+
+    /// <summary>The pack its duels are played with.</summary>
+    internal ContentPack Pack => _gear?.Pack ?? _pack;
+
+    /// <summary>Gives everybody the gear they keep to the end: people (by the id they have in the lobby) that of their sets, computer wizards that of
+    /// <see cref="DuelSetup.ComputerGear"/> when the rules say so. Before the first round. Gives whether anybody wears any.</summary>
+    internal bool WearGear(GameRules rules, ContentPack runPack, int bestFound, IReadOnlyDictionary<int, IReadOnlyList<GearSet>> sets)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        if (!rules.Gear) return false;
+        _gear = (GearSets.PackFor(_pack, runPack), runPack, rules.ComputerGear && bestFound > 0, bestFound, sets);
+        // With random wizards the schools are not known yet: whatever any school would wear counts.
+        bool any = State.Entrants.SelectMany(MembersOf).Any(m => (State.Rules.RandomWizards ? DuelSetup.Schools : _wizards[m.Id].Select(w => w.School!)).Any(s => GearOf(m.Id, m.IsPerson, s, 0) is not null));
+        if (!any) _gear = null;
+        return any;
+    }
+
+    /// <summary>What somebody wears with a wizard of this school in this life. A computer's comes from the tournament's seed, so it is the same in every round.</summary>
+    private IReadOnlyList<string>? GearOf(int id, bool person, string school, int life) => _gear is not { } g ? null
+        : person ? g.Sets.TryGetValue(id, out var sets) ? DuelSetup.PersonGear(g.Pack, sets, school, _level) : null
+        : g.Computers ? DuelSetup.ComputerWears(g.Pack, g.RunPack, school, _level, g.BestFound, Roguelike.RunSeeds.For(State.Id, life, id, "computer-gear")) : null;
+
     public Tournament(ContentPack pack, TournamentRules rules, DuelFormat format, int level, Difficulty difficulty,
         IReadOnlyList<(int Id, string Name, IReadOnlyList<WizardChoice> Wizards)> people, int size, int seed, IReadOnlyList<Deck>? homeMade = null)
     {
@@ -256,7 +283,8 @@ public sealed class Tournament
     private IReadOnlyList<SeatPlan> Seats(Entrant team) => MembersOf(team).Select(m =>
     {
         var w = State.Rules.RandomWizards ? Whole(new WizardChoice(null), true) : _wizards[m.Id][team.Lost];
-        return m.IsPerson ? new SeatPlan(w.School, m.Name) { Deck = w.Deck } : new SeatPlan(w.School, null, _difficulty) { Deck = w.Deck, Called = m.Name };
+        var seat = m.IsPerson ? new SeatPlan(w.School, m.Name) { Deck = w.Deck } : new SeatPlan(w.School, null, _difficulty) { Deck = w.Deck, Called = m.Name };
+        return GearOf(m.Id, m.IsPerson, w.School!, team.Lost) is { } worn ? seat with { GearIds = worn } : seat;
     }).ToArray();
 
     /// <summary>The team a person (or computer) is on, by member id, or null — the local player's team, for a screen. Solo: the entrant itself.</summary>

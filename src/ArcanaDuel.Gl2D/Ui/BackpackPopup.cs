@@ -459,14 +459,7 @@ internal sealed class BackpackPopup : Border
         var stats = RunStats.For(_run, _pack);
         var stack = new StackPanel();
 
-        var summary = new (string Label, string Text)[]
-        {
-            ("Level", stats.Level.ToString()),
-            ("Max health", stats.MaxHealth.ToString()),
-            ("Max mana", stats.MaxMana.ToString()),
-            ("Power pip chance", Percent(stats.PowerPipChance)),
-            ("Starting pips", stats.StartingPips.ToString()),
-        };
+        var summary = Summary(stats);
         _statsSummary.AddRange(summary);
         stack.Children.Add(StatsLine(summary));
         StatsExtras = stats.Extras;
@@ -475,15 +468,28 @@ internal sealed class BackpackPopup : Border
         stack.Children.Add(StatsRow(StatsColumns, header: true));
         foreach (var school in stats.Schools)
         {
-            var cells = new[] { Palette.SchoolName(school.School), Percent(school.Damage), Percent(school.Resist), Percent(school.Accuracy), school.CriticalText, school.BlockText, Percent(school.Pierce) };
+            var cells = Cells(school);
             _statsTable.Add(cells);
             stack.Children.Add(StatsRow(cells, header: false));
         }
         return stack;
     }
 
+    /// <summary>The lead numbers of a wizard (this tab and the gearset page).</summary>
+    internal static (string Label, string Text)[] Summary(RunStats stats) => new (string Label, string Text)[]
+    {
+        ("Level", stats.Level.ToString()),
+        ("Max health", stats.MaxHealth.ToString()),
+        ("Max mana", stats.MaxMana.ToString()),
+        ("Power pip chance", Percent(stats.PowerPipChance)),
+        ("Starting pips", stats.StartingPips.ToString()),
+    };
+
+    /// <summary>One school's row of the table, in the order of <see cref="StatsColumns"/>.</summary>
+    internal static string[] Cells(RunSchoolStat school) => new[] { Palette.SchoolName(school.School), Percent(school.Damage), Percent(school.Resist), Percent(school.Accuracy), school.CriticalText, school.BlockText, Percent(school.Pierce) };
+
     /// <summary>Four or five numbers side by side, each under its name.</summary>
-    private static Grid StatsLine(IReadOnlyList<(string Label, string Text)> numbers)
+    internal static Grid StatsLine(IReadOnlyList<(string Label, string Text)> numbers)
     {
         var row = new Grid { Margin = new Thickness(0, 0, 0, 12) };
         row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -500,13 +506,14 @@ internal sealed class BackpackPopup : Border
         return row;
     }
 
-    private static Border StatsRow(IReadOnlyList<string> cells, bool header)
+    /// <param name="widths">The width of each column, or null for those of this tab.</param>
+    internal static Border StatsRow(IReadOnlyList<string> cells, bool header, IReadOnlyList<double>? widths = null)
     {
         var grid = new Grid { Height = header ? 24 : 30 };
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         for (int i = 0; i < cells.Count; i++)
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(i == 0 ? SchoolColumn : StatsColumns[i] == "Critical" ? CriticalColumn : StatColumn)));
+            grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(widths?[i] ?? (i == 0 ? SchoolColumn : StatsColumns[i] == "Critical" ? CriticalColumn : StatColumn))));
             var text = PageParts.Text(cells[i], header ? 14 : 16, header ? PageParts.Quiet : Palette.Paper, bold: header || i == 0);
             text.VerticalAlignment = VerticalAlignment.Center;
             if (i > 0) text.HorizontalAlignment = HorizontalAlignment.Center;

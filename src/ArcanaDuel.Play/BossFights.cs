@@ -23,6 +23,8 @@ public sealed record BossChoices
     public string? PlayerBadge { get; init; }
     public string? PlayerLook { get; init; }
     public IReadOnlyList<Deck>? HomeMade { get; init; }
+    /// <summary>The gear of the player, as in <see cref="DuelChoices.Gear"/>. The bosses keep their own.</summary>
+    public DuelGear? Gear { get; init; }
 }
 
 /// <summary>One boss fight in the list of boss fights (0.8.4.1, item 1): what the duel screen's Boss fights button and the lobby's Boss fights tab
@@ -82,7 +84,7 @@ public static class BossFights
             Seed = choices.Seed, PlayerName = choices.PlayerName, PlayerBadge = choices.PlayerBadge,
             PlayerLooks = choices.PlayerLook is { } look ? new Dictionary<string, string> { [school] = look } : null,
             Decks = choices.Deck is { } deck && deck.School == school ? new Dictionary<string, Deck> { [school] = deck } : null,
-            HomeMade = choices.HomeMade,
+            HomeMade = choices.HomeMade, Gear = choices.Gear,
             Computers = choices.Helpers?.Where(h => h.Seat.Team == 0).ToArray(),
         });
         var bosses = Schools.Select(s => new SeatPlan(null) { Character = IdOf(s, choices.Mode) }).ToArray();

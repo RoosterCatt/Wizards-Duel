@@ -33,12 +33,67 @@ public sealed class GuestLobby : Lobby
     private readonly Dictionary<int, string> _poolParts = new();   // chunk index -> data, for the run the chunks belong to
     private int _poolRun = -1;                                      // which run _poolParts are for
 
+    // ---- [task 6.4] gear in duels ----
+    private readonly Dictionary<string, ContentPack> _gearFiles;     // the run packs of the host's gear files this computer has, by hash
+    private readonly Dictionary<string, string> _sentGear = new();                      // by school, as text
+
     public override int MyId => _id;
+
+    /// <summary>Sends the host this person's sets, those of a school only when they are others than the last ones sent.</summary>
+    public override void WearGear(DuelGear gear)
+    {
+        ArgumentNullException.ThrowIfNull(gear);
+        lock (Gate)
+        {
+            if (IsClosed) return;
+            Mine = gear;
+            foreach (string school in DuelSetup.Schools)
+            {
+                var sets = gear.Sets.Where(s => s.School == school && !s.IsEmpty).OrderBy(s => s.Level).Select(s => new GearSet(school, s.Level, s.BySlot)).ToArray();
+                string text = string.Join(";", sets.Select(s => $"{s.Level}:{string.Join(",", s.BySlot.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value))}"));
+                if (text == _sentGear.GetValueOrDefault(school, "")) continue;
+                _sentGear[school] = text;
+                _line.Send(new NetMessage.MyGear(school, sets));
+            }
+        }
+    }
+
+    /// <summary>The host's duel needs the gear of this file: says whether this computer has it. That may be the file it got last time, its own or the one inside the game; else the host sends it.</summary>
+    private void OnGearFile(NetMessage.GearFile file)
+    {
+        if (file.Hash is not { Length: > 0 and <= 100 }) return;
+        IReadOnlyDictionary<int, string>? parts = null;
+        lock (Gate)
+        {
+            if (file.Chunks > 0 && _poolRun == file.Id) { parts = new Dictionary<int, string>(_poolParts); _poolParts.Clear(); _poolRun = -1; }
+            if (_gearFiles.ContainsKey(file.Hash)) { _line.Send(new NetMessage.HaveGear(file.Hash, true)); return; }
+        }
+        // Reading a file takes a moment: not with the lock held.
+        bool Is(byte[]? bytes) => bytes is not null && string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), file.Hash, StringComparison.OrdinalIgnoreCase);
+        byte[]? bytes = file.Chunks > 0 ? parts is null ? null : RoguePoolChunks.Reassemble(parts, file.Chunks) : GearFile?.Invoke();
+        if (file.Chunks == 0 && !Is(bytes)) bytes = SampleContent.DefaultRoguePoolBytes;
+        var made = Is(bytes) ? RunPools.FromBytes(bytes!) : null;
+        lock (Gate)
+        {
+            if (IsClosed) return;
+            if (made is { } pack) _gearFiles[file.Hash] = pack.RunPack;
+            else if (file.Chunks > 0) Tell(new LobbyEvent.News("The gear of the host's game could not be read."));
+            _line.Send(new NetMessage.HaveGear(file.Hash, made is not null));
+        }
+    }
+
+    /// <summary>The pack to build a duel of the host with, or null when this computer lacks something its wizards wear. Call with the lock held.</summary>
+    private ContentPack? PackOf(DuelPlan plan, string? gear, ContentPack without)
+    {
+        var pack = gear is null ? without : _gearFiles.TryGetValue(gear, out var runPack) ? GearSets.PackFor(Pack, runPack) : null;
+        return pack is not null && DuelSetup.HasGear(pack, plan) ? pack : null;
+    }
 
     private GuestLobby(ContentPack pack, TcpClient client, string name)
         : base(pack, new LobbyState(DuelFormat.PvE, 1, Difficulty.Medium, Array.Empty<LobbyPerson>()))
     {
         _name = name;
+        _gearFiles = new() { [HostGear.BuiltIn] = pack };
         _line = new Peer(client, (_, m) => OnMessage(m), _ => OnClosed());
     }
 
@@ -166,11 +221,24 @@ public sealed class GuestLobby : Lobby
                 }
                 break;
 
+            case NetMessage.GearFile gf when _joined: OnGearFile(gf); break;
+
+            case NetMessage.GearLeftOut gl when _joined:
+                lock (Gate)
+                {
+                    LeftOut = (gl.Ids ?? Array.Empty<string>()).OfType<string>().Take(100).ToArray();
+                    Tell(new LobbyEvent.Changed());
+                }
+                break;
+
             case NetMessage.Start s when _joined:
                 lock (Gate)
                 {
                     if (IsClosed) return;
-                    if (_inDuel || !IsSane(s.Plan) || !s.Plan.People.Contains(s.You) || !PlayerName.Same(s.Plan.At(s.You).Person, _name))
+                    bool rogueFight = Rogue is { Phase: RoguePhase.Fighting } || Contest is { Phase: ContestPhase.Dueling };
+                    ContentPack? pack = null;
+                    if (_inDuel || !IsSane(s.Plan) || !s.Plan.People.Contains(s.You) || !PlayerName.Same(s.Plan.At(s.You).Person, _name)
+                        || (pack = PackOf(s.Plan, s.Gear, rogueFight ? RunCards : Pack)) is null)
                     {
                         _whyClosed = "The host started a duel that this version does not understand.";
                         ThreadPool.QueueUserWorkItem(_ => _line.Dispose());      // not here: this is the line's own thread
@@ -182,8 +250,7 @@ public sealed class GuestLobby : Lobby
                     // E9/W10: likewise a competitive PvP round seats a duel after the host sent its RoguePairing (so Contest is already Dueling when this Start arrives).
                     // [bugfix] A rogue/contest fight is built on the RUN's pack (RunCards), not the built-in Pack: a seat may wear pool-only gear that only the run pack holds, so the
                     // built-in pack would throw resolving it. Lobby PvP/drafts/tournaments keep the built-in Pack. Computed before the NetDuel so both the pack and the event agree.
-                    bool rogueFight = Rogue is { Phase: RoguePhase.Fighting } || Contest is { Phase: ContestPhase.Dueling };
-                    Duel = new NetDuel(rogueFight ? RunCards : Pack, s.Duel, s.Plan, s.You, _line.Send);
+                    Duel = new NetDuel(pack, s.Duel, s.Plan, s.You, _line.Send);
                     Tell(rogueFight
                         ? new LobbyEvent.RogueFightStarting(Duel.Session, s.Plan, s.You)
                         : new LobbyEvent.DuelStarted(Duel.Session, s.Plan, s.You));
@@ -196,8 +263,9 @@ public sealed class GuestLobby : Lobby
                 lock (Gate)
                 {
                     if (IsClosed || _inDuel || _wantWatch != w.Duel || !IsSane(w.Plan)) return;
+                    if ((PackOf(w.Plan, w.Gear, Pack) ?? PackOf(w.Plan, w.Gear, RunCards)) is not { } seen) return;
                     StopWatchingLocked(tellHost: false);
-                    session = DuelSession.Watch(Pack, w.Plan);
+                    session = DuelSession.Watch(seen, w.Plan);
                     foreach (var m in w.Past) FeedWatched(session, m);
                     _watching = (w.Duel, session);
                     title = Now.Live?.FirstOrDefault(l => l.Id == w.Duel)?.Title ?? "A duel";

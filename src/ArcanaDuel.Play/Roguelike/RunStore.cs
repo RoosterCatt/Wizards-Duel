@@ -61,7 +61,7 @@ public sealed class RunStore
             string temp = $"{path}.{Environment.ProcessId}.tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(run, Json));
             File.Move(temp, path, overwrite: true);
-            RecordSetWorn(player, run);
+            RecordForPlayer(player, run);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -110,13 +110,14 @@ public sealed class RunStore
 
     /// <summary>[0.8.4.2, C9b] Both games save the run after every step and on Save, always into the folder of the player files, so this is the one place both reach:
     /// a run that is saved wearing a full set of school gear puts that set in the player's file (<see cref="RunGear.RecordSetWorn"/>, the starter pack, as both games
-    /// play). Does nothing for a player with no file, for a run of another pack, or when the set is there already; never fails the save.</summary>
-    private void RecordSetWorn(string player, Run run)
+    /// play), and every piece the run ever had goes on the player's list (<see cref="RunGear.RecordFound"/>, task 6.1). Does nothing for a player with no file, for a run of another pack, or when all
+    /// of it is there already; never fails the save.</summary>
+    private void RecordForPlayer(string player, Run run)
     {
         try
         {
             var players = new PlayerStore(_folder);
-            if (players.Find(player) is { } found) RunGear.RecordSetWorn(players, found, run, SampleContent.StarterPack, out _);
+            if (players.Find(player) is { } found) RunGear.RecordFound(players, RunGear.RecordSetWorn(players, found, run, SampleContent.StarterPack, out _), run, out _);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
