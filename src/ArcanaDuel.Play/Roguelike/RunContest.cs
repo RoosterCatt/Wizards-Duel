@@ -171,6 +171,33 @@ public static class RunContest
         return new RunPvPPairing(duels, oddOneOut);
     }
 
+    /// <summary>
+    /// [user 2026-12-21: "they can just spectate"] The same for a field that gets smaller during the run: <paramref name="players"/> are those still playing, <paramref name="past"/> the rounds fought so far.
+    /// Of all ways to pair them it takes one with the fewest pairs that have met before, then with the fewest second turns against the computer. The rotation of <see cref="Pair(int, int, IReadOnlyList{int})"/>
+    /// is taken whenever none is better, so a field that never changed is paired exactly as before. Deterministic.
+    /// </summary>
+    public static RunPvPPairing Pair(int runSeed, int round, IReadOnlyList<int> players, IReadOnlyList<RunPvPPairing> past)
+    {
+        ArgumentNullException.ThrowIfNull(past);
+        (int Pairs, int Computer) Again(RunPvPPairing p) => (p.Duels.Sum(d => past.Count(q => q.Meet(d.A, d.B))), p.OddOneOut is { } alone ? past.Count(q => q.OddOneOut == alone) : 0);
+        var best = Pair(runSeed, round, players);
+        var fewest = Again(best);
+        var ring = best.Duels.SelectMany(d => new int?[] { d.A, d.B }).ToList();
+        if (best.OddOneOut is { } odd) ring.AddRange(new int?[] { odd, null });
+        foreach (var other in AllPairings(ring))
+            if (Again(other) is var again && again.CompareTo(fewest) < 0) (best, fewest) = (other, again);
+        return best;
+    }
+
+    /// <summary>Every way to pair these players (at most 105, for eight); null, always the last, is the computer.</summary>
+    private static IEnumerable<RunPvPPairing> AllPairings(IReadOnlyList<int?> left)
+    {
+        if (left.Count == 0) { yield return new RunPvPPairing(Array.Empty<(int, int)>(), null); yield break; }
+        for (int i = 1; i < left.Count; i++)
+            foreach (var rest in AllPairings(left.Where((_, at) => at != 0 && at != i).ToArray()))
+                yield return left[i] is { } b ? rest with { Duels = rest.Duels.Prepend((left[0]!.Value, b)).ToArray() } : rest with { OddOneOut = left[0] };
+    }
+
     /// <summary>A new list of the ids in a seeded order (index-pick-and-remove, the same draw as <see cref="Boons.ThreeOffers"/> and the map).</summary>
     private static List<int> Shuffle(IReadOnlyList<int> ids, SeededRandom rng)
     {

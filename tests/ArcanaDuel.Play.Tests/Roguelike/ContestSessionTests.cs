@@ -107,7 +107,7 @@ public sealed class ContestSessionTests
         Assert.Equal(0, none.RunOf(0).Gold);
     }
 
-    /// <summary>A winner who left the run, or whose own run has ended, is paid nothing; the odd one out who beats the computer is paid. CONTROL: the odd one out who loses is not.</summary>
+    /// <summary>A winner who left during the round is paid nothing; the odd one out who beats the computer is paid. CONTROL: the odd one out who loses is not.</summary>
     [Fact]
     public void PvPPay_OnlyForAWinnerStillInTheRun_AndForTheOddOneOutWhoWins()
     {
@@ -118,9 +118,9 @@ public sealed class ContestSessionTests
             return s;
         }
         var left = AtTheRoom(2);
-        left.SetLeft(0, true);
-        left.ReportProgress(1, 0, left.ScoreOf(1), left.RunOf(1));
+        foreach (int id in left.PartyIds) left.ReportProgress(id, 0, left.ScoreOf(id), left.RunOf(id));
         left.OpenRound();
+        left.SetLeft(0, true);                                      // in the middle of the round (task 7.6: who is gone before it is not paired)
         left.RecordDuel(0, 1);
         left.PickBoon(1, 0, left.OffersFor(0)[0].Id);
         Assert.Equal(ContestPhase.Running, left.Phase);

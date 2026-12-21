@@ -1,8 +1,10 @@
 using System.Windows.Threading;
+using ArcanaDuel.App.Sound;
 using ArcanaDuel.App.Ui;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Sound;
 
 namespace ArcanaDuel.App.Tests;
 
@@ -40,6 +42,30 @@ public sealed class WatchCatchUpTests
 
             // CONTROL: set `_catchUp` false in Watch (or remove the CatchUp call in Pump) and at Normal speed this will NOT finish in 5 s.
             Assert.True(finished, "the backlog was not fast-forwarded to the end.");
+        });
+    }
+
+    [Fact]
+    public void The_backlog_makes_no_sound()
+    {
+        // [0.8.4.4, "static"] Hundreds of sounds of a duel's past used to start in one moment. The Gl2D twin was silent already.
+        Sta.Run(() =>
+        {
+            var replay = RecordDuel(7);
+            using var session = replay.Play(Pack);
+            var screen = new DuelScreen();
+            bool over = false;
+            screen.Ended += _ => over = true;
+            var heard = new List<Sfx>();
+            Sounds.Heard = cue => heard.Add(cue.Id.What);
+            try
+            {
+                screen.Watch(session, PlaySpeed.Fast, "Watched", () => { });
+                Sta.Layout(screen, 1280, 720);
+                Assert.True(Sta.Pump(() => over, TimeSpan.FromSeconds(5)));
+            }
+            finally { Sounds.Heard = null; screen.Stop(); }
+            Assert.DoesNotContain(heard, s => s is Sfx.Cast or Sfx.Impact or Sfx.Pip or Sfx.RoundStart or Sfx.CardDealt);
         });
     }
 

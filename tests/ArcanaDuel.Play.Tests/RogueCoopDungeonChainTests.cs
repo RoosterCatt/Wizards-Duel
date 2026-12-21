@@ -79,7 +79,7 @@ public sealed class RogueCoopDungeonChainTests : IDisposable
             var s = RogueSession.StartCoop(1, seed, Pack, new[] { (0, "Hosty", (string?)"fire"), (1, "Ben", (string?)"ice") });
             for (int step = 0; step < 60 && s.Phase != RoguePhase.Over; step++)
             {
-                if (s.Phase == RoguePhase.Fighting) { s.ApplyFightResult(true, new Dictionary<int, int>()); continue; }
+                if (s.Phase == RoguePhase.Fighting) { s.EndFight(true, new Dictionary<int, int>()); continue; }
                 if (s.Phase == RoguePhase.AtNode) { s.LeaveNode(0); s.LeaveNode(1); if (s.NodeGateReady) s.FinishNode(); continue; }
                 if (s.Phase != RoguePhase.Choosing) break;
                 var nodes = s.LegalNodes();
@@ -88,7 +88,7 @@ public sealed class RogueCoopDungeonChainTests : IDisposable
                     if (best is null || dungeon.Level < best.Value.Level) best = (dungeon.Level, s.RunOf(0), s.RunOf(1), dungeon.Id);
                     break;
                 }
-                s.MoveTo((nodes.FirstOrDefault(n => !Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0]).Id);
+                s.GoInto((nodes.FirstOrDefault(n => !Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0]).Id);
             }
         }
         Assert.True(best is not null, "No run reaches a dungeon.");
@@ -115,6 +115,7 @@ public sealed class RogueCoopDungeonChainTests : IDisposable
 
         // The dungeon's first fight, won.
         host.VotePath(dungeon); ben.VotePath(dungeon);
+        await PastThePage.Fight(host, ben);
         var (da, db) = (await FightStart(host, 1), await FightStart(ben, 1));
         Assert.Equal(1, host.RogueState!.DungeonFightNumber);
         var (ta, tb) = (Play(da, 3), Play(db, 4));
@@ -128,8 +129,9 @@ public sealed class RogueCoopDungeonChainTests : IDisposable
         Assert.Single(Events(ben).OfType<LobbyEvent.RogueFightStarting>());   // CONTROL: nothing new is seated while Ben is still in the last fight
         Assert.Single(Events(host).OfType<LobbyEvent.RogueFightStarting>());
 
-        // Ben leaves the page too: now the dungeon's second fight is seated for both, and both are in it.
+        // Ben leaves the page too: past the page before it, the dungeon's second fight is seated for both, and both are in it.
         ben.RogueDone(await tb);
+        await PastThePage.Fight(host, ben);
         var (na, nb) = (await FightStart(host, 2), await FightStart(ben, 2));
         Assert.Equal(2, host.RogueState!.DungeonFightNumber);
         Assert.Equal(2, ben.RogueState!.DungeonFightNumber);
@@ -159,6 +161,7 @@ public sealed class RogueCoopDungeonChainTests : IDisposable
         await Until(() => host.RogueState is { Phase: RoguePhase.Choosing } && ben.RogueState is { Phase: RoguePhase.Choosing }, "both resume before the dungeon");
 
         host.VotePath(dungeon); ben.VotePath(dungeon);
+        await PastThePage.Fight(host, ben);
         var (da, _) = (await FightStart(host, 1), await FightStart(ben, 1));
         ben.Dispose();                                                      // Ben's line is lost before he has made a single choice
         var over = await Play(da, 7);

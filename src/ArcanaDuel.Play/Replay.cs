@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play;
 
@@ -81,12 +82,15 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
     private static bool IsSane(ContentPack pack, Replay r)
     {
         if (r is not { Version: not null, Stamp: not null, Title: not null, Plan: { } plan, Moves: not null }) return false;
-        if (plan is not { SideA: { Count: >= 1 and <= DuelChoices.MaxSide }, SideB: { Count: >= 1 and <= DuelChoices.MaxSide } } || !Enum.IsDefined(plan.Format) || plan.Stats is { IsSane: false } || !plan.HasSaneTurns || !DuelSetup.HasCharacters(pack, plan)) return false;
-        if (!plan.SideA.Concat(plan.SideB).All(s => s is not null && (s.School is null || DuelSetup.IsMainSchool(s.School))
-                && (s.Deck is null || (s.Deck.School == s.School && DeckRules.IsFine(pack, s.Deck)))) || !plan.HasSaneStart) return false;
+        if (plan is not { SideA: { Count: >= 1 and <= DuelChoices.MaxSide }, SideB: { Count: >= 1 and <= DuelChoices.MaxSide } } || !Enum.IsDefined(plan.Format) || plan.Stats is { IsSane: false } || !plan.HasSaneTurns || !DuelSetup.HasCharacters(pack, plan) || !DuelSetup.HasSaneSchools(plan)) return false;
+        if (!plan.SideA.Concat(plan.SideB).All(s => s is not null && (s.Deck is null || s.Deck.School == s.School)) || !plan.HasSaneStart) return false;
         if (r.ViewFrom.Team is not (0 or 1) || r.ViewFrom.Position < 0 || r.ViewFrom.Position >= (r.ViewFrom.Team == 0 ? plan.SideA : plan.SideB).Count) return false;
         if (r.Gear is { } worn && !worn.All(g => g is { Id: not null, ItemCards: not null } && g.ItemCards.All(c => pack.Spells.Any(s => s.Id == c.SpellId)))) return false;
-        if (!DuelSetup.HasGear(PackOf(pack, r), plan)) return false;
+        var own = PackOf(pack, r);
+        if (!DuelSetup.HasGear(own, plan)) return false;
+        // [task 7.8] A fight of a run has the deck of the run: from floor 3 on it starts with more cards than a deck of the player may have.
+        var most = Runs.MostInDeck(own);
+        if (!plan.SideA.Concat(plan.SideB).All(s => s.Deck is null || DeckRules.IsFine(pack, s.Deck) || DeckRules.IsFine(own, s.Deck, most))) return false;
         return r.Moves.All(m => m is not null && (m.Gone || m.Choice is not null));
     }
 

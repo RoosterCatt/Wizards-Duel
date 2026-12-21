@@ -23,9 +23,9 @@ public sealed class RogueF3SessionTests
     {
         int node = s.LegalNodes()[0].Id;
         Assert.Equal(EventKind.Duel, s.LegalNodes()[0].Kind);
-        s.MoveTo(node);
+        s.GoInto(node);
         Assert.Equal(RoguePhase.Fighting, s.Phase);
-        s.ApplyFightResult(true, ends ?? new Dictionary<int, int>());
+        s.EndFight(true, ends ?? new Dictionary<int, int>());
         return node;
     }
 
@@ -54,7 +54,7 @@ public sealed class RogueF3SessionTests
             {
                 var s = New1(seed);
                 WinRow1(s, ends);
-                s.MoveTo(node.Id);
+                s.GoInto(node.Id);
                 if (s.Phase == RoguePhase.AtNode && ok(s)) return (s, node);
             }
         }
@@ -70,7 +70,7 @@ public sealed class RogueF3SessionTests
             var s = New1(seed);
             for (int row = 0; row < 18 && s.Phase != RoguePhase.Over; row++)
             {
-                if (s.Phase == RoguePhase.Fighting) { s.ApplyFightResult(true, new Dictionary<int, int>()); continue; }
+                if (s.Phase == RoguePhase.Fighting) { s.EndFight(true, new Dictionary<int, int>()); continue; }
                 if (s.Phase == RoguePhase.AtNode)
                 {
                     if (ok(s)) return s;
@@ -82,7 +82,7 @@ public sealed class RogueF3SessionTests
                 {
                     var nodes = s.LegalNodes();
                     var pick = nodes.FirstOrDefault(n => !Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0];
-                    s.MoveTo(pick.Id);
+                    s.GoInto(pick.Id);
                 }
             }
         }
@@ -139,13 +139,13 @@ public sealed class RogueF3SessionTests
         // Computer B: the pick is relayed while B is STILL in its own copy of the fight.
         var sB = New1(seed);
         int node = sB.LegalNodes()[0].Id;
-        sB.MoveTo(node);
+        sB.GoInto(node);
         Assert.Equal(RoguePhase.Fighting, sB.Phase);
         sB.PickReward(0, RogueChoiceKind.Reward, card);                      // arrives during Fighting → queued
         // CONTROL: the choice has NOT taken effect yet (it is queued). Without the gate it would try to apply now, find no offers, and be dropped for good.
         Assert.False(sB.RunOf(0).NewCardIds.Contains(card), "B has not applied the queued pick during the fight");
 
-        sB.ApplyFightResult(true, new Dictionary<int, int>());              // B's fight ends → the queue drains
+        sB.EndFight(true, new Dictionary<int, int>());              // B's fight ends → the queue drains
         Assert.True(sB.RunOf(0).NewCardIds.Contains(card), "B gained the card once its fight step finished");
 
         // Converged: both computers hold the same owned count of the card.
@@ -167,14 +167,14 @@ public sealed class RogueF3SessionTests
 
         // SPELL with no free copy yet → refused even at the bazaar (matches solo's FreeCopies guard).
         long goldBefore = s.RunOf(0).Gold;
-        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + spell.Id);
+        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + "Collection:" + spell.Id);
         Assert.Equal(goldBefore, s.RunOf(0).Gold);                          // CONTROL: no free copy → nothing sold
 
         // Give a free copy → selling at the bazaar works.
         s.GiveCardsForTest(0, spell.Id, 1);
         int owned = s.RunOf(0).Collection.GetValueOrDefault(spell.Id);
         goldBefore = s.RunOf(0).Gold;
-        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + spell.Id);
+        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + "Collection:" + spell.Id);
         Assert.Equal(owned - 1, s.RunOf(0).Collection.GetValueOrDefault(spell.Id));   // one copy sold
         Assert.True(s.RunOf(0).Gold > goldBefore, "gold rose from the spell sale");
 
@@ -197,11 +197,12 @@ public sealed class RogueF3SessionTests
         Assert.Equal(RoguePhase.Choosing, s.Phase);                         // away from the bazaar now
         int ownedAway = s.RunOf(0).Collection.GetValueOrDefault(spell.Id);
         long goldAway = s.RunOf(0).Gold;
-        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + spell.Id);   // a free copy exists, but not at a bazaar → gated off
-        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + gear[1]);     // gear[1] is in the bag, but not at a bazaar → gated off
+        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + "Collection:" + spell.Id);   // a free copy exists, but not at a bazaar → gated off
         Assert.Equal(ownedAway, s.RunOf(0).Collection.GetValueOrDefault(spell.Id));   // CONTROL: no spell sell away from a bazaar (even with a free copy)
-        Assert.Contains(gear[1], s.RunOf(0).GearBag);                       // CONTROL: no gear sell away from a bazaar (even with the piece in the bag)
         Assert.Equal(goldAway, s.RunOf(0).Gold);
+        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + gear[1]);     // [user 2026-12-21, N-q57] gear is sold from the backpack anywhere, as in a solo run
+        Assert.DoesNotContain(gear[1], s.RunOf(0).GearBag);
+        Assert.True(s.RunOf(0).Gold > goldAway);
     }
 
     // ---- MF4: the deck edit round-trips byte-stable and only a legal deck for the run is applied ----

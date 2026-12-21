@@ -82,4 +82,17 @@ public class AmbushEaseTests
         var old = JsonSerializer.Deserialize<SeatPlan>("""{"School":"fire"}""")!;
         Assert.Equal((100, false), (old.HealthPercent, old.SlowPips));
     }
+
+    /// <summary>The page before the fight says "weaker" and "slow" only when it is so: never for a party, and never for two enemies.</summary>
+    [Theory]
+    [InlineData(1, 3, " They are weaker than usual, and slow to gather pips.")]
+    [InlineData(1, 2, "")]
+    [InlineData(2, 4, "")]
+    public void The_words_before_an_ambush_say_what_is_true(int players, int enemies, string rest)
+    {
+        var party = Enumerable.Range(0, players).Select(i => new CoopPlayer(Hero(), "P" + i)).ToArray();
+        var plan = players == 1 ? Ambush(enemies).Plan : RunCoop.CoopForMystery(party, Qm(), Pack, new MysteryOutcome(MysteryKind.Ambush) { Enemies = enemies }).Plan;
+        Assert.Equal($"An ambush! {plan.SideB.Count} enemies leap out at you." + rest, RunWords.Ambush(plan));
+        Assert.Equal(" They are slow to gather pips.", RunWords.Ambush(plan with { SideB = plan.SideB.Select(s => s with { HealthPercent = 100, SlowPips = true }).ToArray() })[$"An ambush! {plan.SideB.Count} enemies leap out at you.".Length..]);
+    }
 }

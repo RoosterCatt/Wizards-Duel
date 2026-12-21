@@ -34,7 +34,7 @@ internal abstract class LobbyPage : Grid
     protected void WantRules() => RulesWanted?.Invoke();
 
     /// <summary>The duels of the lobby that can be watched now, each with a button (user, 2026-12-05, item 12). Null when there are none.</summary>
-    protected static FrameworkElement? Watchable(Lobby lobby, LobbyState state, double width = 792)
+    internal static FrameworkElement? Watchable(Lobby lobby, LobbyState state, double width = 792)
     {
         if (state.Live is not { Count: > 0 } live || lobby.Me.InDuel) return null;
         var (panel, body) = PageParts.Panel("Duels to watch", width);

@@ -518,67 +518,55 @@ public static class Bazaar
     /// the one hard rule is that an empty deck loses the fight on turn one (<see cref="Runs.DeckIsEmpty"/>), so a sale never makes it empty.</summary>
     public const int DeckFloor = 1;
 
-    /// <summary>
-    /// [N-bazaar item 3] One line of the sell board's card list, one per card id: <see cref="Owned"/> copies the run owns (the more of the collection and the deck, as <see cref="Runs.DeckPool"/> counts, since a
-    /// start-deck card is in the deck and not yet in the collection), of which <see cref="InDeck"/> sit in the deck (main + treasure) and <see cref="Free"/> do not (<see cref="Runs.FreeCopies"/>).
-    /// The button sells a FREE copy while there is one (no question, as always); with none free it sells a copy out of the deck (<see cref="NeedsAsk"/>: the screen asks first, then <see cref="SellFromDeck"/>).
-    /// </summary>
-    public sealed record SellRow(Spell Spell, int Owned, int InDeck, int Free)
+    /// <summary>[Task 7.1] One line of a card tab of the sell list: a card and how many copies of it lie in the pile of that tab.</summary>
+    public sealed record SellRow(Spell Spell, int Copies)
     {
-        /// <summary>True when the Sell button would take the copy out of the deck (no free copy): the screen asks "This takes it out of your deck." first.</summary>
-        public bool NeedsAsk => Free < 1;
-
-        /// <summary>"Name xN" with "(M in deck)" after it when any copy is in the deck, as both screens show it.</summary>
-        public string Label => InDeck > 0 ? $"{Spell.Name} x{Owned} ({InDeck} in deck)" : $"{Spell.Name} x{Owned}";
+        /// <summary>"Name xN", as both screens show it.</summary>
+        public string Label => $"{Spell.Name} x{Copies}";
     }
 
     /// <summary>
-    /// [N-bazaar item 3] The lines of the "Sell your cards" list, by card name then id (never hash order). A card with a level is listed when it has a free copy (as before) OR a copy in the deck that
-    /// <see cref="SellFromDeck"/> may take (the deck, main + treasure, has more than <see cref="DeckFloor"/> cards, so the last deck card is never offered). A spell with no level has no price and is not listed.
+    /// [Task 7.1] The cards of one tab of the sell list, by card name then id (never hash order), each with the copies of THAT pile: Collection the copies that are not in the deck (<see cref="Runs.FreeCopies"/>),
+    /// Treasure and MainDeck the copies of that pile of the deck. The last card of the deck (main + treasure, <see cref="DeckFloor"/>) is never offered. A spell with no level has no price and is not listed. The
+    /// Gear tab holds no cards (<see cref="SellList.Gear"/>); the cards a worn piece brings are not in the run's deck, so they are in no tab.
     /// </summary>
-    public static IReadOnlyList<SellRow> SellRows(Run run, ContentPack pack)
+    public static IReadOnlyList<SellRow> SellRows(Run run, ContentPack pack, SellTab tab)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(pack);
-        int deckCards = run.Deck is { } d ? DeckRules.Count(d, false) + DeckRules.Count(d, true) : 0;
-        var ids = run.Collection.Keys.AsEnumerable();
-        if (run.Deck is { } deck) ids = ids.Concat(deck.Cards.Concat(deck.SideCards).Select(c => c.SpellId));
-        var rows = new List<SellRow>();
-        foreach (var id in ids.Distinct())
+        var copies = tab switch
         {
-            if (pack.AnySpell(id) is not { Level: not null } spell) continue;
-            int inDeck = run.Deck is { } dk ? DeckRules.Copies(dk, id, false) + DeckRules.Copies(dk, id, true) : 0;
-            int free = Runs.FreeCopies(run, id);
-            if (free < 1 && !(inDeck > 0 && deckCards > DeckFloor)) continue;
-            rows.Add(new SellRow(spell, Math.Max(run.Collection.GetValueOrDefault(id), inDeck), inDeck, free));
-        }
-        return rows.OrderBy(r => r.Spell.Name).ThenBy(r => r.Spell.Id, StringComparer.Ordinal).ToArray();
+            SellTab.Collection => run.Collection.Keys.Select(id => (Id: id, Copies: Runs.FreeCopies(run, id))),
+            SellTab.Treasure or SellTab.MainDeck when run.Deck is { } deck && DeckRules.Count(deck, false) + DeckRules.Count(deck, true) > DeckFloor =>
+                DeckRules.Pile(deck, tab == SellTab.Treasure).GroupBy(c => c.SpellId).Select(g => (Id: g.Key, Copies: g.Sum(c => c.Copies))),
+            _ => Array.Empty<(string Id, int Copies)>(),
+        };
+        return copies.Where(c => c.Copies > 0 && pack.AnySpell(c.Id) is { Level: not null }).Select(c => new SellRow(pack.AnySpell(c.Id)!, c.Copies))
+            .OrderBy(r => r.Spell.Name).ThenBy(r => r.Spell.Id, StringComparer.Ordinal).ToArray();
     }
 
     /// <summary>
-    /// [N-bazaar item 3] Sell one copy that sits IN THE DECK (the screen asks "This takes it out of your deck." first, and only when no copy is free: <see cref="SellRow.NeedsAsk"/>). Exactly:
-    /// ONE copy leaves the deck, the treasure pile first and the main deck only when the treasure has none (the order <see cref="Combine"/> uses); and the run owns one copy fewer:
-    /// <see cref="Runs.DeckPool"/>'s count of the card falls by exactly one. Where the collection holds as many copies as the deck or more it loses one (a copy sold is not left owned, the entry goes at
-    /// zero); where it holds fewer (a start-deck card not in the collection yet) it is left alone, the copy sold being the deck's own. <see cref="Runs.FreeCopies"/> is therefore unchanged. The price
-    /// is <see cref="SpellSellPrice(Run, ContentPack, Spell)"/> (rule 5, today's number), paid to <see cref="Run.Gold"/>. Refused: a spell with no level; no copy in the deck; and the sale that would
-    /// leave the deck (main + treasure) with fewer than <see cref="DeckFloor"/> cards. The caller saves the run.
+    /// [N-bazaar item 3, task 7.1] Sell one copy that sits IN THE DECK (the screen asks first: <see cref="SellList.AsksFirst"/>), out of the treasure cards when <paramref name="treasure"/>, else out of the main
+    /// deck. Exactly: ONE copy leaves that pile, and the run owns one copy fewer: <see cref="Runs.DeckPool"/>'s count of the card falls by exactly one. Where the collection holds as many copies as the deck
+    /// (main + treasure) or more it loses one (a copy sold is not left owned, the entry goes at zero); where it holds fewer (a start-deck card not in the collection yet) it is left alone, the copy sold being
+    /// the deck's own. <see cref="Runs.FreeCopies"/> is therefore unchanged. The price is <see cref="SpellSellPrice(Run, ContentPack, Spell)"/> (rule 5, today's number), paid to <see cref="Run.Gold"/>. Refused:
+    /// a spell with no level; no copy in that pile; and the sale that would leave the deck (main + treasure) with fewer than <see cref="DeckFloor"/> cards. The caller saves the run.
     /// </summary>
-    public static Deal SellFromDeck(Run run, ContentPack pack, Spell spell)
+    public static Deal SellFromDeck(Run run, ContentPack pack, Spell spell, bool treasure)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(spell);
         if (spell.Level is null) return new Deal(run, false, $"'{spell.Id}' has no level, so it has no price.");
-        if (run.Deck is not { } deck || DeckRules.Copies(deck, spell.Id, false) + DeckRules.Copies(deck, spell.Id, true) < 1)
-            return new Deal(run, false, $"You have no copy of '{spell.Id}' in your deck.");
+        if (run.Deck is not { } deck || DeckRules.Copies(deck, spell.Id, treasure) < 1)
+            return new Deal(run, false, $"You have no copy of '{spell.Id}' in your {(treasure ? "treasure cards" : "main deck")}.");
         if (DeckRules.Count(deck, false) + DeckRules.Count(deck, true) <= DeckFloor)
             return new Deal(run, false, "That is the last card in your deck. Keep at least one card in it.");
 
         int inDeck = DeckRules.Copies(deck, spell.Id, false) + DeckRules.Copies(deck, spell.Id, true);
         var collection = new Dictionary<string, int>(run.Collection);
         if (collection.GetValueOrDefault(spell.Id) >= inDeck && --collection[spell.Id] == 0) collection.Remove(spell.Id);       // the collection backs the copy: it is no longer owned
-        deck = DeckRules.Remove(deck, spell.Id, DeckRules.Copies(deck, spell.Id, true) > 0);                                 // the treasure pile first, then the main deck
-        return new Deal(run with { Gold = run.Gold + SpellSellPrice(run, pack, spell), Collection = collection, Deck = deck }, true, null);
+        return new Deal(run with { Gold = run.Gold + SpellSellPrice(run, pack, spell), Collection = collection, Deck = DeckRules.Remove(deck, spell.Id, treasure) }, true, null);
     }
 
     /// <summary>[user, 0.8.4.3 E3, U2/GF] One combine the player may make: three copies of <see cref="Base"/> (the A of a card) become one <see cref="Upgrade"/> (a version of it, B or C).</summary>

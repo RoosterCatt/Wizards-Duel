@@ -265,24 +265,26 @@ public sealed partial class RogueMultiplayerGlTests
         var piece = pack.Gear.First(g => RunGear.IsReal(g));
         SetRunOn(lobby, 0, r => r with { Collection = new Dictionary<string, int>(r.Collection) { [spell.Id] = 2 }, GearBag = r.GearBag.Append(piece.Id).ToArray() });
         var state = new CoopNodeState();
+        PageOf(lobby, s, state);
+        state.SellTab = SellTab.Collection;
         var page = Shown(out var ui, lobby, s, state);
         var run = s.RunOf(0);
-        Assert.Equal($"Sell {Bazaar.SpellSellPrice(run, pack, spell)}", page.Buttons[$"Sell_{spell.Id}"].Text);
-        Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", page.Buttons[$"SellGear_{piece.Id}"].Text);
+        Assert.Equal($"Sell {Bazaar.SpellSellPrice(run, pack, spell)}", page.Buttons[$"BazaarSell_{spell.Id}"].Text);
+        // CONTROL: a card with no free copy (all in the deck) has no Sell board in this tab.
+        string held = DeckRules.Pile(run.Deck!, false).First(c => Runs.FreeCopies(run, c.SpellId) < 1).SpellId;
+        Assert.DoesNotContain($"BazaarSell_{held}", page.Buttons.Keys);
         int free = Runs.FreeCopies(run, spell.Id), gold = run.Gold;
-        Press(ui, page, $"Sell_{spell.Id}");
+        Press(ui, page, $"BazaarSell_{spell.Id}");
         Assert.Equal(gold + Bazaar.SpellSellPrice(run, pack, spell), s.RunOf(0).Gold);
         Assert.Equal(free - 1, Runs.FreeCopies(s.RunOf(0), spell.Id));                            // exactly one copy left
         gold = s.RunOf(0).Gold;
+        state.SellTab = SellTab.Gear;
         var again = Shown(out var ui2, lobby, s, state);
-        Press(ui2, again, $"SellGear_{piece.Id}");
+        Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", again.Buttons[$"BazaarSellGear_{piece.Id}"].Text);
+        Press(ui2, again, $"BazaarSellGear_{piece.Id}");
         Assert.Equal(gold + Bazaar.GearSellPrice(RunGear.Price(piece)), s.RunOf(0).Gold);
         Assert.DoesNotContain(piece.Id, s.RunOf(0).GearBag);
-        Assert.DoesNotContain($"SellGear_{piece.Id}", PageOf(lobby, s, state).Buttons.Keys);
-        // CONTROL: a card with no free copy (all in the deck: a deck card is in the collection and the deck) has no Sell board.
-        var held = s.RunOf(0).Deck is { } deck ? DeckRules.Pile(deck, false).First().SpellId : null;
-        if (held is not null && Runs.FreeCopies(s.RunOf(0), held) < 1) Assert.DoesNotContain($"Sell_{held}", PageOf(lobby, s, state).Buttons.Keys);
-        Assert.DoesNotContain($"Sell_{spell.Id}", PageOf(lobby, s, new CoopNodeState()).Buttons.Keys.Where(_ => Runs.FreeCopies(s.RunOf(0), spell.Id) < 1));
+        Assert.DoesNotContain($"BazaarSellGear_{piece.Id}", PageOf(lobby, s, state).Buttons.Keys);
     }
 
     // ---------------------------------------------------------------- G7: deck editing (the page's board; the router's editor round trip is below)
@@ -471,21 +473,25 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.NotEmpty(lists);
         var state = new CoopNodeState();
         var page = Shown(out var ui, lobby, s, state);
-        Assert.False(page.Buttons["NodeLeave"].IsEnabled);                                        // nothing taken
-        Assert.NotNull(page.Buttons["NodeLeave"].ToolTip);
+        Assert.False(page.Buttons["TakePrize"].IsEnabled);                                        // nothing taken
+        Assert.NotNull(page.Buttons["TakePrize"].ToolTip);
         foreach (var (list, i) in lists)
         {
             string id = list[0];
-            Assert.False(PageOf(lobby, s, state).Buttons["NodeLeave"].IsEnabled);                 // CONTROL: still shut before this list is done
+            Assert.False(PageOf(lobby, s, state).Buttons["TakePrize"].IsEnabled);                 // CONTROL: still shut before this list is done
             var now = Shown(out var gui, lobby, s, state);
             Press(gui, now, $"Gear_{id}");
             Assert.Equal("Taken", now.Buttons[$"Gear_{id}"].Text);
             foreach (string other in list.Skip(1)) Assert.False(now.Buttons[$"Gear_{other}"].IsEnabled);
         }
-        Assert.False(PageOf(lobby, s, state).Buttons["NodeLeave"].IsEnabled);                     // both lists taken, no pack yet: still shut
+        Assert.False(PageOf(lobby, s, state).Buttons["TakePrize"].IsEnabled);                     // both lists taken, no pack yet: still shut
         var withPack = Shown(out var pui, lobby, s, state);
         string kind = prize.Packs[0].Kind;
+        var cards = s.RunOf(0).Collection;
         Press(pui, withPack, $"Pack_{kind}");
+        Assert.Same(cards, s.RunOf(0).Collection);                                               // [task 7.9] a pack is shown before it is taken, as in a solo run
+        var ready = Shown(out var tui, lobby, s, state);                                          // the router draws the page again
+        Press(tui, ready, "TakePrize");
         Assert.Equal(prize.CardsFor(kind).Count > 0, s.RunOf(0).Collection.ContainsKey(prize.CardsFor(kind)[0].Id));
         var done = PageOf(lobby, s, state);
         foreach (var option in prize.Packs.Skip(1)) Assert.False(done.Buttons[$"Pack_{option.Kind}"].IsEnabled);    // one pack
@@ -546,7 +552,7 @@ public sealed partial class RogueMultiplayerGlTests
         map.OpenBackpack(BackpackPopup.Tab.Deck);
         host.Host.Layout(W, H);
         Assert.NotNull(map.Popup!.EditDeckButton);
-        Assert.Null(map.Popup.ClearDeckButton);
+        Assert.NotNull(map.Popup.ClearDeckButton);          // [task 7.9] as in a solo run
         ClickElement(host, map.Popup.EditDeckButton!);
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.DeckEditor, host), $"{host.CurrentRoute}");
         var editor = (DeckEditor)host.Current;

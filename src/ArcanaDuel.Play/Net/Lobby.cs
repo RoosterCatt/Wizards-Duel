@@ -28,6 +28,11 @@ public sealed record LobbyPerson(int Id, string Name, string? School, Seat Place
     /// an old <see cref="LobbyPerson"/> on the wire or a save defaults it to null.</summary>
     public int? Team { get; init; }
 
+    /// <summary>[task 7.8] The highest floor this person may start a run on (<see cref="RunStore.StartableFloors"/> of their own file).</summary>
+    public int Reached { get; init; } = 1;
+    /// <summary>[task 7.8] What they want to buy for the next run (null = nothing). They pay when it begins.</summary>
+    public RunUpgrades? Take { get; init; }
+
     [JsonIgnore] public bool IsHost => Id == 0;
 }
 
@@ -78,6 +83,28 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, Difficulty Diff
     /// entry and clears it on leaving); null for every other page. Part of the serialized record, so it travels to guests. Append-only: an init property, so
     /// an old state on the wire or a save defaults it to null.</summary>
     public RoguelikeMode? Roguelike { get; init; }
+
+    /// <summary>[task 7.8] The floor the next run starts on (<see cref="HostLobby.SetStartFloor"/>): never above what everybody seated for the run has reached.</summary>
+    public int StartFloor { get; init; } = 1;
+
+    /// <summary>[user 2026-12-21: "everyone"] The highest floor that everybody seated for this kind of run has reached.</summary>
+    public int FloorsOpen(RoguelikeMode mode) => RunRoster(mode).Select(p => p.Reached).DefaultIfEmpty(1).Min();
+
+    /// <summary>Why a run can not start on this floor, with the names of who has not reached it, or null.</summary>
+    public string? WhyNotFloor(RoguelikeMode mode, int floor) =>
+        RunRoster(mode).Where(p => p.Reached < floor).Select(p => p.Name).ToArray() is { Length: > 0 } names ? RunBankText.FloorClosed(floor, names) : null;
+
+    /// <summary>The state with a start floor open to everybody seated, and with no more stash gold than that floor allows.</summary>
+    internal LobbyState WithOpenFloor()
+    {
+        if (Step != LobbyStep.Roguelike || Roguelike is not { } mode) return this;
+        int floor = Math.Clamp(StartFloor, 1, FloorsOpen(mode));
+        return this with
+        {
+            StartFloor = floor,
+            People = People.Select(p => p.Take is { } take && take.Gold > RunBank.GoldPerFloor * floor ? p with { Take = take with { Gold = RunBank.GoldPerFloor * floor } } : p).ToArray(),
+        };
+    }
 
     /// <summary>This lobby fights the eight bosses (boss-4v8.md) in this mode; null = an ordinary lobby. When set, the people side is
     /// team 0 only with <see cref="BossFights.Wizards"/> (4) places, team 1 is the eight bosses (never joinable), the format is PvE and
@@ -255,7 +282,11 @@ public abstract record LobbyEvent
     /// <summary>The duel begins now.</summary>
     public sealed record DuelStarted(DuelSession Session, DuelPlan Plan, Seat Own) : LobbyEvent;
     /// <summary>The lobby is gone. Nothing more comes.</summary>
-    public sealed record Closed(string Why) : LobbyEvent;
+    public sealed record Closed(string Why) : LobbyEvent
+    {
+        /// <summary>The host closed it; false = the line was lost.</summary>
+        public bool ByHost { get; init; }
+    }
     /// <summary>The duel asked for with <see cref="Lobby.Watch"/> can be watched now.</summary>
     public sealed record Watching(DuelSession Session, string Title) : LobbyEvent;
     /// <summary>Item 9a: another person of this duel wants a new speed; show the prompt and answer with <see cref="Lobby.VoteSpeed"/>.</summary>
@@ -296,6 +327,9 @@ public abstract record LobbyEvent
     /// <summary>The run could not start because the host's card pools could not be shared and verified on every computer (this computer failed to read them, or the host aborted after a
     /// mismatch/timeout). <paramref name="Why"/> is plain player-facing text to show; no run session begins.</summary>
     public sealed record RogueAborted(string Why) : LobbyEvent;
+
+    /// <summary>[task 7.7] This player is back in the run they were in when their line was lost; <paramref name="View"/> is how it stands now for everybody. What is to be done comes right after it, as an event of its own.</summary>
+    public sealed record RogueReturned(RogueView View) : LobbyEvent;
 }
 
 /// <summary>People who sit together to duel. The host's copy decides; a guest's copy shows what the host says. Everything here returns at
@@ -370,22 +404,47 @@ public abstract class Lobby : IDisposable
     /// <summary>Builds the local run session for a starting co-op run and tells the screen (the run began, then the first choice). Both host and guest call it (the host after
     /// drawing the seed, a guest on <c>RogueStart</c>), with the same run/seed and the SAME roster ids (host-authoritative, from <c>RogueStart</c>), each mapped to that
     /// computer's own copy of the people, so both build an identical party. Call with the lock held.</summary>
-    private protected void BeginRogueLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack, IReadOnlyList<NetMessage.RogueSave>? saves = null)
+    private protected void BeginRogueLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack, IReadOnlyList<NetMessage.RogueSave>? saves = null,
+        int floor = 1, IReadOnlyList<NetMessage.RogueTake>? takes = null)
     {
-        var roster = ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).Where(p => p is not null)
-            .Select(p => (p!.Id, p.Name, (string?)p.School)).ToArray();
-        if (roster.Length is < RunCoop.MinPlayers or > RunCoop.MaxPlayers) return;    // the roster must be sane on this computer too
-        Rogue = RogueSession.StartCoop(run, seed, runPack, roster, hostId: 0, cheatsOff: !Now.Rules.BossCheats);     // [task 5.5] the host's rules, which every guest has
-        if (saves is { Count: > 0 }) Rogue.RestoreRuns(saves.ToDictionary(s => s.Player, s => s.Run));   // [F3/G20] a resume: restore each player's saved run (travelled, so every computer is identical)
+        var start = StartOf(run, seed, RoguelikeMode.Coop, ids, saves, floor, takes);
+        if (start.Players.Count is < RunCoop.MinPlayers or > RunCoop.MaxPlayers) return;    // the roster must be sane on this computer too
+        (Started, Rogue) = (start, start.Coop(runPack));
+        PayForRun(start, Rogue.PartyIds.Contains(MyId) ? Rogue.RunOf(MyId) : null);
         Tell(new LobbyEvent.RogueRunStarted(Rogue.ViewFor(MyId)));
         OfferRogueStep();
     }
+
+    /// <summary>[task 7.7] What the run at this computer was made of. The host makes it again out of this for somebody who comes back, when those who left are not in the lobby any more. Null before a run.</summary>
+    private protected RunSoFar? Started;
+
+    /// <summary>The run to start, with the rules of the host, which every guest has ([task 5.5]), and [F3/G20] the saved runs of a resume (they travelled, so every computer has the same). Call with the lock held.</summary>
+    private RunSoFar StartOf(int run, int seed, RoguelikeMode mode, IReadOnlyList<int> ids, IReadOnlyList<NetMessage.RogueSave>? saves,
+        int floor, IReadOnlyList<NetMessage.RogueTake>? takes) =>
+        new(run, seed, mode, CheatsOff: !Now.Rules.BossCheats, ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).OfType<LobbyPerson>().Select(p => new RunPlayer(p.Id, p.Name, p.School) { Take = takes?.FirstOrDefault(t => t.Player == p.Id)?.Take }).ToArray())
+        { Saves = saves, Floor = floor };
+
+    /// <summary>[task 7.8] The points and the stash of the player at this computer (the window sets it). Null: nothing is looked up or paid.</summary>
+    public RunPurse? Purse { get; set; }
+
+    /// <summary>The run has really begun: this player pays what they start with, once. That their file holds it was looked up right before (<see cref="RunPurse.WhyNot"/>).</summary>
+    private void PayForRun(RunSoFar start, Run? mine)
+    {
+        if (mine is null || start.Saves is not null || start.Players.FirstOrDefault(p => p.Id == MyId)?.Take is not { } take) return;
+        if (RunBank.ToPay(mine, take) is { IsNothing: false } pay) Purse?.Pay(pay, start.Floor);
+    }
+
+    /// <summary>Tells the lobby the highest floor this player may start on.</summary>
+    public void SetReached(int floor) { if (Me.Reached != floor) Want(Me with { Reached = floor }); }
+
+    /// <summary>What this player wants to buy for the next run. The page asks <see cref="RunBank.WhyNot"/> first.</summary>
+    public void SetUpgrades(RunUpgrades? take) => Want(Me with { Take = take is { IsNothing: false } ? take : null });
 
     /// <summary>Moves the whole party to the resolved node on this computer, then tells the screen what is next. Call with the lock held.</summary>
     private protected void ApplyRoguePath(int nodeId)
     {
         Rogue?.MoveTo(nodeId);
-        if (Rogue is { Phase: RoguePhase.Fighting }) SaveRogueRun();      // [N-duel item 1] a fight starts: the host saves its try count now, so a resume after a quit mid-fight rolls fresh dice
+        if (Rogue is { Phase: RoguePhase.Fighting or RoguePhase.BeforeFight }) SaveRogueRun();      // [N-duel item 1] a fight starts: the host saves its try count now, so a resume after a quit mid-fight rolls fresh dice
         OfferRogueStep();
     }
 
@@ -395,9 +454,9 @@ public abstract class Lobby : IDisposable
         if (Rogue is not { } r) return;
         switch (r.Phase)
         {
-            case RoguePhase.Over: Tell(new LobbyEvent.RogueRunOver(r.ViewFor(MyId))); break;
+            case RoguePhase.Over: RunEnded(); Tell(new LobbyEvent.RogueRunOver(r.ViewFor(MyId))); break;
             case RoguePhase.Fighting: SeatRogueFight(); break;
-            case RoguePhase.AtNode: Tell(new LobbyEvent.RogueChanged(r.ViewFor(MyId))); break;      // [W8] show the non-fight node's offers; each player interacts and leaves (the readiness gate)
+            case RoguePhase.AtNode or RoguePhase.FloorCleared or RoguePhase.BeforeFight: Tell(new LobbyEvent.RogueChanged(r.ViewFor(MyId))); break;      // [W8] show the non-fight node's offers; each player interacts and leaves (the readiness gate)
             default: Tell(new LobbyEvent.RoguePathVote(r.LegalNodes(), r.ViewFor(MyId))); break;
         }
     }
@@ -406,8 +465,39 @@ public abstract class Lobby : IDisposable
     /// for the whole party and tell the next step (the path vote). Every computer reaches this from the SAME travelled signals, so all advance together. Call with the lock held.</summary>
     private protected void AfterNodeChoice()
     {
-        if (Rogue is { } r && r.NodeGateReady) { r.FinishNode(); SaveRogueRun(); OfferRogueStep(); }
+        if (Rogue is not { } r) return;
+        if (r.PassGates()) { SaveRogueRun(); OfferRogueStep(); }
+        else if (r.Phase == RoguePhase.FloorCleared) SaveRogueRun();          // [task 7.2] the boss's cards are in the save when somebody stops here
     }
+
+    /// <summary>[task 7.2] Somebody of the run with others left: the computer decides for them from now on, and nobody waits for them. Host and guests alike (<c>RogueLeft</c>). Call with the lock held.</summary>
+    private protected void ApplyRogueLeft(int player)
+    {
+        if (Rogue is { } r && r.PartyIds.Contains(player))
+        {
+            r.SetLeft(player, true);
+            if (r.Phase is not (RoguePhase.Fighting or RoguePhase.Over)) Tell(new LobbyEvent.RogueChanged(r.ViewFor(MyId)));
+            AfterNodeChoice();
+        }
+        else if (Contest is { } c && c.PartyIds.Contains(player)) { c.SetLeft(player, true); OfferContestStep(); }
+    }
+
+    /// <summary>[task 7.7] Somebody who had left the run is back in their place (<c>RogueBack</c>): everybody waits for them again. Host and guests alike. Call with the lock held.</summary>
+    private protected void ApplyRogueBack(int player)
+    {
+        if (Rogue is { } r && r.PartyIds.Contains(player))
+        {
+            r.SetLeft(player, false);
+            if (r.Phase is not (RoguePhase.Fighting or RoguePhase.Over)) Tell(new LobbyEvent.RogueChanged(r.ViewFor(MyId)));
+        }
+        else if (Contest is { } c && c.PartyIds.Contains(player)) { c.SetLeft(player, false); OfferContestStep(); }
+    }
+
+    /// <summary>[task 7.7] The run is over at this computer: a guest needs no way back into it any more. Call with the lock held.</summary>
+    private protected virtual void RunEnded() { }
+
+    /// <summary>[task 7.7] How the party's fight ended, before it is applied here. The host keeps it, and tells those who came back during the fight. Call with the lock held.</summary>
+    private protected virtual void FightEnded(NetMessage.RogueFight end) { }
 
     /// <summary>[F3/G20] Writes the co-op run's save after a FINISHED step (a non-fight node just finished, or a fight just ended). The host overrides it to call <see cref="RogueSession.SaveAll"/>
     /// into its attached <c>RunStore</c>; a guest keeps no save (co-op is one shared run the host holds). Base = the guest's no-op. Called only when a step has finished, so a resumed run returns to
@@ -421,17 +511,35 @@ public abstract class Lobby : IDisposable
     /// list). Identifying the exact offer makes a card that sits on two tabs at two prices charge the one the player clicked. Wave 2 screens call this form.</summary>
     public void BuySpell(string tab, int index) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuy + tab + ":" + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
     /// <summary>[F3/G2] Buy a gear piece off the local player's bazaar shelf (a gear id); it goes to the bag.</summary>
+    /// <summary>[task 7.8] The same, and the card goes where this player's setting says.</summary>
+    public void BuySpell(string tab, int index, CardDestination dest) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuy + tab + ":" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + dest);
+    /// <summary>[task 7.8] Buys a piece with the Equip tick on; <paramref name="sellOld"/>: the piece it replaces is sold, not put in the bag (<see cref="Bazaar.WouldReplace"/> asks).</summary>
+    public void BuyGearEquipped(string gearId, bool sellOld) => PickReward(RogueChoiceKind.Bazaar, (sellOld ? RogueSession.BazaarSwapGear : RogueSession.BazaarWearGear) + gearId);
+    /// <summary>[task 7.8] Puts gold into this player's stash at a bazaar, or takes back what they put in there.</summary>
+    public void PutInStash(int gold) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarStash + gold.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    public void TakeBackStash() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarStashBack);
     public void BuyGear(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyGear + gearId);
     /// <summary>[F3/G3] Buy this visit's full-heal potion off the local player's bazaar shelf (does not restock on reroll).</summary>
     public void BuyPotion() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyPotion);
-    /// <summary>[F3/G6] Sell one copy of a spell from the local player's collection (works at a bazaar and from the backpack anywhere on the map).</summary>
-    public void SellSpell(string spellId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + spellId);
-    /// <summary>[F3/G6] Sell a gear piece from the local player's bag (a worn piece is taken off first); works at a bazaar and from the backpack anywhere.</summary>
+    /// <summary>[F3/G6, task 7.1] Sell one copy of a spell of the local player out of the pile of the open tab (<see cref="SellTab.Collection"/>, Treasure or MainDeck; the screen asks first for the deck); at a bazaar only.</summary>
+    public void SellSpell(string spellId, SellTab from) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + from + ":" + spellId);
+    /// <summary>[Task 7.1] Sell a gear piece the local player wears: it comes off and is gone (the screen asks first); at a bazaar only.</summary>
+    public void SellWorn(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellWorn + gearId);
+    /// <summary>[F3/G6] Sell a gear piece from the local player's bag, at a bazaar or from the backpack.</summary>
     public void SellGear(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + gearId);
     /// <summary>[F3/G8] Combine three copies of a card's base into one version <paramref name="upgradeId"/>, placed at <paramref name="dest"/> (free, no roll); allowed at a bazaar or a campfire.</summary>
     public void Combine(string upgradeId, CardDestination dest) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarCombine + upgradeId + ":" + dest);
     /// <summary>[F3/G7] Replace the local player's run deck with <paramref name="deck"/>; it applies only when legal for the run (its school, within the run's limits), else it is ignored.</summary>
     public void EditDeck(Deck deck) { if (deck is not null) PickReward(RogueChoiceKind.Deck, RogueSession.EncodeDeck(deck)); }
+    /// <summary>[task 7.9] What the player changed in their deck: the cards, the item cards that are out of it, and the stars they have seen. Only what is different travels.</summary>
+    public void EditRun(Run was, Run now)
+    {
+        ArgumentNullException.ThrowIfNull(was);
+        ArgumentNullException.ThrowIfNull(now);
+        if (now.Deck is { } deck && !ReferenceEquals(deck, was.Deck)) EditDeck(deck);
+        if (!was.ItemCardsOff.SequenceEqual(now.ItemCardsOff)) PickReward(RogueChoiceKind.ItemCards, string.Join('\n', now.ItemCardsOff));
+        if (was.NewCardIds.Count > 0 && now.NewCardIds.Count == 0) PickReward(RogueChoiceKind.SeenCards, "");
+    }
     /// <summary>[W8] Reroll the local player's bazaar shelves (spends gold).</summary>
     public void RerollShop() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarReroll);
     /// <summary>[W8] Take a treasure-chest level-up card pick (a card id).</summary>
@@ -460,6 +568,8 @@ public abstract class Lobby : IDisposable
     public void ChooseStory(int choice) => PickReward(RogueChoiceKind.Story, choice.ToString(System.Globalization.CultureInfo.InvariantCulture));
     /// <summary>[W8] The readiness-gate "done" signal: this player has finished the current non-fight node. The party moves on when every present player has sent one.</summary>
     public void LeaveNode() => PickReward(RogueChoiceKind.Leave, "");
+    /// <summary>[task 7.2] "Continue to floor N": this player goes on after a floor's boss. The party stands on the next floor when every present player has.</summary>
+    public void NextFloor() => PickReward(RogueChoiceKind.NextFloor, "");
 
     /// <summary>[F3/G21] Records the LOCAL player's roguelike badges for their OWN run on THIS computer (each computer records for its own player, co-op and competitive alike): the gear SET worn
     /// (<see cref="RunGear.RecordSetWorn"/>, idempotent — nothing happens when no full set is worn or it is already recorded) and, when the local run has cleared its floor
@@ -478,7 +588,8 @@ public abstract class Lobby : IDisposable
             if (run is null) return me;
             me = RunGear.RecordSetWorn(players, me, run, pack, out _);
             me = RunGear.RecordFound(players, me, run, out _);          // [task 6.1] the gear this player found in it, also what they sold again
-            if (Runs.IsFloorCleared(run)) me = players.SetRogueFloors(me, run.Arc, out _, forBadges: !run.CheatsOff);
+            int cleared = Runs.IsFloorCleared(run) ? run.Arc : run.FloorsBefore > 0 ? run.Arc - 1 : 0;      // [task 7.2] on a later floor the one before counts, also when the party went on before this was read
+            if (cleared > 0) me = players.SetRogueFloors(me, cleared, out _, forBadges: !run.CheatsOff);
             return me;
         }
     }
@@ -497,20 +608,46 @@ public abstract class Lobby : IDisposable
     private protected void ApplyRogueFight(DuelStep.DuelOver? over)
     {
         if (Rogue is not { } r || r.Phase != RoguePhase.Fighting) return;
-        bool won = over is { Counts: true, Winner: 0 };
-        Dictionary<int, int> ends = new(), mana = new();
-        if (over?.After is { } after)
-        {
-            var ids = r.PartyIds;
-            for (int i = 0; i < ids.Count; i++)
-                if (after.Wizards.FirstOrDefault(w => w.Seat == new Seat(0, i)) is { } w)
-                {
-                    ends[ids[i]] = w.Health;
-                    if (w.ManaLeft is { } left) mana[ids[i]] = left;
-                }
-        }
-        r.ApplyFightResult(won, ends, mana);
+        EndRogueFight(EndOf(r, over));
+    }
+
+    /// <summary>The fight of the party ended like this, for the run on this computer. Call with the lock held.</summary>
+    private protected void EndRogueFight(NetMessage.RogueFight end)
+    {
+        FightEnded(end);
+        Rogue!.Redo(end);
         OfferRogueStep();
+    }
+
+    /// <summary>What this computer saw of the party's fight. Of a fight fled HERE it is no end, only how the party stood when this player went.</summary>
+    private protected NetMessage.RogueFight EndOf(RogueSession r, DuelStep.DuelOver? over)
+    {
+        Dictionary<int, int> ends = new(), mana = new();
+        var ids = r.PartyIds;
+        void Note(int id, WizardView w)
+        {
+            ends[id] = w.Health;
+            if (w.ManaLeft is { } left) mana[id] = left; else mana.Remove(id);
+        }
+        if (over?.After is { } after)
+            for (int i = 0; i < ids.Count; i++)
+                if (after.Wizards.FirstOrDefault(w => w.Seat == new Seat(0, i)) is { } w) Note(ids[i], w);
+        var fled = new List<int>();
+        foreach (var w in over?.Fleers ?? Array.Empty<WizardView>())       // [task 7.9] they left with what they had then, whatever became of their wizard
+            if (w.Seat is { Team: 0 } seat && seat.Position < ids.Count) { Note(ids[seat.Position], w); fled.Add(ids[seat.Position]); }
+        bool drawn = over is { Counts: true, Fled: false, Winner: null };
+        return new NetMessage.RogueFight(r.Run, over is { Counts: true, Winner: 0 }, ends, mana, Fell: over is { Counts: true, Fled: false } && !drawn)
+        {
+            Fled = over is { Fled: true } ? fled.Append(MyId).ToArray() : drawn ? ids : fled.ToArray(),
+        };
+    }
+
+    /// <summary>[task 7.9] This player fled and the others fight on: they watch the rest, as somebody who came back does. Not with the lock held.</summary>
+    private protected void WatchThePartyFight()
+    {
+        int? duel;
+        lock (Gate) duel = Rogue is { Phase: RoguePhase.Fighting } && Now.Live is { Count: > 0 } live ? live[^1].Id : null;
+        if (duel is { } id) Watch(id);
     }
 
     // ---- the competitive run (0.8.4.3, E9, W10): the base plumbing shared by host and guest. Each method runs on EVERY computer (the host from its own action, a guest from the
@@ -518,13 +655,13 @@ public abstract class Lobby : IDisposable
 
     /// <summary>Builds the local competitive run session (both host and guest call it, with the host-authoritative run/seed/roster from <c>RogueStart</c>), each roster id mapped to that
     /// computer's own copy of the people, so every computer builds an identical contest. Tells the screen the run began. Call with the lock held.</summary>
-    private protected void BeginContestLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack, IReadOnlyList<NetMessage.RogueSave>? saves = null)
+    private protected void BeginContestLocal(int run, int seed, IReadOnlyList<int> ids, ContentPack runPack, IReadOnlyList<NetMessage.RogueSave>? saves = null,
+        int floor = 1, IReadOnlyList<NetMessage.RogueTake>? takes = null)
     {
-        var roster = ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).Where(p => p is not null)
-            .Select(p => (p!.Id, p.Name, (string?)p.School)).ToArray();
-        if (roster.Length is < RunContest.MinPlayers or > RunContest.MaxPlayers) return;    // the roster must be sane on this computer too
-        Contest = ContestSession.StartContest(run, seed, runPack, roster, hostId: 0, cheatsOff: !Now.Rules.BossCheats);     // [task 5.5] the host's rules, which every guest has
-        if (saves is { Count: > 0 }) Contest.RestoreRuns(saves.ToDictionary(s => s.Player, s => s.Run));   // [F3/G20] a resume: restore each player's saved run (the score is not persisted — banked F-q20)
+        var start = StartOf(run, seed, RoguelikeMode.Competitive, ids, saves, floor, takes);
+        if (start.Players.Count is < RunContest.MinPlayers or > RunContest.MaxPlayers) return;    // the roster must be sane on this computer too
+        (Started, Contest) = (start, start.Competitive(runPack));          // a resume has no scores: the save does not keep them (banked F-q20)
+        PayForRun(start, Contest.PartyIds.Contains(MyId) ? Contest.RunOf(MyId) : null);
         Tell(new LobbyEvent.RogueRunStarted(Contest.ViewFor(MyId)));
     }
 
@@ -537,7 +674,7 @@ public abstract class Lobby : IDisposable
         OfferContestStep();
     }
 
-    /// <summary>GUEST: applies the host's relayed PvP pairing for a round (so a late/confused guest need not recompute it) and enters the dueling phase. Call with the lock held.</summary>
+    /// <summary>GUEST: takes the host's relayed PvP pairing for a round as it is and enters the dueling phase. Call with the lock held.</summary>
     private protected void ApplyContestPairing(int round, RunPvPPairing pairing)
     {
         Contest?.ApplyPairing(round, pairing);
@@ -589,7 +726,7 @@ public abstract class Lobby : IDisposable
         var view = c.ViewFor(MyId);
         switch (c.Phase)
         {
-            case ContestPhase.Over: Tell(new LobbyEvent.RogueRunOver(view)); break;
+            case ContestPhase.Over: RunEnded(); Tell(new LobbyEvent.RogueRunOver(view)); break;
             case ContestPhase.Awarding: Tell(new LobbyEvent.RogueBoonOffer(view)); break;
             case ContestPhase.Running when c.Gate is not null: Tell(new LobbyEvent.RogueGate(view)); break;
             default: Tell(new LobbyEvent.RogueChanged(view)); break;
@@ -795,7 +932,8 @@ public abstract class Lobby : IDisposable
             team = want.Team is { } ti && ti >= 0 && ti < count && state.People.Count(p => p.Id != want.Id && p.Team == ti) < size ? ti
                 : want.Team is null ? null : was.Team;
         }
-        var now = was with { School = school, Place = free ? want.Place : was.Place, Ready = want.Ready && !was.InDuel, DraftReady = want.DraftReady, Team = team };
+        var now = was with { School = school, Place = free ? want.Place : was.Place, Ready = want.Ready && !was.InDuel, DraftReady = want.DraftReady, Team = team,
+            Reached = Math.Clamp(want.Reached, 1, Arcs.All.Count), Take = RunBank.IsSane(want.Take) ? want.Take : was.Take };
         return state with { People = state.People.Select(p => p.Id == want.Id ? now : p).ToArray() };
     }
 }

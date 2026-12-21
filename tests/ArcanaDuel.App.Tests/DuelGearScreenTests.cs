@@ -64,6 +64,30 @@ public sealed class DuelGearScreenTests : IDisposable
         Assert.Contains(Texts(new TournamentScreen(host, new string?[] { "fire" })), t => t == "Gear is off: nobody wears any.");
     });
 
+    /// <summary>The host's row of rules with the longest usual words beside the button: inside the window at 1280 x 720, and at 1920 x 1080 as large as the school tiles over it.</summary>
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1920, 1080)]
+    public void The_hosts_row_fits_the_window(double width, double height) => Sta.Run(() =>
+    {
+        using var host = HostLobby.Open(SampleContent.StarterPack, "Hosty", new DuelChoices { SideSize = 2, PlayerSchool = "fire" }, out _, port: 0)!;
+        var join = GuestLobby.Join(SampleContent.StarterPack, $"127.0.0.1:{host.Port}", "Bartholomew_Oaks", "ice");
+        Assert.True(Sta.Pump(() => join.IsCompleted && host.State.People.Count == 2, TimeSpan.FromSeconds(10)));
+        using var guest = join.Result.Lobby!;
+        host.SetGameRules(host.State.Rules with { Gear = false });
+        var page = new LobbyScreen(host);
+        Sta.Layout(page, width, height);
+        Assert.StartsWith("Bartholomew", page.HintText);
+        Rect Box(FrameworkElement e) => e.TransformToAncestor(page).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        var picks = Sta.Descendants(page).OfType<StartScreen.PickButton>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Lobby")).ToArray();
+        Assert.Equal(10, picks.Length);
+        var hint = Sta.Descendants(page).OfType<TextBlock>().Single(t => t.Text == page.HintText);
+        Assert.All(picks.Cast<FrameworkElement>().Append(hint), e => Assert.True(Box(e) is var b && b.Left >= 16 && b.Right <= width - 16 && b.Bottom <= height - 8, $"{Box(e)}"));
+        var row = (FrameworkElement)hint.Parent;
+        Assert.Null(LayoutInformation.GetLayoutClip(row));       // what is cut off at a side loses the lower edge of its boards too
+        if (width == 1920) Assert.Equal(1.3, Box(picks[0]).Width / picks[0].ActualWidth, 2);
+    });
+
     [Fact]
     public void The_window_gives_the_players_gear_to_a_duel_a_boss_fight_and_a_tournament() => Sta.Run(() =>
     {

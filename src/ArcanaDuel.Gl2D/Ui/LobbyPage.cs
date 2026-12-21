@@ -404,7 +404,7 @@ public abstract class LobbyPage : ScreenPage
     internal static Strip BarOf(Element content, Thickness padding)
     {
         var bar = new Strip { Padding = padding };
-        bar.Child = new ScaleBox((_, room) => Math.Clamp((room.Width + padding.Horizontal) / 1280.0, 1.0, 1.3)) { Child = content };
+        bar.Child = new ScaleBox((nat, room) => Math.Min(Math.Clamp((room.Width + padding.Horizontal) / 1280.0, 1.0, 1.3), room.Width / nat.Width)) { Child = content };      // a row that is wider than the window (the host's, with words beside the board) shrinks it
         return bar;
     }
 

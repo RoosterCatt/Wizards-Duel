@@ -115,11 +115,7 @@ public static class RunDuels
         var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, StartMana = run.Mana, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraStartingPips = playerExtraPips, ExtraGear = BoonGear(run, playerBoon) } };
         // Teammates (a team duel): computer wizards of the PLAYER's level on side A after the player (place 1 on), each school rolled apart ("mateschool{j}")
         // from the enemies' ("enemyschool{i}"). Full health, a deck dealt below like an enemy's. The player is always seat 0.
-        for (int j = 0; j < teammates; j++)
-        {
-            double mate = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"mateschool{j}{stage}")).NextDouble();
-            sideA.Add(new SeatPlan(DuelSetup.Schools[(int)(mate * DuelSetup.Schools.Count)]) { Level = run.Level });
-        }
+        sideA.AddRange(Teammates(run, node, teammates, stage));
         // The enemies are of the node's level unless an event names another (the PvP wizard of a question mark).
         int level = enemyLevel ?? node.Level;
         // [E9] The side-B enemy seats, rolled from the seed. Extracted into EnemySeats so the co-op mode (RunCoop) reuses the SAME rolls and seed
@@ -131,6 +127,16 @@ public static class RunDuels
         // Random decks for the computers only (enemies, and teammates of a team duel): the player's seat has a person, and "no" keeps it as the run has it.
         // The plain wizards of a PvP event (a PvPDuel node, a question mark's PvP wizard) hold only cards up to the event's level (P1 note 2); PvE enemies are dealt as before.
         return new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), run, node, stage), elite);
+    }
+
+    /// <summary>The computer teammates of a team duel, for a solo run and for a party (<see cref="RunCoop"/>).</summary>
+    internal static IEnumerable<SeatPlan> Teammates(Run run, MapNode node, int count, string stage = "")
+    {
+        for (int j = 0; j < count; j++)
+        {
+            double mate = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"mateschool{j}{stage}")).NextDouble();
+            yield return new SeatPlan(DuelSetup.Schools[(int)(mate * DuelSetup.Schools.Count)]) { Level = run.Level };
+        }
     }
 
     /// <summary>
@@ -194,17 +200,18 @@ public static class RunDuels
         return (sideB, elite);
     }
 
-    /// <summary>[user 2026-12-18, measured] The health of the enemies of an ambush one player faces alone, in percent: 60 when there are three, 40 when there are four. Two or fewer are not eased.
-    /// Meant to be set on the website one day, beside the level-up settings of the pool file.</summary>
-    internal static int AmbushHealthPercent(int enemies) => enemies >= 4 ? 40 : enemies == 3 ? 60 : 100;
+    /// <summary>[user 2026-12-18, measured] The health of the enemies of an ambush one player faces alone, in percent: 60 when there are three, 40 when there are four, or what the website's
+    /// pool file says (<see cref="AmbushEase"/>). Two or fewer are not eased.</summary>
+    internal static int AmbushHealthPercent(int enemies, AmbushEase ease) => enemies >= 4 ? ease.FourHealth : enemies == 3 ? ease.ThreeHealth : 100;
 
-    /// <summary>[user 2026-12-18] An ambush for ONE player: every enemy has less health (<see cref="AmbushHealthPercent"/>) and gains a pip only every other round. Nothing is rolled, so the enemies, their
+    /// <summary>[user 2026-12-18] An ambush for ONE player: every enemy has less health (<see cref="AmbushHealthPercent"/>) and gains a pip only every other round (unless the pool file of <paramref name="pack"/> says otherwise). Nothing is rolled, so the enemies, their
     /// decks and the duel's dice are the ones they were; XP and gold go by the enemies, not by their health. A party of two or more gets no easing.</summary>
-    internal static RunDuelPlan Eased(RunDuelPlan ambush)
+    internal static RunDuelPlan Eased(RunDuelPlan ambush, ContentPack pack)
     {
-        int percent = AmbushHealthPercent(ambush.Plan.SideB.Count);
-        if (ambush.Plan.SideA.Count != 1 || percent == 100) return ambush;
-        return ambush with { Plan = ambush.Plan with { SideB = ambush.Plan.SideB.Select(seat => seat with { HealthPercent = percent, SlowPips = true }).ToArray() } };
+        if (ambush.Plan.SideA.Count != 1 || ambush.Plan.SideB.Count < 3) return ambush;
+        var ease = RunPools.Of(pack)?.Ambush ?? AmbushEase.BuiltIn;
+        int percent = AmbushHealthPercent(ambush.Plan.SideB.Count, ease);
+        return ambush with { Plan = ambush.Plan with { SideB = ambush.Plan.SideB.Select(seat => seat with { HealthPercent = percent, SlowPips = ease.SlowPips }).ToArray() } };
     }
 
     /// <summary>The duel of a question mark that turned into a fight (<paramref name="outcome"/> from <see cref="Mystery.Roll"/>), so a screen never seats anybody itself:
@@ -230,7 +237,7 @@ public static class RunDuels
         {
             MysteryKind.Team => Against(run, node, pack, outcome.TeamSize, eliteChance, DuelFormat.PvE, teammates: outcome.TeamSize - 1, playerBoon: playerBoon),
             // [E1/U30] An ambush gives the player one extra starting pip per enemy beyond the first (enemies-1, 0 when Enemies <= 1). Every other path leaves the player seat at 0.
-            MysteryKind.Ambush => Eased(Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE, playerExtraPips: Math.Max(0, outcome.Enemies - 1), playerBoon: playerBoon)),
+            MysteryKind.Ambush => Eased(Against(run, node, pack, outcome.Enemies, eliteChance, DuelFormat.PvE, playerExtraPips: Math.Max(0, outcome.Enemies - 1), playerBoon: playerBoon), pack),
             MysteryKind.PvP => Against(run, node, pack, 1, eliteChance, DuelFormat.PvPAlternating, enemyLevel: outcome.WizardLevel, playerBoon: playerBoon),
             MysteryKind.Miniboss => Against(run, node, pack, 1, 0.0, DuelFormat.PvE, kind: FightKind.Miniboss, playerBoon: playerBoon),
             _ => throw new ArgumentException($"A '{outcome.Kind}' outcome is not a fight of its own.", nameof(outcome)),

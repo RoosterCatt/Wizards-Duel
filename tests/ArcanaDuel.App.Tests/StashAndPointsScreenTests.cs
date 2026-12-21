@@ -224,7 +224,7 @@ public sealed class StashAndPointsScreenTests : IDisposable
     });
 
     [Fact]
-    public void A_bazaar_of_a_solo_run_has_the_stash_and_an_online_one_has_not() => Quiet(() =>
+    public void A_bazaar_of_a_run_has_the_stash_and_a_page_without_one_has_not() => Quiet(() =>
     {
         var node = new MapNode(40, 5, 2, EventKind.Bazaar, 12, Array.Empty<int>());
         var run = Runs.New(7, "fire", 1, Pack) with { Gold = 70, Stashed = 40 };
@@ -247,6 +247,21 @@ public sealed class StashAndPointsScreenTests : IDisposable
         var online = new RunEventPage(run, node, Pack);
         Sta.Layout(online, 1280, 720);
         Assert.DoesNotContain(Sta.Descendants(online).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b).StartsWith("Stash", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void A_flee_the_computer_is_slow_to_answer_still_ends_on_the_map() => Quiet(() =>
+    {
+        var window = Open();
+        ToModes(window);
+        var run = Runs.New(11, "fire", 1, Pack) with { Level = 45, Health = 1000 };
+        while (First(run).Kind != EventKind.Boss) run = RunEvents.Finished(run, First(run));
+        Assert.True(window.Rogue.Save("Tester", run));
+        GoRogue(window);
+        EnterNode(Page<RunMapPage>(window), First(run));
+        Page<DuelScreen>(window).FleeWait = TimeSpan.Zero;          // the end of the duel is never there in time
+        PageParts.GoToMenu(Page<DuelScreen>(window));
+        Assert.True(Sta.Pump(() => window.Content is RunMapPage, Wait), "after the flee the map is shown");
     });
 
     [Fact]

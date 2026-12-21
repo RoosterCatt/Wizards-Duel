@@ -287,7 +287,9 @@ internal static class RunParts
         if (slim)
         {
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-            words.Children.Add(PageParts.Text(name, 18, Palette.Paper, 0, bold: true));
+            var named = PageParts.Text(name, 18, Palette.Paper, 0, bold: true);
+            (named.TextWrapping, named.MaxWidth) = (TextWrapping.Wrap, width - pw - 36);
+            words.Children.Add(named);
             words.Children.Add(PageParts.Text($"Level {seat.Level}", 16, tagColour, 0));
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(picture);

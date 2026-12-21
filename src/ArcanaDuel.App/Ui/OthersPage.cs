@@ -17,8 +17,12 @@ internal sealed class OthersPage : Grid
     public event Action? HostWanted;
     public event Action<string>? JoinWanted;
     public event Action? Closed;
+    /// <summary>[task 7.7] Back into the run whose place is kept.</summary>
+    public event Action<KeptPlace>? ReturnWanted;
+    private readonly ContentControl _return = new() { HorizontalAlignment = HorizontalAlignment.Center, Focusable = false };
+    private ActionButton? _goBack;
 
-    public OthersPage(string playerName, string? lastAddress, string? problem = null)
+    public OthersPage(string playerName, string? lastAddress, string? problem = null, KeptPlace? place = null)
     {
         Background = Sketch.Felt;
         var page = new StackPanel { Margin = new Thickness(12) };
@@ -34,6 +38,8 @@ internal sealed class OthersPage : Grid
         _problem.MaxWidth = 880;
         _problem.MinHeight = 46;
         page.Children.Add(_problem);
+        page.Children.Add(_return);
+        ShowPlace(place);
 
         _host = PageParts.Button("Open a lobby", "OpenLobby", () => HostWanted?.Invoke(), primary: true);
         _host.HorizontalAlignment = HorizontalAlignment.Left;
@@ -84,6 +90,21 @@ internal sealed class OthersPage : Grid
     internal string Problem => _problem.Text;
     internal string Address { get => _address.Text; set => _address.Text = value; }
 
+    /// <summary>[task 7.7] The way back into a run, while a place in it is kept; null takes it away.</summary>
+    public void ShowPlace(KeptPlace? place)
+    {
+        _return.Content = null;
+        _goBack = null;
+        if (place is null) return;
+        _goBack = PageParts.Button(ReturnTries.Button(place), "GoBackToRun", () => ReturnWanted?.Invoke(place), primary: true);
+        _goBack.HorizontalAlignment = HorizontalAlignment.Left;
+        
+        var (panel, body) = PageParts.Panel("Your run", 896);
+        body.Children.Add(PageParts.Text(ReturnTries.Kept, bottom: 10));
+        body.Children.Add(_goBack);
+        _return.Content = panel;
+    }
+
     private void Join()
     {
         if (GuestLobby.ParseAddress(_address.Text, out string? why) is null) ShowProblem(why);
@@ -96,6 +117,7 @@ internal sealed class OthersPage : Grid
         _busy = busy;
         _host.SetReason(busy ? "Joining a lobby now." : null);
         _join.SetReason(busy ? "Joining a lobby now." : null);
+        _goBack?.SetReason(busy ? "Joining a lobby now." : null);
         _join.Content = busy ? "Joining..." : "Join";
         _address.IsEnabled = !busy;
         if (busy) ShowProblem(null);

@@ -5,7 +5,6 @@
     <Project Path="src/ArcanaDuel.Play/ArcanaDuel.Play.csproj" />
     <Project Path="src/ArcanaDuel.App/ArcanaDuel.App.csproj" />
     <Project Path="src/ArcanaDuel.Render/ArcanaDuel.Render.csproj" />
-    <Project Path="src/ArcanaDuel.Game3D/ArcanaDuel.Game3D.csproj" />
     <Project Path="src/ArcanaDuel.Gl2D/ArcanaDuel.Gl2D.csproj" />
   </Folder>
   <Folder Name="/tests/">

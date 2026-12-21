@@ -52,7 +52,8 @@ public sealed record Run(
     /// question mark is a PvP fight against the computer (<see cref="RunContest.WithPvPRooms"/>). false = every solo and co-op run. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool PvPRooms { get; init; }
 
-    /// <summary>[items 10 and 11] The score of a SOLO run so far (<see cref="RunBank.Scored"/>); it pays points when the run ends. A competitive run's score is the contest's, not this one.
+    /// <summary>[items 10 and 11; online since user 2026-12-21] The score of this floor so far (<see cref="RunBank.Scored"/>); it pays points when the floor is cleared or the run ends. The scoreboard of a
+    /// competitive run is the contest's, not this one: it goes on over the floors and counts the PvP wins too.
     /// Not part of the save <see cref="CurrentVersion"/>, and neither are the next two: an old save loads with none.</summary>
     public PlayerScore Score { get; init; } = new();
 
@@ -74,7 +75,15 @@ public sealed record Run(
     /// later floors and after a save. A run keeps what it started with. false = cheats on, as every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool CheatsOff { get; init; }
 
+    /// <summary>[user 2026-12-21] A co-op run: what each floor cleared before this one paid. Each player's own computer writes these too (<see cref="RunBank.Record(PlayerStore, Player, Net.RogueView)"/>), each once,
+    /// so somebody whose line was lost when a boss fell is paid when the run is resumed. Empty in every other run and in a save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public IReadOnlyList<RunRecord> FloorsDone { get; init; } = Array.Empty<RunRecord>();
+
     /// <summary>[task 6.1] Every piece of gear this run ever had, each once, also the ones sold since: the start set (<see cref="Runs.New"/>) and all it gained (<see cref="RunGear.Take"/>). It goes
     /// into the player's file whenever the run is recorded (<see cref="RunGear.RecordFound"/>). Empty for a save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public IReadOnlyList<string> GearFound { get; init; } = Array.Empty<string>();
+
+    /// <summary>[task 7.8] A run with others that was started with bought upgrades: what is still to be picked at its start (<see cref="RunBank.PickGear"/>, <see cref="RunBank.PickCards"/>,
+    /// <see cref="RunBank.PickStart"/>), so a saved run and a player who comes back still have what was paid. Null = nothing was bought, or all of it is picked.</summary>
+    public IReadOnlyList<string>? ToPick { get; init; }
 }

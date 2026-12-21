@@ -67,6 +67,8 @@ internal sealed class RunMapPage : ScreenPage
     public event Action<RogueRun>? RunChanged;
     /// <summary>The router's save of the run (the backpack's Save).</summary>
     public Func<bool>? Save { get; set; }
+    /// <summary>A run with others: what the backpack's Save tab says instead of its buttons (<see cref="RunWords.OnlineSave"/>).</summary>
+    public string? Online { get; init; }
 
     private readonly BackpackPopup.Party? _party;      // [F2/V9] a co-op party run: the backpack opens on the wizard of the view, and a gear change travels; null = a solo or competitive run
     private readonly Func<Element>? _sideExtra;        // [E9] a multiplayer run's own board under the wizard's numbers (the scoreboard and boon, or the party); null = a solo run's side, as it always was
@@ -164,6 +166,15 @@ internal sealed class RunMapPage : ScreenPage
         };
     }
 
+    private bool _pictures;          // [task 7.9] a run with others: the list of the room pictures is open, in the place of the board of the others
+    internal ActionButton? PicturesButton { get; private set; }
+
+    internal void ShowPictures()
+    {
+        _pictures = !_pictures;
+        ReloadSide();
+    }
+
     private StickerBorder Side()
     {
         var stack = new StackPanel();
@@ -185,13 +196,19 @@ internal sealed class RunMapPage : ScreenPage
         BackpackButton.HorizontalAlignment = HorizontalAlignment.Left;
         BackpackButton.Margin = new Thickness(0, 0, 0, 14);
         stack.Children.Add(BackpackButton);
+        if (_sideExtra is not null)          // [task 7.9] the others' board has the place of the list of the room pictures: this opens it
+        {
+            var open = PicturesButton = PageParts.Button(_pictures ? "Back to the others" : "What the pictures mean", ShowPictures);
+            (open.FontSize, open.Padding, open.HorizontalAlignment, open.Margin) = (15, new Thickness(12, 2, 12, 3), HorizontalAlignment.Left, new Thickness(0, -6, 0, 10));
+            stack.Children.Add(open);
+        }
 
-        if (_sideExtra?.Invoke() is { } extra) stack.Children.Add(extra);
+        if (!_pictures && _sideExtra?.Invoke() is { } extra) stack.Children.Add(extra);
         stack.Children.Add(PageParts.Text("The way", 18, Sketch.Letters, bottom: 4, bold: true));
         stack.Children.Add(RunParts.Words(_run.At is null ? "Pick one of the open places on the bottom row." : Runs.NextNodes(_run).Count == 0
             ? "The floor is done." : "Pick one of the places your road leads to now.", 15, PageParts.Quiet, 10));
-        foreach (var kind in _sideExtra is null ? new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Mystery, EventKind.Bazaar, EventKind.Campfire, EventKind.Treasure, EventKind.Dungeon, EventKind.Boss } : Array.Empty<EventKind>())
-        {      // a run with others has its own board above "The way" instead of the list of the kinds
+        foreach (var kind in _sideExtra is null || _pictures ? new[] { EventKind.Duel, EventKind.PvPDuel, EventKind.Mystery, EventKind.Bazaar, EventKind.Campfire, EventKind.Treasure, EventKind.Dungeon, EventKind.Boss } : Array.Empty<EventKind>())
+        {
             var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
             var picture = RunParts.Picture(kind, _run.School, 34);
             picture.Margin = new Thickness(0, 0, 8, 0);
@@ -290,7 +307,7 @@ internal sealed class RunMapPage : ScreenPage
     internal void OpenBackpack(BackpackPopup.Tab tab)
     {
         if (_popup is not null) return;
-        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon, _keepCopy, _equipGear, _party) { Save = () => Save?.Invoke() ?? false };
+        var popup = new BackpackPopup(_run, _speed, tab, _pack, _addWon, _keepCopy, _equipGear, _party) { Save = () => Save?.Invoke() ?? false, Online = Online };
         popup.Closed += CloseBackpack;
         popup.RunChanged += r =>
         {

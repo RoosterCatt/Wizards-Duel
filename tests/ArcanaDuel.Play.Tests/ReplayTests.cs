@@ -2,6 +2,7 @@ using System.Diagnostics;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play.Tests;
 
@@ -88,6 +89,30 @@ public sealed class ReplayTests : IDisposable
         var end = Assert.IsType<DuelStep.DuelOver>(seen[^1]);
         Assert.Equal((DuelEnding.OtherSideLeft, 1), (end.Ending, end.Winner));      // seen from the side that fled: the other side won
         Assert.Equal(played.Count(s => s is DuelStep.RoundStarted), seen.Count(s => s is DuelStep.RoundStarted));
+    }
+
+    /// <summary>[task 7.8] The start decks from floor 3 on have 64 cards, more than a deck of the player may have. CONTROL: a deck bigger than any run has is still refused.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void A_fight_of_a_run_on_every_floor_is_a_replay(int floor)
+    {
+        Directory.CreateDirectory(_folder);
+        string path = Path.Combine(_folder, "run" + Replay.Extension);
+        var run = Runs.New(7, "fire", floor, Pack);
+        var plan = RunDuels.Duel(run, run.Map.Nodes.First(n => n.Kind == EventKind.Duel), Pack).Plan;
+        using var live = DuelSession.Watch(Pack, plan, new Seat(0, 0));
+        var replay = live.Record("A run", "0.8.4.4");
+        replay.Save(path);
+        Assert.True(Replay.Load(Pack, path, out string? why) is not null, why);
+
+        var deck = plan.SideA[0].Deck!;
+        var tooBig = replay with { Plan = plan with { SideA = new[] { plan.SideA[0] with { Deck = deck with { Cards = Enumerable.Repeat(deck.Cards, 20).SelectMany(c => c).ToArray() } } } } };
+        tooBig.Save(path);
+        Assert.Null(Replay.Load(Pack, path, out _));
     }
 
     [Fact]

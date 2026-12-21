@@ -300,22 +300,27 @@ public sealed class DuelScreen : ScreenPage
     internal bool IsWatching => _watching is not null;
 
     /// <summary>Gives up a duel that is still going on, without showing the rest of it. Every step that was left still goes to
-    /// <see cref="StepBegun"/>, the end of the duel last.</summary>
+    /// <see cref="StepBegun"/>, the end of the duel last. When the end is not there in time (a computer wizard still thinks), the screen goes on and shows it when it comes.</summary>
     public void FleeNow()
     {
         Stop();
         if (_session is not { } session) return;
         session.Flee();
         if (_activeStep is { } shown) { _activeStep = null; session.Finished(shown); if (shown is DuelStep.DuelOver) return; }
-        var limit = DateTime.UtcNow.AddSeconds(2);
+        var limit = DateTime.UtcNow + FleeWait;
         while (DateTime.UtcNow < limit && session.Error is null)
         {
-            if (session.TryTake() is not { } step) { if (!session.IsRunning) return; Thread.Sleep(1); continue; }
+            bool running = session.IsRunning;          // looked up before the take: the end may come between the two, and it must not be left lying there with the clock stopped
+            if (session.TryTake() is not { } step) { if (!running) return; Thread.Sleep(1); continue; }
             StepBegun?.Invoke(step);
             session.Finished(step);
             if (step is DuelStep.DuelOver) return;
         }
+        StartTimer();
     }
+
+    /// <summary>How long <see cref="FleeNow"/> holds the window for the end of the duel.</summary>
+    internal TimeSpan FleeWait { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>Renders a fixed snapshot with no live session, for <c>--shot</c>: the same controls the player sees, fed a
     /// crafted <see cref="DuelView"/>.</summary>

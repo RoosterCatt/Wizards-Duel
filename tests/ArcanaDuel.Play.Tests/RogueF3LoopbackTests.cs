@@ -12,7 +12,7 @@ namespace ArcanaDuel.Play.Tests;
 /// results (<see cref="Lobby.RogueDone"/> of a built result, as the fight tests do) so a deep node (a gear-stocking bazaar) is reached without replaying whole duels. Each test names its control.
 /// </summary>
 [Collection(Alone.Name)]
-public sealed class RogueF3LoopbackTests : IDisposable
+public sealed partial class RogueF3LoopbackTests : IDisposable
 {
     private static ContentPack Pack => SampleContent.StarterPack;
     private readonly List<IDisposable> _open = new();
@@ -80,6 +80,10 @@ public sealed class RogueF3LoopbackTests : IDisposable
                     if (ok(r)) { await Until(() => ben.RogueState!.Phase == RoguePhase.AtNode, "the guest reaches the node too"); return; }
                     host.LeaveNode(); ben.LeaveNode();
                     await Until(() => host.RogueState!.Phase != RoguePhase.AtNode && ben.RogueState!.Phase != RoguePhase.AtNode, "both leave the node");
+                    break;
+                case RoguePhase.BeforeFight:
+                    await PastThePage.Fight(host, ben);
+                    await Until(() => host.RogueState!.Phase == RoguePhase.Fighting && ben.RogueState!.Phase == RoguePhase.Fighting, "both pass the page before the fight");
                     break;
                 case RoguePhase.Fighting:
                     await Seated(host); await Seated(ben);
@@ -203,7 +207,7 @@ public sealed class RogueF3LoopbackTests : IDisposable
         ben.RogueState!.GiveCardsForTest(0, spell.Id, 1);                   // the same free copy on both, so the sell is accepted identically
         int owned = Coll(host, 0, spell.Id);
 
-        host.SellSpell(spell.Id);
+        host.SellSpell(spell.Id, SellTab.Collection);
         await Until(() => Coll(host, 0, spell.Id) == owned - 1 && Coll(ben, 0, spell.Id) == owned - 1, "the sale lands on both computers for player 0");
         // CONTROL: player 1 (the guest) never owned it, so its collection is untouched on both computers.
         Assert.Equal(0, Coll(host, ben.MyId, spell.Id));

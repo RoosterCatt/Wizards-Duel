@@ -127,14 +127,16 @@ public static class RunCoop
     /// <summary>
     /// [W3-q2] The co-op duel of a node that seats the whole party against SCALED enemies/opponents: side A is the party (already built), side B is
     /// <c>min(4, soloEnemies + extra wizards)</c> enemies, rolled by the SAME seed purposes as a solo fight (<see cref="RunDuels.EnemySeats"/>, stage ""). This is
-    /// the one +1-enemy-per-extra-wizard rule the whole co-op mode uses, so it covers the PvPDuel node and every question-mark fight. The solo-only compensations of
-    /// a LONE player — the Team outcome's AI teammates and the Ambush's extra starting pips — are dropped: the party itself stands in for them (OURS, W4-q1; co-op
-    /// uses no boons either, so no seat carries boon gear). Deterministic. A PvP/off-level fight stays plain wizards (card-capped), a PvE fight seats the floor's characters.
+    /// the one +1-enemy-per-extra-wizard rule the whole co-op mode uses, so it covers the PvPDuel node and every question-mark fight. [user 2026-12-21, N-q57] As in a solo run a team duel
+    /// brings computer teammates, as many as fill the side up to what a solo player would have there (<paramref name="teamSize"/>; of the first player's level), and an ambush
+    /// (<paramref name="ambush"/>) gives everybody of the party an extra starting pip for each enemy after the first. Co-op uses no boons. Deterministic. A PvP/off-level fight stays plain wizards (card-capped), a PvE fight seats the floor's characters.
     /// </summary>
     private static RunDuelPlan CoopAgainst(IReadOnlyList<SeatPlan> sideA, Run shared, MapNode node, ContentPack pack, int soloEnemies, double eliteChance,
-        DuelFormat format, int partySize, int? enemyLevel, FightKind kind, bool scalesXp, string stage = "")
+        DuelFormat format, int partySize, int? enemyLevel, FightKind kind, bool scalesXp, string stage = "", int teamSize = 0, bool ambush = false)
     {
         int enemies = Math.Min(MaxEnemies, soloEnemies + (partySize - 1));
+        if (ambush) sideA = sideA.Select(s => s with { ExtraStartingPips = Math.Max(0, enemies - 1) }).ToArray();
+        sideA = sideA.Concat(RunDuels.Teammates(shared, node, Math.Min(teamSize, MaxPlayers) - partySize, stage)).ToArray();
         int level = enemyLevel ?? node.Level;
         // [W8] stage names the fight of an event with several (a dungeon's :regular/:elite/:miniboss), added to every seed purpose exactly as the solo RunDuels.Against does, so a
         // party of ONE reuses the SAME seeded draws as solo and is byte-identical. Default "" (the PvPDuel node, the question-mark fights) leaves every purpose unchanged.
@@ -166,7 +168,7 @@ public static class RunCoop
         int enemies = RunDuels.EnemyCount(shared, node);     // the solo regular/elite seat count; CoopAgainst adds +1 per extra wizard
         return fightIndex switch
         {
-            0 => CoopAgainst(sideA, shared, node, pack, enemies, RunDuels.EliteChance, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: true, stage: ":regular"),
+            0 => CoopAgainst(sideA, shared, node, pack, enemies, 0.0, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: true, stage: ":regular"),
             1 => CoopAgainst(sideA, shared, node, pack, enemies, 1.0, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: true, stage: ":elite"),
             2 => CoopAgainst(sideA, shared, node, pack, 1, 0.0, DuelFormat.PvE, party.Count, null, FightKind.Miniboss, scalesXp: false, stage: ":miniboss"),
             _ => throw new ArgumentOutOfRangeException(nameof(fightIndex), fightIndex, "A dungeon has three fights, 0 to 2."),
@@ -196,8 +198,8 @@ public static class RunCoop
         var sideA = party.Select(p => PlayerSeat(p, pack)).ToList();
         return outcome.Kind switch
         {
-            MysteryKind.Team => CoopAgainst(sideA, shared, node, pack, outcome.TeamSize, RunDuels.EliteChance, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: false),
-            MysteryKind.Ambush => RunDuels.Eased(CoopAgainst(sideA, shared, node, pack, outcome.Enemies, RunDuels.EliteChance, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: false)),
+            MysteryKind.Team => CoopAgainst(sideA, shared, node, pack, outcome.TeamSize, RunDuels.EliteChance, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: false, teamSize: outcome.TeamSize),
+            MysteryKind.Ambush => RunDuels.Eased(CoopAgainst(sideA, shared, node, pack, outcome.Enemies, RunDuels.EliteChance, DuelFormat.PvE, party.Count, null, FightKind.Regular, scalesXp: false, ambush: true), pack),
             MysteryKind.PvP => CoopAgainst(sideA, shared, node, pack, 1, RunDuels.EliteChance, DuelFormat.PvPAlternating, party.Count, outcome.WizardLevel, FightKind.Regular, scalesXp: false),
             MysteryKind.Miniboss => CoopAgainst(sideA, shared, node, pack, 1, 0.0, DuelFormat.PvE, party.Count, null, FightKind.Miniboss, scalesXp: false),
             _ => throw new ArgumentException($"A '{outcome.Kind}' outcome is not a fight of its own.", nameof(outcome)),
@@ -205,8 +207,7 @@ public static class RunCoop
     }
 
     /// <summary>One party player's side-A seat, built from their own run exactly as the solo player's seat is (school, carried health and mana, exact level, worn gear
-    /// and their own deck), but with their own <see cref="CoopPlayer.Person"/> and NO boon gear (co-op uses no boons). <see cref="SeatPlan.ExtraStartingPips"/>
-    /// stays 0 (co-op has no ambush) so, with an empty person, it is identical to a solo Duel seat.</summary>
+    /// and their own deck), but with their own <see cref="CoopPlayer.Person"/> and NO boon gear (co-op uses no boons). With an empty person, it is identical to a solo Duel seat.</summary>
     private static SeatPlan PlayerSeat(CoopPlayer player, ContentPack pack)
     {
         var run = player.Run;

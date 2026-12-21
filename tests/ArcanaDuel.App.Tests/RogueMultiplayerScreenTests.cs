@@ -19,7 +19,7 @@ namespace ArcanaDuel.App.Tests;
 /// The roguelike run with others (0.8.4.3, E9, P5b): the lobby page where the host picks Competitive or Co-op, and the pages of both runs, built over real Play sessions and real lobbies on this
 /// computer. Every page is also drawn at three window sizes; set <c>WIZARDSDUEL_ROGUE_SHOTS</c> to a folder to have the test write the pictures there.
 /// </summary>
-public sealed class RogueMultiplayerScreenTests : IDisposable
+public sealed partial class RogueMultiplayerScreenTests : IDisposable
 {
     private static ContentPack Pack => SampleContent.StarterPack;
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);
@@ -588,4 +588,236 @@ public sealed class RogueMultiplayerScreenTests : IDisposable
         }
         finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
     });
+
+    /// <summary>[task 7.2] A wizard one step before the boss of <paramref name="floor"/>.</summary>
+    private static Run BeforeTheBoss(Run run, int floor)
+    {
+        var made = Runs.New(run.Seed, run.School, floor);
+        var boss = made.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
+        return made with { Health = 7, Gold = 90, At = made.Map.Nodes.First(n => n.Next.Contains(boss.Id)).Id };
+    }
+
+    /// <summary>[task 7.2] The party of this computer beats the boss of a floor (the same calls on every computer, as after a fight they all played), with no card picks waiting.</summary>
+    private static void BeatTheBoss(Lobby lobby, int floor)
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var s = (RogueSession)typeof(Lobby).GetProperty("RogueState", hidden | System.Reflection.BindingFlags.Public)!.GetValue(lobby)!;
+        lock (typeof(Lobby).GetField("Gate", hidden)!.GetValue(lobby)!)
+        {
+            s.RestoreRuns(s.PartyIds.ToDictionary(id => id, id => BeforeTheBoss(s.RunOf(id), floor)));
+            s.MoveTo(s.RunOf(0).Map.Nodes.Single(n => n.Kind == EventKind.Boss).Id);
+            s.ApplyFightResult(true, new Dictionary<int, int>());
+            ((System.Collections.IDictionary)typeof(RogueSession).GetField("_rewards", hidden)!.GetValue(s)!).Clear();
+            typeof(Lobby).GetMethod("OfferRogueStep", hidden)!.Invoke(lobby, null);
+        }
+    }
+
+    private static string? WaitLine(MainWindow w) => All<TextBlock>((FrameworkElement)w.Content).SingleOrDefault(t => Id(t) == "RunOverWait")?.Text;
+
+    [Fact]
+    public void After_a_floors_boss_both_windows_show_the_cleared_floor_say_who_is_waited_for_and_go_on_together()
+    {
+        Sta.Run(() =>
+        {
+            var (host, guest) = JoinedOnTheRoguelikePage(RoguelikeMode.Coop);
+            var asked = new List<string>();
+            try
+            {
+                Press(host, "StartRun");
+                Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait));
+                foreach (var w in new[] { host, guest }) Press(w, "RewardTakeAll");
+                Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait));
+                foreach (var w in new[] { host, guest }) BeatTheBoss(w.Lobby!, 1);
+                Assert.True(Sta.Pump(() => host.Content is RunOverPage && guest.Content is RunOverPage, Wait), "both windows show the cleared floor");
+                Page<RunOverPage>(host);
+                Page<RunOverPage>(guest);
+                Assert.Null(WaitLine(host));
+                Assert.Equal(1, host.Player!.RogueFloorsCleared);
+                Assert.All(new[] { host, guest }, w => Assert.Contains("You earned 40 points (score 8 x 5). You now have 40.", Words((FrameworkElement)w.Content)));      // [task 7.6] in the words of a solo run
+
+                Press(host, "RunOverContinue");
+                Assert.True(Sta.Pump(() => host.MultiView!.Done.Count == 1 && guest.MultiView!.Done.Count == 1 && host.Content is RunOverPage, Wait));
+                Page<RunOverPage>(host);
+                Page<RunOverPage>(guest);
+                Assert.Equal("Waiting for Ben.", WaitLine(host));
+                Assert.Equal("RoosterCat is ready and waiting.", WaitLine(guest));
+                Assert.DoesNotContain(All<ButtonBase>(host), b => Id(b) == "RunOverContinue");          // pressed once is enough
+
+                Sketch.Answer = text => { asked.Add(text); return false; };
+                Press(host, "RunOverModes");                                                             // "Stop and save" asks first; "Stay" changes nothing
+                Assert.Contains(RunBankText.StopTogether(host: true), asked.Single());
+                Assert.IsType<RunOverPage>(host.Content);
+
+                Press(guest, "RunOverContinue");
+                Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait), "both windows show the map of floor 2");
+                Assert.Equal((2, 2), (host.MultiView!.Me.Arc, guest.MultiView!.Me.Arc));
+
+                foreach (var w in new[] { host, guest }) BeatTheBoss(w.Lobby!, 5);                       // CONTROL: after the last floor there is nothing to go on to
+                Assert.True(Sta.Pump(() => host.Content is RogueBoardPage && guest.Content is RogueBoardPage, Wait), "the run is complete");
+                Assert.True(host.MultiView!.Cleared);
+                Assert.All(new[] { host, guest }, w =>
+                {
+                    Assert.Contains("You earned 40 points (score 8 x 5). You now have 80.", Words((FrameworkElement)w.Content));
+                    Assert.Equal((80, 2), (w.Player!.RunPoints, w.Player.Runs.Count));                    // every page was shown more than once, each floor is paid once
+                });
+            }
+            finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
+        });
+    }
+
+    [Fact]
+    public void In_a_competitive_run_each_wizard_goes_on_or_stops_alone()
+    {
+        Sta.Run(() =>
+        {
+            var (host, guest) = JoinedOnTheRoguelikePage(RoguelikeMode.Competitive);
+            try
+            {
+                Press(host, "StartRun");
+                Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait));
+                foreach (var w in new[] { host, guest })
+                {
+                    Press(w, "RewardTakeAll");
+                    var run = w.MultiView!.Me;
+                    var boss = run.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
+                    Field("_mRun").SetValue(w, run with { At = boss.Id, Done = new[] { boss.Id }, Health = 7 });
+                    typeof(MainWindow).GetMethod("MultiFinishStep", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(w, new object[] { boss });
+                    Page<RunOverPage>(w);
+                    Assert.True(Sta.Pump(() => w.Player!.RogueFloorsCleared == 1, Wait), "the floor counts for this wizard");      // a guest hears its own report back from the host
+                }
+                Press(host, "RunOverContinue");
+                Page<RunMapPage>(host);
+                var on = (Run)Field("_mRun").GetValue(host)!;
+                Assert.Equal((2, RunGear.MaxHealth(on)), (on.Arc, on.Health));
+                Assert.True(Sta.Pump(() => guest.MultiView!.Scores.Count == 2 && guest.Lobby!.ContestState!.RunOf(0).Arc == 2, Wait), "the guest's computer has the host on floor 2");
+
+                Sketch.Answer = _ => true;
+                Press(guest, "RunOverModes");
+                Assert.Equal("Your run is over", Page<RogueBoardPage>(guest).Title);
+                Assert.IsType<RunMapPage>(host.Content);
+            }
+            finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
+        });
+    }
+
+    private static void EndRun(MainWindow w, int fights)
+    {
+        var run = w.MultiView!.Me with { Score = new PlayerScore(Fights: fights) };
+        Field("_mScore").SetValue(w, run.Score);
+        typeof(MainWindow).GetMethod("MultiRunEnded", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(w, new object[] { run.Map.Nodes[0], run, true });
+    }
+
+    private static FrameworkElement LaidOut(MainWindow w)
+    {
+        var page = (FrameworkElement)w.Content;
+        Sta.Layout(page, 1280, 720);
+        return page;
+    }
+
+    private static string[] Shown(MainWindow w) => Words(LaidOut(w));
+    private static ButtonBase? WatchButton(MainWindow w) => All<ButtonBase>(LaidOut(w)).FirstOrDefault(b => Id(b).StartsWith("Watch", StringComparison.Ordinal));
+
+    /// <summary>[task 7.6, user 2026-12-21: "they can just spectate"] Two of four have fallen. Their page shows what the run paid, the scoreboard and, once the others meet, their duel with a Watch button; one watches and
+    /// stops, back on the page; the other still watches when nobody plays any more, and both see the standings.</summary>
+    [Fact]
+    public void Whose_run_has_ended_watches_the_duels_of_the_others_and_comes_back()
+    {
+        Sta.Run(() =>
+        {
+            var (host, guest) = JoinedOnTheRoguelikePage(RoguelikeMode.Competitive);
+            var (cleo, dee) = (Guest((HostLobby)host.Lobby!, "Cleo"), Guest((HostLobby)host.Lobby!, "Dee"));
+            try
+            {
+                Press(host, "StartRun");
+                Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage && cleo.ContestState is not null && dee.ContestState is not null, Wait));
+                foreach (var w in new[] { host, guest }) Press(w, "RewardTakeAll");
+                foreach (var w in new[] { host, guest })
+                {
+                    EndRun(w, 2);
+                    Assert.Equal("Your run is over", Page<RogueBoardPage>(w).Title);
+                    Assert.Contains(RunBankText.NoDuels, Shown(w));                                     // CONTROL: nobody fights yet
+                    Assert.Contains("You earned 10 points (score 2 x 5). You now have 10.", Shown(w));
+                    Assert.Contains(RunBankText.BoardOnly, Shown(w));
+                }
+                foreach (var l in new[] { cleo, dee }) l.ReportProgress(0, new PlayerScore(3), l.ContestState!.RunOf(l.MyId));
+                Assert.True(Sta.Pump(() => new[] { host, guest }.All(w => WatchButton(w) is not null), Wait), "the duel of the others is on both pages");
+                Assert.All(new[] { host, guest }, w => { Assert.IsType<RogueBoardPage>(w.Content); Assert.DoesNotContain(RunBankText.NoDuels, Shown(w)); });
+                Assert.Contains(Shown(host), t => t.StartsWith("Run over. 2 fights", StringComparison.Ordinal));
+
+                foreach (var w in new[] { host, guest })
+                {
+                    Sta.Layout((FrameworkElement)w.Content, 1280, 720);
+                    Click(WatchButton(w)!);
+                    Assert.True(Sta.Pump(() => w.Content is DuelScreen { IsWatching: true }, Wait), "watching");
+                }
+                Press(guest, "StopWatching");
+                Assert.Equal("Your run is over", Page<RogueBoardPage>(guest).Title);
+                Assert.NotNull(WatchButton(guest));                                                     // and may watch again
+                var before = Page<RogueBoardPage>(guest);
+                Sta.Layout(before, 1280, 480);
+                before.Scroll.ScrollToVerticalOffset(20);
+                Sta.Layout(before, 1280, 480);
+                Assert.Equal(20, before.Scroll.VerticalOffset, 1);
+                typeof(MainWindow).GetMethod("RefreshMulti", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(guest, null);
+                var after = Page<RogueBoardPage>(guest);
+                Sta.Layout(after, 1280, 480);
+                Assert.NotSame(before, after);
+                Assert.Equal(20, after.Scroll.VerticalOffset, 1);                                       // a report of the others does not scroll the page back to the top
+
+                cleo.Dispose();
+                dee.Dispose();
+                Assert.True(Sta.Pump(() => new[] { host, guest }.All(w => w.Content is RogueBoardPage { Title: "Final standings" }), Wait), "the standings come, also over a watched duel");
+                Assert.Null(host.Session);
+                Assert.Contains("You earned 10 points (score 2 x 5). You now have 10.", Shown(host));
+                Assert.All(new[] { host, guest }, w => Assert.Equal((10, 1), (w.Player!.RunPoints, w.Player.Runs.Count)));
+            }
+            finally { cleo.Dispose(); dee.Dispose(); guest.SaveAndClose(); host.SaveAndClose(); }
+        });
+    }
+
+    /// <summary>[task 7.6] Out of a competitive run on purpose (or because the host closed the lobby) the run ends with its points and its record; a line that was lost ends nothing and pays nothing.</summary>
+    [Theory]
+    [InlineData("leaves", 15)]
+    [InlineData("host closes", 15)]
+    [InlineData("line lost", 0)]
+    public void Leaving_a_competitive_run_ends_it_and_a_lost_line_does_not(string how, int points)
+    {
+        Sta.Run(() =>
+        {
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var (host, guest) = JoinedOnTheRoguelikePage(RoguelikeMode.Competitive);
+            var asked = new List<string>();
+            Sketch.Answer = text => { asked.Add(text); return true; };
+            try
+            {
+                Press(host, "StartRun");
+                Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait));
+                foreach (var w in new[] { host, guest }) Press(w, "RewardTakeAll");
+                var run = guest.MultiView!.Me;
+                Field("_mRun").SetValue(guest, run with { At = 1, Done = new[] { 1 }, Score = new PlayerScore(Fights: 3) });
+                int id = guest.Lobby!.Me.Id;
+                var contest = host.Lobby!.ContestState!;
+                if (how == "leaves")
+                {
+                    typeof(MainWindow).GetMethod("LeaveMultiRun", hidden)!.Invoke(guest, null);
+                    Assert.Contains(asked, t => t.Contains("Your run ends now with the points you have"));
+                    Assert.True(Sta.Pump(() => contest.HasEnded(id) && contest.IsLeft(id), Wait), "the others know that the run has ended");
+                }
+                else if (how == "host closes") host.SaveAndClose();
+                else
+                {
+                    var line = typeof(GuestLobby).GetField("_line", hidden)!.GetValue(guest.Lobby)!;
+                    line.GetType().GetMethod("Cut", hidden)!.Invoke(line, null);
+                    Assert.True(Sta.Pump(() => contest.IsLeft(id), Wait));
+                    Assert.False(contest.HasEnded(id));                                                 // away is not ended
+                }
+                Assert.True(Sta.Pump(() => guest.Lobby is null, Wait), "out of the lobby");
+                Assert.Equal((points, points > 0 ? 1 : 0), (guest.Player!.RunPoints, guest.Player.Runs.Count));
+                Assert.All(guest.Player.Runs, r => Assert.False(r.Cleared));
+            }
+            finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
+        });
+    }
+
+    private static System.Reflection.FieldInfo Field(string name) => typeof(MainWindow).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
 }

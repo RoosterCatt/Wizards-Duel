@@ -18,8 +18,8 @@ namespace ArcanaDuel.App.Ui;
 /// the window saves, so <see cref="Save"/> is the window's own save and its answer is shown here.
 /// </summary>
 /// <summary>[F2/V9] The backpack of a PARTY run (co-op): each wizard's gear is their own and travels through the lobby, so a piece put on or taken off is SENT (<see cref="Wear"/>, <see cref="TakeOff"/> get the gear id) and applies
-/// on every computer; [F3/G7] the deck is edited here too (the window sends the edited deck), and selling gear is not on (a party run sells gear only at a bazaar, F-q15). The run on show is the one the lobby last told (<see cref="BackpackPopup.Refresh"/>).</summary>
-internal sealed record PartyBackpack(Action<string> Wear, Action<string> TakeOff);
+/// on every computer; [F3/G7] the deck is edited here too (the window sends the edited deck) and cleared, and gear is sold, as in a solo run. The run on show is the one the lobby last told (<see cref="BackpackPopup.Refresh"/>).</summary>
+internal sealed record PartyBackpack(Action<string> Wear, Action<string> TakeOff, Action<string>? Sell = null, Action<Run, Run>? Clear = null);
 
 internal sealed class BackpackPopup : Grid
 {
@@ -37,6 +37,7 @@ internal sealed class BackpackPopup : Grid
     private Tab _tab = Tab.Gear;
     private readonly List<(Tab Tab, StartScreen.PickButton Pick)> _tabs = new();
     private readonly ContentControl _content = new() { Focusable = false };
+    private readonly ScrollViewer _settings = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
     private readonly TextBlock _saveNote = RunParts.Words("", 16, PageParts.Quiet, 4);
     private TextBlock _gearNote = RunParts.Words("", 15, PageParts.Quiet, 2);          // both are built again with each drawing of the gear tab (an element has one parent)
     private StackPanel _compare = new() { MinHeight = 140 };
@@ -61,6 +62,9 @@ internal sealed class BackpackPopup : Grid
     public event Action<Run>? RunChanged;
     /// <summary>The window's save of the run; false when it could not be written.</summary>
     public Func<bool>? Save { get; set; }
+    /// <summary>A run with others: what the Save tab says; it has one button, to leave.</summary>
+    public string? Online { get => _online; init { _online = value; if (_tab is Tab.Save or Tab.Settings) Show(_tab); } }
+    private readonly string? _online;
 
     public BackpackPopup(Run run, PlaySpeed speed, Tab first = Tab.Gear, ContentPack? pack = null, bool addWonToDeck = true, bool keepRunSaveCopies = false, bool equipNewGear = true, PartyBackpack? party = null)
     {
@@ -70,7 +74,7 @@ internal sealed class BackpackPopup : Grid
         MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == this) { Closed?.Invoke(); e.Handled = true; } };
         AutomationProperties.SetAutomationId(this, "Backpack_Popup");
 
-        var panel = new StackPanel();
+        var panel = new DockPanel();          // [task 7.9] the tab gets the height that is left, so the settings scroll in a low window
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         foreach (var (tab, text) in new[] { (Tab.Gear, "Gear"), (Tab.Stats, "Stats"), (Tab.Deck, "Deck"), (Tab.Settings, "Settings"), (Tab.Save, "Save") })
         {
@@ -84,8 +88,11 @@ internal sealed class BackpackPopup : Grid
         var close = PageParts.Button("Close", "BackpackClose", () => Closed?.Invoke());
         close.Margin = new Thickness(14, 0, 0, 0);
         tabs.Children.Add(close);
-        panel.Children.Add(PageParts.Text("Backpack", 26, Palette.Paper, 8, bold: true));
-        panel.Children.Add(tabs);
+        foreach (var top in new UIElement[] { PageParts.Text("Backpack", 26, Palette.Paper, 8, bold: true), tabs })
+        {
+            DockPanel.SetDock(top, Dock.Top);
+            panel.Children.Add(top);
+        }
         _content.MinHeight = 250;
         panel.Children.Add(_content);
 
@@ -124,7 +131,7 @@ internal sealed class BackpackPopup : Grid
             Tab.Gear => GearTab(),
             Tab.Stats => StatsTab(),
             Tab.Deck => DeckTab(),
-            Tab.Settings => SettingsTab(),
+            Tab.Settings => _settings.With(s => s.Content = SettingsTab()),
             _ => SaveTab(),
         };
     }
@@ -240,7 +247,6 @@ internal sealed class BackpackPopup : Grid
             line.Children.Add(b);
         }
         equip.SetReason(RunGear.CanWear(_run, piece) ? null : RunGear.Equip(_run, _pack, piece.Id).Why);
-        if (_party is not null) sell.SetReason("Gear is not sold in a party run.");
         line.Children.Add(PageParts.Text(GearText.SlotName(piece.Slot), 14, PageParts.Quiet).With(t => { t.Width = 58; t.VerticalAlignment = VerticalAlignment.Center; }));
         line.Children.Add(RunParts.GearIcon(piece, IconWidth));                         // [P4.2]
         line.Children.Add(PageParts.Text(piece.Name, 16, Palette.Paper, bold: true)
@@ -325,12 +331,12 @@ internal sealed class BackpackPopup : Grid
     /// <summary>Sells a piece of the bag for the share <see cref="Bazaar.SellGear"/> pays, after the player says yes.</summary>
     internal void Sell(string gearId)
     {
-        if (_party is not null) return;                        // [F2/V9] no sale travels in a party run
         var piece = _pack.GearById(gearId);
         int price = Bazaar.GearSellPrice(RunGear.Price(piece));
         if (!Sketch.Ask(Window.GetWindow(this), "Sell", $"Sell {piece.Name} for {price} gold?", "Sell", "Keep it")) return;
         var deal = Bazaar.SellGear(_run, _pack, gearId);
         Settle(deal, deal.Ok ? $"You sold {piece.Name} for {price} gold." : null);
+        if (deal.Ok) _party?.Sell?.Invoke(gearId);
         if (deal.Ok && _selected == gearId && !_run.GearBag.Contains(gearId)) _selected = null;
         if (_tab == Tab.Gear) Show(Tab.Gear);
     }
@@ -445,13 +451,8 @@ internal sealed class BackpackPopup : Grid
         clear.SetReason(Runs.DeckIsEmpty(_run, _pack) ? "There is nothing in the deck to clear." : null);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         buttons.Children.Add(edit);
-        if (_party is null) buttons.Children.Add(clear);          // [F3/G7] a party run edits its deck (the window sends it, Lobby.EditDeck) but has no Clear: the gear it moves to the bag does not travel
+        buttons.Children.Add(clear);
         stack.Children.Add(buttons);
-        if (_party is not null)
-        {
-            stack.Children.Add(RunParts.Words("In a party run the deck you build here is the one your wizard fights with. Clear is not in a party run.", 15, PageParts.Quiet, 2).With(t => t.Margin = new Thickness(0, 10, 0, 0)));
-            return stack;
-        }
         stack.Children.Add(RunParts.Words(Runs.DeckIsEmpty(_run, _pack) ? "Your deck is empty: add cards before you fight, or the fight is lost on the first turn." : "Clear empties the deck and turns the item cards off. The cards go back to your collection and your gear stays worn.", 15, PageParts.Quiet, 2)
             .With(t => t.Margin = new Thickness(0, 10, 0, 0)));
         return stack;
@@ -463,7 +464,9 @@ internal sealed class BackpackPopup : Grid
     {
         if (Runs.DeckIsEmpty(_run, _pack)) return;
         if (!Sketch.Ask(Window.GetWindow(this), "Clear the deck", "Take every card out of your deck, the main cards, the treasure cards and the item cards? The cards go back to your collection and the item cards are turned off, but your gear stays worn. A deck with no cards cannot fight.", "Clear", "Keep it")) return;
+        var was = _run;
         _run = Runs.ClearDeck(_run, _pack);
+        _party?.Clear?.Invoke(was, _run);
         RunChanged?.Invoke(_run);
         Show(Tab.Deck);
     }
@@ -487,11 +490,6 @@ internal sealed class BackpackPopup : Grid
             speeds.Children.Add(pick);
         }
         stack.Children.Add(speeds);
-        if (_party is not null)         // [F2/V9] a party run keeps these rules: won cards go to the collection and gear to the bag
-        {
-            stack.Children.Add(RunParts.Words("A party run keeps its own rules: a card you win goes to your collection, and gear goes to your bag.", 15, PageParts.Quiet, 2));
-            return stack;
-        }
         stack.Children.Add(PageParts.Text("Add won cards to my deck", 17, Sketch.Letters, bottom: 4, bold: true));
         stack.Children.Add(RunParts.Words("On: a card you win or buy goes into your deck when the deck has room for it (its size and copy limits), and always into your collection. Off: it goes to your collection only, and you build the deck by hand.", 15, PageParts.Quiet, 6));
         var addWon = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
@@ -516,8 +514,9 @@ internal sealed class BackpackPopup : Grid
             equipGear.Children.Add(pick);
         }
         stack.Children.Add(equipGear);
+        if (_party is not null) return stack;          // the host's game keeps the one save of a party: no copies of it
         stack.Children.Add(PageParts.Text("Keep a copy of the run save at every reward pick", 17, Sketch.Letters, bottom: 4, bold: true));
-        stack.Children.Add(RunParts.Words("On: each time you pick a reward, the game also writes a copy of your run, named with the time, in the folder run-copies beside your saved run (the newest 20 are kept). It is only for looking at a pick that went missing. Off: nothing extra is written.", 15, PageParts.Quiet, 6));
+        stack.Children.Add(RunParts.Words($"On: each time you pick a reward, the game also writes a copy of your run, named with the time, in the folder {(Online is null ? "run-copies beside your saved run" : "online-runs\\run-copies")} (the newest 20 are kept). It is only for looking at a pick that went missing. Off: nothing extra is written.", 15, PageParts.Quiet, 6));
         var keepCopy = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (on, text) in new[] { (true, "On"), (false, "Off") })
         {
@@ -543,12 +542,19 @@ internal sealed class BackpackPopup : Grid
     private UIElement SaveTab()
     {
         var stack = new StackPanel();
+        if (Online is { } online)
+        {
+            stack.Children.Add(RunParts.Words(online, 16, PageParts.Quiet, 12));
+            stack.Children.Add(PageParts.Button("Leave the run", "BackpackLeaveRun", () => QuitWanted?.Invoke()).With(b => b.HorizontalAlignment = HorizontalAlignment.Left));
+            return stack;
+        }
         stack.Children.Add(RunParts.Words("The game saves after every step of the run. Save here to keep this exact moment; save and quit to come back from the modes page.", 16, PageParts.Quiet, 12));
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         row.Children.Add(PageParts.Button("Save", "BackpackSave", () => _saveNote.Text = Save?.Invoke() == true ? "Saved." : "The run could not be saved."));
         row.Children.Add(PageParts.Button("Save and quit", "BackpackSaveQuit", SaveAndQuit, primary: true).With(b => b.Margin = new Thickness(14, 0, 0, 0)));
         row.Children.Add(PageParts.Button("End Run", "BackpackEndRun", EndRun).With(b => b.Margin = new Thickness(14, 0, 0, 0)));
         stack.Children.Add(row);
+        (_saveNote.Parent as Panel)?.Children.Remove(_saveNote);          // the tab may be drawn again
         stack.Children.Add(_saveNote);
         return stack;
     }

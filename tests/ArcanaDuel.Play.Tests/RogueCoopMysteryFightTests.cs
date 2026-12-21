@@ -44,15 +44,15 @@ public sealed class RogueCoopMysteryFightTests
     private static RogueSession ToMysteryFight(int seed, int row1, int myst, int party, out MapNode mysteryNode)
     {
         var s = RogueSession.StartCoop(1, seed, Pack, Party(party));
-        s.MoveTo(row1);
+        s.GoInto(row1);
         Assert.Equal(RoguePhase.Fighting, s.Phase);
         var hp = s.PartyIds.ToDictionary(id => id, id => s.RunOf(id).Health);
-        s.ApplyFightResult(partyWon: true, hp);
+        s.EndFight(partyWon: true, hp);
         Assert.Equal(RoguePhase.Choosing, s.Phase);
 
         mysteryNode = s.LegalNodes().First(n => n.Id == myst);
         Assert.Equal(EventKind.Mystery, mysteryNode.Kind);
-        s.MoveTo(myst);
+        s.GoInto(myst);
         Assert.Equal(RoguePhase.Fighting, s.Phase);
         Assert.Equal(myst, s.FightingAt!.Id);
         return s;
@@ -73,7 +73,7 @@ public sealed class RogueCoopMysteryFightTests
 
         // The after-fight path reads the REWRITTEN (event-kind) node, exactly as solo: a won fight pays XP and finishes the node, returning the party to Choosing.
         var hp = s.PartyIds.ToDictionary(id => id, id => s.RunOf(id).Health);
-        s.ApplyFightResult(partyWon: true, hp);
+        s.EndFight(partyWon: true, hp);
         Assert.Equal(RoguePhase.Choosing, s.Phase);
         Assert.Equal(myst, s.RunOf(0).At);
         Assert.True(s.RunOf(0).Xp > 0, "the party gained XP for the won mystery fight");

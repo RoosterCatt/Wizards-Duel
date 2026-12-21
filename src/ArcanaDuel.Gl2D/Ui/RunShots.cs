@@ -95,6 +95,17 @@ internal static class RunShots
         yield return ("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
         MapNode AtLevel50(EventKind kind) => At(kind) with { Level = geared.Level };       // the gear run's own level, so its pieces are level 50 ones
         yield return ("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack, stash: true));
+        // Task 7.1: the four tabs of the sell list, a card in all three piles, and a tab with nothing in it.
+        var sells = RogueShots.Selling(geared, pack);
+        foreach (var tab in SellList.Tabs)
+        {
+            var open = new RunEventPage(sells, AtLevel50(EventKind.Bazaar), pack);
+            open.ChooseSellTab(tab);
+            yield return ($"run-event-bazaar-sell-{tab.ToString().ToLowerInvariant()}", open);
+        }
+        var empty = new RunEventPage(geared with { Deck = geared.Deck! with { SideCards = Array.Empty<DeckCard>() } }, AtLevel50(EventKind.Bazaar), pack, stash: true);
+        empty.ChooseSellTab(SellTab.Treasure);
+        yield return ("run-event-bazaar-sell-empty", empty);
         MapNode ChestOfBothKinds() => Enumerable.Range(40, 400).Select(i => AtLevel50(EventKind.Treasure) with { Id = i }).First(n => RunGear.ChestPieces(geared, n, pack).Select(id => pack.GearById(id).Tier).Distinct().Count() == 2);
         var opened = new RunEventPage(geared, ChestOfBothKinds(), pack);
         Press(opened.Button("ChestOpen"));

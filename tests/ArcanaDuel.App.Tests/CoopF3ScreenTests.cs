@@ -204,7 +204,7 @@ public sealed partial class CoopF2ScreenTests
         var ui = new CoopNodeState();
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(page, 1280, 720);
-        var leave = Btn(page, "NodeLeave");
+        var leave = Btn(page, "TakePrize");
         Assert.False(leave.IsEnabled);                                                    // nothing taken yet
         Assert.NotNull(leave.ToolTip);
         Click(Btn(page, $"TakeGear_{lists[0][0]}"));
@@ -219,17 +219,22 @@ public sealed partial class CoopF2ScreenTests
         Sta.Layout(packFirst, 1280, 720);
         Click(Btn(packFirst, $"Pack_{prize.Packs[0].Kind}"));
         Click(Btn(packFirst, $"TakeGear_{lists[0][0]}"));
-        Assert.False(Btn(packFirst, "NodeLeave").IsEnabled);
+        Assert.False(Btn(packFirst, "TakePrize").IsEnabled);
         Click(Btn(packFirst, $"TakeGear_{lists[1][0]}"));
-        Assert.True(Btn(packFirst, "NodeLeave").IsEnabled);
+        Assert.True(Btn(packFirst, "TakePrize").IsEnabled);
         // The page built again from a newer view keeps it open (what was taken is remembered).
         var again = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(again, 1280, 720);
-        Assert.True(Btn(again, "NodeLeave").IsEnabled);
+        Assert.True(Btn(again, "TakePrize").IsEnabled);
         // CONTROL: a fresh page of the same prize is shut again.
         var fresh = RogueScreens.CoopNode(view, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(fresh, 1280, 720);
-        Assert.False(Btn(fresh, "NodeLeave").IsEnabled);
+        Assert.False(Btn(fresh, "TakePrize").IsEnabled);
+        // [task 7.9] Taken: the button is Move on again. A prize of which something is still open does not offer it.
+        var gone = RogueScreens.CoopNode(view with { Took = new[] { lists[0][0], lists[1][0], "pack:" + prize.Packs[0].Kind } }, 0, lobby, pack, ui);
+        Sta.Layout(gone, 1280, 720);
+        Assert.True(Btn(gone, "NodeLeave").IsEnabled);
+        Assert.False(Has(fresh, "NodeLeave"));
     });
 
     [Fact]
@@ -242,7 +247,7 @@ public sealed partial class CoopF2ScreenTests
         var node = Runs.NextNodes(me)[0] with { Kind = EventKind.Treasure, Level = 20 };
         var chest = RunEvents.Chest(me, node, pack);
         Assert.True(chest.GearPicks.Count >= 2);
-        var view = coop with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = chest };
+        var view = coop with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Node = node, Chest = chest };
         var ui = new CoopNodeState();
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(page, 1280, 720);
@@ -276,7 +281,7 @@ public sealed partial class CoopF2ScreenTests
     {
         using var lobby = HostLobby.Alone(Pack, "Zed", new DuelChoices(), out _)!;
         var coop = RogueShots.CoopView();
-        var view = coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Campfire };
+        var view = coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Campfire, Node = Runs.NextNodes(coop.Me)[0] };
         var ui = new CoopNodeState();
         var page = RogueScreens.CoopNode(view, 0, lobby, Pack, ui);
         Sta.Layout(page, 1280, 720);
@@ -308,20 +313,34 @@ public sealed partial class CoopF2ScreenTests
         Sta.Layout(page, 1280, 720);
         Click(Btn(page, "BazaarEditDeck"));
         Assert.Equal(1, asked);
-        // The backpack of a party run: the Deck tab now has Edit deck (and tells the window), and still no Clear (the item cards do not travel).
+        // The backpack of a party run: the Deck tab now has Edit deck (and tells the window), and [task 7.9] Clear, as in a solo run.
         int wanted = 0;
         var popup = new BackpackPopup(view.Me, PlaySpeed.Normal, BackpackPopup.Tab.Deck, pack, false, false, true, new PartyBackpack(_ => { }, _ => { }));
         popup.DeckEditWanted += () => wanted++;
         Sta.Layout(popup, 1280, 720);
         Click(Btn(popup, "BackpackEditDeck"));
         Assert.Equal(1, wanted);
-        Assert.False(Has(popup, "BackpackClearDeck"));
-        // F-q15: the backpack's gear sell stays off in a party run (only the bazaar sells gear). CONTROL: the same popup with no party has it on.
+        Assert.True(Has(popup, "BackpackClearDeck"));
+        // [user 2026-12-21, N-q57] The backpack sells gear in a party run too.
         string piece = view.Shop!.GearRow1[0];
         var withBag = view.Me with { GearBag = new[] { piece } };
         var party = new BackpackPopup(withBag, PlaySpeed.Normal, BackpackPopup.Tab.Gear, pack, false, false, true, new PartyBackpack(_ => { }, _ => { }));
         Sta.Layout(party, 1280, 720);
-        Assert.False(Btn(party, $"GearSell_{piece}").IsEnabled);
+        Assert.True(Btn(party, $"GearSell_{piece}").IsEnabled);
+        // [task 7.9] The Save tab of a run with others says what is true there and only leaves; CONTROL: a solo run has its three buttons. The save copies are the host's.
+        int left = 0;
+        var save = new BackpackPopup(withBag, PlaySpeed.Normal, BackpackPopup.Tab.Save, pack, party: new PartyBackpack(_ => { }, _ => { })) { Online = RunWords.OnlineSave(coop: true, host: false) };
+        save.QuitWanted += () => left++;
+        Sta.Layout(save, 1280, 720);
+        Assert.False(Has(save, "BackpackSave") || Has(save, "BackpackEndRun"));
+        Click(Btn(save, "BackpackLeaveRun"));
+        Assert.Equal(1, left);
+        var soloSave = new BackpackPopup(withBag, PlaySpeed.Normal, BackpackPopup.Tab.Save, pack);
+        Sta.Layout(soloSave, 1280, 720);
+        Assert.True(Has(soloSave, "BackpackSave") && Has(soloSave, "BackpackEndRun") && !Has(soloSave, "BackpackLeaveRun"));
+        var settings = new BackpackPopup(withBag, PlaySpeed.Normal, BackpackPopup.Tab.Settings, pack, party: new PartyBackpack(_ => { }, _ => { }));
+        Sta.Layout(settings, 1280, 720);
+        Assert.True(Has(settings, "BackpackAddWon_On") && Has(settings, "BackpackEquipGear_On") && !Has(settings, "BackpackKeepCopy_On"));
         var solo = new BackpackPopup(withBag, PlaySpeed.Normal, BackpackPopup.Tab.Gear, pack, false, false, true);
         Sta.Layout(solo, 1280, 720);
         Assert.True(Btn(solo, $"GearSell_{piece}").IsEnabled);
@@ -338,12 +357,14 @@ public sealed partial class CoopF2ScreenTests
         string piece = view.Shop!.GearRow1[0];
         var me = view.Me with { GearBag = new[] { piece }, Collection = new Dictionary<string, int>(view.Me.Collection) { [a.Id] = 3 } };
         var full = view with { Me = me };
-        var page = RogueScreens.CoopNode(full, 0, lobby, pack, new CoopNodeState());
+        var gear = RogueScreens.CoopNode(full, 0, lobby, pack, new CoopNodeState());
+        Sta.Layout(gear, 1280, 720);
+        var page = RogueScreens.CoopNode(full, 0, lobby, pack, new CoopNodeState { SellTab = SellTab.Collection });
         Sta.Layout(page, 1280, 720);
         var sell = Btn(page, $"BazaarSell_{a.Id}");
         Assert.Equal($"Sell {Bazaar.SpellSellPrice(me, pack, a)}", sell.Content);          // the price is Play's, for this wizard
-        Assert.True(Has(page, $"BazaarSellGear_{piece}"));
-        Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(pack.GearById(piece)))}", Btn(page, $"BazaarSellGear_{piece}").Content);
+        Assert.True(Has(gear, $"BazaarSellGear_{piece}"));
+        Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(pack.GearById(piece)))}", Btn(gear, $"BazaarSellGear_{piece}").Content);
         Assert.NotEmpty(Bazaar.CombineOptions(me, pack));
         foreach (var option in Bazaar.CombineOptions(me, pack)) Assert.True(Has(page, $"Combine_{option.Upgrade.Id}"));
         foreach (var dest in new[] { "Collection", "MainDeck", "Treasure" }) Assert.True(Has(page, $"CombineDest_{dest}"));
@@ -363,19 +384,19 @@ public sealed partial class CoopF2ScreenTests
         var (bare, _, _) = PooledBazaar(6, 100);
         var none = RogueScreens.CoopNode(bare with { Me = bare.Me with { GearBag = Array.Empty<string>(), Collection = new Dictionary<string, int>() } }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(none, 1280, 720);
-        Assert.Empty(Ids(none, "BazaarSell"));
+        Assert.Empty(Ids(none, "BazaarSellGear_"));
         Assert.Empty(Ids(none, "Combine_"));
         Assert.Empty(Ids(none, "CombineDest_"));
         Assert.Contains("Combine cards (free)", Words(none));
         Assert.Contains("3 copies of the same card (A) combine into its B or C version.", Words(none));
         Assert.Contains("You have no 3 copies yet.", Words(none));
         // The campfire has the combine panel too (and no sell panel), empty or not.
-        var campNone = RogueScreens.CoopNode(bare with { NodeKind = EventKind.Campfire, Shop = null, Me = bare.Me with { Collection = new Dictionary<string, int>() } }, 0, lobby, pack, new CoopNodeState());
+        var campNone = RogueScreens.CoopNode(bare with { NodeKind = EventKind.Campfire, Node = Runs.NextNodes(bare.Me)[0], Shop = null, Me = bare.Me with { Collection = new Dictionary<string, int>() } }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(campNone, 1280, 720);
         Assert.Empty(Ids(campNone, "Combine_"));
         Assert.Contains("Combine cards (free)", Words(campNone));
         Assert.Contains("You have no 3 copies yet.", Words(campNone));
-        var camp = RogueScreens.CoopNode(full with { NodeKind = EventKind.Campfire, Shop = null }, 0, lobby, pack, new CoopNodeState());
+        var camp = RogueScreens.CoopNode(full with { NodeKind = EventKind.Campfire, Node = Runs.NextNodes(bare.Me)[0], Shop = null }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(camp, 1280, 720);
         foreach (var option in Bazaar.CombineOptions(me, pack)) Assert.True(Has(camp, $"Combine_{option.Upgrade.Id}"));
         Assert.Empty(Ids(camp, "BazaarSell"));
@@ -388,6 +409,100 @@ public sealed partial class CoopF2ScreenTests
 
     private static ButtonBase BtnIn(DependencyObject root, string id) => All<ButtonBase>(root).First(b => Id(b) == id);
 
+    /// <summary>[task 7.8, user 2026-12-21: "yes add the stash to online bazaars too. any updates to solo should also be in online"] The bazaar of a party has the stash, the Equip tick with its question, the place of a
+    /// bought card and the line about the last deal, on two real windows; the other computer holds the same run.</summary>
+    [Fact]
+    public void A_real_party_bazaar_has_the_stash_the_equip_tick_with_its_question_the_place_of_a_card_and_the_line_of_the_last_deal()
+    {
+        Sta.Run(() =>
+        {
+            var (host, guest) = Joined();
+            var asked = new List<string>();
+            try
+            {
+                var (seed, path) = PathTo(host, EventKind.Bazaar, v => v.Shop!.GearOffers.Any(o => Pack.GearById(o.Id).Level <= v.Me.Level));
+                Started(seed, host, guest);
+                GiveGold(host, guest, 5000);
+                Walk(host, guest, path);
+                Assert.True(Sta.Pump(() => OnPage(host, "Bazaar") && OnPage(guest, "Bazaar"), Wait), "both windows are at the bazaar");
+                var pack = host.MultiPack;
+                Run Run0() => host.Lobby!.RogueState!.RunOf(0);
+                Run There() => guest.Lobby!.RogueState!.RunOf(0);
+                string Line() { var page = Page<RogueBoardPage>(host); return All<TextBlock>(page).Single(b => Id(b) == "BazaarNote").Text; }
+
+                // The stash: put in, all, back again.
+                int purse = Run0().Gold;
+                Press(host, "StashPut_50");
+                Assert.True(Sta.Pump(() => Run0().Stashed == 50 && There().Stashed == 50, Wait));
+                Assert.True(Sta.Pump(() => Line() == "You put 50 gold in your stash.", Wait), Line());
+                Assert.Equal("Stashed this run: 50 gold", All<TextBlock>(Page<RogueBoardPage>(host)).Single(b => Id(b) == "StashLine").Text);
+                Press(host, "StashBack");
+                Assert.True(Sta.Pump(() => There().Stashed == 0 && There().Gold == purse, Wait));
+                Assert.False(BtnIn(Page<RogueBoardPage>(host), "StashBack").IsEnabled);
+
+                // The tick is on, as the setting: the piece is worn at once and no question is asked for a free slot.
+                Sketch.Answer = text => { asked.Add(text); return true; };
+                var offers = host.MultiView!.Shop!.GearOffers;
+                var first = offers.First(o => Bazaar.WouldReplace(Run0(), host.MultiView.Shop, pack, o.Id, true) is null && pack.GearById(o.Id).Level <= Run0().Level);
+                Press(host, $"BazaarBuyGear_{first.Id}");
+                Assert.True(Sta.Pump(() => There().GearWorn.Contains(first.Id), Wait), "worn on the other computer too");
+                Assert.True(Sta.Pump(() => Line() == $"You bought {pack.GearById(first.Id).Name} and put it on.", Wait), Line());
+                Assert.Empty(asked);
+
+                // A card goes where the setting says: the main deck.
+                Assert.True(Runs.DefaultDestination(((Settings)typeof(MainWindow).GetField("_settings", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(host)!).AddWonCardsToDeck) == CardDestination.MainDeck);
+                var stock = host.MultiView!.Shop!;
+                int at = Enumerable.Range(0, stock.SchoolSpells.Count).First(i => DeckRules.Copies(Run0().Deck!, stock.SchoolSpells[i].Spell.Id, false) == 0);
+                var card = stock.SchoolSpells[at].Spell;
+                Click(All<ButtonBase>(Page<RogueBoardPage>(host)).Single(b => AutomationProperties.GetHelpText(b) == $"school:{at}"));
+                Assert.True(Sta.Pump(() => DeckRules.Copies(There().Deck!, card.Id, false) == 1, Wait), "the card is in the main deck");
+                Assert.True(Sta.Pump(() => Line().Contains(card.Name), Wait), Line());
+            }
+            finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
+        });
+    }
+
+    /// <summary>[task 7.8] A piece in the way: the page asks, and the answer travels (sold, or into the bag); with the tick off nothing is asked. No sockets: the choice of the page is what the lobby gets.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_piece_that_replaces_one_asks_first_at_a_party_bazaar(bool sell) => Sta.Run(() =>
+    {
+        var (host, guest) = Joined();
+        var asked = new List<string>();
+        try
+        {
+            var (seed, path) = PathTo(host, EventKind.Bazaar, v => v.Shop!.GearOffers.Any(o => Pack.GearById(o.Id).Level <= v.Me.Level));
+            Started(seed, host, guest);
+            GiveGold(host, guest, 5000);
+            var pack = host.MultiPack;
+            Walk(host, guest, path);
+            Assert.True(Sta.Pump(() => OnPage(host, "Bazaar") && OnPage(guest, "Bazaar"), Wait));
+            Run Run0() => host.Lobby!.RogueState!.RunOf(0);
+            // The wizard wears a piece of the slot of one on the shelves, on both computers.
+            var shop = host.MultiView!.Shop!;
+            var (offer, old, wearing) = (from o in shop.GearOffers from g in pack.Gear
+                                         where g.Slot == pack.GearById(o.Id).Slot && g.Id != o.Id && RunGear.IsReal(g) && RunGear.FitsSchool(g, Run0().School) && g.Level <= Run0().Level
+                                         let run = RunGear.Gain(Run0(), pack, g.Id, equip: true)
+                                         where Bazaar.WouldReplace(run, shop, pack, o.Id, true)?.Old.Id == g.Id
+                                         select (o, g, run)).First();
+            foreach (var w in new[] { host, guest })
+            {
+                var member = ((System.Collections.IEnumerable)typeof(RogueSession).GetField("_party", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(w.Lobby!.RogueState!)!).Cast<object>()
+                    .First(m => (int)m.GetType().GetProperty("Id")!.GetValue(m)! == 0);
+                member.GetType().GetProperty("Run")!.SetValue(member, wearing);
+            }
+            host.Lobby!.PutInStash(10);          // the page is told of it
+            Assert.True(Sta.Pump(() => host.MultiView!.Me.GearWorn.Contains(old.Id), Wait));
+            Sketch.Answer = text => { asked.Add(text); return sell; };
+            Press(host, $"BazaarBuyGear_{offer.Id}");
+            Assert.True(Sta.Pump(() => guest.Lobby!.RogueState!.RunOf(0).GearWorn.Contains(offer.Id), Wait));
+            Assert.Contains(old.Name, Assert.Single(asked));
+            Assert.Equal(!sell, Run0().GearBag.Contains(old.Id));
+        }
+        finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
+    });
+
     [Fact]
     public void Seams_at_a_real_bazaar_gear_potion_exact_spell_sell_spell_sell_gear_and_combine_each_change_the_run_on_both_computers()
     {
@@ -396,7 +511,7 @@ public sealed partial class CoopF2ScreenTests
             var (host, guest) = Joined();
             try
             {
-                var (seed, path) = PathTo(host, EventKind.Bazaar);
+                var (seed, path) = PathTo(host, EventKind.Bazaar, v => v.Shop!.GearOffers.Any(o => Pack.GearById(o.Id).Level <= v.Me.Level));
                 Started(seed, host, guest);
                 GiveGold(host, guest, 5000);
                 var pack = host.MultiPack;
@@ -409,9 +524,10 @@ public sealed partial class CoopF2ScreenTests
                 var run0 = () => host.Lobby!.RogueState!.RunOf(0);
                 Page<RogueBoardPage>(host);
 
-                // G2: a gear Buy puts that piece in the bag and charges the offer's price, on the guest's computer too.
+                // G2: with the Equip tick off a gear Buy puts that piece in the bag and charges the offer's price, on the guest's computer too.
                 var offer = shop.GearOffers[0];
                 int gold = run0().Gold;
+                All<CheckBox>(Page<RogueBoardPage>(host)).Single(c => Id(c) == "EquipGear").IsChecked = false;
                 Press(host, $"BazaarBuyGear_{offer.Id}");
                 Assert.True(Sta.Pump(() => run0().GearBag.Contains(offer.Id) && guest.Lobby!.RogueState!.RunOf(0).GearBag.Contains(offer.Id), Wait), "the gear is in the bag on both");
                 Assert.Equal(gold - offer.Price, run0().Gold);
@@ -443,11 +559,15 @@ public sealed partial class CoopF2ScreenTests
                 gold = run0().Gold;
                 int copies = run0().Collection[a.Id];
                 int spellPrice = Bazaar.SpellSellPrice(run0(), pack, a);
+                Press(host, "BazaarSellTab_Collection");
+                Page<RogueBoardPage>(host);
                 Press(host, $"BazaarSell_{a.Id}");
                 Assert.True(Sta.Pump(() => run0().Collection.GetValueOrDefault(a.Id) == copies - 1, Wait), "one copy sold");
                 Assert.Equal(gold + spellPrice, run0().Gold);
                 gold = run0().Gold;
                 int gearPrice = Bazaar.GearSellPrice(RunGear.Price(pack.GearById(offer.Id)));
+                Page<RogueBoardPage>(host);
+                Press(host, "BazaarSellTab_Gear");
                 Assert.True(Sta.Pump(() => PageHas(host, $"BazaarSellGear_{offer.Id}"), Wait));
                 Press(host, $"BazaarSellGear_{offer.Id}");
                 Assert.True(Sta.Pump(() => !run0().GearBag.Contains(offer.Id) && !guest.Lobby!.RogueState!.RunOf(0).GearBag.Contains(offer.Id), Wait), "the piece was sold on both");

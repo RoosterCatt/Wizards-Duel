@@ -53,19 +53,36 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(GearFile), "gearfile")]
 [JsonDerivedType(typeof(HaveGear), "havegear")]
 [JsonDerivedType(typeof(GearLeftOut), "gearleftout")]
+[JsonDerivedType(typeof(RogueLeft), "rogueleft")]
+[JsonDerivedType(typeof(RogueBack), "rogueback")]
+[JsonDerivedType(typeof(RogueFight), "roguefight")]
+[JsonDerivedType(typeof(RogueReturn), "roguereturn")]
 internal abstract record NetMessage
 {
     // ---- joining ----
     /// <summary>Guest to host, first of all.</summary>
-    public sealed record Hello(string Stamp, string Name, string? School, string? Badge = null, IReadOnlyDictionary<string, string>? Looks = null) : NetMessage;
-    public sealed record Welcome(int You, LobbyState Lobby) : NetMessage;
+    public sealed record Hello(string Stamp, string Name, string? School, string? Badge = null, IReadOnlyDictionary<string, string>? Looks = null) : NetMessage
+    {
+        /// <summary>[task 7.7] The secret of a place in the run that is on (<see cref="RogueGo.Place"/>), from somebody who comes back. Null from everybody else.</summary>
+        public string? Place { get; init; }
+        /// <summary>[task 7.8] The highest floor they may start a run on.</summary>
+        public int Reached { get; init; } = 1;
+    }
+
+    /// <param name="Back">[task 7.7] The host gave the place back: the run follows (<see cref="RogueReturn"/>).</param>
+    public sealed record Welcome(int You, LobbyState Lobby, bool Back = false) : NetMessage;
     public sealed record Refused(string Why) : NetMessage;
 
     // ---- in the lobby ----
     public sealed record LobbyIs(LobbyState Lobby) : NetMessage;
     /// <summary>Guest to host: how I want to stand in the lobby, and my deck. Only the host gets it; the others see it when the duel starts.
     /// <paramref name="DraftReady"/>: in a draft, this person has picked all their packs (user, 0.8.4.1, item 7).</summary>
-    public sealed record Pick(string? School, Seat Place, bool Ready, Deck? Deck = null, IReadOnlyList<WizardChoice>? Wizards = null, bool DraftReady = false, int? Team = null) : NetMessage;
+    public sealed record Pick(string? School, Seat Place, bool Ready, Deck? Deck = null, IReadOnlyList<WizardChoice>? Wizards = null, bool DraftReady = false, int? Team = null) : NetMessage
+    {
+        /// <summary>[task 7.8] <see cref="LobbyPerson.Reached"/> and <see cref="LobbyPerson.Take"/>.</summary>
+        public int Reached { get; init; } = 1;
+        public Roguelike.RunUpgrades? Take { get; init; }
+    }
     /// <param name="Gear">The <see cref="HostGear.Hash"/> of the file its gear comes from; null = nobody wears gear of a set.</param>
     public sealed record Start(int Duel, DuelPlan Plan, Seat You, string? Gear = null) : NetMessage;
 
@@ -148,7 +165,14 @@ internal abstract record NetMessage
         /// inputs the start used (seed/pool/roster) and then restores the saved state — the run travels as choice-derived data, never a local file, so every computer reconstructs the identical run.
         /// Null = a fresh start (the default; append-safe). The party returns to Choosing at each player's saved node.</summary>
         public IReadOnlyList<RogueSave>? Saves { get; init; }
+
+        /// <summary>[task 7.8] The floor everybody starts on, and what each player bought for this run (nobody = null). A resume has neither.</summary>
+        public int Floor { get; init; } = 1;
+        public IReadOnlyList<RogueTake>? Takes { get; init; }
     }
+
+    /// <summary>[task 7.8] What one player of a starting run takes along (<see cref="RogueStart.Takes"/>).</summary>
+    public sealed record RogueTake(int Player, Roguelike.RunUpgrades Take);
 
     /// <summary>[F3/G20] One player's saved run carried in a resume (<see cref="RogueStart.Saves"/>): the player's lobby id and their saved <see cref="Roguelike.Run"/>.</summary>
     public sealed record RogueSave(int Player, Roguelike.Run Run);
@@ -238,10 +262,18 @@ internal abstract record NetMessage
 
     /// <summary>Guest to host (host-stamps the sender): this computer has the run's pool pack. <paramref name="Hash"/> is the hex SHA-256 of the bytes it rebuilt, <c>"builtin"</c>
     /// for a built-in (no-pool) run, or null when it could not read the host's pools. The host matches it against the run's hash and begins only when every seated guest matches.</summary>
-    public sealed record RogueReady(int Run, string? Hash) : NetMessage;
+    public sealed record RogueReady(int Run, string? Hash) : NetMessage
+    {
+        /// <summary>[task 7.8] This player's file does not hold what they chose any more, so the run does not start.</summary>
+        public bool CanNotPay { get; init; }
+    }
 
     /// <summary>Host to the run's seated guests: everyone verified the same pool pack, begin the run now.</summary>
-    public sealed record RogueGo(int Run) : NetMessage;
+    public sealed record RogueGo(int Run) : NetMessage
+    {
+        /// <summary>[task 7.7] A secret of this guest's own for this run, sent to nobody else: with it their place is given back after their line was lost (<see cref="Hello.Place"/>).</summary>
+        public string? Place { get; init; }
+    }
 
     /// <summary>Host to the run's seated guests: a computer could not match the host's pools, so nobody begins. <paramref name="Why"/> is plain player-facing text.</summary>
     public sealed record RogueAbort(int Run, string Why) : NetMessage;
@@ -262,12 +294,34 @@ internal abstract record NetMessage
     /// <summary>Host to guest: pieces of your sets that the host's game does not have, so you do not wear them.</summary>
     public sealed record GearLeftOut(IReadOnlyList<string> Ids) : NetMessage;
 
+    /// <summary>[task 7.2] Host to guests: this player left the run with others (or their line was lost). Every computer stops waiting for them and lets the computer decide for them.</summary>
+    public sealed record RogueLeft(int Run, int Player) : NetMessage;
+
+    /// <summary>[task 7.7] Host to guests: a player who had left the run is back (the counterpart of <see cref="RogueLeft"/>). From this point of the order everybody waits for them again.</summary>
+    public sealed record RogueBack(int Run, int Player) : NetMessage;
+
+    /// <summary>[task 7.7] How the party's fight ended, by lobby id. Only for somebody who came back during it: everybody else reads it from their own finished duel.</summary>
+    public sealed record RogueFight(int Run, bool Won, IReadOnlyDictionary<int, int> Health, IReadOnlyDictionary<int, int> Mana, bool Fell) : NetMessage
+    {
+        /// <summary>[task 7.9] Who fled it, with the health and mana they had then: they get nothing. A fight that was not won and has somebody here was left by the whole party (all fled, or a draw): the run goes on.
+        /// A guest sends one of these when a fight of the party is over for them: its end as they saw it, or that they fled. The host needs it only when nobody at its own computer saw the end.</summary>
+        public IReadOnlyList<int> Fled { get; init; } = Array.Empty<int>();
+    }
+
+    /// <summary>[task 7.7] Host to somebody who is back: their computer has everything now. The <see cref="RoguePool"/> chunks before it are the run's card pools (none = built-in, <paramref name="PoolHash"/> null) and then
+    /// a <see cref="RunSoFar"/>; from here on they get every message in the same order as the others.</summary>
+    public sealed record RogueReturn(int Run, string? PoolHash, int PoolChunks, int StateChunks) : NetMessage;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter() },
         MaxDepth = 16,
     };
+
+    /// <summary>[task 7.7] Something that is too long for one line, as the bytes that travel in chunks; and back. Throws when the bytes are none.</summary>
+    internal static byte[] ToBytes<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Json);
+    internal static T? FromBytes<T>(byte[] bytes) => JsonSerializer.Deserialize<T>(bytes, Json);
 
     public byte[] ToLine() => Encoding.UTF8.GetBytes(JsonSerializer.Serialize(this, Json) + "\n");
 
@@ -298,6 +352,12 @@ public enum RogueChoiceKind
     Story,
     /// <summary>[W8] The player has finished the current non-fight node (the readiness-gate "done" signal): the party moves on once every present player has sent one. <see cref="NetMessage.RogueChoice.Picked"/> is unused.</summary>
     Leave,
+    /// <summary>[task 7.2] The player pressed "Continue to floor N" after a floor's boss: the party goes on once every present player has. <see cref="NetMessage.RogueChoice.Picked"/> is unused.</summary>
+    NextFloor,
+    /// <summary>[task 7.9] Which item cards of the worn gear the player has out of the deck (<see cref="Roguelike.Run.ItemCardsOff"/>), one key a line.</summary>
+    ItemCards,
+    /// <summary>[task 7.9] The player has looked at their new cards: the stars go. <see cref="NetMessage.RogueChoice.Picked"/> is unused.</summary>
+    SeenCards,
 }
 
 /// <summary>One 1v1 of a <see cref="NetMessage.RoguePairing"/>: the two players' lobby ids. A plain DTO so the pairing serializes as clean JSON (not a value tuple).</summary>

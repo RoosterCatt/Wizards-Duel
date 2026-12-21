@@ -275,4 +275,121 @@ public sealed class RogueContestLobbyTests : IDisposable
         // The leaver auto-arrives, so the host's gate completes and the round opens (a pending round does not stall on the dropped player).
         await Until(() => host.ContestState!.Pairing is not null, "the round opens despite the leaver");
     }
+
+    // ---- [task 7.2] past floor 1 ----
+
+    /// <summary>The run of a wizard who has just beaten the boss of <paramref name="run"/>'s floor, wounded.</summary>
+    private static Run Beaten(Run run)
+    {
+        var boss = run.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
+        return run with { At = boss.Id, Done = new[] { boss.Id }, Health = 9, Mana = 1, Gold = 333, Level = 12 };
+    }
+
+    /// <summary>One wizard clears the floor and goes on while the other is still on floor 1; then the other does. Each keeps their points, both stand on the same new map (with its PvP rooms) and the first
+    /// PvP round of floor 2 waits for both. CONTROL: with one of them there it does not open.</summary>
+    [Fact]
+    public async Task The_scores_go_on_over_the_floors_and_everybody_gets_the_same_next_map()
+    {
+        var all = await StartContest(4242, ("Ben", "ice"));
+        var (host, ben) = (all[0], all[1]);
+        var afterBoss = new PlayerScore(Fights: 6, Bosses: 1, ArcsCleared: 1);
+
+        var hosts = Beaten(host.ContestState!.RunOf(0));
+        host.ReportProgress(-1, afterBoss, hosts);
+        var next = Runs.NextFloor(hosts)!;
+        host.ReportProgress(-1, afterBoss, next);                                     // "Continue": Ben is still on floor 1
+        await Until(() => ben.ContestState!.RunOf(0).Arc == 2, "Ben's computer sees the host on floor 2");
+        Assert.Equal(1, ben.ContestState!.RunOf(ben.MyId).Arc);
+        Assert.Equal(ContestPhase.Running, ben.ContestState!.Phase);
+        Assert.Equal((RunGear.MaxHealth(next), (int?)null, 333, 12), (next.Health, next.Mana, next.Gold, next.Level));
+
+        var round = next.Map.Nodes.First(n => n.Row == RunContest.PvPRows[0]);
+        Assert.True(RunContest.IsPvPRoom(next, round));                               // the PvP rounds are on the later floors too
+        int gate = RunContest.RoundAfter(2, round.Row)!.Value;
+        host.ReportProgress(gate, afterBoss with { Fights = 7 }, next);
+        await Until(() => ben.ContestState!.Gate is not null, "the host waits at the first round of floor 2");
+        Assert.Null(host.ContestState!.Pairing);                                      // CONTROL: Ben is not there
+
+        var bens = Runs.NextFloor(Beaten(ben.ContestState!.RunOf(ben.MyId)))!;
+        Assert.Equal(next.Map.Nodes.Select(n => (n.Id, n.Kind, n.Level)), bens.Map.Nodes.Select(n => (n.Id, n.Kind, n.Level)));
+        ben.ReportProgress(-1, afterBoss, bens);
+        ben.ReportProgress(gate, afterBoss, bens);
+        await Until(() => all.All(l => l.ContestState!.Pairing is not null), "the round of floor 2 opens");
+        Assert.All(all, l => Assert.Equal(gate, l.ContestState!.Round));
+        Assert.Equal(7 + PlayerScore.BossPoints + PlayerScore.ArcPoints, ben.ContestState!.ScoreOf(0).Total);
+        Assert.Equal(ScoreSig(host.ContestState!), ScoreSig(ben.ContestState!));
+    }
+
+    /// <summary>Somebody who stopped after a floor keeps their points and does not hold up the others; the standings come when the last one is done.</summary>
+    [Fact]
+    public async Task One_who_stops_after_a_floor_stays_out_with_their_score()
+    {
+        var all = await StartContest(4242, ("Ben", "ice"));
+        var (host, ben) = (all[0], all[1]);
+        var score = new PlayerScore(Fights: 6, Bosses: 1, ArcsCleared: 1);
+        ben.ReportProgress(-1, score, Beaten(ben.ContestState!.RunOf(ben.MyId)), runOver: true);
+        var next = Runs.NextFloor(Beaten(host.ContestState!.RunOf(0)))!;
+        host.ReportProgress(-1, score with { Fights = 9 }, next);
+        await Until(() => host.ContestState!.ScoreOf(ben.MyId).Total > 0 && ben.ContestState!.ScoreOf(0).Fights == 9, "both reports are everywhere");
+        Assert.All(all, l => Assert.Equal(ContestPhase.Running, l.ContestState!.Phase));      // CONTROL: the host's run goes on
+        host.ReportProgress(-1, score with { Fights = 10 }, next, runOver: true);
+        await Until(() => all.All(l => l.ContestState!.Phase == ContestPhase.Over), "the standings");
+        Assert.All(all, l => Assert.Equal((0, ben.MyId), (l.ContestState!.Standings()[0].Id, l.ContestState!.Standings()[1].Id)));
+    }
+
+    /// <summary>A player who leaves is known as gone on EVERY computer (RogueLeft), also when it happens between two floors, and the last one left ends the run alone.</summary>
+    [Fact]
+    public async Task A_leaver_is_known_on_every_computer_and_holds_nobody_up()
+    {
+        var all = await StartContest(4242, ("Ben", "ice"), ("Cara", "life"));
+        var (host, ben, cara) = (all[0], all[1], all[2]);
+        int id = cara.MyId;
+        var score = new PlayerScore(Fights: 6, Bosses: 1, ArcsCleared: 1);
+        ben.ReportProgress(-1, score, Beaten(ben.ContestState!.RunOf(ben.MyId)), runOver: true);
+        host.ReportProgress(-1, score, Beaten(host.ContestState!.RunOf(0)), runOver: true);
+        await Until(() => ben.ContestState!.ScoreOf(0).Total > 0 && host.ContestState!.ScoreOf(ben.MyId).Total > 0, "two are done");
+        Assert.Equal(ContestPhase.Running, ben.ContestState!.Phase);                  // CONTROL: Cara still plays
+        cara.Dispose();
+        await Until(() => host.ContestState!.IsLeft(id) && ben.ContestState!.IsLeft(id), "both know that Cara left");
+        await Until(() => host.ContestState!.Phase == ContestPhase.Over && ben.ContestState!.Phase == ContestPhase.Over, "nobody waits for Cara");
+    }
+
+    /// <summary>The odd one out leaves in the middle of their own duel against the computer: nobody else could report it, so the host settles it and the round goes on.</summary>
+    [Fact]
+    public async Task The_odd_one_out_who_leaves_mid_duel_does_not_stop_the_round()
+    {
+        int seed = Enumerable.Range(1, 99).First(s => RunContest.Pair(s, 0, new[] { 0, 1, 2 }).OddOneOut == 2);
+        var all = await StartContest(seed, ("Ben", "ice"), ("Cara", "life"));
+        ReportAll(all, 0);
+        foreach (var l in all) (await FightStart(l)).Session.Dispose();
+        Assert.Equal(all[2].MyId, all[0].ContestState!.Pairing!.OddOneOut);
+        foreach (var l in all.Take(2)) l.RogueDone(new DuelStep.DuelOver(0, 1, false) { Before = null!, After = null! });
+        await Task.Delay(200);
+        Assert.Equal(ContestPhase.Dueling, all[0].ContestState!.Phase);              // CONTROL: the round waits for the third duel
+        all[2].Dispose();
+        await Until(() => all.Take(2).All(l => l.ContestState!.Phase == ContestPhase.Awarding), "the round goes on without Cara");
+        Assert.Equal(ScoreSig(all[0].ContestState!), ScoreSig(all[1].ContestState!));
+    }
+
+    /// <summary>A leaver in the middle of a boon award: every computer makes the same picks for them.</summary>
+    [Fact]
+    public async Task A_leaver_during_the_award_gets_the_same_picks_on_every_computer()
+    {
+        var all = await StartContest(777, ("Ben", "ice"), ("Cara", "life"));
+        ReportAll(all, 0);
+        await Until(() => all.All(l => l.ContestState!.Pairing is not null), "the pairing");
+        foreach (var l in all) (await FightStart(l)).Session.Dispose();
+        foreach (var l in all) l.RogueDone(new DuelStep.DuelOver(0, 1, false) { Before = null!, After = null! });
+        await Until(() => all.All(l => l.ContestState!.Phase == ContestPhase.Awarding), "the award");
+        var cara = all[2];
+        int id = cara.MyId;
+        cara.Dispose();
+        var (host, ben) = (all[0], all[1]);
+        await Until(() => ben.ContestState!.IsLeft(id) && host.ContestState!.IsLeft(id), "both know");
+        foreach (var l in new Lobby[] { host, ben })
+            foreach (var d in l.ContestState!.ViewFor(l.MyId).Decisions)
+                if (d.Voting) l.VoteBoon(d.Recipient, d.Offers[0].Id); else l.PickBoon(d.Offers[0].Id);
+        await Until(() => host.ContestState!.Phase == ContestPhase.Running && ben.ContestState!.Phase == ContestPhase.Running, "the award is over");
+        Assert.Equal(ScoreSig(host.ContestState!), ScoreSig(ben.ContestState!));
+    }
 }

@@ -21,6 +21,8 @@ internal sealed class RogueBoardPage : ScreenPage
     public string Lead { get; }
     /// <summary>The boards of the page that act, by the key the screen gave them ("Buy_x", "Boon_0_id", "NodeLeave" ...), for a test.</summary>
     public IReadOnlyDictionary<string, ActionButton> Buttons { get; }
+    /// <summary>[Task 7.1] The scrolled part of the right-hand board.</summary>
+    internal ScrollViewer Scroll { get; }
 
     public RogueBoardPage(string title, string lead, Element left, Element right, Element? actions = null, Action? escape = null, IReadOnlyDictionary<string, ActionButton>? buttons = null)
     {
@@ -44,7 +46,7 @@ internal sealed class RogueBoardPage : ScreenPage
             DockPanel.SetDock(actions, Dock.Bottom);
             dock.Children.Add(actions);
         }
-        dock.Children.Add(new ScrollViewer { Content = right, ClipHitTest = true });          // what scrolls out of sight must not take the clicks meant for the board's own button under it (Move on) — the always-shown combine board makes a campfire tall enough to reach it
+        dock.Children.Add(Scroll = new ScrollViewer { Content = right, ClipHitTest = true });          // what scrolls out of sight must not take the clicks meant for the board's own button under it (Move on) — the always-shown combine board makes a campfire tall enough to reach it
         var board = RunParts.Board(dock, new Thickness(8, 4, 8, 4));
         Grid.SetColumn(board, 1);
         body.Children.Add(board);
@@ -145,10 +147,7 @@ internal static partial class RogueScreens
             line.Children.Add(points);
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(Line(member?.Name ?? "Somebody", 18, id == myId ? Sketch.Letters : Palette.Paper, true));
-            string status = member is { Left: true } ? "Left: the computer plays on"
-                : !gate ? $"{score.Fights} fights, {score.PvPWins} PvP wins, {score.Bosses} boss, {score.ArcsCleared} floor"
-                : view.Waiting.Contains(id) ? "Still on the way" : "At the gate, waiting";
-            if (!compact) words.Children.Add(PageParts.Text(status, 13, gate && !view.Waiting.Contains(id) && member is { Left: false } ? "#a6e3a0" : PageParts.Quiet, 0));
+            if (!compact) words.Children.Add(PageParts.Text(RunWords.BoardLine(view, id, score, gate), 13, gate && RunWords.AtGate(view, id) ? "#a6e3a0" : PageParts.Quiet, 0));
             line.Children.Add(words);
             stack.Children.Add(Plate(line, id == myId, gate && view.Waiting.Contains(id) ? 0.78 : 1));
         }
@@ -183,6 +182,32 @@ internal static partial class RogueScreens
     /// <summary>Waiting at a PvP round's gate (E9-q5), or for the duels and the boons of one: the live scoreboard and, while the round is still gathering, who has not arrived.</summary>
     internal static RogueBoardPage Wait(RogueView view, int myId, string title, string lead) =>
         new(title, lead, Me(view), Scoreboard(view, myId, gate: view.Contest == ContestPhase.Running && view.Waiting.Count > 0));
+
+    /// <summary>[user 2026-12-21: "they can just spectate"] The page of somebody whose own run has ended while others still play: the PvP duels being fought now, each with its Watch button, over the live
+    /// scoreboard. <paramref name="paid"/> are the lines of what the run paid, <paramref name="news"/> is how the duel watched last ended.</summary>
+    internal static RogueBoardPage Spectator(RogueView view, int myId, Lobby lobby, LobbyState state, string title, string lead, IReadOnlyList<string> paid, string? news, Action leave)
+    {
+        var stack = new StackPanel();
+        if (news is not null) stack.Children.Add(PageParts.Text(news, 17, Palette.Gold, 8));
+        if (LobbyPage.Watchable(lobby, state, float.NaN) is { } duels) { duels.Margin = new Thickness(3, 3, 3, 10); stack.Children.Add(duels); }
+        else stack.Children.Add(PageParts.Text(RunBankText.NoDuels, 17, Palette.Paper, 10));
+        stack.Children.Add(PageParts.Text("Scoreboard", 18, Sketch.Letters, 4, bold: true));
+        stack.Children.Add(Scoreboard(view, myId, gate: view.Contest == ContestPhase.Running && view.Waiting.Count > 0));
+        var left = new StackPanel();
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        left.Children.Add(PaidLines(paid, competitive: true));
+        var go = RunParts.Big("Leave the lobby", leave, primary: false);
+        return new RogueBoardPage(title, lead, left, stack, go, escape: leave, buttons: new Dictionary<string, ActionButton> { ["SpectatorLeave"] = go });
+    }
+
+    /// <summary>What the ended run paid this player, in the words of a solo run; in a competitive run also that the PvP points are the scoreboard's.</summary>
+    private static Element PaidLines(IReadOnlyList<string> paid, bool competitive)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+        foreach (string line in paid) stack.Children.Add(RunParts.Words(line, 17, Palette.Gold, 4));
+        if (competitive && paid.Count > 0) stack.Children.Add(RunParts.Words(RunBankText.BoardOnly, 14, PageParts.Quiet, 0));
+        return stack;
+    }
 
     /// <summary>The PvP round's boon award (E9): for each decision the local player owes — a pick for the opponent they choose for, a vote for the odd one out — three boons with a button each.
     /// A decision already made shows what is still being waited on. <paramref name="decide"/> gets (recipient, boon id, voting).</summary>
@@ -236,7 +261,7 @@ internal static partial class RogueScreens
     }
 
     /// <summary>The end of a competitive run: the standings (E9-q6), best first, the winner named. <paramref name="back"/> returns to the lobby.</summary>
-    internal static RogueBoardPage Standings(RogueView view, int myId, Action back)
+    internal static RogueBoardPage Standings(RogueView view, int myId, Action back, IReadOnlyList<string>? paid = null)
     {
         var ordered = RunContest.FinalStandings(view.Scores.Select(s => (s.Id, s.Score)), view.Me.Seed);
         string winner = ordered.Count > 0 ? NameOf(view, ordered[0].Id) : "";
@@ -247,6 +272,7 @@ internal static partial class RogueScreens
         var go = RunParts.Big("Back to the lobby", back);
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        left.Children.Add(PaidLines(paid ?? Array.Empty<string>(), competitive: true));
         return new RogueBoardPage("Final standings", lead, left, stack, go, escape: back, buttons: new Dictionary<string, ActionButton> { ["StandingsBack"] = go });
     }
 
@@ -267,30 +293,105 @@ internal static partial class RogueScreens
     }
 
     /// <summary>The end of a co-op run: cleared or fallen, with the party as it ended.</summary>
-    internal static RogueBoardPage CoopOver(RogueView view, int myId, Action back)
+    internal static RogueBoardPage CoopOver(RogueView view, int myId, Action back, IReadOnlyList<string>? paid = null)
     {
-        string lead = view.Cleared ? "The floor's boss is down. The whole party stands." : "The whole party fell. The run is over.";
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        left.Children.Add(PaidLines(paid ?? Array.Empty<string>(), competitive: false));
         var go = RunParts.Big("Back to the lobby", back);
-        return new RogueBoardPage(view.Cleared ? "Floor cleared" : "The run is over", lead, left, Party(view, myId, 520), go, escape: back, buttons: new Dictionary<string, ActionButton> { ["CoopOverBack"] = go });
+        return new RogueBoardPage(view.Cleared ? "Floor cleared" : "The run is over", RunBankText.EndTogether(view), left, Party(view, myId, 520), go, escape: back, buttons: new Dictionary<string, ActionButton> { ["CoopOverBack"] = go });
     }
 
     /// <summary>[F2/V5, F3/G2] The tabs of a co-op bazaar whose stock came from a pool file: the id suffix of each and its words (the Gear tab first, then the spell tabs, as the solo bazaar).</summary>
     internal static readonly (string Name, string Label)[] CoopBazaarTabs = { ("Gear", "Gear"), ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") };
 
+    /// <summary>[task 7.9] The page before a fight of a question mark or a dungeon: who waits, who stands beside you and what a dungeon gives, as in a solo run. The fight begins when everybody pressed Fight.</summary>
+    internal static RogueBoardPage CoopFight(RogueView view, int myId, Lobby lobby, ContentPack pack)
+    {
+        var ahead = view.Ahead!;
+        var (title, lead) = RunWords.Before(ahead);
+        var stack = new StackPanel();
+        if (ahead.DungeonFight > 0)
+        {
+            var steps = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+            for (int n = 1; n <= RunCoop.DungeonFightCount; n++)
+            {
+                bool now = n == ahead.DungeonFight, done = n < ahead.DungeonFight;
+                steps.Children.Add(new StickerBorder
+                {
+                    Child = PageParts.Text($"{n}. {RunWords.DungeonFightNames[n - 1]}{(done ? " (won)" : "")}", 17, now ? Palette.Gold : done ? PageParts.Quiet : Palette.Paper, 0, bold: now),
+                    Padding = new Thickness(14, 6, 14, 7), Margin = new Thickness(0, 0, 10, 0), CornerRadius = new CornerRadius(9),
+                    Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, now ? 0.55 : 0.9), BorderBrush = GlTheme.Brush(now ? Sketch.Rim : Sketch.RimDull), BorderThickness = new Thickness(now ? 3 : 2),
+                });
+            }
+            stack.Children.Add(steps);
+        }
+        stack.Children.Add(RunParts.Seats(view.Me, RunFoes.Beside(view, myId, pack), RunFoes.Foes(ahead.Fight, pack), new Dictionary<string, Element>(), soloWidth: 236));
+        if (ahead.DungeonFight > 0) stack.Children.Add(RunParts.Words(RunWords.DungeonPrize, 16, PageParts.Quiet, 0).Above(6));
+        bool ready = view.Done.Contains(myId);
+        var fight = RunParts.Big(ready ? "Waiting for the party..." : "Fight", lobby.LeaveNode);
+        fight.SetReason(ready ? $"You are ready. Still to come: {string.Join(", ", view.WaitingFor)}." : null);
+        var left = new StackPanel();
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        left.Children.Add(Party(view, myId, 292).Above(14));
+        return new RogueBoardPage(title, lead, left, stack, fight, buttons: new Dictionary<string, ActionButton> { ["EventFight"] = fight });
+    }
+
+    /// <summary>[task 7.9] The cards of a dungeon's prize, as in a solo run: the school spell, and the pack of the kind picked, which may change until "Take the prize" sends both.</summary>
+    private static void PrizeCards(RogueView view, DungeonReward prize, ContentPack pack, CoopNodeState state, Action? redraw, StackPanel stack, Func<string, ActionButton, ActionButton> key)
+    {
+        string? took = view.Took.FirstOrDefault(t => t.StartsWith("pack:", StringComparison.Ordinal))?[5..];
+        if (took is { Length: > 0 }) state.PackKind = took;
+        var dest = state.PackDest ?? state.CardsTo;
+        if (prize.Packs.Count > 0)
+        {
+            stack.Children.Add(PageParts.Text("Pick one kind of pack: you keep all of its cards.", 17, Palette.Gold, 4, bold: true));
+            var row = new WrapPanel();
+            foreach (var option in prize.Packs)
+            {
+                string kind = option.Kind;
+                var b = key($"Pack_{kind}", PageParts.Button(option.Name, () => { state.PackKind = kind; redraw?.Invoke(); }));
+                b.Margin = new Thickness(0, 0, 8, 4);
+                b.Picked = kind == state.PackKind;
+                b.SetReason(took is null ? null : kind == took ? "You took this pack." : "You took another pack.");
+                row.Children.Add(b);
+            }
+            stack.Children.Add(row);
+        }
+        var given = state.PackKind is { } picked ? prize.CardsFor(picked) : prize.SchoolSpell is { } own ? new[] { own } : Array.Empty<ArcanaDuel.Core.Spell>();
+        var cards = new WrapPanel();
+        foreach (var card in given) cards.Children.Add(RunParts.Card(card, view.Me.Level, 0.65));
+        stack.Children.Add(cards);
+        if (took is not null || given.Count == 0) return;
+        stack.Children.Add(PageParts.Text("Where the cards go:", 16, PageParts.Quiet, 4, bold: true).Above(6));
+        var dests = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        foreach (var (to, label) in new[] { (CardDestination.Collection, "Collection only"), (CardDestination.MainDeck, "Main deck"), (CardDestination.Treasure, "Treasure") })
+        {
+            var b = key($"PackDest_{to}", PageParts.Button(label, () => { state.PackDest = to; redraw?.Invoke(); }));
+            b.Margin = new Thickness(0, 0, 8, 0);
+            b.Picked = to == dest;
+            dests.Children.Add(b);
+        }
+        stack.Children.Add(dests);
+        var stays = given.Select(c => (Card: c, Why: Runs.WhyStays(view.Me, c, dest, pack))).Where(x => x.Why is not null).Select(x => $"{x.Card.Name}: {x.Why}").Distinct().ToArray();
+        if (stays.Length > 0) stack.Children.Add(RunParts.Words($"Stays in your collection: {string.Join(" ", stays)}", 15, Palette.Gold, 0));
+    }
+
     /// <summary>A non-fight node of a co-op run (<see cref="RoguePhase.AtNode"/>, W8): each player shops, picks or reads on their OWN run and then presses Move on; the party goes on when
     /// every wizard has. Every button is a call on the lobby, so the choice travels and applies on every computer.</summary>
-    internal static RogueBoardPage CoopNode(RogueView view, int myId, Lobby lobby, ContentPack pack, CoopNodeState? state = null, Action? redraw = null, Action? editDeck = null, bool equipDefault = true)
+    internal static RogueBoardPage CoopNode(RogueView view, int myId, Lobby lobby, ContentPack pack, CoopNodeState? state = null, Action? redraw = null, Action? editDeck = null, bool equipDefault = true, bool addWonCards = false)
     {
         state ??= new CoopNodeState();
+        state.CardsTo = Runs.DefaultDestination(addWonCards);
         var keys = new Dictionary<string, ActionButton>();
         var stack = new StackPanel();
         var kind = view.NodeKind ?? EventKind.Campfire;
         string title = RunParts.KindName(kind);
         string lead;
         bool iAmDone = view.Done.Contains(myId);
-        string? mustTake = null;
+        ActionButton? take = null;            // [task 7.9] a dungeon's "Take the prize", in the place of Move on until it is taken
+        Action? afterTake = null;
+        var levelUps = RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn;
         ActionButton Key(string key, ActionButton button) => keys[key] = button;
 
         // [F2/V7] One choice out of several (a chest's gear, a dungeon pack): once one is taken the page says so at once, on the taken button ("Taken") and on the others (why they are shut), and keeps
@@ -332,6 +433,7 @@ internal static partial class RogueScreens
                     state.Chosen[group] = gear;
                     if (Equip()) lobby.TakeGearEquipped(gear); else lobby.TakeGear(gear);
                     Sync(group, items, said);
+                    afterTake?.Invoke();
                 }));
                 items.Add((id, take, "Take"));
                 var piece = pack.Gear.FirstOrDefault(g => g.Id == id);
@@ -348,18 +450,26 @@ internal static partial class RogueScreens
         {
             case EventKind.Bazaar when view.Shop is { } shop:
                 lead = $"Shop on your own gold ({view.Me.Gold}). Each wizard has their own shelves.";
-                CoopBazaar(view, shop, lobby, pack, state, redraw, editDeck, stack, Key);
+                CoopBazaar(view, shop, lobby, pack, state, redraw, editDeck, stack, Key, Equip, Tick);
                 break;
             case EventKind.Treasure when view.Chest is { } chest:
-                lead = "A treasure chest. Take one piece of its gear for your own wizard.";
-                if (chest.GearPicks.Count == 0) stack.Children.Add(PageParts.Text("The chest is empty: no gear for you at this level.", 18, Palette.Paper, 0));
-                else { stack.Children.Add(Tick()); GearChoice("chest", chest.GearPicks, 360, 9); }
+                string gains = $"You gain {RunEvents.ChestXp(view.Node!.Level)} XP.{RunWords.ChestReach(chest.Step, levelUps)}";
+                lead = chest.GearPicks.Count == 0 ? $"The chest is empty: there was no gear for you at this level. {gains}" : $"The chest holds gear. Take one piece. {gains}";
+                if (chest.GearPicks.Count > 0) { stack.Children.Add(Tick()); GearChoice("chest", chest.GearPicks, 360, 9); }
                 break;
             case EventKind.Mystery when view.Story is { } story:
                 lead = story.Intro;
                 title = story.Title;
-                if (view.StoryTaken is { } told) stack.Children.Add(PageParts.Text(told.Words, 18, Palette.Gold, 8));
+                if (view.StoryTaken is { } told)
+                {
+                    var picked = story.Choices.Where((_, i) => view.Took.Contains(RogueView.StoryTook + i)).FirstOrDefault();
+                    if (picked is not null) stack.Children.Add(RunParts.Words(picked.Label, 22, Palette.Gold, 10));
+                    stack.Children.Add(RunParts.Words(told.Words, 18, Palette.Paper, 10));
+                    if (picked is not null) stack.Children.Add(PageParts.Text($"Reward: {picked.Reward.Name}", 20, Palette.Gold, 8, bold: true));
+                }
                 else
+                {
+                    stack.Children.Add(PageParts.Text("What do you do?", 21, Palette.Paper, 6, bold: true));
                     for (int i = 0; i < story.Choices.Count; i++)
                     {
                         int choice = i;
@@ -367,32 +477,34 @@ internal static partial class RogueScreens
                         button.Margin = new Thickness(0, 0, 0, 8);
                         stack.Children.Add(button);
                     }
+                    stack.Children.Add(PageParts.Text(RunWords.StorySurprise, 16, PageParts.Quiet, 0));
+                }
+                break;
+            case EventKind.Dungeon when view.DungeonPrize is null:
+                lead = "The dungeon is cleared. You fled one of its fights, so there is no prize for you.";
                 break;
             case EventKind.Dungeon when view.DungeonPrize is { } prize:
-                lead = "The dungeon is cleared. Take your prize: pieces of gear, and a pack of the kind you choose.";
-                stack.Children.Add(Tick());
-                // [F3/G16] As the solo prize: the party goes on only when a piece of each list and a kind of pack are taken (Play's gate does not ask; the board does).
-                mustTake = prize.Packs.Count > 0 && !state.Chosen.ContainsKey("pack") ? "Take a kind of pack first."
+                lead = RunWords.Prize(prize);
+                if (view.OpenChoice is not null && !iAmDone && (prize.Packs.Count > 0 || prize.SchoolSpell is not null) && !view.Took.Any(t => t.StartsWith("pack:", StringComparison.Ordinal)))
+                {
+                    // [F3/G16] As the solo prize: only when a piece of each list is taken and a kind of pack is picked. It sends the cards; the kind may change until then.
+                    take = Key("TakePrize", RunParts.Big("Take the prize", () => { if (state.PackKind is { } picked) lobby.TakePack(picked, state.PackDest ?? state.CardsTo); else lobby.TakeStartPack(state.PackDest ?? state.CardsTo); }));
+                    take.SetReason(PrizeRefusal());
+                }
+                string? PrizeRefusal() => prize.Packs.Count > 0 && state.PackKind is null ? "Pick a kind of pack first."
                     : Enumerable.Range(0, prize.GearPicks.Count).Any(k => prize.GearPicks[k].Count > 0 && !state.Chosen.ContainsKey($"dungeon{k}")) ? "Take a piece from each list of gear first." : null;
+                afterTake = () => take?.SetReason(PrizeRefusal());
+                var equip = prize.GearPicks.Any(l => l.Count > 0) ? Tick() : null;
                 for (int p = 0; p < prize.GearPicks.Count; p++)
                     if (prize.GearPicks[p].Count > 0)
                     {
-                        stack.Children.Add(PageParts.Text(prize.GearPicks.Count > 1 ? $"Gear, pick {p + 1}: take one piece" : "Gear: take one piece", 18, Palette.Paper, 4, bold: true));
+                        var head = new WrapPanel();
+                        head.Children.Add(PageParts.Text(prize.GearPicks.Count > 1 ? $"Gear, pick {p + 1}: take one piece" : "Gear: take one piece", 18, Palette.Paper, 4, bold: true));
+                        if (equip is not null) { equip.Margin = new Thickness(18, 0, 0, 4); head.Children.Add(equip); equip = null; }          // beside the first heading: a line of its own pushed the last Take buttons out of view
+                        stack.Children.Add(head);
                         GearChoice($"dungeon{p}", prize.GearPicks[p], 250, 2);
                     }
-                stack.Children.Add(PageParts.Text("A pack: take one kind", 18, Palette.Paper, 4, bold: true).Above(8));
-                var packs = new List<(string Key, ActionButton Button, string Idle)>();
-                var packRow = new WrapPanel();
-                foreach (var option in prize.Packs)
-                {
-                    string packKind = option.Kind, idle = $"{option.Name} pack";
-                    var button = Key($"Pack_{option.Kind}", PageParts.Button(idle, () => { state.Chosen["pack"] = packKind; lobby.TakeDungeonPack(packKind); Sync("pack", packs, null); }));
-                    button.Margin = new Thickness(0, 4, 8, 0);
-                    packs.Add((packKind, button, idle));
-                    packRow.Children.Add(button);
-                }
-                stack.Children.Add(packRow);
-                Sync("pack", packs, null);
+                PrizeCards(view, prize, pack, state, redraw, stack, Key);          // under the gear, whose Take buttons all stay in view in the smallest window
                 break;
             case EventKind.Campfire:
                 lead = "You rest at the fire. Choose one: you cannot do both.";
@@ -407,9 +519,17 @@ internal static partial class RogueScreens
         var party = Party(view, myId, 292);
         party.Margin = new Thickness(0, 14, 0, 0);
         left.Children.Add(party);
-        var leave = Key("NodeLeave", RunParts.Big(iAmDone ? "Waiting for the party..." : "Move on", lobby.LeaveNode));
-        leave.SetReason(iAmDone ? "You are ready. The party goes on when everyone is." : mustTake);
-        return new RogueBoardPage(title, lead, left, stack, leave, buttons: keys);
+        var leave = take;
+        if (leave is null)
+        {
+            leave = Key("NodeLeave", RunParts.Big(iAmDone ? "Waiting for the party..." : "Move on", lobby.LeaveNode));
+            leave.SetReason(iAmDone ? "You are ready. The party goes on when everyone is." : view.OpenChoice);          // [task 7.9] as in a solo run nobody walks past a choice
+        }
+        var page = new RogueBoardPage(title, lead, left, stack, leave, buttons: keys);
+        page.Scroll.ScrollToVerticalOffset(state.Page?.Scroll.VerticalOffset ?? 0);
+        state.Page = page;
+        AskAgain(state);
+        return page;
     }
 }
 
@@ -426,8 +546,19 @@ internal sealed class CoopNodeState
     internal string Tab { get; set; } = "Gear";
     /// <summary>[F3/G19] This node's Equip tick; null = not touched, so it follows the "Equip new gear" setting the router passes the page.</summary>
     internal bool? Equip { get; set; }
-    /// <summary>[F3/G8] Where the next combined upgrade goes; null = the party default (<see cref="Runs.DefaultDestination"/> of "no": the collection).</summary>
+    /// <summary>[F3/G8] Where the next combined upgrade goes; null = <see cref="CardsTo"/>.</summary>
     internal CardDestination? CombineDest { get; set; }
+    /// <summary>[task 7.8] Where a bought card goes and a combined one starts: what "Add won cards to my deck" says, as in solo.</summary>
+    internal CardDestination CardsTo { get; set; } = Runs.DefaultDestination(false);
+
+    /// <summary>[Task 7.1] The open tab of the sell list, the page on show (the next one opens as far down) and the question of a deal that has no answer yet.</summary>
+    internal SellTab SellTab { get; set; }
+    internal RogueBoardPage? Page { get; set; }
+    internal (string Title, string Words, string Yes, Action<bool> Answered)? Question { get; set; }
+
+    /// <summary>[task 7.9] The kind of the dungeon prize's pack picked on the page, and where its cards go (null = <see cref="CardsTo"/>): both may change until the prize is taken.</summary>
+    internal string? PackKind { get; set; }
+    internal CardDestination? PackDest { get; set; }
 
     private bool _atNode;
 
@@ -438,12 +569,24 @@ internal sealed class CoopNodeState
         if (!_atNode) { Reset(); _atNode = true; }
     }
 
+    /// <summary>[task 7.7] What this wizard had taken here before their line was lost.</summary>
+    internal void Remember(RogueView view)
+    {
+        void Mark(string group, string? key) { if (key is not null) Chosen[group] = key; }
+        Mark("campfire", view.Took.FirstOrDefault(t => t is "rest" or "strengthen"));
+        Mark("pack", view.Took.FirstOrDefault(t => t.StartsWith("pack:", StringComparison.Ordinal))?[5..]);
+        Mark("chest", view.Chest?.GearPicks.FirstOrDefault(view.Took.Contains));
+        for (int i = 0; i < (view.DungeonPrize?.GearPicks.Count ?? 0); i++) Mark($"dungeon{i}", view.DungeonPrize!.GearPicks[i].FirstOrDefault(view.Took.Contains));
+    }
+
     private void Reset()
     {
         Chosen.Clear();
         Tab = "Gear";
         Equip = null;
         CombineDest = null;
+        (SellTab, Page, Question) = (SellTab.Gear, null, null);
+        (PackKind, PackDest) = (null, null);
         _atNode = false;
     }
 }

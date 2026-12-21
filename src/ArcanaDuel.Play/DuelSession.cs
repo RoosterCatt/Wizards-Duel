@@ -42,6 +42,8 @@ internal interface IDuelLink
     void Tentative(int round, SeatChoice? choice);
     /// <summary>The person here takes their tentative pick of this round back.</summary>
     void Retract(int round);
+    /// <summary>[tasks 7.7 and 7.9] The one who makes the locks can still be heard, so they come also when everybody else is gone: the person here goes on choosing. True at the host, and at a guest until the line is lost.</summary>
+    bool LocksCome => false;
 }
 
 /// <summary>
@@ -78,6 +80,8 @@ public sealed class DuelSession : IDisposable
         public bool Fled;              // went away on purpose
         public IDuelController? TakenOver;
     }
+
+    private readonly List<WizardView> _fleers = new();       // engine thread only (DuelOver.Fleers)
 
     // --- immutable config ---
     private readonly DuelEngine _engine;
@@ -647,7 +651,7 @@ public sealed class DuelSession : IDisposable
                     // Item 12: the host is the judge. If everybody else is gone (the host closed, so the line is lost and every remote went gone),
                     // no lock can ever come. Commit what is held (or a pass) as our own pick so the engine plans on and reaches the usual
                     // gone-person ending, exactly as it did before the host-judge path existed — otherwise this turn would wait for a lock forever.
-                    if (judged && _remotes.Values.All(r => r.IsGone))
+                    if (judged && _link is not { LocksCome: true } && _remotes.Values.All(r => r.IsGone))
                     {
                         _lockOwn = heldCmd ?? new SeatChoice(ChoiceKind.Pass);
                         break;
@@ -794,7 +798,12 @@ public sealed class DuelSession : IDisposable
 
         var wizard = _seats.At(_seats.Turn(place));
         remote.TakenOver = DuelSetup.TakeOver(_pack, wizard.OwnSchoolId, _format, Plan.Level);
-        EmitBlocking(WithLog(Finish(wizard, (b, a) => new DuelStep.PersonLeft(_seats.SeatOf(wizard)) { Before = b, After = a })));
+        EmitBlocking(WithLog(Finish(wizard, (b, a) =>
+        {
+            var seat = _seats.SeatOf(wizard);
+            if (remote.Fled) _fleers.Add(a.Wizards.First(w => w.Seat == seat));
+            return new DuelStep.PersonLeft(seat) { Before = b, After = a };
+        })));
     }
 
     /// <param name="blocking">Whether the steps of a discard or a treasure draw wait until the screen has shown them. Not for the
@@ -1052,7 +1061,7 @@ public sealed class DuelSession : IDisposable
         {
             var after = Snapshot(null);
             var step = WithLog(new DuelStep.DuelOver(winner, _round, Fled: ending == DuelEnding.YouFled)
-            { Before = _lastSnapshot, After = after, Ending = ending });
+            { Before = _lastSnapshot, After = after, Ending = ending, Fleers = _fleers.ToArray() });
             _lastSnapshot = after;
             _steps.Enqueue(step);
             _enqueued++;
@@ -1137,7 +1146,7 @@ public sealed class DuelSession : IDisposable
             case DuelEvent.CheatChanged ch:
                 return Finish(ch.Boss, (b, a) => new DuelStep.SpellChanged(_seats.SeatOf(ch.Boss), _seats.SeatOf(ch.Caster), ch.Was, ch.Now, ch.ToBoss) { Before = b, After = a });
             case DuelEvent.DuelOver over:
-                return Finish(null, (b, a) => new DuelStep.DuelOver(WinnerTeam(over.Outcome.Winner), over.Outcome.Rounds, Fled: false) { Before = b, After = a });
+                return Finish(null, (b, a) => new DuelStep.DuelOver(WinnerTeam(over.Outcome.Winner), over.Outcome.Rounds, Fled: false) { Before = b, After = a, Fleers = _fleers.ToArray() });
             default:
                 throw new NotSupportedException($"Unhandled duel event: {ev.GetType().Name}");
         }

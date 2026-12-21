@@ -240,6 +240,7 @@ public sealed partial class RogueMultiplayerGlTests
         var choices = PackChoicesOf(host);
         int before = TotalCards(session.RunOf(0));
         Force(host, s => SetOffers(s, new RewardOffer(true, Array.Empty<Spell>(), null) { PackChoices = choices }));
+        ClickElement(host, ((RogueBoardPage)host.Current).Buttons["CampRest"]);          // [task 7.9] the room's own choice comes first
         Assert.True(Pump(() => host.Current is RewardPickPage, host), $"{host.CurrentRoute}");
         var page = (RewardPickPage)host.Current;
         Assert.Equal(choices.Select(c => c.Kind).Order(), page.PackKindButtons.Keys.Order());  // a chip for every kind Play offers
@@ -257,7 +258,7 @@ public sealed partial class RogueMultiplayerGlTests
     // ---------------------------------------------------------------- G11: the dungeon's level-up picks beside its prize
 
     [Fact]
-    public void F3_G11_a_cleared_dungeon_shows_its_level_up_picks_before_the_prize_and_each_goes_to_the_collection()
+    public void F3_G11_a_cleared_dungeon_shows_the_prize_and_then_its_level_up_picks_and_each_goes_to_the_collection()
     {
         var (seed, fight, node) = SeedWinningTo(EventKind.Campfire);
         var host = CoopAloneAtNode(seed, fight, node);
@@ -276,7 +277,16 @@ public sealed partial class RogueMultiplayerGlTests
             ((IDictionary)PrivateMap(s, "_prize"))[0] = prize;
             SetOffers(s, offers);
         });
-        // CONTROL: the picks are asked for BEFORE the prize page, which is not on the screen while they wait.
+        // [task 7.9] As in a solo run the prize itself comes first, then the picks.
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Dungeon" }, host), $"the prize: {host.CurrentRoute}");
+        RogueBoardPage Board() => (RogueBoardPage)host.Current;
+        ClickElement(host, Board().Buttons[$"Pack_{prize.Packs[0].Kind}"]);
+        foreach (var list in prize.GearPicks.Where(l => l.Count > 0)) ClickElement(host, Board().Buttons[$"Gear_{list[0]}"]);
+        Assert.Equal(before, TotalCards(session.RunOf(0)));                 // shown, not taken yet
+        ClickElement(host, Board().Buttons["TakePrize"]);
+        Assert.True(Pump(() => TotalCards(session.RunOf(0)) > before, host), "the prize is taken");
+        before = TotalCards(session.RunOf(0));
+        // CONTROL: the picks are asked for after the prize is taken.
         Assert.True(Pump(() => host.Current is RewardPickPage, host), $"{host.CurrentRoute}");
         for (int i = 0; i < offers.Length; i++)
         {
@@ -284,17 +294,15 @@ public sealed partial class RogueMultiplayerGlTests
             ((RewardPickPage)host.Current).Take(0);
             Pump(() => false, 0.1, host);
         }
-        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Dungeon" }, host), $"then the prize: {host.CurrentRoute}");
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Dungeon" }, host), $"then the way on: {host.CurrentRoute}");
         Assert.Equal(before + offers.Length, TotalCards(session.RunOf(0)));
-        Assert.Contains(((RogueBoardPage)host.Current).Buttons.Keys, k => k.StartsWith("Pack_", StringComparison.Ordinal));      // the prize's pack kinds are there
+        Assert.True(Board().Buttons["NodeLeave"].IsEnabled);
     }
 
     // ---------------------------------------------------------------- G20: the online save, resume and the real "Saved."
 
-    private const string OnlineSaveMissing = "The run could not be saved.";
-
     [Fact]
-    public void F3_G20_a_run_that_has_taken_no_step_is_not_saved_and_the_backpack_says_so_and_a_finished_step_is_saved_in_the_online_store_and_not_the_solo_one()
+    public void F3_G20_a_finished_step_is_saved_in_the_online_store_and_not_the_solo_one()
     {
         var (seed, fight, node) = SeedWinningTo(EventKind.Campfire);
         var host = CoopAloneAtNode(seed, fight, node);                      // one fight is won: a step has finished
@@ -302,54 +310,27 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.False(host.Rogue.Exists("RoosterCat"), "the player's own solo save is never written by a run with others");
         Assert.True(host.OnlineRuns.TryLoad("RoosterCat", out var saved, out _));
         Assert.Equal(StateOf(host.Lobby!).RunOf(0).Done.Count, saved!.Done.Count);
-        // On the map after the node the backpack's Save is true.
-        ClickElement(host, ((RogueBoardPage)host.Current).Buttons["CampRest"]);
-        ClickElement(host, ((RogueBoardPage)host.Current).Buttons["NodeLeave"]);
-        Assert.True(Pump(() => host.Current is RunMapPage, host), $"{host.CurrentRoute}");
-        var map = (RunMapPage)host.Current;
-        map.OpenBackpack(BackpackPopup.Tab.Save);
-        host.Host.Layout(W, H);
-        ClickElement(host, map.Popup!.SaveButton!);
-        Assert.Equal("Saved.", map.Popup.SaveNote);
-        // CONTROL: the same board on a map whose run holds no saved step says so. Take the saved file away and press again.
-        File.Delete(Path.Combine(_root, "one", "online-runs", Directory.GetFiles(Path.Combine(_root, "one", "online-runs"), "rogue-*.json").Select(Path.GetFileName).Single()!));
-        ClickElement(host, map.Popup.SaveButton!);
-        Assert.Equal(OnlineSaveMissing, map.Popup.SaveNote);
     }
 
+    /// <summary>[task 7.9] Nobody saves by hand in a run with others: the Save tab says who saves, for the host and for a guest, and has no button but the one to leave.</summary>
     [Fact]
-    public void F3_G20_the_backpack_of_a_fresh_run_does_not_claim_a_save()
-    {
-        var host = LoneCoopOnTheMap(4242);
-        Assert.False(host.OnlineRuns.Exists("RoosterCat"));                  // nothing was saved yet
-        var map = (RunMapPage)host.Current;
-        map.OpenBackpack(BackpackPopup.Tab.Save);
-        host.Host.Layout(W, H);
-        ClickElement(host, map.Popup!.SaveButton!);
-        Assert.Equal(OnlineSaveMissing, map.Popup.SaveNote);                 // it used to say "Saved." whatever was true
-    }
-
-    [Fact]
-    public void F3_G20_only_the_host_holds_the_save_so_a_guests_backpack_never_says_Saved_even_when_the_hosts_store_has_the_run()
+    public void F3_G20_the_save_tab_says_what_is_true_for_the_host_and_for_a_guest()
     {
         var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
         Pump(() => false, 0.3, host, guest);
         ClickButton(host, "Start the run");
         TakeStartPacks(host, guest);
         Assert.True(Pump(() => host.Current is RunMapPage && guest.Current is RunMapPage, host, guest));
-        // The host's store holds a run for every wizard seated (what Play writes after a finished step).
-        host.OnlineRuns.Save("RoosterCat", host.MultiView!.Me);
-        host.OnlineRuns.Save("Ben", guest.MultiView!.Me);
-        string Pressed(AppRouter router)
+        Assert.False(host.OnlineRuns.Exists("RoosterCat"));                  // nothing was saved yet, and the tab claims nothing
+        foreach (var (router, isHost) in new[] { (host, true), (guest, false) })
         {
             var map = (RunMapPage)router.Current;
             map.OpenBackpack(BackpackPopup.Tab.Save);
             router.Host.Layout(W, H);
-            ClickElement(router, map.Popup!.SaveButton!);
-            return map.Popup.SaveNote;
+            Assert.Null(map.Popup!.SaveButton);
+            Assert.Null(map.Popup.SaveQuitButton);
+            Assert.Contains(RunWords.OnlineSave(coop: true, isHost), Words(map.Popup));
         }
-        Assert.Equal("Saved.", Pressed(host));                      // CONTROL: the host with saves for everyone is told so
-        Assert.Equal(OnlineSaveMissing, Pressed(guest));            // the guest keeps no save, so it is not told one was made
     }
 
     [Fact]
@@ -359,6 +340,7 @@ public sealed partial class RogueMultiplayerGlTests
         var host = CoopAloneAtNode(seed, fight, node);
         var session = StateOf(host.Lobby!);
         ClickElement(host, ((RogueBoardPage)host.Current).Buttons["CampRest"]);
+        Assert.True(Pump(() => host.Current is RogueBoardPage b && b.Buttons["NodeLeave"].IsEnabled, host));
         ClickElement(host, ((RogueBoardPage)host.Current).Buttons["NodeLeave"]);
         Assert.True(Pump(() => host.Current is RunMapPage, host));
         var saved = session.RunOf(0);
@@ -441,7 +423,7 @@ public sealed partial class RogueMultiplayerGlTests
         SetRunOn(host.Lobby!, 0, r => r with { Done = r.Done.Append(boss.Id).ToArray() });
         Force(host, s => SetOver(s, cleared: true));
         Assert.True(Pump(() => store.Find("RoosterCat")!.RogueFloorsCleared == 1, host), "the floor cleared was credited at the end of the run");
-        Assert.Empty(store.Find("RoosterCat")!.Runs ?? Array.Empty<RunRecord>());      // item 14, CONTROL: a run with others ended and cleared, and the solo run record is not written for it
+        Assert.True(Assert.Single(store.Find("RoosterCat")!.Runs).Cleared);            // [task 7.6, user 2026-12-21] and it has the record of a solo run, once
     }
 
     [Fact]
@@ -463,7 +445,7 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.True(Pump(() => hostPlayers.Find("RoosterCat")!.RogueFloorsCleared == 1, host, guest), "the host's floor was credited");
         Pump(() => false, 0.3, host, guest);
         Assert.Equal(0, guestPlayers.Find("Ben")!.RogueFloorsCleared);               // each computer records only its own wizard
-        Assert.Empty(hostPlayers.Find("RoosterCat")!.Runs ?? Array.Empty<RunRecord>());      // item 14, CONTROL: no solo run record for a run with others, credited or not
+        Assert.True(Assert.Single(hostPlayers.Find("RoosterCat")!.Runs).Cleared);            // [task 7.6, user 2026-12-21] the record of a solo run, once
         Assert.Empty(guestPlayers.Find("Ben")!.Runs ?? Array.Empty<RunRecord>());
     }
 

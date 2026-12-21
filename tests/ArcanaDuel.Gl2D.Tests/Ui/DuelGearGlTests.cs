@@ -74,6 +74,30 @@ public sealed class DuelGearGlTests : IDisposable
         Assert.Contains(Texts(new TournamentScreen(host, new string?[] { "fire" })), t => t == "Gear is off: nobody wears any.");
     }
 
+    /// <summary>The host's row of rules with the longest usual words beside the board: inside the window at 1280 x 720, and at 1920 x 1080 as large as before (1.3).</summary>
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1920, 1080)]
+    public async Task The_hosts_row_fits_the_window(int width, int height)
+    {
+        using var host = HostLobby.Open(SampleContent.StarterPack, "Hosty", new DuelChoices { SideSize = 2, PlayerSchool = "fire" }, out _, port: 0)!;
+        using var guest = (await GuestLobby.Join(SampleContent.StarterPack, $"127.0.0.1:{host.Port}", "Bartholomew_Oaks", "ice")).Lobby!;
+        host.SetGameRules(host.State.Rules with { Gear = false });
+        var page = new LobbyScreen(host);
+        var ui = new UiHost(UiFonts.Lato()) { Root = page };
+        Draw2DSurface.RenderRgba(width, height, c => { ui.Layout(width, height); ui.Render(c); });
+        Assert.StartsWith("Bartholomew", page.HintText);
+        var picks = page.FormatPicks.Select(p => p.Pick).Concat(page.SizePicks.Select(p => p.Pick)).Concat(page.PlayPicks.Select(p => p.Pick)).ToArray();
+        Assert.Equal(10, picks.Length);
+        var hint = All(page).OfType<TextBlock>().Single(t => t.Text == page.HintText);
+        Assert.All(picks.Cast<Element>().Append(hint), e =>
+        {
+            var b = HoverTip.OnScreen(e);
+            Assert.True(b.Left >= 16 && b.Right <= width - 16 && b.Bottom <= height - 8, $"{b}");
+        });
+        if (width == 1920) Assert.Equal(1.3, HoverTip.OnScreen(picks[0]).Width / picks[0].RenderBounds.Width, 2);
+    }
+
     [Fact]
     public void The_router_gives_the_players_gear_to_a_duel_a_boss_fight_and_a_tournament()
     {

@@ -67,7 +67,7 @@ public sealed class BazaarSellDeckAndWornGlTests
     private static int InDeck(RogueRun run, string id) => DeckRules.Copies(run.Deck!, id, false) + DeckRules.Copies(run.Deck!, id, true);
 
     [Fact]
-    public void ACardInTheDeck_IsListedWithHowManyAreInIt_AsksBeforeSelling_AndNoMeansNothingChanges() => Run(() =>
+    public void ACardInTheDeck_IsListedInTheMainDeckTabWithHowManyAreInIt_AsksBeforeSelling_AndNoMeansNothingChanges() => Run(() =>
     {
         var run = Fresh();
         // A start card (in the deck, not in the collection) with the SHORTEST name: the toolkit cuts a line that runs past its room with dots, so a short one shows the whole label for the test to read.
@@ -75,7 +75,9 @@ public sealed class BazaarSellDeckAndWornGlTests
         var spell = Pack.Spell(id);
         int copies = InDeck(run, id);
         var page = Page(run);
-        Assert.Contains($"{spell.Name} x{copies} ({copies} in deck)", Words(page));
+        page.ChooseSellTab(SellTab.MainDeck);
+        Mount(page);
+        Assert.Contains($"{spell.Name} x{copies}", Words(page));
         int price = Bazaar.SpellSellPrice(run, Pack, spell);
         Assert.Equal($"Sell {price}", page.Button($"BazaarSell_{id}")!.Text);
 
@@ -93,7 +95,7 @@ public sealed class BazaarSellDeckAndWornGlTests
         Assert.Equal(copies - 1, InDeck(page.Run, id));
         Assert.Equal(copies - 1, Runs.DeckPool(page.Run, page.Run.Deck!)[id]);                 // owned one less
         Mount(page);
-        Assert.Contains($"{spell.Name} x{copies - 1} ({copies - 1} in deck)", Words(page));
+        Assert.Contains($"{spell.Name} x{copies - 1}", Words(page));
     });
 
     [Fact]
@@ -103,6 +105,8 @@ public sealed class BazaarSellDeckAndWornGlTests
         var free = Pack.Spells.First(s => s.Level is not null && s.GoesInDecks && s.SchoolId == "fire" && s.VersionOf is null && InDeck(Fresh(), s.Id) == 0);
         var run = Runs.WithCards(Fresh(), new[] { free });
         var page = Page(run);
+        page.ChooseSellTab(SellTab.Collection);
+        Mount(page);
         var asked = Answering(yes: true);
         Press(page, $"BazaarSell_{free.Id}");
         Assert.Empty(asked);
@@ -112,6 +116,8 @@ public sealed class BazaarSellDeckAndWornGlTests
         string id = run.Deck!.Cards[0].SpellId;
         var one = run with { Deck = new Deck("d", "d", "fire", new[] { new DeckCard(id, 1) }), Collection = new Dictionary<string, int>() };
         var alone = Page(one);
+        alone.ChooseSellTab(SellTab.MainDeck);
+        Mount(alone);
         Assert.Null(alone.Button($"BazaarSell_{id}"));
         asked = Answering(yes: true);
         alone.Sell(id);
@@ -120,6 +126,8 @@ public sealed class BazaarSellDeckAndWornGlTests
         Assert.Equal(1, InDeck(alone.Run, id));
         // CONTROL: one more card in the deck and the row is there.
         var two = Page(one with { Deck = new Deck("d", "d", "fire", new[] { new DeckCard(id, 2) }) });
+        two.ChooseSellTab(SellTab.MainDeck);
+        Mount(two);
         Assert.NotNull(two.Button($"BazaarSell_{id}"));
     });
 

@@ -20,8 +20,8 @@ public sealed class RogueF3Part2SessionTests
     private static int WinRow1(RogueSession s)
     {
         int node = s.LegalNodes()[0].Id;
-        s.MoveTo(node);
-        s.ApplyFightResult(true, new Dictionary<int, int>());
+        s.GoInto(node);
+        s.EndFight(true, new Dictionary<int, int>());
         return node;
     }
 
@@ -45,7 +45,7 @@ public sealed class RogueF3Part2SessionTests
             var s = New1(seed);
             for (int row = 0; row < 24 && s.Phase != RoguePhase.Over; row++)
             {
-                if (s.Phase == RoguePhase.Fighting) { s.ApplyFightResult(true, new Dictionary<int, int>()); continue; }
+                if (s.Phase == RoguePhase.Fighting) { s.EndFight(true, new Dictionary<int, int>()); continue; }
                 if (s.Phase == RoguePhase.AtNode)
                 {
                     if (ok(s)) return s;
@@ -54,7 +54,7 @@ public sealed class RogueF3Part2SessionTests
                     continue;
                 }
                 var nodes = s.LegalNodes();
-                s.MoveTo((nodes.FirstOrDefault(n => !Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0]).Id);
+                s.GoInto((nodes.FirstOrDefault(n => !Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0]).Id);
             }
         }
         throw new InvalidOperationException($"No run reaches {what}.");
@@ -66,16 +66,16 @@ public sealed class RogueF3Part2SessionTests
         for (int seed = 1; seed < 600; seed++)
         {
             var s = New1(seed);
-            for (int row = 0; row < 40 && s.Phase != RoguePhase.Over; row++)
+            for (int row = 0; row < 40 && s.Phase is not (RoguePhase.Over or RoguePhase.FloorCleared); row++)
             {
-                if (s.Phase == RoguePhase.Fighting) { s.ApplyFightResult(true, new Dictionary<int, int>()); continue; }
+                if (s.Phase == RoguePhase.Fighting) { s.EndFight(true, new Dictionary<int, int>()); continue; }
                 if (s.Phase == RoguePhase.AtNode) { s.LeaveNode(0); if (s.NodeGateReady) s.FinishNode(); continue; }
                 var nodes = s.LegalNodes();
                 var pick = nodes.FirstOrDefault(n => n.Kind == EventKind.Boss)
                         ?? nodes.FirstOrDefault(n => Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0];
-                s.MoveTo(pick.Id);
+                s.GoInto(pick.Id);
             }
-            if (s.Phase == RoguePhase.Over && s.Cleared) return s;
+            if (s.Phase == RoguePhase.FloorCleared) return s;
         }
         throw new InvalidOperationException("No run cleared a floor by a boss win within the walk.");
     }
@@ -154,22 +154,21 @@ public sealed class RogueF3Part2SessionTests
         Assert.True(s.RunOf(0).Collection.Values.Sum() > before, "the dungeon's accumulated level-up card pick landed in the collection");
     }
 
-    // ---- G12: the reward offers of the floor-clearing (boss/final) win survive into the Over phase and are still pickable ----
+    // ---- G12: the reward offers of the floor-clearing (boss/final) win survive into the cleared floor and are still pickable ----
 
-    /// <summary>When the floor's boss falls (the run is Over, a win), the win's reward offers are STILL present and still pickable (there is no phase gate, and <c>_rewards</c> is not cleared on floor-clear).
-    /// CONTROL: the offer list is non-empty in Over and a pick lands — if the offers were cleared when entering Over (the bug), the collection would not grow and this would fail.</summary>
+    /// <summary>When the floor's boss falls (the floor is cleared; [task 7.2] the run goes on after it), the win's reward offers are STILL present and still pickable (there is no phase gate, and <c>_rewards</c> is not cleared on floor-clear).
+    /// CONTROL: the offer list is non-empty then and a pick lands — if the offers were cleared when the floor is (the bug), the collection would not grow and this would fail.</summary>
     [Fact]
-    public void G12_FloorClearingWinRewards_SurviveIntoOver_AndArePickable()
+    public void G12_FloorClearingWinRewards_SurviveIntoFloorCleared_AndArePickable()
     {
         var s = WalkToFloorClear();
-        Assert.Equal(RoguePhase.Over, s.Phase);
-        Assert.True(s.Cleared, "the floor was cleared by a boss win");
+        Assert.Equal(RoguePhase.FloorCleared, s.Phase);
         var offers = s.ViewFor(0).Rewards;
-        Assert.NotEmpty(offers);                                           // the final win's reward offers survive into Over
+        Assert.NotEmpty(offers);                                           // the final win's reward offers survive the end of the floor
         var card = offers.First(o => !o.IsPack && o.Cards.Count > 0);
         int before = s.RunOf(0).Collection.Values.Sum();
         s.PickReward(0, RogueChoiceKind.Reward, card.Cards[0].Id + ":" + CardDestination.Collection);
-        Assert.True(s.RunOf(0).Collection.Values.Sum() > before, "a floor-clearing win's reward is pickable in the Over phase");
+        Assert.True(s.RunOf(0).Collection.Values.Sum() > before, "a floor-clearing win's reward is pickable on the cleared floor");
     }
 
     // ---- G15: a story that gives a pack defers to a kind choice + destination (parity with the solo RunEventPage), granting the chosen kind's cards ----
@@ -199,7 +198,7 @@ public sealed class RogueF3Part2SessionTests
             var s = New1(seed);
             for (int row = 0; row < 24 && s.Phase != RoguePhase.Over; row++)
             {
-                if (s.Phase == RoguePhase.Fighting) { s.ApplyFightResult(true, new Dictionary<int, int>()); continue; }
+                if (s.Phase == RoguePhase.Fighting) { s.EndFight(true, new Dictionary<int, int>()); continue; }
                 if (s.Phase == RoguePhase.AtNode)
                 {
                     if (s.ViewFor(0).Story is { } st)
@@ -217,7 +216,7 @@ public sealed class RogueF3Part2SessionTests
                     continue;
                 }
                 var nodes = s.LegalNodes();
-                s.MoveTo((nodes.FirstOrDefault(n => !Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0]).Id);
+                s.GoInto((nodes.FirstOrDefault(n => !Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0]).Id);
             }
         }
         throw new InvalidOperationException("No run reaches a question-mark story offering a pack with a non-empty kind choice.");

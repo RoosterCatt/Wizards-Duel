@@ -41,55 +41,31 @@ public class BazaarSellDeckAndWornTests
 
     // ============================================================ the rows of the sell list ============================================================
 
-    [Fact]
-    public void SellRows_ListAFreeCopyOrADeckCopy_OneRowPerCard_WithTheTotalAndHowManyAreInTheDeck()
-    {
-        // Collection: 3 c, 1 z, 2 free-standing storm.t. Deck: main c x2, treasure z x1 (3 cards). c: 3 owned, 2 in the deck, 1 free. z: 1 owned, 1 in the deck, 0 free. t: 2 owned, none in the deck.
-        var run = RunWith(DeckOf(new[] { Cards(C, 2) }, new[] { Cards(Z, 1) }), (C, 3), (Z, 1), (T, 2));
-        var rows = Bazaar.SellRows(run, Pack);
-        Assert.Equal(new[] { C, T, Z }, rows.Select(r => r.Spell.Id));                                    // by name (the names are the ids here), never hash order
-        var c = rows[0]; var t = rows[1]; var z = rows[2];
-        Assert.Equal((3, 2, 1, false, "storm.c x3 (2 in deck)"), (c.Owned, c.InDeck, c.Free, c.NeedsAsk, c.Label));       // a free copy exists: the button sells that one, no question
-        Assert.Equal((2, 0, 2, false, "storm.t x2"), (t.Owned, t.InDeck, t.Free, t.NeedsAsk, t.Label));                     // CONTROL: no copy in the deck, no "(M in deck)" suffix: today's row
-        Assert.Equal((1, 1, 0, true, "storm.z x1 (1 in deck)"), (z.Owned, z.InDeck, z.Free, z.NeedsAsk, z.Label));        // only a deck copy: the button asks first
-    }
-
-    [Fact]
-    public void SellRows_AStartCardNotInTheCollection_IsOwnedAsManyTimesAsItIsInTheDeck()
-    {
-        // A fresh run: the start deck is in the deck only, the collection is empty. storm.t x2 in the deck (plus one other card so the deck is not one card).
-        var run = RunWith(DeckOf(new[] { Cards(T, 2), Cards(C, 1) }));
-        var rows = Bazaar.SellRows(run, Pack);
-        var t = rows.Single(r => r.Spell.Id == T);
-        Assert.Equal((2, 2, 0), (t.Owned, t.InDeck, t.Free));                                              // owned = the deck's 2, none of them free
-        Assert.Equal("storm.t x2 (2 in deck)", t.Label);
-    }
+    // The tabs of the list (task 7.1): BazaarSellTabTests. Here what no tab ever lists.
 
     [Fact]
     public void SellRows_NeverOfferTheLastCardOfTheDeck_AndNeverACardWithNoLevel()
     {
-        var one = RunWith(DeckOf(new[] { Cards(C, 1) }), (C, 1));
-        Assert.Empty(Bazaar.SellRows(one, Pack));                                                         // the only card in the deck is not for sale
-        var two = RunWith(DeckOf(new[] { Cards(C, 1), Cards(Z, 1) }), (C, 1), (Z, 1));
-        Assert.Equal(new[] { C, Z }, Bazaar.SellRows(two, Pack).Select(r => r.Spell.Id));                 // CONTROL: one more card in the deck and both are offered
-        var oneTwice = RunWith(DeckOf(new[] { Cards(C, 2) }), (C, 2));
-        Assert.Equal(new[] { C }, Bazaar.SellRows(oneTwice, Pack).Select(r => r.Spell.Id));              // two copies of the one card: the deck has two cards, so a copy may go
-        var noLevel = RunWith(DeckOf(new[] { Cards(C, 1), Cards(Plain, 1) }), (C, 1), (Plain, 1));
-        Assert.DoesNotContain(Plain, Bazaar.SellRows(noLevel, Pack).Select(r => r.Spell.Id));             // no level, no price: no row, deck or not
-        var noDeck = RunWith(null, (C, 1));
-        Assert.Equal(new[] { C }, Bazaar.SellRows(noDeck, Pack).Select(r => r.Spell.Id));                 // a run with no deck of its own lists its collection only, as today
+        string[] Main(Run r) => Bazaar.SellRows(r, Pack, SellTab.MainDeck).Select(x => x.Spell.Id).ToArray();
+        Assert.Empty(Main(RunWith(DeckOf(new[] { Cards(C, 1) }), (C, 1))));                                          // the only card in the deck is not for sale
+        Assert.Equal(new[] { C, Z }, Main(RunWith(DeckOf(new[] { Cards(Z, 1), Cards(C, 1) }), (C, 1), (Z, 1))));     // CONTROL: one more card in the deck and both are offered, by name
+        Assert.Equal(new[] { C }, Main(RunWith(DeckOf(new[] { Cards(C, 2) }), (C, 2))));                             // two copies of the one card: the deck has two cards, so a copy may go
+        var noLevel = RunWith(DeckOf(new[] { Cards(C, 1), Cards(Plain, 1) }), (C, 1), (Plain, 3));
+        Assert.Equal(new[] { C }, Main(noLevel));                                                                    // no level, no price: no row, deck or not
+        Assert.Empty(Bazaar.SellRows(noLevel, Pack, SellTab.Collection));
+        Assert.Equal(new[] { C }, Bazaar.SellRows(RunWith(null, (C, 1)), Pack, SellTab.Collection).Select(r => r.Spell.Id));      // a run with no deck of its own lists its collection only
     }
 
     // ============================================================ SellFromDeck ============================================================
 
     [Fact]
-    public void SellFromDeck_TakesTheTreasureCopyFirst_ThenTheMainOne_PaysTheExistingPrice_AndDropsOwnershipByOne()
+    public void SellFromDeck_TakesTheCopyOfThePileAskedFor_PaysTheExistingPrice_AndDropsOwnershipByOne()
     {
         // c: collection 2, main 1, treasure 1 (2 copies in the deck, none free); z x1 main keeps the deck above the floor. 10 gold.
         var run = RunWith(DeckOf(new[] { Cards(C, 1), Cards(Z, 1) }, new[] { Cards(C, 1) }), (C, 2), (Z, 1));
         Assert.Equal((0, 2), (Runs.FreeCopies(run, C), Pool(run, C)));
 
-        var first = Bazaar.SellFromDeck(run, Pack, CardC);
+        var first = Bazaar.SellFromDeck(run, Pack, CardC, treasure: true);
         Assert.True(first.Ok);
         Assert.Null(first.Why);
         Assert.Equal(12, first.Run.Gold);                                                                 // 10 + 2: a level 3 card's existing sell price
@@ -101,16 +77,17 @@ public class BazaarSellDeckAndWornTests
         Assert.Equal(1, Owned(first.Run, Z));
         Assert.Equal((10, 2), (run.Gold, Owned(run, C)));                                                 // the run that went in is not touched
 
-        var second = Bazaar.SellFromDeck(first.Run, Pack, CardC);                                         // now only the main copy is left: it goes
+        var second = Bazaar.SellFromDeck(first.Run, Pack, CardC, treasure: false);                                         // now only the main copy is left: it goes
         Assert.True(second.Ok);
         Assert.Equal(14, second.Run.Gold);
         Assert.Equal((0, 0), (InMain(second.Run, C), Side(second.Run, C)));
         Assert.False(second.Run.Collection.ContainsKey(C));                                               // the entry goes at zero, as Sell does
         Assert.Equal(0, Pool(second.Run, C));
 
-        // CONTROL (the order): with no treasure copy the MAIN copy goes.
+        // CONTROL: with no treasure copy the main copy goes, and none is found among the treasure cards.
         var mainOnly = RunWith(DeckOf(new[] { Cards(C, 2), Cards(Z, 1) }), (C, 2), (Z, 1));
-        Assert.Equal(1, InMain(Bazaar.SellFromDeck(mainOnly, Pack, CardC).Run, C));
+        Assert.Equal(1, InMain(Bazaar.SellFromDeck(mainOnly, Pack, CardC, false).Run, C));
+        Assert.False(Bazaar.SellFromDeck(mainOnly, Pack, CardC, true).Ok);
     }
 
     [Fact]
@@ -118,14 +95,14 @@ public class BazaarSellDeckAndWornTests
     {
         // c: collection 3, deck 1 (2 free). Selling the deck copy: collection 2, deck 0 of it, still 2 free: the player did not lose a free copy.
         var run = RunWith(DeckOf(new[] { Cards(C, 1), Cards(Z, 1) }), (C, 3), (Z, 1));
-        var sold = Bazaar.SellFromDeck(run, Pack, CardC);
+        var sold = Bazaar.SellFromDeck(run, Pack, CardC, false);
         Assert.True(sold.Ok);
         Assert.Equal((2, 0, 2), (Owned(sold.Run, C), InMain(sold.Run, C), Runs.FreeCopies(sold.Run, C)));
         Assert.Equal((3, 2), (Pool(run, C), Pool(sold.Run, C)));                                          // owned 3 before, 2 after: net one
 
         // A start card: in the deck only (collection empty). Nothing in the collection to take; owned still falls by one.
         var start = RunWith(DeckOf(new[] { Cards(T, 3), Cards(C, 1) }));
-        var soldStart = Bazaar.SellFromDeck(start, Pack, CardT);
+        var soldStart = Bazaar.SellFromDeck(start, Pack, CardT, false);
         Assert.True(soldStart.Ok);
         Assert.Equal(12, soldStart.Run.Gold);
         Assert.Equal(2, InMain(soldStart.Run, T));
@@ -134,8 +111,8 @@ public class BazaarSellDeckAndWornTests
 
         // The price is the card's own (rule 5): the level 25 card pays 10, not 2.
         var big = RunWith(DeckOf(new[] { Cards(Z, 1), Cards(C, 1) }), (Z, 1), (C, 1));
-        Assert.Equal(20, Bazaar.SellFromDeck(big, Pack, CardZ).Run.Gold);
-        Assert.Equal(Bazaar.SpellSellPrice(big, Pack, CardZ), Bazaar.SellFromDeck(big, Pack, CardZ).Run.Gold - big.Gold);
+        Assert.Equal(20, Bazaar.SellFromDeck(big, Pack, CardZ, false).Run.Gold);
+        Assert.Equal(Bazaar.SpellSellPrice(big, Pack, CardZ), Bazaar.SellFromDeck(big, Pack, CardZ, false).Run.Gold - big.Gold);
     }
 
     [Fact]
@@ -143,24 +120,24 @@ public class BazaarSellDeckAndWornTests
     {
         // The last card (main + treasure together is ONE card): refused, the run is the very same one, nothing paid.
         var last = RunWith(DeckOf(new[] { Cards(C, 1) }), (C, 1));
-        var no = Bazaar.SellFromDeck(last, Pack, CardC);
+        var no = Bazaar.SellFromDeck(last, Pack, CardC, false);
         Assert.False(no.Ok);
         Assert.False(string.IsNullOrWhiteSpace(no.Why));
         Assert.Same(last, no.Run);
         // ... also when that one card is in the treasure pile.
         var lastSide = RunWith(DeckOf(Array.Empty<DeckCard>(), new[] { Cards(C, 1) }), (C, 1));
-        Assert.False(Bazaar.SellFromDeck(lastSide, Pack, CardC).Ok);
+        Assert.False(Bazaar.SellFromDeck(lastSide, Pack, CardC, true).Ok);
         // CONTROL: one more card anywhere in the deck and the same sale goes through.
-        Assert.True(Bazaar.SellFromDeck(RunWith(DeckOf(new[] { Cards(C, 1) }, new[] { Cards(Z, 1) }), (C, 1), (Z, 1)), Pack, CardC).Ok);
+        Assert.True(Bazaar.SellFromDeck(RunWith(DeckOf(new[] { Cards(C, 1) }, new[] { Cards(Z, 1) }), (C, 1), (Z, 1)), Pack, CardC, false).Ok);
         // CONTROL: one card with two copies: the first copy sells (2 cards left to 1), the last one is then refused.
         var twice = RunWith(DeckOf(new[] { Cards(C, 2) }), (C, 2));
-        var one = Bazaar.SellFromDeck(twice, Pack, CardC);
+        var one = Bazaar.SellFromDeck(twice, Pack, CardC, false);
         Assert.True(one.Ok);
-        Assert.False(Bazaar.SellFromDeck(one.Run, Pack, CardC).Ok);
+        Assert.False(Bazaar.SellFromDeck(one.Run, Pack, CardC, false).Ok);
 
-        Assert.False(Bazaar.SellFromDeck(RunWith(DeckOf(new[] { Cards(Z, 1), Cards(Z, 1) }), (C, 1)), Pack, CardC).Ok);       // not in the deck (only in the collection)
-        Assert.False(Bazaar.SellFromDeck(RunWith(null, (C, 2)), Pack, CardC).Ok);                                            // a run with no deck of its own
-        Assert.False(Bazaar.SellFromDeck(RunWith(DeckOf(new[] { Cards(Plain, 1), Cards(C, 1) }), (Plain, 1), (C, 1)), Pack, NoLevel).Ok);   // no level: no price
+        Assert.False(Bazaar.SellFromDeck(RunWith(DeckOf(new[] { Cards(Z, 1), Cards(Z, 1) }), (C, 1)), Pack, CardC, false).Ok);       // not in the deck (only in the collection)
+        Assert.False(Bazaar.SellFromDeck(RunWith(null, (C, 2)), Pack, CardC, false).Ok);                                            // a run with no deck of its own
+        Assert.False(Bazaar.SellFromDeck(RunWith(DeckOf(new[] { Cards(Plain, 1), Cards(C, 1) }), (Plain, 1), (C, 1)), Pack, NoLevel, false).Ok);   // no level: no price
     }
 
     // ============================================================ SellWorn ============================================================

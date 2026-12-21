@@ -374,6 +374,10 @@ internal static class DuelSetup
         plan.SideA.Concat(plan.SideB).All(s => s?.Character is null
             || (s.Person is null && pack.Characters.Any(c => c.Id == s.Character && c.Build.Deck is not null)));
 
+    /// <summary>[task 7.2] Every seat names a school a wizard can have, or none. A character brings its own: one enemy of a run's floors 4 and 5 is a Moon creature, and a guest's game refused the
+    /// host's duel for it.</summary>
+    internal static bool HasSaneSchools(DuelPlan plan) => plan.SideA.Concat(plan.SideB).All(s => s?.School is null || IsMainSchool(s.School) || s.Character is not null);
+
     /// <summary>A character of the card file with its own deck (main and side), its own level and numbers. <paramref name="cardLevelCap"/> (P1 note 3, a run's PvE enemy):
     /// cap its authored deck to cards at or below that level, its own boss spells excepted (<see cref="DeckRules.CapCharacterDeck"/>); null = its deck as authored.</summary>
     private static Combatant CharacterOf(ContentPack pack, CharacterDef def, int? cardLevelCap = null, bool cheats = true)

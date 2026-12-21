@@ -5,6 +5,7 @@ using ArcanaDuel.Gl2D.Sound;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
+using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
 
@@ -71,7 +72,7 @@ public sealed partial class AppRouter
     private const double PumpEvery = 0.04;
 
     /// <summary>A join that is going on: it is finished by <see cref="Tick"/> on the thread of the screen, never from the thread of the network.</summary>
-    private sealed record Joining(Task<(GuestLobby? Lobby, string? WhyNot)> Task, CancellationTokenSource Cancel, OthersPage Page);
+    private sealed record Joining(Task<(GuestLobby? Lobby, string? WhyNot)> Task, CancellationTokenSource Cancel, ScreenPage Page, KeptPlace? Back, Action<string?> Problem);
 
     /// <summary>The version of this game, written into every replay.</summary>
     internal static string AppVersion => AppVersions.Of(typeof(AppRouter).Assembly);
@@ -183,6 +184,7 @@ public sealed partial class AppRouter
     {
         Host.Tick(seconds);
         FinishJoins();
+        (current as LineLostPage)?.Look();          // [task 7.7] the game tries by itself to come back
         if (lobby is null) return;
         lobbyWait += seconds;
         if (lobbyWait < PumpEvery) return;
@@ -594,7 +596,17 @@ public sealed partial class AppRouter
         screen.ShowChat(lobby is HostLobby { IsAlone: true } ? null : lobby);
     }
 
-    /// <summary>A duel of others, to watch. It counts for nobody here; at its end, or on Stop watching, back to the lobby.</summary>
+    /// <summary>Stops the duel on the screen that is only watched, if there is one.</summary>
+    private void StopWatched()
+    {
+        if (duel is not { IsWatching: true } watched) return;
+        watched.Stop();
+        lobby?.StopWatching();
+        session = null;
+        duel = null;
+    }
+
+    /// <summary>A duel of others, to watch. It counts for nobody here; at its end, or on Stop watching, back to the lobby, or to the page of the run it belongs to.</summary>
     private void ShowWatch(DuelSession watched, string title)
     {
         session = watched;
@@ -604,12 +616,11 @@ public sealed partial class AppRouter
         {
             if (lobby != here || !ReferenceEquals(duel, screen)) return;
             var replay = watched.Record(title, AppVersion);         // what was seen, before the session is closed
-            screen.Stop();
-            here?.StopWatching();
-            session = null;
-            duel = null;
+            StopWatched();
             if (lobbyClosed is { } why) { LeaveLobby(why); return; }
-            ShowLobby();
+            if (mView is { Mode: RoguelikeMode.Coop }) ShowMulti(() => RogueScreens.CoopWait(mView!, MyId, ReturnTries.BackTitle, ReturnTries.BackInFight));          // [task 7.7] back during the party's fight
+            else if (InMultiRun) ShowMultiSpectator(news);
+            else ShowLobby();
             if (news is not null) lobbyScreen?.AddNews(news, ("Save replay", () => SaveReplay(replay)));
         }
         duel = screen;
@@ -756,14 +767,15 @@ public sealed partial class AppRouter
     {
         if (player is null) { ShowSignIn(() => ShowOthers(problem)); return; }
         var who = player;
-        var page = new OthersPage(who.Name, settings.LastAddress, problem);
+        var page = new OthersPage(who.Name, settings.LastAddress, problem, Places.Find(who.Name));
         page.HostWanted += () =>
         {
             var opened = HostLobby.Open(Pack, who.Name, Dressed(lastChoices) with { Rules = settings.Rules }, out string? why, HostPort);
             if (opened is null) page.ShowProblem(why);
             else OpenLobby(opened);
         };
-        page.JoinWanted += address => Join(page, who, address);
+        page.JoinWanted += address => Join(page, address, PlaceAt(address));
+        page.ReturnWanted += place => Join(page, place.Address, place);
         page.Closed += () =>
         {
             CancelJoins();
@@ -773,14 +785,24 @@ public sealed partial class AppRouter
     }
 
     /// <summary>Starts joining. WPF awaits it on the dispatcher; here the join runs on the network's thread and <see cref="Tick"/> takes the answer up on the screen's.</summary>
-    private void Join(OthersPage page, Player who, string address)
+    private void Join(OthersPage page, string address, KeptPlace? back)
     {
         if (joins.Any(j => j.Page == page && !j.Cancel.IsCancellationRequested)) return;
         Remember(settings with { LastAddress = address });
-        var cancel = new CancellationTokenSource();
         page.SetBusy(true);
-        var task = GuestLobby.Join(Pack, address, who.Name, lastChoices.PlayerSchool, cancel.Token, badge: Badges.Worn(who)?.Name, looks: Looks(who));
-        joins.Add(new Joining(task, cancel, page));
+        JoinAt(page, address, back, why =>
+        {
+            page.ShowProblem(why);
+            page.ShowPlace(Places.Find(player!.Name));
+        });
+    }
+
+    /// <summary>Joins a lobby, [task 7.7] or goes back into the run at it with a place (<paramref name="back"/>). <paramref name="problem"/> is told when that did not work, nothing when the player stopped it.</summary>
+    private void JoinAt(ScreenPage page, string address, KeptPlace? back, Action<string?> problem)
+    {
+        var cancel = new CancellationTokenSource();
+        var task = GuestLobby.Join(Pack, address, player!.Name, lastChoices.PlayerSchool, cancel.Token, back is null ? null : KeptPlace.Patience, Badges.Worn(player)?.Name, Looks(player), back, Places, Reached);
+        joins.Add(new Joining(task, cancel, page, back, problem));
     }
 
     private void FinishJoins()
@@ -788,20 +810,25 @@ public sealed partial class AppRouter
         for (int i = joins.Count - 1; i >= 0; i--)
         {
             if (!joins[i].Task.IsCompleted) continue;
-            var (task, cancel, page) = joins[i];
+            var (task, cancel, _, back, problem) = joins[i];
             joins.RemoveAt(i);
             try
             {
                 var (joined, why) = task.GetAwaiter().GetResult();
-                if (joined is null) page.ShowProblem(why);
+                if (joined is null) problem(why);
                 else if (cancel.IsCancellationRequested) joined.Dispose();
-                else OpenLobby(joined);
+                else
+                {
+                    OpenLobby(joined);
+                    if (back is not null && !joined.IsBack) lobbyScreen!.AddNews(ReturnTries.Gone);
+                    TakeLobbyEvents();
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 GlAppPaths.LogError(folder, "joining", ex);
-                page.ShowProblem("Joining did not work. Try again.");
+                problem("Joining did not work. Try again.");
             }
             finally { cancel.Dispose(); }
         }
@@ -814,10 +841,21 @@ public sealed partial class AppRouter
             try { j.Cancel.Cancel(); } catch (ObjectDisposedException) { }
     }
 
+    /// <summary>[task 7.8] The highest floor this player may start a run on, by their file as it is now.</summary>
+    private int Reached
+    {
+        get
+        {
+            player = players.Find(player!.Name) ?? player;
+            return RunStore.StartableFloors(player.RogueFloorsCleared)[^1];
+        }
+    }
+
     private void OpenLobby(Lobby opened)
     {
         lobby = opened;
         if (opened is HostLobby habitHost) habitHost.Habits = habits;      // Task 2.3: the host's record of each person goes into the plan of a duel with a Hard computer
+        opened.Purse = new RunPurse(players, player!.Name);      // [task 7.8] what a run with others is started with is paid out of this player's file
         lobbyClosed = null;
         lobbyWait = 0;
         draftStartLocal = null;
@@ -948,8 +986,9 @@ public sealed partial class AppRouter
     private void ShowLobby()
     {
         if (lobby is HostLobby host && decks is not null) host.HomeMade = decks.HomeMade;    // they may just have changed a deck
-        if (lobby is { } geared) WearGearIn(geared);
+        if (lobby is { } geared) { WearGearIn(geared); geared.SetReached(Reached); }
         MatchLobbyPage();
+        (lobbyScreen as RogueLobbyScreen)?.ReadPurse();
         lobbyScreen!.Refresh();
         Show(lobbyScreen);
     }
@@ -974,18 +1013,21 @@ public sealed partial class AppRouter
                     ShowDuel(d.Session);
                     break;
                 case LobbyEvent.RogueRunStarted or LobbyEvent.RogueChanged or LobbyEvent.RogueGate or LobbyEvent.RogueBoonOffer or LobbyEvent.RoguePathVote
-                    or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver or LobbyEvent.RogueAborted:
+                    or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver or LobbyEvent.RogueAborted or LobbyEvent.RogueReturned:
                     OnRogueEvent(e);            // a roguelike run with others (E9): the pages are AppRouter.RunMulti.cs
                     break;
                 case LobbyEvent.SpeedProposed sp: duel?.AskSpeed(sp.From, sp.Speed); break;      // item 9a: another person wants a speed
                 case LobbyEvent.SpeedSettled ss: duel?.SettleSpeed(ss.Applied); break;           // applies for everybody, or keeps the old speed
                 case LobbyEvent.Closed c:
+                    lineLost = !c.ByHost;
+                    if (lineLost && lobby is GuestLobby { Kept: { } place }) { LoseLine(place); return; }          // [task 7.7] in a run with others
                     // A duel on the screen is shown to its end first.
                     if (duel is null) LeaveLobby(c.Why);
                     else lobbyClosed = c.Why;
                     return;
             }
         if (!changed) return;
+        if (mOver) RefreshMulti();         // the duels to watch have changed
         AfterTournamentChange();
         TrackDraft();
         var before = lobbyScreen;
@@ -1012,10 +1054,12 @@ public sealed partial class AppRouter
 
     private void CloseLobby()
     {
+        EndMultiRunHere();
         ResetMultiRun();
         lobby?.Dispose();
         lobby = null;
         lobbyScreen = null;
         lobbyClosed = null;
+        lineLost = false;
     }
 }

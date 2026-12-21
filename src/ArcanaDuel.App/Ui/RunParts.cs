@@ -284,7 +284,7 @@ internal static class RunParts
         {
             // Beside each other: the picture, then the name, and the level with the tag under it.
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-            words.Children.Add(PageParts.Text(name, 18, Palette.Paper, 0, bold: true).With(t => t.TextTrimming = TextTrimming.CharacterEllipsis));
+            words.Children.Add(PageParts.Text(name, 18, Palette.Paper, 0, bold: true).With(t => { t.TextWrapping = TextWrapping.Wrap; t.MaxWidth = width - pw - 36; }));
             words.Children.Add(PageParts.Text($"Level {seat.Level}", 16, tagColour, 0));
             inside = new StackPanel { Orientation = Orientation.Horizontal, Children = { picture, words } };
         }

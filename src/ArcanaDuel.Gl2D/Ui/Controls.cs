@@ -80,6 +80,13 @@ public sealed class ScrollViewer : Element
         OwnerHost?.InvalidateLayout();
     }
 
+    /// <summary>Scrolls to a place, as WPF's <c>ScrollToVerticalOffset</c>; a place past the end becomes the end at the next layout.</summary>
+    public void ScrollToVerticalOffset(double offset)
+    {
+        VerticalOffset = offset;
+        OwnerHost?.InvalidateLayout();
+    }
+
     public double BarWidth { get; set; } = 12;
     public Brush TrackBrush { get; set; } = SolidColorBrush.Hex("#5a3a16");
     public Brush ThumbBrush { get; set; } = SolidColorBrush.Hex("#9c8248");

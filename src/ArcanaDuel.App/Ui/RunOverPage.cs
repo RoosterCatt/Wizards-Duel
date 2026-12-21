@@ -23,11 +23,12 @@ internal sealed class RunOverPage : Grid
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
     /// <param name="player">The player as the run left them, for the points and the gold it brought; null = those lines are left out.</param>
     /// <param name="next">The run on the next floor, saved and waiting; null = the run is over.</param>
-    public RunOverPage(Run run, bool cleared, int floorsCleared, Player? player = null, Run? next = null, ContentPack? pack = null)
+    /// <param name="others">[task 7.2] The words of a run with others; null = a solo run.</param>
+    public RunOverPage(Run run, bool cleared, int floorsCleared, Player? player = null, Run? next = null, ContentPack? pack = null, FloorWithOthers? others = null)
     {
         string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
         string lead = cleared
-            ? RunBankText.Cleared(run, next)
+            ? others?.Lead ?? RunBankText.Cleared(run, next)
             : $"Your {Palette.SchoolName(run.School)} wizard fell on floor {run.Arc}, at level {run.Level}. The run is gone, but the floors you cleared stay cleared.";
 
         var content = new StackPanel();
@@ -53,9 +54,10 @@ internal sealed class RunOverPage : Grid
             foreach (string line in RunBankText.Ended(run, player.RunPoints, player.StashGold)) bank.Children.Add(RunParts.Words(line, 21, Palette.Gold, 4));
             content.Children.Add(bank);
         }
+        if (others?.Wait is { } wait) content.Children.Add(RunParts.Words(wait, 24, Palette.Gold, 0).With(t => { t.Margin = new Thickness(0, 22, 0, 0); System.Windows.Automation.AutomationProperties.SetAutomationId(t, "RunOverWait"); }));
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        if (next is not null) actions.Children.Add(RunParts.Big(RunBankText.GoOn(next), "RunOverContinue", () => Continued?.Invoke()));
-        actions.Children.Add(RunParts.Big(next is null ? "Back to the modes" : RunBankText.StopHere, "RunOverModes", () => Closed?.Invoke(), primary: next is null));
+        if (next is not null && others is not { Ready: true }) actions.Children.Add(RunParts.Big(RunBankText.GoOn(next), "RunOverContinue", () => Continued?.Invoke()));
+        actions.Children.Add(RunParts.Big(next is null ? "Back to the modes" : others?.Stop ?? RunBankText.StopHere, "RunOverModes", () => Closed?.Invoke(), primary: next is null));
 
         RunParts.Rows(this, RunParts.Head(cleared ? "Floor cleared" : "Run over", null),
             RunParts.Standard(run, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared));

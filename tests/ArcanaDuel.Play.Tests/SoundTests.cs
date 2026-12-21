@@ -147,8 +147,83 @@ public class SoundTests
         mixer.Next(piece);
         Assert.InRange(piece[0], 25000, 32000);
         mixer.Volume = 0;
+        mixer.Next(piece);                                      // it goes down over one piece
         mixer.Next(piece);
         Assert.All(piece, x => Assert.Equal(0, x));
+    }
+
+    /// <summary>The biggest step between two samples of the left side, in pieces of 10 ms, from the last sample of the piece before on.</summary>
+    private static double BiggestStep(Mixer mixer, short last, int pieces, out short[] piece)
+    {
+        double most = 0;
+        piece = new short[2 * 441];
+        for (int p = 0; p < pieces; p++)
+        {
+            mixer.Next(piece);
+            for (int i = 0; i < piece.Length; i += 2) { most = Math.Max(most, Math.Abs(piece[i] - last) / 32000.0); last = piece[i]; }
+        }
+        return most;
+    }
+
+    [Fact]
+    public void One_sound_too_many_fades_the_oldest_out_and_does_not_cut_it_off()
+    {
+        var mixer = new Mixer { Volume = 1 };
+        mixer.Play(Flat(0.5f, 44100));
+        for (int i = 1; i < Mixer.MostAtOnce; i++) mixer.Play(Flat(0, 44100));
+        var piece = new short[2 * 441];
+        mixer.Next(piece);
+        short before = piece[^2];
+        Assert.True(before > 5000);
+        mixer.Play(Flat(0, 44100));
+        Assert.Equal(Mixer.MostAtOnce, mixer.Playing);          // the one that goes no longer counts
+        double step = BiggestStep(mixer, before, 1, out piece);
+        Assert.True(step < 0.1, $"a step of {step:0.00}");
+        mixer.Next(piece);
+        Assert.All(piece, x => Assert.Equal(0, x));             // and after 10 ms it is gone
+    }
+
+    [Fact]
+    public void Many_sounds_together_are_quieter_not_bent_and_a_few_are_as_loud_as_ever()
+    {
+        short Loud(int sounds, float level)
+        {
+            var mixer = new Mixer { Volume = 1 };
+            for (int i = 0; i < sounds; i++) mixer.Play(Flat(level, 4410));
+            var piece = new short[2 * 441];
+            mixer.Next(piece);
+            return piece[400];
+        }
+        Assert.Equal((short)(0.5f * 32000), Loud(1, 0.5f));
+        Assert.InRange(Loud(8, 0.07f), 0.56 * 32000 - 2, 0.56 * 32000 + 2);
+        Assert.InRange(Loud(24, 0.04f), 0.96 / Math.Sqrt(3) * 32000 - 2, 0.96 / Math.Sqrt(3) * 32000 + 2);     // 0.96 would be bent, this is below 0.6
+    }
+
+    [Fact]
+    public void Turning_the_sound_down_or_a_crowd_coming_in_makes_no_step()
+    {
+        var mixer = new Mixer { Volume = 1 };
+        mixer.Play(Flat(0.5f, 44100));
+        var piece = new short[2 * 441];
+        mixer.Next(piece);
+        mixer.Volume = 0.25;
+        double step = BiggestStep(mixer, piece[^2], 2, out piece);
+        Assert.True(step < 0.01, $"a step of {step:0.00}");
+        Assert.InRange(piece[^2], 4000 - 2, 4000 + 2);
+        for (int i = 0; i < 20; i++) mixer.Play(Flat(0, 44100));
+        step = BiggestStep(mixer, piece[^2], 2, out piece);
+        Assert.True(step < 0.01, $"a step of {step:0.00}");
+        Assert.InRange(piece[^2], 0, 3000);
+    }
+
+    [Fact]
+    public void A_cast_that_is_skipped_before_it_is_heard_is_never_heard()
+    {
+        var mixer = new Mixer { Volume = 1 };
+        mixer.Play(Flat(0.5f, 4410), after: 0.35, tag: "cast");
+        mixer.FadeOut("cast");
+        Assert.False(mixer.Next(new short[2 * 441]));
+        Assert.Equal(0, mixer.Playing);
     }
 
     [Fact]

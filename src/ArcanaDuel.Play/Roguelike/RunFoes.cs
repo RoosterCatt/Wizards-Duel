@@ -33,6 +33,15 @@ public static class RunFoes
         return fight.Plan.SideA.Skip(1).Select(seat => Info(fight.Plan, seat, false, pack)).ToArray();
     }
 
+    /// <summary>[task 7.9] Who stands beside the player at this computer when the party fights: the others of the party under their names, then the computer teammates.</summary>
+    public static IReadOnlyList<FightSeatInfo> Beside(Net.RogueView view, int myId, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        ArgumentNullException.ThrowIfNull(view.Ahead);
+        return view.Party.Where(m => m.Id != myId).Select(m => new FightSeatInfo(m.School, m.Level, m.Name, null, null, false))
+            .Concat(Mates(view.Ahead.Fight, pack).Skip(view.Party.Count - 1)).ToArray();
+    }
+
     /// <summary>The drawing a run's enemy stands as, in the fight and on its tile: <c>foe.&lt;slug&gt;</c> of the character whose looks it wears (a variant), else its own
     /// (<c>rogue.nutcracker-crab</c> is <c>foe.nutcracker-crab</c>). The screens draw it in the enemy's own school's colours; without such a drawing they draw what they did before.</summary>
     public static string DrawingOf(string characterId, string? looks)

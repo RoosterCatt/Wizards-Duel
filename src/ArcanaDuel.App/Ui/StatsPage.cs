@@ -174,7 +174,7 @@ internal sealed class StatsPage : Grid
         yield return RoguelikePanel(player.Runs);
     }
 
-    /// <summary>The "Roguelike" panel (item 14): what the player's finished solo runs add up to, or "No runs yet.".</summary>
+    /// <summary>The "Roguelike" panel (item 14): what the player's finished runs, alone or with others, add up to, or "No runs yet.".</summary>
     internal static Border RoguelikePanel(IReadOnlyList<RunRecord>? runs)
     {
         var (panel, body) = PageParts.Panel("Roguelike", PanelWidth);

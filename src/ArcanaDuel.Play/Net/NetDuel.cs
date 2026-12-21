@@ -17,8 +17,9 @@ internal sealed class NetDuel : IDuelLink
     public DuelSession Session { get; }
 
     /// <param name="send">Queues a message for everybody else in the duel. Must not wait or take a lock.</param>
-    public NetDuel(ContentPack pack, int id, DuelPlan plan, Seat own, Action<NetMessage> send)
+    public NetDuel(ContentPack pack, int id, DuelPlan plan, Seat own, Action<NetMessage> send, bool locksCome = true)
     {
+        LocksCome = locksCome;
         Id = id;
         Plan = plan;
         Own = own;
@@ -32,6 +33,7 @@ internal sealed class NetDuel : IDuelLink
 
     // Item 12 (host-judge): PvE runs the take-back protocol — the pick travels as a tentative, a take-back as a retraction, the host locks.
     public bool HostJudges => Plan.Format == DuelFormat.PvE;
+    public bool LocksCome { get; private set; }
     public void Tentative(int round, SeatChoice? choice) => _send(new NetMessage.Tentative(Id, Own, round, choice));
     public void Retract(int round) => _send(new NetMessage.Retract(Id, Own, round));
 
@@ -77,6 +79,7 @@ internal sealed class NetDuel : IDuelLink
     /// <summary>The line is gone: nothing more comes from anybody.</summary>
     public void LineLost()
     {
+        LocksCome = false;
         foreach (var place in Plan.People)
             if (place != Own) Session.FeedGone(place, fled: false);
     }

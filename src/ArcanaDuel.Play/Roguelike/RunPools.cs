@@ -60,6 +60,10 @@ public sealed class RunPools
     /// <see cref="LevelUps.Normalized"/>). A missing object or sub-key is <see cref="LevelUps.BuiltIn"/>'s value for that field, so a file without it plays as before. Solo play reads it; online play never does.</summary>
     public LevelUps LevelUps { get; }
 
+    /// <summary>[0.8.4.4] <c>ambush</c> = <c>{"threeHealth":n,"fourHealth":n,"slowPips":true|false}</c>: what a lone player's ambush is eased by. A missing object or sub-key, or a health out of
+    /// 1 to 100, is <see cref="AmbushEase.BuiltIn"/>'s value for that field.</summary>
+    public AmbushEase Ambush { get; }
+
     /// <summary>[P3.1] One enemy's edit from the pool file's optional <c>enemies</c> section. Each field is null when the file leaves it out (or gives something unusable), and a null field
     /// keeps the card file's value. <see cref="Deck"/> holds the entries as written (copies above 0); spell ids are checked against the run pack when <see cref="Apply"/> merges them.</summary>
     public sealed record EnemyEdit(int? Health, int? BandFrom, int? BandTo, IReadOnlyList<DeckCard>? Deck);
@@ -74,7 +78,7 @@ public sealed class RunPools
         Dictionary<(string, int, string), int> prices, Dictionary<string, Dictionary<int, List<string>>> gearPools,
         IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors,
         IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells, LevelUps levelUps,
-        IReadOnlyDictionary<string, EnemyEdit> enemyEdits)
+        IReadOnlyDictionary<string, EnemyEdit> enemyEdits, AmbushEase ambush)
     {
         _spellPools = spellPools;
         _spellUniversal = spellUniversal;
@@ -94,6 +98,7 @@ public sealed class RunPools
         CustomSpells = customSpells;
         LevelUps = levelUps;
         EnemyEdits = enemyEdits;
+        Ambush = ambush;
     }
 
     /// <summary>id -> the lowest lane it sits at in these lanes (a card sits in a pool once, but the min keeps it deterministic if it were listed twice).</summary>
@@ -341,7 +346,7 @@ public sealed class RunPools
                 Prices(Child(bazaar, "prices")), GearPools(Child(gear, "pools")),
                 GearList(gear, "edited"), GearList(gear, "custom"), Factors(Child(bazaar, "factors")),
                 SpellList(spells, "edited"), SpellList(spells, "custom"), ReadLevelUps(Child(root, "levelUps")),
-                ReadEnemyEdits(Child(root, "enemies")));
+                ReadEnemyEdits(Child(root, "enemies")), ReadAmbush(Child(root, "ambush")));
         }
         catch { return null; }
     }
@@ -371,6 +376,16 @@ public sealed class RunPools
             heal = ReadWhole(obj, "healPercent", heal);
         }
         return LevelUps.Normalized(every, heal);
+    }
+
+    /// <summary>[0.8.4.4] See <see cref="Ambush"/>.</summary>
+    private static AmbushEase ReadAmbush(JsonElement? el)
+    {
+        var ease = AmbushEase.BuiltIn;
+        if (el is not { ValueKind: JsonValueKind.Object } obj) return ease;
+        int Health(string name, int builtIn) => ReadWhole(obj, name, builtIn) is >= 1 and <= 100 and var n ? n : builtIn;
+        bool slow = obj.TryGetProperty("slowPips", out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : ease.SlowPips;
+        return new(Health("threeHealth", ease.ThreeHealth), Health("fourHealth", ease.FourHealth), slow);
     }
 
     /// <summary>[P3.1] <c>enemies</c> -> character id to <see cref="EnemyEdit"/>. A non-object section or entry is skipped; a field that is not a whole number (or, for a deck card, has a

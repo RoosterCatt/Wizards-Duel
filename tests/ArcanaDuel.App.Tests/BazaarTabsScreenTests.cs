@@ -206,6 +206,8 @@ public sealed class BazaarTabsScreenTests
         var run = Runs.WithCards(Runs.New(3, "fire", 1) with { Level = 12, Gold = 100 }, new[] { spell, spell });      // a run with no deck yet: both copies are free to sell
         var page = new RunEventPage(run, At(12), Pack);
         Lay(page);
+        page.ChooseSellTab(SellTab.Collection);
+        Lay(page);
         Assert.True(Runs.FreeCopies(page.Run, spell.Id) >= 1);
         var line = (FrameworkElement)Btn(page, $"BazaarSell_{spell.Id}").Parent;
         var tip = Assert.IsType<ToolTip>(line.ToolTip);
@@ -216,6 +218,7 @@ public sealed class BazaarTabsScreenTests
         Assert.IsType<CardControl>(tip.Content);
         // CONTROL: a run with no spare card has no sell line, so no preview to make.
         var none = new RunEventPage(Runs.New(3, "fire", 1) with { Level = 12, Gold = 100 }, At(12), Pack);
+        none.ChooseSellTab(SellTab.Collection);
         Lay(none);
         Assert.False(Has(none, $"BazaarSell_{spell.Id}"));
     });

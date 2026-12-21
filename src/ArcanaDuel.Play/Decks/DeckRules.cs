@@ -337,7 +337,7 @@ public static class DeckRules
 
     /// <summary>The deck with everything taken out that is not allowed: spells that do not exist (any more) and copies over the limits.
     /// Null when it is not a deck at all.</summary>
-    public static Deck? Tidy(ContentPack pack, Deck? deck)
+    public static Deck? Tidy(ContentPack pack, Deck? deck, DeckLimits? limits = null)
     {
         if (deck is not { Id.Length: > 0, Cards: not null, SideCards: not null } || !DuelSetup.IsMainSchool(deck.School)
             || CleanName(deck.Name) is not { } name) return null;
@@ -347,7 +347,7 @@ public static class DeckRules
         foreach (bool treasure in new[] { false, true })
             foreach (var c in Pile(deck, treasure))
                 if (c?.SpellId is { } id && spells.TryGetValue(id, out var spell))
-                    for (int i = Math.Min(c.Copies, MaxCards); i > 0; i--) tidy = Add(tidy, spell, treasure);
+                    for (int i = Math.Min(c.Copies, (limits ?? DeckLimits.Standard).Cards); i > 0; i--) tidy = Add(tidy, spell, treasure, limits);
         // Keep the chosen starting pip school (user, 0.8.4.1, item 15), only if it is one of the seven; a bogus value is dropped.
         return tidy with { FirstPipSchool = DuelSetup.IsMainSchool(deck.FirstPipSchool) ? deck.FirstPipSchool : null };
     }
@@ -364,10 +364,11 @@ public static class DeckRules
     }
 
     /// <summary>True when the deck keeps to every rule as it is.</summary>
-    public static bool IsFine(ContentPack pack, Deck? deck) =>
-        deck is { Cards.Count: <= MaxCards, SideCards.Count: <= MaxTreasure }
-        && deck.Cards.Concat(deck.SideCards).All(c => c is { SpellId: not null, Copies: >= 1 and <= MaxCards })
-        && Tidy(pack, deck) is { } tidy
+    /// <param name="limits">What it may hold; null = as every deck people make.</param>
+    public static bool IsFine(ContentPack pack, Deck? deck, DeckLimits? limits = null) =>
+        (limits ?? DeckLimits.Standard) is var most && deck is { Cards: not null, SideCards: not null } && deck.Cards.Count <= most.Cards && deck.SideCards.Count <= most.Treasure
+        && deck.Cards.Concat(deck.SideCards).All(c => c is { SpellId: not null, Copies: >= 1 } && c.Copies <= most.Cards)
+        && Tidy(pack, deck, limits) is { } tidy
         && Count(tidy, false) == Count(deck, false) && Count(tidy, true) == Count(deck, true);
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

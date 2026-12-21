@@ -323,11 +323,11 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         // Every node kind has its own buttons: a chest takes gear, a story chooses, a campfire only moves on.
         var geared = Runs.New(7, "fire", 2, Pack);                                              // level 50: the chest has gear for it
         var chestNode = node with { Level = geared.Level };
-        var chest = RogueScreens.CoopNode(coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = RunEvents.Chest(geared, chestNode, Pack) }, 0, lobby, Pack);
+        var chest = RogueScreens.CoopNode(coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Node = chestNode, Chest = RunEvents.Chest(geared, chestNode, Pack) }, 0, lobby, Pack);
         Assert.Contains(chest.Buttons.Keys, k => k.StartsWith("Gear_", StringComparison.Ordinal));
         var story = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Mystery, Story = Stories.All[0] }, 0, lobby, Pack);
         Assert.Contains("Story_0", story.Buttons.Keys);
-        var fire = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Campfire }, 0, lobby, Pack);
+        var fire = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Campfire, Node = node }, 0, lobby, Pack);
         Assert.Equal(new[] { "CampRest", "CampStrengthen", "NodeLeave" }, fire.Buttons.Keys);          // [F3/G9] a campfire has its two choices, then Move on
     }
 
@@ -1135,7 +1135,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         _open.Add(lobby);
         var node = Runs.NextNodes(coop.Me)[0];
         var geared = Runs.New(7, "fire", 2, Pack);
-        var view = coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = RunEvents.Chest(geared, node with { Level = geared.Level }, Pack) };
+        var view = coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Node = node, Chest = RunEvents.Chest(geared, node with { Level = geared.Level }, Pack) };
         Assert.Equal(RunEvents.ChestGearChoices, view.Chest!.GearPicks.Count);
         var state = new CoopNodeState();
         var page = RogueScreens.CoopNode(view, 0, lobby, Pack, state);
@@ -1167,7 +1167,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var node = Runs.NextNodes(coop.Me)[0];
         var geared = Runs.New(7, "fire", 2, Pack);
         var chest = RunEvents.Chest(geared, node with { Level = geared.Level }, Pack);
-        var page = RogueScreens.CoopNode(coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = chest }, 0, lobby, Pack);
+        var page = RogueScreens.CoopNode(coop with { Me = geared, Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Node = node, Chest = chest }, 0, lobby, Pack);
         Mount(page);
         foreach (string id in chest.GearPicks)
         {
@@ -1179,7 +1179,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         // The tile also holds ALL its stats for the mouse to rest on (a tip), as the solo chest does.
         Assert.Equal(chest.GearPicks.Count, All<StickerBorder>(page).Count(t => t.ToolTip is HoverTip));
         // CONTROL: an empty chest shows no tile and no board.
-        var empty = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = new ChestResult(chest.Step, Array.Empty<string>()) }, 0, lobby, Pack);
+        var empty = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Node = node, Chest = new ChestResult(chest.Step, Array.Empty<string>()) }, 0, lobby, Pack);
         Mount(empty);
         Assert.DoesNotContain(empty.Buttons.Keys, k => k.StartsWith("Gear_", StringComparison.Ordinal));
         Assert.Equal(0, All<StickerBorder>(empty).Count(t => t.ToolTip is HoverTip));
@@ -1206,7 +1206,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Assert.Equal(coop.Me.Level.ToString(), popup.StatsSummary.First(s => s.Label == "Level").Text);
         popup.Show(BackpackPopup.Tab.Deck);
         Assert.NotNull(popup.EditDeckButton);                                                  // [F3/G7] the party deck is edited now (the edit travels through Lobby.EditDeck)
-        Assert.Null(popup.ClearDeckButton);                                                    // Clear is a local change with no travelling choice: not in a party run
+        Assert.NotNull(popup.ClearDeckButton);                                                 // [task 7.9] Clear travels too, as in a solo run
         Assert.DoesNotContain(Words(popup), w => w.Contains("can only be looked at", StringComparison.Ordinal));
         Assert.Contains(Words(popup), w => w.StartsWith("Your deck:", StringComparison.Ordinal));
         // CONTROL: a solo map's deck tab keeps its Edit deck board.
@@ -1240,8 +1240,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var popup = map.Popup!;
         guest.Host.Layout(W, H);
         Assert.Contains(piece.Id, popup.Bag);                                                  // the bag shows what was taken at the chest (V7)
-        Assert.False(popup.SellButton(piece.Id)!.IsEnabled);                                   // a sale has no travelling choice yet
-        Assert.NotNull(popup.SellButton(piece.Id)!.ToolTip);
+        Assert.True(popup.SellButton(piece.Id)!.IsEnabled);                                    // [user 2026-12-21] gear is sold from the backpack in a party run too
         Assert.True(popup.WearButton(piece.Id)!.IsEnabled);
         ClickElement(guest, popup.WearButton(piece.Id)!);
         // The choice went through the lobby: Play's view (built on THIS computer from the host's relay) now has it worn, which a change made only in the popup could not do.
@@ -1346,5 +1345,208 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var rerolled = (RogueBoardPage)host.Current;
         Assert.True(rerolled.Buttons["BazaarTab_Other"].Picked);
         Assert.Equal(host.MultiView!.Shop!.OtherSpells.Select(o => o.Spell.Id), BuyIds(rerolled, host.MultiView!));
+    }
+
+    /// <summary>[task 7.2] A wizard one step before the boss of <paramref name="floor"/>.</summary>
+    private static RogueRun BeforeTheBoss(RogueRun run, int floor)
+    {
+        var made = Runs.New(run.Seed, run.School, floor);
+        var boss = made.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
+        return made with { Health = 7, Gold = 90, At = made.Map.Nodes.First(n => n.Next.Contains(boss.Id)).Id };
+    }
+
+    /// <summary>[task 7.2] The party of this computer beats the boss of a floor (the same calls on every computer, as after a fight they all played), with no card picks waiting.</summary>
+    private static void BeatTheBoss(Lobby lobby, int floor)
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var s = (RogueSession)typeof(Lobby).GetProperty("RogueState", hidden | System.Reflection.BindingFlags.Public)!.GetValue(lobby)!;
+        lock (typeof(Lobby).GetField("Gate", hidden)!.GetValue(lobby)!)
+        {
+            s.RestoreRuns(s.PartyIds.ToDictionary(id => id, id => BeforeTheBoss(s.RunOf(id), floor)));
+            s.MoveTo(s.RunOf(0).Map.Nodes.Single(n => n.Kind == EventKind.Boss).Id);
+            s.ApplyFightResult(true, new Dictionary<int, int>());
+            ((System.Collections.IDictionary)typeof(RogueSession).GetField("_rewards", hidden)!.GetValue(s)!).Clear();
+            typeof(Lobby).GetMethod("OfferRogueStep", hidden)!.Invoke(lobby, null);
+        }
+    }
+
+    [Fact]
+    public void After_a_floors_boss_both_routers_show_the_cleared_floor_say_who_is_waited_for_and_go_on_together()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
+        ClickButton(host, "Start the run");
+        TakeStartPacks(host, guest);
+        Assert.True(Pump(() => host.Current is RunMapPage && guest.Current is RunMapPage, host, guest));
+        foreach (var r in new[] { host, guest }) BeatTheBoss(r.Lobby!, 1);
+        Assert.True(Pump(() => host.Current is RunOverPage && guest.Current is RunOverPage, host, guest), "both show the cleared floor");
+        Assert.Null(((RunOverPage)host.Current).WaitLine);
+        Assert.All(new[] { host, guest }, r => Assert.Equal("You earned 40 points (score 8 x 5). You now have 40.", ((RunOverPage)r.Current).BankLines.Single()));      // [task 7.6] in the words of a solo run
+
+        ClickButton(host, "Continue to floor 2");
+        Assert.True(Pump(() => host.Current is RunOverPage { WaitLine: not null } && guest.Current is RunOverPage { WaitLine: not null }, host, guest));
+        Assert.Equal("Waiting for Ben.", ((RunOverPage)host.Current).WaitLine!.Text);
+        Assert.Equal("RoosterCat is ready and waiting.", ((RunOverPage)guest.Current).WaitLine!.Text);
+        Assert.Null(((RunOverPage)host.Current).ContinueButton);                               // pressed once is enough
+
+        ClickButton(guest, "Continue to floor 2");
+        Assert.True(Pump(() => host.Current is RunMapPage && guest.Current is RunMapPage, host, guest), "both show the map of floor 2");
+        Assert.Equal((2, 2), (host.MultiView!.Me.Arc, guest.MultiView!.Me.Arc));
+
+        foreach (var r in new[] { host, guest }) BeatTheBoss(r.Lobby!, 5);                     // CONTROL: after the last floor there is nothing to go on to
+        Assert.True(Pump(() => host.Current is RogueBoardPage && guest.Current is RogueBoardPage, host, guest), "the run is complete");
+        Assert.True(host.MultiView!.Cleared);
+        Assert.All(new[] { host, guest }, r =>
+        {
+            Assert.Contains("You earned 40 points (score 8 x 5). You now have 80.", Words(r.Current!));
+            Assert.Equal((80, 2), (r.Player!.RunPoints, r.Player.Runs.Count));                     // every page was shown more than once, each floor is paid once
+        });
+    }
+
+    [Fact]
+    public void Stop_and_save_asks_and_the_guest_who_stops_is_not_waited_for()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Coop);
+        ClickButton(host, "Start the run");
+        TakeStartPacks(host, guest);
+        Assert.True(Pump(() => host.Current is RunMapPage && guest.Current is RunMapPage, host, guest));
+        foreach (var r in new[] { host, guest }) BeatTheBoss(r.Lobby!, 1);
+        Assert.True(Pump(() => host.Current is RunOverPage && guest.Current is RunOverPage, host, guest));
+        ClickButton(host, "Continue to floor 2");
+        var asked = new List<string>();
+        try
+        {
+            Sketch.Answer = text => { asked.Add(text); return false; };
+            ClickButton(guest, "Stop and save");
+            Assert.Equal(RunBankText.StopTogether(host: false), asked.Single());
+            Pump(() => false, 0.3, host, guest);
+            Assert.IsType<RunOverPage>(host.Current);                                          // CONTROL: "Stay" changes nothing
+            Assert.NotNull(guest.Lobby);
+            Sketch.Answer = _ => true;
+            ClickButton(guest, "Stop and save");
+            Assert.True(Pump(() => guest.Lobby is null, host, guest), "the guest is out");
+        }
+        finally { Sketch.Answer = null; }
+        Assert.True(Pump(() => host.Current is RunMapPage, host), "the host goes on alone");
+        Assert.Equal(2, host.MultiView!.Me.Arc);
+    }
+
+    [Fact]
+    public void In_a_competitive_run_each_wizard_goes_on_or_stops_alone()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Competitive);
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunReward && guest.CurrentRoute == AppRouter.Route.RunReward, host, guest));
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var field = typeof(AppRouter).GetField("mRun", hidden)!;
+        foreach (var r in new[] { host, guest })
+        {
+            ClickButton(r, "Take them all");
+            var run = r.MultiView!.Me;
+            var boss = run.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
+            field.SetValue(r, run with { At = boss.Id, Done = new[] { boss.Id }, Health = 7 });
+            typeof(AppRouter).GetMethod("MultiFinishStep", hidden)!.Invoke(r, new object[] { boss });
+            Assert.IsType<RunOverPage>(r.Current);
+            Assert.True(Pump(() => r.Player!.RogueFloorsCleared == 1, host, guest), "the floor counts for this wizard");
+        }
+        ClickButton(host, "Continue to floor 2");
+        Assert.IsType<RunMapPage>(host.Current);
+        Assert.Equal(2, ((RogueRun)field.GetValue(host)!).Arc);
+        try { Sketch.Answer = _ => true; ClickButton(guest, "Stop here"); }
+        finally { Sketch.Answer = null; }
+        Assert.True(Pump(() => guest.Current is RogueBoardPage { Title: "Your run is over" }, host, guest));
+        Assert.IsType<RunMapPage>(host.Current);
+    }
+
+    private const System.Reflection.BindingFlags Inside = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+    private static ContestSession? ContestOf(Lobby lobby) => (ContestSession?)typeof(Lobby).GetProperty("ContestState", Inside)!.GetValue(lobby);
+
+    private static void EndRun(AppRouter r, int fights)
+    {
+        var run = r.MultiView!.Me with { Score = new PlayerScore(Fights: fights) };
+        typeof(AppRouter).GetField("mScore", Inside)!.SetValue(r, run.Score);
+        typeof(AppRouter).GetMethod("MultiRunEnded", Inside)!.Invoke(r, new object[] { run, true });
+    }
+
+    private static bool CanWatch(AppRouter r) => Find<ActionButton>(r.Current!, b => b.Text == "Watch") is not null;
+
+    /// <summary>[task 7.6, user 2026-12-21: "they can just spectate"] Two of four have fallen. Their page shows what the run paid, the scoreboard and, once the others meet, their duel with a Watch button; one watches and
+    /// stops, back on the page; the other still watches when nobody plays any more, and both see the standings.</summary>
+    [Fact]
+    public void Whose_run_has_ended_watches_the_duels_of_the_others_and_comes_back()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Competitive);
+        var (cleo, dee) = (Guest((HostLobby)host.Lobby!, "Cleo"), Guest((HostLobby)host.Lobby!, "Dee"));
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.Current is RewardPickPage && guest.Current is RewardPickPage && ContestOf(cleo) is not null && ContestOf(dee) is not null, host, guest));
+        foreach (var r in new[] { host, guest }) ClickButton(r, "Take them all");
+        foreach (var r in new[] { host, guest })
+        {
+            EndRun(r, 2);
+            Assert.Equal("Your run is over", Assert.IsType<RogueBoardPage>(r.Current).Title);
+            Assert.Contains(RunBankText.NoDuels, Words(r.Current!));                               // CONTROL: nobody fights yet
+            Assert.Contains("You earned 10 points (score 2 x 5). You now have 10.", Words(r.Current!));
+            Assert.Contains(RunBankText.BoardOnly, Words(r.Current!));
+        }
+        foreach (var l in new[] { cleo, dee }) l.ReportProgress(0, new PlayerScore(3), ContestOf(l)!.RunOf(l.Me.Id));
+        Assert.True(Pump(() => CanWatch(host) && CanWatch(guest), host, guest), "the duel of the others is on both pages");
+        Assert.DoesNotContain(RunBankText.NoDuels, Words(host.Current!));
+        Assert.Contains(Words(host.Current!), t => t.StartsWith("Run over. 2 fights", StringComparison.Ordinal));
+        foreach (var r in new[] { host, guest })
+        {
+            ClickButton(r, "Watch");
+            Assert.True(Pump(() => r.Current is DuelScreen { IsWatching: true }, host, guest), "watching");
+        }
+        ClickButton(guest, "Stop watching");
+        Assert.Equal("Your run is over", Assert.IsType<RogueBoardPage>(guest.Current).Title);
+        Assert.True(CanWatch(guest));                                                              // and may watch again
+        var before = (RogueBoardPage)guest.Current!;
+        before.Scroll.ScrollToVerticalOffset(20);
+        typeof(AppRouter).GetMethod("RefreshMulti", Inside)!.Invoke(guest, null);
+        Assert.NotSame(before, guest.Current);
+        Assert.Equal(20, ((RogueBoardPage)guest.Current!).Scroll.VerticalOffset, 1);               // a report of the others does not scroll the page back to the top
+        cleo.Dispose();
+        dee.Dispose();
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Final standings" } && guest.Current is RogueBoardPage { Title: "Final standings" }, host, guest), "the standings come, also over a watched duel");
+        Assert.Contains("You earned 10 points (score 2 x 5). You now have 10.", Words(host.Current!));
+        Assert.All(new[] { host, guest }, r => Assert.Equal((10, 1), (r.Player!.RunPoints, r.Player.Runs.Count)));
+    }
+
+    /// <summary>[task 7.6] Out of a competitive run on purpose (or because the host closed the lobby) the run ends with its points and its record; a line that was lost ends nothing and pays nothing.</summary>
+    [Theory]
+    [InlineData("leaves", 15)]
+    [InlineData("host closes", 15)]
+    [InlineData("line lost", 0)]
+    public void Leaving_a_competitive_run_ends_it_and_a_lost_line_does_not(string how, int points)
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Competitive);
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.Current is RewardPickPage && guest.Current is RewardPickPage, host, guest));
+        foreach (var r in new[] { host, guest }) ClickButton(r, "Take them all");
+        typeof(AppRouter).GetField("mRun", Inside)!.SetValue(guest, guest.MultiView!.Me with { At = 1, Done = new[] { 1 }, Score = new PlayerScore(Fights: 3) });
+        int id = guest.Lobby!.Me.Id;
+        var contest = ContestOf(host.Lobby!)!;
+        var asked = new List<string>();
+        Sketch.Answer = text => { asked.Add(text); return true; };
+        if (how == "leaves")
+        {
+            typeof(AppRouter).GetMethod("LeaveMultiRun", Inside)!.Invoke(guest, null);
+            Assert.Contains(asked, t => t.Contains("Your run ends now with the points you have"));
+            Assert.True(Pump(() => contest.HasEnded(id) && contest.IsLeft(id), host, guest), "the others know that the run has ended");
+        }
+        else if (how == "host closes") host.SaveAndClose();
+        else
+        {
+            var line = typeof(GuestLobby).GetField("_line", Inside)!.GetValue(guest.Lobby)!;
+            line.GetType().GetMethod("Cut", Inside)!.Invoke(line, null);
+            Assert.True(Pump(() => contest.IsLeft(id), host, guest));
+            Assert.False(contest.HasEnded(id));                                                    // away is not ended
+        }
+        Assert.True(Pump(() => guest.Lobby is null, guest), "out of the lobby");
+        Assert.Equal((points, points > 0 ? 1 : 0), (guest.Player!.RunPoints, guest.Player.Runs.Count));
+        Assert.All(guest.Player.Runs, r => Assert.False(r.Cleared));
     }
 }

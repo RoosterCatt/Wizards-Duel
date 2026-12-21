@@ -634,6 +634,7 @@ public sealed class RunScreensTests : IDisposable
         Assert.Equal(2, page.Rerolls);
 
         // Sell what was bought: 10% of its price.
+        page.ChooseSellTab(SellTab.Collection);
         gold = page.Run.Gold;
         page.Sell(offer.Spell.Id);
         Assert.Equal(gold + Bazaar.SpellSellPrice(offer.Spell), page.Run.Gold);

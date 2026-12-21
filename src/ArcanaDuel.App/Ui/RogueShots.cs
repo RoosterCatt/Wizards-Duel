@@ -41,12 +41,53 @@ internal static class RogueShots
     /// <summary>The player of the stage-2 contest who owes the most decisions (a pick and a vote), so the picture shows both.</summary>
     internal static int Chooser(ContestSession c) => Field.Select(f => f.Id).OrderByDescending(id => c.ViewFor(id).Decisions.Count).First();
 
+    /// <summary>Task 7.1: the run with a card in all three piles (main deck, treasure cards, one free copy) and two cards more in the collection.</summary>
+    internal static Run Selling(Run run, ContentPack pack)
+    {
+        var spell = run.Deck!.Cards.First(c => c.Copies >= 2 && pack.Spell(c.SpellId).Level is not null).SpellId;
+        var more = pack.Spells.Where(s => s.Level is not null && s.GoesInDecks && s.VersionOf is null && s.SchoolId == run.School && run.Deck.Cards.All(c => c.SpellId != s.Id)).Take(2);
+        var owned = more.ToDictionary(s => s.Id, _ => 2);
+        owned[spell] = DeckRules.Copies(run.Deck, spell, false) + 2;
+        return run with { Deck = run.Deck with { SideCards = new[] { new DeckCard(spell, 1) } }, Collection = owned };
+    }
+
+    /// <summary>[task 7.6] The page of a wizard whose own run has ended, in a field of <paramref name="players"/>: with the duels of a round being fought now, or between two rounds. In a field of eight one wizard is away.</summary>
+    internal static RogueBoardPage Spectator(int players, bool fighting, Lobby lobby)
+    {
+        var field = Field.Concat(new[] { (5, "Mabel", (string?)"death"), (6, "Quill", "balance"), (7, "Tobias", "storm") }).Take(players).ToArray();
+        var c = ContestSession.StartContest(1, 4242, SampleContent.StarterPack, field, 0);
+        foreach (var (id, _, _) in field)
+        {
+            var run = RunEvents.Finished(c.RunOf(id), Runs.NextNodes(c.RunOf(id))[0]) with { Score = new PlayerScore(Fights: 3 + id) };
+            c.ReportProgress(id, id > 0 && fighting ? 0 : -1, run.Score, run, runOver: id == 0);
+        }
+        if (players == 8) c.SetLeft(7, true);
+        var live = new List<LiveDuel>();
+        if (fighting && c.OpenRound() is { } pair)
+            foreach (int id in pair.Duels.Select(d => Math.Min(d.A, d.B)).Concat(pair.OddOneOut is { } odd ? new[] { odd } : Array.Empty<int>())) live.Add(new LiveDuel(live.Count + 1, Replay.TitleOf(c.PvPPlanFor(id))));
+        var view = c.ViewFor(0);
+        return RogueScreens.Spectator(view, 0, lobby, lobby.State with { Live = live }, "Your run is over", RunBankText.FellAlone, RunBankText.Ended(view.Me, 85, 0), players == 5 ? "Ben won the duel you watched." : null, () => { });
+    }
+
+    /// <summary>The player of the pictures of a paid floor, after it.</summary>
+    private static readonly Player Paid = new("RoosterCat", default, Array.Empty<DuelRecord>()) { RunPoints = 125 };
+
     internal static RogueView CoopView()
     {
         var pack = SampleContent.StarterPack;
         var s = RogueSession.StartCoop(1, 4242, pack, new[] { (0, "RoosterCat", (string?)"fire"), (1, "Ben", "storm"), (2, "Cleo", "ice") }, 0);
         var view = s.ViewFor(0);
         return view with { Party = view.Party.Select(m => m.Id == 2 ? m with { Down = true, Health = 0 } : m.Id == 1 ? m with { Health = m.MaxHealth / 2 } : m).ToArray() };
+    }
+
+    private static readonly KeptPlace Place = new() { Address = "25.12.34.56", Run = 1, Secret = new string('a', 32), Host = "Zed", Player = "RoosterCat" };
+
+    /// <summary>[task 7.7] The page of a lost line after some tries that did not work.</summary>
+    private static ReturnTries Failed(string why, int times, bool isOver)
+    {
+        var tries = new ReturnTries(Place, false, DateTime.UtcNow);
+        for (int i = 0; i < times; i++) { tries.Begin(DateTime.UtcNow); tries.Failed(why, isOver, DateTime.UtcNow); }
+        return tries;
     }
 
     /// <summary>[P1] The co-op view while the party votes: each (player, row-1 room index) vote is cast on the Play session, so the markers come from the real vote table (a room the first row lacks is clamped to its last).</summary>
@@ -85,6 +126,43 @@ internal static class RogueShots
             page("rogue-lobby-host-coop", new RogueLobbyScreen(host));
         }
 
+        // [task 7.8] the start floor and the upgrades: a floor closed by friends with long names and everything bought, a friend's page, no points, somebody who sits out
+        using (var host = HostLobby.Open(pack, "RoosterCat", choices, out string? closed, port: 0) ?? throw new InvalidOperationException(closed))
+        {
+            host.SetReached(5);
+            host.GoTo(LobbyStep.Roguelike);
+            host.SetRoguelike(RoguelikeMode.Coop);
+            var friends = new List<GuestLobby>();
+            try
+            {
+                foreach (var (name, school, reached) in new[] { ("Bartholomew-Bold", "storm", 4), ("Wilhelmina-Moon1", "ice", 3), ("Marguerite-Marsh", "death", 3), ("Dan", "myth", 5), ("Eve", "life", 5), ("Flo", "balance", 5), ("Gus", "fire", 5) })
+                {
+                    friends.Add(Task.Run(() => GuestLobby.Join(pack, $"127.0.0.1:{host.Port}", name, school, reached: reached)).Result.Lobby!);
+                    for (int i = 0; i < 300 && host.State.People.Count < friends.Count + 1; i++) Thread.Sleep(10);
+                }
+                RogueLobbyScreen Lobby(Lobby of, int points, int stash, RunUpgrades take)
+                {
+                    of.SetUpgrades(take);
+                    var screen = new RogueLobbyScreen(of);
+                    screen.ShowPurse((points, stash));
+                    of.SetUpgrades(take);
+                    screen.Refresh();
+                    return screen;
+                }
+                host.SetStartFloor(3);
+                for (int i = 0; i < 300 && !friends.All(f => f.State.StartFloor == 3 && f.State.People.Count == 8); i++) Thread.Sleep(10);
+                page("rogue-lobby-floor-coop-host-all-bought", Lobby(host, 1235, 12500, new RunUpgrades(true, true, 300)));
+                page("rogue-lobby-floor-coop-guest", Lobby(friends[0], 235, 900, new RunUpgrades(true)));
+                page("rogue-lobby-floor-no-points", Lobby(friends[1], 0, 0, new RunUpgrades()));
+                page("rogue-lobby-floor-sits-out", Lobby(friends[6], 0, 0, new RunUpgrades()));
+                host.SetRoguelike(RoguelikeMode.Competitive);
+                for (int i = 0; i < 300 && !friends.All(f => f.State.Roguelike == RoguelikeMode.Competitive); i++) Thread.Sleep(10);
+                page("rogue-lobby-floor-competitive-host-all-bought", Lobby(host, 1235, 12500, new RunUpgrades(true, true, 300)));
+                page("rogue-lobby-floor-competitive-guest", Lobby(friends[0], 235, 900, new RunUpgrades(true)));
+            }
+            finally { foreach (var f in friends) f.Dispose(); }
+        }
+
         // competitive
         var (running, _) = Contest(0);
         var (gate, _) = Contest(1);
@@ -99,13 +177,23 @@ internal static class RogueShots
         page("rogue-comp-boons", RogueScreens.BoonAward(award.ViewFor(chooser), chooser, (_, _, _) => { }));
         if (Field.Select(f => f.Id).FirstOrDefault(id => award.ViewFor(id).Decisions.Count == 0, -1) is var idle and >= 0)
             page("rogue-comp-boons-nothing", RogueScreens.BoonAward(award.ViewFor(idle), idle, (_, _, _) => { }));
-        page("rogue-comp-standings", RogueScreens.Standings(over.ViewFor(0), 0, () => { }));
-        page("rogue-comp-wait-done", RogueScreens.Wait(over.ViewFor(0) with { Contest = ContestPhase.Running }, 0, "Your run is over", "Waiting for the others to finish. The standings come then."));
+        page("rogue-comp-standings", RogueScreens.Standings(over.ViewFor(0), 0, () => { }, RunBankText.Ended(over.ViewFor(0).Me with { Score = new PlayerScore(Fights: 5) }, 85, 0)));
+        using (var watched = HostLobby.Alone(pack, "RoosterCat", choices, out _)!)
+        {
+            page("rogue-comp-spectator-none", Spectator(4, false, watched));
+            page("rogue-comp-spectator-two", Spectator(5, true, watched));
+            page("rogue-comp-spectator-eight", Spectator(8, true, watched));
+        }
 
         // co-op
         var coop = CoopView();
         page("rogue-coop-map", MapWith(coop.Me, coop, 0, competitive: false));
         page("rogue-coop-wait-vote", RogueScreens.CoopWait(coop, 0, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken."));
+        page("rogue-coop-back-in-fight", RogueScreens.CoopWait(coop, 0, ReturnTries.BackTitle, ReturnTries.BackInFight));
+        page("rogue-line-lost", new LineLostPage(new ReturnTries(Place, true, DateTime.UtcNow)));
+        page("rogue-line-lost-again", new LineLostPage(Failed("Nobody answers at 25.12.34.56. Is the host's lobby open, are you both in the same Hamachi network, and did the host let WizardsDuel through the Windows firewall?", 5, false)));
+        page("rogue-line-lost-over", new LineLostPage(Failed("Zed's game is not open any more, so the run is over.", 1, true)));
+        page("rogue-others-place", new OthersPage("RoosterCat", "25.12.34.56", place: Place));
         var voted = CoopVoteView((0, 0), (1, 1));            // [P1] two votes, two different rooms: a head and a name under each room
         page("rogue-coop-map-votes", MapWith(voted.Me, voted, 0, competitive: false).With(m => m.ShowVotes(voted, 0)));
         var stacked = CoopVoteView((0, 0), (1, 0), (2, 1));  // [P1] two voters on one room stack
@@ -114,20 +202,80 @@ internal static class RogueShots
         page("rogue-coop-reward", new RewardPickPage(RunRewards.StartPackOffer(coop.Me, pack)!, coop.Me.Level, null, null));
         var node = Runs.NextNodes(coop.Me)[0];
         using var lobby = HostLobby.Alone(pack, "RoosterCat", choices, out _)!;
-        var richer = coop.Me with { Gold = 400 };
-        page("rogue-coop-node-bazaar", RogueScreens.CoopNode(coop with { Me = richer, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(richer, node, pack) }, 0, lobby, pack));
-        var chest = RunEvents.Chest(coop.Me, node, pack);
-        page("rogue-coop-node-chest", RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Treasure, Chest = chest }, 0, lobby, pack));
-        var story = Stories.All[0];
-        page("rogue-coop-node-story", RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Mystery, Story = story }, 0, lobby, pack));
-        page("rogue-coop-node-campfire", RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Campfire, Done = new[] { 1 } }, 0, lobby, pack));
-        page("rogue-coop-over-fell", RogueScreens.CoopOver(coop with { Phase = RoguePhase.Over, Cleared = false }, 0, () => { }));
-        page("rogue-coop-over-cleared", RogueScreens.CoopOver(coop with { Phase = RoguePhase.Over, Cleared = true }, 0, () => { }));
+        var richer = coop.Me with { Gold = 400, Stashed = 1250 };
+        page("rogue-coop-node-bazaar", RogueScreens.CoopNode(coop with { Me = richer, StashedBefore = 1200, Said = "You bought Wand of the Burning Sky, put it on and sold Apprentice's Oaken Wand for 45 gold.", Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(richer, node, pack) }, 0, lobby, pack));
+        // [task 7.8] Deeper, with the pieces of the pools: the Equip tick on the gear shelf.
+        var pools = RunPools.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes))!;
+        var pooled = RunPools.Apply(SampleContent.PackWithLanes(pools.CardLanes()), pools);
+        var deep = Runs.New(7, "fire", 2, pooled) with { Level = 25, Gold = 900 };
+        page("rogue-coop-node-bazaar-gear", RogueScreens.CoopNode(coop with { Me = deep, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(deep, new MapNode(40, 5, 2, EventKind.Bazaar, 25, Array.Empty<int>()), pooled) }, 0, lobby, pooled));
+        // Task 7.1: the sell list of the party bazaar, a tab at a time (the board stands scrolled down to it)
+        var selling = Selling(Runs.New(7, "fire", 2, pack) with { Gold = 400 }, pack);
+        foreach (var tab in SellList.Tabs)
+            page($"rogue-coop-node-bazaar-sell-{tab.ToString().ToLowerInvariant()}", RogueScreens.CoopNode(coop with { Me = selling, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(selling, node, pack) }, 0, lobby, pack, new CoopNodeState { SellTab = tab, ScrolledTo = 9999 }));
+        foreach (var (name, view, cards) in Rooms(coop, pooled))
+            page($"rogue-coop-{(view.Ahead is null ? "node-" : "")}{name}", view.Ahead is null ? RogueScreens.CoopNode(view, 0, lobby, cards, Remembered(view)) : RogueScreens.CoopFight(view, 0, lobby, cards));
+        page("rogue-coop-map-pictures", MapWith(coop.Me, coop, 0, competitive: false).With(m => m.ShowPictures()));
+        page("rogue-comp-map-pictures", MapWith(running.ViewFor(0).Me, boonRun, 0, competitive: true).With(m => m.ShowPictures()));
+        foreach (var tab in new[] { BackpackPopup.Tab.Gear, BackpackPopup.Tab.Settings, BackpackPopup.Tab.Save })
+            foreach (bool party in new[] { true, false })
+                page($"rogue-{(party ? "coop" : "comp")}-backpack-{tab.ToString().ToLowerInvariant()}", MapWith(deep, party ? coop : boonRun, 0, competitive: !party).With(m => m.OpenBackpack(tab)));
+        page("rogue-coop-fled", RogueScreens.Wait(coop, 0, "The fight is over", "Waiting for the others and the result."));
+        // [task 7.2] the page of a cleared floor: before this wizard goes on, while they wait, and in a competitive run
+        var boss = coop.Me.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
+        var beaten = coop.Me with { At = boss.Id, Done = new[] { boss.Id }, Health = 210, Gold = 240, Level = 11, Score = new PlayerScore(Fights: 9, Bosses: 1, ArcsCleared: 1) };
+        var next = Runs.NextFloor(beaten)!;
+        var floor = coop with { Me = beaten, Phase = RoguePhase.FloorCleared, Done = new[] { 1 } };
+        page("rogue-coop-floor-cleared", new RunOverPage(beaten, true, 1, Paid, next, pack: pack, others: RunBankText.Together(floor, 0, next)));
+        page("rogue-coop-floor-wait", new RunOverPage(beaten, true, 1, Paid, next, pack: pack, others: RunBankText.Together(floor with { Done = new[] { 0, 2 } }, 0, next)));
+        page("rogue-comp-floor-cleared", new RunOverPage(beaten, true, 1, Paid, next, pack: pack, others: RunBankText.Alone(beaten, next)));
+        page("rogue-coop-over-fell", RogueScreens.CoopOver(coop with { Phase = RoguePhase.Over, Cleared = false, Fell = true }, 0, () => { }, RunBankText.Ended(coop.Me with { Score = new PlayerScore(Fights: 4) }, 85, 0)));
+        page("rogue-coop-over-cleared", RogueScreens.CoopOver(coop with { Me = coop.Me with { Arc = 5 }, Phase = RoguePhase.Over, Cleared = true }, 0, () => { }, RunBankText.Ended(beaten, 125, 0)));
+    }
+
+    private static CoopNodeState Remembered(RogueView view)
+    {
+        var state = new CoopNodeState { PackKind = view.DungeonPrize?.Packs[0].Kind };
+        state.Remember(view);
+        return state;
+    }
+
+    /// <summary>[task 7.9] The rooms with something to choose, and the pages before a fight: name, view, the run's pack.</summary>
+    internal static IEnumerable<(string Name, RogueView View, ContentPack Pack)> Rooms(RogueView coop, ContentPack pooled)
+    {
+        Run Of(string school) => Runs.New(7, school, 2, pooled) with { Level = 25, Health = 900, Gold = 900 };
+        var me = Of("fire");
+        var view = coop with { Me = me, Party = coop.Party.Select(m => m with { Level = 25 }).ToArray(), Phase = RoguePhase.AtNode };
+        MapNode Room(EventKind kind) => new(40, 5, 2, kind, 25, Array.Empty<int>());
+        var prize = view with { NodeKind = EventKind.Dungeon, Node = Room(EventKind.Dungeon), DungeonPrize = RunEvents.DungeonRewards(me, Room(EventKind.Dungeon), pooled) };
+        yield return ("dungeon-prize", prize, pooled);
+        yield return ("dungeon-prize-taken", prize with { Took = prize.DungeonPrize!.GearPicks.Select(l => l[0]).Append("pack:" + prize.DungeonPrize.Packs[0].Kind).ToArray() }, pooled);
+        yield return ("dungeon-fled", prize with { DungeonPrize = null }, pooled);
+        var chest = RunEvents.Chest(me, Room(EventKind.Treasure), pooled);
+        yield return ("chest", view with { NodeKind = EventKind.Treasure, Node = Room(EventKind.Treasure), Chest = chest }, pooled);
+        var story = view with { NodeKind = EventKind.Mystery, Node = Room(EventKind.Mystery), Story = Stories.All[0], StorySeed = 1 };
+        yield return ("story", story, pooled);
+        yield return ("story-chosen", story with { Took = new[] { RogueView.StoryTook + "1" }, StoryTaken = new StoryResult(new StepResult(me, false, false), Stories.All[0].Choices[1].Result, Array.Empty<ArcanaDuel.Core.Spell>()) }, pooled);
+        yield return ("campfire", view with { Me = me with { Health = 300 }, NodeKind = EventKind.Campfire, Node = Room(EventKind.Campfire), Done = new[] { 1 } }, pooled);
+
+        CoopPlayer[] Side(int players) => new[] { "fire", "storm", "ice", "life" }.Take(players).Select(s => new CoopPlayer(Of(s), s)).ToArray();
+        RogueView Before(int players, MapNode room, RunDuelPlan plan, int fight, MysteryOutcome? rolled) => view with
+        {
+            Party = view.Party.Append(new RogueMember(3, "Zed the Unbreakable", "life", 25, 900, 1000, 40, false, false, 60, 90)).Take(players).ToArray(),
+            Phase = RoguePhase.BeforeFight, Done = new[] { 1 }, Ahead = new FightAhead(plan, room, fight, rolled),
+        };
+        foreach (var (name, players, rolled) in new[]
+        {
+            ("before-ambush", 4, new MysteryOutcome(MysteryKind.Ambush) { Enemies = 4 }), ("before-team", 2, new MysteryOutcome(MysteryKind.Team) { TeamSize = 4 }), ("before-miniboss", 3, new MysteryOutcome(MysteryKind.Miniboss)),
+        })
+            yield return (name, Before(players, Room(EventKind.Mystery), RunCoop.CoopForMystery(Side(players), Room(EventKind.Mystery), pooled, rolled), 0, rolled), pooled);
+        foreach (int fight in new[] { 1, 3 })
+            yield return ($"before-dungeon-{fight}", Before(4, Room(EventKind.Dungeon), RunCoop.CoopDungeonFight(Side(4), Room(EventKind.Dungeon), pooled, fight - 1), fight, null) with { Done = fight == 3 ? new[] { 0, 1 } : new[] { 1 } }, pooled);
     }
 
     /// <summary>The map as the window shows it in a run with others: the wizard's numbers, the scoreboard and boon (competitive) or the party (co-op) under them.</summary>
     internal static RunMapPage MapWith(Run run, RogueView view, int myId, bool competitive) =>
         new(run, PlaySpeed.Normal, SampleContent.StarterPack, false, false, false,
             competitive ? () => RogueScreens.CompetitiveSide(view, myId) : () => RogueScreens.Party(view, myId, 262),
-            competitive ? null : new PartyBackpack(_ => { }, _ => { }));
+            competitive ? null : new PartyBackpack(_ => { }, _ => { })) { Online = RunWords.OnlineSave(!competitive, host: true) };
 }

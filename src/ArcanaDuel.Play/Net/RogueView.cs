@@ -21,7 +21,19 @@ public enum RoguePhase
     /// <summary>[W8] The party is AT a non-fight node (a bazaar, a chest, a campfire, a question-mark story) or a cleared dungeon's prize: each player interacts LOCALLY
     /// (buys, picks, reads) and signals done (<see cref="Lobby.LeaveNode"/>); the party moves on only when every present player is done (the readiness gate). New value at the END.</summary>
     AtNode,
+    /// <summary>[task 7.2] The boss of a floor is down and another floor follows: each player goes on (<see cref="Lobby.NextFloor"/>) or stops. The party stands on the next floor when every
+    /// present player went on (<see cref="RogueView.Done"/>).</summary>
+    FloorCleared,
+    /// <summary>[task 7.9] The page before the fight of a question mark or of a dungeon (<see cref="RogueView.Ahead"/>): it begins when every present player passed it (<see cref="Lobby.LeaveNode"/>).</summary>
+    BeforeFight,
 }
+
+/// <summary>[task 7.9] The fight the party stands before.</summary>
+/// <param name="Fight">The plan it will be fought with.</param>
+/// <param name="Node">The room; a question mark that became an ordinary fight has the kind of that fight.</param>
+/// <param name="DungeonFight">Which fight of a dungeon it is, 1 to 3, or 0.</param>
+/// <param name="Rolled">What the question mark became, or null.</param>
+public sealed record FightAhead(RunDuelPlan Fight, MapNode Node, int DungeonFight, MysteryOutcome? Rolled);
 
 /// <summary>
 /// A read-model SNAPSHOT of a roguelike run as it stands, for the screen to render (0.8.4.3, E9, W5 seam spec / W6). It is built LOCALLY on each computer from
@@ -61,6 +73,12 @@ public sealed record RogueView(
     /// </summary>
     public IReadOnlyList<RewardOffer> Rewards { get; init; } = Array.Empty<RewardOffer>();
 
+    /// <summary>[task 7.7] How many of <see cref="Rewards"/> this player has taken a card from: somebody who comes back goes on after these.</summary>
+    public int RewardsTaken { get; init; }
+
+    /// <summary>[task 7.7] What this player has taken at the room so far, of what gives only one: gear ids, "pack:" and the kind, "rest" or "strengthen". The page of somebody who comes back shows it as taken.</summary>
+    public IReadOnlyList<string> Took { get; init; } = Array.Empty<string>();
+
     // ---- [W8] the local player's own offers at a non-fight node (set only while Phase is AtNode; null/empty otherwise). Each is built LOCALLY from the player's own run + the shared
     // node, so a party of one sees exactly what a solo run sees. The screen (P5b/P5c) shows the one that matches NodeKind and drives the per-player choices (Lobby.BuySpell/RerollShop/
     // PickChest/ChooseStory/TakeDungeonGear/TakeDungeonPack) and finally Lobby.LeaveNode. ----
@@ -68,6 +86,26 @@ public sealed record RogueView(
     /// <summary>[W8] The kind the current non-fight node resolved to for the party (a question mark becomes a bazaar/campfire/chest/story): what screen to show at <see cref="RoguePhase.AtNode"/>.
     /// Null when the party is not at a non-fight node.</summary>
     public EventKind? NodeKind { get; init; }
+
+    /// <summary>[task 7.9] The room the party is at while <see cref="Phase"/> is <see cref="RoguePhase.AtNode"/>, else null.</summary>
+    public MapNode? Node { get; init; }
+
+    /// <summary>[task 7.9] The fight the party stands before (<see cref="RoguePhase.BeforeFight"/>), else null.</summary>
+    public FightAhead? Ahead { get; init; }
+
+    /// <summary>What stands in <see cref="Took"/> before the number of the choice made in a story.</summary>
+    public const string StoryTook = "story:";
+
+    /// <summary>[task 7.9] What the local player must still choose at this room before they can move on, as in a solo run, or null.</summary>
+    public string? OpenChoice => NodeKind switch
+    {
+        EventKind.Treasure when Chest is { GearPicks.Count: > 0 } chest && !chest.GearPicks.Any(Took.Contains) => "Take a piece of gear first.",
+        EventKind.Campfire when !Took.Contains("rest") && !Took.Contains("strengthen") => "Choose at the fire first.",
+        EventKind.Mystery when Story is not null && StoryTaken is null => "Choose what you do first.",
+        EventKind.Dungeon when DungeonPrize is { } prize => (prize.Packs.Count > 0 || prize.SchoolSpell is not null) && !Took.Any(t => t.StartsWith("pack:", StringComparison.Ordinal)) ? "Take your prize first."
+            : prize.GearPicks.Any(l => l.Count > 0 && !l.Any(Took.Contains)) ? "Take a piece from each list of gear first." : null,
+        _ => null,
+    };
 
     /// <summary>[W8] The local player's own bazaar shelves (<see cref="Roguelike.Bazaar.Stock"/>) while the party is at a bazaar, else null. A buy/reroll travels and this re-renders.</summary>
     public BazaarStock? Shop { get; init; }
@@ -97,6 +135,9 @@ public sealed record RogueView(
 
     /// <summary>[W8] The lobby ids of the players who have finished the current non-fight node (pressed Leave / made their last pick). The party moves on when every PRESENT player is in here.</summary>
     public IReadOnlyList<int> Done { get; init; } = Array.Empty<int>();
+
+    /// <summary>[task 7.2] The names of the players the party still waits for at a node or a cleared floor: everybody in the run who has not finished it.</summary>
+    public IReadOnlyList<string> WaitingFor => Party.Where(m => !m.Left && !Done.Contains(m.Id)).Select(m => m.Name).ToArray();
 
     /// <summary>[P1] Who voted for which room while the party is choosing the next one: lobby id to node id, ordered by lobby id. The host relays every accepted vote to every guest
     /// (<c>NetMessage.RogueVoteSeen</c>), so every computer shows the same markers; a changed vote replaces the old one, and the votes are gone once the road is taken. Empty outside
@@ -136,6 +177,19 @@ public sealed record RogueView(
     /// (<see cref="BoonDecision.Made"/>). Empty outside awarding, and for a player with nothing to decide (the odd one out themselves). The screen shows the offers and calls
     /// <see cref="Lobby.PickBoon"/> / <see cref="Lobby.VoteBoon"/>.</summary>
     public IReadOnlyList<BoonDecision> Decisions { get; init; } = Array.Empty<BoonDecision>();
+
+    /// <summary>[user 2026-12-21] Competitive: whose own run has ended. They fight no more PvP rounds and may watch those of the others. Somebody who is away is <see cref="RogueMember.Left"/>, which is another thing.</summary>
+    public IReadOnlyList<int> Ended { get; init; } = Array.Empty<int>();
+
+    /// <summary>[user 2026-12-21] Co-op: the run is over because the whole party fell (<see cref="RogueSession.Fell"/>). False when a fight was only left or broke off: that run is still saved and pays nothing yet.</summary>
+    public bool Fell { get; init; }
+
+    /// <summary>[task 7.8] Co-op, at the start: the bought pieces this player may still pick one of (<see cref="RunBank.OpenGear"/>); before the packs in <see cref="Rewards"/>.</summary>
+    public IReadOnlyList<string> StartGear { get; init; } = Array.Empty<string>();
+    /// <summary>[task 7.8] Co-op, at a bazaar or a campfire: what this player's last deal was, in the words of solo; "" before the first.</summary>
+    public string Said { get; init; } = "";
+    /// <summary>[task 7.8] Co-op, at a bazaar: what this player had stashed when they came. "Take back" leaves that.</summary>
+    public int StashedBefore { get; init; }
 }
 
 /// <summary>[P5b] One boon decision the local player owes at a PvP round's award: <paramref name="Recipient"/> (a lobby id) gets a boon of <paramref name="Kind"/> (Good for a duel winner, Bad for a

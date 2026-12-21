@@ -123,7 +123,9 @@ public sealed class BazaarDeckEditTests : IDisposable
         var window = ToTheBazaar(run, node, out var page);
         Assert.True(page.Run.Gold >= 900);
         Assert.Equal(1, DeckRules.Copies(page.Run.Deck!, card.Id, false));
-        Assert.Contains($"{card.Name} x1 (1 in deck)", Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text));       // N-bazaar item 3: a card that is only in the deck IS listed now, with how many are in the deck
+        page.ChooseSellTab(SellTab.MainDeck);
+        Sta.Layout(page, 1280, 720);
+        Assert.Contains($"{card.Name} x1", Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text));       // N-bazaar item 3: a card that is only in the deck IS listed now, with how many are in the deck
 
         // The deck is reachable from the bazaar: the Edit deck button opens the deck editor, over the page's own run (its gold after arriving, not the saved run's).
         Click(page, "BazaarEditDeck");
@@ -141,6 +143,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         Assert.Same(page, window.Content);
         Assert.Equal(0, DeckRules.Copies(page.Run.Deck!, card.Id, false));
         Assert.Equal(1, Runs.FreeCopies(page.Run, card.Id));
+        page.ChooseSellTab(SellTab.Collection);
         Sta.Layout(page, 1280, 720);
         int price = Bazaar.SpellSellPrice(page.Run, Pack, card);
         Assert.True(price > 0);
@@ -198,12 +201,15 @@ public sealed class BazaarDeckEditTests : IDisposable
         Sta.Layout(page, 1280, 720);
         int asked = 0;
         page.DeckEditWanted += () => asked++;
-        Assert.False(Has(page, $"BazaarSell_{card.Id}"));                                       // CONTROL: in the deck, not for sale
+        page.ChooseSellTab(SellTab.MainDeck);
+        Sta.Layout(page, 1280, 720);
+        Assert.False(Has(page, $"BazaarSell_{card.Id}"));                                       // CONTROL: the last card of the deck, not for sale
         Click(page, "BazaarEditDeck");
         Assert.Equal(1, asked);                                                                 // the button asks the window; it does not change the run itself
         Assert.Equal(1, DeckRules.Copies(page.Run.Deck!, card.Id, false));
 
         page.DeckEdited(Runs.WithDeck(page.Run, DeckRules.Remove(page.Run.Deck!, card.Id, false)));      // what the window hands back after the editor took the card out
+        page.ChooseSellTab(SellTab.Collection);
         Sta.Layout(page, 1280, 720);
         int price = Bazaar.SpellSellPrice(page.Run, pack, card);
         Assert.NotEqual(Bazaar.SpellSellPrice(card), price);                                    // the file price is not the plain one, so a plain-price sale would be seen
@@ -245,6 +251,8 @@ public sealed class BazaarDeckEditTests : IDisposable
         string id = run.Deck!.Cards[0].SpellId;
         int copies = DeckRules.Copies(run.Deck, id, false) + DeckRules.Copies(run.Deck, id, true);
         var window = ToTheBazaar(run, node, out var page);
+        page.ChooseSellTab(SellTab.MainDeck);
+        Sta.Layout(page, 1280, 720);
         Assert.True(Has(page, $"BazaarSell_{id}"));                                             // N-bazaar item 3: a start card in the deck IS listed now (asks before it is sold out of the deck)
 
         Click(page, "BazaarEditDeck");
@@ -256,6 +264,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         Assert.Same(page, window.Content);
         Assert.Equal(copies, page.Run.Collection[id]);                                          // not lost: owned as many times as before
         Assert.Equal(1, Runs.FreeCopies(page.Run, id));
+        page.ChooseSellTab(SellTab.Collection);
         Sta.Layout(page, 1280, 720);
         var spell = Pack.Spell(id);
         int price = Bazaar.SpellSellPrice(page.Run, Pack, spell);
@@ -265,6 +274,9 @@ public sealed class BazaarDeckEditTests : IDisposable
         Assert.Equal(gold + price, page.Run.Gold);
         Assert.Equal(0, Runs.FreeCopies(page.Run, id));                                         // sold: gone, not for sale twice (as a free copy)
         Sta.Layout(page, 1280, 720);                                                            // the list is in a ScrollViewer: it is only in the tree after a layout
+        Assert.False(Has(page, $"BazaarSell_{id}"));                                            // no free copy left
+        page.ChooseSellTab(SellTab.MainDeck);
+        Sta.Layout(page, 1280, 720);
         Assert.Equal(copies > 1, Has(page, $"BazaarSell_{id}"));                                // N-bazaar item 3: the copies still in the deck stay listed (a sale of one of them asks first); a card that had one copy is gone
 
         Click(page, "BazaarLeave");

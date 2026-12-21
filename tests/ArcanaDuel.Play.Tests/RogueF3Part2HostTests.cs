@@ -40,8 +40,8 @@ public sealed class RogueF3Part2HostTests : IDisposable
     private static int WinRow1(RogueSession s)
     {
         int node = s.LegalNodes()[0].Id;
-        s.MoveTo(node);
-        s.ApplyFightResult(true, new Dictionary<int, int>());
+        s.GoInto(node);
+        s.EndFight(true, new Dictionary<int, int>());
         return node;
     }
 
@@ -82,7 +82,7 @@ public sealed class RogueF3Part2HostTests : IDisposable
 
         // Fed the SAME continuation, the two resumed computers stay identical (deterministic from the restored state).
         int node = a.LegalNodes()[0].Id;
-        a.MoveTo(node); b.MoveTo(node);
+        a.GoInto(node); b.GoInto(node);
         if (a.Phase == RoguePhase.Fighting) { a.ApplyFightResult(true, new Dictionary<int, int>()); b.ApplyFightResult(true, new Dictionary<int, int>()); }
         Assert.Equal(Dump(a.RunOf(0)), Dump(b.RunOf(0)));
     }
@@ -149,7 +149,7 @@ public sealed class RogueF3Part2HostTests : IDisposable
         var again = Named("Hosty", 7);                                                       // the resume: the saved run goes back into a session, the party picks the same node
         again.RestoreRuns(new Dictionary<int, Run> { [0] = saved });
         again.VotePath(0, node.Id);
-        again.MoveTo(again.ResolvePath()!.Value);
+        again.GoInto(again.ResolvePath()!.Value);
         Assert.Equal(RunSeeds.For(7, 1, node.Id, "duel#1"), again.FightPlan().Plan.Seed);
         Assert.NotEqual(firstSeed, again.FightPlan().Plan.Seed);
     }
@@ -191,16 +191,16 @@ public sealed class RogueF3Part2HostTests : IDisposable
         for (int seed = 1; seed < 600; seed++)
         {
             var s = Named("Hosty", seed);
-            for (int row = 0; row < 40 && s.Phase != RoguePhase.Over; row++)
+            for (int row = 0; row < 40 && s.Phase is not (RoguePhase.Over or RoguePhase.FloorCleared); row++)
             {
-                if (s.Phase == RoguePhase.Fighting) { s.ApplyFightResult(true, new Dictionary<int, int>()); continue; }
+                if (s.Phase == RoguePhase.Fighting) { s.EndFight(true, new Dictionary<int, int>()); continue; }
                 if (s.Phase == RoguePhase.AtNode) { s.LeaveNode(0); if (s.NodeGateReady) s.FinishNode(); continue; }
                 var nodes = s.LegalNodes();
                 var pick = nodes.FirstOrDefault(n => n.Kind == EventKind.Boss)
                         ?? nodes.FirstOrDefault(n => Runs.LeadsToFight(s.RunOf(0), n)) ?? nodes[0];
-                s.MoveTo(pick.Id);
+                s.GoInto(pick.Id);
             }
-            if (s.Phase == RoguePhase.Over && s.Cleared) return s.RunOf(0);
+            if (s.Phase == RoguePhase.FloorCleared) return s.RunOf(0);
         }
         throw new InvalidOperationException("No run cleared a floor within the walk.");
     }

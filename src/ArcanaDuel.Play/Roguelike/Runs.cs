@@ -61,6 +61,19 @@ public static class Runs
         return pack.Decks.FirstOrDefault(d => d.Id == id);
     }
 
+    /// <summary>[task 7.8] The most any run's deck may hold with these cards: what the biggest deck piece allows (a deck keeps its cards when the piece comes off), or the biggest start deck, which has 64 cards from
+    /// floor 3 on, more than any piece allows.</summary>
+    public static DeckLimits MostInDeck(ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        var starts = pack.Decks.Where(d => d.Id.StartsWith("deck.rogue-start-", StringComparison.Ordinal)).ToArray();
+        var most = RunGear.DeckLimitsOf(pack.Gear);
+        return most with
+        {
+            Cards = starts.Select(d => DeckRules.Count(d, false)).Append(most.Cards).Max(), Treasure = starts.Select(d => DeckRules.Count(d, true)).Append(most.Treasure).Max(),
+        };
+    }
+
     /// <summary>The nodes the player may enter now: at the floor's start the first row, else the nodes the node the player is on leads to (none after the boss).</summary>
     public static IReadOnlyList<MapNode> NextNodes(Run run)
     {
@@ -85,11 +98,12 @@ public static class Runs
     {
         if (!IsFloorCleared(run) || run.Arc >= Arcs.All.Count) return null;
         var arc = Arcs.For(run.Arc + 1);
-        return run with
+        var next = run with
         {
             Arc = arc.Number, Map = MapMaker.Make(run.Seed, arc), At = null, Done = Array.Empty<int>(), FightTries = new Dictionary<int, int>(),
             Health = WizardLevels.Exact(run.School, run.Level).Health + run.GearHealth, Mana = null, Score = new(), Stashed = 0, FloorsBefore = run.FloorsBefore + 1,
         };
+        return run.PvPRooms ? RunContest.WithPvPRooms(next) : next;          // [task 7.2] a competitive run meets its PvP rounds on every floor
     }
 
     /// <summary>True for a run that cleared a floor and has not begun the next one: giving it up is no lost run, its last floor is recorded as cleared already.</summary>

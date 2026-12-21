@@ -30,14 +30,14 @@ public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRe
     /// (<see cref="PlayerStore.RecordGearSet"/>). A file from before this field has none.</summary>
     public IReadOnlyList<string> GearSetsWorn { get; init; } = Array.Empty<string>();
 
-    /// <summary>Every solo roguelike run they finished, won, lost or ended, oldest first (<see cref="PlayerStore.Add(Player, RunRecord, out bool)"/>, <see cref="RunHistoryStats"/>).
+    /// <summary>Every roguelike run they finished, alone or with others (one record a floor), won, lost or ended, oldest first (<see cref="PlayerStore.Add(Player, RunRecord, out bool)"/>, <see cref="RunHistoryStats"/>).
     /// A file from before this field has none.</summary>
     public IReadOnlyList<RunRecord> Runs { get; init; } = Array.Empty<RunRecord>();
 
-    /// <summary>[items 10 and 11] The points earned by solo runs and not spent yet (<see cref="RunBank"/>).</summary>
+    /// <summary>[items 10 and 11] The points earned by runs and not spent yet (<see cref="RunBank"/>).</summary>
     public int RunPoints { get; init; }
 
-    /// <summary>[items 10 and 11] The gold in the stash, for the next solo runs.</summary>
+    /// <summary>[items 10 and 11] The gold in the stash, for the next runs, alone or with others.</summary>
     public int StashGold { get; init; }
 
     /// <summary>[0.8.4.4, task 6.1] The ids of every piece of gear this player ever found, won, bought or made in a Roguelike run, or started one with, in the order found, each once. Kept here,
@@ -140,14 +140,27 @@ public sealed class PlayerStore
     public Player Add(Player player, TournamentRecord tournament, out bool saved) =>
         Change(player, now => now with { Tournaments = (now.Tournaments ?? Array.Empty<TournamentRecord>()).Append(tournament).ToArray() }, out saved);
 
-    /// <summary>Adds a finished solo roguelike run and saves it, like a duel, with the points and the stashed gold it brings. A run that has a record already (its save could not be
+    /// <summary>Adds a finished roguelike run and saves it, like a duel, with the points and the stashed gold it brings. A run that has a record already (its save could not be
     /// deleted, so it ended twice) is not paid again. It touches nothing else of the player: no duel, badge or duel statistic.</summary>
     public Player Add(Player player, RunRecord run, out bool saved) => Change(player, now =>
     {
         var runs = now.Runs ?? Array.Empty<RunRecord>();
-        bool paid = run.Seed is null || runs.Any(r => r.Seed == run.Seed && r.Arc == run.Arc && string.Equals(r.School, run.School, StringComparison.OrdinalIgnoreCase));
+        bool paid = run.Seed is null || runs.Any(r => IsSame(r, run));
         return now with { Runs = runs.Append(run).ToArray(), RunPoints = now.RunPoints + (paid ? 0 : run.Points), StashGold = now.StashGold + (paid ? 0 : run.Stashed) };
     }, out saved);
+
+    /// <summary>The same for a floor of a run with others: a floor that has a record already gets no second one, however often its page is shown or its save is played.</summary>
+    public Player AddOnce(Player player, RunRecord run)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(run);
+        bool Has(Player p) => (p.Runs ?? Array.Empty<RunRecord>()).Any(r => IsSame(r, run));
+        if (Has(player)) return player;
+        return Find(player.Name) is { } now && Has(now) ? now : Add(player, run, out _);
+    }
+
+    /// <summary>Two records of the same floor of the same run.</summary>
+    private static bool IsSame(RunRecord a, RunRecord b) => a.Seed == b.Seed && a.Arc == b.Arc && string.Equals(a.School, b.School, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Takes what a new solo run was bought with out of the player's file. <paramref name="paid"/> is false, and nothing is taken, when the file has too little (another open copy of
     /// the game spent it) or could not be written.</summary>

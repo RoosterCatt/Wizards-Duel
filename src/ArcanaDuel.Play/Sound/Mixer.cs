@@ -6,6 +6,9 @@ public sealed class Mixer
     /// <summary>More than this at once is only noise: the oldest one goes.</summary>
     public const int MostAtOnce = 24;
 
+    /// <summary>With more than this at once all of them get quieter, as together they would be bent (<see cref="Soft"/>).</summary>
+    private const int AsLoudAsEver = 8;
+
     private sealed class Voice
     {
         public required Clip Clip;
@@ -14,16 +17,18 @@ public sealed class Mixer
         public int At;
         public object? Tag;
         public float Fade = 1, FadeBy;      // for each frame
+        public bool Pushed;                 // there were too many: it is on its way out
     }
 
     private readonly object _lock = new();
     private readonly List<Voice> _voices = new();
     private double _volume = 0.8;
+    private float _gain;                    // how loud the last piece ended
 
     /// <summary>0 (off) to 1 (full), for everything.</summary>
     public double Volume { get { lock (_lock) return _volume; } set { lock (_lock) _volume = Math.Clamp(value, 0, 1); } }
 
-    public int Playing { get { lock (_lock) return _voices.Count; } }
+    public int Playing { get { lock (_lock) return _voices.Count(v => !v.Pushed); } }
 
     // ---- the music: one piece that goes round and round under everything else, with a volume of its own ----
 
@@ -54,7 +59,7 @@ public sealed class Mixer
         double side = (Math.Clamp(pan, -1, 1) + 1) * Math.PI / 4;       // as loud on the side as in the middle
         lock (_lock)
         {
-            if (_voices.Count >= MostAtOnce) _voices.RemoveAt(0);
+            if (_voices.Count(v => !v.Pushed) >= MostAtOnce) PushOut(_voices.First(v => !v.Pushed));
             _voices.Add(new Voice
             {
                 Clip = clip, Tag = tag, Wait = (int)(Math.Max(0, after) * Clip.Rate),
@@ -67,7 +72,16 @@ public sealed class Mixer
     public void FadeOut(object tag, double seconds = 0.08)
     {
         lock (_lock)
-            foreach (var v in _voices.Where(v => Equals(v.Tag, tag))) v.FadeBy = (float)(1 / (seconds * Clip.Rate));
+            foreach (var v in _voices.Where(v => Equals(v.Tag, tag)).ToArray())
+                if (v.Wait > 0) _voices.Remove(v);      // not begun yet: it never does
+                else if (!v.Pushed) v.FadeBy = (float)(1 / (seconds * Clip.Rate));
+    }
+
+    /// <summary>There are too many: this one is gone in 10 ms, or at once when nothing of it has been heard.</summary>
+    private void PushOut(Voice v)
+    {
+        if (v.At == 0) _voices.Remove(v);
+        else (v.Pushed, v.FadeBy) = (true, Math.Max(v.FadeBy, 1f / (Clip.Rate / 100)));
     }
 
     /// <summary>Ends every sound. The music stays.</summary>
@@ -79,11 +93,13 @@ public sealed class Mixer
         ArgumentNullException.ThrowIfNull(into);
         int frames = into.Length / 2;
         var mix = new float[frames * 2];
-        double volume;
         lock (_lock)
         {
-            volume = _volume;
             if (_voices.Count == 0 && !MusicIsOn) { Array.Clear(into); return false; }
+            int heard = _voices.Count(v => !v.Pushed && v.Wait < frames);
+            float goal = (float)(_volume * Math.Sqrt(Math.Min(1, AsLoudAsEver / (double)Math.Max(1, heard))));
+            float gain = _voices.Any(v => v.At > 0) ? _gain : goal;      // over one piece, or it clicks
+            _gain = goal;
             foreach (var v in _voices)
             {
                 int i = Math.Min(v.Wait, frames);
@@ -96,7 +112,7 @@ public sealed class Mixer
                 }
             }
             _voices.RemoveAll(v => v.At >= v.Clip.Left.Length || v.Fade <= 0);
-            for (int i = 0; i < mix.Length; i++) mix[i] *= (float)volume;
+            for (int i = 0; i < mix.Length; i++) mix[i] *= gain == goal ? goal : gain + (goal - gain) * (i / 2 + 1) / frames;
             AddMusic(mix);
         }
         for (int i = 0; i < mix.Length; i++) into[i] = (short)(Soft(mix[i]) * 32000);

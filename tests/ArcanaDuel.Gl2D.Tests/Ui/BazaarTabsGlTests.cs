@@ -226,6 +226,7 @@ public sealed class BazaarTabsGlTests
         var spell = Pack.Spells.First(s => s.GoesInDecks && s.Level == 1 && s.SchoolId == "fire");
         var run = Runs.WithCards(Runs.New(3, "fire", 1) with { Level = 12, Gold = 100 }, new[] { spell, spell });      // a run with no deck yet: both copies are free to sell
         var page = new RunEventPage(run, At(12), Pack);
+        page.ChooseSellTab(SellTab.Collection);
         var host = Mount(page);
         Assert.True(Runs.FreeCopies(page.Run, spell.Id) >= 1);
         var line = page.Button($"BazaarSell_{spell.Id}")!.Parent!;
@@ -233,6 +234,7 @@ public sealed class BazaarTabsGlTests
         Assert.Equal(spell.Name, card.Title);
         // CONTROL: a run with no spare card has no sell line, so no preview to make.
         var none = new RunEventPage(Runs.New(3, "fire", 1) with { Level = 12, Gold = 100 }, At(12), Pack);
+        none.ChooseSellTab(SellTab.Collection);
         Mount(none);
         Assert.Null(none.Button($"BazaarSell_{spell.Id}"));
     });

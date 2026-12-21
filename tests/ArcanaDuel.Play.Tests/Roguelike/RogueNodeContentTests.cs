@@ -61,14 +61,14 @@ public sealed class RogueNodeContentTests
     private static void WalkInto(RogueSession s, int nodeId)
     {
         foreach (int id in s.PartyIds) s.VotePath(id, nodeId);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         Resolve(s);
     }
 
     private static void Resolve(RogueSession s)
     {
         var high = s.PartyIds.ToDictionary(id => id, _ => 9999);
-        while (s.Phase == RoguePhase.Fighting) s.ApplyFightResult(partyWon: true, high);
+        while (s.Phase == RoguePhase.Fighting) s.EndFight(partyWon: true, high);
         if (s.Phase == RoguePhase.AtNode)
         {
             foreach (int id in s.PartyIds) s.LeaveNode(id);
@@ -83,7 +83,7 @@ public sealed class RogueNodeContentTests
     {
         var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Dungeon, players: 2, baseSeed: 1);
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
 
         // Three fights in a row through the SAME fight path, the dungeon-fight number climbing; health carries (nobody is reset mid-dungeon by the win path).
         var high = s.PartyIds.ToDictionary(id => id, _ => 5000);
@@ -94,7 +94,7 @@ public sealed class RogueNodeContentTests
             seen.Add(s.DungeonFightNumber);
             Assert.Equal(EventKind.Dungeon, s.FightingAt!.Kind);
             _ = s.FightPlan();                                   // the scaled fight seats without throwing
-            s.ApplyFightResult(partyWon: true, high);
+            s.EndFight(partyWon: true, high);
             Assert.True(++guard < 10, "the dungeon chain must terminate");
         }
         Assert.Equal(new[] { 1, 2, 3 }, seen);                   // exactly three fights, 1..3
@@ -126,12 +126,12 @@ public sealed class RogueNodeContentTests
     {
         var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Dungeon, players: 2, baseSeed: 1);
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         Assert.Equal(1, s.DungeonFightNumber);
         // Win fight 1, then wipe on fight 2.
-        s.ApplyFightResult(partyWon: true, s.PartyIds.ToDictionary(id => id, _ => 300));
+        s.EndFight(partyWon: true, s.PartyIds.ToDictionary(id => id, _ => 300));
         Assert.Equal(2, s.DungeonFightNumber);
-        s.ApplyFightResult(partyWon: false, s.PartyIds.ToDictionary(id => id, _ => 0));
+        s.EndFight(partyWon: false, s.PartyIds.ToDictionary(id => id, _ => 0));
         Assert.Equal(RoguePhase.Over, s.Phase);                 // a wipe at any dungeon fight ends the run
         Assert.False(s.Cleared);
     }
@@ -143,7 +143,7 @@ public sealed class RogueNodeContentTests
     {
         var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Bazaar, players: 2, baseSeed: 1);
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         Assert.Equal(RoguePhase.AtNode, s.Phase);
         Assert.Equal(EventKind.Bazaar, s.ViewFor(0).NodeKind);
 
@@ -171,7 +171,7 @@ public sealed class RogueNodeContentTests
     {
         var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Treasure, players: 2, baseSeed: 1);
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         Assert.Equal(RoguePhase.AtNode, s.Phase);
         Assert.Equal(EventKind.Treasure, s.ViewFor(0).NodeKind);
         var chest = s.ViewFor(0).Chest!;
@@ -193,7 +193,7 @@ public sealed class RogueNodeContentTests
     {
         var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Treasure, players: 2, baseSeed: 1);
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         var picks = s.ViewFor(0).Chest!.GearPicks;
         Assert.True(picks.Count > 0, "the chest offers gear");
         string? wearable = picks.FirstOrDefault(g => RunGear.CanWear(s.RunOf(0), Pack.GearById(g)));
@@ -216,7 +216,7 @@ public sealed class RogueNodeContentTests
         // CONTROL (determinism): a second session fed the SAME take+equip stream reaches the SAME worn set — the write-back is a pure per-player choice, "only choices travel".
         var (s2, node2) = DriveTo((_, n) => n.Kind == EventKind.Treasure, players: 2, baseSeed: 1);
         foreach (int id in s2.PartyIds) s2.VotePath(id, node2.Id);
-        s2.MoveTo(s2.ResolvePath()!.Value);
+        s2.GoInto(s2.ResolvePath()!.Value);
         s2.PickReward(0, RogueChoiceKind.Gear, wearable!);
         s2.PickReward(0, RogueChoiceKind.Gear, RogueSession.GearEquip + wearable!);
         s.PickReward(0, RogueChoiceKind.Gear, RogueSession.GearEquip + wearable!);   // re-equip on s to match s2's final state
@@ -230,7 +230,7 @@ public sealed class RogueNodeContentTests
     {
         var (s, node) = DriveTo((sess, n) => n.Kind == EventKind.Mystery && Mystery.Roll(sess.RunOf(0), n).Kind == MysteryKind.Story, players: 2, baseSeed: 1);
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         Assert.Equal(RoguePhase.AtNode, s.Phase);
         var view = s.ViewFor(0);
         Assert.Equal(EventKind.Mystery, view.NodeKind);
@@ -251,7 +251,7 @@ public sealed class RogueNodeContentTests
         // Wound both players before the campfire so the heal is visible.
         int before0 = s.RunOf(0).Health;
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         Assert.Equal(RoguePhase.AtNode, s.Phase);
         Assert.Equal(EventKind.Campfire, s.ViewFor(0).NodeKind);
         Assert.True(s.RunOf(0).Health >= before0);                          // healed (or already full)
@@ -271,7 +271,7 @@ public sealed class RogueNodeContentTests
     {
         var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Bazaar, players: 1, baseSeed: 1);
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         var shop = s.ViewFor(0).Shop!;
         var solo = Bazaar.Stock(s.RunOf(0), node, Pack);                    // the SAME solo draw on the player's own (post-arrival) run
         Assert.Equal(solo.Spells.Select(o => (o.Spell.Id, o.Price)), shop.Spells.Select(o => (o.Spell.Id, o.Price)));
@@ -285,7 +285,7 @@ public sealed class RogueNodeContentTests
         // The player's run just before entering the chest, so we can recompute the solo chest from it.
         var before = s.RunOf(0);
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         var chest = s.ViewFor(0).Chest!;
         var solo = RunEvents.Chest(before, node, Pack);
         Assert.Equal(solo.GearPicks, chest.GearPicks);                      // same gear offer (same seeded ChestPieces on the same run)
@@ -300,7 +300,7 @@ public sealed class RogueNodeContentTests
         var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Campfire, players: 3, baseSeed: 1);
         s.SetLeft(2, true);                                                 // P2 left; the computer plays them
         foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
-        s.MoveTo(s.ResolvePath()!.Value);
+        s.GoInto(s.ResolvePath()!.Value);
         s.LeaveNode(0);
         Assert.False(s.NodeGateReady);
         s.LeaveNode(1);

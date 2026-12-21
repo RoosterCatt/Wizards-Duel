@@ -148,6 +148,7 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         var router = ToTheBazaar(run, node, out var page);
         Assert.True(page.Run.Gold >= 900);
         Assert.Equal(1, DeckRules.Copies(page.Run.Deck!, card.Id, false));
+        page.ChooseSellTab(SellTab.MainDeck);
         Assert.NotNull(page.Button($"BazaarSell_{card.Id}"));                                   // N-bazaar item 3: a card that is only in the deck IS listed now (its Sell asks first)
 
         // The deck is reachable from the bazaar: the Edit deck board opens the deck editor, over the page's own run (its gold after arriving, not the saved run's).
@@ -166,6 +167,7 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         Assert.Same(page, Expect<RunEventPage>(router, AppRouter.Route.RunEvent));
         Assert.Equal(0, DeckRules.Copies(page.Run.Deck!, card.Id, false));
         Assert.Equal(1, Runs.FreeCopies(page.Run, card.Id));
+        page.ChooseSellTab(SellTab.Collection);
         int price = Bazaar.SpellSellPrice(page.Run, Pack, card);
         Assert.True(price > 0);
         Assert.Equal($"Sell {price}", page.Button($"BazaarSell_{card.Id}")!.Text);              // rule 5, read from Bazaar
@@ -222,12 +224,14 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         var host = Mount(page);
         int asked = 0;
         page.DeckEditWanted += () => asked++;
-        Assert.Null(page.Button($"BazaarSell_{card.Id}"));                                      // CONTROL: in the deck, not for sale
+        page.ChooseSellTab(SellTab.MainDeck);
+        Assert.Null(page.Button($"BazaarSell_{card.Id}"));                                      // CONTROL: the last card of the deck, not for sale
         Press(page, "BazaarEditDeck");
         Assert.Equal(1, asked);                                                                 // the board asks the router; it does not change the run itself
         Assert.Equal(1, DeckRules.Copies(page.Run.Deck!, card.Id, false));
 
         page.DeckEdited(Runs.WithDeck(page.Run, DeckRules.Remove(page.Run.Deck!, card.Id, false)));      // what the router hands back after the editor took the card out
+        page.ChooseSellTab(SellTab.Collection);
         host.Layout(W, H);
         int price = Bazaar.SpellSellPrice(page.Run, pack, card);
         Assert.NotEqual(Bazaar.SpellSellPrice(card), price);                                    // the file price is not the plain one, so a plain-price sale would be seen
@@ -269,6 +273,7 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         string id = run.Deck!.Cards[0].SpellId;
         int copies = DeckRules.Copies(run.Deck, id, false) + DeckRules.Copies(run.Deck, id, true);
         var router = ToTheBazaar(run, node, out var page);
+        page.ChooseSellTab(SellTab.MainDeck);
         Assert.NotNull(page.Button($"BazaarSell_{id}"));                                        // N-bazaar item 3: a start card in the deck IS listed now (its Sell asks first)
 
         ClickId(router, page, "BazaarEditDeck");
@@ -280,6 +285,7 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         Assert.Same(page, Expect<RunEventPage>(router, AppRouter.Route.RunEvent));
         Assert.Equal(copies, page.Run.Collection[id]);                                          // not lost: owned as many times as before
         Assert.Equal(1, Runs.FreeCopies(page.Run, id));
+        page.ChooseSellTab(SellTab.Collection);
         var spell = Pack.Spell(id);
         int price = Bazaar.SpellSellPrice(page.Run, Pack, spell);
         Assert.Equal($"Sell {price}", page.Button($"BazaarSell_{id}")!.Text);                   // rule 5, read from Bazaar
@@ -287,6 +293,8 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         ClickId(router, page, $"BazaarSell_{id}");
         Assert.Equal(gold + price, page.Run.Gold);
         Assert.Equal(0, Runs.FreeCopies(page.Run, id));                                         // sold: gone, not for sale twice (as a free copy)
+        Assert.Null(page.Button($"BazaarSell_{id}"));                                           // no free copy left
+        page.ChooseSellTab(SellTab.MainDeck);
         Assert.Equal(copies > 1, page.Button($"BazaarSell_{id}") is not null);                  // N-bazaar item 3: the copies still in the deck stay listed (a sale of one of them asks first); a card that had one copy is gone
 
         ClickId(router, page, "BazaarLeave");

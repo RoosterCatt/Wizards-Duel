@@ -465,6 +465,8 @@ public abstract record DuelStep
         public DuelEnding Ending { get; init; } = Fled ? DuelEnding.YouFled : DuelEnding.Fought;
         /// <summary>False when the duel broke off without a result.</summary>
         public bool Counts => Ending is not (DuelEnding.ConnectionLost or DuelEnding.OutOfStep);
+        /// <summary>[task 7.9] The people who fled while others of their side fought on, each as they were when the computer took their wizard over: the same at every computer that saw the duel to its end.</summary>
+        public IReadOnlyList<WizardView> Fleers { get; init; } = Array.Empty<WizardView>();
     }
 }
 

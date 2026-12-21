@@ -167,6 +167,28 @@ public sealed class RunBankTests : IDisposable
 
     // ---- the upgrades ----
 
+    /// <summary>[task 7.8] On floors 2 to 5 the wizard starts in a set: a piece of it would be 100 points for nothing. CONTROL: without the rule these runs were offered one.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void No_piece_is_offered_that_the_wizard_starts_in(int floor)
+    {
+        var pools = RunPools.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes))!;          // the start sets stand in the pools
+        var pack = RunPools.Apply(SampleContent.PackWithLanes(pools.CardLanes()), pools);
+        foreach (string school in DuelSetup.Schools)
+            for (int seed = 1; seed <= 60; seed++)
+            {
+                var run = Runs.New(seed, school, floor, pack);
+                Assert.NotEmpty(run.GearWorn);
+                var pieces = RunBank.GearPieces(run, pack);
+                Assert.Equal(3, pieces.Distinct().Count());
+                Assert.Empty(pieces.Intersect(run.GearWorn));
+                Assert.All(pieces, id => Assert.Contains(id, RunBank.WearStartGear(run, pack, id).GearWorn));
+            }
+    }
+
     [Fact]
     public void The_floor_1_piece_is_a_level_5_one_and_is_worn_at_level_1()
     {

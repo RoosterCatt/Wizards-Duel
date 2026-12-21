@@ -22,8 +22,11 @@ public sealed class OthersPage : ScreenPage
     public event Action? HostWanted;
     public event Action<string>? JoinWanted;
     public event Action? Closed;
+    /// <summary>[task 7.7] Back into the run whose place is kept.</summary>
+    public event Action<KeptPlace>? ReturnWanted;
+    private readonly StackPanel _return = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
-    public OthersPage(string playerName, string? lastAddress, string? problem = null)
+    public OthersPage(string playerName, string? lastAddress, string? problem = null, KeptPlace? place = null)
     {
         var page = new StackPanel { Margin = new Thickness(12) };
         var title = PageParts.Heading("Play with others", 34, bottom: 4);
@@ -37,6 +40,8 @@ public sealed class OthersPage : ScreenPage
         _problem.MaxWidth = 880;
         _problem.MinHeight = 46;
         page.Children.Add(_problem);
+        page.Children.Add(_return);
+        ShowPlace(place);
 
         _host = PageParts.Button("Open a lobby", () => HostWanted?.Invoke(), primary: true);
         _host.HorizontalAlignment = HorizontalAlignment.Left;
@@ -96,6 +101,24 @@ public sealed class OthersPage : ScreenPage
     internal ActionButton Back { get; }
     internal TextBox AddressBox => _address;
     internal bool IsBusy => _busy;
+    internal ActionButton? GoBackButton { get; private set; }
+
+    /// <summary>[task 7.7] The way back into a run, while a place in it is kept; null takes it away.</summary>
+    public void ShowPlace(KeptPlace? place)
+    {
+        _return.Children.Clear();
+        GoBackButton = null;
+        if (place is not null)
+        {
+            GoBackButton = PageParts.Button(ReturnTries.Button(place), () => ReturnWanted?.Invoke(place), primary: true);
+            GoBackButton.HorizontalAlignment = HorizontalAlignment.Left;
+            var (panel, body) = PageParts.Panel("Your run", 896);
+            body.Children.Add(PageParts.Text(ReturnTries.Kept, bottom: 10));
+            body.Children.Add(GoBackButton);
+            _return.Children.Add(panel);
+        }
+        OwnerHost?.InvalidateLayout();
+    }
 
     private void Join()
     {
@@ -117,6 +140,7 @@ public sealed class OthersPage : ScreenPage
         _busy = busy;
         _host.SetReason(busy ? "Joining a lobby now." : null);
         _join.SetReason(busy ? "Joining a lobby now." : null);
+        GoBackButton?.SetReason(busy ? "Joining a lobby now." : null);
         _join.Text = busy ? "Joining..." : "Join";
         _address.IsReadOnly = busy;          // the toolkit's box has no IsEnabled
         _address.Focusable = !busy;

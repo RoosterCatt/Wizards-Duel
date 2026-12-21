@@ -790,6 +790,7 @@ public sealed class RunScreensGlTests : IDisposable
         Assert.Equal(2, page.Rerolls);
 
         // Sell what was bought: 10% of its price.
+        page.ChooseSellTab(SellTab.Collection);
         gold = page.Run.Gold;
         page.Sell(offer.Spell.Id);
         Assert.Equal(gold + Bazaar.SpellSellPrice(offer.Spell), page.Run.Gold);
@@ -827,6 +828,7 @@ public sealed class RunScreensGlTests : IDisposable
         var card = Pack.Spells.First(s => s.GoesInDecks && s.Level == 1 && s.SchoolId == "fire");
         var run = Runs.WithCards(RunAt(12, 100), new[] { card, card });
         var page = new RunEventPage(run, EventNode(EventKind.Bazaar), Pack);
+        page.ChooseSellTab(SellTab.Collection);
         Mount(page);
         int free = Runs.FreeCopies(page.Run, card.Id);
         Assert.True(free >= 1);

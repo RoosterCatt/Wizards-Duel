@@ -103,6 +103,10 @@ public static class RunEvents
         return "Flee this fight? You keep your wounds, and gain no XP, gold or card." + (node.Kind == EventKind.Boss ? " The boss stays on the map: you have to beat it to clear the floor." : "");
     }
 
+    /// <summary>[task 7.9] The same question in a fight of a co-op run.</summary>
+    public const string PartyFleeWords = "Flee this fight? You keep your wounds, and gain no XP, gold or card. The others fight on and the computer plays your wizard; if they lose, the run is over for you too. "
+        + "A boss that nobody beat stays on the map.";
+
     /// <summary>
     /// [user 2026-12-18: a competitive PvP room should "pay like a normal duel"] What the WINNER of a PvP round gets for the room at <paramref name="node"/>: the XP, gold and card pick of an ordinary duel won there.
     /// What a duel pays goes by the enemies it draws, so ONE duel sets the XP and gold of the whole row, the one the row's first room would have been (<see cref="RunDuels.Duel(Run, MapNode, ContentPack, Boon?)"/>,

@@ -13,7 +13,8 @@ namespace ArcanaDuel.App.Ui;
 /// A roguelike run played with others (0.8.4.3, E9, P5b), driven from the screens over the lobby. The window only DRAWS what the lobby tells it (<see cref="LobbyEvent"/>s carrying a
 /// <see cref="RogueView"/>) and sends choices back through the <see cref="Lobby"/>; every multiplayer rule (the scoreboard, the PvP gate and pairing, the boon award, the co-op vote,
 /// the knock-out, the points of a step) is in Play. What this file holds is the LOCAL part of a competitive run — each player's own PvE run on this computer (the solo pages, with the boon
-/// in) — and the order the pages follow. It never touches the player's solo save (no <c>SaveRun</c>, <c>EndRun</c> or <c>AbandonRun</c> in here).
+/// in) — and the order the pages follow. It never touches the player's solo save (no <c>SaveRun</c>, <c>EndRun</c> or <c>AbandonRun</c> in here). What a floor paid goes into the player's own file, as in a
+/// solo run (<see cref="RunBank.Record(PlayerStore, Player, Run)"/>).
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -26,10 +27,13 @@ internal sealed partial class MainWindow
     private PlayerScore _mScore = new();    // competitive: the fights, bosses and floors of this player (the PvP wins are the contest's, taken from the view)
     private bool _mAtGate;                  // competitive: this player has reported arriving at a PvP round and waits for it (and its boons) to be over
     private bool _mGateSeen;           // competitive: the lobby has told the gate or a round since this player arrived (a later quiet update then means the round is over)
-    private bool _mOver;                    // competitive: this player's own run has ended (they wait for the others)
+    private bool _mOver;                    // competitive: this player's own run has ended (they may watch the PvP duels of the others)
+    private (string Title, string Lead) _mEnd;      // competitive: how it ended, for the page they see then
+    private bool _lineLost;                 // the lobby closed because the line was lost, not because the host closed it
     private int _mRewardIdx;                // co-op: how many of view.Rewards this player has already picked
     private IReadOnlyList<RewardOffer>? _mRewardSet;   // [F3/G14] the offer list _mRewardIdx walks: a NEW list (the offers of a new node) starts the walk again from its first offer
     private RewardOffer? _mRewardShown;     // [F3] the offer the pick page on show is for, so a redraw of the run does not rebuild a page (and lose its destination) the wizard is on
+    private bool _mGearTaken;               // [task 7.8] co-op: the bought starting piece is taken (the lobby tells the run without it a moment later)
     private CoopNodeState _mNodeUi = NewNodeUi(true, false); // [F2/V7] co-op: what the page of the node on show remembers between its redraws (the gear taken here); fresh for each stop on the road
     private bool _mBoonChanging;            // [F2/V4] competitive: the player pressed Back on the boon page, so their made choices are open to change until they choose again
     private RunMapPage? _mMap;              // the map on the screen, to redraw its side when the lobby tells news
@@ -41,7 +45,7 @@ internal sealed partial class MainWindow
     internal RogueView? MultiView => _mView;
 
     /// <summary>[F3/G19] A fresh page state for a stop on the road: its Equip tick starts as the "Equip new gear" setting says. [F3/G13] The dungeon pack's destination starts as "Add won cards to my deck" says.</summary>
-    private static CoopNodeState NewNodeUi(bool equipNewGear, bool addWonCards) => new() { EquipDefault = equipNewGear, PackDest = Runs.DefaultDestination(addWonCards) };
+    private static CoopNodeState NewNodeUi(bool equipNewGear, bool addWonCards) => new() { EquipDefault = equipNewGear, PackDest = Runs.DefaultDestination(addWonCards), CombineDest = Runs.DefaultDestination(addWonCards), BoughtTo = Runs.DefaultDestination(addWonCards) };
 
     private int MyId => _lobby!.Me.Id;
     internal ContentPack MultiPack => _lobby!.RunCards;      // [F1] the RUN's pack (the host's pools) while a run is live, else the built-in one
@@ -51,17 +55,25 @@ internal sealed partial class MainWindow
         (_mView, _mRun, _mScore, _mAtGate, _mGateSeen, _mOver, _mRewardIdx, _mMap, _mBuild, _mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
         (_mNodeUi, _mBoonChanging) = (NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck), false);
         (_mRewardSet, _mRewardShown) = (null, null);
+        (_mBefore, _mAgain, _mRound, _mGearTaken) = (null, null, -1, false);
     }
 
     // ---- what the lobby tells ----
 
     internal void OnRogueEvent(LobbyEvent e)
     {
+        // [task 7.7] A competitive run that was over goes on because somebody came back, and this player had left its last page: they watch again. When it is still over there is nothing more to show.
+        var told = e switch { LobbyEvent.RogueChanged c => c.View, LobbyEvent.RogueGate g => g.View, LobbyEvent.RogueBoonOffer b => b.View, _ => null };
+        if (_mView is null && told is { Mode: RoguelikeMode.Competitive }) { ComeBack(told); return; }
+        if (_mView is { Mode: RoguelikeMode.Coop } && e is not LobbyEvent.RogueChanged { View.Phase: RoguePhase.Fighting }) StopWatched();          // [task 7.7] the party's fight is over: they were back during it, and take over
         switch (e)
         {
+            case LobbyEvent.RogueReturned r: ComeBack(r.View); break;
             case LobbyEvent.RogueRunStarted s:
                 ResetMultiRun();
                 TakeView(s.View);
+                TakePaid();
+                RecordRunBadges();
                 if (s.View.Mode == RoguelikeMode.Competitive) { _mRun = s.View.Me; ShowMultiStartPack(); }
                 else ShowMulti(() => RogueScreens.CoopWait(_mView!, MyId, "The run begins", "Waiting for the party to be ready."));
                 break;
@@ -88,6 +100,12 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>[task 7.8] The run has begun and Play has paid what this player bought out of their file: it is read again. The host has taken the choice off, so the next run in this lobby starts with nothing bought.</summary>
+    private void TakePaid()
+    {
+        _player = _players.Find(_player!.Name) ?? _player;
+    }
+
     /// <summary>[F3/G14] The newest view the lobby told. A view whose <see cref="RogueView.Rewards"/> is a NEW list (the offers of a new node: Play replaces the list, it never reuses it) starts the walk over its
     /// offers from the first one again; the same list (every redraw of one node) keeps the place. Before this the index was only reset when a fight began, so a chest, story or dungeon whose offers were no more
     /// than the last fight's picks was skipped.</summary>
@@ -96,7 +114,7 @@ internal sealed partial class MainWindow
         _mView = view;
         if (ReferenceEquals(view.Rewards, _mRewardSet)) return;
         _mRewardSet = view.Rewards;
-        _mRewardIdx = 0;
+        _mRewardIdx = view.RewardsTaken;          // 0 for new offers; somebody who came back goes on after what they took
         _mRewardShown = null;
     }
 
@@ -122,6 +140,7 @@ internal sealed partial class MainWindow
     private void ShowMulti(Func<UIElement> build)
     {
         _mMap = null;
+        if (build != _mBuild) _mStandings = false;
         _mBuild = build;
         _mShown = build();
         Content = _mShown;
@@ -130,27 +149,43 @@ internal sealed partial class MainWindow
     private void OnMultiChanged()
     {
         var view = _mView!;
+        if (_mOver) { WatchOn(); return; }
         if (view.Mode == RoguelikeMode.Coop)
         {
             if (view.Phase == RoguePhase.AtNode) ShowCoopNode();
+            else if (view.Phase == RoguePhase.BeforeFight) { _mNodeUi = NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck); ShowMulti(() => RogueScreens.CoopFight(_mView!, MyId, _lobby!, MultiPack)); }
+            else if (view.Phase == RoguePhase.FloorCleared) ShowCoopFloor();
             else RefreshMulti();
             return;
         }
-        if (view.Contest == ContestPhase.Dueling && !_mInDuel) { _mAtGate = _mGateSeen = true; ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "The PvP round", "The duels of the round are on. Your own comes next.")); return; }
-        if (_mAtGate && _mGateSeen && view.Contest == ContestPhase.Running && view.Waiting.Count == 0)      // the round is over, its boons are on: back to the run
-        {
-            _mAtGate = _mGateSeen = false;
-            _mBoonChanging = false;
-            _mRun = view.Me;
-            if (_mOver) ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "Your run is over", "Waiting for the others to finish. The standings come then."));
-            else MultiAfterRound(view.PvPPay);
-            return;
-        }
-        RefreshMulti();
+        if (view.Contest == ContestPhase.Dueling && InRound && !_mInDuel) { _mAtGate = _mGateSeen = true; ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "The PvP round", "The duels of the round are on. Your own comes next.")); return; }
+        if (!RoundIsOver()) RefreshMulti();
     }
+
+    /// <summary>The round this player was in is over and its boons are on: back to the run. [task 7.7] Somebody who came back may be at the next round already, so its number says so and not an empty gate.</summary>
+    private bool RoundIsOver()
+    {
+        var view = _mView!;
+        if (!_mAtGate || view.Contest != ContestPhase.Running || view.Round < _mRound) return false;
+        _mAtGate = _mGateSeen = false;
+        _mBoonChanging = false;
+        _mRun = view.Me;
+        MultiAfterRound(view.PvPPay);
+        return true;
+    }
+
+    /// <summary>The page of somebody whose own run has ended, from the newest view. [task 7.7] The standings go away again when somebody who came back plays on.</summary>
+    private void WatchOn()
+    {
+        if (_mStandings && _mView!.Contest != ContestPhase.Over) ShowMultiSpectator(); else RefreshMulti();
+    }
+
+    private bool _mStandings;       // competitive: the standings are the page on show
 
     private void OnMultiGate()
     {
+        if (_mOver) { WatchOn(); return; }
+        if (RoundIsOver()) return;
         if (_mAtGate) _mGateSeen = true;
         if (_mAtGate) ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "Waiting at the PvP round", "The round starts when every wizard is here."));
         else RefreshMulti();
@@ -158,6 +193,8 @@ internal sealed partial class MainWindow
 
     private void OnMultiBoons()
     {
+        if (_mOver) { WatchOn(); return; }
+        if (!InRound) { RefreshMulti(); return; }
         _mAtGate = _mGateSeen = true;
         _mInDuel = false;
         ShowMulti(() => RogueScreens.BoonAward(_mView!, MyId,
@@ -172,21 +209,55 @@ internal sealed partial class MainWindow
 
     private void OnMultiOver()
     {
+        if (_mRun is null && _mView!.Mode == RoguelikeMode.Competitive) { ResetMultiRun(); return; }          // they had left its last page
         _mInDuel = false;
+        StopWatched();              // nobody plays any more: the standings come, whatever is on the screen
         var view = _mView!;
         RecordRunBadges();          // [F3/G21] the run is over: a cleared floor counts for this wizard (and a set worn), on this computer
-        if (view.Mode == RoguelikeMode.Competitive) ShowMulti(() => RogueScreens.Standings(_mView!, MyId, BackToRogueLobby));
+        if (view.Mode == RoguelikeMode.Competitive) ShowStandings();
         else if (!ShowCoopReward(ShowCoopOver)) ShowCoopOver();      // [F3/G12] the boss's (and a level's) reward picks are made BEFORE the end page, as solo pays them before its end
     }
 
-    private void ShowCoopOver() => ShowMulti(() => RogueScreens.CoopOver(_mView!, MyId, BackToRogueLobby));
+    private void ShowCoopOver() => ShowMulti(() => RogueScreens.CoopOver(_mView!, MyId, BackToRogueLobby, _mView!.Cleared || _mView.Fell ? Paid(_mView.Me) : null));
+
+    private void ShowStandings()
+    {
+        ShowMulti(() => RogueScreens.Standings(_mView!, MyId, BackToRogueLobby, Paid(_mRun!)));
+        _mStandings = true;
+    }
+
+    /// <summary>The lines of what the last floor of a run paid.</summary>
+    private IReadOnlyList<string> Paid(Run run) => _player is { } me ? RunBankText.Ended(run, me.RunPoints, me.StashGold) : Array.Empty<string>();
+
+    /// <summary>[user 2026-12-21: "they can just spectate"] The page after the end of this player's own run, also after a watched duel (<paramref name="news"/>: how that ended).</summary>
+    private void ShowMultiSpectator(string? news = null)
+    {
+        if (_mView!.Contest == ContestPhase.Over) ShowStandings();
+        else ShowMulti(() =>
+        {
+            double at = (_mShown as RogueBoardPage)?.Scroll.VerticalOffset ?? 0;          // the page is built again with every report of the others: it stays where the player scrolled to
+            var page = RogueScreens.Spectator(_mView!, MyId, _lobby!, _lobby!.State, _mEnd.Title, _mEnd.Lead, Paid(_mRun!), news, LeaveMultiRun);
+            page.Scroll.ScrollToVerticalOffset(at);
+            return page;
+        });
+    }
+
+    /// <summary>[user 2026-12-21] Out of the lobby in the middle of a competitive run: it can not be continued, so it ends here with what it has, for the others and in this player's file. A line that was LOST ends
+    /// nothing: the run is not reported as ended and pays nothing.</summary>
+    private void EndMultiRunHere()
+    {
+        if (_lobby is null || _player is null || _mRun is null || _mOver || _lineLost || _mView is not { Mode: RoguelikeMode.Competitive, Contest: not ContestPhase.Over }) return;
+        _lobby.ReportProgress(-1, _mScore, _mRun, runOver: true);
+        _player = RunBank.Record(_players, _player, _mRun);
+    }
 
     /// <summary>[F3/G21] Records THIS wizard's badges for their own run on this computer (Play's <see cref="Lobby.RecordLocalRunBadges"/>: the full gear set worn, and the floor when it is cleared) and keeps the player as it
-    /// returns. Idempotent, so it is called after every finished step and at the run's end. Never touches a solo save.</summary>
+    /// returns. Idempotent, so it is called after every finished step and at the run's end. Never touches a solo save. [user 2026-12-21] And what the floors of a co-op run paid, each floor once.</summary>
     private void RecordRunBadges()
     {
         if (_lobby is null || _player is null) return;
         _player = _lobby.RecordLocalRunBadges(_players, _player, MultiPack);
+        if (_mView is { } view) _player = RunBank.Record(_players, _player, view);
     }
 
     /// <summary>The run's end screen is done: back to the roguelike page of the lobby (the host may start another run).</summary>
@@ -198,10 +269,10 @@ internal sealed partial class MainWindow
         ShowLobby();
     }
 
-    /// <summary>Leaving a run with others (the menu, Escape): the player leaves the lobby. The computer plays their wizard on (Play's leaver rules). Their own solo save is never touched.</summary>
+    /// <summary>Leaving a run with others (the menu, Escape): the player leaves the lobby. In co-op the computer plays their wizard on; a competitive run ends for them. Their own solo save is never touched.</summary>
     private void LeaveMultiRun()
     {
-        if (!Sketch.Ask(this, "Leave the run", "Leave this run and the lobby? The others go on without you; the computer plays your wizard.", "Leave", "Stay")) return;
+        if (!Sketch.Ask(this, "Leave the run", RunBankText.LeaveQuestion(_mView!, MyId), "Leave", "Stay")) return;
         LeaveLobby(null);
     }
 
@@ -213,7 +284,7 @@ internal sealed partial class MainWindow
     {
         _mInDuel = true;
         _session = session;
-        var duel = _duel = new DuelScreen { FleeWords = "Leave this fight? It counts as lost for you." };
+        var duel = _duel = new DuelScreen { FleeWords = _mView is { Mode: RoguelikeMode.Coop } ? RunEvents.PartyFleeWords : "Leave this fight? It counts as lost for you." };
         if (_mView?.Me is { } me) duel.PlayerGear = RunGear.Worn(me, MultiPack).Select(g => g.Look).ToArray();
         bool ended = false;
         duel.Ended += over =>
@@ -240,12 +311,28 @@ internal sealed partial class MainWindow
     private void ShowMultiStartPack()
     {
         var pack = MultiPack;
-        if (RunRewards.StartPackOffer(_mRun!, pack) is not { } offer) { ShowMultiMap(); return; }
+        _mAgain = ShowMultiStartPack;
+        if (RunBank.OpenGear(_mRun!, pack) is { Count: > 0 } pieces)          // [task 7.8] the bought piece, the bought pack, then the pack every run has, as in a solo run
+        {
+            var gear = new StartGearPage(_mRun!, pieces, pack);
+            gear.Taken += id =>
+            {
+                _mRun = RunBank.Picked(RunBank.WearStartGear(_mRun!, pack, id), RunBank.PickGear);
+                ShowMultiStartPack();
+            };
+            gear.Closed += LeaveMultiRun;
+            _mMap = null;
+            _mBuild = null;
+            Content = gear;
+            return;
+        }
+        if (RunBank.OpenPacks(_mRun!, pack) is not [{ } offer, ..]) { ShowMultiMap(); return; }
         var page = new RewardPickPage(offer, _mRun!.Level, _mRun, pack, Runs.DefaultDestination(_settings.AddWonCardsToDeck));
         page.Taken += cards =>
         {
-            _mRun = Runs.GainCards(_mRun!, cards, pack, page.Destination);
-            ShowMultiMap();
+            _mRun = RunBank.Picked(Runs.GainCards(_mRun!, cards, pack, page.Destination), _mRun!.ToPick?.Contains(RunBank.PickCards) == true ? RunBank.PickCards : RunBank.PickStart);
+            KeepMultiCopy();
+            if (_mRun.ToPick is null) ShowMultiMap(); else ShowMultiStartPack();
         };
         page.Closed += LeaveMultiRun;
         _mMap = null;
@@ -258,7 +345,8 @@ internal sealed partial class MainWindow
     private void ShowMultiMap(BackpackPopup.Tab? backpack = null)
     {
         DisposeSession();
-        var page = new RunMapPage(_mRun!, _settings.Speed, MultiPack, _settings.AddWonCardsToDeck, _settings.KeepRunSaveCopyAtEveryRewardPick, _settings.EquipNewGear, MultiSide) { Save = OnlineSaved };
+        (_mBefore, _mAgain) = (null, null);
+        var page = new RunMapPage(_mRun!, _settings.Speed, MultiPack, _settings.AddWonCardsToDeck, _settings.KeepRunSaveCopyAtEveryRewardPick, _settings.EquipNewGear, MultiSide) { Online = RunWords.OnlineSave(coop: false, host: false) };
         page.NodeChosen += MultiEnterNode;
         page.RunChanged += run => _mRun = run;
         page.Closed += LeaveMultiRun;
@@ -275,10 +363,6 @@ internal sealed partial class MainWindow
         if (backpack is { } tab) page.OpenBackpack(tab);
     }
 
-    /// <summary>[F3/G20] The backpack's Save tab in a run with others: "Saved." only when the host's online run store really holds the run (Play saves after every finished step; a guest saves nothing here). It
-    /// writes nothing itself, so it can never claim a save that is not on disk.</summary>
-    private bool OnlineSaved() => _lobby is HostLobby host && host.RogueSaveExists(OnlineRunStore);
-
     /// <summary>The deck editor over the run (borrowing the solo editor page, which works on <c>_run</c>; the solo field is empty while a run with others is on, and is emptied again after).</summary>
     private void MultiEditDeck(Run? from = null, Action? back = null)
     {
@@ -294,9 +378,9 @@ internal sealed partial class MainWindow
         _run = view.Me;
         ShowRunDeckFrom(() =>
         {
-            var edited = _run?.Deck;
+            var edited = _run!;
             _run = null;
-            if (edited is not null && !ReferenceEquals(edited, view.Me.Deck)) _lobby!.EditDeck(edited);
+            _lobby!.EditRun(view.Me, edited);
             back();
         }, MultiPack);
     }
@@ -312,13 +396,18 @@ internal sealed partial class MainWindow
             MultiFinishStep(node);
             return;
         }
-        if (Runs.LeadsToFight(_mRun!, node)) _mRun = Runs.CountFightTry(_mRun!, node);          // a fled boss is fought again with fresh dice, as in a solo run
+        if (Runs.LeadsToFight(_mRun!, node))
+        {
+            _mRun = Runs.CountFightTry(_mRun!, node);          // a fled boss is fought again with fresh dice, as in a solo run
+            _lobby!.ReportProgress(-1, _mScore, _mRun);          // [task 7.7] also after the line was lost and the game was closed
+        }
+        _mBefore = _mRun;
         if (node.Kind is EventKind.Duel or EventKind.PvPDuel or EventKind.Boss)
         {
             PlayRunFight(RunDuels.Duel(_mRun!, node, pack, boon), node, () => _mRun!, step => MultiAfterStep(node, step), boon, pack);
             return;
         }
-        var page = new RunEventPage(_mRun!, node, pack, boon) { AddWonCardsToDeck = _settings.AddWonCardsToDeck, EquipNewGear = _settings.EquipNewGear };
+        var page = new RunEventPage(_mRun!, node, pack, boon, stash: true) { AddWonCardsToDeck = _settings.AddWonCardsToDeck, EquipNewGear = _settings.EquipNewGear };
         page.FightWanted += (plan, at) => PlayRunFight(plan, at, () => page.Run, step => { Content = page; page.FightEnded(step); }, boon, pack);
         page.DeckEditWanted += () =>
         {
@@ -333,9 +422,10 @@ internal sealed partial class MainWindow
 
     private void MultiAfterStep(MapNode node, StepResult step)
     {
+        _mBefore = null;
         if (step.RunOver) { MultiRunEnded(node, step.Run, fell: true); return; }
-        _mRun = step.Run;
-        _mScore = RunContest.ScoreStep(_mScore, step, node);          // the points of a won fight (Play's rule)
+        _mRun = RunBank.Scored(step, node);                           // what this floor pays in the end, as in a solo run
+        _mScore = RunContest.ScoreStep(_mScore, step, node);          // the points of a won fight (Play's rule), on the scoreboard of the whole run
         MultiRewards(MultiOffers(MultiPack, node, step), 0, () => MultiFinishStep(node));
     }
 
@@ -357,14 +447,22 @@ internal sealed partial class MainWindow
     internal static IReadOnlyList<RewardOffer> MultiOffers(ContentPack pack, MapNode node, StepResult step) =>
         RunRewards.For(node, step, pack, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn);
 
+    /// <summary>[task 7.9] The switch "Keep a copy of the run save at every reward pick" in a competitive run: as in a solo run (U40), in the folder of the runs with others.</summary>
+    private void KeepMultiCopy()
+    {
+        if (_settings.KeepRunSaveCopyAtEveryRewardPick && _player is not null) OnlineRunStore.SaveCopy(_player.Name, _mRun!);
+    }
+
     private void MultiRewards(IReadOnlyList<RewardOffer> offers, int at, Action done)
     {
         if (at >= offers.Count) { done(); return; }
+        _mAgain = () => MultiRewards(offers, at, done);
         var pack = MultiPack;
         var page = new RewardPickPage(offers[at], _mRun!.Level, _mRun, pack, Runs.DefaultDestination(_settings.AddWonCardsToDeck));
         page.Taken += cards =>
         {
             _mRun = Runs.GainCards(_mRun!, cards, pack, page.Destination);
+            KeepMultiCopy();
             MultiRewards(offers, at + 1, done);
         };
         page.Closed += LeaveMultiRun;
@@ -375,28 +473,53 @@ internal sealed partial class MainWindow
     private void MultiFinishStep(MapNode node)
     {
         bool cleared = Runs.IsFloorCleared(_mRun!);
+        _mAgain = cleared ? () => MultiFinishStep(node) : null;
+        if (cleared && Runs.NextFloor(_mRun!) is { } next)          // [task 7.2] the run goes on past the boss: the points of the floor are on the board at once, and this player goes on or stops
+        {
+            _lobby!.ReportProgress(-1, _mScore, _mRun!);
+            RecordRunBadges();
+            _player = RunBank.Record(_players, _player!, _mRun!);
+            ShowMulti(() =>
+            {
+                var page = new RunOverPage(_mRun!, true, _player!.RogueFloorsCleared, _player, next, pack: MultiPack, others: RunBankText.Alone(_mRun!, next));
+                page.Continued += () =>
+                {
+                    _mRun = next;
+                    _lobby!.ReportProgress(-1, _mScore, next);
+                    ShowMultiMap();
+                };
+                page.Closed += () => { if (Sketch.Ask(this, "Stop here", RunBankText.StopAloneQuestion, "Stop", "Stay")) MultiRunEnded(node, _mRun!, fell: false); };
+                return page;
+            });
+            return;
+        }
         if (cleared) { MultiRunEnded(node, _mRun!, fell: false); return; }
         int round = RunContest.RoundAfter(_mRun!.Arc, node.Row) ?? -1;
+        if (round <= _mView!.Round) round = -1;          // [task 7.7] it was fought while this player was away: past it, nobody waits there
         _lobby!.ReportProgress(round, _mScore, _mRun!);
         RecordRunBadges();          // [F3/G21] a finished step: the gear set this wizard wears counts, as it does in a solo save
         if (round >= 0)
         {
             _mAtGate = true;
             _mGateSeen = false;
+            _mRound = round;
             ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "Waiting at the PvP round", "The round starts when every wizard is here."));
         }
         else ShowMultiMap();
     }
 
-    /// <summary>This player's own run has ended: a fallen wizard, or the floor's boss down. The final report (their run is over), then they wait for the others; the standings come when all are done.</summary>
+    /// <summary>This player's own run has ended: a fallen wizard, the last floor's boss down, or stopped after a floor. The final report (their run is over) and its record; then they may watch the others, and the standings come when all are done.</summary>
     private void MultiRunEnded(MapNode node, Run run, bool fell)
     {
         _mOver = true;
         _mRun = run;
         _lobby!.ReportProgress(-1, _mScore, run, runOver: true);
         RecordRunBadges();          // [F3/G21] this wizard's run is over: a cleared floor counts for them (and a set worn)
-        string lead = fell ? "Your wizard fell. Your points stay on the board; the standings come when every wizard is done." : "The floor's boss is down. The standings come when every wizard is done.";
-        ShowMulti(() => RogueScreens.Wait(_mView!, MyId, fell ? "Your run is over" : "Floor cleared", lead));
+        _player = RunBank.Record(_players, _player!, run);
+        bool stopped = !fell && Runs.NextFloor(run) is not null;          // [task 7.2] a floor cleared and another to come: they pressed "Stop here"
+        string lead = fell ? RunBankText.FellAlone : stopped ? RunBankText.StoppedAlone : $"{RunBankText.Cleared(run, null)} The standings come when every wizard is done.";
+        _mEnd = (fell || stopped ? "Your run is over" : "Floor cleared", lead);
+        ShowMultiSpectator();
     }
 
     // ---- co-op: one shared run, voted road, fights together ----
@@ -443,10 +566,28 @@ internal sealed partial class MainWindow
             if (atChest) _lobby!.TakeChestCard(card.Id, dest); else _lobby!.TakeReward(card.Id, dest);
     }
 
+    /// <summary>[task 7.2] The boss of a floor is down and the party goes on: the boss's card picks first, then the page of the cleared floor, built again each time somebody goes on or leaves. The lobby tells the
+    /// road of the next floor when everybody has pressed Continue.</summary>
+    private void ShowCoopFloor()
+    {
+        if (ShowCoopReward(ShowCoopFloor)) return;
+        ShowMulti(CoopFloorPage);
+    }
+
+    private UIElement CoopFloorPage()
+    {
+        var view = _mView!;
+        var next = Runs.NextFloor(view.Me)!;
+        var page = new RunOverPage(view.Me, true, _player!.RogueFloorsCleared, _player, next, pack: MultiPack, others: RunBankText.Together(view, MyId, next));
+        page.Continued += () => _lobby!.NextFloor();
+        page.Closed += () => { if (Sketch.Ask(this, "Stop here", RunBankText.StopTogether(_lobby is HostLobby), "Stop", "Stay")) LeaveLobby(null); };
+        return page;
+    }
+
     /// <summary>[F3] The page of the non-fight node the party is at: its level-up and story offers first (a pick page for each, G10/G11/G15), then the node page.</summary>
     private void ShowCoopNode()
     {
-        if (ShowCoopReward(ShowCoopNode)) return;
+        if (_mView!.OpenChoice is null && ShowCoopReward(ShowCoopNode)) return;          // the room's own choice first, then the card picks of its levels, as in a solo run
         ShowMulti(() => RogueScreens.CoopNode(_mView!, MyId, _lobby!, MultiPack, _mNodeUi, () => CoopEditDeck(ShowCoopNode)));
     }
 
@@ -454,12 +595,28 @@ internal sealed partial class MainWindow
     {
         _mNodeUi = NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck);
         var view = _mView!;
+        if (!_mGearTaken && _mView!.StartGear is { Count: > 0 } pieces)          // [task 7.8] the piece this player bought for the run, before the packs
+        {
+            var gear = new StartGearPage(_mView!.Me, pieces, MultiPack);
+            gear.Taken += id =>
+            {
+                _mGearTaken = true;
+                _lobby!.TakeGear(id);
+                ShowCoopStep(options);
+            };
+            gear.Closed += LeaveMultiRun;
+            _mMap = null;
+            _mBuild = null;
+            Content = gear;
+            return;
+        }
         if (ShowCoopReward(() => ShowCoopStep(options))) return;      // the road is not voted until every offer of the last node is taken (the start pack too)
         // [F2/V9] The backpack opens as in a solo run (deck, gear, stats), reading the wizard's own run; only the road is shared. Putting a piece on or taking it off travels through the lobby; the deck is read-only here.
-        var map = new RunMapPage(view.Me, _settings.Speed, MultiPack, false, false, false, () => RogueScreens.Party(_mView!, MyId, 262),
-            new PartyBackpack(id => _lobby!.EquipGear(id), id => _lobby!.UnequipGear(id))) { Save = OnlineSaved };
+        var map = new RunMapPage(view.Me, _settings.Speed, MultiPack, _settings.AddWonCardsToDeck, false, _settings.EquipNewGear, () => RogueScreens.Party(_mView!, MyId, 262),
+            new PartyBackpack(id => _lobby!.EquipGear(id), id => _lobby!.UnequipGear(id), id => _lobby!.SellGear(id), (was, now) => _lobby!.EditRun(was, now))) { Online = RunWords.OnlineSave(coop: true, _lobby is HostLobby) };
         map.NodeChosen += node =>
         {
+            if (Runs.WhyNoFight(_mView!.Me, node, MultiPack) is {} why) { Sketch.Ask(this, "Empty deck", why); return; }
             _lobby!.VotePath(node.Id);
             // [F2/V4] Back returns to the map, so the vote can be changed until the party's road is taken; the new vote travels the same way.
             ShowMulti(() => RogueScreens.CoopWait(_mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to change your vote.", () => ShowCoopStep(options)));
@@ -469,6 +626,8 @@ internal sealed partial class MainWindow
         map.SaveQuitWanted += LeaveMultiRun;
         map.EndRunWanted += LeaveMultiRun;
         map.DeckEditWanted += () => CoopEditDeck(() => ShowCoopStep(options, BackpackPopup.Tab.Deck));      // [F3/G7] the backpack's Deck tab edits; it comes back open at the Deck tab
+        map.AddWonChosen += on => Remember(_settings with { AddWonCardsToDeck = on });
+        map.EquipGearChosen += on => Remember(_settings with { EquipNewGear = on });
         map.SpeedChosen += speed => Remember(_settings with { Speed = speed });
         _mMap = map;
         _mBuild = null;

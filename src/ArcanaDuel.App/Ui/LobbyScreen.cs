@@ -149,7 +149,7 @@ internal sealed class LobbyScreen : LobbyPage
         strip.Children.Add(schools);
         (_gear.HorizontalAlignment, _gear.MaxWidth, _gear.TextWrapping) = (HorizontalAlignment.Center, 1000, TextWrapping.Wrap);
         strip.Children.Add(_gear);
-        strip.Children.Add(row);
+        strip.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = row });       // the host's row with words beside the button is a little wider than a window of 1280
         var bar = new Border
         {
             Background = Theme.FeltDeep, BorderBrush = Theme.Brush("#3a6e6f"), BorderThickness = new Thickness(0, 1.5, 0, 0),

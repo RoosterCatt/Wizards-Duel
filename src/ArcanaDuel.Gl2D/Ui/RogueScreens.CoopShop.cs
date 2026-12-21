@@ -33,9 +33,10 @@ internal static partial class RogueScreens
 
     /// <summary>The bazaar of a co-op node: the bar of boards (potion, reroll, Edit deck), the tabs and shelves, then the sell and combine board.</summary>
     private static void CoopBazaar(RogueView view, BazaarStock shop, Lobby lobby, ContentPack pack, CoopNodeState state, Action? redraw, Action? editDeck, StackPanel stack,
-        Func<string, ActionButton, ActionButton> key)
+        Func<string, ActionButton, ActionButton> key, Func<bool> equip, Func<Element> tick)
     {
         var me = view.Me;
+        stack.Children.Add(RunParts.Words(view.Said, 17, PageParts.Quiet, 4));          // [task 7.8] what the last deal here was
         var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
         // [F3/G3] The potion: its price is the shelf's, it is gone once the view says it was bought (a reroll does not restock it).
         if (shop.Potion is int potion && !view.PotionBought)
@@ -57,6 +58,20 @@ internal static partial class RogueScreens
         bar.Children.Add(edit);
         stack.Children.Add(bar);
 
+        void Ask(string title, string question, string yes, Action<bool> answered)
+        {
+            state.Question = (title, question, yes, answered);
+            AskAgain(state);
+        }
+        void Sale(string question, Action sale) => Ask("Sell", question, "Sell", yes => { if (yes) sale(); });
+        // [task 7.8] With the tick on the piece is worn at once; one that takes a worn piece off asks first, as in solo.
+        void Buy(string id)
+        {
+            if (!equip()) lobby.BuyGear(id);
+            else if (Bazaar.WouldReplace(me, shop, pack, id, equip: true) is { } replace) Ask("Replace your gear", replace.Question, "Sell it", yes => lobby.BuyGearEquipped(id, sellOld: yes));
+            else lobby.BuyGearEquipped(id, sellOld: false);
+        }
+
         if (shop.SchoolSpells.Count + shop.UniversalSpells.Count + shop.OtherSpells.Count > 0)
         {
             // [F2/V5] A pool file made the stock: the shelves are tabs as in the solo bazaar. The tab is only what this screen shows (CoopNodeState.Tab); a reroll keeps it.
@@ -71,56 +86,33 @@ internal static partial class RogueScreens
             stack.Children.Add(tabs);
             switch (state.Tab)
             {
-                case "School": stack.Children.Add(SpellShelf(me, shop.SchoolSpells, "school", lobby, key, 0.65)); break;
-                case "Universal": stack.Children.Add(SpellShelf(me, shop.UniversalSpells, "universal", lobby, key, 0.65)); break;
-                case "Other": stack.Children.Add(SpellShelf(me, shop.OtherSpells, "other", lobby, key, 0.65)); break;
-                default: stack.Children.Add(GearShelf(me, shop, lobby, pack, key)); break;
+                case "School": stack.Children.Add(SpellShelf(me, shop.SchoolSpells, "school", lobby, state, key, 0.65)); break;
+                case "Universal": stack.Children.Add(SpellShelf(me, shop.UniversalSpells, "universal", lobby, state, key, 0.65)); break;
+                case "Other": stack.Children.Add(SpellShelf(me, shop.OtherSpells, "other", lobby, state, key, 0.65)); break;
+                default: stack.Children.Add(GearShelf(me, shop, Buy, pack, tick(), key)); break;
             }
         }
         else
         {
             // No pool file: today's single flat spell list, then the gear (two rows), as the solo bazaar's.
             stack.Children.Add(CoopHead("Spells"));
-            stack.Children.Add(SpellShelf(me, shop.Spells, "flat", lobby, key, 0.65));
+            stack.Children.Add(SpellShelf(me, shop.Spells, "flat", lobby, state, key, 0.65));
             stack.Children.Add(CoopHead("Gear", top: 6));
-            stack.Children.Add(GearShelf(me, shop, lobby, pack, key));
+            stack.Children.Add(GearShelf(me, shop, Buy, pack, tick(), key));
         }
 
         // [F3/G6, G8] Selling and combining happen here and only here (ruling F-q15: the party backpack does not sell gear).
         var sell = new StackPanel();
-        sell.Children.Add(CoopHead("Sell your cards"));
-        var owned = me.Collection.Keys.Select(id => (Id: id, Spell: pack.AnySpell(id))).Where(x => x.Spell?.Level is not null && Runs.FreeCopies(me, x.Id) > 0)
-            .OrderBy(x => x.Spell!.Name).ToArray();
-        if (owned.Length == 0) sell.Children.Add(RunParts.Words("You have no card to sell. Take a card out of your deck with Edit deck, then sell it here.", 15, PageParts.Quiet));
-        foreach (var (id, spell) in owned)
-        {
-            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-            string captured = id;
-            var btn = Small(key($"Sell_{id}", PageParts.Button($"Sell {Bazaar.SpellSellPrice(me, pack, spell!)}", () => lobby.SellSpell(captured))));
-            DockPanel.SetDock(btn, Dock.Right);
-            line.Children.Add(btn);
-            string label = $"{spell!.Name} x{Runs.FreeCopies(me, id)}";
-            line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(label, 16, Palette.Paper), label, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
-            CardBrowser.ShowCardOnHover(line, spell, me.Level);          // the whole card while the mouse rests on the line
-            sell.Children.Add(line);
-        }
-        if (me.GearBag.Count > 0)
-        {
-            sell.Children.Add(CoopHead("Sell your gear", top: 8));
-            foreach (var id in me.GearBag)
+        sell.Children.Add(RunEventPage.StashPanel(me, view.StashedBefore, lobby.PutInStash, lobby.TakeBackStash, (id, button) => key(id, button)));
+        sell.Children.Add(RunEventPage.SellTabs(me, pack, state.SellTab, tab => { state.SellTab = tab; redraw?.Invoke(); },
+            spell =>
             {
-                var piece = pack.GearById(id);
-                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-                string captured = id;
-                var btn = Small(key($"SellGear_{id}", PageParts.Button($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", () => lobby.SellGear(captured))));
-                DockPanel.SetDock(btn, Dock.Right);
-                line.Children.Add(btn);
-                line.Children.Add(RunParts.GearIcon(piece, 32));
-                line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(piece.Name, 16, Palette.Paper), piece.Name, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
-                RunParts.GearTip(line, piece, pack);
-                sell.Children.Add(line);
-            }
-        }
+                var from = state.SellTab;
+                if (SellList.AsksFirst(from)) Sale(SellList.Question(me, pack, spell), () => lobby.SellSpell(spell.Id, from));
+                else lobby.SellSpell(spell.Id, from);
+            },
+            piece => lobby.SellGear(piece.Id),
+            piece => Sale(SellList.WornQuestion(piece), () => lobby.SellWorn(piece.Id)), (id, button) => key(id, button)));
         var combine = CombineBoard(view, lobby, pack, state, redraw, key);
         combine.Margin = new Thickness(0, 8, 0, 0);
         sell.Children.Add(combine);
@@ -128,8 +120,19 @@ internal static partial class RogueScreens
         stack.Children.Add(board);
     }
 
+    /// <summary>Task 7.1: puts the open question of a deal over the page on show. A page drawn again (a friend bought something) asks it again, so it does not vanish unanswered.</summary>
+    private static void AskAgain(CoopNodeState state)
+    {
+        if (state.Question is not { } open || state.Page is not { } page) return;
+        Sketch.Ask(page.Over, open.Title, open.Words, open.Yes, "Keep it", answered: yes =>
+        {
+            state.Question = null;
+            open.Answered(yes);
+        });
+    }
+
     /// <summary>The cards of one list of offers; each Buy board is one exact offer: its tab ("school", "universal", "other" or "flat") and its place in that tab's list (<see cref="Lobby.BuySpell(string, int)"/>).</summary>
-    private static WrapPanel SpellShelf(RogueRun me, IReadOnlyList<BazaarOffer> offers, string tab, Lobby lobby, Func<string, ActionButton, ActionButton> key, double scale)
+    private static WrapPanel SpellShelf(RogueRun me, IReadOnlyList<BazaarOffer> offers, string tab, Lobby lobby, CoopNodeState state, Func<string, ActionButton, ActionButton> key, double scale)
     {
         var shelf = new WrapPanel();
         for (int i = 0; i < offers.Count; i++)
@@ -138,7 +141,7 @@ internal static partial class RogueScreens
             int at = i;
             var column = new StackPanel { Margin = new Thickness(2, 0, 2, 4) };
             column.Children.Add(RunParts.Card(offer.Spell, me.Level, scale));
-            var buy = key($"Buy_{tab}_{i}", PageParts.Button($"Buy {offer.Price}", () => lobby.BuySpell(tab, at)));
+            var buy = key($"Buy_{tab}_{i}", PageParts.Button($"Buy {offer.Price}", () => lobby.BuySpell(tab, at, state.CardsTo)));
             buy.HorizontalAlignment = HorizontalAlignment.Center;
             buy.SetReason(me.Gold < offer.Price ? $"It costs {offer.Price} gold." : null);
             column.Children.Add(buy);
@@ -148,11 +151,11 @@ internal static partial class RogueScreens
         return shelf;
     }
 
-    /// <summary>One piece for sale: its solo tile with a Buy board at the stock's price (<see cref="Lobby.BuyGear"/>) and its stats on hover. A discount piece says what it was.</summary>
-    private static Element GearOffer(RogueRun me, string id, int price, ContentPack pack, Lobby lobby, Func<string, ActionButton, ActionButton> key, int? was = null)
+    /// <summary>One piece for sale: its solo tile with a Buy board at the stock's price (<paramref name="buyIt"/>) and its stats on hover. A discount piece says what it was.</summary>
+    private static Element GearOffer(RogueRun me, string id, int price, ContentPack pack, Action<string> buyIt, Func<string, ActionButton, ActionButton> key, int? was = null)
     {
         var piece = pack.GearById(id);
-        var buy = Small(key($"BuyGear_{id}", PageParts.Button($"Buy {price}", () => lobby.BuyGear(id))));
+        var buy = Small(key($"BuyGear_{id}", PageParts.Button($"Buy {price}", () => buyIt(id))));
         buy.SetReason(me.Gold >= price ? null : $"It costs {price} gold.");
         var tile = RunParts.GearTile(piece, pack, buy, lines: 1, width: 205);
         RunParts.GearTip(tile, piece, pack);
@@ -166,22 +169,23 @@ internal static partial class RogueScreens
     }
 
     /// <summary>The Gear tab: the two rows the stock holds (this level's row, then the next up) and the discount pieces under them, each at the price in <see cref="BazaarStock.GearOffers"/>.</summary>
-    private static Element GearShelf(RogueRun me, BazaarStock shop, Lobby lobby, ContentPack pack, Func<string, ActionButton, ActionButton> key)
+    private static Element GearShelf(RogueRun me, BazaarStock shop, Action<string> buyIt, ContentPack pack, Element tick, Func<string, ActionButton, ActionButton> key)
     {
         var stack = new StackPanel();
+        if (shop.Gear.Count > 0) stack.Children.Add(tick);
         int PriceOf(string id) => shop.GearOffers.FirstOrDefault(o => o.Id == id)?.Price ?? RunGear.Price(pack.GearById(id));
         foreach (var ids in new[] { shop.GearRow1, shop.GearRow2 })
         {
             if (ids.Count == 0) continue;
             var row = new WrapPanel();
-            foreach (var id in ids) row.Children.Add(GearOffer(me, id, PriceOf(id), pack, lobby, key));
+            foreach (var id in ids) row.Children.Add(GearOffer(me, id, PriceOf(id), pack, buyIt, key));
             stack.Children.Add(row);
         }
         if (shop.GearDiscount.Count > 0)
         {
             stack.Children.Add(CoopHead("Discount", 17, 6));
             var sale = new WrapPanel();
-            foreach (var one in shop.GearDiscount) sale.Children.Add(GearOffer(me, one.Id, one.Price, pack, lobby, key, RunGear.Price(pack.GearById(one.Id))));
+            foreach (var one in shop.GearDiscount) sale.Children.Add(GearOffer(me, one.Id, one.Price, pack, buyIt, key, RunGear.Price(pack.GearById(one.Id))));
             stack.Children.Add(sale);
         }
         if (shop.Gear.Count == 0) stack.Children.Add(RunParts.Words("No gear on the shelves.", 16, PageParts.Quiet));
@@ -194,9 +198,10 @@ internal static partial class RogueScreens
     {
         var options = Bazaar.CombineOptions(view.Me, pack);
         var panel = new StackPanel();
-        var current = state.CombineDest ?? Runs.DefaultDestination(false);
+        var current = state.CombineDest ?? state.CardsTo;
         panel.Children.Add(CoopHead("Combine cards (free)"));
         panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of the same card (A) combine into its B or C version.", 14, PageParts.Quiet, 4));
+        if (view.NodeKind == EventKind.Campfire && view.Said.Length > 0) panel.Children.Add(RunParts.Words(view.Said, 15, Palette.Gold, 4));          // [task 7.8] a bazaar says it at its top
         if (options.Count == 0)
         {
             panel.Children.Add(RunParts.Words($"You have no {Bazaar.CombineCopies} copies yet.", 15, PageParts.Quiet));
@@ -220,7 +225,7 @@ internal static partial class RogueScreens
         {
             var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
             string upgrade = option.Upgrade.Id;
-            var btn = Small(key($"Combine_{upgrade}", PageParts.Button("Combine", () => lobby.Combine(upgrade, state.CombineDest ?? Runs.DefaultDestination(false)))));
+            var btn = Small(key($"Combine_{upgrade}", PageParts.Button("Combine", () => lobby.Combine(upgrade, state.CombineDest ?? state.CardsTo))));
             DockPanel.SetDock(btn, Dock.Right);
             line.Children.Add(btn);
             string label = option.Upgrade.FullName;
@@ -236,14 +241,12 @@ internal static partial class RogueScreens
     {
         var me = view.Me;
         string? chosen = state.Chosen.GetValueOrDefault("campfire");
-        var node = me.At is int at ? me.Map.Nodes.FirstOrDefault(n => n.Id == at) : null;
         string numbers = "", reach = "";
-        if (node is not null && chosen is null)
+        if (view.Node is { } node && chosen is null)
         {
             var rest = RunEvents.Rest(me, node);
             numbers = RunWords.RestGives(me, rest.Run, pack);
-            var train = RunEvents.Strengthen(me, node, Runs.EliteXp(node.Level), RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn);
-            reach = $"+{RunEvents.StrengthenElites * Runs.EliteXp(node.Level)} XP." + (train.LevelsReached.Count == 0 ? "" : $" You reach level {train.LevelsReached[^1]}.");
+            reach = RunWords.StrengthenGives(me, node, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn);
         }
         ActionButton Choice(string id, string text, bool strengthen, bool primary)
         {
@@ -274,7 +277,7 @@ internal static partial class RogueScreens
         }
         var options = new WrapPanel();
         options.Children.Add(Option("Rest", RunWords.RestLead, numbers, Choice("CampRest", "Rest", strengthen: false, primary: true)));
-        options.Children.Add(Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.", reach, Choice("CampStrengthen", "Strengthen", strengthen: true, primary: false)));
+        options.Children.Add(Option("Strengthen", RunWords.StrengthenLead, reach, Choice("CampStrengthen", "Strengthen", strengthen: true, primary: false)));
         stack.Children.Add(options);
         stack.Children.Add(RunParts.Board(CombineBoard(view, lobby, pack, state, redraw, key), new Thickness(0, 6, 0, 0)));      // combining is free and does not use up the fire's choice
     }

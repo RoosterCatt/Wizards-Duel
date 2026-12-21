@@ -36,6 +36,8 @@ internal sealed class RunEventPage : ScreenPage
     private int _rerolls;
     private bool _potionBought;                 // the full-health potion is one a visit, gone across rerolls once bought (P1 note 8)
     private string _bazaarTab = "Gear";         // E4a-tabs: the tab shown (Gear / School / Universal / Other); kept across the page's rebuilds
+    private SellTab _sellTab;                   // task 7.1: the open tab of the sell list; kept across the page's rebuilds, as is the place of the sell board
+    private ScrollViewer? _sellScroll;
     private bool _tabbed;                       // E4a-tabs: the stock has the three spell tabs (a pool file); once seen, the page keeps its tabs for the visit
     private IReadOnlyDictionary<string, IReadOnlyList<string>> _gearRows = new Dictionary<string, IReadOnlyList<string>>();
     private string _note = "";
@@ -105,7 +107,7 @@ internal sealed class RunEventPage : ScreenPage
     private readonly Boon? _boon;               // [E9] the competitive run's active boon (null = a solo run: every call below is then the one it always was)
 
     /// <param name="boon">[E9, competitive] The active boon: it scales the bazaar's spell prices, the campfire's rest and the fights this page seats (the same optional <see cref="Boon"/> the Play functions take). Null = solo, unchanged.</param>
-    /// <param name="stash">[items 10 and 11] A solo run: its bazaars have the gold stash. Online runs leave it off.</param>
+    /// <param name="stash">[items 10 and 11] The bazaar has the gold stash: every run of the game, alone or [task 7.8] with others.</param>
     public RunEventPage(RogueRun run, MapNode node, ContentPack pack, Boon? boon = null, bool stash = false)
     {
         (_run, _node, _pack, _boon) = (run, node, pack, boon);
@@ -236,14 +238,15 @@ internal sealed class RunEventPage : ScreenPage
                 ShowStory(outcome);
                 break;
             default:
+                var fight = RunDuels.ForMystery(_run, node, _pack, outcome, _boon);
                 string words = outcome.Kind switch
                 {
                     MysteryKind.PvP => $"A wizard of level {outcome.WizardLevel} challenges you to a duel.",
                     MysteryKind.Team => $"A team fight, {outcome.TeamSize} against {outcome.TeamSize}. Computer wizards stand at your side.",
-                    MysteryKind.Ambush => $"An ambush! {outcome.Enemies} enemies leap out at you. They are weaker than usual, and slow to gather pips.",
+                    MysteryKind.Ambush => RunWords.Ambush(fight.Plan),
                     _ => "A miniboss blocks the road.",
                 };
-                ShowFight("Mystery", words, RunDuels.ForMystery(_run, node, _pack, outcome, _boon), EventKind.Mystery);
+                ShowFight("Mystery", words, fight, EventKind.Mystery);
                 break;
         }
     }
@@ -270,7 +273,7 @@ internal sealed class RunEventPage : ScreenPage
             b.Padding = new Thickness(30, 28, 30, 30);
             choices.Children.Add(b);
         }
-        var surprise = PageParts.Text("You find out what it gives when you choose.", 16, PageParts.Quiet, 0);
+        var surprise = PageParts.Text(RunWords.StorySurprise, 16, PageParts.Quiet, 0);
         surprise.Margin = new Thickness(0, 6, 0, 0);
         choices.Children.Add(surprise);
         Show(RunParts.Standard(_run, _pack, EventKind.Mystery, story.Title, story.Intro, choices, place: VerticalAlignment.Top), "Mystery: a story");
@@ -615,7 +618,7 @@ internal sealed class RunEventPage : ScreenPage
             RunWords.RestGives(_run, rest.Run, _pack), restButton);
         var trainButton = BigNamed("CampStrengthen", "Strengthen", () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps)), primary: false);
         trainButton.Margin = new Thickness(0);
-        var trainBoard = Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.",
+        var trainBoard = Option("Strengthen", RunWords.StrengthenLead,
             $"+{xp} XP.{reach}", trainButton);
         var options = new Grid();
         options.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
@@ -697,14 +700,7 @@ internal sealed class RunEventPage : ScreenPage
     }
 
     /// <summary>What the chest's XP reached, for its page (E2/U8): the last level, and the card picks that come after the gear (only the levels the website's "reward every N levels" counts, E10). Empty when no level was reached.</summary>
-    private string ChestReach()
-    {
-        if (_chest is null || _chest.Step.LevelsReached.Count == 0) return "";
-        // [E10] Only promise the card picks that really come: the website's "reward every N levels" can skip some (the same count RunRewards.For uses).
-        int picks = RunRewards.LevelUpPickCount(_chest.Step.LevelsReached, PoolLevelUps);
-        string reach = $" You reach level {_chest.Step.LevelsReached[^1]}";
-        return picks == 0 ? reach + "." : reach + (picks == 1 ? ": a card pick comes after the gear." : ": card picks come after the gear.");
-    }
+    private string ChestReach() => _chest is null ? "" : RunWords.ChestReach(_chest.Step, PoolLevelUps);
 
     /// <summary>[E10] The level-up settings of the pool file this page's pack carries (solo); a pack without them (online, no file) gives the built-in rules.</summary>
     private LevelUps PoolLevelUps => RunPools.Of(_pack)?.LevelUps ?? LevelUps.BuiltIn;
@@ -754,29 +750,21 @@ internal sealed class RunEventPage : ScreenPage
         ShowBazaar();
     }
 
+    /// <summary>Task 7.1: sells a copy out of the pile of the open tab (<see cref="SellList.Sell"/> decides, and refuses the last card of the deck); one that comes out of the deck is asked about first (answered later, in the callback).</summary>
     internal void Sell(string spellId)
     {
         if (_pack.AnySpell(spellId) is not { } spell) return;
-        if (Runs.FreeCopies(_run, spellId) < 1) { SellFromDeck(spell); return; }          // N-bazaar item 3: no free copy left, so the one sold is a copy out of the deck (asks first)
-        var deal = Bazaar.Sell(_run, spell, _pack);
-        _note = deal.Ok ? $"You sold {spell.Name} for {Bazaar.SpellSellPrice(_run, _pack, spell)} gold." : deal.Why ?? "";
-        if (deal.Ok) _run = deal.Run;
-        ShowBazaar();
-    }
-
-    /// <summary>N-bazaar item 3: sells a copy that sits in the deck. <see cref="Bazaar.SellFromDeck"/> decides (and refuses the last card of the deck); a sale that can go is asked about first ("This takes it out of your deck."; answered later, in the callback).</summary>
-    private void SellFromDeck(Spell spell)
-    {
-        var deal = Bazaar.SellFromDeck(_run, _pack, spell);
+        var deal = SellList.Sell(_run, _pack, spell, _sellTab);
         if (!deal.Ok) { _note = deal.Why ?? ""; ShowBazaar(); return; }
-        int price = Bazaar.SpellSellPrice(_run, _pack, spell);
-        Sketch.Ask(Over, "Sell", $"Sell {spell.Name} for {price} gold? This takes it out of your deck.", "Sell", "Keep it", answered: yes =>
+        bool fromDeck = SellList.AsksFirst(_sellTab);
+        void Sold()
         {
-            if (!yes) return;
+            _note = $"You sold {spell.Name} for {Bazaar.SpellSellPrice(_run, _pack, spell)} gold{(fromDeck ? ", out of your deck" : "")}.";
             _run = deal.Run;
-            _note = $"You sold {spell.Name} for {price} gold, out of your deck.";
             ShowBazaar();
-        });
+        }
+        if (fromDeck) Sketch.Ask(Over, "Sell", SellList.Question(_run, _pack, spell), "Sell", "Keep it", answered: yes => { if (yes) Sold(); });
+        else Sold();
     }
 
     internal void BuyGear(string gearId)
@@ -814,7 +802,7 @@ internal sealed class RunEventPage : ScreenPage
         if (!deal.Ok) { _note = deal.Why ?? ""; ShowBazaar(); return; }
         var piece = _pack.GearById(gearId);
         int price = Bazaar.GearSellPrice(RunGear.Price(piece));
-        Sketch.Ask(Over, "Sell", $"Take off {piece.Name} and sell it for {price} gold?", "Sell", "Keep it", answered: yes =>
+        Sketch.Ask(Over, "Sell", SellList.WornQuestion(piece), "Sell", "Keep it", answered: yes =>
         {
             if (!yes) return;
             _run = deal.Run;
@@ -837,7 +825,7 @@ internal sealed class RunEventPage : ScreenPage
     {
         int before = _run.Stashed;
         _run = RunBank.PutIn(_run, gold);
-        _note = $"You put {_run.Stashed - before} gold in your stash.";
+        _note = RunWords.PutInStash(_run.Stashed - before);
         ShowBazaar();
     }
 
@@ -845,15 +833,16 @@ internal sealed class RunEventPage : ScreenPage
     {
         int before = _run.Gold;
         _run = RunBank.TakeBack(_run, _stashedBefore);
-        _note = $"You took {_run.Gold - before} gold back.";
+        _note = RunWords.TookFromStash(_run.Gold - before);
         ShowBazaar();
     }
 
-    private StackPanel StashPanel(List<(string Id, ActionButton Button)> buttons)
+    /// <summary>The stash of a bazaar, in a solo page and [task 7.8] in the page of a party: what is in it and the boards that move gold.</summary>
+    internal static StackPanel StashPanel(RogueRun run, int stashedBefore, Action<int> put, Action back, Action<string, ActionButton> named)
     {
         var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         panel.Children.Add(PageParts.Text(RunBankText.StashTitle, 19, Palette.Paper, 2, bold: true));
-        panel.Children.Add(RunParts.Words(RunBankText.StashedLine(_run.Stashed), 16, Palette.Gold, 2));
+        panel.Children.Add(RunParts.Words(RunBankText.StashedLine(run.Stashed), 16, Palette.Gold, 2));
         panel.Children.Add(RunParts.Words(RunBankText.StashSafe, 14, PageParts.Quiet, 6));
         var row = new WrapPanel();
         void Add(string text, string id, Action click, string? whyNot)
@@ -863,12 +852,12 @@ internal sealed class RunEventPage : ScreenPage
             b.Padding = new Thickness(10, 3, 10, 4);
             b.Margin = new Thickness(0, 0, 6, 4);
             b.SetReason(whyNot);
-            buttons.Add((id, b));
+            named(id, b);
             row.Children.Add(b);
         }
-        foreach (int gold in new[] { 10, 50 }) Add($"+ {gold}", $"StashPut_{gold}", () => PutInStash(gold), _run.Gold >= gold ? null : $"You have {_run.Gold} gold.");
-        Add("All", "StashPutAll", () => PutInStash(_run.Gold), _run.Gold > 0 ? null : "You have no gold.");
-        Add("Take back", "StashBack", TakeBackStash, _run.Stashed > _stashedBefore ? null : "You put nothing in at this bazaar.");
+        foreach (int gold in new[] { 10, 50 }) Add($"+ {gold}", $"StashPut_{gold}", () => put(gold), run.Gold >= gold ? null : $"You have {run.Gold} gold.");
+        Add("All", "StashPutAll", () => put(run.Gold), run.Gold > 0 ? null : "You have no gold.");
+        Add("Take back", "StashBack", back, run.Stashed > stashedBefore ? null : "You put nothing in at this bazaar.");
         panel.Children.Add(row);
         return panel;
     }
@@ -898,18 +887,11 @@ internal sealed class RunEventPage : ScreenPage
     {
         if (_pack.AnySpell(upgradeId) is not { } upgrade) return;
         var deal = Bazaar.Combine(_run, upgrade, _pack, CombineDestination);
-        _note = deal.Ok ? $"You combined {Bazaar.CombineCopies} cards into {upgrade.FullName}." + Stays(deal.Run, upgrade) : deal.Why ?? "";
+        _note = deal.Ok ? RunWords.Combined(deal.Run, upgrade, CombineDestination) : deal.Why ?? "";
         if (deal.Ok) _run = deal.Run;
         ShowEvent();
     }
 
-    /// <summary>Words for a combined card that did not reach the pile the player chose (its limits), else nothing.</summary>
-    private string Stays(RogueRun after, Spell upgrade)
-    {
-        if (CombineDestination == CardDestination.Collection || after.Deck is not { } deck) return "";
-        bool treasure = CombineDestination == CardDestination.Treasure;
-        return DeckRules.Copies(deck, upgrade.Id, treasure) > 0 ? "" : $" It stays in your collection: the {(treasure ? "treasure pile" : "main deck")} has no room for it.";
-    }
 
     /// <summary>The page the player is on: the campfire or the bazaar (a question mark that turned into one is that from then on).</summary>
     private void ShowEvent() { if (_node.Kind == EventKind.Campfire) ShowCampfire(_heading); else ShowBazaar(); }
@@ -982,6 +964,18 @@ internal sealed class RunEventPage : ScreenPage
     {
         if (!BazaarTabs.Any(t => t.Name == name)) return;
         _bazaarTab = name;
+        ShowBazaar();
+    }
+
+    /// <summary>The open tab of the sell list (task 7.1).</summary>
+    internal SellTab SellTabShown => _sellTab;
+
+    /// <summary>The scrolled part of the sell board, for a test.</summary>
+    internal ScrollViewer? SellScroll => _sellScroll;
+
+    internal void ChooseSellTab(SellTab tab)
+    {
+        _sellTab = tab;
         ShowBazaar();
     }
 
@@ -1178,7 +1172,7 @@ internal sealed class RunEventPage : ScreenPage
         main.Children.Add(new ScrollViewer { Content = shop });      // a long name that wraps pushes the shelves down: they scroll, not get cut off
 
         var sell = new StackPanel();
-        if (_hasStash) sell.Children.Add(StashPanel(buttons));
+        if (_hasStash) sell.Children.Add(StashPanel(_run, _stashedBefore, PutInStash, TakeBackStash, (id, b) => buttons.Add((id, b))));
         var editDeck = PageParts.Button("Edit deck", EditDeck);          // U31: the same deck editor as the backpack's; a card taken out of the deck is sold below
         editDeck.FontSize = 15;
         editDeck.Padding = new Thickness(10, 3, 10, 4);
@@ -1189,78 +1183,11 @@ internal sealed class RunEventPage : ScreenPage
         var combine = CombinePanel(withNote: false);
         combine.Margin = new Thickness(0, 4, 0, 10);          // above the sell lists: deck cards make those long, and a combine is easy to miss
         sell.Children.Add(combine);
-        sell.Children.Add(PageParts.Text("Sell your cards", 19, Palette.Paper, 4, bold: true));
-        var owned = Bazaar.SellRows(_run, _pack);          // N-bazaar item 3: a card with a free copy, or one in the deck that may go (never the last card of the deck)
-        if (owned.Count == 0) sell.Children.Add(RunParts.Words("You have no card to sell.", 15, PageParts.Quiet));
-        foreach (var row in owned)
-        {
-            var spell = row.Spell;
-            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-            string captured = spell.Id;
-            var btn = PageParts.Button($"Sell {Bazaar.SpellSellPrice(_run, _pack, spell)}", () => Sell(captured));
-            btn.FontSize = 15;
-            btn.Padding = new Thickness(10, 3, 10, 4);
-            DockPanel.SetDock(btn, Dock.Right);
-            line.Children.Add(btn);
-            buttons.Add(($"BazaarSell_{spell.Id}", btn));
-            var label = PageParts.Text(row.Label, 16, Palette.Paper);
-            label.TextWrapping = TextWrapping.Wrap;                         // wraps, never cut with dots: the "(M in deck)" at its end is what it is there to say
-            label.VerticalAlignment = VerticalAlignment.Center;
-            label.Margin = new Thickness(0, 0, 8, 0);
-            line.Children.Add(label);
-            CardBrowser.ShowCardOnHover(line, spell, _run.Level);          // U1: the whole card while the mouse rests on the line
-            sell.Children.Add(line);
-        }
-        var wornPieces = RunGear.Worn(_run, _pack);
-        if (wornPieces.Count > 0)
-        {
-            // N-bazaar item 4a: the worn pieces, each with a Sell that asks first and takes it off.
-            var wearHead = PageParts.Text("You wear", 19, Palette.Paper, 4, bold: true);
-            wearHead.Margin = new Thickness(0, 10, 0, 4);
-            sell.Children.Add(wearHead);
-            foreach (var piece in wornPieces)
-            {
-                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-                string captured = piece.Id;
-                var btn = PageParts.Button($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", () => SellWorn(captured));
-                btn.FontSize = 15;
-                btn.Padding = new Thickness(10, 3, 10, 4);
-                DockPanel.SetDock(btn, Dock.Right);
-                line.Children.Add(btn);
-                buttons.Add(($"BazaarSellWorn_{piece.Id}", btn));
-                line.Children.Add(RunParts.GearIcon(piece, 32));
-                var name = PageParts.Text(piece.Name, 16, Palette.Paper);
-                name.TextWrapping = TextWrapping.Wrap;                      // wraps: a worn set's names all start alike, so a cut name would not tell them apart
-                name.VerticalAlignment = VerticalAlignment.Center;
-                name.Margin = new Thickness(0, 0, 8, 0);
-                line.Children.Add(name);
-                RunParts.GearTip(line, piece, _pack);                       // the same hover as the bag lines: its stats while the mouse rests on the line
-                sell.Children.Add(line);
-            }
-        }
-        if (_run.GearBag.Count > 0)
-        {
-            var head = PageParts.Text("Sell your gear", 19, Palette.Paper, 4, bold: true);
-            head.Margin = new Thickness(0, 10, 0, 4);
-            sell.Children.Add(head);
-            foreach (var id in _run.GearBag)
-            {
-                var piece = _pack.GearById(id);
-                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-                string captured = id;
-                var btn = PageParts.Button($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", () => SellGear(captured));
-                btn.FontSize = 15;
-                btn.Padding = new Thickness(10, 3, 10, 4);
-                DockPanel.SetDock(btn, Dock.Right);
-                line.Children.Add(btn);
-                buttons.Add(($"BazaarSellGear_{id}", btn));
-                line.Children.Add(RunParts.GearIcon(piece, 32));
-                line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(piece.Name, 16, Palette.Paper), piece.Name, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
-                RunParts.GearTip(line, piece, _pack);                       // U1: its stats while the mouse rests on the line
-                sell.Children.Add(line);
-            }
-        }
-        var sellBoard = RunParts.Board(new ScrollViewer { Content = sell });
+        sell.Children.Add(SellTabs(_run, _pack, _sellTab, ChooseSellTab, spell => Sell(spell.Id), piece => SellGear(piece.Id), piece => SellWorn(piece.Id), (id, b) => buttons.Add((id, b))));
+        double at = _sellScroll?.VerticalOffset ?? 0;
+        _sellScroll = new ScrollViewer { Content = sell };
+        _sellScroll.ScrollToVerticalOffset(at);
+        var sellBoard = RunParts.Board(_sellScroll);
         Grid.SetColumn(sellBoard, 1);
         main.Children.Add(sellBoard);
         Show(RunParts.Stage(root, 1440, 780));
@@ -1268,5 +1195,53 @@ internal sealed class RunEventPage : ScreenPage
         _buttons["BazaarLeave"] = leave;
         if (buyPotion is not null) _buttons["BazaarPotion"] = buyPotion;
         foreach (var (id, button) in buttons) _buttons[id] = button;
+    }
+
+    /// <summary>Task 7.1: the sell list with its four tabs, for the solo bazaar and the one with others; <paramref name="named"/> gets each board with its id. What stands in it comes from <see cref="SellList"/>.</summary>
+    internal static StackPanel SellTabs(RogueRun run, ContentPack pack, SellTab open, Action<SellTab> choose, Action<Spell> sell, Action<Gear> sellGear, Action<Gear> sellWorn, Action<string, ActionButton> named)
+    {
+        var list = new StackPanel();
+        list.Children.Add(PageParts.Text(SellList.Heading, 19, Palette.Paper, 4, bold: true));
+        var tabs = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        foreach (var tab in SellList.Tabs)
+        {
+            var button = PageParts.Button(SellList.TabText(run, pack, tab), () => choose(tab));
+            (button.FontSize, button.Padding, button.Margin, button.Picked) = (15, new Thickness(9, 3, 9, 4), new Thickness(0, 0, 6, 6), tab == open);
+            named($"BazaarSellTab_{tab}", button);
+            tabs.Children.Add(button);
+        }
+        list.Children.Add(tabs);
+        void Line(string id, int price, string text, Action press, Action<DockPanel> tip, Element? icon = null)
+        {
+            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var btn = PageParts.Button($"Sell {price}", press);
+            btn.FontSize = 15;
+            btn.Padding = new Thickness(10, 3, 10, 4);
+            btn.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(btn, Dock.Right);
+            line.Children.Add(btn);
+            named(id, btn);
+            if (icon is not null) line.Children.Add(icon);
+            var words = PageParts.Text(text, 16, Palette.Paper);
+            words.TextWrapping = TextWrapping.Wrap;                         // wraps: a set's names all start alike, so a cut name would not tell them apart
+            words.VerticalAlignment = VerticalAlignment.Center;
+            words.Margin = new Thickness(0, 0, 8, 0);
+            line.Children.Add(words);
+            tip(line);          // U1: the whole card, or the stats of the piece, while the mouse rests on the line
+            list.Children.Add(line);
+        }
+        if (SellList.Count(run, pack, open) == 0) list.Children.Add(RunParts.Words(SellList.Empty(run, open), 15, PageParts.Quiet));
+        else if (open == SellTab.Gear)
+        {
+            foreach (var kind in SellList.Gear(run, pack).GroupBy(g => g.Worn))
+            {
+                list.Children.Add(PageParts.Text(kind.Key ? "You wear" : "In your bag", 17, PageParts.Quiet, 4));
+                foreach (var (piece, worn, price) in kind)
+                    Line($"{(worn ? "BazaarSellWorn" : "BazaarSellGear")}_{piece.Id}", price, piece.Name, () => (worn ? sellWorn : sellGear)(piece), line => RunParts.GearTip(line, piece, pack), RunParts.GearIcon(piece, 32));
+            }
+        }
+        else foreach (var row in Bazaar.SellRows(run, pack, open))
+            Line($"BazaarSell_{row.Spell.Id}", Bazaar.SpellSellPrice(run, pack, row.Spell), row.Label, () => sell(row.Spell), line => CardBrowser.ShowCardOnHover(line, row.Spell, run.Level));
+        return list;
     }
 }

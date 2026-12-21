@@ -76,7 +76,7 @@ public sealed class RogueCoopSeatingTests
         var members = Enumerable.Range(0, party).Select(i => P(RunOf("storm", 25), $"P{i}")).ToArray();
         var plan = RunCoop.CoopForMystery(members, node, Pack, outcome);
 
-        Assert.Equal(party, plan.Plan.SideA.Count);                         // the whole party on side A
+        Assert.Equal(kind == MysteryKind.Team ? Math.Max(party, baseCount) : party, plan.Plan.SideA.Count);     // the whole party on side A, and in a team duel the teammates a solo player has (user 2026-12-21)
         Assert.Equal(expectedEnemies, plan.Plan.SideB.Count);               // control: the hand-worked scaled count
         Assert.Equal(kind == MysteryKind.PvP ? DuelFormat.PvPAlternating : DuelFormat.PvE, plan.Plan.Format);
         // The enemy level is the plan level: the wizard's level for PvP (22, not the node's 25), the node's level for a PvE fight.

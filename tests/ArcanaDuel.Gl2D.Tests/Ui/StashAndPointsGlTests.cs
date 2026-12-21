@@ -164,12 +164,12 @@ public sealed class StashAndPointsGlTests : IDisposable
     {
         var router = Router();
         var start = StartWith(router, fights: 47, gold: 90);                    // 235 points
-        Assert.Contains("You have 235 points", start.PointsWords.Text);
+        Assert.Contains("You have 235 points", start.UpgradesPanel.PointsWords.Text);
         start.ChooseSchool("ice");
-        start.GearPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
-        start.CardsPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
-        ClickElement(router, start.GoldMore);
-        ClickElement(router, start.GoldMore);
+        start.UpgradesPanel.GearPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
+        start.UpgradesPanel.CardsPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
+        ClickElement(router, start.UpgradesPanel.GoldMore);
+        ClickElement(router, start.UpgradesPanel.GoldMore);
         Assert.Equal(new RunUpgrades(true, true, 50), start.Upgrades);
         ClickButton(router, "Start the run");
 
@@ -198,8 +198,8 @@ public sealed class StashAndPointsGlTests : IDisposable
     {
         var router = Router();
         var start = StartWith(router, fights: 20, gold: 60);
-        start.GearPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
-        ClickElement(router, start.GoldMost);
+        start.UpgradesPanel.GearPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
+        ClickElement(router, start.UpgradesPanel.GoldMost);
         ClickButton(router, "Start the run");
         Expect<StartGearPage>(router, AppRouter.Route.RunReward);
         router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape));
@@ -213,7 +213,7 @@ public sealed class StashAndPointsGlTests : IDisposable
     {
         var router = Router();
         var start = StartWith(router, fights: 20, gold: 0);
-        start.CardsPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
+        start.UpgradesPanel.CardsPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
         ClickButton(router, "Start the run");
         TakePack(router);
         Store.Spend(Saved, new RunUpgrades(Cards: true), 1, out bool paid);
@@ -245,7 +245,7 @@ public sealed class StashAndPointsGlTests : IDisposable
     }
 
     [Fact]
-    public void A_bazaar_of_a_solo_run_has_the_stash_and_an_online_one_has_not()
+    public void A_bazaar_of_a_run_has_the_stash_and_a_page_without_one_has_not()
     {
         var node = new MapNode(40, 5, 2, EventKind.Bazaar, 12, Array.Empty<int>());
         var run = Runs.New(7, "fire", 1, Pack) with { Gold = 70, Stashed = 40 };
@@ -289,6 +289,21 @@ public sealed class StashAndPointsGlTests : IDisposable
     });
 
     [Fact]
+    public void A_flee_the_computer_is_slow_to_answer_still_ends_on_the_map() => Quiet(() =>
+    {
+        var router = Router();
+        ToModes(router);
+        var run = Runs.New(11, "fire", 1, Pack) with { Level = 45, Health = 1000 };
+        while (First(run).Kind != EventKind.Boss) run = RunEvents.Finished(run, First(run));
+        Assert.True(router.Rogue.Save("Tester", run));
+        GoRogue(router);
+        EnterNode(Expect<RunMapPage>(router, AppRouter.Route.RunMap), First(run));
+        Expect<DuelScreen>(router, AppRouter.Route.Duel).FleeWait = TimeSpan.Zero;          // the end of the duel is never there in time
+        router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape));
+        Assert.True(Pump(router, () => router.CurrentRoute == AppRouter.Route.RunMap), "after the flee the map is shown");
+    });
+
+    [Fact]
     public void A_lost_run_pays_its_points_and_its_stash_and_says_so() => Quiet(() =>
     {
         var router = Router();
@@ -305,7 +320,7 @@ public sealed class StashAndPointsGlTests : IDisposable
 
         typeof(AppRouter).GetField("run", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(router, dying with { Seed = 12 });
         typeof(AppRouter).GetMethod("AbandonRun", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(router, null);
-        Assert.Contains("You have 30 points", Expect<RunStartPage>(router, AppRouter.Route.RunStart).PointsWords.Text);
+        Assert.Contains("You have 30 points", Expect<RunStartPage>(router, AppRouter.Route.RunStart).UpgradesPanel.PointsWords.Text);
         Assert.Equal((30, 160), (Saved.RunPoints, Saved.StashGold));            // a run ended from the backpack pays the same way
     });
 }

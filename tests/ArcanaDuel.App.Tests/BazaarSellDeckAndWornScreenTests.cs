@@ -54,14 +54,16 @@ public sealed class BazaarSellDeckAndWornScreenTests
     // ------------------------------------------------------------ item 3: a card in the deck
 
     [Fact]
-    public void ACardInTheDeck_IsListedWithHowManyAreInIt_AsksBeforeSelling_AndNoMeansNothingChanges() => Run(() =>
+    public void ACardInTheDeck_IsListedInTheMainDeckTabWithHowManyAreInIt_AsksBeforeSelling_AndNoMeansNothingChanges() => Run(() =>
     {
         var run = Fresh();
         string id = run.Deck!.Cards[0].SpellId;                       // a start card: in the deck, not in the collection
         var spell = Pack.Spell(id);
         int copies = InDeck(run, id);
         var page = Page(run);
-        Assert.Contains($"{spell.Name} x{copies} ({copies} in deck)", Words(page));          // the label: owned, and how many of them are in the deck
+        page.ChooseSellTab(SellTab.MainDeck);
+        Sta.Layout(page, 1280, 720);
+        Assert.Contains($"{spell.Name} x{copies}", Words(page));          // the label: owned, and how many of them are in the deck
         int price = Bazaar.SpellSellPrice(run, Pack, spell);
         Assert.Equal($"Sell {price}", Btn(page, $"BazaarSell_{id}").Content);                  // the existing price
 
@@ -79,7 +81,7 @@ public sealed class BazaarSellDeckAndWornScreenTests
         Assert.Equal(copies - 1, InDeck(page.Run, id));                                        // ... one copy out of the deck ...
         Assert.Equal(copies - 1, Runs.DeckPool(page.Run, page.Run.Deck!)[id]);                // ... and owned one less
         Sta.Layout(page, 1280, 720);
-        Assert.Contains($"{spell.Name} x{copies - 1} ({copies - 1} in deck)", Words(page));    // the row shows the new count
+        Assert.Contains($"{spell.Name} x{copies - 1}", Words(page));    // the row shows the new count
     });
 
     [Fact]
@@ -89,6 +91,8 @@ public sealed class BazaarSellDeckAndWornScreenTests
         var free = Pack.Spells.First(s => s.Level is not null && s.GoesInDecks && s.SchoolId == "fire" && s.VersionOf is null && InDeck(Fresh(), s.Id) == 0);
         var run = Runs.WithCards(Fresh(), new[] { free });
         var page = Page(run);
+        page.ChooseSellTab(SellTab.Collection);
+        Sta.Layout(page, 1280, 720);
         var asked = Answering(yes: true);
         Click(page, $"BazaarSell_{free.Id}");
         Assert.Empty(asked);
@@ -98,6 +102,8 @@ public sealed class BazaarSellDeckAndWornScreenTests
         string id = run.Deck!.Cards[0].SpellId;
         var one = run with { Deck = new Deck("d", "d", "fire", new[] { new DeckCard(id, 1) }), Collection = new Dictionary<string, int>() };
         var alone = Page(one);
+        alone.ChooseSellTab(SellTab.MainDeck);
+        Sta.Layout(alone, 1280, 720);
         Assert.False(Has(alone, $"BazaarSell_{id}"));
         asked = Answering(yes: true);
         alone.Sell(id);
@@ -106,6 +112,8 @@ public sealed class BazaarSellDeckAndWornScreenTests
         Assert.Equal(1, InDeck(alone.Run, id));
         // CONTROL: one more card in the deck and the row is there.
         var two = Page(one with { Deck = new Deck("d", "d", "fire", new[] { new DeckCard(id, 2) }) });
+        two.ChooseSellTab(SellTab.MainDeck);
+        Sta.Layout(two, 1280, 720);
         Assert.True(Has(two, $"BazaarSell_{id}"));
     });
 

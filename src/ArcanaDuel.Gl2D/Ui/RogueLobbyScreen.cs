@@ -27,6 +27,11 @@ public sealed class RogueLobbyScreen : LobbyPage
     private readonly TextBlock _about = PageParts.Text("", 17, Palette.Paper, 8);
     private readonly TextBlock _limit = PageParts.Text("", 15);
     private readonly StackPanel _players = new();
+    private readonly List<(int Floor, PickButton Pick)> _floors = new();      // [task 7.8] where the run starts, and what this player buys for it
+    private readonly TextBlock _floorLine = RunParts.Words("", 15, Palette.Paper, 0);
+    private readonly UpgradePanel _upgrades = new(narrow: true);
+    private readonly TextBlock _sitsOut = RunParts.Words(RunBankText.SitsOut, 15, PageParts.Quiet, 0);
+    private (int Points, int StashGold) _purse;
     private readonly TextBlock _hint = PageParts.Text("", 16);
     private readonly ActionButton _go;
     private readonly TextBlock _playersHead = PageParts.Text("Wizards", 20, Palette.Paper, 6, bold: true);
@@ -42,7 +47,17 @@ public sealed class RogueLobbyScreen : LobbyPage
         _resume = PageParts.Button("Resume the saved run", ResumeRun);
         _resume.Visibility = Visibility.Collapsed;
         _go = _host is not null ? PageParts.Button("Start the run", Start, primary: true) : PageParts.Button("", () => { }, primary: true);
+        _purse = lobby.Purse?.Holds ?? (0, 0);
         Build();
+        Refresh();
+    }
+
+    /// <summary>[task 7.8] Looks into the player's file again: what a run took out of it, or what was earned since.</summary>
+    internal void ReadPurse() => ShowPurse(_lobby.Purse?.Holds ?? (0, 0));
+
+    internal void ShowPurse((int Points, int StashGold) purse)
+    {
+        _purse = purse;
         Refresh();
     }
 
@@ -52,7 +67,10 @@ public sealed class RogueLobbyScreen : LobbyPage
 
     private void Start()
     {
-        if (_host!.StartRoguelike(_poolBytes?.Invoke()) is { } why) PageParts.Say(_hint, why);
+        if (_host!.StartRoguelike(_poolBytes?.Invoke()) is not { } why) return;
+        ReadPurse();
+        PageParts.Say(_hint, why);
+        if (why == RunBankText.YouCanNotPay) _upgrades.Note = why;          // the hint goes with the next news of the lobby
     }
 
     /// <summary>[F3/G20] Resumes the saved run (host only): Play rebuilds it from the saved runs of everybody seated and returns to the node each was at; when it cannot, the reason is the hint.</summary>
@@ -73,7 +91,7 @@ public sealed class RogueLobbyScreen : LobbyPage
         body.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
         body.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
 
-        var how = new StackPanel();
+        var how = new StackPanel { Margin = new Thickness(3, 0, 3, 0) };          // the frame of a board stands out a little, and the scroll part cuts it
         how.Children.Add(PageParts.Text("How to play", 20, Palette.Paper, 6, bold: true));
         var picks = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
         foreach (var (mode, text, tip) in new[]
@@ -91,14 +109,33 @@ public sealed class RogueLobbyScreen : LobbyPage
         how.Children.Add(picks);
         how.Children.Add(_about);
         how.Children.Add(_limit);
-        if (_host is null) how.Children.Add(PageParts.Text("The host chooses how it is played.", 14, PageParts.Quiet, 0).Above(8));
-        var left = RunParts.Board(how);
+        if (_host is null) how.Children.Add(PageParts.Text("The host chooses how it is played and the floor.", 14, PageParts.Quiet, 0).Above(8));
+
+        how.Children.Add(PageParts.Text(RunBankText.FloorTitle, 18, Sketch.Letters, 4, bold: true).Above(10));
+        var floors = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        foreach (var arc in Arcs.All)
+        {
+            var pick = new PickButton($"Floor {arc.Number}", 96, $"Level {arc.StartLevel} to {arc.EndLevel}.") { Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(8, 5, 8, 6) };
+            int floor = arc.Number;
+            pick.Tapped += () => PickFloor(floor);
+            _floors.Add((floor, pick));
+            floors.Children.Add(pick);
+        }
+        how.Children.Add(floors);
+        how.Children.Add(_floorLine);
+        var left = RunParts.Board(new ScrollViewer { Content = how });
         Grid.SetColumn(left, 0);
         body.Children.Add(left);
 
         var who = new DockPanel();
         DockPanel.SetDock(_playersHead, Dock.Top);
         who.Children.Add(_playersHead);
+        var buys = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        buys.Children.Add(_upgrades);
+        buys.Children.Add(_sitsOut);
+        DockPanel.SetDock(buys, Dock.Bottom);
+        who.Children.Add(buys);
+        _upgrades.Picked += () => _lobby.SetUpgrades(_upgrades.Upgrades);
         who.Children.Add(new ScrollViewer { Content = _players });
         var right = RunParts.Board(who);
         Grid.SetColumn(right, 1);
@@ -139,6 +176,13 @@ public sealed class RogueLobbyScreen : LobbyPage
 
     // ---- what changes ----
 
+    /// <summary>[task 7.8] The host's pick of the floor; a guest only looks, and a closed floor does nothing.</summary>
+    internal void PickFloor(int floor) { if (!_lobby.State.RulesLocked) _host?.SetStartFloor(floor); }
+    internal IReadOnlyList<(int Floor, PickButton Pick)> FloorButtons => _floors;
+    internal string FloorLine => _floorLine.Text;
+    /// <summary>What this player buys for the next run.</summary>
+    internal UpgradePanel Upgrades => _upgrades;
+
     /// <summary>The mode shown now (the host's pick), for a test.</summary>
     internal RoguelikeMode Mode => _lobby.State.Roguelike ?? RoguelikeMode.Competitive;
     internal string HintText => _hint.Text;
@@ -171,13 +215,34 @@ public sealed class RogueLobbyScreen : LobbyPage
 
         var roster = state.RunRoster(mode);
         PageParts.Say(_playersHead, $"Wizards in the run ({roster.Count})");
+        foreach (var (floor, pick) in _floors)
+        {
+            bool open = state.WhyNotFloor(mode, floor) is null;
+            pick.On = floor == state.StartFloor;
+            pick.Opacity = !open ? 0.4 : _host is null && !pick.On ? 0.6 : 1;
+        }
+        PageParts.Say(_floorLine, RunBankText.FloorLine(state, mode));
+        bool plays = roster.Any(p => p.Id == me.Id);
+        (_upgrades.Visibility, _sitsOut.Visibility) = plays ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
+        var take = me.Take ?? new RunUpgrades();
+        _upgrades.Set(_purse.Points, _purse.StashGold, state.StartFloor, take);
+        if (_upgrades.Upgrades != take) _lobby.SetUpgrades(_upgrades.Upgrades);          // the points went somewhere else since
+
         _players.Children.Clear();
         _names.Clear();
+        var plates = new Grid();          // two beside each other when they are many, so the upgrades fit under them
+        int columns = state.People.Count > 4 ? 2 : 1;
+        for (int c = 0; c < columns; c++) plates.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
         for (int i = 0; i < roster.Count; i++)
         {
-            _players.Children.Add(Plate(roster[i], i + 1, me));
+            if (i % columns == 0) plates.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var plate = Plate(roster[i], i + 1, me, narrow: columns > 1);
+            Grid.SetRow(plate, i / columns);
+            Grid.SetColumn(plate, i % columns);
+            plates.Children.Add(plate);
             _names.Add(roster[i].Name);
         }
+        _players.Children.Add(plates);
         var sitting = state.People.Where(p => roster.All(r => r.Id != p.Id)).ToArray();
         if (sitting.Length > 0)
         {
@@ -207,14 +272,14 @@ public sealed class RogueLobbyScreen : LobbyPage
     private static int RunContestMax => ArcanaDuel.Play.Roguelike.RunContest.MaxPlayers;
     private static int RunCoopMax => ArcanaDuel.Play.Roguelike.RunCoop.MaxPlayers;
 
-    private static Element Plate(LobbyPerson person, int number, LobbyPerson me)
+    private static Element Plate(LobbyPerson person, int number, LobbyPerson me, bool narrow)
     {
         var medal = SceneBackdrop.Medallion(person.School, 32);
         (medal.Margin, medal.VerticalAlignment) = (new Thickness(0, 0, 9, 0), VerticalAlignment.Center);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        string line1 = person.Name + (person.IsHost ? "  (host)" : "");
+        string line1 = person.Name + (person.IsHost && !narrow ? "  (host)" : "");
         words.Children.Add(new Trimmed(PageParts.Text("", 17, person.Id == me.Id ? Sketch.Letters : Palette.Paper, 0, bold: true), line1, 17 * PageParts.TextScale, true));
-        words.Children.Add(PageParts.Text(person.School is null ? "Random school" : $"{Palette.SchoolName(person.School)} wizard", 13, PageParts.Quiet, 0));
+        words.Children.Add(PageParts.Text((person.IsHost && narrow ? "Host. " : "") + (person.School is null ? "Random school" : $"{Palette.SchoolName(person.School)} wizard"), 13, PageParts.Quiet, 0));
         var count = PageParts.Text($"{number}.", 15, PageParts.Quiet, 0);
         (count.Width, count.VerticalAlignment) = (28, VerticalAlignment.Center);
         DockPanel.SetDock(count, Dock.Left);

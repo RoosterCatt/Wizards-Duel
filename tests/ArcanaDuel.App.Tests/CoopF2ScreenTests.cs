@@ -108,11 +108,53 @@ public sealed partial class CoopF2ScreenTests : IDisposable
 
     private static readonly IReadOnlyDictionary<int, int> NoEnds = new Dictionary<int, int>();
 
+    /// <summary>[task 7.9] Everybody presses Fight on the page before a "?" fight or a dungeon's fight.</summary>
+    private static void PassPages(RogueSession s)
+    {
+        if (s.Phase != RoguePhase.BeforeFight) return;
+        foreach (int id in s.PartyIds) s.LeaveNode(id);
+        s.PassGates();
+    }
+
+    /// <summary>[task 7.9] The first of what the room asks this player to choose, as a player presses it; the level card picks that follow are taken too.</summary>
+    private static void Choose(MainWindow w)
+    {
+        while (w.Content is RewardPickPage) TakeOffer(w);
+        if (w.MultiView!.OpenChoice is null) return;
+        string[] ids = w.MultiView.NodeKind switch
+        {
+            EventKind.Campfire => new[] { "CampRest" },
+            EventKind.Mystery => new[] { "Story_0" },
+            EventKind.Treasure => new[] { $"TakeGear_{w.MultiView.Chest!.GearPicks[0]}" },
+            _ => w.MultiView.DungeonPrize!.GearPicks.Where(l => l.Count > 0).Select(l => $"TakeGear_{l[0]}")
+                .Concat(w.MultiView.DungeonPrize.Packs.Take(1).Select(p => $"Pack_{p.Kind}")).Append("TakePrize").ToArray(),
+        };
+        foreach (string id in ids)
+        {
+            Sta.Layout((FrameworkElement)w.Content, 1280, 720);
+            if (Has((DependencyObject)w.Content, id)) Press(w, id);
+        }
+        Assert.True(Sta.Pump(() => w.MultiView!.OpenChoice is null, Wait), $"the choice is made: {w.MultiView!.NodeKind}, {w.MultiView.OpenChoice}, took {string.Join(",", w.MultiView.Took)}, wanted {string.Join(",", ids)}, {w.Content}");
+        Sta.Pump(() => false, TimeSpan.FromMilliseconds(120));
+        while (w.Content is RewardPickPage) TakeOffer(w);
+    }
+
+    /// <summary>[task 7.9] Presses Fight when this window stands on the page before a fight.</summary>
+    private static bool PressedFight(MainWindow w)
+    {
+        if (w.MultiView?.Phase != RoguePhase.BeforeFight || w.Content is not RogueBoardPage page) return false;
+        Sta.Layout(page, 1280, 720);
+        if (!Has(page, "EventFight") || !Btn(page, "EventFight").IsEnabled) return false;
+        Press(w, "EventFight");
+        return true;
+    }
+
     /// <summary>Enters a node on a local session the way the windows do (the same Play calls): a fight is won, a non-fight node is left by everybody and finished. False when the node needs more than that (a dungeon).</summary>
     private static bool Enter(RogueSession s, int nodeId)
     {
         foreach (int id in s.PartyIds) s.VotePath(id, nodeId);
         s.MoveTo(s.ResolvePath()!.Value);
+        PassPages(s);
         if (s.Phase == RoguePhase.Fighting)
         {
             if (s.FightingAt?.Kind == EventKind.Dungeon) return false;
@@ -129,7 +171,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
 
     /// <summary>A seed and a walk of node ids that ends at a node showing <paramref name="kind"/> (a bazaar, a chest ...). Every node before it is a fight the party wins or a node it leaves (the first row is always a fight).
     /// Worked out on local sessions with the same Play calls the windows make, so the windows then walk the very same road.</summary>
-    private static (int Seed, int[] Path) PathTo(MainWindow host, EventKind kind)
+    private static (int Seed, int[] Path) PathTo(MainWindow host, EventKind kind, Func<RogueView, bool>? also = null)
     {
         var roster = host.Lobby!.State.RunRoster(RoguelikeMode.Coop).Select(p => (p.Id, p.Name, (string?)p.School)).ToArray();
         RogueSession After(int seed, IEnumerable<int> prefix)
@@ -146,7 +188,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
                 var t = After(seed, prefix);
                 foreach (int p in t.PartyIds) t.VotePath(p, id);
                 t.MoveTo(t.ResolvePath()!.Value);
-                if (t.Phase == RoguePhase.AtNode && t.ViewFor(0).NodeKind == kind) return prefix.Append(id).ToArray();
+                if (t.Phase == RoguePhase.AtNode && t.ViewFor(0) is var there && there.NodeKind == kind && also?.Invoke(there) != false) return prefix.Append(id).ToArray();
             }
             if (depth >= 3) return null;
             foreach (int id in legal)
@@ -171,6 +213,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
             Vote(guest, path[i]);
             Assert.True(Sta.Pump(() => (host.Content is DuelScreen && guest.Content is DuelScreen)
                 || (host.Content is RogueBoardPage { Title: not "Your vote is in" } or RewardPickPage && guest.Content is RogueBoardPage { Title: not "Your vote is in" } or RewardPickPage), Wait), $"both windows are at node {path[i]}");
+            if (PressedFight(host) & PressedFight(guest)) Assert.True(Sta.Pump(() => host.Content is DuelScreen && guest.Content is DuelScreen, Wait), "the fight after its page");
             if (host.Content is DuelScreen)
             {
                 foreach (var w in new[] { host, guest }) w.Lobby!.RogueDone(new DuelStep.DuelOver(0, 3, false) { Before = w.Session!.View, After = w.Session.View });
@@ -183,6 +226,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
             // [F3 part 2, G10/G11/G15] A node that levels a wizard up shows that wizard's card picks before the node's own page: they are taken here, as a player takes them.
             foreach (var w in new[] { host, guest }) while (w.Content is RewardPickPage) TakeOffer(w);
             if (i == path.Length - 1) break;
+            foreach (var w in new[] { host, guest }) Choose(w);
             Press(host, "NodeLeave");
             Press(guest, "NodeLeave");
             Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait), "the party is back on the map");
@@ -487,6 +531,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
                 // The piece reaches the bag on this computer (the choice travelled and was applied) ...
                 Assert.True(Sta.Pump(() => host.MultiView!.Me.GearBag.Contains(chosen), Wait), "the piece is in the bag");
                 // ... and the page says so: the piece's button reads Taken, the others are off (one piece to a chest).
+                while (host.Content is RewardPickPage) TakeOffer(host);          // [task 7.9] the level picks follow the piece, as in a solo run
                 var after = Page<RogueBoardPage>(host);
                 Assert.Equal("Taken", Btn(after, $"TakeGear_{chosen}").Content);
                 Assert.False(Btn(after, $"TakeGear_{chosen}").IsEnabled);
@@ -498,6 +543,8 @@ public sealed partial class CoopF2ScreenTests : IDisposable
                 Assert.All(guest.MultiView!.Chest!.GearPicks, id => Assert.True(Btn(Page<RogueBoardPage>(guest), $"TakeGear_{id}").IsEnabled));      // (each wizard's chest is their own: the guest's pieces are the guest's)
 
                 // The rest of the page works: both press Move on, and the map comes back with the piece in the backpack (V9).
+                Assert.False(Btn(Page<RogueBoardPage>(guest), "NodeLeave").IsEnabled);          // [task 7.9] the guest has not chosen
+                foreach (var w in new[] { host, guest }) Choose(w);
                 Press(host, "NodeLeave");
                 Press(guest, "NodeLeave");
                 Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait), "the party is on the road again");
@@ -521,8 +568,8 @@ public sealed partial class CoopF2ScreenTests : IDisposable
                 popup.Show(BackpackPopup.Tab.Deck);
                 Sta.Layout(popup, 1280, 720);
                 Assert.True(Has(popup, "BackpackEditDeck"), "[F3/G7] the deck can be edited in a party run");
-                Assert.False(Has(popup, "BackpackClearDeck"));
-                Assert.Contains(Words(popup), w => w.Contains("party run", StringComparison.Ordinal));
+                Assert.True(Has(popup, "BackpackClearDeck"));          // [task 7.9] as in a solo run
+                Assert.Contains(Words(popup), w => w.StartsWith("Clear empties the deck", StringComparison.Ordinal));
             }
             finally { Finish(guest, host); }
         });
@@ -558,11 +605,18 @@ public sealed partial class CoopF2ScreenTests : IDisposable
         var again = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(again, 1280, 720);
         Assert.Equal("Taken", Btn(again, $"TakeGear_{took}").Content);
-        // A pack: taken, and the other kinds go off.
-        string kind = prize.Packs[0].Kind;
-        Click(Btn(again, $"Pack_{kind}"));
-        Assert.Contains("taken", (string)Btn(again, $"Pack_{kind}").Content);
-        Assert.False(Btn(again, $"Pack_{prize.Packs[1].Kind}").IsEnabled);
+        // [task 7.9] A pack: its cards are shown and another kind can still be chosen, as in a solo run; once the prize is taken the kinds go off.
+        foreach (var option in prize.Packs.Take(2))
+        {
+            Click(Btn(again, $"Pack_{option.Kind}"));
+            Sta.Layout(again, 1280, 720);
+            Assert.Equal(prize.CardsFor(option.Kind).Count, All<CardControl>(again).Count());
+        }
+        Assert.All(prize.Packs, p => Assert.True(Btn(again, $"Pack_{p.Kind}").IsEnabled));
+        var taken = RogueScreens.CoopNode(view with { Took = new[] { took, "pack:" + prize.Packs[1].Kind } }, 0, lobby, pack, ui);
+        Sta.Layout(taken, 1280, 720);
+        Assert.All(prize.Packs, p => Assert.False(Btn(taken, $"Pack_{p.Kind}").IsEnabled));
+        Assert.False(Has(taken, "TakePrize"));
     });
 
     [Fact]
@@ -582,6 +636,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
                 All<CheckBox>(Page<RogueBoardPage>(host)).Single(c => Id(c) == "EquipGear").IsChecked = false;      // [F3/G19] the tick would wear it at once; this test wears it from the backpack
                 Click(Btn(Page<RogueBoardPage>(host), $"TakeGear_{piece}"));
                 Assert.True(Sta.Pump(() => host.MultiView!.Me.GearBag.Contains(piece), Wait));
+                foreach (var w in new[] { host, guest }) Choose(w);
                 Press(host, "NodeLeave");
                 Press(guest, "NodeLeave");
                 Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait));

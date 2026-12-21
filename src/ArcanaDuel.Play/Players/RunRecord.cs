@@ -5,8 +5,8 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play;
 
 /// <summary>
-/// One finished solo roguelike run of one player (user item 14, the Roguelike panel of the Stats page): written when the run ends, won, lost or ended from the
-/// backpack (<see cref="Of"/>). A run is one floor (<see cref="Run.Arc"/>), so the floor it started on is also the floor it reached. Online runs make none.
+/// One finished roguelike run of one player (user item 14, the Roguelike panel of the Stats page): written when the run ends, won, lost or ended from the
+/// backpack (<see cref="Of"/>). A run is one floor (<see cref="Run.Arc"/>), so the floor it started on is also the floor it reached. Runs with others write the same record (user 2026-12-21).
 /// Only counted by <see cref="RunHistoryStats"/>: no duel, badge or duel statistic looks at it.
 /// </summary>
 public sealed record RunRecord

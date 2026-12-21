@@ -24,11 +24,12 @@ internal sealed class RunOverPage : ScreenPage
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
     /// <param name="player">The player as the run left them, for the points and the gold it brought; null = those lines are left out.</param>
     /// <param name="next">The run on the next floor, saved and waiting; null = the run is over.</param>
-    public RunOverPage(RogueRun run, bool cleared, int floorsCleared, Player? player = null, RogueRun? next = null, ContentPack? pack = null)
+    /// <param name="others">[task 7.2] The words of a run with others; null = a solo run.</param>
+    public RunOverPage(RogueRun run, bool cleared, int floorsCleared, Player? player = null, RogueRun? next = null, ContentPack? pack = null, FloorWithOthers? others = null)
     {
         Cleared = cleared;
         string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
-        string lead = cleared ? RunBankText.Cleared(run, next)
+        string lead = cleared ? others?.Lead ?? RunBankText.Cleared(run, next)
             : $"Your {Palette.SchoolName(run.School)} wizard fell on floor {run.Arc}, at level {run.Level}. The run is gone, but the floors you cleared stay cleared.";
         var content = new StackPanel();
         content.Children.Add(PageParts.Text(floorsCleared == 0 ? "No floors cleared yet." : $"Floors cleared so far: {floorsCleared} of 5.", 22, Palette.Paper, 10, bold: true));
@@ -52,9 +53,10 @@ internal sealed class RunOverPage : ScreenPage
             content.Children.Add(bank);
         }
         Title = PageParts.Text(title, 34, Palette.Paper, 6, bold: true);
+        if (others?.Wait is { } wait) content.Children.Add(WaitLine = RunParts.Words(wait, 24, Palette.Gold, 0).Above(22));
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        if (next is not null) actions.Children.Add(ContinueButton = RunParts.Big(RunBankText.GoOn(next), () => Continued?.Invoke()));
-        actions.Children.Add(ModesButton = RunParts.Big(next is null ? "Back to the modes" : RunBankText.StopHere, () => Closed?.Invoke(), primary: next is null));
+        if (next is not null && others is not { Ready: true }) actions.Children.Add(ContinueButton = RunParts.Big(RunBankText.GoOn(next), () => Continued?.Invoke()));
+        actions.Children.Add(ModesButton = RunParts.Big(next is null ? "Back to the modes" : others?.Stop ?? RunBankText.StopHere, () => Closed?.Invoke(), primary: next is null));
         var board = RunParts.Standard(run, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared, place: VerticalAlignment.Center);
         FloorChips = floors;
         RunParts.Rows(Body, RunParts.Head(cleared ? "Floor cleared" : "Run over", null), board);
@@ -63,6 +65,8 @@ internal sealed class RunOverPage : ScreenPage
 
     /// <summary>The "Continue to floor N" board; null when the run is over.</summary>
     internal ActionButton? ContinueButton { get; }
+    /// <summary>[task 7.2] "Waiting for Ben."; null when nobody is waited for.</summary>
+    internal TextBlock? WaitLine { get; }
     /// <summary>The "Back to the modes" board ("Stop and save" when the run goes on).</summary>
     internal ActionButton ModesButton { get; }
     /// <summary>The five floor boards (the cleared ones marked).</summary>

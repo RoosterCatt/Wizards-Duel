@@ -161,7 +161,11 @@ public sealed partial class CoopF2ScreenTests
     {
         foreach (int id in s.PartyIds) s.VotePath(id, nodeId);
         s.MoveTo(s.ResolvePath()!.Value);
-        while (s.Phase == RoguePhase.Fighting) s.ApplyFightResult(partyWon: true, NoEnds);
+        while (s.Phase is RoguePhase.Fighting or RoguePhase.BeforeFight)
+        {
+            PassPages(s);
+            s.ApplyFightResult(partyWon: true, NoEnds);
+        }
         return s;
     }
 
@@ -227,6 +231,7 @@ public sealed partial class CoopF2ScreenTests
         for (int guard = 0; guard < 300; guard++)
         {
             Assert.True(Sta.Pump(() => !Waiting(w) && !(w.Content is DuelScreen && w.Session is null), Wait), "the window settles on a page");
+            if (PressedFight(w)) { Assert.True(Sta.Pump(() => w.Content is DuelScreen, Wait)); continue; }
             if (w.Content is DuelScreen)
             {
                 var session = w.Session!;
@@ -248,7 +253,7 @@ public sealed partial class CoopF2ScreenTests
         {
             Settle(w, takeOffers: true);
             if (w.Content is RunMapPage) return;
-            if (w.Content is RogueBoardPage && w.MultiView!.Phase == RoguePhase.AtNode) { Press(w, "NodeLeave"); continue; }
+            if (w.Content is RogueBoardPage && w.MultiView!.Phase == RoguePhase.AtNode) { Choose(w); Press(w, "NodeLeave"); continue; }
             throw new InvalidOperationException("the window stands on " + w.Content?.GetType().Name);
         }
     }
@@ -267,9 +272,9 @@ public sealed partial class CoopF2ScreenTests
     // ---------------------------------------------------------------- G10: the chest's level-up card picks
 
     [Fact]
-    public void G10_a_chest_that_levels_the_wizard_up_shows_its_card_picks_then_the_chest_and_the_pick_lands_where_the_page_says() => Sta.Run(() =>
+    public void G10_a_chest_that_levels_the_wizard_up_shows_the_chest_then_its_card_picks_and_the_pick_lands_where_the_page_says() => Sta.Run(() =>
     {
-        var (seed, path) = FindArrival(v => v.NodeKind == EventKind.Treasure && v.Rewards.Count > 0);
+        var (seed, path) = FindArrival(v => v.NodeKind == EventKind.Treasure && v.Rewards.Count > 0 && v.Chest!.GearPicks.Count > 0, maxSeed: 3000);
         var host = Hosted(addWon: false);
         try
         {
@@ -278,9 +283,13 @@ public sealed partial class CoopF2ScreenTests
             var offers = host.MultiView!.Rewards;
             Assert.NotEmpty(offers);
             Assert.All(offers, o => Assert.NotNull(o.ForLevel));                            // a level-up pick, not a win's
+            // [task 7.9] As in a solo run the chest itself comes first; once its piece is taken the picks follow.
+            Assert.Equal("Chest", Page<RogueBoardPage>(host).Title);
+            Press(host, $"TakeGear_{host.MultiView!.Chest!.GearPicks[0]}");
+            Assert.True(Sta.Pump(() => host.Content is RewardPickPage, Wait), "the picks follow the gear");
             for (int i = 0; i < offers.Count; i++)
             {
-                var page = Page<RewardPickPage>(host);                                      // the picks come first: the node page is not shown before each is taken
+                var page = Page<RewardPickPage>(host);
                 Assert.Equal(offers[i].Cards, page.Cards);
                 var run = host.Lobby!.RogueState!.RunOf(0);
                 var card = page.Cards[0];
@@ -293,7 +302,7 @@ public sealed partial class CoopF2ScreenTests
             }
             var chest = Page<RogueBoardPage>(host);
             Assert.Equal("Chest", chest.Title);
-            Assert.Contains(All<ButtonBase>(chest), b => Id(b).StartsWith("TakeGear_", StringComparison.Ordinal));      // the chest itself is there after the picks
+            Assert.True(Btn(chest, "NodeLeave").IsEnabled);                                 // everything is chosen: the road on
         }
         finally { host.SaveAndClose(); }
     });
@@ -301,7 +310,7 @@ public sealed partial class CoopF2ScreenTests
     // ---------------------------------------------------------------- G11 + G13: a dungeon's level-up picks, then its prize with the pack's destination
 
     [Fact]
-    public void G11_G13_a_dungeon_shows_its_level_up_picks_before_the_prize_and_the_prize_pack_goes_where_the_page_says() => Sta.Run(() =>
+    public void G11_G13_a_dungeon_shows_the_prize_then_its_level_up_picks_and_the_prize_pack_goes_where_the_page_says() => Sta.Run(() =>
     {
         var (seed, path) = FindArrival(v => v.NodeKind == EventKind.Dungeon && v.Rewards.Count > 0 && v.DungeonPrize is { Packs.Count: > 0 }, depth: 5, maxSeed: 60);
         var host = Hosted(addWon: false);
@@ -311,15 +320,6 @@ public sealed partial class CoopF2ScreenTests
             DriveTo(host, path);
             var offers = host.MultiView!.Rewards;
             Assert.All(offers, o => Assert.NotNull(o.ForLevel));
-            for (int i = 0; i < offers.Count; i++)                                           // G11: a pick page for each level the three fights reached, before the prize
-            {
-                var page = Page<RewardPickPage>(host);
-                Assert.Equal(offers[i].Cards, page.Cards);
-                var card = page.Cards[0];
-                int had = host.Lobby!.RogueState!.RunOf(0).Collection.GetValueOrDefault(card.Id);
-                page.Take(0);
-                Assert.True(Sta.Pump(() => host.Lobby.RogueState!.RunOf(0).Collection.GetValueOrDefault(card.Id) == had + 1, Wait), "the dungeon's pick is in the collection (TakeReward)");
-            }
             var prize = Page<RogueBoardPage>(host);
             Assert.Equal("Dungeon", prize.Title);
             Assert.Equal(new[] { "PackDest_Collection", "PackDest_MainDeck", "PackDest_Treasure" }, Ids(prize, "PackDest_"));      // G13: the 3-way destination of the pack
@@ -329,8 +329,21 @@ public sealed partial class CoopF2ScreenTests
             int main = run.Deck!.Cards.Count, owned = run.Collection.Values.Sum();
             Press(host, "PackDest_MainDeck");
             Press(host, $"Pack_{pack.Kind}");
+            Assert.Equal(owned, host.Lobby.RogueState!.RunOf(0).Collection.Values.Sum());      // [task 7.9] shown, not taken yet
+            foreach (var list in host.MultiView.DungeonPrize.GearPicks.Where(l => l.Count > 0)) Press(host, $"TakeGear_{list[0]}");
+            Press(host, "TakePrize");
             Assert.True(Sta.Pump(() => host.Lobby.RogueState!.RunOf(0).Collection.Values.Sum() > owned, Wait), "the pack's cards are owned");
             Assert.True(host.Lobby.RogueState!.RunOf(0).Deck!.Cards.Count > main, "and Main deck put them in the main pile (TakePack with the page's destination)");
+            Assert.True(Sta.Pump(() => host.Content is RewardPickPage, Wait), "the level picks follow the prize");
+            for (int i = 0; i < offers.Count; i++)                                           // G11: a pick page for each level the three fights reached, after the prize
+            {
+                var page = Page<RewardPickPage>(host);
+                Assert.Equal(offers[i].Cards, page.Cards);
+                var card = page.Cards[0];
+                int had = host.Lobby!.RogueState!.RunOf(0).Collection.GetValueOrDefault(card.Id);
+                page.Take(0);
+                Assert.True(Sta.Pump(() => host.Lobby.RogueState!.RunOf(0).Collection.GetValueOrDefault(card.Id) == had + 1, Wait), "the dungeon's pick is in the collection (TakeReward)");
+            }
         }
         finally { host.SaveAndClose(); }
     });
@@ -385,24 +398,24 @@ public sealed partial class CoopF2ScreenTests
         for (int seed = 1; seed < 300; seed++)
         {
             var s = Fresh(seed);
-            for (int step = 0; step < 60 && s.Phase != RoguePhase.Over; step++)
+            for (int step = 0; step < 60 && s.Phase is not (RoguePhase.Over or RoguePhase.FloorCleared); step++)
             {
                 if (s.Phase == RoguePhase.AtNode) { Leave(s); continue; }
                 if (FloorRoad(s.LegalNodes(), s.RunOf(0)) is not { } pick) break;
                 Arrive(s, pick.Id);
             }
-            if (s.Phase == RoguePhase.Over && s.Cleared) return seed;
+            if (s.Phase == RoguePhase.FloorCleared) return seed;
         }
         throw new InvalidOperationException("no seed plays to the boss on the chosen road");
     }
 
-    /// <summary>Plays a whole floor in the window to its end on <see cref="FloorRoad"/>: each node left (a dungeon's prize taken), every fight won. Stops when the lobby says the run is over.</summary>
+    /// <summary>Plays a whole floor in the window to its end on <see cref="FloorRoad"/>: each node left (a dungeon's prize taken), every fight won. Stops when the lobby says the floor is cleared.</summary>
     private static void PlayToTheEnd(MainWindow w)
     {
         for (int guard = 0; guard < 400; guard++)
         {
             Settle(w, takeOffers: false);
-            if (w.MultiView!.Phase == RoguePhase.Over) return;
+            if (w.MultiView!.Phase is RoguePhase.Over or RoguePhase.FloorCleared) return;
             switch (w.Content)
             {
                 case RewardPickPage: TakeOffer(w); break;
@@ -411,11 +424,7 @@ public sealed partial class CoopF2ScreenTests
                     Tap(map.Nodes.First(n => n.Node.Id == FloorRoad(open, w.MultiView.Me)!.Id).Element);
                     break;
                 case RogueBoardPage:
-                    if (w.MultiView.DungeonPrize is { } prize)
-                    {
-                        if (prize.Packs.Count > 0) Press(w, $"Pack_{prize.Packs[0].Kind}");
-                        foreach (var list in prize.GearPicks.Where(l => l.Count > 0)) Press(w, $"TakeGear_{list[0]}");
-                    }
+                    Choose(w);
                     Press(w, "NodeLeave");
                     break;
                 default: throw new InvalidOperationException("the window stands on " + w.Content?.GetType().Name);
@@ -433,8 +442,7 @@ public sealed partial class CoopF2ScreenTests
             BeginRun(host, FloorSeed());
             PlayToTheEnd(host);
             var view = host.MultiView!;
-            Assert.Equal(RoguePhase.Over, view.Phase);
-            Assert.True(view.Cleared, "the floor's boss fell");
+            Assert.Equal(RoguePhase.FloorCleared, view.Phase);                               // [task 7.2] the party goes on after floor 1, so this is the page of the cleared floor
             Assert.NotEmpty(view.Rewards);                                                   // the boss win's offers are still carried at the end
             int taken = 0;
             int owned = host.Lobby!.RogueState!.RunOf(0).Collection.Values.Sum();
@@ -446,8 +454,7 @@ public sealed partial class CoopF2ScreenTests
             }
             Assert.Equal(view.Rewards.Count, taken);
             Assert.True(host.Lobby.RogueState!.RunOf(0).Collection.Values.Sum() > owned, "the boss's picks are the wizard's");
-            var end = Assert.IsType<RogueBoardPage>(host.Content);
-            Assert.Equal("Floor cleared", end.Title);
+            Assert.IsType<RunOverPage>(host.Content);
         }
         finally { host.SaveAndClose(); }
 
@@ -535,7 +542,7 @@ public sealed partial class CoopF2ScreenTests
     });
 
     [Fact]
-    public void G20_a_finished_step_is_saved_to_the_online_store_never_over_the_solo_save_and_the_Save_tab_says_Saved_only_then() => Sta.Run(() =>
+    public void G20_a_finished_step_is_saved_to_the_online_store_never_over_the_solo_save_and_the_Save_tab_says_what_is_true() => Sta.Run(() =>
     {
         string computer = "savetab";
         // The player's own SOLO save is there before the run: it must be exactly as it was after.
@@ -553,9 +560,9 @@ public sealed partial class CoopF2ScreenTests
             var map = Page<RunMapPage>(host);
             map.OpenBackpack(BackpackPopup.Tab.Save);
             Sta.Layout(map, 1280, 720);
-            Press(host, "BackpackSave");
-            Assert.Contains("The run could not be saved.", Words(map));                   // nothing is saved yet: no false "Saved."
-            Assert.DoesNotContain("Saved.", Words(map));
+            Assert.Contains(RunWords.OnlineSave(coop: true, host: true), Words(map));      // [task 7.9] nobody saves by hand there: the tab says who saves, and has one button
+            Assert.Empty(Ids(map, "BackpackSave"));
+            Assert.Single(Ids(map, "BackpackLeaveRun"));
             Assert.False(new RunStore(OnlineFolder(computer)).Exists("RoosterCat"));
             Press(host, "BackpackClose");
 
@@ -563,11 +570,6 @@ public sealed partial class CoopF2ScreenTests
             Tap(map.Nodes.First(n => n.Clickable).Element);
             ToMap(host);
             Assert.True(new RunStore(OnlineFolder(computer)).Exists("RoosterCat"), "the finished step was saved (HostLobby.RunSaves is the online store)");
-            var again = Page<RunMapPage>(host);
-            again.OpenBackpack(BackpackPopup.Tab.Save);
-            Sta.Layout(again, 1280, 720);
-            Press(host, "BackpackSave");
-            Assert.Contains("Saved.", Words(again));
             Assert.Equal(soloBefore, File.ReadAllText(soloFile));                          // the solo save was not touched by the online run
         }
         finally { host.SaveAndClose(); }
@@ -579,12 +581,12 @@ public sealed partial class CoopF2ScreenTests
     private static Run ClearedRun()
     {
         var s = Fresh(FloorSeed());
-        for (int step = 0; step < 80 && s.Phase != RoguePhase.Over; step++)
+        for (int step = 0; step < 80 && s.Phase is not (RoguePhase.Over or RoguePhase.FloorCleared); step++)
         {
             if (s.Phase == RoguePhase.AtNode) { Leave(s); continue; }
             Arrive(s, FloorRoad(s.LegalNodes(), s.RunOf(0))!.Id);
         }
-        Assert.True(s.Phase == RoguePhase.Over && s.Cleared);
+        Assert.Equal(RoguePhase.FloorCleared, s.Phase);
         Assert.True(Runs.IsFloorCleared(s.RunOf(0)));
         return s.RunOf(0);
     }
