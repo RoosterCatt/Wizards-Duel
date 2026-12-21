@@ -177,6 +177,7 @@ internal sealed class RunMapPage : ScreenPage
         stack.Children.Add(me);
         stack.Children.Add(RunParts.Words($"Level {_run.Level}", 20, Sketch.Letters, 2));
         stack.Children.Add(RunParts.Words($"Health {_run.Health} of {RunParts.MaxHealth(_run)}", 18, Palette.Paper, 2));
+        stack.Children.Add(RunParts.Words(RunParts.Mana(_run, _pack), 18, Palette.Paper, 2));
         stack.Children.Add(RunParts.Words($"{_run.Gold} gold", 18, Palette.Paper, 2));
         stack.Children.Add(RunParts.Words($"{_run.Collection.Values.Sum()} cards in your collection", 16, PageParts.Quiet, 14));
 

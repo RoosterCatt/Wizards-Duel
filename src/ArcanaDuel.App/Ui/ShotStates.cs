@@ -17,7 +17,10 @@ internal static class ShotStates
 
     private static WizardView Wiz(int team, int pos, string name, string school, int hp, int max,
         int plain, int power, bool player, bool down, params CombatantEffect[] fx) =>
-        new(new Seat(team, pos), name, school, 50, down ? 0 : hp, max, plain, power, fx, down, player);
+        new(new Seat(team, pos), name, school, 50, down ? 0 : hp, max, plain, power, fx, down, player) { Mana = 120 - 13 * pos, MaxMana = 120 };
+
+    /// <summary>The longest numbers a wizard can have: level 180 with gear, five digits of health and three of mana.</summary>
+    private static WizardView Longest(WizardView w) => w with { Level = 180, Health = 15234, MaxHealth = 15234, Mana = 290, MaxMana = 290 };
 
     private static CombatantEffect Fx(CombatantEffectKind kind, double pct = 0, int amount = 0, int remaining = 1,
         double incoming = 0, params string[] schools) =>
@@ -36,7 +39,84 @@ internal static class ShotStates
     public static IReadOnlyList<Shot> All()
     {
         return new[] { Fresh1v1(), Big3v3(), Big4v4(), GlobalAndCharms(), PrismsAndAbsorbs(), Choosing(), PickingSeveral(), Enchanting(), Fusing(), Minions(), Shadow(), HandShowcase(), Defeated(),
-            MythMinions(), Pets4v4(), Pets8v8() };
+            MythMinions(), Pets4v4(), Pets8v8(), RunFoes(), RunFoesArc5(), RunHamster(), RunHamster(costume: true), RunQueen() };
+    }
+
+    /// <summary>A run's fight in the second arc (task 5.2): the player and a friend against Nutcracker Crab and Icicle Bugle, a variant that wears the Honking Bugle's
+    /// drawing in ice colours. Each enemy stands as its own drawing.</summary>
+    public static Shot RunFoes()
+    {
+        var wiz = new[]
+        {
+            Wiz(0, 0, "Aric Emberkin", "fire", 3120, 3480, 2, 1, player: true, down: false) with { Level = 56 },
+            Wiz(0, 1, "Dara Galecrest", "storm", 2950, 2950, 1, 0, player: false, down: false) with { Level = 56 },
+            Wiz(1, 0, "Nutcracker Crab", "fire", 3600, 3600, 1, 0, player: false, down: false) with { Level = 52, Boss = "rogue.nutcracker-crab", Mana = null, MaxMana = 0 },
+            Wiz(1, 1, "Icicle Bugle", "ice", 2410, 3350, 2, 0, player: false, down: false) with { Level = 52, Boss = "rogue.icicle-bugle", Looks = "rogue.honking-bugle", Mana = null, MaxMana = 0 },
+        };
+        return new Shot("run-foes-arc2", View(wiz, Spells.StarterHand(), side: 2, round: 2, mainCount: 10),
+            YourTurn: true, Selected: null, Array.Empty<Seat>(),
+            "Your turn. Pick a card, draw treasure, or pass.",
+            new[] { LogLine.Plain("Round 2."), LogLine.Plain("Your turn.") });
+    }
+
+    /// <summary>A run's fight in the fifth arc (task 5.2, second half): the player and a friend against Madame Thunderclap and Overheated Robot, a variant that wears
+    /// the Overfriendly Robot's drawing in fire colours.</summary>
+    public static Shot RunFoesArc5()
+    {
+        var wiz = new[]
+        {
+            Wiz(0, 0, "Aric Emberkin", "fire", 5120, 5480, 3, 1, player: true, down: false) with { Level = 170 },
+            Wiz(0, 1, "Dara Galecrest", "storm", 4950, 4950, 2, 0, player: false, down: false) with { Level = 170 },
+            Wiz(1, 0, "Madame Thunderclap", "storm", 9800, 9800, 2, 0, player: false, down: false) with { Level = 174, Boss = "rogue.madame-thunderclap", Mana = null, MaxMana = 0 },
+            Wiz(1, 1, "Overheated Robot", "fire", 4100, 5350, 1, 0, player: false, down: false) with { Level = 173, Boss = "rogue.overheated-robot", Looks = "rogue.overfriendly-robot", Mana = null, MaxMana = 0 },
+        };
+        return new Shot("run-foes-arc5", View(wiz, Spells.StarterHand(), side: 2, round: 3, mainCount: 9),
+            YourTurn: true, Selected: null, Array.Empty<Seat>(),
+            "Your turn. Pick a card, draw treasure, or pass.",
+            new[] { LogLine.Plain("Round 3."), LogLine.Plain("Your turn.") });
+    }
+
+    /// <summary>The boss of the fourth arc (task 5.4): the Moon Hamster in his wheel has turned two of the four wizards into his creatures (a Zappy Firefly and
+    /// a Snowball Pup); with "costume" he wears an old boss's costume himself (Grimble Drudge's crown, one of his four for three rounds).</summary>
+    public static Shot RunHamster(bool costume = false)
+    {
+        var pack = ArcanaDuel.Content.SampleContent.StarterPack;
+        WizardView As(WizardView wizard, string shape, int rounds)
+        {
+            var kind = pack.Shapes.First(s => s.Id == shape);
+            return wizard with { SchoolId = kind.SchoolId, MaxHealth = kind.MaxHealth, Health = kind.MaxHealth * 4 / 5, Shape = new ShapeView(kind, rounds) };
+        }
+        var hamster = Wiz(1, 0, "The Moon Hamster", "moon", 41000, 52000, 3, 2, player: false, down: false)
+            with { Level = 140, Boss = "rogue.the-moon-hamster", Mana = null, MaxMana = 0 };
+        var wiz = new[]
+        {
+            Wiz(0, 0, "Aric Emberkin", "fire", 4120, 4480, 0, 0, player: true, down: false) with { Level = 136 },
+            As(Wiz(0, 1, "Dara Galecrest", "storm", 3950, 3950, 0, 0, player: false, down: false) with { Level = 136 }, "shape.zappy-firefly", 4),
+            As(Wiz(0, 2, "Bram Frostvar", "ice", 4400, 4400, 0, 0, player: false, down: false) with { Level = 136 }, "shape.snowball-pup", 4),
+            Wiz(0, 3, "Mabel Thicketby", "life", 4300, 4300, 0, 0, player: false, down: false) with { Level = 136 },
+            costume ? As(hamster, "shape.hamster-in-a-crown", 3) : hamster,
+            Wiz(1, 1, "King of Cold Soup", "ice", 6200, 6200, 1, 0, player: false, down: false) with { Level = 138, Boss = "rogue.king-of-cold-soup", Mana = null, MaxMana = 0 },
+        };
+        return new Shot(costume ? "run-hamster-costume" : "run-hamster", View(wiz, Spells.StarterHand(), side: 4, round: costume ? 5 : 2, mainCount: 9),
+            YourTurn: true, Selected: null, Array.Empty<Seat>(),
+            "Your turn. Pick a card, draw treasure, or pass.",
+            new[] { LogLine.Plain(costume ? "Round 5." : "Round 2."), LogLine.Plain("Your turn.") });
+    }
+
+    /// <summary>The boss of the second arc (task 5.4): Queen Spindle-Silk with one of her forms beside her (Icebound Spindle-Silk).</summary>
+    public static Shot RunQueen()
+    {
+        var wiz = new[]
+        {
+            Wiz(0, 0, "Aric Emberkin", "fire", 2720, 3480, 2, 1, player: true, down: false) with { Level = 60 },
+            Wiz(0, 1, "Dara Galecrest", "storm", 2950, 2950, 1, 0, player: false, down: false) with { Level = 60 },
+            Wiz(1, 0, "Queen Spindle-Silk", "death", 14800, 16000, 3, 1, player: false, down: false) with { Level = 64, Boss = "rogue.queen-spindle-silk", Mana = null, MaxMana = 0 },
+            Wiz(1, 1, "Icebound Spindle-Silk", "ice", 5600, 5600, 1, 0, player: false, down: false) with { Level = 62, Boss = "rogue.icebound-spindle-silk", Mana = null, MaxMana = 0 },
+        };
+        return new Shot("run-queen", View(wiz, Spells.StarterHand(), side: 2, round: 3, mainCount: 9),
+            YourTurn: true, Selected: null, Array.Empty<Seat>(),
+            "Your turn. Pick a card, draw treasure, or pass.",
+            new[] { LogLine.Plain("Round 3."), LogLine.Plain("Your turn.") });
     }
 
     public static Shot Big3v3()
@@ -137,7 +217,7 @@ internal static class ShotStates
             Wiz(1, 4 + i, theirNames[i], theirSchools[i], 700 + 200 * i, 1700, i % 3, 1, false, i == 2,
                 Fx(CombatantEffectKind.Shield, -0.4, schools: "fire")),
         });
-        var wiz = four.View.Wizards.Concat(more).OrderBy(w => w.Seat.Team).ThenBy(w => w.Seat.Position).ToArray();
+        var wiz = four.View.Wizards.Concat(more).OrderBy(w => w.Seat.Team).ThenBy(w => w.Seat.Position).Select(w => w.Seat == new Seat(0, 2) || w.Seat == new Seat(0, 6) ? Longest(w) : w).ToArray();
         return four with { Name = "eight-v-eight", View = View(wiz, Spells.StarterHand(), side: 8, round: 3, mainCount: 6) };
     }
 
@@ -286,7 +366,7 @@ internal static class ShotStates
             var kind = pack.Minions.First(m => m.Id == id);
             int full = kind.HealthAt(50);
             return Wiz(team, pos, kind.Name, kind.SchoolId, (int)(full * health), full, pips - pips / 3, pips / 3, false, false, fx)
-                with { Minion = new MinionView(kind, owner, kind.Rank, casts, full, arriving, borrowed) };
+                with { Mana = null, MaxMana = 0, Minion = new MinionView(kind, owner, kind.Rank, casts, full, arriving, borrowed) };
         }
         Seat me = new(0, 0), friend = new(0, 1), rival = new(1, 0), other = new(1, 1);
         var wiz = new[]
@@ -312,7 +392,7 @@ internal static class ShotStates
         var kind = ArcanaDuel.Content.SampleContent.StarterPack.Minions.First(m => m.Id == id);
         int full = kind.HealthAt(50);
         return Wiz(seat.Team, seat.Position, kind.Name, kind.SchoolId, (int)(full * health), full, pips - pips / 3, pips / 3, false, false)
-            with { Minion = new MinionView(kind, owner, kind.Rank, casts, full, arriving, 0, number) };
+            with { Mana = null, MaxMana = 0, Minion = new MinionView(kind, owner, kind.Rank, casts, full, arriving, 0, number) };
     }
 
     /// <summary>A Myth wizard with three minions on the three free places of its side (0.8.4.1 item 8).</summary>

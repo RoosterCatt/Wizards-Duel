@@ -40,7 +40,7 @@ public class SchoolPipAndTradeTests
                      (At(For(new Need(Thing.HelpfulCharm) { Taking = Taking.Nothing }, 2, new WeaknessEffect(0.35, new[] { Spell.TargetSchool }))),
                          $"For each of their blades, up to 2: {Minus}35% to the next hit of their school they make"),
                      (At(new WeaknessEffect(0.45, new[] { Spell.TargetSchool }) { OnBalance = 0.5 }),
-                         $"{Minus}45% to the next hit of their school they make ({Minus}50% for a Balance wizard)"),
+                         $"{Minus}45% to the next hit of their school they make ({Minus}50% to any hit for a Balance wizard)"),
                      (At(For(new Need(Thing.DamageOverTime) { Taking = Taking.Nothing }, 1, new StunEffect())), "If they have damage over time: stuns for 1 round and leaves a stun block"),
                      (At(new TradeEffect(new[] { new Need(Thing.HelpfulCharm), new Need(Thing.HelpfulWard) }, 1, new SpellEffect[] { new DamageEffect(400) })),
                          "If they have a blade and a shield, removes them: 400 damage"),

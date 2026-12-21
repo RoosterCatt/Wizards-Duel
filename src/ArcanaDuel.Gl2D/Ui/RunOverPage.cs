@@ -1,3 +1,4 @@
+using ArcanaDuel.Content;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
@@ -23,7 +24,7 @@ internal sealed class RunOverPage : ScreenPage
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
     /// <param name="player">The player as the run left them, for the points and the gold it brought; null = those lines are left out.</param>
     /// <param name="next">The run on the next floor, saved and waiting; null = the run is over.</param>
-    public RunOverPage(RogueRun run, bool cleared, int floorsCleared, Player? player = null, RogueRun? next = null)
+    public RunOverPage(RogueRun run, bool cleared, int floorsCleared, Player? player = null, RogueRun? next = null, ContentPack? pack = null)
     {
         Cleared = cleared;
         string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
@@ -54,7 +55,7 @@ internal sealed class RunOverPage : ScreenPage
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         if (next is not null) actions.Children.Add(ContinueButton = RunParts.Big(RunBankText.GoOn(next), () => Continued?.Invoke()));
         actions.Children.Add(ModesButton = RunParts.Big(next is null ? "Back to the modes" : RunBankText.StopHere, () => Closed?.Invoke(), primary: next is null));
-        var board = RunParts.Standard(run, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared, place: VerticalAlignment.Center);
+        var board = RunParts.Standard(run, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared, place: VerticalAlignment.Center);
         FloorChips = floors;
         RunParts.Rows(Body, RunParts.Head(cleared ? "Floor cleared" : "Run over", null), board);
     }

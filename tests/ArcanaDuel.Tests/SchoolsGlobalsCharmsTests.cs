@@ -79,9 +79,9 @@ public class SchoolsGlobalsCharmsTests
     // ---- a further part on others ----
 
     [Fact]
-    public void A_further_part_hits_every_enemy_with_the_same_blade_and_critical_and_asks_each_for_a_block_once()
+    public void A_further_part_hits_every_enemy_with_the_same_blade_and_rolls_a_critical_once_and_a_block_once_on_each()
     {
-        // 800 to one and 330 to all, blade +10%, critical x2. The first target blocks (roll 0.0), the second does not (0.9).
+        // 800 to one and 330 to all, blade +10%, critical x2: one critical roll for the cast (N-q46). The first target blocks (roll 0.0), the second does not (0.9).
         // First: 880 + 363 = 1243, capped by nothing in the number, so it falls. Second: 330 x 1.1 x 2 = 726.
         var caster = Fire(crit: 0.5);
         var a = new Combatant("a", "life", 2000, blockChance: 0.5);
@@ -90,7 +90,7 @@ public class SchoolsGlobalsCharmsTests
         Cast(duel, caster, Named("blade", new BladeEffect(0.1)), [caster]);
         var serpent = new Spell("x", "x", "fire", 0, 1.0, TargetMode.SingleEnemy, [new DamageEffect(800)])
         { Also = [new SpellPart(TargetMode.AllEnemies, [new DamageEffect(330)])] };
-        var result = Cast(duel, caster, serpent, [a], 0.0, 0.0, 0.0, 0.9);      // accuracy, critical, block a, block b
+        var result = Cast(duel, caster, serpent, [a], 0.0, 0.0, 0.0, 0.9);      // accuracy, the critical, block a, block b
         Assert.Equal([(1243, true, false), (726, false, true)], result.Targets.Select(t => (t.DamageDealt, t.WasBlocked, t.WasCrit)));
         Assert.Empty(caster.Effects);
     }

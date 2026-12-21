@@ -24,6 +24,10 @@ public enum Thing
 
     /// <summary>A minion's share of its health, one for each of its ranks. Taking one is a sap: it is gone for good. Of a wizard: those of its minion.</summary>
     MinionRank,
+
+    /// <summary>Charms, wards and effects over time of <see cref="Need.School"/> on everybody in the duel (the board), whoever the need is asked of.
+    /// Only counted, never taken.</summary>
+    Hanging,
 }
 
 /// <summary>What happens to the things a card asked for.</summary>
@@ -50,10 +54,14 @@ public sealed record Need(Thing What, int Count = 1, bool OnCaster = false)
     /// <summary>What the caster has counts as well as what the target has, and goes first.</summary>
     public bool OnEither { get; init; }
 
+    /// <summary><see cref="Thing.Hanging"/>: the school counted.</summary>
+    public string? School { get; init; }
+
     /// <summary>How many times over it is met. A condition that only holds or not counts as <paramref name="most"/> times.</summary>
     internal int TimesMet(in Standing caster, in Standing target, int most)
     {
-        double there = (OnCaster ? caster : target).Count(What) + (OnEither ? caster.Count(What) : 0);
+        double there = What == Thing.Hanging ? caster.OnBoard(School)
+            : (OnCaster ? caster : target).Count(What) + (OnEither ? caster.Count(What) : 0);
         if (AtMost) return there <= Count ? most : 0;
         if (What == Thing.Health || Count == 0) return there >= Count ? most : 0;
         return Math.Min(most, (int)there / Count);
@@ -91,6 +99,13 @@ public readonly record struct Standing(IReadOnlyList<CombatantEffect> Effects, i
 {
     /// <summary>The shares of health a minion has left; for a wizard those of its minion.</summary>
     public int MinionRanks { get; init; }
+
+    /// <summary>What hangs on everybody in the duel, for <see cref="Thing.Hanging"/>. Empty where the duel is not known.</summary>
+    public IReadOnlyList<CombatantEffect>? Board { get; init; }
+
+    /// <summary>The charms, wards and effects over time of this school on the board.</summary>
+    internal int OnBoard(string? school) => (Board ?? Array.Empty<CombatantEffect>()).Count(e => e.Schools.Contains(school ?? "") && (e.Is(Thing.AnyCharm) || e.Is(Thing.AnyWard)
+        || e.Kind is CombatantEffectKind.DamageOverTime or CombatantEffectKind.HealOverTime));
 
     /// <summary>How many of these it has; its health in percent.</summary>
     public double Count(Thing what) => what switch

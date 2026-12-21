@@ -79,7 +79,8 @@ public sealed class ContestSession
     /// players (<see cref="RunContest.MinPlayers"/>..<see cref="RunContest.MaxPlayers"/>, E9-q3), in a STABLE order (it never changes — a leaver stays in). Every player's
     /// run is built from the ONE shared seed on floor 1 (<see cref="Runs.New"/>), so everyone walks the SAME map, with the PvP rooms of a competitive run (<see cref="RunContest.WithPvPRooms"/>). Both host and guests call this with the same roster.
     /// </summary>
-    public static ContestSession StartContest(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0)
+    /// <param name="cheatsOff">[task 5.5] The host's "Boss cheats" was off: every player's run has <see cref="Run.CheatsOff"/>.</param>
+    public static ContestSession StartContest(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0, bool cheatsOff = false)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(roster);
@@ -90,7 +91,7 @@ public sealed class ContestSession
         foreach (var (id, person, school) in roster)
         {
             string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
-            session._party.Add(new Member { Id = id, Person = person ?? "", Run = RunContest.WithPvPRooms(Runs.New(seed, sch, 1, pack)) });
+            session._party.Add(new Member { Id = id, Person = person ?? "", Run = RunContest.WithPvPRooms(Runs.New(seed, sch, 1, pack) with { CheatsOff = cheatsOff }) });
         }
         return session;
     }
@@ -146,7 +147,7 @@ public sealed class ContestSession
     {
         var me = MemberOf(myId).Run;
         var party = _party.Select(m => new RogueMember(m.Id, m.Person, m.Run.School, m.Run.Level, m.Run.Health,
-            RunGear.MaxHealth(m.Run), m.Run.Gold, Down: false, Left: m.Left)).ToArray();
+            RunGear.MaxHealth(m.Run), m.Run.Gold, Down: false, Left: m.Left, RunGear.ManaOf(m.Run, _pack), RunGear.MaxMana(m.Run, _pack))).ToArray();
         return new RogueView(Run, RoguelikeMode.Competitive, me, party,
             Phase == ContestPhase.Dueling ? RoguePhase.Fighting : Phase == ContestPhase.Over ? RoguePhase.Over : RoguePhase.Choosing,
             Cleared: Phase == ContestPhase.Over)
@@ -311,7 +312,7 @@ public sealed class ContestSession
         return DuelSetup.DealRandomDecks(_pack, plan, Array.Empty<Deck>(), s => s == new Seat(1, 0), level);
     }
 
-    /// <summary>A player's PvP seat: their run school, name, deck and worn gear, their own level, FULL health (no StartHealth) and NO boon — PvP rounds are fair.</summary>
+    /// <summary>A player's PvP seat: their run school, name, deck and worn gear, their own level, FULL health and mana (no StartHealth, no StartMana) and NO boon — PvP rounds are fair.</summary>
     private SeatPlan SeatOf(Member m) =>
         new(m.Run.School, m.Person)
         {

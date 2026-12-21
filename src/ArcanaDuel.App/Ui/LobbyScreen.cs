@@ -307,7 +307,7 @@ internal sealed class LobbyScreen : LobbyPage
             pick.Opacity = pick.IsEnabled ? 1 : 0.45;
         }
         _rules.Text = boss is { } rulesMode
-            ? $"Boss fight ({rulesMode}), {BossFights.Wizards} wizards vs {BossFights.Schools.Count} bosses, level {BossFights.Level}"
+            ? $"Boss fight ({rulesMode}), {BossFights.Wizards} wizards vs {BossFights.Schools.Count} bosses, level {BossFights.Level}" + (state.Rules.CheatsOffWords is { } off ? $". {off}" : "")
             : choosingBoss ? "Boss fights: the host is choosing one."
             : $"{(state.Format == DuelFormat.PvE ? "PvE" : "PvP")}, {state.SideSize} a side, level {state.Level}, {state.Difficulty.ToString().ToLowerInvariant()} computer wizards";
 

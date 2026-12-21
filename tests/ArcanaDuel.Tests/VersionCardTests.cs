@@ -72,8 +72,8 @@ public class VersionCardTests
         HealEffect h => $"heal {h.Amount}",
         AbsorbEffect a => $"absorb {a.Amount}",
         BladeEffect b => "blade " + P(b.Percent) + Of(b.Schools),
-        WeaknessEffect { OnBalance: null } w => "weakness " + P(w.Percent) + Of(w.Schools),
-        ShieldEffect { OnBalance: null } s => "shield " + P(s.Percent) + Of(s.Schools),
+        WeaknessEffect w => "weakness " + P(w.Percent) + Of(w.Schools),
+        ShieldEffect s => "shield " + P(s.Percent) + Of(s.Schools),
         TrapEffect { OverTimeOnly: false } t => "trap " + P(t.Percent) + Of(t.Schools),
         SpikeEffect s => "spike " + P(s.Percent) + Of(s.Schools),
         CharmEffect { Stat: Stat.Healing, Schools: null } c => "healCharm " + S(c.Percent),
@@ -200,6 +200,17 @@ public class VersionCardTests
         return string.Join(" ; ", steps.Take(hit)) + " > " + string.Join(" ; ", steps.Skip(Math.Max(hit, 0)).Order(StringComparer.Ordinal)) + better;
     }
 
+    /// <summary>N-q49 (user 2026-12-20, "Fix all five"): where the game's own record (phase3-cards-check.md) says more than the picture. What the card does instead.</summary>
+    private static readonly Dictionary<string, string> Ruled = new()
+    {
+        ["ice 28B for 1"] = "1 HelpfulAura@enemy for shield 80% target @caster > damage 310",
+        ["life 16B for 1"] = " > 7 HarmfulWard@enemy for blade 20% ; hot 950 over 5 ; hot 950 over 5",
+        ["life 16B for 2"] = " > 7 HarmfulWard@enemy for blade 20% ; hot 670 over 4 ; hot 670 over 4",
+        ["life 16B for 3"] = " > 7 HarmfulWard@enemy for blade 20% ; hot 490 over 4 ; hot 490 over 4",
+        ["life 16B for 4"] = " > 7 HarmfulWard@enemy for blade 20% ; hot 585 over 3",
+        ["myth 37B for 1"] = " > 1 DamageOverTime@enemy stays and HelpfulWard@caster for detonate 1 dot 100% ; damage 145 ; detonate 1 dot 100%",
+    };
+
     [Fact]
     public void Every_version_does_what_its_picture_says()
     {
@@ -213,6 +224,11 @@ public class VersionCardTests
             for (int i = 0; i < n.Texts.Length; i++)
             {
                 string told = Text(n.Texts[i], n.Key), does = Card(spell.ForEnemies(i + 1));
+                if (Ruled.TryGetValue($"{n.Key} for {i + 1}", out var ruled))
+                {
+                    if (does != ruled) wrong.Add($"{n.Key} for {i + 1}\n  ruled {ruled}\n  does {does}");
+                    continue;
+                }
                 // A card that hits nobody has no "before the hit".
                 if (string.Join(";", told.Replace("upgrade @caster", "upgrade").Split(" > ").SelectMany(x => x.Split(" ; ")).Order(StringComparer.Ordinal)) != string.Join(";", does.Split(" > ").SelectMany(x => x.Split(" ; ")).Order(StringComparer.Ordinal))
                     || told.Split(" > ")[0] != does.Split(" > ")[0] && !n.Texts[i].Contains("upgrade")) wrong.Add($"{n.Key} for {i + 1}\n  told {told}\n  does {does}");

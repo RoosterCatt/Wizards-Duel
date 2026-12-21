@@ -23,6 +23,8 @@ public class ContentPackRoundTripTests
     [InlineData("\"resist\": { \"ice\": 0.2 }", "\"resist\": { \"ice\": 0.25 }")]                           // base resist
     [InlineData("\"copies\": 2", "\"copies\": 3")]                                                            // deck card copies
     [InlineData("\"critChance\": 0.05 }", "\"critChance\": 0.06 }")]                                          // gear modifier
+    [InlineData("\"critRating\": 61", "\"critRating\": 62")]                                                // a rating of the base
+    [InlineData("\"blockRating\": 72", "\"blockRating\": 73")]
     [InlineData("\"name\": \"Duel\"", "\"name\": \"Duel II\"")]                                               // encounter name
     public void The_structural_comparer_detects_a_single_perturbed_value(string from, string to)
     {

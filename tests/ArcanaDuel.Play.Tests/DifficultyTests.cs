@@ -142,6 +142,13 @@ public sealed class DifficultyTests
 
     // ---- 3. Medium and Easy play move for move as the bool did ----
 
+    /// <summary>A cast's line has one field more since the values below were measured (pip conversion, 0.8.4.4). Nobody here has a rating, so it is always this, and is left out.
+    /// A pip that does come back would stay in the line and change the hash.</summary>
+    private const string LaterField = ", PipReturned = False";
+
+    /// <summary>The same for an enchant on a cast card: it prints the number for shields since 0.8.4.4, and nobody here has such an enchant.</summary>
+    private const string LaterShield = ", Shield = 0, Protects = ";
+
     /// <summary>Every step of a duel of computers, hashed: the event lines, the rounds and every wizard's health at the end.</summary>
     internal static string Pin(Func<int, DuelChoices> choicesOf, int seeds = 50)
     {
@@ -157,7 +164,7 @@ public sealed class DifficultyTests
                 TreasureDice = c => dice.TryGetValue(c, out var d) ? d : dice[c] = DuelSession.TreasureDiceFor(plan.Seed, built.Seats.Turn(built.Seats.SeatOf(c))),
             };
             all.Append(seed).Append(':');
-            var end = engine.Run(built.State, built.Controllers, DuelSession.MaxRounds, plan.Format, built.StartingTeam, e => all.Append(e.ToString()).Append('|'));
+            var end = engine.Run(built.State, built.Controllers, DuelSession.MaxRounds, plan.Format, built.StartingTeam, e => all.Append(e.ToString()!.Replace(LaterField, "").Replace(LaterShield, ", Protects = ")).Append('|'));
             all.Append(end.Rounds).Append(':').Append(string.Join(",", built.State.TeamA.Concat(built.State.TeamB).Where(c => c.AsMinion is null).Select(c => c.Health))).Append('\n');
         }
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all.ToString())))[..24];

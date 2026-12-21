@@ -896,6 +896,7 @@ public sealed class DuelScreen : ScreenPage
     {
         var name = SeatName(view, seat);
         if (view.Wizards.Any(w => w.Seat == seat && w.Minion is not null)) return name;   // "Sir" alone says nothing
+        if (PlateName.StartsWithTitle(name)) return name;                                  // "The" alone says nothing either
         int space = name.IndexOf(' ');
         return space > 0 ? name[..space] : name;
     }

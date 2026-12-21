@@ -188,6 +188,7 @@ public static class CardText
         { Accuracy: > 0 } or { Pierce: > 0 } => $"Put it on a card that can fizzle: {JoinList(new[] { (e.Accuracy, "accuracy"), (e.Pierce, "pierce") }.Where(p => p.Item1 > 0).Select(p => $"{Signed(p.Item1)} {p.Item2}").ToArray())}",
         { Blade: > 0 } => $"Put it on a blade: {Signed(e.Blade)} for each blade",
         { Trap: > 0 } => $"Put it on a trap: {Signed(e.Trap)} for each trap",
+        { Shield: > 0 } => $"Put it on a shield: {Signed(-e.Shield)} for each shield",
         { Protects: Protection.Helpful } => "Put it on a card that gives a blade, a shield or the like: the first removal only takes its protection",
         { Protects: Protection.Harmful } => "Put it on a card that leaves a trap, a weakness or the like: the first removal only takes its protection",
         { Cloaks: true } => "Put it on a blade, a trap or the like: the other side cannot see what it is",
@@ -201,7 +202,7 @@ public static class CardText
 
     private static (string Word, IconKind Icon) Category(Spell spell)
     {
-        var all = spell.Effects.SelectMany(Spell.Unfold).Where(e => e is not (TradeEffect or OneOfEffect)).ToArray();
+        var all = spell.Effects.SelectMany(Spell.Unfold).Where(e => e is not (TradeEffect or OneOfEffect or CasterSchoolEffect)).ToArray();
         if (spell.AllEffects.Any(e => e is DamageEffect or DotEffect)) return ("Attack", IconKind.Damage);
         if (all.Any(e => e is HealEffect or HotEffect)) return ("Heal", IconKind.Heal);
         if (all.Length == 0) return ("Removal", IconKind.Dispel);
@@ -212,7 +213,7 @@ public static class CardText
             ShieldEffect => ("Shield", IconKind.Shield),
             TrapEffect => ("Trap", IconKind.Trap),
             CharmEffect => ("Charm", IconKind.Charm),
-            AuraEffect => ("Aura", IconKind.Aura),
+            AuraEffect or AuraStepEffect => ("Aura", IconKind.Aura),
             GlobalEffect => ("Global", IconKind.Global),
             StunBlockEffect => ("Stun block", IconKind.StunBlock),
             DispelEffect => ("Removal", IconKind.Dispel),
@@ -241,7 +242,10 @@ public static class CardText
             ConfuseEffect => ("Confusion", IconKind.Beguile),
             GuardianEffect => ("Guardian", IconKind.Guardian),
             AbsorbToBladeEffect => ("Blade", IconKind.Blade),
-            ShapeEffect => ("Polymorph", IconKind.Polymorph),
+            ShapeEffect or RandomShapeEffect => ("Polymorph", IconKind.Polymorph),
+            GiveCardEffect => ("Card", IconKind.Reshuffle),
+            LosePipsEffect => ("Pips", IconKind.Pips),
+            BreakShapeEffect => ("Polymorph", IconKind.Polymorph),
             var other => throw new NotSupportedException($"No card text for {other.GetType().Name}."),
         };
     }
@@ -373,6 +377,16 @@ public static class CardText
                     lines.Add(Aura(a, onCaster, Say));
                     break;
 
+                case AuraStepEffect up:
+                    foreach (var next in up.Steps)
+                        lines.Add(Aura(next, onCaster, text => Say($"If {(you == "you" ? "your" : "their")} aura is at step {next.Step - 1}, it goes up: {text}")));
+                    break;
+
+                case CasterSchoolEffect by:
+                    foreach (var (schools, mine) in BySchool(by, e => Words(e, spell, mode)))
+                        lines.Add(First(mine, spell, mode) with { Text = Say($"If your school is {JoinList(Schools(schools), "or")}: {Words(mine, spell, mode)}"), OnCaster = onCaster });
+                    break;
+
                 case PrismEffect p:
                     lines.Add(new(IconKind.Prism, Say($"Turns the next {School(p.From)} hit {(p.IsCharm ? "you cast" : "they take")} into {(p.To == Spell.RandomSchool ? "a random school" : School(p.To))}"),
                         null, null, null, null, new[] { p.From }, onCaster, 1));
@@ -386,14 +400,15 @@ public static class CardText
                 case CounterEffect:
                 {
                     var stopped = effects.Skip(i).TakeWhile(e => e is CounterEffect).Select(e => ((CounterEffect)e).School).ToArray();
-                    string which = stopped.Length == 1 ? $"next {School(stopped[0])} spell" : $"next spell of each: {JoinList(Schools(stopped), "and")}";
-                    lines.Add(new(IconKind.Counter, Say($"Stops their {which}. Its pips are lost"), null, null, null, null, stopped, onCaster, stopped.Length));
+                    string which = stopped.Length > 1 && stopped.All(s => s == stopped[0]) ? $"next {stopped.Length} {School(stopped[0])} spells"
+                        : stopped.Length == 1 ? $"next {School(stopped[0])} spell" : $"next spell of each: {JoinList(Schools(stopped), "and")}";
+                    lines.Add(new(IconKind.Counter, Say($"Stops their {which}. {(which.EndsWith("spells", StringComparison.Ordinal) ? "Their" : "Its")} pips are lost"), null, null, null, null, stopped, onCaster, stopped.Length));
                     i += stopped.Length;
                     continue;
                 }
 
                 case DetonateEffect d:
-                    lines.Add(new(IconKind.DamageOverTime, Say($"Sets off the newest {(d.Count == 1 ? "" : $"{d.Count} ")}damage over time: {(d.Percent == 1.0 ? "what" : $"{Percent(d.Percent)} of what")} is left of it hits at once"),
+                    lines.Add(new(IconKind.DamageOverTime, Say($"Sets off {(d.Count >= All ? "all " : d.Count == 1 ? "the newest " : $"the newest {d.Count} ")}damage over time: {(d.Percent == 1.0 ? "what" : $"{Percent(d.Percent)} of what")} is left of it hits at once"),
                         null, null, null, null, Array.Empty<string>(), onCaster, d.Count));
                     break;
 
@@ -431,11 +446,12 @@ public static class CardText
 
                 case LengthenEffect l:
                     lines.Add(Handed(l.Heal ? IconKind.HealOverTime : IconKind.DamageOverTime,
-                        $"Adds {l.Rounds} {Plural(l.Rounds, "round", "rounds")} to the newest {(l.Count == 1 ? "" : l.Count + " ")}{Things(Hanging.OverTime, l.Count, helpful: l.Heal, number: false)}", l.Count));
+                        $"Adds {l.Rounds} {Plural(l.Rounds, "round", "rounds")} to {(l.Count >= All ? "all " : l.Count == 1 ? "the newest " : $"the newest {l.Count} ")}{(l.Count >= All && onCaster ? "your " : "")}{Things(Hanging.OverTime, l.Count, helpful: l.Heal, number: false)}", l.Count));
                     break;
 
                 case OpenBladesEffect o:
-                    lines.Add(Handed(IconKind.Blade, $"The newest {(o.Count == 1 ? "blade counts" : $"{o.Count} blades count")} for any school", o.Count));
+                    string not = !o.OtherSchoolOnly ? "" : $" that {(o.Count == 1 ? "is" : "are")} not for {School(spell.SchoolId)} hits";
+                    lines.Add(Handed(IconKind.Blade, $"The newest {(o.Count == 1 ? $"blade{not} counts" : $"{o.Count} blades{not} count")} for any school{(o.Strength == 1.0 ? "" : $", at {Percent(o.Strength)} of {(o.Count == 1 ? "its" : "their")} strength")}", o.Count));
                     break;
 
                 case LoseHealthEffect l:
@@ -488,9 +504,15 @@ public static class CardText
                     // "+15% to the next hit, +20% to the next hit": the part they share is said once.
                     var heads = parts.Select(t => t.Split(' ', 2)).ToArray();
                     string said = heads.All(h => h.Length == 2 && h[1] == heads[0][1]) ? $"{JoinList(heads.Select(h => h[0]).ToArray(), "or")} {heads[0][1]}" : JoinList(parts, "or");
-                    lines.Add(First(o.Of, spell, mode) with { Text = Say($"One of these: {said}"), OnCaster = onCaster });
-                    break;
+                    int same = effects.Skip(i).TakeWhile(e => e is OneOfEffect next && next.Of.Select(x => Words(new[] { x }, spell, mode)).SequenceEqual(parts)).Count();
+                    lines.Add(First(o.Of, spell, mode) with { Text = Say($"{(same == 1 ? "One" : $"{same} {Times} one")} of these: {said}"), OnCaster = onCaster });
+                    i += same;
+                    continue;
                 }
+
+                case TradeEffect { Needs.Count: 0, ToCaster: false } t:          // several things together, as one way of a "one of these"
+                    lines.Add(First(t.Then, spell, mode) with { Text = Say(Words(t.Then, spell, mode)) });
+                    break;
 
                 case TradeEffect { Needs.Count: 0 } t:
                     lines.Add(First(t.Then, spell, TargetMode.Self) with { Text = Say($"{Words(t.Then, spell, TargetMode.Self)} on you"), OnCaster = true });
@@ -548,13 +570,26 @@ public static class CardText
 
                 case ShapeEffect { Kind: var shape } s:
                     lines.Add(new(IconKind.Polymorph, $"For {s.Rounds} rounds you are {MinionText.Who(shape)}", shape.MaxHealth, shape.MaxHealth, null, s.Rounds, new[] { shape.SchoolId }, true, 1));
-                    if (MinionText.Traits(shape) is { Count: > 0 } traits) lines.Add(new(IconKind.Polymorph, $"It {(traits[0].StartsWith("resists", StringComparison.Ordinal) ? "" : "has ")}{string.Join(", ", traits)}", null, null, null, null, Array.Empty<string>(), true, 1));
+                    if (MinionText.Traits(shape) is { Count: > 0 } traits) lines.Add(new(IconKind.Polymorph, $"It {(traits[0].StartsWith("resists", StringComparison.Ordinal) || traits[0].StartsWith("takes", StringComparison.Ordinal) ? "" : "has ")}{string.Join(", ", traits)}", null, null, null, null, Array.Empty<string>(), true, 1));
                     lines.Add(new(IconKind.Reshuffle, $"It plays its own cards: {MinionText.CardsOf(shape)}", null, null, null, null, Array.Empty<string>(), true, 1));
                     break;
 
                 case GlobalEffect g:
-                    lines.Add(new(IconKind.Global, $"For everyone: {string.Join(", ", ModifierText.Phrases(g.Modifiers))}, until another global",
-                        null, null, g.Modifiers[0].Percent, null, Array.Empty<string>(), false, 1));
+                    var phrases = ModifierText.Phrases(g.Modifiers).Concat(g.HitCap > 0 ? new[] { $"no hit does more than {g.HitCap.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} damage" } : Array.Empty<string>());
+                    lines.Add(new(IconKind.Global, $"For everyone: {string.Join(", ", phrases)}, until another global",
+                        null, null, g.Modifiers.Count > 0 ? g.Modifiers[0].Percent : null, null, Array.Empty<string>(), false, 1));
+                    break;
+
+                case GiveCardEffect give:
+                    lines.Add(Handed(IconKind.Reshuffle, $"Puts the card {give.Card?.Name ?? give.SpellId} in {(you == "you" ? "your" : "their")} hand, for one use", 1));
+                    break;
+
+                case LosePipsEffect: lines.Add(Handed(IconKind.Pips, $"{(you == "you" ? "You lose" : "They lose")} all pips", 1)); break;
+
+                case BreakShapeEffect: lines.Add(Handed(IconKind.Polymorph, $"Ends {(you == "you" ? "your" : "their")} polymorph: {(you == "you" ? "you are" : "they are")} yourself again", 1)); break;
+
+                case RandomShapeEffect r:
+                    lines.Add(Handed(IconKind.Polymorph, $"For {r.Rounds} rounds {(you == "you" ? "you are" : "each of them is")} one of these, by chance: {string.Join(", ", r.Of.Select(k => k.Name))}", 1));
                     break;
 
                 case StunBlockEffect block:
@@ -608,6 +643,19 @@ public static class CardText
         }
 
         CardLine Handed(IconKind icon, string text, int count) => new(icon, Say(text), null, null, null, null, Array.Empty<string>(), onCaster, count);
+    }
+
+    /// <summary>The card file has no word for "all of them": it says this many.</summary>
+    internal const int All = 99;
+
+    /// <summary>The schools that get the same (the same words), together, in the order the schools have everywhere.</summary>
+    internal static IReadOnlyList<(IReadOnlyList<string> Schools, IReadOnlyList<SpellEffect> Effects)> BySchool(CasterSchoolEffect by, Func<IReadOnlyList<SpellEffect>, string> words)
+    {
+        var groups = new List<(List<string> Schools, IReadOnlyList<SpellEffect> Effects)>();
+        foreach (var (school, mine) in by.BySchool.OrderBy(s => Spell.SevenSchools.ToList().IndexOf(s.Key)))
+            if (groups.FindIndex(g => words(g.Effects) == words(mine)) is >= 0 and var at) groups[at].Schools.Add(school);
+            else groups.Add((new List<string> { school }, mine));
+        return groups.Select(g => ((IReadOnlyList<string>)g.Schools, g.Effects)).ToArray();
     }
 
     // ---- cards that ask for something ----
@@ -703,10 +751,11 @@ public static class CardText
             { Count: 1 } => $"have {Name(n.What).One}",
             _ => $"have {n.Count} {Name(n.What).Many}",
         };
-        if (one && needs is [var a, var b] && What(a) == What(b)) return $"{Who(a)} or {Who(b)} {What(a)}";
+        if (one && needs is [var a, var b] && a.What != Thing.Hanging && What(a) == What(b)) return $"{Who(a)} or {Who(b)} {What(a)}";
         var said = new List<string>();
         for (int i = 0; i < needs.Count; i++)
         {
+            if (needs[i].What == Thing.Hanging) { said.Add(OnEverybody(needs[i])); continue; }
             string what = What(needs[i]);
             // "they have a blade and a shield", not "they have a blade and they have a shield".
             if (i > 0 && !one && Who(needs[i]) == Who(needs[i - 1]) && what.StartsWith("have ", StringComparison.Ordinal)) said.Add(what[5..]);
@@ -714,6 +763,12 @@ public static class CardText
         }
         return JoinList(said, one ? "or" : "and");
     }
+
+    /// <summary>A need of what hangs on everybody (<see cref="Thing.Hanging"/>, Mr. Last-Page's pages): "3 Fire blades, weaknesses, shields, traps, damage or heals over time are on
+    /// anybody in the duel, counted together". It counts the charms, wards and effects over time of that school on everybody (<c>Standing.OnBoard</c>).</summary>
+    private static string OnEverybody(Need n) => n.Count == 1
+        ? $"a {School(n.School!)} blade, weakness, shield, trap, damage or heal over time is on anybody in the duel"
+        : $"{n.Count} {School(n.School!)} blades, weaknesses, shields, traps, damage or heals over time are on anybody in the duel, counted together";
 
     /// <summary>"2 power pips", "1 Fire pip", "1 shadow pip", "1 pip of their own school".</summary>
     private static string Pips(PipsEffect p)
@@ -783,7 +838,7 @@ public static class CardText
             while (start + n < effects.Count && effects[start + n] is DispelEffect next && next == d) n++;
             return n;
         }
-        if (first is not (BladeEffect or WeaknessEffect or ShieldEffect or TrapEffect or CharmEffect)) return 1;
+        if (first is not (BladeEffect or WeaknessEffect or ShieldEffect or TrapEffect or CharmEffect) or BladeEffect { PerCharm: > 0 }) return 1;
         int firstCount = SchoolCount(first);   // a ward with no schools (null or empty) works for any hit
         if (firstCount > 1) return 1;
         while (start + n < effects.Count && effects[start + n].GetType() == first.GetType()
@@ -792,8 +847,8 @@ public static class CardText
         return n;
     }
 
-    /// <summary>What tells two wards of one kind and percent apart: the number a charm changes, damage over time only.</summary>
-    private static (Stat?, bool) Special(SpellEffect e) => ((e as CharmEffect)?.Stat, e is TrapEffect { OverTimeOnly: true });
+    /// <summary>What tells two wards of one kind and percent apart: the number a charm changes, damage over time only, a blade that grows.</summary>
+    private static (Stat?, bool) Special(SpellEffect e) => ((e as CharmEffect)?.Stat, e is TrapEffect { OverTimeOnly: true } or BladeEffect { PerCharm: > 0 });
 
     private static string Each(int total, int ticks, int perTick) => total == perTick * ticks ? $"{perTick} each" : $"about {perTick} each";
 
@@ -831,7 +886,8 @@ public static class CardText
     /// <summary>The same when the target is a Balance wizard, or null when that makes no difference.</summary>
     internal static double? OnBalance(SpellEffect e) => e switch { WeaknessEffect w => -w.OnBalance, ShieldEffect s => -s.OnBalance, _ => null };
 
-    private static string ForBalance(SpellEffect e) => OnBalance(e) is { } b ? $" ({Signed(b)} for a Balance wizard)" : "";
+    // N-q49 (e): against a Balance wizard it counts for every hit (SchoolsFor in Core).
+    private static string ForBalance(SpellEffect e) => OnBalance(e) is { } b ? $" ({Signed(b)} to any hit for a Balance wizard)" : "";
 
     private static IconKind IconOf(SpellEffect e) => e switch
     {
@@ -884,6 +940,7 @@ public static class CardText
         string hit = effect is TrapEffect { OverTimeOnly: true } ? Of(schools, "damage over time") : Of(schools, "hit");
         string tail = effect switch
         {
+            BladeEffect { PerCharm: > 0 } b => $", and {Signed(b.PerCharm)} for each helpful charm already there, at most {b.MostCharms}",
             BladeEffect => "",
             WeaknessEffect => enemies ? " they make" : onCaster ? " you make" : " made",
             TrapEffect => enemies ? " they take" : onCaster ? " you take" : " taken",
@@ -897,6 +954,7 @@ public static class CardText
     {
         Stat.Healing => "healing",
         Stat.Accuracy => "accuracy",
+        Stat.Critical => "critical chance",
         _ => "armor pierce",
     };
 
@@ -907,11 +965,15 @@ public static class CardText
         _ => "hit",
     };
 
+    /// <summary>"every second pip comes double".</summary>
+    internal static string DoublePips(int every) => $"every {every switch { 2 => "second", 3 => "third", _ => $"{every}th" }} pip comes double";
+
     private static CardLine Aura(AuraEffect a, bool onCaster, Func<string, string> say)
     {
         var parts = ModifierText.Phrases(a.Modifiers).ToList();
         if (a.PipFromRank > 0) parts.Add($"1 {(a.PowerFromRank ? "power " : "")}pip from each spell of the other side that lands on you and costs {a.PipFromRank} pips or more");
-        string rounds = $"{a.Rounds} {Plural(a.Rounds, "round", "rounds")}";
+        if (a.DoublePipEvery > 0) parts.Add(DoublePips(a.DoublePipEvery));
+        string rounds = $"{a.Rounds} {Plural(a.Rounds, "round", "rounds")}{(a.Step > 0 ? $" (step {a.Step})" : "")}";
         string text = parts.Count == 0 ? $"Aura for {rounds}" : $"{string.Join(", ", parts)} for {rounds}";
         double? percent = a.IncomingPercent != 0 ? a.IncomingPercent : a.OutgoingPercent != 0 ? a.OutgoingPercent
             : a.Modifiers.Count > 0 ? a.Modifiers[0].Percent : null;

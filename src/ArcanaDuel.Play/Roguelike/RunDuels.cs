@@ -69,16 +69,16 @@ public static class RunDuels
     private static IReadOnlyList<Gear>? BoonGear(Run run, Boon? playerBoon) =>
         Boons.StatGear(playerBoon, RunGear.MaxHealth(run)) is { } g ? new[] { g } : null;
 
-    /// <summary>The duel of a floor's boss node: the floor's boss and the elite beside it (<see cref="RunEnemies.BossSeats(Arc)"/>), PvE, at the node's level (the characters
+    /// <summary>The duel of a floor's boss node: the floor's boss and the elite beside it (<see cref="RunEnemies.BossSeats(Arc, int)"/>), PvE, at the node's level (the characters
     /// have their own). Null when the floor has no boss characters in the pack.</summary>
     internal static RunDuelPlan? Boss(Run run, MapNode node, ContentPack pack, Boon? playerBoon = null)
     {
-        if (RunEnemies.BossSeats(pack, Arcs.For(run.Arc)) is not { } seats) return null;
+        if (RunEnemies.BossSeats(pack, Arcs.For(run.Arc), 1) is not { } seats) return null;
         // [E9] A row-15 boon covers the arc's boss, so the player's boss seat carries its stat gear (PvE); null = unchanged.
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraGear = BoonGear(run, playerBoon) } };
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, StartMana = run.Mana, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraGear = BoonGear(run, playerBoon) } };
         // [P1 note 3] The boss and its elite field only cards at or below the node level (their own boss spells excepted): the boss node is always above level 1, so never exempt.
         var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level, ReshuffleWhenEmpty = true }).ToList();     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
-        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
+        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, BossCheats = !run.CheatsOff };
         // The boss is the first seat; every seat beside it is an elite.
         return new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), run, node, ""), seats.Select((_, i) => i > 0).ToArray());
     }
@@ -112,7 +112,7 @@ public static class RunDuels
 
         // [E1/U30] playerExtraPips > 0 only for an ambush (enemies-1): every other fight leaves the player seat at 0 and so unchanged.
         // [E9] playerBoon's stat gear (BoonGear) is added to the player's PvE seat; null = no boon gear, so the solo path is byte-identical.
-        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraStartingPips = playerExtraPips, ExtraGear = BoonGear(run, playerBoon) } };
+        var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, StartMana = run.Mana, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraStartingPips = playerExtraPips, ExtraGear = BoonGear(run, playerBoon) } };
         // Teammates (a team duel): computer wizards of the PLAYER's level on side A after the player (place 1 on), each school rolled apart ("mateschool{j}")
         // from the enemies' ("enemyschool{i}"). Full health, a deck dealt below like an enemy's. The player is always seat 0.
         for (int j = 0; j < teammates; j++)
@@ -180,7 +180,10 @@ public static class RunDuels
                     {
                         seated.Add(id);
                         // [P1 note 3] A PvE enemy character fields only cards at or below the fight's level, like the player's deck; row-1 nodes (level 1) are EXEMPT so row 1 is as C8.
-                        seat = new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = level > 1 ? level : null };
+                        // [user 2026-12-20] A pick seated below its band (the last rows, RunEnemies.Pick) keeps its whole deck: its cards are capped at its own level instead.
+                        var c = pack.CharacterById(id);
+                        int cap = RunEnemies.OnTheLastRows(run.Arc, level) && c.Roguelike!.LastRows ? Math.Max(level, c.Build.Level) : level;
+                        seat = new SeatPlan(c.Build.SchoolId) { Character = id, CardLevelCap = cap > 1 ? cap : null };
                     }
                 }
             }

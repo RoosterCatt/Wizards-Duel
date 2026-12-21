@@ -56,6 +56,28 @@ public sealed class GearPictureScreenTests
         }
     });
 
+    /// <summary>[4.1] The frame of the tile and of the picture say the kind (grey, green, blue, gold), the popup says it in words too, and the frame takes no room.</summary>
+    [Theory]
+    [InlineData(GearTier.Common, "#aab4b6", "Common hat, ")]
+    [InlineData(GearTier.Uncommon, "#4fcb57", "Uncommon hat, ")]
+    [InlineData(GearTier.Rare, "#459cff", "Rare hat, ")]
+    [InlineData(GearTier.Legendary, "#ffb81c", "Legendary hat, ")]
+    public void TheKindOfAPiece_IsTheColourOfItsFrames_AndAWordInThePopup(GearTier tier, string colour, string words) => Quiet(() =>
+    {
+        var piece = OnePerSlot().First(g => g.Slot == "hat") with { Tier = tier };
+        var expected = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(colour);
+        System.Windows.Media.Color Of(System.Windows.Media.Brush? brush) => Assert.IsType<System.Windows.Media.SolidColorBrush>(brush).Color;
+        var tile = RunParts.GearTile(piece, Pack, null);
+        var tip = RunParts.GearTipCard(piece, Pack, double.PositiveInfinity);
+        foreach (var board in new[] { tile, tip })
+        {
+            Sta.Layout(board, 400, 700);
+            Assert.Equal(expected, Of(board.BorderBrush));
+            Assert.Equal(expected, Of(Assert.Single(PicturesOf(board)).Rim));
+        }
+        Assert.Contains(Sta.Descendants(tip).OfType<TextBlock>(), t => t.Text.StartsWith(words, StringComparison.Ordinal));
+    });
+
     [Fact]
     public void TheBackpack_WornRowsAndBagRows_EachShowThePictureOfTheirPiece_AnEmptySlotShowsNone() => Quiet(() =>
     {

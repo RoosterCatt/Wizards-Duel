@@ -97,18 +97,18 @@ public static class Badges
     public static PlateLook? FindLook(string? id) => id is null ? null : Looks.FirstOrDefault(l => l.Id == id);
 
     /// <summary>The duels and tournaments that count for badges now (user, 0.8.4.1, item 4): against Hard computers or people, never against
-    /// Gentle ones. A stronger level, when there is one, counts too.</summary>
+    /// Gentle ones. A stronger level, when there is one, counts too. A boss fight with "Boss cheats" off never counts, nor a floor cleared with them off (task 5.5).</summary>
     public static BadgeHistory Counting(Player player) => new(
-        player.Duels.Where(d => d.Opponent != OpponentKind.Gentle).ToArray(),
+        player.Duels.Where(d => d.Opponent != OpponentKind.Gentle && !d.BossCheatsOff).ToArray(),
         (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle != true).ToArray(),
-        player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
+        player.RogueFloorsForBadges ?? player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
 
     /// <summary>The duels and tournaments played before update 0.8.4.1, when every duel counted. The badges they earned stay. The floors cleared and
     /// the sets worn are the same as in <see cref="Counting"/>: the Roguelike was never split by the counting rules.</summary>
     public static BadgeHistory FromBefore(Player player) => new(
         player.Duels.Where(d => d.BadgeRules == 0).ToArray(),
         (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle is null).ToArray(),
-        player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
+        player.RogueFloorsForBadges ?? player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
 
     public static IReadOnlyList<Badge> EarnedBy(Player player)
     {

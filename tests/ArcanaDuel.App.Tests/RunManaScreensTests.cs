@@ -1,0 +1,169 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using ArcanaDuel.App.Ui;
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play;
+using ArcanaDuel.Play.Roguelike;
+
+namespace ArcanaDuel.App.Tests;
+
+/// <summary>0.8.4.4: the mana of a run and of a duel on the screen. Beside the health on the plates of the own side (ours: the other side's is not shown), and in every block of a run that says the health.</summary>
+public sealed class RunManaScreensTests
+{
+    private static ContentPack Pack => SampleContent.StarterPack;
+    private static MapNode At(EventKind kind, int level = 12) => new(40, 5, 2, kind, level, Array.Empty<int>());
+
+    private static void Quiet(Action body) => Sta.Run(() =>
+    {
+        Sketch.Answer = _ => true;
+        try { body(); }
+        finally { Sketch.Answer = null; }
+    });
+
+    private static void Lay(FrameworkElement page) => Sta.Layout(page, 1280, 720);
+    private static string[] Words(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static void Press(FrameworkElement page, string id) =>
+        Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    private static WizardBadge[] Badges(ShotStates.Shot shot, int w, int h)
+    {
+        var screen = new DuelScreen();
+        screen.ShowSnapshot(shot.View, PlaySpeed.Normal, shot.YourTurn, shot.Selected, shot.Targetable, shot.Info, shot.Log);
+        Sta.Layout(screen, w, h);
+        return Sta.Descendants(screen).OfType<WizardBadge>().ToArray();
+    }
+
+    private static Run Tired(int? mana)
+    {
+        var run = Runs.New(3, "fire", 2, Pack);
+        return run with { Gold = 5000, Mana = mana };
+    }
+
+    /// <summary>What stands where a run says how the wizard is: its mana and the most, in the block of the health. The run's own number is asked for as well, so a page that always says "full" fails.</summary>
+    [Fact]
+    public void Every_page_of_a_run_that_names_the_health_names_the_mana() => Quiet(() =>
+    {
+        var run = Tired(7);
+        string now = $"Mana 7 of {RunGear.MaxMana(run, Pack)}", most = $"Mana {RunGear.MaxMana(run, Pack)} of {RunGear.MaxMana(run, Pack)}";
+        foreach (var (name, make) in new (string, Func<Run, FrameworkElement>)[]
+        {
+            ("fight", r => new RunEventPage(r, At(EventKind.Dungeon), Pack)),
+            ("campfire", r => new RunEventPage(r, At(EventKind.Campfire), Pack)),
+            ("map", r => new RunMapPage(r, PlaySpeed.Normal, Pack)),
+            ("backpack", r => new BackpackPopup(r, PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack)),
+            ("run over", r => new RunOverPage(r, cleared: false, floorsCleared: 0, pack: Pack)),
+        })
+        {
+            var tired = make(run);
+            var fresh = make(run with { Mana = null });
+            Lay(tired);
+            Lay(fresh);
+            Assert.True(Words(tired).Contains(now), $"{name}: {string.Join(" | ", Words(tired))}");
+            Assert.True(Words(fresh).Contains(most), $"{name}, full: {string.Join(" | ", Words(fresh))}");
+            Assert.DoesNotContain(now, Words(fresh));
+        }
+        Assert.Equal($"Level {run.Level}, health {run.Health} of {RunGear.MaxHealth(run)}, mana 7 of {RunGear.MaxMana(run, Pack)}, 5000 gold", RunParts.Standing(run, Pack));
+        var bazaar = new RunEventPage(run, At(EventKind.Bazaar), Pack);
+        Lay(bazaar);
+        Assert.Contains(Words(bazaar), t => t.Contains($"mana 7 of {RunGear.MaxMana(run, Pack)}", StringComparison.Ordinal));
+        var stats = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Stats, Pack);
+        Assert.Contains(("Max mana", RunGear.MaxMana(run, Pack).ToString()), stats.StatsSummary);
+    });
+
+    [Fact]
+    public void A_campfire_is_worth_it_when_only_mana_is_missing_and_says_so() => Quiet(() =>
+    {
+        var run = Tired(7);
+        run = run with { Health = RunGear.MaxHealth(run) };
+        var page = new RunEventPage(run, At(EventKind.Campfire), Pack);
+        Lay(page);
+        Assert.Contains($"Your mana is back to {RunGear.MaxMana(run, Pack)}.", Words(page));
+        Assert.DoesNotContain(Words(page), t => t.StartsWith("You are not hurt", StringComparison.Ordinal));
+        Assert.Contains(RunWords.RestLead, Words(page));
+        // CONTROL: nothing is missing and it does say that.
+        var well = new RunEventPage(run with { Mana = null }, At(EventKind.Campfire), Pack);
+        Lay(well);
+        Assert.Contains(Words(well), t => t.StartsWith("You are not hurt", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void The_potion_says_mana_and_can_be_bought_when_only_mana_is_missing() => Quiet(() =>
+    {
+        var run = Tired(7);
+        run = run with { Health = RunGear.MaxHealth(run) };
+        var page = new RunEventPage(run, At(EventKind.Bazaar, 50), Pack);
+        Lay(page);
+        Press(page, "BazaarPotion");
+        Assert.Null(page.Run.Mana);
+        Assert.True(page.Run.Gold < run.Gold, "it was paid");
+        Lay(page);
+        Assert.Contains(RunWords.PotionDrunk, Words(page));
+    });
+
+    [Fact]
+    public void The_party_of_a_run_with_others_shows_each_wizards_mana() => Quiet(() =>
+    {
+        var view = RogueShots.CoopView();
+        view = view with { Party = view.Party.Select((m, i) => m with { Left = false, Down = false, Mana = 3 + i, MaxMana = 40 }).ToArray(), Mana = 3, MaxMana = 40 };
+        var party = RogueScreens.Party(view, 0);
+        Lay(party);
+        for (int i = 0; i < view.Party.Count; i++) Assert.Contains(Words(party), t => t.Contains($"Mana {3 + i} of 40", StringComparison.Ordinal));
+        var me = (FrameworkElement)RogueScreens.Me(view);
+        Lay(me);
+        Assert.Contains("Mana 3 of 40", Words(me));
+    });
+
+    /// <summary>The blue number is on the plates of the own side and nowhere else, whole, after the health and clear of what follows: 8 a side with pets, the longest numbers included (15234 health, 290 mana).
+    /// An ordinary wizard's numbers keep 90% of their size or more, the longest ones get smaller together, to 75% at the least.</summary>
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1920, 1080)]
+    [InlineData(2560, 1040)]
+    public void The_plates_of_the_own_side_show_the_mana_beside_the_health(int w, int h) => Quiet(() =>
+    {
+        foreach (var shot in new[] { ShotStates.Big3v3(), ShotStates.Pets4v4(), ShotStates.Pets8v8() })
+        {
+            var badges = Badges(shot, w, h);
+            foreach (var wizard in shot.View.Wizards)
+            {
+                var plate = badges.Single(b => b.Seat == wizard.Seat).Plate;
+                string want = wizard.Seat.Team == shot.View.Player.Seat.Team && wizard.Minion is null ? wizard.Mana!.Value.ToString() : "";
+                Assert.Equal(want, plate.ManaText);
+                if (want.Length == 0) { Assert.Equal(default, plate.LineSpots); continue; }
+                var (healthEnd, from, end, next) = plate.LineSpots;
+                Assert.True(healthEnd < from && from < end && end <= next + 0.01, $"{shot.Name} {w}x{h} {wizard.Name}: {plate.LineSpots}");
+                Assert.True(plate.Squeeze >= (wizard.Health > 9999 ? 0.75 : 0.9), $"{shot.Name} {w}x{h} {wizard.Name}: drawn at {plate.Squeeze:P0}");
+            }
+        }
+        // CONTROL: a wizard without mana has no number, on the own side too.
+        var none = ShotStates.Fresh1v1();
+        none = none with { View = none.View with { Wizards = none.View.Wizards.Select(x => x with { Mana = null, MaxMana = 0 }).ToArray() } };
+        Assert.All(Badges(none, w, h), b => Assert.Equal("", b.Plate.ManaText));
+    });
+
+    /// <summary>The wizard's plate behind its pet's (swapped): health, mana and then the pips, on the band. The health stands there without the most it can be (ours): with it the pips lay on top of each other.</summary>
+    [Fact]
+    public void The_band_of_a_wizard_behind_its_pet_shows_health_then_mana_then_pips() => Quiet(() =>
+    {
+        foreach (var (shot, side) in new[] { (ShotStates.Pets4v4(), 4), (ShotStates.Pets8v8(), 8) })
+        {
+            var circle = new CircleView();
+            Lay(circle);
+            circle.Show(shot.View, side, Array.Empty<Seat>(), shot.View.Player.Seat);
+            Lay(circle);
+            circle.SwapOf(new Seat(0, 0))!.Tap();
+            Lay(circle);
+            var plate = circle.PlateOf(new Seat(0, 0))!.Plate;
+            Assert.True(plate.Sliver);
+            Assert.Equal("120", plate.ManaText);
+            var (healthEnd, from, end, next) = plate.LineSpots;
+            Assert.True(healthEnd < from && from < end && end < next, plate.LineSpots.ToString());
+            Assert.True(plate.Squeeze >= 0.9, $"{side} a side: drawn at {plate.Squeeze:P0}");
+            Assert.True(plate.PipGap >= 8, $"{side} a side: the pips are {plate.PipGap:0.0} apart");
+            Assert.Equal("", circle.PlateOf(new Seat(0, -1))!.Plate.ManaText);
+        }
+    });
+}

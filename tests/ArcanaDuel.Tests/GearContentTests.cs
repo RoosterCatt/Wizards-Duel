@@ -28,7 +28,9 @@ public class GearContentTests
                 "deckSize": 18, "maxCopies": 3, "maxSchoolCopies": 6, "sideboard": 7,
                 "itemCards": [ { "spell": "fire.zap", "copies": 4 }, { "spell": "fire.surge", "copies": 1 } ],
                 "damageBySchool": { "fire": 0.08 }, "accuracyBySchool": { "ice": 0.02 }, "critBySchool": { "fire": 0.25 }, "blockBySchool": { "ice": 0.2 },
-                "pierceBySchool": { "fire": 0.03, "ice": 0.04 }, "resist": { "fire": 0.05 } } },
+                "pierceBySchool": { "fire": 0.03, "ice": 0.04 }, "resist": { "fire": 0.05 },
+                "critRating": 55, "blockRating": 8, "critRatingBySchool": { "fire": 24 }, "blockRatingBySchool": { "ice": 20 },
+                "stunResist": 0.25, "archmastery": 12, "shadowRating": 40, "pipConversion": 61, "pipConversionBySchool": { "fire": 62 } } },
             { "id": "gear.bare", "name": "Bare Hat" },
             { "id": "gear.universal", "name": "Anyone's Hat", "slot": "hat", "school": "universal" }
           ]
@@ -84,6 +86,11 @@ public class GearContentTests
         Assert.Equal(new Dictionary<string, double> { ["ice"] = 0.2 }, g.BlockBySchool);
         Assert.Equal(new Dictionary<string, double> { ["fire"] = 0.03, ["ice"] = 0.04 }, g.PierceBySchool);
         Assert.Equal(new Dictionary<string, double> { ["fire"] = 0.05 }, g.Resist);
+        Assert.Equal((55.0, 8.0), (g.CritRating, g.BlockRating));
+        Assert.Equal(new Dictionary<string, double> { ["fire"] = 24 }, g.CritRatingBySchool);
+        Assert.Equal(new Dictionary<string, double> { ["ice"] = 20 }, g.BlockRatingBySchool);
+        Assert.Equal((0.25, 12.0, 40.0, 61.0), (g.StunResist, g.Archmastery, g.ShadowRating, g.PipConversion));
+        Assert.Equal(new Dictionary<string, double> { ["fire"] = 62 }, g.PipConversionBySchool);
     }
 
     [Fact]
@@ -110,6 +117,11 @@ public class GearContentTests
             Assert.Empty(g.BlockBySchool);
             Assert.Empty(g.PierceBySchool);
             Assert.Empty(g.Resist);
+            Assert.Equal((0.0, 0.0), (g.CritRating, g.BlockRating));
+            Assert.Empty(g.CritRatingBySchool);
+            Assert.Empty(g.BlockRatingBySchool);
+            Assert.Equal((0.0, 0.0, 0.0, 0.0), (g.StunResist, g.Archmastery, g.ShadowRating, g.PipConversion));
+            Assert.Empty(g.PipConversionBySchool);
         }
         var bare = pack.GearById("gear.bare");
         Assert.Equal("", bare.Slot);
@@ -119,7 +131,7 @@ public class GearContentTests
         Assert.Equal("", bare.Look);
         // The five hand-written pieces of the real pack are the same kind of entry: no new field at all.
         var old = SampleContent.StarterPack.GearById("gear.brinestitch-vest");
-        Assert.Equal((80, 0.04), (old.MaxHealth, old.BlockChance));
+        Assert.Equal((80, 4.0), (old.MaxHealth, old.BlockRating));
         Assert.Equal("", old.Slot);
         Assert.Empty(old.ItemCards);
         Assert.Empty(old.DamageBySchool);
@@ -142,14 +154,18 @@ public class GearContentTests
         Assert.Equal("wand", full.GetProperty("slot").GetString());
         var fm = full.GetProperty("modifiers");
         foreach (var name in new[] { "damageBoost", "healingOut", "healingIn", "startingPips", "startingPowerPips", "maxMana", "deckSize", "maxCopies", "maxSchoolCopies", "sideboard",
-                                     "itemCards", "damageBySchool", "accuracyBySchool", "critBySchool", "blockBySchool", "pierceBySchool" })
+                                     "itemCards", "damageBySchool", "accuracyBySchool", "critBySchool", "blockBySchool", "pierceBySchool",
+                                     "critRating", "blockRating", "critRatingBySchool", "blockRatingBySchool",
+                                     "stunResist", "archmastery", "shadowRating", "pipConversion", "pipConversionBySchool" })
             Assert.True(fm.TryGetProperty(name, out _), $"the full piece does not write '{name}'");
         // ... and the bare one writes none of them.
         var bare = gear["gear.bare"];
         foreach (var name in new[] { "slot", "school", "schoolOnly", "level", "look" }) Assert.False(bare.TryGetProperty(name, out _), $"the bare piece writes '{name}'");
         var bm = bare.GetProperty("modifiers");
         foreach (var name in new[] { "damageBoost", "healingOut", "healingIn", "startingPips", "startingPowerPips", "maxMana", "deckSize", "maxCopies", "maxSchoolCopies", "sideboard",
-                                     "itemCards", "damageBySchool", "accuracyBySchool", "critBySchool", "blockBySchool", "pierceBySchool" })
+                                     "itemCards", "damageBySchool", "accuracyBySchool", "critBySchool", "blockBySchool", "pierceBySchool",
+                                     "critRating", "blockRating", "critRatingBySchool", "blockRatingBySchool",
+                                     "stunResist", "archmastery", "shadowRating", "pipConversion", "pipConversionBySchool" })
             Assert.False(bm.TryGetProperty(name, out _), $"the bare piece writes '{name}'");
     }
 
@@ -171,6 +187,18 @@ public class GearContentTests
     [InlineData("\"accuracyBySchool\": { \"ice\": 0.02 }", "\"accuracyBySchool\": { \"fire\": 0.02, \"nope\": 0.02 }", "unknown accuracyBySchool school 'nope'")]
     [InlineData("\"critBySchool\": { \"fire\": 0.25 }", "\"critBySchool\": { \"fire\": 1.5 }", "critBySchool 'fire' must be between -1 and 1")]
     [InlineData("\"blockBySchool\": { \"ice\": 0.2 }", "\"blockBySchool\": { \"gone\": 0.2 }", "unknown blockBySchool school 'gone'")]
+    [InlineData("\"critRating\": 55", "\"critRating\": -1", "critRating must be a number of at least 0")]
+    [InlineData("\"blockRating\": 8", "\"blockRating\": -0.5", "blockRating must be a number of at least 0")]
+    [InlineData("\"critRating\": 55", "\"critRating\": 1e999", "critRating must be a number of at least 0")]
+    [InlineData("\"critRatingBySchool\": { \"fire\": 24 }", "\"critRatingBySchool\": { \"fire\": -24 }", "critRatingBySchool 'fire' must be a number of at least 0")]
+    [InlineData("\"blockRatingBySchool\": { \"ice\": 20 }", "\"blockRatingBySchool\": { \"gone\": 20 }", "unknown blockRatingBySchool school 'gone'")]
+    [InlineData("\"level\": 50", "\"level\": 50, \"tier\": \"shiny\"", "unknown tier 'shiny'")]
+    [InlineData("\"stunResist\": 0.25", "\"stunResist\": 25", "stunResist must be between -1 and 1")]
+    [InlineData("\"archmastery\": 12", "\"archmastery\": -1", "archmastery must be a number of at least 0")]
+    [InlineData("\"shadowRating\": 40", "\"shadowRating\": -1", "shadowRating must be a number of at least 0")]
+    [InlineData("\"pipConversion\": 61", "\"pipConversion\": -1", "pipConversion must be a number of at least 0")]
+    [InlineData("\"pipConversionBySchool\": { \"fire\": 62 }", "\"pipConversionBySchool\": { \"fire\": -62 }", "pipConversionBySchool 'fire' must be a number of at least 0")]
+    [InlineData("\"pipConversionBySchool\": { \"fire\": 62 }", "\"pipConversionBySchool\": { \"gone\": 62 }", "unknown pipConversionBySchool school 'gone'")]
     [InlineData("\"pierceBySchool\": { \"fire\": 0.03, \"ice\": 0.04 }", "\"pierceBySchool\": { \"fire\": 0.03, \"ice\": -2 }", "pierceBySchool 'ice' must be between -1 and 1")]
     [InlineData("{ \"spell\": \"fire.zap\", \"copies\": 4 }", "{ \"spell\": \"fire.missing\", \"copies\": 4 }", "unknown spell 'fire.missing'")]
     [InlineData("{ \"spell\": \"fire.zap\", \"copies\": 4 }", "{ \"spell\": \"fire.zap\", \"copies\": 0 }", "copies must be >= 1")]
@@ -270,23 +298,23 @@ public class GearContentTests
     }
 
     [Fact]
-    public void A_flat_damage_line_is_worked_as_a_percent_and_a_rating_as_rating_over_100()
+    public void A_flat_damage_line_is_worked_as_a_percent_and_a_rating_stays_the_number_it_is()
     {
         // DO: balance hat level 45, "damage balance +9" (percent false, a flat number): 9 / 100 = 0.09 of balance damage.
         var hat = Pack.GearById("gear.prized-scale-visor");
         Assert.Equal(80, hat.MaxHealth);
         Assert.Equal(new Dictionary<string, double> { ["balance"] = 0.09 }, hat.DamageBySchool);
         Assert.Equal(0.0, hat.DamageBoost);
-        // DN: balance robe level 50, "criticalRating balance 22" and "powerPipChance 9%": 22 / 100 = 0.22 balance critical, 0.09 power pip.
+        // DN: balance robe level 50, "criticalRating balance 22" and "powerPipChance 9%": 22 balance critical rating, 0.09 power pip.
         var robe = Pack.GearById("gear.grand-scale-duster");
-        Assert.Equal(new Dictionary<string, double> { ["balance"] = 0.22 }, robe.CritBySchool);
+        Assert.Equal(new Dictionary<string, double> { ["balance"] = 22 }, robe.CritRatingBySchool);
         Assert.Equal(0.09, robe.PowerPipChance);
-        Assert.Equal(0.0, robe.CritChance);
+        Assert.Equal(0.0, robe.CritRating);
         // Fire robe level 50: accuracy fire +8% (percent), block rating fire 20, critical rating fire 25.
         var fire = Pack.GearById("gear.grand-cinder-duster");
         Assert.Equal(new Dictionary<string, double> { ["fire"] = 0.08 }, fire.AccuracyBySchool);
-        Assert.Equal(new Dictionary<string, double> { ["fire"] = 0.2 }, fire.BlockBySchool);
-        Assert.Equal(new Dictionary<string, double> { ["fire"] = 0.25 }, fire.CritBySchool);
+        Assert.Equal(new Dictionary<string, double> { ["fire"] = 20 }, fire.BlockRatingBySchool);
+        Assert.Equal(new Dictionary<string, double> { ["fire"] = 25 }, fire.CritRatingBySchool);
         // A flat damage line with no school ("all", universal ring level 50, +3): the all-school damage boost 0.03, with 158 health and 10% power pips.
         var ring = Pack.GearById("gear.grand-wayfarer-band");
         Assert.Equal((158, 0.1, 0.03), (ring.MaxHealth, ring.PowerPipChance, ring.DamageBoost));
@@ -310,19 +338,71 @@ public class GearContentTests
     [Fact]
     public void Healing_mana_and_starting_pips_map_to_their_own_fields()
     {
-        // Universal athame level 10: "outgoingHealing +3%" -> 0.03 out.
-        Assert.Equal((0.03, 0.0), (Pack.GearById("gear.patched-sensible-cleaver").HealingOut, Pack.GearById("gear.patched-sensible-cleaver").HealingIn));
-        // Universal athame level 20: "incomingHealing +7%" and "powerPipChance +5%".
+        // Universal athame level 10: read as "outgoingHealing +3%"; the arrow was read backwards (N-q34), so it is 0.03 IN.
+        Assert.Equal((0.0, 0.03), (Pack.GearById("gear.patched-sensible-cleaver").HealingOut, Pack.GearById("gear.patched-sensible-cleaver").HealingIn));
+        // Universal athame level 20: read as "incomingHealing +7%", so 0.07 OUT, and "powerPipChance +5%".
         var cheese = Pack.GearById("gear.tidy-plain-cheese-slicer");
-        Assert.Equal((0.0, 0.07, 0.05), (cheese.HealingOut, cheese.HealingIn, cheese.PowerPipChance));
-        // Death athame level 50: 185 health, 140 mana (stored), and a plain "healing +9%" whose arrow the data could not read: OURS outgoing (CL).
+        Assert.Equal((0.07, 0.0, 0.05), (cheese.HealingOut, cheese.HealingIn, cheese.PowerPipChance));
+        // Death athame level 50: 185 health, 140 mana (stored), and a plain "healing +9%" whose arrow could not be read: incoming, as the second source says (N-q34).
         var claw = Pack.GearById("gear.grand-bone-letter-opener");
-        Assert.Equal((185, 140, 0.09, 0.0), (claw.MaxHealth, claw.MaxMana, claw.HealingOut, claw.HealingIn));
+        Assert.Equal((185, 140, 0.0, 0.09), (claw.MaxHealth, claw.MaxMana, claw.HealingOut, claw.HealingIn));
         // Universal wand level 30: "startingPip +1", item card = the 80 damage 0-pip ice card of the data (an item-only spell, drawn as our nearest damage card of ice).
         var rod = Pack.GearById("gear.gilded-plain-rod");
         Assert.Equal((1, 0), (rod.StartingPips, rod.StartingPowerPips));
         Assert.Equal(new[] { ("item.ice.icicle-poke", 5) }, rod.ItemCards);     // [U22] a wand at L30: Gear.WandHits(30) = 5 (data stored 1)
         Assert.Equal((true, "ice.sleet-mite", 0, 80), (Pack.Spell("item.ice.icicle-poke").ItemOnly, Pack.Spell("item.ice.icicle-poke").LooksLike, Pack.Spell("item.ice.icicle-poke").PipCost, ((DamageEffect)Pack.Spell("item.ice.icicle-poke").Effects[0]).Min));
+    }
+
+    [Fact]
+    public void The_healing_of_the_card_file_is_the_right_way_round_and_the_pool_file_was_right()
+    {
+        (int Out, int In) Of(string id) => (Hundredths(Pack.GearById(id).HealingOut), Hundredths(Pack.GearById(id).HealingIn));
+        Assert.Equal(36, Made.Count(g => g.HealingOut != 0 || g.HealingIn != 0));
+        // Both lines, read 14 out / 15 in: now 15 out / 14 in. One line each way, and an unread one.
+        Assert.Equal((15, 14), Of("gear.prized-sensible-dirk"));
+        Assert.Equal((0, 23), Of("gear.grand-wayfarer-letter-opener"));
+        Assert.Equal((23, 0), Of("gear.grand-sensible-quill-knife"));
+        Assert.Equal((0, 8), Of("gear.grand-mitten-knuckle-ring"));
+        // Four had been the right way round already (the second source says the same as the file did), so they stay: three athames and the life ring.
+        Assert.Equal((0, 6), Of("gear.grand-gloom-cleaver"));
+        Assert.Equal((0, 6), Of("gear.grand-scale-cleaver"));
+        Assert.Equal((0, 8), Of("gear.grand-frost-cleaver"));
+        Assert.Equal((12, 0), Of("gear.grand-dewdrop-knuckle-ring"));
+        // The pool file came from that source: its 342 pieces up to level 50 and their sums are what they were.
+        using var doc = System.Text.Json.JsonDocument.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes));
+        var pool = doc.RootElement.GetProperty("gear").GetProperty("custom").EnumerateArray().Where(g => g.GetProperty("level").GetInt32() <= 50).Select(g => g.GetProperty("modifiers")).ToArray();
+        int Sum(string key) => pool.Sum(m => m.TryGetProperty(key, out var v) ? Hundredths(v.GetDouble()) : 0);
+        Assert.Equal(342, pool.Count(m => m.TryGetProperty("healingOut", out _) || m.TryGetProperty("healingIn", out _)));
+        Assert.Equal((4007, 1273), (Sum("healingOut"), Sum("healingIn")));
+    }
+
+    // ---------------------------------------------------------------- the kind ----------------------------------------------------------------
+
+    [Theory]
+    [InlineData("common", GearTier.Common)]
+    [InlineData("uncommon", GearTier.Uncommon)]
+    [InlineData("rare", GearTier.Rare)]
+    [InlineData("legendary", GearTier.Legendary)]
+    public void The_tier_is_loaded_and_written_back(string word, GearTier tier)
+    {
+        var pack = ContentPackLoader.Load(Mutate("\"level\": 50", $"\"level\": 50, \"tier\": \"{word}\""));
+        Assert.Equal(tier, pack.GearById("gear.all").Tier);
+        Assert.Equal(GearTier.Common, pack.GearById("gear.universal").Tier);            // says nothing
+        string written = ContentPackWriter.Serialize(pack);
+        Assert.Equal(tier, ContentPackLoader.Load(written).GearById("gear.all").Tier);
+        Assert.Equal(tier != GearTier.Common, written.Contains("\"tier\"", StringComparison.Ordinal));          // a common piece writes as before
+    }
+
+    [Theory]
+    [InlineData(null, GearTier.Uncommon)]          // our crowns pieces are uncommon by their id
+    [InlineData("common", GearTier.Common)]        // what the file says wins, and is written back
+    public void A_crowns_piece_is_uncommon_by_its_id(string? word, GearTier tier)
+    {
+        string json = Good.Replace("\"gear.all\"", "\"custom.gear.fire-wand-c-l50\"");
+        if (word is not null) json = json.Replace("\"level\": 50", $"\"level\": 50, \"tier\": \"{word}\"");
+        var pack = ContentPackLoader.Load(json);
+        Assert.Equal(tier, pack.GearById("custom.gear.fire-wand-c-l50").Tier);
+        Assert.Equal(tier, ContentPackLoader.Load(ContentPackWriter.Serialize(pack)).GearById("custom.gear.fire-wand-c-l50").Tier);
     }
 
     [Fact]
@@ -357,6 +437,26 @@ public class GearContentTests
         Assert.Equal(new[] { ("item.myth.pebble-toss", 4) }, Pack.GearById("gear.scuffed-plain-wand").ItemCards);
     }
 
+    [Fact]
+    public void No_piece_of_the_card_file_or_the_pool_file_has_a_critical_or_block_chance()
+    {
+        static string[] Old(string json, Func<System.Text.Json.JsonElement, IEnumerable<System.Text.Json.JsonElement>> pieces)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var all = pieces(doc.RootElement.GetProperty("gear")).ToArray();
+            Assert.Contains(all, g => g.GetRawText().Contains("critRating", StringComparison.Ordinal));      // control: there are pieces, and they have ratings
+            return all.Where(g => new[] { "critChance", "blockChance", "critBySchool", "blockBySchool" }.Any(k => g.GetRawText().Contains($"\"{k}\"", StringComparison.Ordinal))).Select(g => g.GetRawText()).ToArray();
+        }
+
+        // The loaded pack gives its file's numbers; the pool file is read as it is.
+        Assert.All(Pack.Gear, g => Assert.Equal(0.0, g.CritChance + g.BlockChance + g.CritBySchool.Count + g.BlockBySchool.Count));
+        string pool = System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes);
+        Assert.Empty(Old(pool, g => g.GetProperty("custom").EnumerateArray().Concat(g.GetProperty("edited").EnumerateArray())));
+        using var file = System.Text.Json.JsonDocument.Parse(pool);
+        var hat = file.RootElement.GetProperty("gear").GetProperty("custom").EnumerateArray().Single(g => g.GetProperty("id").GetString() == "custom.gear.fire-hat-c-l50").GetProperty("modifiers");
+        Assert.Equal(55, hat.GetProperty("critRating").GetInt32());
+    }
+
     private static int Hundredths(double x) => (int)Math.Round(x * 100);
 
     [Fact]
@@ -371,19 +471,20 @@ public class GearContentTests
         Assert.Equal((10, 10), (m.Count(g => g.StartingPowerPips != 0), m.Sum(g => g.StartingPowerPips)));
         Assert.Equal((35, 115), (m.Sum(g => g.AccuracyBySchool.Count), m.Sum(g => g.AccuracyBySchool.Values.Sum(Hundredths))));
         Assert.Equal((14, 45), (m.Sum(g => g.PierceBySchool.Count), m.Sum(g => g.PierceBySchool.Values.Sum(Hundredths))));
-        Assert.Equal((12, 300), (m.Sum(g => g.CritBySchool.Count), m.Sum(g => g.CritBySchool.Values.Sum(Hundredths))));
-        Assert.Equal((3, 63), (m.Sum(g => g.BlockBySchool.Count), m.Sum(g => g.BlockBySchool.Values.Sum(Hundredths))));
+        Assert.Equal((12, 300), (m.Sum(g => g.CritRatingBySchool.Count), m.Sum(g => g.CritRatingBySchool.Values.Sum())));
+        Assert.Equal((3, 63), (m.Sum(g => g.BlockRatingBySchool.Count), m.Sum(g => g.BlockRatingBySchool.Values.Sum())));
         Assert.Equal((112, 621), (m.Sum(g => g.DamageBySchool.Count), m.Sum(g => g.DamageBySchool.Values.Sum(Hundredths))));   // + 1 all-school line below = the data's 113
         Assert.Equal((1, 3), (m.Count(g => g.DamageBoost != 0), m.Sum(g => Hundredths(g.DamageBoost))));
         Assert.Equal((151, 911), (m.Sum(g => g.Resist.Count), m.Sum(g => g.Resist.Values.Sum(Hundredths))));                    // 98 lines: 88 of one school + 9 of all seven + 1 left out
-        Assert.Equal((28, 229), (m.Count(g => g.HealingOut != 0), m.Sum(g => Hundredths(g.HealingOut))));                       // 18 outgoing + 10 plain "healing"
-        Assert.Equal((15, 147), (m.Count(g => g.HealingIn != 0), m.Sum(g => Hundredths(g.HealingIn))));
+        // The arrow was read backwards (N-q34): 12 of the 15 lines read as incoming (147 - 20) and one unread one (12) are outgoing; the 18 read as outgoing, the other 9 unread ones and 3 read as incoming (20) are incoming.
+        Assert.Equal((13, 139), (m.Count(g => g.HealingOut != 0), m.Sum(g => Hundredths(g.HealingOut))));
+        Assert.Equal((30, 237), (m.Count(g => g.HealingIn != 0), m.Sum(g => Hundredths(g.HealingIn))));
         Assert.Equal((137, 5452), (m.Count(g => g.DeckSize is not null), m.Sum(g => g.DeckSize ?? 0)));
         Assert.Equal((137, 497), (m.Count(g => g.MaxCopies is not null), m.Sum(g => g.MaxCopies ?? 0)));
         Assert.Equal((115, 655), (m.Count(g => g.MaxSchoolCopies is not null), m.Sum(g => g.MaxSchoolCopies ?? 0)));
         Assert.Equal((137, 2088), (m.Count(g => g.Sideboard is not null), m.Sum(g => g.Sideboard ?? 0)));
         // The flat fields the data never fills stay empty on every generated piece.
-        Assert.All(m, g => Assert.Equal(0.0, g.AccuracyBonus + g.CritChance + g.BlockChance + g.Pierce));
+        Assert.All(m, g => Assert.Equal(0.0, g.AccuracyBonus + g.CritChance + g.BlockChance + g.Pierce + g.CritRating + g.BlockRating));
     }
 
     // ---------------------------------------------------------------- parody names ----------------------------------------------------------------

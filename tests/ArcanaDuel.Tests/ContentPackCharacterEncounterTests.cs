@@ -34,7 +34,7 @@ public class ContentPackCharacterEncounterTests
           ],
           "characters": [
             { "id": "char.full", "name": "Full Mage", "school": "fire", "level": 3, "healthPerLevel": 50,
-              "base": { "maxHealth": 200, "startingPips": 2, "startingPowerPips": 1, "accuracyBonus": 0.15, "critChance": 0.06, "blockChance": 0.07, "pierce": 0.08, "powerPipChance": 0.09, "resist": { "ice": 0.2 } },
+              "base": { "maxHealth": 200, "startingPips": 2, "startingPowerPips": 1, "accuracyBonus": 0.15, "critChance": 0.06, "blockChance": 0.07, "pierce": 0.08, "powerPipChance": 0.09, "resist": { "ice": 0.2 }, "critRating": 61, "blockRating": 72 },
               "gear": ["gear.full", "gear.bare"], "deck": "deck.fire",
               "overrides": { "maxHealth": 999, "startingPips": 7, "startingPowerPips": 2, "accuracyBonus": 9.5, "critChance": 2.0, "blockChance": -3, "pierce": 1.5, "powerPipChance": 4, "resist": { "fire": 0.9 } } },
             { "id": "char.min", "name": "Minimal Mage", "school": "ice", "base": { "maxHealth": 120 } }
@@ -343,6 +343,8 @@ public class ContentPackCharacterEncounterTests
     [InlineData("critChance", "0.06", "-1.5")]
     [InlineData("blockChance", "0.07", "1.01")]
     [InlineData("blockChance", "0.07", "-2")]
+    [InlineData("critRating", "61", "-1")]
+    [InlineData("blockRating", "72", "-0.5")]
     [InlineData("pierce", "0.08", "1.5")]
     [InlineData("pierce", "0.08", "-1.5")]
     [InlineData("powerPipChance", "0.09", "3")]

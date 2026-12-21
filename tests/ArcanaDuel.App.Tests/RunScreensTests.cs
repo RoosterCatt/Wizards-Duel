@@ -338,6 +338,35 @@ public sealed class RunScreensTests : IDisposable
         Assert.IsType<RunMapPage>(window.Content);
     });
 
+    /// <summary>0.8.4.4: the mana of the run goes into the fight, and what the fight left goes back into the run. (The first spell that costs something may win it; if not, the wizard flees.)</summary>
+    [Fact]
+    public void Mana_goes_into_the_fight_and_what_is_left_comes_back() => Quiet(() =>
+    {
+        var window = Open();
+        ToModes(window);
+        var tired = Runs.New(11, "fire", 1) with { Mana = 9 };
+        Assert.True(window.Rogue.Save("Tester", tired));
+        GoRogue(window);
+        EnterNode(Page<RunMapPage>(window), First(tired));
+        var session = window.Session!;
+        Assert.Equal((9, 15), (session.View.Player.Mana, session.View.Player.MaxMana));
+        // The first card that costs a pip is cast, then the wizard flees.
+        Assert.True(Sta.Pump(() =>
+        {
+            if (!(window.Content is DuelScreen)) return true;
+            if (!session.IsChoosing) return false;
+            if (session.View.Player.Mana < 9) return true;
+            var card = session.View.Hand.FirstOrDefault(c => c.CanPay && c.Spell.PipCost > 0 && Targeting.For(session.View, c).Choices.Count > 0);
+            if (card is null) session.Pass(); else session.Cast(card.Id, Targeting.For(session.View, card).Choices[0]);
+            return false;
+        }, Wait), "a spell was paid for");
+        int left = session.View.Player.Mana!.Value;
+        if (window.Content is DuelScreen) FleeFight(window);
+        var run = window.CurrentRun!;
+        Assert.Equal(left + WizardLevels.Mana(run.Level) - 15, run.Mana);
+        Assert.True(left < 9, "CONTROL: something was spent");
+    });
+
     [Fact]
     public void RunOver_OnLoss() => Quiet(() =>
     {

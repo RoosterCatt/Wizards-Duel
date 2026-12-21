@@ -210,6 +210,10 @@ public sealed record Spell
     /// <summary>The cost without the shadow pips.</summary>
     public int Rank => PipCost + 2 * SchoolPips.Count;
 
+    /// <summary>The mana it costs, landed or not: its pip cost (user, 2026-12-19). A school pip counts as two, as in the rank (OURS); shadow pips cost none.
+    /// Everything that asks for mana asks here. For an X card: of what it is cast as (<see cref="Combatant.ManaFor"/>).</summary>
+    public static int ManaCost(Spell spell) => spell.Rank;
+
     /// <summary>Stands for "the school of whoever casts this" in a school list.</summary>
     public const string CasterSchool = "caster";
 
@@ -231,6 +235,7 @@ public sealed record Spell
     {
         TradeEffect t => t.Then.SelectMany(Unfold).Prepend(t),
         OneOfEffect o => o.Of.Prepend<SpellEffect>(o),
+        CasterSchoolEffect by => by.BySchool.Values.SelectMany(e => e).Prepend<SpellEffect>(by),
         _ => new[] { effect },
     };
 
@@ -243,9 +248,21 @@ public sealed record Spell
         _ => null,
     };
 
-    /// <summary>The spell as a wizard of this school casts it: hits and damage over time of <see cref="CasterSchool"/> are of that school.</summary>
+    /// <summary>The spell as a wizard of this school casts it: hits and damage over time of <see cref="CasterSchool"/> are of that school, and of a
+    /// <see cref="CasterSchoolEffect"/> comes what it has for that school.</summary>
     public Spell CastBy(string school)
     {
+        if (AllEffects.Concat(CasterEffects).Any(e => e is CasterSchoolEffect))
+        {
+            IReadOnlyList<SpellEffect> Mine(IReadOnlyList<SpellEffect> effects) => effects.SelectMany(e => e is not CasterSchoolEffect by ? new[] { e }
+                : by.BySchool.TryGetValue(school, out var mine) ? mine : Array.Empty<SpellEffect>()).ToArray();
+            var main = Mine(Effects);
+            return (this with
+            {
+                Effects = main.Count > 0 ? main : new[] { new PipsEffect(0) },      // a spell has to have an effect; this one does nothing
+                CasterEffects = Mine(CasterEffects), Also = _also.Select(p => p with { Effects = Mine(p.Effects) }).Where(p => p.Effects.Count > 0).ToArray(),
+            }).CastBy(school);
+        }
         static bool Open(SpellEffect e) => e is DamageEffect { School: CasterSchool } or DotEffect { School: CasterSchool };
         return !AllEffects.Any(Open) ? this : Changed(e => e switch
         {
@@ -316,7 +333,8 @@ public sealed record Spell
     /// <summary>This spell with other effects, in the order they are in.</summary>
     internal Spell Changed(Func<SpellEffect, SpellEffect> change, int? pips = null)
     {
-        SpellEffect One(SpellEffect e) => change(e is TradeEffect t ? t with { Then = t.Then.Select(One).ToArray() } : e);
+        SpellEffect One(SpellEffect e) => change(e is TradeEffect t ? t with { Then = t.Then.Select(One).ToArray() }
+            : e is CasterSchoolEffect by ? new CasterSchoolEffect(by.BySchool.ToDictionary(s => s.Key, s => (IReadOnlyList<SpellEffect>)s.Value.Select(One).ToArray())) : e);
         return this with
         {
             PipCost = pips ?? PipCost, IsX = false, WasX = IsX || WasX, Effects = Effects.Select(One).ToArray(),
@@ -445,6 +463,7 @@ public sealed record Spell
             HotEffect h => HotEffect.Over(h.Total * times, h.Ticks),
             BladeEffect b => b with { Percent = Math.Round(b.Percent * times, 6) },
             TrapEffect t => t with { Percent = Math.Round(t.Percent * times, 6) },
+            CharmEffect c => c with { Percent = Math.Round(c.Percent * times, 6) },
             AbsorbEffect a => new AbsorbEffect(a.Amount * times),
             SummonEffect { Kinds.Count: > 1 } s => new SummonEffect(new[] { s.Kinds[Math.Min(times, s.Kinds.Count) - 1] }),
             _ => e,

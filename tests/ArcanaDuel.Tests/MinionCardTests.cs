@@ -26,7 +26,7 @@ public class MinionCardTests
         return events;
     }
 
-    public static TheoryData<string> Bringers => new(Pack.Spells.Where(s => s.Summons.Any()).Select(s => s.Id));
+    public static TheoryData<string> Bringers => new(Pack.Spells.Where(s => s.Summons.Any() && !s.ItemOnly).Select(s => s.Id));
 
     [Theory]
     [MemberData(nameof(Bringers))]

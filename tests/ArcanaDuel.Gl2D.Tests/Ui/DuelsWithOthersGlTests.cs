@@ -286,6 +286,31 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         Assert.Empty(seen);
     }
 
+    [Fact]
+    public void The_sandbox_rules_page_has_the_boss_cheats_switch_and_a_read_only_page_ignores_it()
+    {
+        // Task 5.5. RUN control: make the Tapped handler of the Boss cheats picks return at once: the editable half fails.
+        var page = new RulesPage(new GameRules());
+        var raised = new List<GameRules>();
+        page.Changed += raised.Add;
+        var ui = Mount(page);
+        Assert.Contains("Boss cheats", Words(page));
+        Assert.True(page.CheatsPick(on: true).On);                                  // on by default
+        Click(ui, page.CheatsPick(on: false));
+        Assert.False(page.Rules.BossCheats);
+        Assert.True(page.CheatsPick(on: false).On);
+        Assert.False(Assert.Single(raised).BossCheats);
+
+        var look = new RulesPage(new GameRules { BossCheats = false }, readOnly: true);
+        var seen = new List<GameRules>();
+        look.Changed += seen.Add;
+        var host = Mount(look);
+        Assert.True(look.CheatsPick(on: false).On);
+        Click(host, look.CheatsPick(on: true));
+        Assert.False(look.Rules.BossCheats);
+        Assert.Empty(seen);
+    }
+
     /// <summary>The player's commands through the session, confirmed as the Confirm board does (the router holds a single-player pick).</summary>
     private static void CommandDriver(AppRouter router)
     {

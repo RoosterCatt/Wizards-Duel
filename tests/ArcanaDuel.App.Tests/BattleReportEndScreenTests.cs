@@ -98,6 +98,29 @@ public sealed class BattleReportEndScreenTests
     }
 
     [Fact]
+    public void The_rules_page_has_a_boss_cheats_switch_that_the_host_sets_and_a_guest_only_reads()
+    {
+        // Task 5.5. Control: ignore the pick in the handler and the editable half fails.
+        Sta.Run(() =>
+        {
+            var page = new RulesPage(new GameRules());
+            var words = Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("Boss cheats", words);
+            Assert.Contains(words, w => w.Contains("earns no badge"));
+            Assert.True(page.CheatsPick(on: true).On);                  // on by default
+            Tap(Pick(page, "BossCheatsOff"));
+            Assert.False(page.Rules.BossCheats);
+            Assert.True(page.CheatsPick(on: false).On);
+            Tap(Pick(page, "BossCheatsOn"));
+            Assert.True(page.Rules.BossCheats);
+
+            var ro = new RulesPage(new GameRules { BossCheats = false }, readOnly: true);
+            Tap(Pick(ro, "BossCheatsOn"));
+            Assert.False(ro.Rules.BossCheats);
+        });
+    }
+
+    [Fact]
     public void A_pet_place_stands_just_behind_its_wizard_out_of_the_ring_and_its_plate_comes_right_after()
     {
         // 0.8.4.1 item 8a: a seat below 0 is the pet place of the wizard on place -1 - seat.

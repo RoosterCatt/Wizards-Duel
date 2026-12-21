@@ -27,6 +27,14 @@ public sealed class BossNamePlateTests
         return session.View;
     }
 
+    [Theory]
+    [InlineData("The Moon Hamster", true)]
+    [InlineData("Sir Garlic-Breath", true)]
+    [InlineData("Theodore Pumpkin", false)]          // control: a first name that only starts like an article
+    [InlineData("Aric Emberfall", false)]
+    public void The_order_line_says_a_titled_name_whole(string name, bool titled) =>
+        Assert.Equal(titled, PlateName.StartsWithTitle(name));                // "Order: Aric, The, King" said nothing (0.8.4.4)
+
     [Fact]
     public void The_two_names_are_the_ones_of_the_card_file_and_a_plate_shows_them_whole_while_a_plain_wizard_keeps_the_first_name()
     {

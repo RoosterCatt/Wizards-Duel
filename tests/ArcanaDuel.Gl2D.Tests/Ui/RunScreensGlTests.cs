@@ -424,6 +424,35 @@ public sealed class RunScreensGlTests : IDisposable
         Assert.Equal(AppRouter.Route.RunMap, router.CurrentRoute);
     });
 
+    /// <summary>0.8.4.4: the mana of the run goes into the fight, and what the fight left goes back into the run. (The first spell that costs something may win it; if not, the wizard flees.)</summary>
+    [Fact]
+    public void Mana_goes_into_the_fight_and_what_is_left_comes_back() => Quiet(() =>
+    {
+        var router = Router();
+        ToModes(router);
+        var tired = Runs.New(11, "fire", 1) with { Mana = 9 };
+        Assert.True(router.Rogue.Save("Tester", tired));
+        GoRogue(router);
+        EnterNode(Expect<RunMapPage>(router, AppRouter.Route.RunMap), First(tired));
+        var session = router.Session!;
+        Assert.Equal((9, 15), (session.View.Player.Mana, session.View.Player.MaxMana));
+        // The first card that costs a pip is cast, then the wizard flees.
+        Assert.True(Pump(router, () =>
+        {
+            if (!(router.CurrentRoute == AppRouter.Route.Duel)) return true;
+            if (!session.IsChoosing) return false;
+            if (session.View.Player.Mana < 9) return true;
+            var card = session.View.Hand.FirstOrDefault(c => c.CanPay && c.Spell.PipCost > 0 && Targeting.For(session.View, c).Choices.Count > 0);
+            if (card is null) session.Pass(); else session.Cast(card.Id, Targeting.For(session.View, card).Choices[0]);
+            return false;
+        }), "a spell was paid for");
+        int left = session.View.Player.Mana!.Value;
+        if (router.CurrentRoute == AppRouter.Route.Duel) FleeFight(router);
+        var run = router.CurrentRun!;
+        Assert.Equal(left + WizardLevels.Mana(run.Level) - 15, run.Mana);
+        Assert.True(left < 9, "CONTROL: something was spent");
+    });
+
     [Fact]
     public void RunOver_OnLoss() => Quiet(() =>
     {

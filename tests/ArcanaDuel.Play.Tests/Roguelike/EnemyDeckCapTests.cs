@@ -77,12 +77,14 @@ public class EnemyDeckCapTests
                     string charId = rd.Plan.SideB[i].Character!;
                     var enemy = built.State.TeamB[i];
                     enemiesChecked++;
-                    // Built deck: no card above the node level (a card with no level box, and the boss's own spells, are allowed through).
+                    // Built deck: no card above the node level (a card with no level box, and the boss's own spells, are allowed through). A pick marked lastRows on the
+                    // last rows keeps its own level (Tin-Foil Knight, 45 to 50, on arc 1's rows of levels 39 to 42; ruling item 6 of 2026-12-20): no card above THAT.
+                    int cap = Pack.CharacterById(charId).Roguelike is { LastRows: true } && RunEnemies.OnTheLastRows(1, level) ? Pack.CharacterById(charId).Build.Level : level;
                     foreach (var card in enemy.Deck!.Cards)
                     {
                         int? lv = LevelOf(Pack, card.SpellId);
                         bool bossSpell = Pack.BossSpells.Any(b => b.Id == card.SpellId);
-                        Assert.True(lv is null || lv <= level || bossSpell, $"{charId} at node {level} holds {card.SpellId} (level {lv})");
+                        Assert.True(lv is null || lv <= cap || bossSpell, $"{charId} at node {level} holds {card.SpellId} (level {lv})");
                     }
                     // Did the cap bite for this character? Its authored deck had at least one card above the node level.
                     if (Pack.CharacterById(charId).Build.Deck!.Cards.Any(c => LevelOf(Pack, c.SpellId) is int l && l > level)) authoredAboveSeen++;

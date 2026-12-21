@@ -1,6 +1,6 @@
 namespace ArcanaDuel.Play.Net;
 
-/// <summary>[F1] Splits the host's roguelike pool bytes into <see cref="NetMessage.RoguePool"/> chunks and reassembles them, so a ~670 KB pool file crosses the wire under the
+/// <summary>[F1] Splits the host's roguelike pool bytes into <see cref="NetMessage.RoguePool"/> chunks and reassembles them, so a pool file of some MB crosses the wire under the
 /// 128 KB line cap (<see cref="Peer.MaxLine"/>). The WHOLE byte array is base64-encoded ONCE and that base64 STRING is split into fixed-size substrings; reassembly concatenates
 /// the substrings in order and does ONE <c>Convert.FromBase64String</c> — so there is no per-chunk base64 padding bug, and a missing or corrupt chunk fails the single decode.</summary>
 internal static class RoguePoolChunks

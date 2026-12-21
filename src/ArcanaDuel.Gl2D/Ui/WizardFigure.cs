@@ -69,6 +69,8 @@ public sealed class WizardFigure : Element
     {
         ArgumentNullException.ThrowIfNull(school);
         ArgumentNullException.ThrowIfNull(colourHex);
+        if (minion is not null && (minion.StartsWith("foe.", StringComparison.Ordinal) || minion.StartsWith("shape.", StringComparison.Ordinal)) && !DoodleRender.Has(minion))
+            (minion, isShape) = (null, false);   // a run's enemy or a shape not drawn yet: a wizard
         (Minion, IsShape) = (minion, isShape);
         School = school;
         ColourHex = colourHex;

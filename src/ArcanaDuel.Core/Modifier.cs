@@ -58,4 +58,8 @@ public sealed record Modifier(Stat Stat, double Percent, string? School = null, 
 }
 
 /// <summary>The global spell in force: one at a time for the whole duel, the same for everyone, until another replaces it.</summary>
-public sealed record GlobalInForce(string SpellId, IReadOnlyList<Modifier> Modifiers);
+public sealed record GlobalInForce(string SpellId, IReadOnlyList<Modifier> Modifiers)
+{
+    /// <summary>Every direct hit takes at most this much; 0 = no cap (<see cref="GlobalEffect.HitCap"/>).</summary>
+    public int HitCap { get; init; }
+}

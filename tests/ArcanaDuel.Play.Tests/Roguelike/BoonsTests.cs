@@ -26,6 +26,19 @@ public sealed class BoonsTests
 
     private static readonly IReadOnlyList<string> Schools = DuelSetup.Schools;
 
+    [Fact]
+    public void Thin_Skin_makes_a_wizard_without_resist_take_five_percent_more()
+    {
+        var skin = Boons.StatGear(Boons.ById("B2")!, 1000)!;
+        var wiz = Wiz("ice", 50, skin);
+        Assert.All(Schools, s => Assert.Equal(-0.05, wiz.ResistFor(s), 10));
+        Assert.Equal(new[] { "takes 5% more from every school" }, MinionText.Weaknesses(wiz.Weaknesses));
+        // Control: without it there is nothing to say, and with 10% resist against fire that school is not among them.
+        Assert.Empty(MinionText.Weaknesses(Wiz("ice", 50).Weaknesses));
+        var coat = new Gear("coat", "coat") { Resist = new Dictionary<string, double> { ["fire"] = 0.1 } };
+        Assert.Equal(new[] { "takes 5% more from ice, storm, myth, life, death, and balance" }, MinionText.Weaknesses(Wiz("ice", 50, skin, coat).Weaknesses));
+    }
+
     // ---------- 1. the model ----------
 
     [Fact]
@@ -82,8 +95,8 @@ public sealed class BoonsTests
             case BoonEffect.DamageBoost:   // unclamped, all schools
                 foreach (var s in Schools) Assert.Equal(bare.DamageBoostFor(s) + boon.Amount, wiz.DamageBoostFor(s), 10);
                 break;
-            case BoonEffect.Resist:        // clamped >= 0, all 7 schools
-                foreach (var s in Schools) Assert.Equal(Math.Max(0.0, bare.ResistFor(s) + boon.Amount), wiz.ResistFor(s), 10);
+            case BoonEffect.Resist:        // all 7 schools; below 0 it is a weakness (0.8.4.4: Thin Skin did nothing for a wizard without resist before)
+                foreach (var s in Schools) Assert.Equal(bare.ResistFor(s) + boon.Amount, wiz.ResistFor(s), 10);
                 break;
             case BoonEffect.Accuracy:      // UNCLAMPED (a flat offset), all schools
                 foreach (var s in Schools) Assert.Equal(bare.AccuracyBonusFor(s) + boon.Amount, wiz.AccuracyBonusFor(s), 10);

@@ -160,7 +160,7 @@ public sealed class BazaarSellDeckAndWornScreenTests
             var run = Runs.New(seed, "fire", 2, Pack) with { Gold = 5000 };
             var stock = Page(run).Stock;
             foreach (var id in stock.Gear)
-                if (Bazaar.WouldReplace(run, stock, Pack, id, equip: true) is not null) return (run, id);
+                if (Bazaar.WouldReplace(run, stock, Pack, id, equip: true) is { } swap && swap.Old.Id != id) return (run, id);      // a shelf can hold the very piece that is worn
         }
         throw new InvalidOperationException("no seed has a shelf piece that replaces a worn one");
     }

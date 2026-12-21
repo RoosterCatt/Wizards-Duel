@@ -21,7 +21,7 @@ public sealed class MythMinionsRoguelikeTests
         public int Casts;
         public DuelAction SelectAction(DuelState duel, Combatant actor)
         {
-            var card = actor.Cards!.Hand.FirstOrDefault(c => c.IsCastable && c.Spell.OnlySummons && actor.Pips.CanAfford(c.Spell) && duel.IsUsable(actor, c.Spell));
+            var card = actor.Cards!.Hand.FirstOrDefault(c => c.IsCastable && c.Spell.OnlySummons && actor.CanPay(c.Spell) && duel.IsUsable(actor, c.Spell));
             if (card is null) return DuelAction.Pass;
             Casts++;
             return DuelAction.Cast(card);

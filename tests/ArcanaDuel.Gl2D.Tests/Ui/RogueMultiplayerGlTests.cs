@@ -1174,7 +1174,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
             var piece = Pack.Gear.First(g => g.Id == id);
             Assert.Contains(piece.Name, Words(page));
             Assert.Contains(Words(page), w => w.StartsWith($"{GearText.SlotName(piece.Slot)}, level {piece.Level}", StringComparison.Ordinal));      // slot and level, as the solo tile
-            Assert.Contains(GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").First(), Words(page));                                            // and its stats
+            foreach (var stat in GearText.Stats(piece).Take(1)) Assert.Contains($"{stat.Label} {stat.Text}", Words(page));                             // and its stats (a piece may have none, only an item card)
         }
         // The tile also holds ALL its stats for the mouse to rest on (a tip), as the solo chest does.
         Assert.Equal(chest.GearPicks.Count, All<StickerBorder>(page).Count(t => t.ToolTip is HoverTip));
@@ -1202,7 +1202,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Frame(ui);
         Assert.Equal(8, popup.WornLines.Count);                                                // the gear tab: a line for each slot
         popup.Show(BackpackPopup.Tab.Stats);
-        Assert.Equal(4, popup.StatsSummary.Count);
+        Assert.Equal(5, popup.StatsSummary.Count);
         Assert.Equal(coop.Me.Level.ToString(), popup.StatsSummary.First(s => s.Label == "Level").Text);
         popup.Show(BackpackPopup.Tab.Deck);
         Assert.NotNull(popup.EditDeckButton);                                                  // [F3/G7] the party deck is edited now (the edit travels through Lobby.EditDeck)

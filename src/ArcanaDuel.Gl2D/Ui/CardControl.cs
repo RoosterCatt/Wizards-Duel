@@ -330,7 +330,7 @@ public sealed class CardControl : MaterialBorder
             FitBody();
         }
 
-        string note = face.OnlyForFusing ? "\nPvP does not allow it. It is here only to be fused and cannot be cast." : face.CanPay ? "" : "\nNot enough pips to cast this card (you can still discard it).";
+        string note = face.OnlyForFusing ? "\nPvP does not allow it. It is here only to be fused and cannot be cast." : face.CanPay ? "" : $"\nNot enough {(face.TooLittleMana ? "mana" : "pips")} to cast this card (you can still discard it).";
         string enchant = face.EnchantName is null ? "" : $"\nWith {face.EnchantName} on it.";
         string fastNote = face.FastPierce > 0 ? $"\nFast PvP: +{Math.Round(face.FastPierce * 100)}% pierce when it is cast." : "";
         string fuses = string.Concat(face.Fuses.Select(f => "\n" + f)) + (face.MadeOf is null ? "" : $"\n{face.MadeOf}.");

@@ -7,7 +7,7 @@ using ArcanaDuel.Render.Draw2D;
 namespace ArcanaDuel.Gl2D.Ui;
 
 /// <summary>
-/// Name, health and pips of somebody in a duel, the Gl2D twin of the WPF <c>NamePlate</c>: a torn piece of parchment with the name in black and the health in
+/// Name, health, mana and pips of somebody in a duel, the Gl2D twin of the WPF <c>NamePlate</c>: a torn piece of parchment with the name in black and the health in
 /// red, on its left a diamond with the sign of their place and on that a round badge with the sign of their school. The pips sit on the edge of the parchment, on
 /// the upper one for the other side and on the lower one for yours, and the badge is at the same end of the diamond. It is the plate a <see cref="WizardBadge"/> holds.
 /// <para>Two things differ from WPF, both for want of a geometry clip: the old spots of the paper are clipped to a rectangle a little inside the torn edge (they stop two
@@ -24,9 +24,11 @@ public sealed class NamePlate : Element, IBadgePlate
     public const double Band = 24, Hidden = 14, SliverHeight = FullHeight - Hidden + Band, BackIn = 22, BackOut = 3;
     /// <summary>Where the words of the band start, right of the swap button that is pinned on the stack's lower left corner.</summary>
     private const double BandLeft = 12;
+    /// <summary>Between the health and the mana.</summary>
+    private const double ManaGap = 7;
 
     private WizardChrome? who;
-    private Lettering? name, health, note, bandHealth, bandNote;
+    private Lettering? name, health, mana, note, bandHealth, bandMana, bandNote;
     /// <summary>A name that is too long for one line (U13): its lines, each cut at <see cref="PlateName.Wrapped"/>, and how much taller than <see cref="FullHeight"/> the plate is for them.</summary>
     private Lettering[]? nameLines;
     private double extra;
@@ -53,6 +55,14 @@ public sealed class NamePlate : Element, IBadgePlate
     public IReadOnlyList<string> NameLines { get; private set; } = Array.Empty<string>();
     public double NameLetterHeight { get; private set; }
     public string HealthText { get; private set; } = "";
+    /// <summary>The mana left, in blue after the health (<see cref="WizardChrome.ManaText"/>); "" = none is shown.</summary>
+    public string ManaText { get; private set; } = "";
+    /// <summary>Test seam: where the health, the mana and what comes after it (a note, the pips of the band) begin and end on the line they share, in the units of the plate.</summary>
+    internal (double HealthEnd, double ManaFrom, double ManaEnd, double NextFrom) LineSpots { get; private set; }
+    /// <summary>Test seam: how far the health and the mana are squeezed to fit, the worse of the two (1 = not at all).</summary>
+    internal double Squeeze { get; private set; } = 1;
+    /// <summary>Test seam: how far apart the pips of the band are.</summary>
+    internal double PipGap { get; private set; }
     /// <summary>What stands where the pips of a wizard are: what a minion has left to do.</summary>
     public string NoteText { get; private set; } = "";
     public IReadOnlyList<PipMark> Pips => who?.Pips ?? Array.Empty<PipMark>();
@@ -64,6 +74,7 @@ public sealed class NamePlate : Element, IBadgePlate
         ArgumentNullException.ThrowIfNull(who);
         NameText = name ?? "";
         HealthText = who.HealthText;
+        ManaText = who.ManaText;
         NoteText = note ?? "";
         double nameRoom = Wide > 0 && size > 0 && !sliver ? PlateName.Room(Wide, size) : double.PositiveInfinity;
         var lines = double.IsInfinity(nameRoom) ? new[] { NameText } : PlateName.Lines(NameText, nameRoom);
@@ -74,8 +85,10 @@ public sealed class NamePlate : Element, IBadgePlate
         nameLines = lines.Count > 1 ? lines.Select(l => Lettering.Of(l, PlateName.Wrapped, 0.9)).ToArray() : null;
         extra = PlateName.Extra(lines.Count);
         health = Lettering.Of(HealthText, 14, 0.82);
+        mana = Lettering.Of(ManaText, 14, 0.82);
         this.note = Lettering.Of(NoteText, 10.5, 0.85);
-        bandHealth = Lettering.Of(HealthText, 11.5, 0.85);
+        bandHealth = Lettering.Of(ManaText.Length > 0 ? HealthText.Split('/')[0] : HealthText, 11.5, 0.85);      // the band has no room for the most of both and the pips
+        bandMana = Lettering.Of(ManaText, 11.5, 0.85);
         bandNote = Lettering.Of(NoteText, 9.5, 0.85);
         (this.who, this.acting, this.targetable, this.picked, Sliver) = (who, acting, targetable, picked, sliver);
         Height = (sliver ? SliverHeight : FullHeight + extra) * size;
@@ -127,7 +140,17 @@ public sealed class NamePlate : Element, IBadgePlate
         else name!.Draw(dc, TextLeft, textMiddle - 17.5 + up, Ink, null, 0, room);
         // What a minion has left to do sits at the end of the health line, so its pips keep the whole edge.
         double noteWide = NoteText.Length > 0 ? Math.Min(note!.Width, room * 0.52) + 12 : 0;
-        health!.Draw(dc, TextLeft, textMiddle + 3.5 + up + extra, Red, RedEdge, 1.1, noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room);
+        double line = noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room, manaWide = ManaText.Length > 0 ? mana!.Width : 0;
+        // Too long for the plate: both numbers get smaller alike.
+        if (manaWide > 0) manaWide *= Math.Min(1, (line - ManaGap) / (health!.Width + manaWide));
+        double healthLine = manaWide > 0 ? line - manaWide - ManaGap : line, manaFrom = TextLeft + Math.Min(health!.Width, healthLine) + ManaGap;
+        health.Draw(dc, TextLeft, textMiddle + 3.5 + up + extra, Red, RedEdge, 1.1, healthLine);
+        if (manaWide > 0)
+        {
+            mana!.Draw(dc, manaFrom, textMiddle + 3.5 + up + extra, Blue, BlueEdge, 1.1, manaWide);
+            LineSpots = (manaFrom - ManaGap, manaFrom, manaFrom + manaWide, noteWide > 0 ? w - 4 - 6 - noteWide : w - 4);
+            Squeeze = Math.Min(Math.Min(health.Width, healthLine) / health.Width, manaWide / mana!.Width);
+        }
         if (noteWide > 0)
         {
             double from = w - 4 - 6 - noteWide, at = textMiddle + 2 + up + extra;
@@ -178,10 +201,23 @@ public sealed class NamePlate : Element, IBadgePlate
         else dc.DrawGeometry(null, Outline, paper);
 
         double mid = SliverHeight - 2 - Band / 2, right = w - 4 - BandReserve / k, x = BandLeft;
-        double healthRoom = Math.Max(20, (right - x) * (w0.Minion is null ? 0.5 : 0.4));
+        double healthRoom = Math.Max(20, (right - x) * (w0.Minion is null ? 0.5 : 0.4)), manaRoom = 0;
+        if (ManaText.Length > 0)
+        {
+            double both = bandHealth!.Width + bandMana!.Width, share = Math.Min(1, ((right - x) * 0.66 - 5) / both);
+            (healthRoom, manaRoom) = (bandHealth.Width * share, bandMana.Width * share);
+        }
         double healthW = Math.Min(bandHealth!.Width, healthRoom);
         bandHealth.Draw(dc, x, mid - bandHealth.Height / 2, Red, RedEdge, 1.1, healthRoom);
         x += healthW + 5;
+        if (ManaText.Length > 0)
+        {
+            double manaW = Math.Min(bandMana!.Width, manaRoom);
+            bandMana.Draw(dc, x, mid - bandMana.Height / 2, Blue, BlueEdge, 1.1, manaRoom);
+            LineSpots = (x - 5, x, x + manaW, x + manaW + 5);
+            Squeeze = Math.Min(healthW / bandHealth.Width, manaW / bandMana.Width);
+            x += manaW + 5;
+        }
         if (w0.Minion is not null)
         {
             if (NoteText.Length > 0 && right - x >= 16)
@@ -195,7 +231,7 @@ public sealed class NamePlate : Element, IBadgePlate
         else if (w0.Pips.Count > 0)
         {
             const double r = 6.4;
-            double apart = Math.Min(13.4, (right - x - 2 * r) / Math.Max(1, w0.Pips.Count - 1));
+            double apart = PipGap = Math.Min(13.4, (right - x - 2 * r) / Math.Max(1, w0.Pips.Count - 1));
             for (int i = 0; i < w0.Pips.Count; i++) PipOrb.Draw(dc, new Point(x + r + i * apart, mid), r, w0.Pips[i]);
         }
         dc.Pop();
@@ -265,7 +301,8 @@ public sealed class NamePlate : Element, IBadgePlate
     private static readonly Brush Paper = Across("#e6c98c", "#dcb877", "#e2c486"), Bright = Across("#fbe6ae", "#f3d692", "#f9e2a6"), PickedPaper = Across("#ffe56a", "#ffd83a", "#ffe56a"),
         Frame = Across("#fff0bf", "#e3b552", "#f6dc93"), BadgeWood = Across("#5a3b22", "#39220f", "#4a2d16"),
         Ink = GlTheme.Brush("#15100a"), Red = GlTheme.Brush("#d31f16"), Shade = ChromeKit.Clear("#000000", 0.38), Spot = ChromeKit.Clear("#a9793a", 0.10),
-        Light = ChromeKit.Clear("#fff3cf", 0.16), Behind = ChromeKit.Clear("#3a2410", 0.13), Burnt = ChromeKit.Clear("#8a5a22", 0.5), RedEdge = ChromeKit.Clear("#5a0a04", 0.35);
+        Light = ChromeKit.Clear("#fff3cf", 0.16), Behind = ChromeKit.Clear("#3a2410", 0.13), Burnt = ChromeKit.Clear("#8a5a22", 0.5), RedEdge = ChromeKit.Clear("#5a0a04", 0.35),
+        Blue = GlTheme.Brush("#1d4fb8"), BlueEdge = ChromeKit.Clear("#06194a", 0.35);
     private static readonly Pen Outline = new(GlTheme.Brush("#4a2f14"), 1.3, LineCap.Flat, LineJoin.Round);
 
     private static Brush Across(string a, string b, string c) => ChromeKit.Across(a, b, c, new Point(0, 0), new Point(1, 1), 0.55);

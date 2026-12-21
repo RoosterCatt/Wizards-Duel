@@ -71,7 +71,15 @@ public sealed record HealEffect(int Amount) : SpellEffect;
 /// any school). A non-universal charm matches only a hit whose spell-school is in the set; a
 /// non-matching charm is neither applied nor consumed.</para>
 /// </summary>
-public sealed record BladeEffect(double Percent, IReadOnlyList<string>? Schools = null) : SpellEffect;
+public sealed record BladeEffect(double Percent, IReadOnlyList<string>? Schools = null) : SpellEffect
+{
+    /// <summary>It is this much stronger for each helpful charm its target has before it lands, for at most <see cref="MostCharms"/> of them. 0 = it does not grow.</summary>
+    public double PerCharm { get; init; }
+    public int MostCharms { get; init; }
+
+    /// <summary>The percent on a target with so many helpful charms.</summary>
+    public double With(int charms) => PerCharm == 0.0 ? Percent : Math.Round(Percent + PerCharm * Math.Min(charms, MostCharms), 6);
+}
 
 /// <summary>
 /// Outgoing charm — a "weakness": a matching damaging cast by the holder is multiplied by
@@ -84,6 +92,10 @@ public sealed record WeaknessEffect(double Percent, IReadOnlyList<string>? Schoo
     public double? OnBalance { get; init; }
 
     internal double For(Combatant target) => OnBalance is { } other && string.Equals(target.SchoolId, "balance", StringComparison.OrdinalIgnoreCase) ? other : Percent;
+
+    /// <summary>N-q49 (e): against a Balance wizard one with its own number for Balance counts for every hit (null = any school).</summary>
+    internal IReadOnlyList<string>? SchoolsFor(Combatant target) => OnBalance is not null && Schools is not null && Schools.Contains(Spell.TargetSchool)
+        && string.Equals(target.SchoolId, "balance", StringComparison.OrdinalIgnoreCase) ? null : Schools;
 }
 
 /// <summary>
@@ -98,6 +110,10 @@ public sealed record ShieldEffect(double Percent, IReadOnlyList<string>? Schools
     public double? OnBalance { get; init; }
 
     internal double For(Combatant target) => OnBalance is { } other && string.Equals(target.SchoolId, "balance", StringComparison.OrdinalIgnoreCase) ? other : Percent;
+
+    /// <summary>N-q49 (e): against a Balance wizard one with its own number for Balance counts for every hit (null = any school).</summary>
+    internal IReadOnlyList<string>? SchoolsFor(Combatant target) => OnBalance is not null && Schools is not null && Schools.Contains(Spell.TargetSchool)
+        && string.Equals(target.SchoolId, "balance", StringComparison.OrdinalIgnoreCase) ? null : Schools;
 }
 
 /// <summary>
@@ -113,9 +129,9 @@ public sealed record TrapEffect(double Percent, IReadOnlyList<string>? Schools =
 }
 
 /// <summary>
-/// A charm for something other than damage: healing, accuracy or armor pierce of the next matching spell the holder casts.
+/// A charm for something other than damage: healing, accuracy, armor pierce or critical chance of the next matching spell the holder casts.
 /// Signed percent. Accuracy charms are used up by the attempt, whether it fizzles or not; healing charms by a spell that heals,
-/// over time included; pierce charms by a hit of their school. Like blades, different ones count together and identical ones wait.
+/// over time included; pierce charms by a hit of their school; critical charms by a spell of their school that lands and has a direct hit. Like blades, different ones count together and identical ones wait.
 /// </summary>
 public sealed record CharmEffect(Stat Stat, double Percent, IReadOnlyList<string>? Schools = null) : SpellEffect;
 
@@ -201,17 +217,39 @@ public sealed record AuraEffect(IReadOnlyList<Modifier> Modifiers, int Rounds) :
     /// <summary>That pip is a power pip.</summary>
     public bool PowerFromRank { get; init; }
 
+    /// <summary>Which of several auras that follow each other this is, from 1 up (<see cref="AuraStepEffect"/>). 0 = it is none of them.</summary>
+    public int Step { get; init; }
+
+    /// <summary>Of the pips of a round that its holder gains under it, every so manieth comes double, 2 = the second, the fourth, and so on. Each of the two is
+    /// rolled for power by itself. 0 = none.</summary>
+    public int DoublePipEvery { get; init; }
+
     public bool Equals(AuraEffect? other) => other is not null && Rounds == other.Rounds && Modifiers.SequenceEqual(other.Modifiers)
-        && (IsForm, PipFromRank, PowerFromRank) == (other.IsForm, other.PipFromRank, other.PowerFromRank);
+        && (IsForm, PipFromRank, PowerFromRank, Step, DoublePipEvery) == (other.IsForm, other.PipFromRank, other.PowerFromRank, other.Step, other.DoublePipEvery);
 
     public override int GetHashCode() => HashCode.Combine(Rounds, Modifiers.Count);
+}
+
+/// <summary>The aura of the target goes up to the next step (<see cref="AuraEffect.Step"/>): the one of <paramref name="Steps"/> that follows it takes its place as a new
+/// aura. Nothing happens, to its rounds either, without an aura, with one that has no step, or when there is no next one.</summary>
+public sealed record AuraStepEffect(IReadOnlyList<AuraEffect> Steps) : SpellEffect
+{
+    /// <summary>The aura that follows this step. Null = none does.</summary>
+    internal AuraEffect? After(int step) => step == 0 ? null : Steps.FirstOrDefault(s => s.Step == step + 1);
+
+    public bool Equals(AuraStepEffect? other) => other is not null && Steps.SequenceEqual(other.Steps);
+
+    public override int GetHashCode() => Steps.Count;
 }
 
 /// <summary>A global spell: its <see cref="Modifiers"/> change what EVERY wizard in the duel does, until another global
 /// replaces it. One at a time. It belongs in <see cref="Spell.CasterEffects"/> when the spell also does something to a target.</summary>
 public sealed record GlobalEffect(IReadOnlyList<Modifier> Modifiers) : SpellEffect
 {
-    public bool Equals(GlobalEffect? other) => other is not null && Modifiers.SequenceEqual(other.Modifiers);
+    /// <summary>While it is in force every direct hit takes at most this much (a boss's cap); 0 = no cap.</summary>
+    public int HitCap { get; init; }
+
+    public bool Equals(GlobalEffect? other) => other is not null && HitCap == other.HitCap && Modifiers.SequenceEqual(other.Modifiers);
 
     public override int GetHashCode() => Modifiers.Count;
 }
@@ -334,7 +372,14 @@ public sealed record LengthenEffect(bool Heal, int Count = 1, int Rounds = 1) : 
 
 /// <summary>Turns the target's newest blades for some schools into blades for any school, with the percent they have. They count as this
 /// spell's and as new.</summary>
-public sealed record OpenBladesEffect(int Count) : SpellEffect;
+public sealed record OpenBladesEffect(int Count) : SpellEffect
+{
+    /// <summary>The share of its percent each of them keeps: 0.5 = a 40% blade becomes one of 20%.</summary>
+    public double Strength { get; init; } = 1.0;
+
+    /// <summary>Only blades that do not count for the school of this spell.</summary>
+    public bool OtherSchoolOnly { get; init; }
+}
 
 /// <summary>The target loses this share of its whole health. Nothing changes it: no blade, shield or resist.</summary>
 public sealed record LoseHealthEffect(double Percent) : SpellEffect;
@@ -345,6 +390,17 @@ public sealed record OneOfEffect(IReadOnlyList<SpellEffect> Of) : SpellEffect
     public bool Equals(OneOfEffect? other) => other is not null && Of.SequenceEqual(other.Of);
 
     public override int GetHashCode() => Of.Count;
+}
+
+/// <summary>What this does depends on the school of the caster: the effects of that school, and nothing for a school that is not listed. <see cref="Spell.CastBy"/> puts them
+/// in its place, so it never lands itself. It stands in the lists of a spell, not inside another effect. A card that gives some schools something for friends and others something for enemies has
+/// one of these in <see cref="Spell.Effects"/> and one in <see cref="Spell.Also"/>.</summary>
+public sealed record CasterSchoolEffect(IReadOnlyDictionary<string, IReadOnlyList<SpellEffect>> BySchool) : SpellEffect
+{
+    public bool Equals(CasterSchoolEffect? other) => other is not null && BySchool.Count == other.BySchool.Count
+        && BySchool.All(s => other.BySchool.TryGetValue(s.Key, out var same) && s.Value.SequenceEqual(same));
+
+    public override int GetHashCode() => BySchool.Count;
 }
 
 /// <summary>Removes or counts what <paramref name="Needs"/> says and lands <paramref name="Then"/> as many times as all of it is there,
@@ -465,3 +521,30 @@ public sealed record AbsorbToBladeEffect(double Share, string School) : SpellEff
 
 /// <summary>The caster is something else for so many rounds, with its health, school, resist and cards.</summary>
 public sealed record ShapeEffect(ShapeKind Kind, int Rounds) : SpellEffect;
+
+/// <summary>Puts a card of this spell into the target's hand (of its shape while it has one), as a treasure card: gone once it is cast or discarded.
+/// Nothing comes when the hand is full or the target has no cards.</summary>
+public sealed record GiveCardEffect(string SpellId) : SpellEffect
+{
+    /// <summary>The spell itself, filled in when the card file is read.</summary>
+    public Spell? Card { get; init; }
+
+    public bool Equals(GiveCardEffect? other) => other is not null && SpellId == other.SpellId;
+
+    public override int GetHashCode() => SpellId.GetHashCode(StringComparison.Ordinal);
+}
+
+/// <summary>The target loses all its pips: plain, power and school pips. Shadow pips stay.</summary>
+public sealed record LosePipsEffect : SpellEffect;
+
+/// <summary>The target becomes one of these for so many rounds, rolled for each target (one roll when there are two or more to choose from). One that is
+/// one of them already becomes another one.</summary>
+public sealed record RandomShapeEffect(IReadOnlyList<ShapeKind> Of, int Rounds) : SpellEffect
+{
+    public bool Equals(RandomShapeEffect? other) => other is not null && Rounds == other.Rounds && Of.SequenceEqual(other.Of);
+
+    public override int GetHashCode() => HashCode.Combine(Rounds, Of.Count);
+}
+
+/// <summary>The target's shape ends now: it is itself again, with the same part of its health (0.8.4.4, the Moon Hamster's gift card). Nothing without a shape.</summary>
+public sealed record BreakShapeEffect : SpellEffect;

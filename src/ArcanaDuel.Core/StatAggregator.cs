@@ -10,11 +10,12 @@ public static class StatAggregator
     /// <list type="bullet">
     /// <item>Level: <c>MaxHealth += (level - 1) * healthPerLevel</c>; nothing else scales with level.</item>
     /// <item>Gear: all pieces sum additively (Resist and the per-school damage / accuracy / crit / block / pierce sum per school); starting pips
-    /// and power pips, damage boost and healing out / in add to the base.</item>
-    /// <item>Clamp (after summing): CritChance, BlockChance, PowerPipChance, Pierce and each Resist, crit, block and pierce entry to [0,1];
-    /// MaxHealth floored at 1. <b>AccuracyBonus (and the per-school accuracy) is deliberately UNCLAMPED</b>: it is a flat offset on spell
+    /// and power pips, mana, damage boost and healing out / in add to the base.</item>
+    /// <item>Clamp (after summing): CritChance, BlockChance, PowerPipChance, Pierce, StunResist and each crit, block and pierce entry to [0,1];
+    /// each Resist entry to [-1,1] (below 0 is a weakness); MaxHealth floored at 1, MaxMana at 0. <b>AccuracyBonus (and the per-school accuracy) is deliberately UNCLAMPED</b>: it is a flat offset on spell
     /// accuracy, not a probability, so values outside [0,1] are meaningful. DamageBoost, HealingOut and HealingIn (flat and per school)
-    /// are not clamped either, as they never were.</item>
+    /// are not clamped either, as they never were. The ratings (critical, block and pip conversion, flat and per school, archmastery and shadow) are
+    /// numbers, not chances: 0 or more, no top.</item>
     /// </list>
     /// Inputs are not mutated.
     /// </summary>
@@ -32,13 +33,18 @@ public static class StatAggregator
         double pierce = baseStats.Pierce;
         double powerPip = baseStats.PowerPipChance;
         var resist = new Dictionary<string, double>(baseStats.Resist);
-        long pips = baseStats.StartingPips, powerPips = baseStats.StartingPowerPips;
+        long pips = baseStats.StartingPips, powerPips = baseStats.StartingPowerPips, maxMana = baseStats.MaxMana;
         double damage = baseStats.DamageBoost, healOut = baseStats.HealingOut, healIn = baseStats.HealingIn;
         var damageBy = new Dictionary<string, double>(baseStats.DamageBySchool);
         var accBy = new Dictionary<string, double>(baseStats.AccuracyBySchool);
         var critBy = new Dictionary<string, double>(baseStats.CritBySchool);
         var blockBy = new Dictionary<string, double>(baseStats.BlockBySchool);
         var pierceBy = new Dictionary<string, double>(baseStats.PierceBySchool);
+        double critRating = baseStats.CritRating, blockRating = baseStats.BlockRating;
+        var critRatingBy = new Dictionary<string, double>(baseStats.CritRatingBySchool);
+        var blockRatingBy = new Dictionary<string, double>(baseStats.BlockRatingBySchool);
+        double stunResist = baseStats.StunResist, archmastery = baseStats.Archmastery, shadowRating = baseStats.ShadowRating, conversion = baseStats.PipConversion;
+        var conversionBy = new Dictionary<string, double>(baseStats.PipConversionBySchool);
 
         static void Add(Dictionary<string, double> into, IReadOnlyDictionary<string, double> from)
         {
@@ -50,6 +56,7 @@ public static class StatAggregator
         foreach (var g in gear)
         {
             maxHealth += g.MaxHealth;
+            maxMana += g.MaxMana;
             acc += g.AccuracyBonus;
             crit += g.CritChance;
             block += g.BlockChance;
@@ -66,14 +73,26 @@ public static class StatAggregator
             Add(critBy, g.CritBySchool);
             Add(blockBy, g.BlockBySchool);
             Add(pierceBy, g.PierceBySchool);
+            critRating += g.CritRating;
+            blockRating += g.BlockRating;
+            Add(critRatingBy, g.CritRatingBySchool);
+            Add(blockRatingBy, g.BlockRatingBySchool);
+            stunResist += g.StunResist;
+            archmastery += g.Archmastery;
+            shadowRating += g.ShadowRating;
+            conversion += g.PipConversion;
+            Add(conversionBy, g.PipConversionBySchool);
         }
 
         // clamp
         foreach (var school in resist.Keys.ToArray())
-            resist[school] = Clamp01(resist[school]);
+            resist[school] = Math.Clamp(resist[school], -1.0, 1.0);
         foreach (var by in new[] { critBy, blockBy, pierceBy })
             foreach (var school in by.Keys.ToArray())
                 by[school] = Clamp01(by[school]);
+        foreach (var by in new[] { critRatingBy, blockRatingBy, conversionBy })
+            foreach (var school in by.Keys.ToArray())
+                by[school] = Math.Max(0.0, by[school]);
 
         return new EffectiveStats(
             MaxHealth: (int)Math.Clamp(maxHealth, 1L, int.MaxValue),
@@ -86,7 +105,11 @@ public static class StatAggregator
             PowerPipChance: Clamp01(powerPip),
             Resist: resist,
             DamageBoost: damage, HealingOut: healOut, HealingIn: healIn,
-            DamageBySchool: damageBy, AccuracyBySchool: accBy, CritBySchool: critBy, BlockBySchool: blockBy, PierceBySchool: pierceBy);
+            DamageBySchool: damageBy, AccuracyBySchool: accBy, CritBySchool: critBy, BlockBySchool: blockBy, PierceBySchool: pierceBy,
+            CritRating: Math.Max(0.0, critRating), BlockRating: Math.Max(0.0, blockRating), CritRatingBySchool: critRatingBy, BlockRatingBySchool: blockRatingBy,
+            StunResist: Clamp01(stunResist), Archmastery: Math.Max(0.0, archmastery), ShadowRating: Math.Max(0.0, shadowRating),
+            PipConversion: Math.Max(0.0, conversion), PipConversionBySchool: conversionBy,
+            MaxMana: (int)Math.Clamp(maxMana, 0L, int.MaxValue));
     }
 
     private static double Clamp01(double v) => Math.Clamp(v, 0.0, 1.0);

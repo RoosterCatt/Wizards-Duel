@@ -83,6 +83,8 @@ internal sealed class Aura
     public required AuraEffect Effect { get; init; }
     public IReadOnlyList<Modifier> Modifiers => Effect.Modifiers;
     public int RoundsRemaining { get; set; }
+    /// <summary>The pips of a round its holder has gained under it, counted only when some come double (<see cref="AuraEffect.DoublePipEvery"/>).</summary>
+    public int PipsSeen { get; set; }
 }
 
 /// <summary>
@@ -134,6 +136,33 @@ public sealed class Combatant
     /// <summary>Begins at this health instead of the full one (a wound carried in from before the duel): clamped to 1 up to <see cref="MaxHealth"/>.
     /// Nobody calls it unless a plan says so, so every other duel starts at full health as before.</summary>
     public void StartAt(int health) => Health = Math.Clamp(health, 1, MaxHealth);
+
+    /// <summary>The mana it has left. null = it needs none and is never short of it: creatures, the characters of the card file and minions.</summary>
+    public int? Mana { get; private set; }
+
+    /// <summary>The most mana it can have: that of its level and its gear. 0 for whoever needs none. A shape changes nothing about it (OURS).</summary>
+    public int MaxMana { get; private set; }
+
+    /// <summary>Makes it a wizard that pays with mana, and starts it full.</summary>
+    public void GiveMana(int most) => Mana = MaxMana = Math.Max(0, most);
+
+    /// <summary>Begins with this much mana instead of all of it, as <see cref="StartAt"/> does for health: from 0 up to <see cref="MaxMana"/>. Nothing for whoever needs none.</summary>
+    public void StartManaAt(int mana)
+    {
+        if (Mana is not null) Mana = Math.Clamp(mana, 0, MaxMana);
+    }
+
+    /// <summary>Pays, if it has mana at all. Whoever calls it asked <see cref="CanPay"/> first.</summary>
+    internal void SpendMana(int mana)
+    {
+        if (Mana is { } left) Mana = Math.Max(0, left - mana);
+    }
+
+    /// <summary>The mana this spell would cost it now. An X card takes all the pips there are, so it costs what those are worth to it.</summary>
+    public int ManaFor(Spell spell) => Spell.ManaCost(spell.ForPips(Pips.PayableValue(spell)));
+
+    /// <summary>It has the pips and the mana for this spell.</summary>
+    public bool CanPay(Spell spell) => Pips.CanAfford(spell) && (Mana is not { } left || ManaFor(spell) <= left);
 
     /// <summary>Extra pips granted at setup, beyond the normal start, after the PvP second-side pip and before the opening hands (roll-order step S2b, E1/U30): an ambush
     /// gives the player one per enemy beyond the first. Each one is a <see cref="DuelEngine.GeneratePip"/> that rolls for power like a gained pip. Default 0, so no extra pip,
@@ -198,6 +227,30 @@ public sealed class Combatant
     public IReadOnlyDictionary<string, double> BlockBySchool { get; init; } = NoSchools;
     public IReadOnlyDictionary<string, double> PierceBySchool { get; init; } = NoSchools;
 
+    /// <summary>Its critical and block rating: numbers from 0 up, worth what <see cref="CriticalCurve"/> says against the rating of the other one.
+    /// They stand beside <see cref="CritChance"/> and <see cref="BlockChance"/>, which are added as plain chances.</summary>
+    public double CritRating { get; init; }
+    public double BlockRating { get; init; }
+    public IReadOnlyDictionary<string, double> CritRatingBySchool { get; init; } = NoSchools;
+    public IReadOnlyDictionary<string, double> BlockRatingBySchool { get; init; } = NoSchools;
+
+    /// <summary>The chance that a stun does nothing, from gear: added to what an aura gives (<see cref="Stat.StunResist"/>).</summary>
+    public double StunResist { get; init; }
+
+    /// <summary>Its shadow rating, of its level and its gear: how fast the shadow gauge fills against the best one of the other side (<see cref="DuelState.ShadowSpeed"/>).</summary>
+    public double ShadowRating { get; init; }
+
+    /// <summary>Its pip conversion, for every school and for one: the chance for a pip back and for a better one (<see cref="PipPool.ConversionChance"/>).
+    /// A polymorphed wizard keeps it, as it keeps its stun resist, shadow rating, archmastery and damage boost.</summary>
+    public double PipConversion { get; init; }
+    public IReadOnlyDictionary<string, double> PipConversionBySchool { get; init; } = NoSchools;
+
+    /// <summary>The pip conversion for a spell of this school: the one for every school plus the one of that school.</summary>
+    public double PipConversionFor(string school) => Plus(PipConversion, PipConversionBySchool, school);
+
+    /// <summary>The same for the school it is highest for.</summary>
+    public double BestPipConversion => PipConversion + PipConversionBySchool.Values.Append(0.0).Max();
+
     private static readonly IReadOnlyDictionary<string, double> NoSchools = new Dictionary<string, double>();
 
     private static double Plus(double flat, IReadOnlyDictionary<string, double> by, string school) =>
@@ -212,6 +265,10 @@ public sealed class Combatant
     public double CritChanceFor(string school) => Shape is null ? Plus(CritChance, CritBySchool, school) : CritChance;
     public double BlockChanceFor(string school) => Shape is null ? Plus(BlockChance, BlockBySchool, school) : BlockChance;
     public double PierceFor(string school) => Shape is null ? Plus(Pierce, PierceBySchool, school) : Pierce;
+
+    /// <summary>The ratings for a spell of this school: the one for every school plus the one of that school. A polymorphed wizard has none of its own.</summary>
+    public double CritRatingFor(string school) => Shape is null ? Plus(CritRating, CritRatingBySchool, school) : 0.0;
+    public double BlockRatingFor(string school) => Shape is null ? Plus(BlockRating, BlockRatingBySchool, school) : 0.0;
 
     /// <summary>A stun does nothing to it (the eight of the 4 against 8 boss fight, boss-4v8.md rule 8).</summary>
     public bool StunImmune { get; init; }
@@ -323,7 +380,11 @@ public sealed class Combatant
     /// <summary>Covers against counters (PvP). Each one takes a whole cast.</summary>
     public int CounterCovers { get; internal set; }
 
-    /// <summary>Incoming resistance against a given school (0.0 when none is set).</summary>
+    /// <summary>The schools it takes more damage of, and how much more: 0.45 = 45% more. These are its resists below 0.</summary>
+    public IReadOnlyList<(string School, double More)> Weaknesses =>
+        (Shape?.Kind.Resist ?? _resist).Where(r => r.Value < 0.0).Select(r => (r.Key, -r.Value)).ToArray();
+
+    /// <summary>Incoming resistance against a given school (0.0 when none is set). Below 0 it is a weakness: it takes that much more.</summary>
     public double ResistFor(string schoolId) => (Shape?.Kind.Resist ?? _resist).TryGetValue(schoolId, out var r) ? r : 0.0;
 
     /// <summary>Added to the spell id of a charm or ward that came from a treasure card.</summary>
@@ -343,7 +404,7 @@ public sealed class Combatant
                 o.IsHeal ? Array.Empty<string>() : new[] { o.SchoolId },
                 (int)Math.Round(o.PerTick, MidpointRounding.AwayFromZero), o.TicksRemaining) { AtEnd = o.AtEnd }));
             all.AddRange(_auras.Select(a => new CombatantEffect(a.Effect.IsForm ? CombatantEffectKind.Form : CombatantEffectKind.Aura, a.Effect.OutgoingPercent,
-                Array.Empty<string>(), a.Effect.PipFromRank, a.RoundsRemaining) { Modifiers = a.Modifiers, Power = a.Effect.PowerFromRank }));
+                Array.Empty<string>(), a.Effect.PipFromRank, a.RoundsRemaining) { Modifiers = a.Modifiers, Power = a.Effect.PowerFromRank, Step = a.Effect.Step, DoublePipEvery = a.Effect.DoublePipEvery, PipsSeen = a.PipsSeen }));
             if (StunnedNextAction) all.Add(new CombatantEffect(CombatantEffectKind.Stun, 0.0, Array.Empty<string>(), 0, StunnedRounds));
             all.AddRange(Enumerable.Repeat(new CombatantEffect(CombatantEffectKind.StunBlock, 0.0, Array.Empty<string>(), 0, 1), StunBlocks));
             all.AddRange(Enumerable.Repeat(new CombatantEffect(CombatantEffectKind.CounterCover, 0.0, Array.Empty<string>(), 0, 1), CounterCovers));
@@ -753,13 +814,14 @@ public sealed class Combatant
         return Math.Max(0.0, factor);
     }
 
-    /// <summary>The newest so many blades for some schools become blades for any, as new ones from this spell.</summary>
-    internal void OpenBlades(int count, string sourceId)
+    /// <summary>The newest so many blades for some schools become blades for any, as new ones from this spell, with that share of their percent.
+    /// With <paramref name="butFor"/> a blade that counts for that school stays as it is.</summary>
+    internal void OpenBlades(int count, string sourceId, double strength = 1.0, string? butFor = null)
     {
         for (; count > 0; count--)
         {
-            if (TakeLast(_charms, c => c.Changes(Stat.Damage) && c.Percent > 0 && c.Schools.Count > 0 && c.SourceId != sourceId) is not { } blade) return;
-            AddCharm(blade.Percent, null, sourceId);
+            if (TakeLast(_charms, c => c.Changes(Stat.Damage) && c.Percent > 0 && c.Schools.Count > 0 && c.SourceId != sourceId && !(butFor is not null && c.Matches(butFor))) is not { } blade) return;
+            AddCharm(strength == 1.0 ? blade.Percent : Math.Round(blade.Percent * strength, 6), null, sourceId);
         }
     }
 
@@ -865,12 +927,25 @@ public sealed class Combatant
         });
     }
 
-    /// <summary>Applies a new aura to the holder. W2: ONE aura at a time — a new aura REPLACES the current one.</summary>
-    internal void AddAura(AuraEffect effect)
+    /// <summary>Applies a new aura to the holder. W2: ONE aura at a time — a new aura REPLACES the current one. <paramref name="pipsSeen"/>: the pips of
+    /// this round it counts as already gained under it, for one that makes some come double.</summary>
+    internal void AddAura(AuraEffect effect, int pipsSeen = 0)
     {
         if (effect.Rounds <= 0) return;
         _auras.RemoveAll(a => a.Effect.IsForm == effect.IsForm);
-        _auras.Add(new Aura { Effect = effect, RoundsRemaining = effect.Rounds });
+        _auras.Add(new Aura { Effect = effect, RoundsRemaining = effect.Rounds, PipsSeen = effect.DoublePipEvery > 0 ? pipsSeen : 0 });
+    }
+
+    /// <summary>The step of the aura (<see cref="AuraEffect.Step"/>). 0 without one.</summary>
+    internal int AuraStep => _auras.Find(a => !a.Effect.IsForm)?.Effect.Step ?? 0;
+
+    /// <summary>Counts a pip of the round under each aura that makes some come double, and gives how many come on top of it.</summary>
+    internal int MorePipsNow()
+    {
+        int more = 0;
+        foreach (var a in _auras)
+            if (a.Effect.DoublePipEvery > 0 && ++a.PipsSeen % a.Effect.DoublePipEvery == 0) more++;
+        return more;
     }
 
     /// <summary>The pips that the aura gives for a spell of the other side that lands here: how many, and of which kind.</summary>

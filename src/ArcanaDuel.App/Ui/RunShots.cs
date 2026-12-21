@@ -13,14 +13,14 @@ internal static class RunShots
 {
     public static void Pages(Action<string, FrameworkElement> page)
     {
-        var pack = SampleContent.StarterPack;
+        var pack = RunPools.FromBytes(SampleContent.DefaultRoguePoolBytes)!.Value.RunPack;          // what a run is played with: the gear of both kinds
         var fresh = Runs.New(7, "fire", 1, pack);
 
         // Four steps up the first floor, taking the first open place each time: a road behind, a road ahead.
         var mid = fresh;
         for (int i = 0; i < 4; i++) mid = RunEvents.Finished(mid, Runs.NextNodes(mid)[0]);
         var cards = pack.Spells.Where(s => s.GoesInDecks && s.Level is >= 1 and <= 12 && s.SchoolId == "fire").Take(7).ToArray();
-        mid = Runs.WithCards(mid with { Level = 12, Health = WizardLevels.Exact("fire", 12).Health - 140, Gold = 185 }, cards);
+        mid = Runs.WithCards(mid with { Level = 12, Health = WizardLevels.Exact("fire", 12).Health - 140, Mana = 21, Gold = 185 }, cards);
 
         page("run-start", new RunStartPage(2, "fire"));
         page("run-start-new-player", new RunStartPage(0, null));
@@ -39,14 +39,15 @@ internal static class RunShots
         page("run-map-boss", new RunMapPage(Climbed(14), PlaySpeed.Normal));
         page("run-map-backpack-gear-empty", new RunMapPage(mid, PlaySpeed.Normal, pack).With(m => m.OpenBackpack(BackpackPopup.Tab.Gear)));
 
-        // Gear: a level-50 fire wizard in the floor-2 start set, with a school hat, robe and wand and a universal ring in the bag (the first in each case that the card file has).
+        // Gear: a level-50 fire wizard in the floor-2 start set, with a school hat and wand of crowns, a school robe and a universal ring in the bag.
         var geared = Runs.New(7, "fire", 2, pack);
         Gear First(string slot, bool school, int level) => pack.Gear.First(g => RunGear.IsReal(g) && g.Slot == slot && g.Level == level && g.SchoolOnly == school && RunGear.FitsSchool(g, "fire"));
-        var bag = new[] { First("hat", true, 50), First("robe", true, 50), First("wand", true, 50), First("ring", false, 45) };
+        var bag = new[] { pack.GearById("custom.gear.fire-hat-c-l50"), First("robe", true, 50), pack.GearById("custom.gear.fire-wand-c-l50"), First("ring", false, 45) };
         geared = geared with { GearBag = bag.Select(g => g.Id).ToArray(), Gold = 240 };
         page("run-map-backpack-gear", new RunMapPage(geared, PlaySpeed.Normal, pack).With(m => { m.OpenBackpack(BackpackPopup.Tab.Gear); m.Popup!.Select(bag[2].Id); }));
         page("run-map-backpack-gear-hat", new RunMapPage(geared, PlaySpeed.Normal, pack).With(m => { m.OpenBackpack(BackpackPopup.Tab.Gear); m.Popup!.Select(bag[0].Id); }));
         page("run-gear-figures", GearFigures());
+        page("run-gear-kinds", GearKinds(pack));
         var deck = geared.Deck ?? DeckRules.Ready(pack, "fire", DuelFormat.PvE, geared.Level).First();
         page("run-deck-editor-gear", new DeckEditor(pack, deck, geared.Level, Runs.DeckPool(geared, deck), _ => { }, schoolLocked: true,
             gear: new DeckGear(() => RunGear.Limits(geared, pack), () => RunGear.ItemCardSources(geared, pack), (_, _) => { })));
@@ -62,16 +63,18 @@ internal static class RunShots
         page("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
         MapNode AtLevel50(EventKind kind) => At(kind) with { Level = geared.Level };       // the gear run's own level, so its pieces are level 50 ones
         page("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack, stash: true));
-        var opened = new RunEventPage(geared, AtLevel50(EventKind.Treasure), pack);
+        MapNode ChestOfBothKinds() => Enumerable.Range(40, 400).Select(i => AtLevel50(EventKind.Treasure) with { Id = i }).First(n => RunGear.ChestPieces(geared, n, pack).Select(id => pack.GearById(id).Tier).Distinct().Count() == 2);
+        var opened = new RunEventPage(geared, ChestOfBothKinds(), pack);
         Click(opened, "ChestOpen");
         page("run-event-chest-open", opened);
+        var plain = geared with { GearBag = Array.Empty<string>() };
         RunEventPage ClearedDungeon()
         {
-            var cleared = new RunEventPage(geared, AtLevel50(EventKind.Dungeon), pack);
+            var cleared = new RunEventPage(plain, AtLevel50(EventKind.Dungeon), pack);
             for (int fight = 0; fight < 3; fight++)
             {
                 Click(cleared, "EventFight");
-                cleared.FightEnded(new StepResult(geared, RunOver: false, OffersReward: true));
+                cleared.FightEnded(new StepResult(plain, RunOver: false, OffersReward: true));
             }
             return cleared;
         }
@@ -112,6 +115,22 @@ internal static class RunShots
 
     /// <summary>This run with its floor's boss beaten.</summary>
     private static Run Cleared(Run run) => run with { Level = 58, Score = new PlayerScore(Fights: 14, Bosses: 1), Done = run.Map.Nodes.Select(n => n.Id).ToArray() };
+
+    /// <summary>The four kinds of gear beside each other: the tile with a button, the popup and the picture of one piece. Nothing is rare or legendary yet, so those two are made up here.</summary>
+    private static FrameworkElement GearKinds(ContentPack pack)
+    {
+        var row = new UniformGrid { Rows = 1, Background = Sketch.Felt, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var tier in Enum.GetValues<GearTier>())
+        {
+            var piece = pack.GearById("custom.gear.fire-hat-c-l50") with { Tier = tier };
+            var stack = new System.Windows.Controls.StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            stack.Children.Add(RunParts.GearTile(piece, pack, PageParts.Button($"Buy {RunGear.Price(piece)}", $"Kind_{tier}", () => { }), lines: 1, width: 205));
+            stack.Children.Add(RunParts.GearTipCard(piece, pack, double.PositiveInfinity));
+            foreach (double width in new[] { 45.0, 32 }) stack.Children.Add(RunParts.GearIcon(piece, width).With(i => i.Margin = new Thickness(0, 10, 0, 0)));
+            row.Children.Add(stack);
+        }
+        return row;
+    }
 
     /// <summary>Every school's wizard in the hat, robe, boots and wand of its own school's gear, and one in the plain universal set, in a row (the looks of the gear data).</summary>
     private static FrameworkElement GearFigures()

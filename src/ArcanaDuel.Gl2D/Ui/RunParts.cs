@@ -75,10 +75,10 @@ internal static class RunParts
     }
 
     /// <summary>[P4.2] The picture of a piece of gear, <paramref name="width"/> wide (the 120 x 90 frame of the card pictures): its look is made from its id, slot and school
-    /// (<see cref="GearPictures.PartsOf"/>) and drawn by <see cref="CardArt.GearFor"/>. Every place a piece of gear shows uses this. The twin of the WPF <c>RunParts.GearIcon</c>.</summary>
+    /// (<see cref="GearPictures.PartsOf"/>) and drawn by <see cref="CardArt.GearFor"/>. Its frame has the colour of the kind (<see cref="Palette.TierColour"/>). Every place a piece of gear shows uses this. The twin of the WPF <c>RunParts.GearIcon</c>.</summary>
     public static CardPicture GearIcon(Gear piece, double width)
     {
-        var picture = new CardPicture { Width = width, Height = width * CardArt.FrameHeight / CardArt.FrameWidth, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        var picture = new CardPicture { Width = width, Height = width * CardArt.FrameHeight / CardArt.FrameWidth, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, Rim = GlTheme.Brush(Palette.TierColour(piece.Tier)) };
         picture.Set(CardArt.GearFor(GearPictures.PartsOf(piece)));
         return picture;
     }
@@ -88,8 +88,8 @@ internal static class RunParts
     public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1, bool tip = false)
     {
         var stack = new StackPanel();
-        // [P4.2] The picture stands beside the name. The bazaar's tile (one stat line, a button) has no height to spare, and a narrower name wraps to another line: its picture stands beside the button.
-        bool compact = lines <= 1 && button is not null;
+        // [P4.2] The picture stands beside the name. The tiles of the bazaar and of a dungeon's prize (one or two lines, a button) have no height to spare, and a narrower name wraps to another line: their picture stands beside the button.
+        bool compact = lines <= 2 && button is not null;
         var name = PageParts.Text(tip ? GearTipLayout.TipName(piece.Name) : piece.Name, 16 * text, Palette.Paper, 1, bold: true);
         name.TextWrapping = TextWrapping.Wrap;
         if (compact) stack.Children.Add(name);
@@ -102,7 +102,7 @@ internal static class RunParts
             stack.Children.Add(head);
         }
         string school = piece.SchoolOnly ? $"{Palette.SchoolName(piece.School)} only" : "any school";
-        stack.Children.Add(PageParts.Text($"{GearText.SlotName(piece.Slot)}, level {piece.Level}, {school}", 13 * text, PageParts.Quiet, 3));
+        stack.Children.Add(PageParts.Text($"{(tip ? GearText.KindAndSlot(piece) : GearText.SlotName(piece.Slot))}, level {piece.Level}, {school}", 13 * text, PageParts.Quiet, 3));
         var rows = GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").ToList();
         if (GearText.DeckLine(piece) is { } deck) rows.Add(deck);
         rows.AddRange(GearText.Cards(piece, pack).Select(c => $"Item card: {c}"));
@@ -130,8 +130,8 @@ internal static class RunParts
         }
         return new StickerBorder
         {
-            Child = stack, Width = width, Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(4), CornerRadius = new CornerRadius(10),
-            Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = GlTheme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+            Child = stack, Width = width, Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(4), CornerRadius = new CornerRadius(10),
+            Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = GlTheme.Brush(Palette.TierColour(piece.Tier)), BorderThickness = new Thickness(3),
         };
     }
 
@@ -180,8 +180,8 @@ internal static class RunParts
 
     private static double Ratio(double room, double size) => size <= 0 || double.IsInfinity(room) ? double.PositiveInfinity : room / size;
 
-    /// <summary>The wizard's standing as a block: level, a health bar, health and gold.</summary>
-    public static StackPanel Wizard(RogueRun run, double width)
+    /// <summary>The wizard's standing as a block: level, a health bar, health, mana (<see cref="RunWords"/>) and gold.</summary>
+    public static StackPanel Wizard(RogueRun run, double width, string mana)
     {
         int max = MaxHealth(run);
         var stack = new StackPanel { Width = width, HorizontalAlignment = HorizontalAlignment.Center };
@@ -197,13 +197,14 @@ internal static class RunParts
         });
         stack.Children.Add(bar);
         stack.Children.Add(PageParts.Text($"Health {run.Health} of {max}", 19, Palette.Paper, 2));
+        stack.Children.Add(PageParts.Text(mana, 19, Palette.Paper, 2));
         stack.Children.Add(PageParts.Text($"{run.Gold} gold", 21, Palette.Gold, 0, bold: true));
         return stack;
     }
 
     /// <summary>The usual event board: the event's drawing large on the left with the wizard under it (when <paramref name="run"/> is given), and on the right the
     /// <paramref name="title"/>, a <paramref name="lead"/> line, the <paramref name="content"/> and the <paramref name="actions"/> (at the bottom).</summary>
-    public static PartScale Standard(RogueRun? run, EventKind kind, string title, string? lead, Element content, Element? actions = null, string? school = null, bool dim = false,
+    public static PartScale Standard(RogueRun? run, ContentPack? pack, EventKind kind, string title, string? lead, Element content, Element? actions = null, string? school = null, bool dim = false,
         VerticalAlignment place = VerticalAlignment.Center)
     {
         var grid = new Grid();
@@ -214,7 +215,7 @@ internal static class RunParts
         var picture = Picture(kind, run?.School ?? school ?? "fire", 360, dim);
         (picture.HorizontalAlignment, picture.Margin) = (HorizontalAlignment.Center, new Thickness(0, 0, 0, 20));
         left.Children.Add(picture);
-        if (run is not null) left.Children.Add(Wizard(run, 330));
+        if (run is not null) left.Children.Add(Wizard(run, 330, Mana(run, pack)));
         grid.Children.Add(left);
 
         var right = new Grid();
@@ -264,10 +265,11 @@ internal static class RunParts
     {
         double pw = slim ? 64 : width - 28, ph = pw * CardArt.FrameHeight / CardArt.FrameWidth;
         Element picture;
-        if (seat.CharacterId is { } character && CardArt.Has(character))
+        string? drawing = seat.CharacterId is { } character ? new[] { RunFoes.DrawingOf(character, seat.Looks), character }.FirstOrDefault(CardArt.Has) : null;
+        if (drawing is not null)
         {
             var drawn = new CardPicture { Width = pw, Height = ph };
-            drawn.Set(CardArt.For(character, Palette.SchoolColour(seat.School)));
+            drawn.Set(CardArt.For(drawing, Palette.SchoolColour(seat.School)));
             picture = drawn;
         }
         else
@@ -385,8 +387,13 @@ internal static class RunParts
         return box;
     }
 
-    /// <summary>"Level 12, health 500 of 600, 40 gold".</summary>
-    public static string Standing(RogueRun run) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {run.Gold} gold";
+    /// <summary>"Level 12, health 500 of 600, mana 80 of 120, 40 gold".</summary>
+    public static string Standing(RogueRun run, ContentPack? pack) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {SmallMana(run, pack)}, {run.Gold} gold";
+
+    /// <summary>"Mana 80 of 120"; without a pack the gear of the card file counts.</summary>
+    public static string Mana(RogueRun run, ContentPack? pack) => RunWords.Mana(run, pack ?? SampleContent.StarterPack);
+    /// <summary>The same in the middle of a line.</summary>
+    public static string SmallMana(RogueRun run, ContentPack? pack) => "m" + Mana(run, pack)[1..];
 
     public static TextBlock Words(string text, double size = 17, string colour = Palette.Paper, double bottom = 8) => PageParts.Text(text, size, colour, bottom);
 

@@ -31,6 +31,8 @@ public sealed record RunRecord
     public int Stashed { get; init; }
     /// <summary>The run's seed: says whether a run has been paid already. null = a run from before the points.</summary>
     public int? Seed { get; init; }
+    /// <summary>[task 5.5] The run was played with "Boss cheats" off (<see cref="Run.CheatsOff"/>): it earns no badge. false = a run of before.</summary>
+    public bool CheatsOff { get; init; }
 
     /// <summary>What a later version of the game saved here.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
@@ -53,6 +55,7 @@ public sealed record RunRecord
             Points = run.Score.Total * RunBank.PointsPerScore,
             Stashed = run.Stashed,
             Seed = run.Seed,
+            CheatsOff = run.CheatsOff,
         };
     }
 }

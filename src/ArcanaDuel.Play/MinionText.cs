@@ -25,14 +25,20 @@ public static class MinionText
     public static IReadOnlyList<string> Traits(ShapeKind shape)
     {
         ArgumentNullException.ThrowIfNull(shape);
-        var said = shape.Resist.GroupBy(r => r.Value).OrderByDescending(g => g.Key)
+        var said = shape.Resist.Where(r => r.Value >= 0.0).GroupBy(r => r.Value).OrderByDescending(g => g.Key)
             .Select(g => g.Count() == Spell.SevenSchools.Count ? $"resists {Percent(g.Key)} of all damage" : $"resists {Percent(g.Key)} of {JoinList(Schools(g.Select(r => r.Key)))}").ToList();
+        said.AddRange(Weaknesses(shape.Resist.Where(r => r.Value < 0.0).Select(r => (r.Key, -r.Value))));
         said.AddRange(ModifierText.Phrases(shape.Modifiers));
         if (shape.CritChance > 0) said.Add($"{Percent(shape.CritChance)} critical chance");
         if (shape.BlockChance > 0) said.Add($"{Percent(shape.BlockChance)} chance to block a critical");
         if (shape.PowerPipChance > 0) said.Add($"{Percent(shape.PowerPipChance)} power pip chance");
         return said;
     }
+
+    /// <summary>"takes 45% more from storm", "takes 30% more from life and death", "takes 5% more from every school": what somebody is weak to, the biggest first.</summary>
+    public static IReadOnlyList<string> Weaknesses(IEnumerable<(string School, double More)> weak) =>
+        weak.GroupBy(w => Math.Round(w.More, 4)).Where(g => g.Key > 0.0).OrderByDescending(g => g.Key)
+            .Select(g => $"takes {Percent(g.Key)} more from {(Spell.SevenSchools.All(s => g.Any(w => w.School == s)) ? "every school" : JoinList(g.Select(w => w.School).ToArray()))}").ToArray();
 
     /// <summary>"3 Flint Flick, Bulwark Shell": its cards with their numbers.</summary>
     public static string CardsOf(ShapeKind shape)

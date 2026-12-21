@@ -105,11 +105,11 @@ public class CardLevelBoxTests
                     Assert.True(face.NeededHeight() <= CardControl.CardHeight + 0.5, $"{spell.Id} pierce {pierce}: needs {face.NeededHeight():0.0}");
                 }
 
-            // Only the eight cards with the most words (all of them versions) cannot keep their words clear of the pierce box; the box covers their last line.
+            // Only the nine cards with the most words (eight versions and an item card) cannot keep their words clear of the pierce box; the box covers their last line.
             Assert.Equal(new[]
             {
                 "fire.caldera-tortoise.b", "fire.hot-coal-forecast.b", "fire.rocket-nobody-ordered.b", "fire.rocket-with-a-delay.b",
-                "life.butterfly-effect.b", "life.gorilla-lost-the-crown.b", "life.wildbloom-burst.b", "balance.tie-dye-snake.b",
+                "life.butterfly-effect.b", "life.gorilla-lost-the-crown.b", "life.wildbloom-burst.b", "balance.tie-dye-snake.b", "item.myth.barbarian-between-meals",
             }.Order(), covered.Order());
 
             // CONTROL: the number really is drawn (yellow pixels in the hexagon), and a card with no level has none there.

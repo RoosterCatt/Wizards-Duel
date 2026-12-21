@@ -67,7 +67,12 @@ internal sealed class SeatMap
     }
 
     private bool IsTaken(string name) => _names.Values.Any(n => string.Equals(FirstName(n), FirstName(name), StringComparison.OrdinalIgnoreCase));
-    private static string FirstName(string name) => name.Split(' ')[0];
+    /// <summary>The words the screens use for a wizard: the first name, or the whole name when it starts with a title, as the name plates show it (App <c>PlateName.Shown</c>):
+    /// two enemies "The Great Pickle" and "The Thing Under the Bunk Bed" are not the same name. [0.8.4.4]</summary>
+    internal static string FirstName(string name) => name.Split(' ')[0] is var first && Array.Exists(Titles, t => string.Equals(t, first, StringComparison.OrdinalIgnoreCase)) ? name : first;
+
+    /// <summary>The words a name may start with that the plates show whole (the same list as App <c>PlateName</c>).</summary>
+    private static readonly string[] Titles = { "The", "Sir", "Lord", "Lady", "Dr." };
 
     /// <summary>From a place in the plan to the seat this person sees, and back (it is the same step).</summary>
     public Seat Turn(Seat seat) => _ownTeam == 0 ? seat : seat with { Team = 1 - seat.Team };
@@ -225,7 +230,7 @@ internal static class DuelSetup
                 {
                     // A boss: as the card file has it, no dice rolled for it. A run's enemy (P1 note 3) caps its authored deck to the node level, its boss spells excepted.
                     var def = pack.Characters.First(ch => ch.Id == id);
-                    var boss = CharacterOf(pack, def, seats[i].CardLevelCap);
+                    var boss = CharacterOf(pack, def, seats[i].CardLevelCap, plan.BossCheats);
                     if (seats[i].ReshuffleWhenEmpty && boss.Cards is { } bossPiles) bossPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
                     Ease(boss, seats[i]);
                     levels[boss] = def.Build.Level;
@@ -258,6 +263,7 @@ internal static class DuelSetup
                 var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seatDeck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
                 Ease(c, seats[i]);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
+                if (seats[i].StartMana is int mana) c.StartManaAt(mana);
                 if (seats[i].ReshuffleWhenEmpty && c.Cards is { } wizardPiles) wizardPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
                 // [E1/U30] Extra starting pips of the plan (an ambush's player seat): only the player seat ever carries > 0, so every other seat is built as before.
                 if (seats[i].ExtraStartingPips > 0) c.GrantStartingPips(seats[i].ExtraStartingPips);
@@ -303,17 +309,18 @@ internal static class DuelSetup
 
     /// <summary>A character of the card file with its own deck (main and side), its own level and numbers. <paramref name="cardLevelCap"/> (P1 note 3, a run's PvE enemy):
     /// cap its authored deck to cards at or below that level, its own boss spells excepted (<see cref="DeckRules.CapCharacterDeck"/>); null = its deck as authored.</summary>
-    private static Combatant CharacterOf(ContentPack pack, CharacterDef def, int? cardLevelCap = null)
+    private static Combatant CharacterOf(ContentPack pack, CharacterDef def, int? cardLevelCap = null, bool cheats = true)
     {
         // The deck the character fights with (P1 note 3: capped to the node level for a run's enemy): used both for the drawn cards (CardPiles below) and the build's own Deck metadata.
         var deck = cardLevelCap is int cap ? DeckRules.CapCharacterDeck(pack, def.Build.Deck!, cap) : def.Build.Deck!;
         var build = def.Build with { Deck = deck, IsCharacter = true };
+        if (!cheats) build = build with { Cheats = Array.Empty<Cheat>() };      // [task 5.5] "Boss cheats" off: it comes without them, so none can go off
         // A boss's deck may hold the spells only bosses have.
         List<Spell> Cards(IReadOnlyList<DeckCard> cards) => cards.SelectMany(c => Enumerable.Repeat(pack.AnySpell(c.SpellId) ?? pack.Spell(c.SpellId), c.Copies)).ToList();
         var main = Cards(deck.Cards);
         var piles = new CardPiles(main, Cards(deck.SideCards), build.Level, pack.FusionsOf(build.SchoolId));
         // School pips are of the seven only: a boss of another school (shadow) collects those its cards ask for.
-        return (build with { FirstPipSchool = build.FirstPipSchool ?? PipSchoolFor(build.SchoolId, main) }).Build(piles);
+        return (build with { FirstPipSchool = build.FirstPipSchool ?? PipSchoolFor(build.SchoolId, main), BaseShadowRating = WizardLevels.ShadowRating(build.Level) }).Build(piles);
     }
 
     /// <summary>The computer that plays on for somebody who went away.</summary>
@@ -383,6 +390,7 @@ internal static class DuelSetup
             {
                 Deck = deck, Level = level, BaseMaxHealth = exact?.Health ?? WizardLevels.Health(school, level), BasePowerPipChance = exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
                 Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(realPiles.MainCount - items.Count), FirstPipSchool = firstPip ?? PipSchoolFor(school, Expand(pack, deck.Cards)),
+                BaseShadowRating = WizardLevels.ShadowRating(level), BaseMana = WizardLevels.Mana(level),
             });
             // Worn gear joins the character's own (C7); none leaves the build as it was.
             if (gear.Count > 0) real = real with { Gear = real.Gear.Concat(gear).ToArray() };
@@ -400,9 +408,9 @@ internal static class DuelSetup
             {
                 Level = level, BaseMaxHealth = exact?.Health ?? WizardLevels.Health(school, level), BasePowerPipChance = exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
                 Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount - items.Count), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
-                Gear = gear,
+                BaseShadowRating = WizardLevels.ShadowRating(level), BaseMana = WizardLevels.Mana(level), Gear = gear,
             }).Build(piles);
-        return new Combatant(
+        var bare = new Combatant(
             name,
             school,
             exact?.Health ?? WizardLevels.Health(school, level),
@@ -411,7 +419,10 @@ internal static class DuelSetup
             cards: piles)
         {
             Level = level, Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
+            ShadowRating = WizardLevels.ShadowRating(level),
         };
+        bare.GiveMana(WizardLevels.Mana(level));
+        return bare;
     }
 
     private static double Fullness(int cards) => Math.Min(1.0, cards / (double)DeckRules.MaxCards);

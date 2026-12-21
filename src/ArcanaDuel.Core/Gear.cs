@@ -21,7 +21,7 @@ public sealed record Gear(string Id, string Name)
     public double Pierce { get; init; }
     public double PowerPipChance { get; init; }
 
-    /// <summary>Per-school resist bonus (school id to additive amount). Empty by default.</summary>
+    /// <summary>Per-school resist bonus (school id to additive amount). Below 0 it takes resist away, and what is below 0 in the end is a weakness. Empty by default.</summary>
     public IReadOnlyDictionary<string, double> Resist { get; init; } = NoResist;
 
     // --- C7: every stat the gear data carries. Percent values are stored as FRACTIONS (0.12 = 12%); whoever builds the piece divides. ---
@@ -46,10 +46,10 @@ public sealed record Gear(string Id, string Name)
     public IReadOnlyDictionary<string, double> BlockBySchool { get; init; } = NoResist;
     public IReadOnlyDictionary<string, double> PierceBySchool { get; init; } = NoResist;
 
-    // --- Stored on the piece, never aggregated and no effect in a duel (Play and the screens wire them). ---
-
-    /// <summary>Mana: STORED, NO EFFECT (ruling: mana comes later and only to the roguelike).</summary>
+    /// <summary>Mana on top of that of the wearer's level (<see cref="Combatant.MaxMana"/>). Nothing for a wearer that needs none.</summary>
     public int MaxMana { get; init; }
+
+    // --- Stored on the piece, never aggregated and no effect in a duel (Play and the screens wire them). ---
 
     /// <summary>What a deck piece sets for the run's deck editor (null = the piece says nothing).</summary>
     public int? DeckSize { get; init; }
@@ -67,4 +67,24 @@ public sealed record Gear(string Id, string Name)
     public bool SchoolOnly { get; init; }
     public int Level { get; init; }
     public string Look { get; init; } = "";
+
+    /// <summary>Critical and block rating: numbers from 0 up, no percents (55 = 55). What they are worth against somebody says <see cref="CriticalCurve"/>.
+    /// The ones by school are met only by a spell of that school. They stand beside the plain chances <see cref="CritChance"/> and <see cref="BlockChance"/>.</summary>
+    public double CritRating { get; init; }
+    public double BlockRating { get; init; }
+    public IReadOnlyDictionary<string, double> CritRatingBySchool { get; init; } = NoResist;
+    public IReadOnlyDictionary<string, double> BlockRatingBySchool { get; init; } = NoResist;
+
+    /// <summary>Added to the chance that a stun does nothing to the wearer, beside what an aura gives: 0.25 = 25%.</summary>
+    public double StunResist { get; init; }
+
+    /// <summary>Three ratings, numbers from 0 up. Archmastery is added to the wizard's own (<see cref="DuelState.PowerPerRound"/>), the shadow rating to the one of
+    /// its level (<see cref="DuelState.ShadowSpeed"/>), and pip conversion gives <see cref="PipPool.ConversionChance"/>, for every school and for one.</summary>
+    public double Archmastery { get; init; }
+    public double ShadowRating { get; init; }
+    public double PipConversion { get; init; }
+    public IReadOnlyDictionary<string, double> PipConversionBySchool { get; init; } = NoResist;
+
+    /// <summary>Common, uncommon, rare or legendary: what the piece costs and how often a run offers it. No effect in a duel.</summary>
+    public GearTier Tier { get; init; }
 }

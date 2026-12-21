@@ -35,13 +35,13 @@ public sealed class DuelSessionTests
         {
             using var s = DuelSession.Start(Pack, Choices(DuelFormat.PvPAlternating, 4, seed));
             var wizards = s.View.Wizards;
-            Assert.Equal(8, wizards.Select(w => w.Name.Split(' ')[0]).Distinct().Count());
+            Assert.Equal(8, wizards.Select(w => SeatMap.FirstName(w.Name)).Distinct().Count());
             Assert.Equal(Pack.Characters.First(c => c.Build.Level == 50 && c.Build.SchoolId == s.View.Player.SchoolId).Build.Name, s.View.Player.Name);
             sawRepeat |= wizards.Select(w => w.SchoolId).Distinct().Count() < 8;
         }
         Assert.True(sawRepeat);   // control: schools did repeat, so the spare names were needed
         // The worst case: all sixteen of one school needs every spare name, and none clashes with a wizard in the pack.
-        var firsts = Pack.Characters.Select(c => c.Build.Name).Distinct().Concat(SeatMap.SpareNames).Select(n => n.Split(' ')[0]).ToList();
+        var firsts = Pack.Characters.Select(c => c.Build.Name).Distinct().Concat(SeatMap.SpareNames).Select(SeatMap.FirstName).ToList();   // a titled name ("The Great Pickle") counts whole, as the plates show it
         Assert.Equal(firsts.Count, firsts.Distinct().Count());
         Assert.Equal(32, SeatMap.SpareNames.Length);
     }
@@ -190,6 +190,7 @@ public sealed class DuelSessionTests
         DuelStep.Cast c => c.Hits.Select(h => h.Target).Append(c.Caster).ToHashSet(),
         DuelStep.OverTimeTicked ot => new HashSet<Seat> { ot.Seat },
         DuelStep.PipGained pg => new HashSet<Seat> { pg.Seat },
+        DuelStep.PipReturned pr => new HashSet<Seat> { pr.Seat },
         DuelStep.CardsDrawn cd => new HashSet<Seat> { cd.Seat },
         DuelStep.CardDiscarded dc => new HashSet<Seat> { dc.Seat },
         DuelStep.TreasureDrawn td => new HashSet<Seat> { td.Seat },

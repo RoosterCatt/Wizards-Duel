@@ -196,7 +196,7 @@ public sealed class HardCounterKitTests
         const int seed = 30;
         var party = new[] { "fire", "ice" }.Select((s, k) => new CoopPlayer(Runs.New(seed, s, 2, Pack), $"p{k}")).ToArray();
         var node = new MapNode(3, 3, 1, EventKind.Duel, 30, Array.Empty<int>());
-        var basePlan = RunCoop.CoopDuel(party, node, Pack).Plan;
+        var basePlan = RunCoop.CoopDuel(party, node, Roguelike.Fx.NoEnemyContent).Plan;   // plain-wizard seats (every floor has its enemies since 0.8.4.4)
 
         // PURE additive: keep every enemy seat MEDIUM (never Hard) so DuelSetup's production SWAP kit never fires and the grown deck is handed straight to
         // MakeWizard. Difficulty does not affect school resolution or seat order, so the two plans are seat-for-seat comparable on the same seed.

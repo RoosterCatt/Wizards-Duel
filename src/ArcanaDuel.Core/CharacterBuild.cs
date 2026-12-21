@@ -52,10 +52,20 @@ public sealed record CharacterBuild(string Name, string SchoolId)
     public double? PowerPipChanceOverride { get; init; }
     public IReadOnlyDictionary<string, double>? ResistOverride { get; init; }
 
-    /// <summary>For school pips, see the same names on <see cref="Combatant"/>.</summary>
+    /// <summary>For school pips, see the same names on <see cref="Combatant"/>. Gear adds to the archmastery.</summary>
     public double Archmastery { get; init; }
     public double DeckFullness { get; init; } = 1.0;
     public string? FirstPipSchool { get; init; }
+
+    /// <summary>Critical and block rating before gear (a boss's sheet), see <see cref="Core.Gear.CritRating"/>.</summary>
+    public double BaseCritRating { get; init; }
+    public double BaseBlockRating { get; init; }
+
+    /// <summary>The shadow rating of its level, before gear: see <see cref="Combatant.ShadowRating"/>. Whoever seats the wizard sets it.</summary>
+    public double BaseShadowRating { get; init; }
+
+    /// <summary>The mana of its level, before gear. null = it needs none, whatever it wears (a character of the card file). Whoever seats a wizard sets it.</summary>
+    public int? BaseMana { get; init; }
 
     /// <summary>Builds the live <see cref="Combatant"/>, with a hand if <paramref name="cards"/> is given. Draws no
     /// randomness.</summary>
@@ -63,11 +73,12 @@ public sealed record CharacterBuild(string Name, string SchoolId)
     {
         var baseStats = new EffectiveStats(
             BaseMaxHealth, BaseStartingPips, BaseStartingPowerPips, BaseAccuracyBonus,
-            BaseCritChance, BaseBlockChance, BasePierce, BasePowerPipChance, BaseResist, BaseDamageBoost, BaseHealingOut, BaseHealingIn);
+            BaseCritChance, BaseBlockChance, BasePierce, BasePowerPipChance, BaseResist, BaseDamageBoost, BaseHealingOut, BaseHealingIn,
+            CritRating: BaseCritRating, BlockRating: BaseBlockRating, Archmastery: Archmastery, ShadowRating: BaseShadowRating, MaxMana: BaseMana ?? 0);
 
         var s = StatAggregator.Aggregate(baseStats, Level, HealthPerLevel, Gear);
 
-        return new Combatant(
+        var built = new Combatant(
             Name,
             SchoolId,
             MaxHealthOverride ?? s.MaxHealth,
@@ -82,11 +93,15 @@ public sealed record CharacterBuild(string Name, string SchoolId)
             Deck,
             cards)
         {
-            Level = Level, Archmastery = Archmastery, DeckFullness = DeckFullness, FirstPipSchool = FirstPipSchool,
+            Level = Level, Archmastery = s.Archmastery, DeckFullness = DeckFullness, FirstPipSchool = FirstPipSchool,
             DamageBoost = s.DamageBoost, HealingOut = s.HealingOut, HealingIn = s.HealingIn,
             DamageBySchool = s.DamageBySchool, AccuracyBySchool = s.AccuracyBySchool, CritBySchool = s.CritBySchool,
             BlockBySchool = s.BlockBySchool, PierceBySchool = s.PierceBySchool,
+            CritRating = s.CritRating, BlockRating = s.BlockRating, CritRatingBySchool = s.CritRatingBySchool, BlockRatingBySchool = s.BlockRatingBySchool,
+            StunResist = s.StunResist, ShadowRating = s.ShadowRating, PipConversion = s.PipConversion, PipConversionBySchool = s.PipConversionBySchool,
             StunImmune = StunImmune, Unbeguilable = Unbeguilable, Cheats = Cheats, IsCharacter = IsCharacter,
         };
+        if (BaseMana is not null) built.GiveMana(s.MaxMana);
+        return built;
     }
 }

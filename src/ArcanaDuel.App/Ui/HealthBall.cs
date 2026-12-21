@@ -11,7 +11,7 @@ namespace ArcanaDuel.App.Ui;
 /// <summary>
 /// The player's own health, bottom left, in a crystal ball as in Wizard101: red and as full as they are healthy, with the number on it. The pips go round the top.
 /// Ours is a parody, drawn here: the ball lives. It has a face that looks as the player feels, and it stands in a pair of yellow slippers.
-/// There is no second ball: this game has no mana and no energy.
+/// There is no second ball: the mana is a number on the plate.
 /// </summary>
 internal sealed class HealthBall : FrameworkElement
 {
@@ -39,7 +39,7 @@ internal sealed class HealthBall : FrameworkElement
                 if (i >= _pips.Count || _pips[i] != pips[i]) _popped[i] = _motion.Ms;
         _pips = pips;
         string words = DisplayModels.Chrome(me, 4).PipWords;
-        string tip = $"Your health: {me.Health} of {me.MaxHealth}. Your pips: {(words.Length == 0 ? "none" : words)}.";
+        string tip = $"Your health: {me.Health} of {me.MaxHealth}.{(me.Mana is { } mana ? $" Your mana: {mana} of {me.MaxMana}." : "")} Your pips: {(words.Length == 0 ? "none" : words)}.";
         if (!Equals(ToolTip, tip)) ToolTip = tip;
         InvalidateVisual();
     }

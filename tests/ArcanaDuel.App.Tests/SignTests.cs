@@ -40,6 +40,7 @@ public class SignTests
         Sta.Run(() =>
         {
             int large = 0, small = 0;
+            var smallItems = new List<string>();
             foreach (var spell in SampleContent.StarterPack.Spells)
             {
                 var card = new CardControl();
@@ -55,10 +56,12 @@ public class SignTests
                     Assert.True(line.FontSize >= 12, $"{spell.Name}: {line.FontSize}");
                 }
                 if (card.Lines.First().FontSize >= 16) large++;
-                if (card.Lines.First().FontSize < 13) small++;
+                if (card.Lines.First().FontSize < 13 && spell.ItemOnly) smallItems.Add(spell.Id);
+                else if (card.Lines.First().FontSize < 13) small++;
                 foreach (string words in CardText.LineTexts(spell)) Assert.Contains(words, (string)card.ToolTip);
             }
             Assert.True(large > SampleContent.StarterPack.Spells.Count * 0.75, $"only {large} with large letters");
+            Assert.True(smallItems.Count <= 2, string.Join(", ", smallItems));        // item cards: Barbarian Between Meals and Group Hug
             Assert.True(small <= 14, $"{small} with small letters");        // a few with two things for one to four enemies
         });
     }

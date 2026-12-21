@@ -178,7 +178,7 @@ public class FoundationSampleCardTests
         Assert.Equal(new[] { "fire", "fire", "fire" }, OnePerSchool("fire.triple-tinder"));
 
         // Only the two Balance blades and the one that costs health work for every school.
-        var universalBlades = Pack.Spells.Where(s => s.Mode != TargetMode.OwnMinion && s.Effects.OfType<BladeEffect>().Any(b => b.Schools is null or { Count: 0 })).Select(s => s.Id).ToArray();
+        var universalBlades = Pack.Spells.Where(s => !s.ItemOnly && s.Mode != TargetMode.OwnMinion && s.Effects.OfType<BladeEffect>().Any(b => b.Schools is null or { Count: 0 })).Select(s => s.Id).ToArray();
         Assert.Equal(new[] { "balance.even-edge", "balance.warband-edge", "death.cursed-discount" }, universalBlades.Order(StringComparer.Ordinal));
         Assert.Equal(TargetMode.AllAllies, Pack.Spell("balance.warband-edge").Mode);
     }

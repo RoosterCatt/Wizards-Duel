@@ -86,7 +86,54 @@ public static class FigureSheet
         Minions(folder);
         Bosses(folder);
         BossSpells(folder);
+        Foes(folder);
         return 0;
+    }
+
+    /// <summary>The enemies of a run as they stand in the fight (their drawing <c>foe.&lt;slug&gt;</c>, a variant in its own school's colours), arc by arc, and the queen's three
+    /// other forms: name, drawing and school (the Gl2D sheet lists the same).</summary>
+    private static IReadOnlyList<(string Name, string Drawing, string School)> FoeList(ArcanaDuel.Content.ContentPack pack) =>
+        pack.Characters.Where(c => c.Roguelike is not null).OrderBy(c => c.Roguelike!.Arc)
+            .Select(c => (c.Build.Name, ArcanaDuel.Play.Roguelike.RunFoes.DrawingOf(c.Id, c.Roguelike!.Looks), c.Build.SchoolId))
+            .Concat(new[] { "ice", "storm", "balance" }.Select(s => ($"Queen Spindle-Silk, {s} form", $"foe.queen-spindle-silk-{s}", s))).ToArray();
+
+    /// <summary><c>foe-sheet-1.png</c> and on: twelve enemies a sheet as they stand in the fight (facing left, as on the other side), a wizard of the first one's school
+    /// at the start of each row for size. One without a drawing stands as a wizard and says so.</summary>
+    private static void Foes(string folder)
+    {
+        const int cols = 6, rows = 2;
+        const double cell = 230, tall = 300;
+        var foes = FoeList(ArcanaDuel.Content.SampleContent.StarterPack);
+        for (int sheet = 0; sheet * cols * rows < foes.Count; sheet++)
+        {
+            var root = new Canvas { Width = (cols + 1) * cell, Height = rows * tall, Background = Theme.Brush("#12302f") };
+            for (int i = 0; i < cols * rows && sheet * cols * rows + i < foes.Count; i++)
+            {
+                var (name, drawing, school) = foes[sheet * cols * rows + i];
+                int col = i % cols + 1, row = i / cols;
+                if (i % cols == 0)
+                {
+                    var size = new WizardFigure { Width = 150, Height = 240 };
+                    size.Set(school, Palette.SchoolColour(school), Facing.Toward, Pose.Stand);
+                    Canvas.SetLeft(size, (cell - size.Width) / 2);
+                    Canvas.SetTop(size, row * tall + 10);
+                    root.Children.Add(size);
+                }
+                var fig = new WizardFigure { Width = 150, Height = 240 };
+                fig.Set(school, Palette.SchoolColour(school), Facing.Toward, Pose.Stand, drawing, true);
+                Canvas.SetLeft(fig, col * cell + (cell - fig.Width) / 2);
+                Canvas.SetTop(fig, row * tall + 10);
+                root.Children.Add(fig);
+                var label = Theme.Label(fig.Minion is null ? $"{name} (no drawing yet)" : name, 14, Theme.Body, "#cfe6da", bold: true);
+                label.Width = cell;
+                label.TextAlignment = TextAlignment.Center;
+                label.TextWrapping = TextWrapping.Wrap;
+                Canvas.SetLeft(label, col * cell);
+                Canvas.SetTop(label, row * tall + 252);
+                root.Children.Add(label);
+            }
+            Save(root, root.Width, root.Height, folder, $"foe-sheet-{sheet + 1}.png");
+        }
     }
 
     /// <summary><c>minion-sheet.png</c>: every minion and every shape of a polymorph as it stands in the ring, some in the other poses, and the pictures of their own spells.</summary>

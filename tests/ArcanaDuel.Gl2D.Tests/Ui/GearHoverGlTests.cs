@@ -22,7 +22,7 @@ public sealed class GearHoverGlTests
     private static ContentPack Pack => SampleContent.StarterPack;
 
     private const string PlainHelm = "gear.grand-plain-helm";           // hat, universal, level 50: resist death 24%
-    private const string CinderHelm = "gear.grand-cinder-helm";         // hat, fire only, level 50: max health 180, fire critical 24%
+    private const string CinderHelm = "gear.grand-cinder-helm";         // hat, fire only, level 50: max health 180, fire critical rating 24
     private const string PlainStick = "gear.grand-plain-stick";         // wand, universal, level 50: item card item.myth.moral-thump x5
 
     private static void Quiet(Action body)

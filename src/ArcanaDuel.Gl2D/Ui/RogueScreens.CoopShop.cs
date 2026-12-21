@@ -40,7 +40,7 @@ internal static partial class RogueScreens
         // [F3/G3] The potion: its price is the shelf's, it is gone once the view says it was bought (a reroll does not restock it).
         if (shop.Potion is int potion && !view.PotionBought)
         {
-            var drink = key("BuyPotion", PageParts.Button($"Full-health potion ({potion} gold)", lobby.BuyPotion));
+            var drink = key("BuyPotion", PageParts.Button(RunWords.PotionButton(potion), lobby.BuyPotion));
             drink.Margin = new Thickness(0, 0, 10, 6);
             drink.SetReason(me.Gold >= potion ? null : $"The potion costs {potion} gold.");
             bar.Children.Add(drink);
@@ -237,12 +237,11 @@ internal static partial class RogueScreens
         var me = view.Me;
         string? chosen = state.Chosen.GetValueOrDefault("campfire");
         var node = me.At is int at ? me.Map.Nodes.FirstOrDefault(n => n.Id == at) : null;
-        string back = "Sit by the fire and mend", numbers = "", reach = "";
+        string numbers = "", reach = "";
         if (node is not null && chosen is null)
         {
             var rest = RunEvents.Rest(me, node);
-            int healed = rest.Run.Health - me.Health;
-            numbers = healed > 0 ? $"+{healed} health, to {rest.Run.Health} of {RunParts.MaxHealth(me)}" : "You are not hurt: it changes nothing.";
+            numbers = RunWords.RestGives(me, rest.Run, pack);
             var train = RunEvents.Strengthen(me, node, Runs.EliteXp(node.Level), RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn);
             reach = $"+{RunEvents.StrengthenElites * Runs.EliteXp(node.Level)} XP." + (train.LevelsReached.Count == 0 ? "" : $" You reach level {train.LevelsReached[^1]}.");
         }
@@ -274,7 +273,7 @@ internal static partial class RogueScreens
             };
         }
         var options = new WrapPanel();
-        options.Children.Add(Option("Rest", $"{back}: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.", numbers, Choice("CampRest", "Rest", strengthen: false, primary: true)));
+        options.Children.Add(Option("Rest", RunWords.RestLead, numbers, Choice("CampRest", "Rest", strengthen: false, primary: true)));
         options.Children.Add(Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.", reach, Choice("CampStrengthen", "Strengthen", strengthen: true, primary: false)));
         stack.Children.Add(options);
         stack.Children.Add(RunParts.Board(CombineBoard(view, lobby, pack, state, redraw, key), new Thickness(0, 6, 0, 0)));      // combining is free and does not use up the fire's choice

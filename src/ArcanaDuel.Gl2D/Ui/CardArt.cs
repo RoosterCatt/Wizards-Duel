@@ -310,6 +310,9 @@ public sealed class CardPicture : Element
 
     public CardPicture() => IsHitTestVisible = false;
 
+    /// <summary>A frame round the picture (the kind of a piece of gear); null = none.</summary>
+    public Brush? Rim { get; init; }
+
     public void Set(CardDrawing drawing) => doodle = drawing;
 
     public CardDrawing? Doodle => doodle;
@@ -323,6 +326,8 @@ public sealed class CardPicture : Element
             (float)(RenderBounds.X + (w - s * CardArt.FrameWidth) / 2), (float)(RenderBounds.Y + (h - s * CardArt.FrameHeight) / 2)));
         doodle.Draw(dc);
         dc.Pop();
+        double t = Math.Max(2, w * 0.045);
+        if (Rim is not null) dc.DrawRoundedRectangle(null, new Pen(Rim, t), new Rect(RenderBounds.X + t / 2, RenderBounds.Y + t / 2, w - t, h - t), w * 0.09, w * 0.09);
     }
 }
 

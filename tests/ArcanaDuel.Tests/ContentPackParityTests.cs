@@ -56,6 +56,16 @@ public class ContentPackParityTests
             for (var i = 0; i < o1.Of.Count; i++) AssertEffectEqual(o1.Of[i], o2.Of[i]);
             return;
         }
+        if (expected is CasterSchoolEffect c1 && actual is CasterSchoolEffect c2)
+        {
+            Assert.Equal(c1.BySchool.Keys.Order(), c2.BySchool.Keys.Order());
+            foreach (var (school, effects) in c1.BySchool)
+            {
+                Assert.Equal(effects.Count, c2.BySchool[school].Count);
+                for (var i = 0; i < effects.Count; i++) AssertEffectEqual(effects[i], c2.BySchool[school][i]);
+            }
+            return;
+        }
         static SpellEffect Strip(SpellEffect e) => e switch
         {
             BladeEffect b => b with { Schools = null }, WeaknessEffect w => w with { Schools = null },
@@ -64,7 +74,8 @@ public class ContentPackParityTests
         };
         static IReadOnlyList<Modifier> Mods(SpellEffect e) => e switch { AuraEffect a => a.Modifiers, GlobalEffect g => g.Modifiers, _ => [] };
         if (expected is AuraEffect x && actual is AuraEffect y) Assert.Equal(x.Rounds, y.Rounds);
-        else if (expected is not GlobalEffect) Assert.Equal(Strip(expected), Strip(actual));
+        else if (expected is GlobalEffect g1 && actual is GlobalEffect g2) Assert.Equal(g1.HitCap, g2.HitCap);
+        else Assert.Equal(Strip(expected), Strip(actual));
         Assert.Equal(Mods(expected), Mods(actual));
         Assert.Equal(Sch(expected) ?? Array.Empty<string>(), Sch(actual) ?? Array.Empty<string>());
     }

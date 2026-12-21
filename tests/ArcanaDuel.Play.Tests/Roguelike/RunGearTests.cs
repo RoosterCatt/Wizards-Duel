@@ -172,10 +172,20 @@ public class RunGearTests
         // back to two reproduced the old hash exactly, so only the enemy count moved it. Every other entry is a level outside 15-30 and is unchanged.
         // E7 (U24) RE-PINNED ("pvp" only): "B r2" is unchanged but the hash moved from 3594A85B91944433 to FFC7BD1924575ECB, because the PvP level filter now reads each card's website lane
         // (Spell.PvPLevel from card-lanes.json), which changes the PvP level filter in this level-20 duel. The other four duels did not move.
+        // 0.8.4.4 task 5.1 RE-PINNED ("floor 2" only): arc 2 now has its own enemies, so this level-97 node seats two of them instead of plain wizards. PROVEN by A/B below:
+        // the same node with the pack without its enemies still gives the old "B r7"/"54915F71BED384B5".
+        var late = Fx.RunOf("life", 97, health: 900, seed: 5, arc: 2);
+        Assert.Equal(("B r7", "54915F71BED384B5"), Digest(late, RunDuels.Duel(late, Fx.Node(97, EventKind.Duel, 8), Fx.NoEnemyContent)));
+        // 2026-12-20 RE-PINNED ("regular" and "team"; ruling item 6): their node is level 40, now one of arc 1's last rows, where Tin-Foil Knight sits too. PROVEN by A/B: the same
+        // nodes with the Knight unmarked still give the old "A r8"/"B293E61DCF3A766B" and "A r6"/"273EF7A776E2C333".
+        var run43 = Fx.RunOf("fire", 43, health: 501, seed: 1);
+        var unmarked = Pack with { Characters = Pack.Characters.Select(c => c.Id == "rogue.tin-foil-knight" ? c with { Roguelike = c.Roguelike! with { LastRows = false } } : c).ToList() };
+        Assert.Equal(("A r8", "B293E61DCF3A766B"), Digest(run43, RunDuels.Duel(run43, Fx.Node(40, EventKind.Duel, 5), unmarked)));
+        Assert.Equal(("A r6", "273EF7A776E2C333"), Digest(run43, RunDuels.ForMystery(run43, Fx.Node(40, EventKind.Mystery, 7), unmarked, new MysteryOutcome(MysteryKind.Team) { TeamSize = 3 })));
         var pinned = new[]
         {
-            ("regular", "A r8", "B293E61DCF3A766B"), ("dungeon elite", "B r2", "D54E75723DCF01C1"), ("team", "A r6", "273EF7A776E2C333"),
-            ("pvp", "B r2", "FFC7BD1924575ECB"), ("floor 2", "B r7", "54915F71BED384B5"),
+            ("regular", "B r4", "753FD02276BB542D"), ("dungeon elite", "B r2", "D54E75723DCF01C1"), ("team", "B r21", "91C6A45081F2BE21"),
+            ("pvp", "B r2", "FFC7BD1924575ECB"), ("floor 2", "B r9", "B348138DA8484A2D"),
         };
         var got = NoGearDuels().Select(d => (d.Name, Digest: Digest(d.Run, d.Duel))).ToArray();
         Assert.Equal(pinned.Select(p => p.Item1), got.Select(g => g.Name));
@@ -336,8 +346,8 @@ public class RunGearTests
         {
             var node = Fx.Node(47, EventKind.Bazaar, n);
             // Reconstruct the OLD fallback exactly: both rows from the full band, purposes "bazaar-gear-row1"/"row2" with rerollsHere 0 appended (the fallback's own seeds).
-            var oldR1 = RunGear.Draw(band, Bazaar.GearRowSlots, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "bazaar-gear-row10"))).Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
-            var oldR2 = RunGear.Draw(band, Bazaar.GearRowSlots, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "bazaar-gear-row20"))).Select(g => g.Id).ToArray();
+            var oldR1 = RunGear.DrawByTier(band, Bazaar.GearRowSlots, RunGear.CommonChance, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "bazaar-gear-row10"))).Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
+            var oldR2 = RunGear.DrawByTier(band, Bazaar.GearRowSlots, RunGear.CommonChance, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "bazaar-gear-row20"))).Select(g => g.Id).ToArray();
             if (oldR2.Any(oldR1.Contains)) colliding = node;
         }
         Assert.NotNull(colliding);                                                                   // CONTROL: the OLD independent-draw fallback collided on some node (so the fix matters)
@@ -349,10 +359,10 @@ public class RunGearTests
     }
 
     [Fact]
-    public void SchoolGearCostsMoreThanUniversal_AndASaleReturns30Percent()
+    public void AnUncommonPieceCostsMoreThanACommonOne_AndASaleReturns30Percent()
     {
-        // Hand-worked (formula A, user 2026-12-10): (8 + 3 x level) x 1.2; school gear x 1.3 more; rounded once, half away from zero.
-        Gear Piece(bool school, int level) => G("g", "hat", school ? "fire" : "universal", school, level);
+        // Hand-worked (formula A, user 2026-12-10; the kinds N-q21, 2026-12-18): (8 + 3 x level) x 1.2; an uncommon piece x 1.3 more; rounded once, half away from zero.
+        Gear Piece(bool uncommon, int level) => G("g", "hat", "universal", false, level) with { Tier = uncommon ? GearTier.Uncommon : GearTier.Common };
         Assert.Equal(28, RunGear.Price(Piece(false, 5)));          // 23 x 1.2 = 27.6 -> 28
         Assert.Equal(36, RunGear.Price(Piece(true, 5)));           // 23 x 1.56 = 35.88 -> 36
         Assert.Equal(190, RunGear.Price(Piece(false, 50)));        // 158 x 1.2 = 189.6 -> 190
@@ -363,12 +373,9 @@ public class RunGearTests
         Assert.Equal(74, Bazaar.GearSellPrice(246));               // 73.8
         Assert.Equal(11, Bazaar.GearSellPrice(36));                // 10.8
         Assert.Equal(8, Bazaar.GearSellPrice(28));                 // 8.4
-        // In the data: for every level, every school piece is dearer than every universal one.
+        // In the data: the card file has only common pieces, so at every level school gear costs what universal gear costs.
         foreach (var level in Pack.Gear.Where(RunGear.IsReal).Select(g => g.Level).Distinct())
-        {
-            var at = Pack.Gear.Where(g => RunGear.IsReal(g) && g.Level == level).ToArray();
-            Assert.True(at.Where(g => g.SchoolOnly).Min(RunGear.Price) > at.Where(g => !g.SchoolOnly).Max(RunGear.Price), $"level {level}");
-        }
+            Assert.Single(Pack.Gear.Where(g => RunGear.IsReal(g) && g.Level == level).Select(RunGear.Price).Distinct());
     }
 
     [Fact]
@@ -403,16 +410,17 @@ public class RunGearTests
     {
         // MEASURED once (the rolls are the seed purposes bazaar-gear-row1/row2{0} [E4b], chest-gear, dungeon-gear0/1 of RunSeeds.For): a fire wizard of level 47, run seed 31, node 12 (level 47).
         // No file: the two rows are independent draws of 4 from today's band; the discount list is empty.
+        // RE-PINNED for the kinds of gear (0.8.4.4, N-q21): every piece now takes one roll more, for its kind, before the others. The seeds are the same.
         var run = Fx.RunOf("fire", 47, seed: 31);
         var node = Fx.Node(47, EventKind.Bazaar, 12);
         var gear = RunGear.BazaarGear(run, node, Pack, 0);
-        Assert.Equal(new[] { "gear.heirloom-hearth-loop", "gear.heirloom-plain-skewer", "gear.heirloom-plain-gown", "gear.heirloom-sensible-loop" }, gear.Row1);
-        Assert.Equal(new[] { "gear.prized-wayfarer-deck", "gear.prized-sensible-dirk", "gear.heirloom-wayfarer-shiv", "gear.prized-hearth-hoop" }, gear.Row2);
+        Assert.Equal(new[] { "gear.heirloom-plain-skewer", "gear.heirloom-sensible-loop", "gear.prized-sensible-hoop", "gear.prized-wayfarer-wand" }, gear.Row1);
+        Assert.Equal(new[] { "gear.prized-sensible-dirk", "gear.heirloom-cinder-stack", "gear.prized-wayfarer-ring", "gear.prized-plain-tin" }, gear.Row2);
         Assert.Empty(gear.Discount);
-        Assert.Equal(new[] { "gear.heirloom-cinder-gown", "gear.prized-cinder-shawl" }, RunGear.ChestPieces(run, node, Pack));
+        Assert.Equal(new[] { "gear.heirloom-cinder-bowler", "gear.heirloom-plain-mukluks" }, RunGear.ChestPieces(run, node, Pack));
         var d = RunGear.DungeonPieces(run, node, Pack);
-        Assert.Equal(new[] { "gear.heirloom-cinder-keyring", "gear.prized-sensible-dirk", "gear.heirloom-sensible-cheese-slicer" }, d[0]);
-        Assert.Equal(new[] { "gear.prized-wayfarer-wand", "gear.heirloom-sensible-loop", "gear.prized-wayfarer-deck" }, d[1]);
+        Assert.Equal(new[] { "gear.heirloom-sensible-loop", "gear.heirloom-sensible-cheese-slicer", "gear.heirloom-plain-skewer" }, d[0]);
+        Assert.Equal(new[] { "gear.prized-kettle-deck", "gear.prized-wayfarer-deck", "gear.prized-cinder-shawl" }, d[1]);
     }
 
     // ---- 4. chest and dungeon ----
@@ -423,15 +431,16 @@ public class RunGearTests
         var u1 = G("u1", "hat", "universal", false, 50); var u2 = G("u2", "hat", "universal", false, 50);
         var s1 = G("s1", "hat", "fire", true, 50); var s2 = G("s2", "hat", "fire", true, 50);
         var pool = new[] { u1, s1, u2, s2 };
-        // The first roll picks the kind (under 0.40 = school), the second the piece of that kind.
-        Assert.Equal(new[] { s2 }, RunGear.DrawWeighted(pool, 1, new Rolls(0.39, 0.5)));
-        Assert.Equal(new[] { u1 }, RunGear.DrawWeighted(pool, 1, new Rolls(0.40, 0.0)));         // 0.40 itself is universal
-        Assert.Equal(new[] { s1, u2 }, RunGear.DrawWeighted(pool, 2, new Rolls(0.0, 0.0, 0.9, 0.99)));
-        Assert.Equal(new[] { s1, s2 }, RunGear.DrawWeighted(pool, 2, new Rolls(0.1, 0.0, 0.1, 0.0)));     // a piece taken is not offered twice
-        Assert.Equal(new[] { u2 }, RunGear.DrawWeighted(new[] { u1, u2 }, 1, new Rolls(0.1, 0.5)));       // no school gear: the roll gives way
-        Assert.Equal(new[] { s2 }, RunGear.DrawWeighted(new[] { s1, s2 }, 1, new Rolls(0.9, 0.9)));
-        Assert.Equal(new[] { u1 }, RunGear.DrawWeighted(new[] { u1 }, 3, new Rolls(0.5, 0.0)));           // fewer than asked: what there is
-        Assert.Empty(RunGear.DrawWeighted(Array.Empty<Gear>(), 2, new Rolls()));
+        // All common here: the first roll (the kind) changes nothing. The second picks school (under 0.40) or universal, the third the piece.
+        IReadOnlyList<Gear> Drawn(IReadOnlyList<Gear> from, int count, params double[] rolls) => RunGear.DrawByTier(from, count, RunGear.CommonChance, new Rolls(rolls), RunGear.SchoolChance);
+        Assert.Equal(new[] { s2 }, Drawn(pool, 1, 0.9, 0.39, 0.5));
+        Assert.Equal(new[] { u1 }, Drawn(pool, 1, 0.9, 0.40, 0.0));         // 0.40 itself is universal
+        Assert.Equal(new[] { s1, u2 }, Drawn(pool, 2, 0.9, 0.0, 0.0, 0.9, 0.9, 0.99));
+        Assert.Equal(new[] { s1, s2 }, Drawn(pool, 2, 0.9, 0.1, 0.0, 0.9, 0.1, 0.0));     // a piece taken is not offered twice
+        Assert.Equal(new[] { u2 }, Drawn(new[] { u1, u2 }, 1, 0.9, 0.1, 0.5));       // no school gear: the roll gives way
+        Assert.Equal(new[] { s2 }, Drawn(new[] { s1, s2 }, 1, 0.9, 0.9, 0.9));
+        Assert.Equal(new[] { u1 }, Drawn(new[] { u1 }, 3, 0.9, 0.5, 0.0));           // fewer than asked: what there is
+        Assert.Empty(Drawn(Array.Empty<Gear>(), 2));
     }
 
     [Fact]
@@ -463,7 +472,7 @@ public class RunGearTests
     [Fact]
     public void ADungeonOffersTwoPicksOf3_SchoolRarer_TheSameOnAReload_EachPickOnItsOwnRoll()
     {
-        int school = 0, universal = 0, same = 0;
+        int school = 0, universal = 0;
         for (int seed = 1; seed <= 400; seed++)
         {
             var run = Fx.RunOf("storm", 50, seed: seed);
@@ -478,12 +487,11 @@ public class RunGearTests
             });
             var again = RunEvents.DungeonRewards(run, node, Pack).GearPicks;
             Assert.True(reward.GearPicks.Zip(again).All(z => z.First.SequenceEqual(z.Second)));                                    // deterministic
-            if (reward.GearPicks[0].SequenceEqual(reward.GearPicks[1])) same++;
+            Assert.Equal(6, reward.GearPicks.SelectMany(p => p).Distinct().Count());        // 0.8.4.4: no piece in both lists
         }
         // 2400 pieces at 40% school: 960 +- 72 (3 sigma).
         Assert.InRange(school, 888, 1032);
         Assert.True(school < universal);
-        Assert.True(same < 20);                              // CONTROL: the two picks are rolled apart (the same list twice is rare, not always)
         // The spell and the pack of a dungeon are the ones they were (their own seed purposes).
         var r = Fx.RunOf("storm", 50, seed: 7);
         var a = RunEvents.DungeonRewards(r, Fx.Node(50, EventKind.Dungeon, 9), Pack);
@@ -491,6 +499,37 @@ public class RunGearTests
         Assert.Equal(a.SchoolSpell?.Id, b.SchoolSpell?.Id);
         Assert.Equal(a.Packs.Select(p => p.Kind + ":" + string.Join(",", Fx.Ids(p.Cards))), b.Packs.Select(p => p.Kind + ":" + string.Join(",", Fx.Ids(p.Cards))));
         Assert.All(b.GearPicks, p => Assert.Empty(p));       // CONTROL: no gear in the pack, no gear in the picks
+    }
+
+    [Fact]
+    public void ADungeonsSecondListLeavesOutThePiecesOfTheFirst_UnlessTooFewAreLeft()
+    {
+        var real = RunPools.FromBytes(SampleContent.DefaultRoguePoolBytes)!.Value.RunPack;
+        int shared = 0, prizes = 0;
+        foreach (string school in DuelSetup.Schools)
+            for (int level = 5; level <= 180; level += 5)
+                for (int seed = 1; seed <= 10; seed++)
+                {
+                    var run = Fx.RunOf(school, level, seed: seed);
+                    var node = Fx.Node(level, EventKind.Dungeon, 9);
+                    var lists = RunGear.DungeonPieces(run, node, real);
+                    Assert.All(lists, l => Assert.Equal(RunEvents.DungeonGearChoices, l.Count));
+                    Assert.Empty(lists[0].Intersect(lists[1]));
+                    // The first list is the draw it always was. CONTROL: the second drawn from the whole pool, as before, does share pieces.
+                    IReadOnlyList<string> Whole(int k) => RunGear.DrawByTier(RunGear.Pool(real, school, level), 3, RunGear.DungeonCommonChance,
+                        new SeededRandom(RunSeeds.For(seed, run.Arc, 9, $"dungeon-gear{k}")), RunGear.SchoolChance).Select(g => g.Id).ToArray();
+                    Assert.Equal(Whole(0), lists[0]);
+                    prizes++;
+                    if (lists[0].Intersect(Whole(1)).Any()) shared++;
+                }
+        Assert.True(shared > prizes / 20, $"{shared} of {prizes}");
+
+        // Five pieces are too few for two lists of three: the second is drawn from all of them, so it is full.
+        var five = Enumerable.Range(1, 5).Select(i => G($"g{i}", "hat", "universal", false, 50)).ToArray();
+        var small = RunGear.DungeonPieces(Fx.RunOf("fire", 50), Fx.Node(50, EventKind.Dungeon, 9), Pack with { Gear = five });
+        Assert.All(small, l => Assert.Equal(3, l.Distinct().Count()));
+        var six = RunGear.DungeonPieces(Fx.RunOf("fire", 50), Fx.Node(50, EventKind.Dungeon, 9), Pack with { Gear = five.Append(G("g6", "hat", "universal", false, 50)).ToArray() });
+        Assert.Equal(6, six.SelectMany(l => l).Distinct().Count());
     }
 
     // ---- 6. item cards ----

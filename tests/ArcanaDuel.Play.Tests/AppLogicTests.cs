@@ -22,6 +22,7 @@ public class AppLogicTests
     {
         Assert.Equal(3300, StepTiming.Duration(Cast(), PlaySpeed.Normal).TotalMilliseconds);      // 2200 until 0.8.2
         Assert.Equal(250, StepTiming.Duration(Pip(), PlaySpeed.Normal).TotalMilliseconds);
+        Assert.Equal(250, StepTiming.Duration(new DuelStep.PipReturned(new Seat(0, 0)) { Before = OneVsOne(), After = OneVsOne() }, PlaySpeed.Normal).TotalMilliseconds);
     }
 
     [Fact]

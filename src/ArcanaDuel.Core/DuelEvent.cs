@@ -34,7 +34,7 @@ public enum PassReason
 /// Something that happened in a duel, sent by <see cref="DuelEngine.Run"/> in the order things happen. An event is
 /// sent after its change was made, so the duel can be read while handling it. Listening never uses a roll or changes
 /// a result. Lists in events are copies.
-/// <para>After a cast: <see cref="SpellCast"/>, then <see cref="Reshuffled"/>, then for each target
+/// <para>After a cast: <see cref="SpellCast"/>, then <see cref="Reshuffled"/>, then <see cref="PipReturned"/>, then for each target
 /// <see cref="StunBlocked"/>, <see cref="Defeated"/> and <see cref="Revived"/>.</para>
 /// </summary>
 public abstract record DuelEvent
@@ -128,4 +128,7 @@ public abstract record DuelEvent
     public sealed record PactTurned(Combatant Caster, Combatant Holder, Thing What, PactTurn Turn, int Level, int Damage) : DuelEvent;
 
     public sealed record DuelOver(DuelOutcome Outcome) : DuelEvent;
+
+    /// <summary>It paid more for a spell than it costs, and its pip conversion gave one plain pip back. Comes after the cast, whatever became of that.</summary>
+    public sealed record PipReturned(Combatant Who) : DuelEvent;
 }

@@ -1,3 +1,4 @@
+using ArcanaDuel.Content;
 using System.Windows;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
@@ -22,7 +23,7 @@ internal sealed class RunOverPage : Grid
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
     /// <param name="player">The player as the run left them, for the points and the gold it brought; null = those lines are left out.</param>
     /// <param name="next">The run on the next floor, saved and waiting; null = the run is over.</param>
-    public RunOverPage(Run run, bool cleared, int floorsCleared, Player? player = null, Run? next = null)
+    public RunOverPage(Run run, bool cleared, int floorsCleared, Player? player = null, Run? next = null, ContentPack? pack = null)
     {
         string title = cleared ? $"Floor {run.Arc} cleared" : "The run is over";
         string lead = cleared
@@ -57,7 +58,7 @@ internal sealed class RunOverPage : Grid
         actions.Children.Add(RunParts.Big(next is null ? "Back to the modes" : RunBankText.StopHere, "RunOverModes", () => Closed?.Invoke(), primary: next is null));
 
         RunParts.Rows(this, RunParts.Head(cleared ? "Floor cleared" : "Run over", null),
-            RunParts.Standard(run, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared));
+            RunParts.Standard(run, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared));
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 }

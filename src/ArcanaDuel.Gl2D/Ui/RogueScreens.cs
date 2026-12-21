@@ -88,7 +88,7 @@ internal static partial class RogueScreens
     internal static Element Me(RogueView view, bool withBoon = true)
     {
         var stack = new StackPanel();
-        stack.Children.Add(RunParts.Wizard(view.Me, 292));
+        stack.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         if (withBoon && view.Mode == RoguelikeMode.Competitive) stack.Children.Add(BoonBanner(view.MyBoon).Above(14));
         return stack;
     }
@@ -170,7 +170,7 @@ internal static partial class RogueScreens
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(Line($"{m.Name}, level {m.Level}", 16, m.Id == myId ? Sketch.Letters : Palette.Paper, true));
             words.Children.Add(Bar(width - 60, m.MaxHealth <= 0 ? 0 : (double)m.Health / m.MaxHealth, m.Down ? "#8a4a4a" : "#5fae5a"));
-            string state = m.Left ? "Left: the computer plays" : m.Down ? "Knocked out: back after the next win" : $"Health {m.Health} of {m.MaxHealth}, {m.Gold} gold";
+            string state = m.Left ? "Left: the computer plays" : m.Down ? "Knocked out: back after the next win" : $"Health {m.Health} of {m.MaxHealth}\nMana {m.Mana} of {m.MaxMana}, {m.Gold} gold";
             words.Children.Add(PageParts.Text(state, 12, m.Down ? PageParts.Bad : PageParts.Quiet, 0));
             line.Children.Add(words);
             stack.Children.Add(Plate(line, m.Id == myId, m.Down || m.Left ? 0.8 : 1));
@@ -246,7 +246,7 @@ internal static partial class RogueScreens
         stack.Children.Add(PageParts.Text("A fight is 1 point, a PvP win 3, a boss 5, a floor cleared 2. Ties go to the PvP points.", 14, PageParts.Quiet, 0).Above(8));
         var go = RunParts.Big("Back to the lobby", back);
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         return new RogueBoardPage("Final standings", lead, left, stack, go, escape: back, buttons: new Dictionary<string, ActionButton> { ["StandingsBack"] = go });
     }
 
@@ -256,7 +256,7 @@ internal static partial class RogueScreens
     internal static RogueBoardPage CoopWait(RogueView view, int myId, string title, string lead, Action? back = null)
     {
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         Element right = Party(view, myId, 520);
         if (VoteBoard(view, myId) is { } votes) right = new StackPanel { Children = { votes, right } };      // [P1] my vote is in: who voted for which room, so far
         if (back is null) return new RogueBoardPage(title, lead, left, right);
@@ -271,7 +271,7 @@ internal static partial class RogueScreens
     {
         string lead = view.Cleared ? "The floor's boss is down. The whole party stands." : "The whole party fell. The run is over.";
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         var go = RunParts.Big("Back to the lobby", back);
         return new RogueBoardPage(view.Cleared ? "Floor cleared" : "The run is over", lead, left, Party(view, myId, 520), go, escape: back, buttons: new Dictionary<string, ActionButton> { ["CoopOverBack"] = go });
     }
@@ -322,7 +322,7 @@ internal static partial class RogueScreens
         void GearChoice(string group, IReadOnlyList<string> ids, double width, int lines)
         {
             var items = new List<(string Key, ActionButton Button, string Idle)>();
-            var said = RunParts.Words("", 16, Palette.Gold, 8);
+            var said = RunParts.Words("", 16, Palette.Gold, 0);
             var row = new WrapPanel();
             foreach (string id in ids)
             {
@@ -378,7 +378,7 @@ internal static partial class RogueScreens
                     if (prize.GearPicks[p].Count > 0)
                     {
                         stack.Children.Add(PageParts.Text(prize.GearPicks.Count > 1 ? $"Gear, pick {p + 1}: take one piece" : "Gear: take one piece", 18, Palette.Paper, 4, bold: true));
-                        GearChoice($"dungeon{p}", prize.GearPicks[p], 250, 5);
+                        GearChoice($"dungeon{p}", prize.GearPicks[p], 250, 2);
                     }
                 stack.Children.Add(PageParts.Text("A pack: take one kind", 18, Palette.Paper, 4, bold: true).Above(8));
                 var packs = new List<(string Key, ActionButton Button, string Idle)>();
@@ -403,7 +403,7 @@ internal static partial class RogueScreens
                 break;
         }
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         var party = Party(view, myId, 292);
         party.Margin = new Thickness(0, 14, 0, 0);
         left.Children.Add(party);

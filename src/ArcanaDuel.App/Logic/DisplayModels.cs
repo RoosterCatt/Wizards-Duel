@@ -26,6 +26,9 @@ public sealed record WizardChrome(
     public string? Badge { get; init; }
     public PlateLook? Trim { get; init; }
 
+    /// <summary>The mana left, for the blue number beside the health: only on the player's own side (ours) and only for wizards that have mana, else "".</summary>
+    public string ManaText { get; init; } = "";
+
     /// <summary>"2 pips, 1 power pip, 1 Fire pip".</summary>
     public string PipWords
     {
@@ -52,14 +55,21 @@ public sealed record WizardChrome(
     /// <summary>What it is instead of a wizard for now.</summary>
     public ShapeView? Shape { get; init; }
 
+    /// <summary>What it takes more damage from, as the hover says it: "Takes 45% more from storm".</summary>
+    public IReadOnlyList<string> Weaknesses { get; init; } = Array.Empty<string>();
+
     /// <summary>The boss it is, as <c>boss.death</c> (boss-4v8.md): it has its own figure. Null for anybody else.</summary>
     public string? Boss { get; init; }
 
     /// <summary>Its team of four does not cast this round (4 against 8); the plate says "rests".</summary>
     public bool IsResting { get; init; }
 
-    /// <summary>The picture that stands in the ring instead of a wizard, or null.</summary>
-    public string? Picture => Shape?.Kind.Id ?? Minion?.Kind.Id ?? Boss;
+    /// <summary>A variant of a run's enemy: the character whose drawing it wears (<see cref="WizardView.Looks"/>).</summary>
+    public string? Looks { get; init; }
+
+    /// <summary>The picture that stands in the ring instead of a wizard, or null. A run's enemy stands as its drawing <c>foe.&lt;slug&gt;</c> (<see cref="Play.Roguelike.RunFoes.DrawingOf"/>);
+    /// the figure draws a plain wizard when there is no such drawing.</summary>
+    public string? Picture => Shape?.Kind.Id ?? Minion?.Kind.Id ?? (Boss is { } b && b.StartsWith("rogue.", StringComparison.Ordinal) ? Play.Roguelike.RunFoes.DrawingOf(b, Looks) : Boss);
 
     /// <summary>True when the picture is a whole figure drawn full size (a shape or a boss), not a small minion.</summary>
     public bool IsFigure => Shape is not null || (Minion is null && Boss is not null);
@@ -105,6 +115,9 @@ public sealed record CardFace(
 
     /// <summary>The name of the card that was put on it, or null.</summary>
     public string? EnchantName { get; init; }
+
+    /// <summary>The pips for it are there, the mana is not (<see cref="CardView.TooLittleMana"/>).</summary>
+    public bool TooLittleMana { get; init; }
 
     /// <summary>The minions it can bring, to show what they cast.</summary>
     public IReadOnlyList<MinionKind> Minions { get; init; } = Array.Empty<MinionKind>();
@@ -198,12 +211,13 @@ public static class DisplayModels
     public static string HealthOf(int health, int most) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{health:N0}/{most:N0}");
 
     /// <summary>The same with what the wizard chose, from <see cref="DuelView.Plans"/>.</summary>
-    public static WizardChrome Chrome(WizardView w, int sideSize, IReadOnlyList<PlanView> plans) =>
+    public static WizardChrome Chrome(WizardView w, int sideSize, IReadOnlyList<PlanView> plans, int? ownTeam = null) =>
         plans.FirstOrDefault(p => p.Seat == w.Seat) is { } plan
-            ? Chrome(w, sideSize) with { Chosen = new ChosenCard(plan.Spell, plan.Targets.Select(t => (t.Team, CircleLayout.Of(t, sideSize).Mark)).ToArray()) }
-            : Chrome(w, sideSize);
+            ? Chrome(w, sideSize, ownTeam) with { Chosen = new ChosenCard(plan.Spell, plan.Targets.Select(t => (t.Team, CircleLayout.Of(t, sideSize).Mark)).ToArray()) }
+            : Chrome(w, sideSize, ownTeam);
 
-    public static WizardChrome Chrome(WizardView w, int sideSize)
+    /// <param name="ownTeam">The side of whoever looks on: its wizards show their mana. null = nobody does.</param>
+    public static WizardChrome Chrome(WizardView w, int sideSize, int? ownTeam = null)
     {
         ArgumentNullException.ThrowIfNull(w);
         double frac = w.MaxHealth > 0 ? Math.Clamp((double)w.Health / w.MaxHealth, 0.0, 1.0) : 0.0;
@@ -214,7 +228,9 @@ public static class DisplayModels
             w.Health, w.MaxHealth, frac, HealthOf(w.Health, w.MaxHealth),
             Pips(w.PlainPips, w.PowerPips, w.SchoolPips, w.ShadowPips), effects, w.IsDefeated, w.IsPlayer, mark, w.Level)
         {
-            Minion = w.Minion, Shape = w.Shape, Boss = w.Boss, IsResting = w.IsResting, Look = ArenaSigns.Of(w),
+            ManaText = w.Seat.Team == ownTeam && w.Mana is { } mana ? mana.ToString(System.Globalization.CultureInfo.InvariantCulture) : "",
+            Minion = w.Minion, Shape = w.Shape, Boss = w.Boss, Looks = w.Looks, IsResting = w.IsResting, Look = ArenaSigns.Of(w),
+            Weaknesses = MinionText.Weaknesses(w.Weaknesses).Select(s => char.ToUpperInvariant(s[0]) + s[1..]).ToArray(),
             Badge = w.Badge, Trim = Badges.FindLook(w.Look) is { } trim && (trim.School is null || trim.School == (w.OwnSchoolId ?? w.SchoolId)) ? trim : null,
         };
     }
@@ -245,7 +261,7 @@ public static class DisplayModels
             Standard: spell.AllowedInPvE, Advanced: spell.AllowedInPvP, AdvancedLevel: spell.PvPLevel, SpellId: spell.PictureKey,
             TooHigh: DeckRules.IsAbove(spell, level))
         {
-            SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, FastPierce = card.FastPierce,
+            SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, TooLittleMana = card.TooLittleMana, FastPierce = card.FastPierce,
             Level = spell.Level, Letter = spell.Letter, MadeOf = info.MadeOf, MakerHex = spell.GoesInDecks ? null : Palette.SchoolColour(spell.Fusion!.School),
             Minions = spell.Summons.Distinct().ToArray(),
         };
@@ -283,6 +299,9 @@ public static class PlateName
     public const double Pitch = 12.5;
 
     private static readonly string[] Titles = { "The", "Sir", "Lord", "Lady", "Dr." };
+
+    /// <summary>True when a name starts with an article or a title ("The Great Pickle", "Sir Garlic-Breath"): its first word alone names nobody.</summary>
+    public static bool StartsWithTitle(string name) => Array.Exists(Titles, t => string.Equals(t, name.Split(' ')[0], StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The name a plate shows: a minion's whole name; a wizard's first name alone, unless that first word is an article or a title or the name has a subtitle after a comma.</summary>
     public static string Shown(string name, bool isMinion)

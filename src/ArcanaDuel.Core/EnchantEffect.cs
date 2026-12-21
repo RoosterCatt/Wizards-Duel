@@ -25,6 +25,8 @@ public sealed record EnchantEffect : SpellEffect
     /// <summary>Added to what a blade or a trap does, 0.1 = ten points.</summary>
     public double Blade { get; init; }
     public double Trap { get; init; }
+    /// <summary>Added to what a shield takes away, the same way.</summary>
+    public double Shield { get; init; }
 
     public Protection Protects { get; init; }
     public bool Cloaks { get; init; }
@@ -51,7 +53,9 @@ public sealed record EnchantEffect : SpellEffect
                 ? card.Changed(e => e is BladeEffect b ? b with { Percent = Math.Round(b.Percent + Blade, 6) } : e) : null
             : Trap > 0 ? Modifies(card) && card.Effects.Any(e => e is TrapEffect)
                 ? card.Changed(e => e is TrapEffect t ? t with { Percent = Math.Round(t.Percent + Trap, 6) } : e) : null
-            : Protects != Protection.None ? Leaves(card, Protects == Protection.Helpful) ? card with { Protects = Protects } : null
+            : Shield > 0 ? Modifies(card) && card.Effects.Any(e => e is ShieldEffect)
+                ? card.Changed(e => e is ShieldEffect s ? s with { Percent = Math.Round(s.Percent + Shield, 6), OnBalance = s.OnBalance is { } b ? Math.Round(b + Shield, 6) : null } : e) : null
+            : Protects != Protection.None ? card.Protects == Protection.None && Leaves(card, Protects == Protection.Helpful) ? card with { Protects = Protects } : null
             : Cloaks ? Leaves(card, true) || Leaves(card, false) ? card with { Cloaks = true } : null
             : Delay != Delay.None ? card.PipValue + MorePips <= PipPool.MostValue && !card.IsReshuffle ? card with { Delay = Delay, PipCost = card.PipCost + MorePips } : null
             : null;

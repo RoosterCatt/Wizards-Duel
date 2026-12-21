@@ -47,7 +47,7 @@ public sealed record BazaarStock(IReadOnlyList<BazaarOffer> Spells, IReadOnlyLis
 /// <summary>
 /// The bazaar (spec 5.6): spells at or below the player's level (same rule as <see cref="Rewards"/>), prices mostly by the spell's level and a little by
 /// its pips, a reroll that costs more each time, selling, and a heal on arrival. Gear (C7): <see cref="GearSlots"/> pieces at or below the level band
-/// (<see cref="RunGear.Pool"/>), school gear dearer (<see cref="RunGear.Price"/>), sold back for <see cref="GearSellShare"/>. Every roll comes from <see cref="RunSeeds.For"/>.
+/// (<see cref="RunGear.Pool"/>), dearer by its kind (<see cref="RunGear.Price"/>), sold back for <see cref="GearSellShare"/>. Every roll comes from <see cref="RunSeeds.For"/>.
 /// </summary>
 public static class Bazaar
 {
@@ -394,7 +394,7 @@ public static class Bazaar
     /// <summary>
     /// [P1 note 8] Buy the full-health potion of the shelves: it has to be on them (<see cref="BazaarStock.Potion"/> not null) and the price (<see cref="PotionPrice"/> of the run's
     /// level) is the shelf's. Refused: no potion on these shelves (already bought this visit); gold less than the price. On success the price leaves <see cref="Run.Gold"/>, the health
-    /// goes to the maximum (<see cref="RunGear.MaxHealth"/>), and <see cref="Deal.Stock"/> is the shelves without the potion (one per visit). The caller saves the run.
+    /// goes to the maximum (<see cref="RunGear.MaxHealth"/>) and so does the mana, and <see cref="Deal.Stock"/> is the shelves without the potion (one per visit). The caller saves the run.
     /// </summary>
     public static Deal BuyPotion(Run run, BazaarStock stock)
     {
@@ -402,7 +402,7 @@ public static class Bazaar
         ArgumentNullException.ThrowIfNull(stock);
         if (stock.Potion is not int price) return new Deal(run, false, "There is no potion on these shelves.") { Stock = stock };
         if (run.Gold < price) return new Deal(run, false, $"The potion costs {price} gold and you have {run.Gold}.") { Stock = stock };
-        var healed = run with { Gold = run.Gold - price, Health = RunGear.MaxHealth(run) };
+        var healed = run with { Gold = run.Gold - price, Health = RunGear.MaxHealth(run), Mana = null };
         return new Deal(healed, true, null) { Stock = stock with { Potion = null } };
     }
 

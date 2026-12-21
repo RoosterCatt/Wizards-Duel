@@ -37,6 +37,9 @@ public sealed record AttackPreviewResult(
     /// <summary>The caster's charms for armor pierce this attack would use, newest first.</summary>
     public IReadOnlyList<CombatantEffect> PierceCharms { get; init; } = Array.Empty<CombatantEffect>();
 
+    /// <summary>The caster's charms for a critical this attack would use, newest first.</summary>
+    public IReadOnlyList<CombatantEffect> CriticalCharms { get; init; } = Array.Empty<CombatantEffect>();
+
     /// <summary>What the card removes, from either wizard, before it hits.</summary>
     public IReadOnlyList<CombatantEffect> Removed { get; init; } = Array.Empty<CombatantEffect>();
 
@@ -78,7 +81,8 @@ public static class AttackPreview
         // Charms are shared by the whole spell: a blade counts when any hit has its school.
         var schools = spell.AllEffects.Select(spell.DamageSchool).OfType<string>().Distinct().ToArray();
         var ofCaster = now.OnCaster.Where(e => e.Kind is CombatantEffectKind.Blade or CombatantEffectKind.Weakness
-            || e is { Kind: CombatantEffectKind.Charm, Stat: Stat.Pierce } or { Kind: CombatantEffectKind.Prism, IsCharm: true }).ToList();
+            || e is { Kind: CombatantEffectKind.Charm, Stat: Stat.Pierce } or { Kind: CombatantEffectKind.Prism, IsCharm: true }
+            || e is { Kind: CombatantEffectKind.Charm, Stat: Stat.Critical } && spell.IsDamaging && Matches(e, spell.SchoolId)).ToList();
         var used = schools.ToDictionary(s => s, s => CharmsOf(ofCaster, s));
         var charms = Enumerable.Reverse(ofCaster).Where(c => used.Values.Any(u => u.Any(x => ReferenceEquals(x, c)))).ToArray();
         var ofAuras = AlwaysOn(casterView);
@@ -103,7 +107,8 @@ public static class AttackPreview
         var weaknesses = charms.Where(c => c.Kind == CombatantEffectKind.Weakness).ToArray();
         var casterAura = casterView.Effects.FirstOrDefault(e => e.Kind == CombatantEffectKind.Aura);
         var targetAura = targetView.Effects.FirstOrDefault(e => e.Kind == CombatantEffectKind.Aura);
-        var pierce = charms.Where(c => c.Kind == CombatantEffectKind.Charm).ToArray();
+        var pierce = charms.Where(c => c is { Kind: CombatantEffectKind.Charm, Stat: Stat.Pierce }).ToArray();
+        var critical = charms.Where(c => c is { Kind: CombatantEffectKind.Charm, Stat: Stat.Critical }).ToArray();
         var dots = effects.OfType<DotEffect>().Select(d => d.AtEnd ? new PreviewDot(d.Total, d.Ticks, true) : new PreviewDot(d.PerTick, d.Ticks)).ToArray();
 
         var lines = new List<string>();
@@ -122,6 +127,7 @@ public static class AttackPreview
         Add("Your blades", blades);
         Add("Your weaknesses", weaknesses);
         Add("Your pierce", pierce);
+        Add("Your critical", critical);
         Add("Your prism", charms.Where(c => c.Kind == CombatantEffectKind.Prism));
         if (spell.Pierce > 0) lines.Add($"This card: {Signed(spell.Pierce)} pierce");
         string castAs = Turned(spell.SchoolId, ofAuras, incoming: false);
@@ -147,7 +153,7 @@ public static class AttackPreview
         if (auraIn != 0) lines.Add($"{(targetView.Shape is null ? "Their aura" : "Their shape")}: {Signed(auraIn)} in");
 
         return new AttackPreviewResult(spell, me, target, hits, dots, blades, weaknesses, casterAura,
-            shields, traps, targetAura, lines) { PierceCharms = pierce, Removed = removed };
+            shields, traps, targetAura, lines) { PierceCharms = pierce, CriticalCharms = critical, Removed = removed };
     }
 
     /// <summary>What a wizard's aura, shadow form and shape change.</summary>

@@ -4,10 +4,10 @@ namespace ArcanaDuel.Play.Net;
 
 /// <summary>
 /// One wizard of a co-op party, as a screen's party HUD shows them (0.8.4.3, E9, W6): the lobby id and name, their school and level, the health they
-/// carry and their maximum, their gold, and whether they are knocked out this fight (<see cref="Down"/>) or being played by the computer because they left
+/// carry and their maximum (the mana likewise, at the end), their gold, and whether they are knocked out this fight (<see cref="Down"/>) or being played by the computer because they left
 /// (<see cref="Left"/>). It is the SUMMARY of a party member; the local player's own FULL run (map, deck, collection, gear) is <see cref="RogueView.Me"/>.
 /// </summary>
-public sealed record RogueMember(int Id, string Name, string School, int Level, int Health, int MaxHealth, int Gold, bool Down, bool Left);
+public sealed record RogueMember(int Id, string Name, string School, int Level, int Health, int MaxHealth, int Gold, bool Down, bool Left, int Mana = 0, int MaxMana = 0);
 
 /// <summary>Which part of a co-op run the party is in (0.8.4.3, E9, W6): choosing the next node / waiting on a pending step, in a fight, or the run is over.</summary>
 public enum RoguePhase
@@ -47,6 +47,10 @@ public sealed record RogueView(
     RoguePhase Phase,
     bool Cleared)
 {
+    /// <summary>The mana of <see cref="Me"/> and the most it can be, gear and all (<see cref="RunGear.ManaOf"/>): the run alone does not say.</summary>
+    public int Mana { get; init; }
+    public int MaxMana { get; init; }
+
     /// <summary>
     /// The LOCAL player's reward offers waiting to be picked after the party won a fight (0.8.4.3, E9, W7): the seeded offers of the just-finished fight node
     /// (<see cref="Roguelike.RunRewards.For"/> of that player's own solo step — card picks and, at a level-up, one more each), in the order a screen shows them. Empty

@@ -15,31 +15,31 @@ public class RunEnemiesTests
 
     private static Run RunAt(int level, int seed = 77, int arc = 1, int health = 400) => Fx.RunOf("fire", level, health: health, seed: seed, arc: arc);
 
-    /// <summary>id, name, school, placement level, health, kind, resist (own school; the "boost" of R4 is not modelled: the engine has no weakness, see the generator), starting pips, band.</summary>
+    /// <summary>id, name, school, placement level, health, kind, resist (own school; below 0 the "boost" of R4: it takes that much more, since 0.8.4.4), starting pips, band.</summary>
     private static readonly (string Id, string Name, string School, int Level, int Health, RoguelikeKind Kind, (string, double)[] Resist, int Pips, int From, int To)[] Roster =
     {
         ("rogue.wandering-dust-bunny", "Wandering Dust Bunny", "death", 2, 55, RoguelikeKind.Regular, Array.Empty<(string, double)>(), 0, 1, 3),
-        ("rogue.candlewick-scout", "Candlewick Scout", "fire", 6, 150, RoguelikeKind.Regular, new[] { ("fire", 0.1) }, 0, 4, 8),
+        ("rogue.candlewick-scout", "Candlewick Scout", "fire", 6, 150, RoguelikeKind.Regular, new[] { ("fire", 0.1), ("ice", -0.1) }, 0, 4, 8),
         ("rogue.one-eyed-hall-monitor", "One-Eyed Hall Monitor", "myth", 8, 235, RoguelikeKind.Regular, new[] { ("myth", 0.1) }, 0, 6, 9),
-        ("rogue.gravel-sphinx-intern", "Gravel Sphinx Intern", "ice", 13, 310, RoguelikeKind.Regular, new[] { ("ice", 0.2) }, 0, 11, 15),
-        ("rogue.thundercloud-doorman", "Thundercloud Doorman", "storm", 20, 525, RoguelikeKind.Regular, new[] { ("storm", 0.2) }, 0, 17, 22),
-        ("rogue.sleepy-pickpocket", "Sleepy Pickpocket", "balance", 25, 525, RoguelikeKind.Regular, new[] { ("balance", 0.3) }, 0, 22, 27),
-        ("rogue.flaming-courier", "Flaming Courier", "fire", 34, 625, RoguelikeKind.Regular, new[] { ("fire", 0.4) }, 0, 31, 36),
+        ("rogue.gravel-sphinx-intern", "Gravel Sphinx Intern", "ice", 13, 310, RoguelikeKind.Regular, new[] { ("ice", 0.2), ("fire", -0.2) }, 0, 11, 15),
+        ("rogue.thundercloud-doorman", "Thundercloud Doorman", "storm", 20, 525, RoguelikeKind.Regular, new[] { ("storm", 0.2), ("myth", -0.2) }, 0, 17, 22),
+        ("rogue.sleepy-pickpocket", "Sleepy Pickpocket", "balance", 25, 525, RoguelikeKind.Regular, new[] { ("balance", 0.3), ("myth", -0.3), ("life", -0.3), ("death", -0.3) }, 0, 22, 27),
+        ("rogue.flaming-courier", "Flaming Courier", "fire", 34, 625, RoguelikeKind.Regular, new[] { ("fire", 0.4), ("ice", -0.4) }, 0, 31, 36),
         ("rogue.pebble-pirate", "Pebble Pirate", "life", 41, 785, RoguelikeKind.Regular, Array.Empty<(string, double)>(), 0, 38, 44),
-        ("rogue.tin-foil-knight", "Tin-Foil Knight", "ice", 48, 845, RoguelikeKind.Regular, new[] { ("ice", 0.4) }, 0, 45, 50),
-        ("rogue.honking-bugle", "Honking Bugle", "myth", 8, 285, RoguelikeKind.Elite, new[] { ("myth", 0.1) }, 0, 6, 10),
+        ("rogue.tin-foil-knight", "Tin-Foil Knight", "ice", 48, 845, RoguelikeKind.Regular, new[] { ("ice", 0.4), ("fire", -0.4) }, 0, 45, 50),
+        ("rogue.honking-bugle", "Honking Bugle", "myth", 8, 285, RoguelikeKind.Elite, new[] { ("myth", 0.1), ("storm", -0.1) }, 0, 6, 10),
         ("rogue.tea-kettle-tyrant", "Tea-Kettle Tyrant", "balance", 29, 675, RoguelikeKind.Elite, Array.Empty<(string, double)>(), 0, 26, 32),
-        ("rogue.rented-spook", "Rented Spook", "death", 45, 890, RoguelikeKind.Elite, new[] { ("death", 0.4) }, 1, 40, 50),
+        ("rogue.rented-spook", "Rented Spook", "death", 45, 890, RoguelikeKind.Elite, new[] { ("death", 0.4), ("life", -0.4) }, 1, 40, 50),
         ("rogue.the-late-missus-drudge", "The Late Missus Drudge", "life", 45, 2400, RoguelikeKind.Elite, new[] { ("life", 0.8) }, 1, 45, 45),
-        ("rogue.lord-deadly-berry", "Lord Deadly Berry", "death", 12, 690, RoguelikeKind.Miniboss, new[] { ("death", 0.5) }, 0, 10, 14),
-        ("rogue.dr-von-sparkenstein", "Dr. Von Sparkenstein", "storm", 31, 1600, RoguelikeKind.Miniboss, new[] { ("storm", 0.8) }, 0, 28, 34),
+        ("rogue.lord-deadly-berry", "Lord Deadly Berry", "death", 12, 690, RoguelikeKind.Miniboss, new[] { ("death", 0.5), ("life", -0.2) }, 0, 10, 14),
+        ("rogue.dr-von-sparkenstein", "Dr. Von Sparkenstein", "storm", 31, 1600, RoguelikeKind.Miniboss, new[] { ("storm", 0.8), ("myth", -0.5) }, 0, 28, 34),
         ("rogue.scales-of-justice-sphinx", "Scales-of-Justice Sphinx", "balance", 43, 2800, RoguelikeKind.Miniboss, Array.Empty<(string, double)>(), 0, 40, 46),
         ("rogue.grimble-drudge", "Grimble Drudge, Master of Slightly Dead Things", "death", 45, 8000, RoguelikeKind.Boss, new[] { ("death", 0.8) }, 1, 45, 45),
     };
 
     private static CharacterDef Def(string id) => Pack.CharacterById(id);
 
-    private static IEnumerable<CharacterDef> Rogue => Pack.Characters.Where(c => c.Roguelike is not null);
+    private static IEnumerable<CharacterDef> Rogue => Pack.Characters.Where(c => c.Roguelike is { Arc: 1 });       // arcs 2 to 5: HighRosterTests
 
     // ---- the roster ----
 
@@ -77,7 +77,8 @@ public class RunEnemiesTests
     public void Arc1_Names_HaveDifferentFirstNames_SoNoEnemyIsRenamedByTheSeatMap()
     {
         // The plates show the first name only, and a second wizard with the same first name is given a spare human one. 17 distinct first names, none in the pack twice.
-        var firsts = Pack.Characters.Select(c => c.Build.Name).Distinct().Select(n => n.Split(' ')[0]).ToList();   // the challenge bosses share the name of the standard ones
+        // (Arcs 2 to 5 use the approved names of 0.8.4.4, some alike in their first word, "The ..."; HighRosterTests checks them within the fights they share.)
+        var firsts = Pack.Characters.Where(c => c.Roguelike is not { Arc: >= 2 }).Select(c => c.Build.Name).Distinct().Select(n => n.Split(' ')[0]).ToList();   // the challenge bosses share the name of the standard ones
         Assert.Equal(firsts.Count, firsts.Distinct().Count());
         Assert.DoesNotContain(Rogue.Select(c => c.Build.Name.Split(' ')[0]), f => SeatMap.SpareNames.Select(n => n.Split(' ')[0]).Contains(f));
         // CONTROL: the same check on a list with a repeat does find it.
@@ -285,11 +286,11 @@ public class RunEnemiesTests
     public void Arc1Boss_ResolvesToGrimbleAndHisGhostWife()
     {
         Assert.Equal("arc1-boss", Arcs.For(1).BossEncounter);
-        Assert.Equal(new[] { "rogue.grimble-drudge", "rogue.the-late-missus-drudge" }, RunEnemies.BossSeats(Arcs.For(1)));
-        Assert.Equal(new[] { "rogue.grimble-drudge", "rogue.the-late-missus-drudge" }, RunEnemies.BossSeats(Pack, Arcs.For(1)));
-        // CONTROL: the other floors have no content yet; a pack without the characters resolves nothing either.
-        Assert.All(new[] { 2, 3, 4, 5 }, n => Assert.Empty(RunEnemies.BossSeats(Arcs.For(n))));
-        Assert.Null(RunEnemies.BossSeats(Plain, Arcs.For(1)));
+        Assert.All(new[] { 1, 2, 3, 4 }, n => Assert.Equal(new[] { "rogue.grimble-drudge", "rogue.the-late-missus-drudge" }, RunEnemies.BossSeats(Arcs.For(1), n)));
+        Assert.Equal(new[] { "rogue.grimble-drudge", "rogue.the-late-missus-drudge" }, RunEnemies.BossSeats(Pack, Arcs.For(1), 1));
+        // CONTROL: the other floors seat their own bosses (task 5.4, ArcBossTests); a pack without the characters resolves nothing.
+        Assert.All(new[] { 2, 3, 4, 5 }, n => Assert.DoesNotContain("rogue.grimble-drudge", RunEnemies.BossSeats(Arcs.For(n), 1)));
+        Assert.Null(RunEnemies.BossSeats(Plain, Arcs.For(1), 1));
 
         var node = Fx.Node(45, EventKind.Boss, 99);
         var duel = RunDuels.Duel(RunAt(45, health: 1300), node, Pack);
@@ -312,8 +313,9 @@ public class RunEnemiesTests
         // The same node twice gives the same duel.
         Assert.Equal(plan.SideB.Select(s => s.Character), RunDuels.Duel(RunAt(45, health: 1300), node, Pack).Plan.SideB.Select(s => s.Character));
 
-        // CONTROL: a floor without boss content (Arc 2 here) plays its boss node as the ordinary duel it was, and an ordinary duel node of Arc 1 at level 45 is no boss fight.
-        var arc2 = RunDuels.Duel(RunAt(97, arc: 2), Fx.Node(97, EventKind.Boss, 99), Pack);
+        // CONTROL: a floor whose boss is not in the pack (Arc 2 on the pack without enemies) plays its boss node as an ordinary duel, and an ordinary duel node
+        // of Arc 1 at level 45 is no boss fight.
+        var arc2 = RunDuels.Duel(RunAt(97, arc: 2), Fx.Node(97, EventKind.Boss, 99), Fx.NoEnemyContent);
         Assert.All(arc2.Plan.SideB, s => Assert.Null(s.Character));
         var ordinary = RunDuels.Duel(RunAt(45), Fx.Node(45, EventKind.Duel, 98), Pack, 0.0);
         Assert.DoesNotContain(ordinary.Plan.SideB, s => s.Character is "rogue.grimble-drudge" or "rogue.the-late-missus-drudge");
@@ -433,10 +435,11 @@ public class RunEnemiesTests
     [Fact]
     public void AFloorWithoutEnemiesInTheCardFile_SeatsPlainWizardsAsBefore()
     {
-        // Arc 2 has no content yet: its duels, elites and dungeon are the plain wizards of C4/C5, at the node's level.
+        // A floor with no characters in the card file (here Arc 2 of the pack without its enemies; every floor has them since 0.8.4.4): its duels, elites and dungeon are the
+        // plain wizards of C4/C5, at the node's level.
         var run = RunAt(60, arc: 2);
-        Assert.All(RunDuels.Duel(run, Fx.Node(60), Pack, 1.0).Plan.SideB, s => { Assert.Null(s.Character); Assert.Equal(60, s.Level); });
-        Assert.All(RunEvents.DungeonFights(run, Fx.Node(60, EventKind.Dungeon, 11), Pack).SelectMany(f => f.Duel.Plan.SideB), s => { Assert.Null(s.Character); Assert.Equal(60, s.Level); });
+        Assert.All(RunDuels.Duel(run, Fx.Node(60), Plain, 1.0).Plan.SideB, s => { Assert.Null(s.Character); Assert.Equal(60, s.Level); });
+        Assert.All(RunEvents.DungeonFights(run, Fx.Node(60, EventKind.Dungeon, 11), Plain).SelectMany(f => f.Duel.Plan.SideB), s => { Assert.Null(s.Character); Assert.Equal(60, s.Level); });
         // CONTROL: the same calls in Arc 1 seat characters.
         Assert.All(RunDuels.Duel(RunAt(30), Fx.Node(30), Pack, 1.0).Plan.SideB, s => Assert.NotNull(s.Character));
     }
@@ -485,14 +488,75 @@ public class RunEnemiesTests
         var bunny = Assert.Single(built.State.TeamB);
         Assert.Equal(("Wandering Dust Bunny", "death", 55, 55, 2), (bunny.Name, bunny.SchoolId, bunny.MaxHealth, bunny.Health, built.Seats.LevelOf(bunny)));
         Assert.Equal(12, bunny.Cards!.MainCount);                                       // its whole deck. E7 (U24): was 10; the dust-bunny deck was regenerated to 12 cards under the lane rule (E7-q4)
-        // The Candlewick Scout resists fire by 10% and nothing else (R4 also gives it an ice boost, which the engine cannot show: resist never goes below 0).
+        // The Candlewick Scout resists fire by 10% and takes 10% more from ice (the "boost" of R4, since 0.8.4.4).
         var scout = DuelSetup.Build(Pack, RunDuels.Duel(RunAt(5), Fx.Node(5), Pack, 0.0).Plan, new Seat(0, 0), _ => new GreedyAiController(Array.Empty<Spell>())).State.TeamB[0];
-        Assert.Equal((0.1, 0.0, 0.0), (scout.ResistFor("fire"), scout.ResistFor("ice"), scout.ResistFor("storm")));
+        Assert.Equal((0.1, -0.1, 0.0), (scout.ResistFor("fire"), scout.ResistFor("ice"), scout.ResistFor("storm")));
 
         using var session = DuelSession.Start(Pack, duel);
         var steps = new List<DuelStep>();
         new AutoPlayer(session, AutoPlayer.Policy.Sensible, 5).Run(TimeSpan.FromSeconds(60), steps.Add);
         Assert.IsType<DuelStep.DuelOver>(steps[^1]);
         Assert.Contains(session.View.Wizards, w => w.Name == "Wandering Dust Bunny");
+    }
+
+
+    // ---- [user 2026-12-20] "make them fit in even if they are above level": the four picks above their arc's last map rows ----
+
+    [Theory]
+    [InlineData(1, "rogue.tin-foil-knight")]          // N-q51 item 6 (user 2026-12-20): the same fix for arc 1
+    [InlineData(3, "rogue.ink-stained-clerk")]
+    [InlineData(4, "rogue.living-room-rug-shark")]
+    [InlineData(4, "rogue.museum-night-guard")]
+    [InlineData(5, "rogue.gutter-gargoyle")]
+    public void APickAboveTheLastRows_IsSeatedOnThemInSomeSeed_AtItsOwnLevelWithItsWholeDeck(int arc, string id)
+    {
+        var def = Def(id);
+        int last = MapMaker.LevelOf(Arcs.For(arc), MapMaker.Rows - 1);  // row 14: the last with fights (row 15 is a campfire)
+        Assert.True(def.Roguelike!.LastRows);
+        Assert.True(def.Roguelike.BandFrom > MapMaker.LevelOf(Arcs.For(arc), MapMaker.Rows));      // its band lies above the rows
+        for (int seed = 1; seed <= 400; seed++)
+        {
+            var run = Fx.RunOf("fire", last, health: 5000, seed: seed, arc: arc);
+            foreach (var node in run.Map.Nodes.Where(n => n.Level == last && n.Kind == EventKind.Duel))
+            {
+                var seat = RunDuels.Duel(run, node, Pack).Plan.SideB.FirstOrDefault(s => s.Character == id);
+                if (seat is null) continue;
+                Assert.Equal(def.Build.Level, seat.CardLevelCap);           // its own level: no card of its deck is taken away
+                return;
+            }
+        }
+        Assert.Fail($"{id} is never seated on the last rows of arc {arc} in 400 seeds");
+    }
+
+    [Fact]
+    public void OnlyTheLastRowsOfEachArc_SeatTheFive_AndEverybodyElseSitsWhereTheySatBefore()
+    {
+        // The rule taken away: the card file as before the ruling.
+        var before = Pack with { Characters = Pack.Characters.Select(c => c.Roguelike is { LastRows: true } r ? c with { Roguelike = r with { LastRows = false } } : c).ToList() };
+        Assert.Equal(5, Pack.Characters.Count(c => c.Roguelike is { LastRows: true }));     // the four of arcs 2 to 5 and Tin-Foil Knight of arc 1
+        var rolls = Enumerable.Range(0, 64).Select(i => i / 64.0).ToArray();
+        foreach (var arc in Arcs.All)
+            foreach (var kind in new[] { RoguelikeKind.Regular, RoguelikeKind.Elite, RoguelikeKind.Miniboss })
+                for (int row = 1; row <= MapMaker.Rows + 1; row++)
+                {
+                    int level = row <= MapMaker.Rows ? MapMaker.LevelOf(arc, row) : arc.BossMinLevel;
+                    var now = rolls.Select(r => RunEnemies.Pick(Pack, arc.Number, level, kind, r, Array.Empty<string>())).ToArray();
+                    var old = rolls.Select(r => RunEnemies.Pick(before, arc.Number, level, kind, r, Array.Empty<string>())).ToArray();
+                    if (RunEnemies.OnTheLastRows(arc.Number, level) && kind == RoguelikeKind.Regular)
+                    {
+                        var marked = Pack.Characters.Where(c => c.Roguelike is { LastRows: true } r && r.Arc == arc.Number).Select(c => c.Id);
+                        Assert.Equal(old.Distinct().Concat(marked).Order(), now.Distinct().Order());       // the same ones as before, and the marked ones beside them
+                    }
+                    else Assert.Equal(old, now);                                                            // every roll seats the same one as before
+                }
+        // Control: the rule sees only the last rows' levels (arc 1: rows 14 and 15 are levels 39 to 42, where Tin-Foil Knight, 45 to 50, now sits too).
+        Assert.True(RunEnemies.OnTheLastRows(1, 39));
+        Assert.True(RunEnemies.OnTheLastRows(1, 42));
+        Assert.False(RunEnemies.OnTheLastRows(1, 38));
+        Assert.False(RunEnemies.OnTheLastRows(1, 45));                   // the boss node
+        Assert.False(RunEnemies.OnTheLastRows(3, 121));
+        Assert.True(RunEnemies.OnTheLastRows(3, 122));
+        Assert.True(RunEnemies.OnTheLastRows(3, 123));
+        Assert.False(RunEnemies.OnTheLastRows(3, 125));                  // the boss node
     }
 }

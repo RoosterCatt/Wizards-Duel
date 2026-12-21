@@ -181,6 +181,16 @@ public sealed class CardPiles
         return card;
     }
 
+    /// <summary>A card that is given (a boss's cheat): a new treasure card of this spell in the hand, so it is gone once it is cast or discarded.
+    /// Null when the hand is full.</summary>
+    internal Card? Give(Spell spell)
+    {
+        if (_hand.Count >= MaxHand) return null;
+        var card = new Card(++_lastId, spell, isTreasure: true);
+        _hand.Add(card);
+        return card;
+    }
+
     /// <summary>Puts an enchant on another card of the hand. False = it does not fit there.</summary>
     internal bool Enchant(Card enchant, Card on)
     {

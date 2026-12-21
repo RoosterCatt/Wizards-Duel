@@ -307,7 +307,7 @@ public class DuelistAiController : IDuelController
 
     // --- estimation & helpers ----------------------------------------------------------------------
 
-    private bool Afford(Combatant a, Spell s) => a.Pips.CanAfford(s);
+    private bool Afford(Combatant a, Spell s) => a.CanPay(s);
 
     private protected static DuelAction Cast(DuelistOption o, Combatant? target) =>
         o.Card is null ? DuelAction.Cast(o.Real ?? o.Spell, target) : DuelAction.Cast(o.Card, target);

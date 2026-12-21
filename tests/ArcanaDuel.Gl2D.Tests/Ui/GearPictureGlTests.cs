@@ -84,6 +84,26 @@ public sealed class GearPictureGlTests
             }
     });
 
+    /// <summary>[4.1] The frame of the tile and of the picture say the kind (grey, green, blue, gold), the popup says it in words too, and the frame takes no room.</summary>
+    [Theory]
+    [InlineData(GearTier.Common, "#aab4b6", "Common hat, ")]
+    [InlineData(GearTier.Uncommon, "#4fcb57", "Uncommon hat, ")]
+    [InlineData(GearTier.Rare, "#459cff", "Rare hat, ")]
+    [InlineData(GearTier.Legendary, "#ffb81c", "Legendary hat, ")]
+    public void TheKindOfAPiece_IsTheColourOfItsFrames_AndAWordInThePopup(GearTier tier, string colour, string words) => Quiet(() =>
+    {
+        var piece = OnePerSlot().First(g => g.Slot == "hat") with { Tier = tier };
+        var tile = RunParts.GearTile(piece, Pack, null);
+        var tip = RunParts.GearTipCard(piece, Pack, double.PositiveInfinity);
+        foreach (var board in new[] { tile, tip })
+        {
+            Mount(board);
+            Assert.Equal(GlTheme.Brush(colour), board.BorderBrush);
+            Assert.Equal(GlTheme.Brush(colour), Assert.Single(All<CardPicture>(board)).Rim);
+        }
+        Assert.Contains(All<TextBlock>(tip), t => t.Text.StartsWith(words, StringComparison.Ordinal));
+    });
+
     [Fact]
     public void TheBackpack_WornRowsAndBagRows_EachShowThePictureOfTheirPiece_AnEmptySlotShowsNone() => Quiet(() =>
     {

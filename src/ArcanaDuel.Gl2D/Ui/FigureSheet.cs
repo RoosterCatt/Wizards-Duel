@@ -41,7 +41,43 @@ public static class FigureSheet
         Save(BuildFigures(), folder, "figure-sheet.png");
         Save(BuildMinions(), folder, "minion-sheet.png");
         Save(BuildBosses(), folder, "boss-sheet.png");
+        Save(BuildSpellPictures(), folder, "boss-spell-sheet.png");
+        var foes = BuildFoes();
+        for (int i = 0; i < foes.Count; i++) Save(foes[i], folder, $"foe-sheet-{i + 1}.png");
         return 0;
+    }
+
+    /// <summary>The trees of <c>foe-sheet-1.png</c> and on (the WPF <c>FigureSheet.Foes</c>): twelve enemies of a run a sheet as they stand in the fight, facing left, a wizard of the first
+    /// one's school at the start of each row for size. One without a drawing stands as a wizard and says so.</summary>
+    public static IReadOnlyList<Element> BuildFoes()
+    {
+        const int cols = 6, rows = 2;
+        const double cell = 230, tall = 300;
+        var foes = ArcanaDuel.Content.SampleContent.StarterPack.Characters.Where(c => c.Roguelike is not null).OrderBy(c => c.Roguelike!.Arc)
+            .Select(c => (c.Build.Name, Drawing: ArcanaDuel.Play.Roguelike.RunFoes.DrawingOf(c.Id, c.Roguelike!.Looks), School: c.Build.SchoolId))
+            .Concat(new[] { "ice", "storm", "balance" }.Select(s => ($"Queen Spindle-Silk, {s} form", $"foe.queen-spindle-silk-{s}", s))).ToArray();
+        var sheets = new List<Element>();
+        for (int sheet = 0; sheet * cols * rows < foes.Length; sheet++)
+        {
+            var root = new Canvas { Width = (cols + 1) * cell, Height = rows * tall, Background = GlTheme.Brush(Field) };
+            for (int i = 0; i < cols * rows && sheet * cols * rows + i < foes.Length; i++)
+            {
+                var (name, drawing, school) = foes[sheet * cols * rows + i];
+                int col = i % cols + 1, row = i / cols;
+                if (i % cols == 0)
+                {
+                    var size = new WizardFigure { Width = 150, Height = 240 };
+                    size.Set(school, Palette.SchoolColour(school), Facing.Toward, Pose.Stand);
+                    Place(root, size, (cell - size.Width) / 2, row * tall + 10);
+                }
+                var fig = new WizardFigure { Width = 150, Height = 240 };
+                fig.Set(school, Palette.SchoolColour(school), Facing.Toward, Pose.Stand, drawing, true);
+                Place(root, fig, col * cell + (cell - fig.Width) / 2, row * tall + 10);
+                Place(root, new CentredLabel(fig.Minion is null ? $"{name} (no drawing yet)" : name, 14, LabelColour) { Width = cell, Height = 22 }, col * cell, row * tall + 258);
+            }
+            sheets.Add(root);
+        }
+        return sheets;
     }
 
     /// <summary>The tree of <c>figure-sheet.png</c> (7 schools x 2 facings x 4 poses), sized <see cref="SheetSize"/>.</summary>
@@ -115,6 +151,25 @@ public static class FigureSheet
             fig.Set(school, Palette.SchoolColour(school), Facing.Away, pose, id);
             Place(root, fig, i % cols * cell + (cell - fig.Width) / 2, i / cols * tall - 4);
             Place(root, new CentredLabel(name, 14, LabelColour) { Width = cell, Height = 22 }, i % cols * cell, i / cols * tall + 240);
+        }
+        return root;
+    }
+
+    /// <summary>The tree of <c>boss-spell-sheet.png</c> (the WPF one of that name): every spell only bosses have as its picture, then the pictures of the spells only
+    /// minions and shapes have (on the WPF minion sheet), so the card pictures drawn for them can be looked at in this game too (task 5.4).</summary>
+    public static Element BuildSpellPictures()
+    {
+        const int cols = 6;
+        const double cell = 230, tall = 200;
+        var pack = ArcanaDuel.Content.SampleContent.StarterPack;
+        var spells = pack.BossSpells.Concat(pack.MinionSpells).ToArray();
+        var root = new Canvas { Width = cols * cell, Height = (spells.Length + cols - 1) / cols * tall, Background = GlTheme.Brush(Field) };
+        for (int i = 0; i < spells.Length; i++)
+        {
+            var picture = new CardPicture { Width = 210, Height = 160 };
+            picture.Set(CardArt.For(spells[i].Id, Palette.SchoolColour(spells[i].SchoolId)));
+            Place(root, picture, i % cols * cell + (cell - picture.Width) / 2, i / cols * tall + 6);
+            Place(root, new CentredLabel(spells[i].Name, 14, LabelColour) { Width = cell, Height = 22 }, i % cols * cell, i / cols * tall + 170);
         }
         return root;
     }

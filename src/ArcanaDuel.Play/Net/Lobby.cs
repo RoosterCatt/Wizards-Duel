@@ -222,7 +222,7 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, Difficulty Diff
         return new DuelPlan(DuelFormat.PvE, seed, wizards, bosses)
         {
             Level = BossFights.Level, SplitTeam = 1, StartingTeam = 0, FastPvP = false, PetPlaces = Rules.PetPlaces,
-            TurnSeconds = Rules.SecondsFor(DuelFormat.PvE), Stats = Rules.Stats.IsDefault ? null : Rules.Stats.Fit(),
+            TurnSeconds = Rules.SecondsFor(DuelFormat.PvE), Stats = Rules.Stats.IsDefault ? null : Rules.Stats.Fit(), BossCheats = Rules.BossCheats,
         };
     }
 }
@@ -349,7 +349,7 @@ public abstract class Lobby : IDisposable
         var roster = ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).Where(p => p is not null)
             .Select(p => (p!.Id, p.Name, (string?)p.School)).ToArray();
         if (roster.Length is < RunCoop.MinPlayers or > RunCoop.MaxPlayers) return;    // the roster must be sane on this computer too
-        Rogue = RogueSession.StartCoop(run, seed, runPack, roster, hostId: 0);
+        Rogue = RogueSession.StartCoop(run, seed, runPack, roster, hostId: 0, cheatsOff: !Now.Rules.BossCheats);     // [task 5.5] the host's rules, which every guest has
         if (saves is { Count: > 0 }) Rogue.RestoreRuns(saves.ToDictionary(s => s.Player, s => s.Run));   // [F3/G20] a resume: restore each player's saved run (travelled, so every computer is identical)
         Tell(new LobbyEvent.RogueRunStarted(Rogue.ViewFor(MyId)));
         OfferRogueStep();
@@ -451,7 +451,7 @@ public abstract class Lobby : IDisposable
                      : Contest is { } c && c.PartyIds.Contains(MyId) ? c.RunOf(MyId) : null;
             if (run is null) return me;
             me = RunGear.RecordSetWorn(players, me, run, pack, out _);
-            if (Runs.IsFloorCleared(run)) me = players.SetRogueFloors(me, run.Arc, out _);
+            if (Runs.IsFloorCleared(run)) me = players.SetRogueFloors(me, run.Arc, out _, forBadges: !run.CheatsOff);
             return me;
         }
     }
@@ -463,7 +463,7 @@ public abstract class Lobby : IDisposable
 
     /// <summary>
     /// Applies the outcome of the shared co-op fight to the run on THIS computer (0.8.4.3, E9, W7): every computer fought and synced the same deterministic duel, so each
-    /// reads its OWN finished duel's per-seat end health — the party sits on team 0 seats 0..n in roster order — and feeds the SAME <paramref name="over"/>-derived result
+    /// reads its OWN finished duel's per-seat end health and mana — the party sits on team 0 seats 0..n in roster order — and feeds the SAME <paramref name="over"/>-derived result
     /// to <see cref="RogueSession.ApplyFightResult"/> (no new wire message). The party won iff team 0 won and the duel counts (a broke-off or lost duel ends the run). Then the
     /// next step is told (the path vote, a new step, or the run over). Call with the lock held.
     /// </summary>
@@ -471,14 +471,18 @@ public abstract class Lobby : IDisposable
     {
         if (Rogue is not { } r || r.Phase != RoguePhase.Fighting) return;
         bool won = over is { Counts: true, Winner: 0 };
-        var ends = new Dictionary<int, int>();
+        Dictionary<int, int> ends = new(), mana = new();
         if (over?.After is { } after)
         {
             var ids = r.PartyIds;
             for (int i = 0; i < ids.Count; i++)
-                if (after.Wizards.FirstOrDefault(w => w.Seat == new Seat(0, i)) is { } w) ends[ids[i]] = w.Health;
+                if (after.Wizards.FirstOrDefault(w => w.Seat == new Seat(0, i)) is { } w)
+                {
+                    ends[ids[i]] = w.Health;
+                    if (w.ManaLeft is { } left) mana[ids[i]] = left;
+                }
         }
-        r.ApplyFightResult(won, ends);
+        r.ApplyFightResult(won, ends, mana);
         OfferRogueStep();
     }
 
@@ -492,7 +496,7 @@ public abstract class Lobby : IDisposable
         var roster = ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).Where(p => p is not null)
             .Select(p => (p!.Id, p.Name, (string?)p.School)).ToArray();
         if (roster.Length is < RunContest.MinPlayers or > RunContest.MaxPlayers) return;    // the roster must be sane on this computer too
-        Contest = ContestSession.StartContest(run, seed, runPack, roster, hostId: 0);
+        Contest = ContestSession.StartContest(run, seed, runPack, roster, hostId: 0, cheatsOff: !Now.Rules.BossCheats);     // [task 5.5] the host's rules, which every guest has
         if (saves is { Count: > 0 }) Contest.RestoreRuns(saves.ToDictionary(s => s.Player, s => s.Run));   // [F3/G20] a resume: restore each player's saved run (the score is not persisted — banked F-q20)
         Tell(new LobbyEvent.RogueRunStarted(Contest.ViewFor(MyId)));
     }

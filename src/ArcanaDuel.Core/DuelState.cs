@@ -110,6 +110,18 @@ public sealed class DuelState
         return Format == DuelFormat.PvPAlternating ? share * wizard.DeckFullness : share;
     }
 
+    /// <summary>How fast this wizard's shadow gauge fills, 1 = as fast as ever: its shadow rating against the best one among the wizards of the other side. Nobody
+    /// published numbers, so the formula is OURS (mechanics.md section 24). Equal ratings give exactly 1.</summary>
+    public double ShadowSpeed(Combatant wizard)
+    {
+        double own = wizard.ShadowRating + ShadowBase;
+        double best = (TeamA.Contains(wizard) ? TeamB : TeamA).Where(c => c.AsMinion is null).Max(c => c.ShadowRating) + ShadowBase;
+        return 2.0 * own / (own + best);
+    }
+
+    /// <summary>What everybody has beside the rating, so that a first few points do not decide it: the rating of level 90.</summary>
+    private const double ShadowBase = 45.0;
+
     /// <summary>A team is wiped when every one of its wizards is defeated. Minions do not count.</summary>
     public bool IsTeamWiped(IReadOnlyList<Combatant> team) => team.All(c => c.IsDefeated || c.AsMinion is not null);
 

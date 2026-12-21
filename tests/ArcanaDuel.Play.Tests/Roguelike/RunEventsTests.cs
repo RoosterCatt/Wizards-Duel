@@ -34,8 +34,8 @@ public class RunEventsTests
         Assert.Equal(new[] { 6 }, done.Done);
         Assert.Equal((50, 7L, 9), (done.Level, done.Xp, done.Gold));
 
-        // No mana, by ruling: the run has no field for it (its rules are not researched).
-        Assert.DoesNotContain(typeof(Run).GetProperties(), p => p.Name.Contains("Mana", StringComparison.OrdinalIgnoreCase));
+        // And all the mana (RunManaTests).
+        Assert.Null(RunEvents.Rest(run with { Mana = 0 }, Camp(50)).Run.Mana);
 
         // CONTROL: the share is 60% and the cap is real. The bazaar's 20% gives 347 from the same start; a Rest that did not cap would say 540 above.
         Assert.Equal(347, Bazaar.Arrive(Fx.RunOf("storm", 50, health: 100)).Health);

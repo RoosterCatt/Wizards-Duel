@@ -532,5 +532,6 @@ public sealed class GuestLobby : Lobby
         && plan.Stats is null or { IsSane: true } && plan.HasSaneTurns && DuelSetup.HasCharacters(Pack, plan)
         && plan.SideA.Concat(plan.SideB).All(s => s is not null && (s.School is null || DuelSetup.IsMainSchool(s.School))
                                                   && (s.Person is null || PlayerName.Clean(s.Person, out _) is not null) && s.Called is null or { Length: <= 40 }
-                                                  && (s.Deck is null || (s.Deck.School == s.School && DeckRules.IsFine(Pack, s.Deck))));
+                                                  && (s.Deck is null || (s.Deck.School == s.School && DeckRules.IsFine(Pack, s.Deck))))
+        && plan.HasSaneStart;
 }

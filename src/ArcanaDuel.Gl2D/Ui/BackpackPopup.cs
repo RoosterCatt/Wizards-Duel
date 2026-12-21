@@ -44,6 +44,7 @@ internal sealed class BackpackPopup : Border
     private readonly TextBlock _saveNote = RunParts.Words("", 16, PageParts.Quiet, 4);
     private TextBlock _gearNote = RunParts.Words("", 15, PageParts.Quiet, 2);          // both are built again with each drawing of the gear tab (an element has one parent)
     private StackPanel _compare = new() { MinHeight = 140 };
+    private ScrollViewer _compareBox = new();
     private string _gearNoteText = "";
     private string? _selected;                     // the bag piece picked for the compare panel
     private readonly Dictionary<string, (Element Row, string Words)> _worn = new();
@@ -171,6 +172,9 @@ internal sealed class BackpackPopup : Border
 
     private IReadOnlyList<Gear> WornPieces => RunGear.Worn(_run, _pack);
 
+    /// <summary>[0.8.4.4] The most height of the compare panel: gear above level 50 says up to 25 lines, the window has room for this much under the bag. The rest scrolls.</summary>
+    private const double CompareHeight = 300;
+
     private Element GearTab()
     {
         var worn = WornPieces;
@@ -193,6 +197,7 @@ internal sealed class BackpackPopup : Border
         me.Children.Add(Centred(RunParts.Words($"{Palette.SchoolName(_run.School)} wizard", 17, Palette.Paper, 1), bold: true));
         me.Children.Add(Centred(RunParts.Words($"Level {_run.Level}", 16, PageParts.Quiet, 1)));
         me.Children.Add(Centred(RunParts.Words($"Health {_run.Health} of {RunGear.MaxHealth(_run)}", 16, PageParts.Quiet, 1)));
+        me.Children.Add(Centred(RunParts.Words(RunWords.Mana(_run, _pack), 16, PageParts.Quiet, 1)));
         me.Children.Add(Centred(RunParts.Words($"{_run.Gold} gold", 16, PageParts.Quiet, 0)));
         grid.Children.Add(me);
 
@@ -215,7 +220,7 @@ internal sealed class BackpackPopup : Border
             // Each row is 35 high (32 and its edge) with 4 under it; the list scrolls past four rows (the toolkit's scroll box is as high as it is given, so it is given its content's height up to that).
             bagColumn.Children.Add(new ScrollViewer { Content = rows, Height = Math.Min(4 * RowStep, RowStep * _run.GearBag.Count), Margin = new Thickness(0, 0, 0, 8) });
         }
-        bagColumn.Children.Add(_compare);
+        bagColumn.Children.Add(_compareBox = new ScrollViewer { Content = _compare, ClipHitTest = true });
         bagColumn.Children.Add(_gearNote);
         Grid.SetColumn(bagColumn, 2);
         grid.Children.Add(bagColumn);
@@ -348,14 +353,14 @@ internal sealed class BackpackPopup : Border
         if (piece is null)
         {
             _compare.Children.Add(RunParts.Words("Click a piece in the bag to see what it changes. Wear puts it on in its slot; the piece that was there goes into the bag.", 15, PageParts.Quiet, 2));
-            OwnerHost?.InvalidateLayout();
+            FitCompare();
             return;
         }
         bool isWorn = _run.GearWorn.Contains(piece.Id) && !_run.GearBag.Contains(piece.Id);
         var sameSlot = WornPieces.FirstOrDefault(g => g.Slot == piece.Slot);
         _compare.Children.Add(PageParts.Text(piece.Name, 18, Palette.Paper, 0, bold: true));
         string school = piece.SchoolOnly ? $"{Palette.SchoolName(piece.School)} only" : "any school";
-        _compare.Children.Add(PageParts.Text($"{GearText.SlotName(piece.Slot)}, level {piece.Level}, {school}", 14, PageParts.Quiet, 3));
+        _compare.Children.Add(PageParts.Text($"{GearText.KindAndSlot(piece)}, level {piece.Level}, {school}", 14, PageParts.Quiet, 3));
         if (isWorn)
         {
             _compare.Children.Add(PageParts.Text("Worn now.", 15, PageParts.Quiet, 2));
@@ -371,6 +376,14 @@ internal sealed class BackpackPopup : Border
         }
         if (GearText.DeckLine(piece) is { } deck) _compare.Children.Add(StatLine(deck, Palette.Paper));
         foreach (var card in GearText.Cards(piece, _pack)) _compare.Children.Add(StatLine($"Item card: {card}", Palette.Paper));
+        FitCompare();
+    }
+
+    /// <summary>The panel as high as its words, up to <see cref="CompareHeight"/> (the toolkit's scroll box is as high as it is given).</summary>
+    private void FitCompare()
+    {
+        _compare.Measure(new Size(470, double.PositiveInfinity));      // a little less than its column, so a line that wraps is counted
+        _compareBox.Height = Math.Min(CompareHeight, _compare.DesiredSize.Height);
         OwnerHost?.InvalidateLayout();
     }
 
@@ -424,12 +437,14 @@ internal sealed class BackpackPopup : Border
 
     /// <summary>The columns of the table, in order; the rows are the seven schools in <see cref="DuelSetup.Schools"/> order.</summary>
     internal static readonly IReadOnlyList<string> StatsColumns = new[] { "School", "Damage", "Resist", "Accuracy", "Critical", "Block", "Pierce" };
-    private const double SchoolColumn = 92, StatColumn = 88;
+    private const double SchoolColumn = 92, StatColumn = 88, CriticalColumn = 104;      // a rating and its chance, "1000 (100%)", is wider in Lato
     private readonly List<(string Label, string Text)> _statsSummary = new();
     private readonly List<IReadOnlyList<string>> _statsTable = new();
 
     /// <summary>The four lead numbers of the Stats tab as shown (label, words): level, maximum health, power pip chance, starting pips. Empty while another tab is shown.</summary>
     internal IReadOnlyList<(string Label, string Text)> StatsSummary => _statsSummary;
+    /// <summary>The line under them, only for a wizard who has any of it: stun resist, archmastery, shadow pip rating, pip conversion (<see cref="RunStats.Extras"/>).</summary>
+    internal IReadOnlyList<(string Label, string Text)> StatsExtras { get; private set; } = Array.Empty<(string, string)>();
     /// <summary>The seven rows of the table as shown, one string for each of <see cref="StatsColumns"/> (the school's name first). Empty while another tab is shown.</summary>
     internal IReadOnlyList<IReadOnlyList<string>> StatsTable => _statsTable;
 
@@ -444,35 +459,45 @@ internal sealed class BackpackPopup : Border
         var stats = RunStats.For(_run, _pack);
         var stack = new StackPanel();
 
-        var lead = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-        lead.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         var summary = new (string Label, string Text)[]
         {
             ("Level", stats.Level.ToString()),
             ("Max health", stats.MaxHealth.ToString()),
+            ("Max mana", stats.MaxMana.ToString()),
             ("Power pip chance", Percent(stats.PowerPipChance)),
             ("Starting pips", stats.StartingPips.ToString()),
         };
-        for (int i = 0; i < summary.Length; i++)
-        {
-            lead.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
-            var cell = new StackPanel();
-            cell.Children.Add(PageParts.Text(summary[i].Label, 14, PageParts.Quiet));
-            cell.Children.Add(PageParts.Text(summary[i].Text, 20, Palette.Paper, 0, bold: true));
-            Grid.SetColumn(cell, i);
-            lead.Children.Add(cell);
-            _statsSummary.Add(summary[i]);
-        }
-        stack.Children.Add(lead);
+        _statsSummary.AddRange(summary);
+        stack.Children.Add(StatsLine(summary));
+        StatsExtras = stats.Extras;
+        if (StatsExtras.Count > 0) stack.Children.Add(StatsLine(StatsExtras));
 
         stack.Children.Add(StatsRow(StatsColumns, header: true));
         foreach (var school in stats.Schools)
         {
-            var cells = new[] { Palette.SchoolName(school.School), Percent(school.Damage), Percent(school.Resist), Percent(school.Accuracy), Percent(school.Critical), Percent(school.Block), Percent(school.Pierce) };
+            var cells = new[] { Palette.SchoolName(school.School), Percent(school.Damage), Percent(school.Resist), Percent(school.Accuracy), school.CriticalText, school.BlockText, Percent(school.Pierce) };
             _statsTable.Add(cells);
             stack.Children.Add(StatsRow(cells, header: false));
         }
         return stack;
+    }
+
+    /// <summary>Four or five numbers side by side, each under its name.</summary>
+    private static Grid StatsLine(IReadOnlyList<(string Label, string Text)> numbers)
+    {
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        for (int i = 0; i < Math.Max(4, numbers.Count); i++)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+            if (i >= numbers.Count) continue;
+            var cell = new StackPanel();
+            cell.Children.Add(PageParts.Text(numbers[i].Label, 14, PageParts.Quiet));
+            cell.Children.Add(PageParts.Text(numbers[i].Text, 20, Palette.Paper, 0, bold: true));
+            Grid.SetColumn(cell, i);
+            row.Children.Add(cell);
+        }
+        return row;
     }
 
     private static Border StatsRow(IReadOnlyList<string> cells, bool header)
@@ -481,7 +506,7 @@ internal sealed class BackpackPopup : Border
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         for (int i = 0; i < cells.Count; i++)
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(i == 0 ? SchoolColumn : StatColumn)));
+            grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(i == 0 ? SchoolColumn : StatsColumns[i] == "Critical" ? CriticalColumn : StatColumn)));
             var text = PageParts.Text(cells[i], header ? 14 : 16, header ? PageParts.Quiet : Palette.Paper, bold: header || i == 0);
             text.VerticalAlignment = VerticalAlignment.Center;
             if (i > 0) text.HorizontalAlignment = HorizontalAlignment.Center;

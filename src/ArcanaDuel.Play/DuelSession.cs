@@ -813,6 +813,7 @@ public sealed class DuelSession : IDisposable
                 if (card.OnlyForFusing) return (CommandResult.No("In PvP this card is only for fusing."), null);
                 if (!actor.Pips.CanAfford(card.Spell))
                     return (CommandResult.No("Not enough pips for that card."), null);
+                if (!actor.CanPay(card.Spell)) return (CommandResult.No("Not enough mana for that card."), null);
                 if (card.Spell.OnlySummons && !duel.IsUsable(actor, card.Spell)) return (CommandResult.No("There is no free place for a minion."), null);
                 if (card.Spell.PicksSeveral)
                     return Picked(duel, actor, card.Spell.Mode, cmd) is { } picked ? (CommandResult.Ok, DuelAction.CastOn(card, picked))
@@ -1119,6 +1120,8 @@ public sealed class DuelSession : IDisposable
                 return Finish(au.Combatant, (b, a) => new DuelStep.AuraEnded(_seats.SeatOf(au.Combatant)) { Before = b, After = a, IsForm = au.IsForm });
             case DuelEvent.ShadowPipGained sp:
                 return Finish(sp.Combatant, (b, a) => new DuelStep.ShadowPipGained(_seats.SeatOf(sp.Combatant)) { Before = b, After = a });
+            case DuelEvent.PipReturned pr:
+                return Finish(pr.Who, (b, a) => new DuelStep.PipReturned(_seats.SeatOf(pr.Who)) { Before = b, After = a });
             case DuelEvent.PactTurned pt:
                 return Finish(pt.Caster, (b, a) => new DuelStep.PactTurned(_seats.SeatOf(pt.Caster), _seats.SeatOf(pt.Holder), pt.What, pt.Turn, pt.Level, pt.Damage) { Before = b, After = a });
             case DuelEvent.ShapeEnded se:
@@ -1157,9 +1160,14 @@ public sealed class DuelSession : IDisposable
         {
             Add($"|{c.SchoolId},{c.Health},{c.Pips.PlainPips},{c.Pips.PowerPips},{string.Join('+', c.Pips.SchoolPips)},{c.PipSchool}");
             Add(FormattableString.Invariant($",{c.StoredPower}"));
+            if (c.Mana is { } mana) Add($"&{mana}/{c.MaxMana}");
             if (c.Pips.ShadowPips > 0 || c.ShadowGauge > 0) Add(FormattableString.Invariant($"!{c.Pips.ShadowPips},{c.ShadowGauge}"));
             if (c.Shape is { } shape) Add($"%{shape.Kind.Id},{shape.RoundsLeft}");
-            foreach (var e in c.Effects) Add(Key(e));
+            foreach (var e in c.Effects)
+            {
+                Add(Key(e));
+                if (e.Step > 0 || e.DoublePipEvery > 0) Add($"@{e.Step},{e.PipsSeen}");
+            }
             if (c.AsMinion is { } m) Add($"^{m.Kind.Id},{c.Place},{m.RanksLeft},{m.CastsLeft},{m.Arriving},{m.BorrowedTurns}");
             foreach (var w in c.Waiting) Add($"~{w.Spell.Id},{w.Spell.Delay},{w.Spell.PipValue}");
             if (c.Cards is { } p)
@@ -1196,7 +1204,7 @@ public sealed class DuelSession : IDisposable
             sc.Card?.IsTreasure ?? false, sc.Result.Outcome, hits, sc.Result.CasterHealing)
         {
             Before = before, After = after, Arrives = sc.Card is null && sc.Result.Spell.Delay != Delay.None && sc.Result.Outcome == CastOutcome.Resolved,
-            IsCheat = sc.Cheat is not null,
+            IsCheat = sc.Cheat is not null, PipCameBack = sc.Result.PipReturned,
         };
     }
 
@@ -1253,11 +1261,12 @@ public sealed class DuelSession : IDisposable
                 Waiting = c.Waiting.Select(w => w.Spell).ToArray(),
                 Minion = c.AsMinion is { } m ? new MinionView(m.Kind, _seats.SeatOf(m.Owner), m.RanksLeft, m.CastsLeft, m.FullHealth, m.Arriving, m.BorrowedTurns, m.Owner.Minions.ToList().IndexOf(c)) : null,
                 HasMinionPlace = c.AsMinion is null && _state.PlaceFor(c) is not null, MinionWouldReplace = c.AsMinion is null && _state.WouldReplace(c),
-                ShadowPips = c.Pips.ShadowPips, Shape = c.Shape is { } shape ? new ShapeView(shape.Kind, shape.RoundsLeft) : null, OwnSchoolId = c.OwnSchoolId,
-                Badge = SeatPlanOf(c)?.Badge, Look = SeatPlanOf(c)?.Look,
+                ShadowPips = c.Pips.ShadowPips, Weaknesses = c.Weaknesses, Shape = c.Shape is { } shape ? new ShapeView(shape.Kind, shape.RoundsLeft) : null, OwnSchoolId = c.OwnSchoolId,
+                Mana = c.Mana, MaxMana = c.MaxMana, Badge = SeatPlanOf(c)?.Badge, Look = SeatPlanOf(c)?.Look,
                 Boss = c.AsMinion is null && SeatPlanOf(c)?.Character is { } boss ? BossFights.LookOf(boss) : null,
                 Group = _state.GroupOf(c), IsResting = _state.IsResting(c),
                 SchoolPips = c.Pips.SchoolPips, StoredPower = _seats.IsPlayer(c) ? c.StoredPower : 0.0, PipSchool = _seats.IsPlayer(c) ? c.PipSchool : null,
+                Looks = c.AsMinion is null && SeatPlanOf(c)?.Character is { } who ? _pack.Characters.FirstOrDefault(d => d.Id == who)?.Roguelike?.Looks : null,
             });
 
         var hand = new List<CardView>();
@@ -1268,8 +1277,9 @@ public sealed class DuelSession : IDisposable
             main = piles.MainCount;
             sideCount = piles.SideCount;
             foreach (var card in piles.Hand)
-                hand.Add(new CardView(card.Id, Shown(card.Spell), card.IsTreasure, _player.Pips.CanAfford(card.Spell))
+                hand.Add(new CardView(card.Id, Shown(card.Spell), card.IsTreasure, _player.CanPay(card.Spell))
                 {
+                    TooLittleMana = _player.Pips.CanAfford(card.Spell) && !_player.CanPay(card.Spell),
                     EnchantName = card.Enchant?.Spell.Name, OnlyForFusing = card.OnlyForFusing, IsItem = card.IsItem,
                     FastPierce = _state.FastPvP && card.Spell.HurtsAnybody ? DuelState.FastPierce : 0.0,
                 });

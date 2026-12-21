@@ -135,7 +135,7 @@ internal sealed class RunEventPage : Grid
     {
         if (heading is not null) _heading = heading;
         var head = RunParts.Head(_heading, null);
-        head.Children.Add(PageParts.Text($"   {RunParts.Standing(_run)}", 17, PageParts.Quiet).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+        head.Children.Add(PageParts.Text($"   {RunParts.Standing(_run, _pack)}", 17, PageParts.Quiet).With(t => t.VerticalAlignment = VerticalAlignment.Center));
         _headHolder.Content = head;
         _view.Content = body;
     }
@@ -208,7 +208,7 @@ internal sealed class RunEventPage : Grid
         surprise.Margin = new Thickness(0, 6, 0, 0);
         Grid.SetRow(surprise, story.Choices.Count + 1);
         choices.Children.Add(surprise);
-        Show(RunParts.Standard(_run, EventKind.Mystery, story.Title, story.Intro, choices, place: VerticalAlignment.Stretch), "Mystery: a story");
+        Show(RunParts.Standard(_run, _pack, EventKind.Mystery, story.Title, story.Intro, choices, place: VerticalAlignment.Stretch), "Mystery: a story");
     }
 
     /// <summary>The player picks one of the story's three choices: the reward is given by <see cref="Stories.Resolve"/>, and what happened is shown.</summary>
@@ -244,7 +244,7 @@ internal sealed class RunEventPage : Grid
             Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
         });
         var go = RunParts.Big("Continue", "EventContinue", () => Finished?.Invoke(_storyResult.Step));
-        Show(RunParts.Standard(_run, EventKind.Mystery, _story.Title, null, told, go, place: VerticalAlignment.Top), "Mystery: a story");
+        Show(RunParts.Standard(_run, _pack, EventKind.Mystery, _story.Title, null, told, go, place: VerticalAlignment.Top), "Mystery: a story");
     }
 
     /// <summary>The pack kind chosen for a story's pack reward so far (U26), or null.</summary>
@@ -274,14 +274,14 @@ internal sealed class RunEventPage : Grid
         Group("Universal:", options.Where(o => o.IsUniversal));
         Group("A school of your choice:", options.Where(o => o.IsSchool));
         Group("Or a surprise kind:", options.Where(o => !o.IsUniversal && !o.IsSchool));
-        Show(RunParts.Standard(_run, EventKind.Mystery, _story!.Title, $"You found a pack of {RunRewards.CardCount(options.Max(o => o.Cards.Count))}. Choose its kind — you keep all of its cards.", panel, place: VerticalAlignment.Top), "Mystery: a story");
+        Show(RunParts.Standard(_run, _pack, EventKind.Mystery, _story!.Title, $"You found a pack of {RunRewards.CardCount(options.Max(o => o.Cards.Count))}. Choose its kind — you keep all of its cards.", panel, place: VerticalAlignment.Top), "Mystery: a story");
     }
 
     private void ShowFight(string heading, string words, RunDuelPlan plan, EventKind picture)
     {
         var seats = RunParts.Seats(_run, RunFoes.Mates(plan, _pack), RunFoes.Foes(plan, _pack));
         var fight = RunParts.Big("Fight", "EventFight", () => { _fighting = true; FightWanted?.Invoke(plan, _node); });
-        Show(RunParts.Standard(_run, picture, heading, words, seats, fight), heading);
+        Show(RunParts.Standard(_run, _pack, picture, heading, words, seats, fight), heading);
     }
 
     /// <summary>The window played the fight this page asked for; <paramref name="step"/> is what <see cref="RunEvents.AfterDuel"/> made of it.</summary>
@@ -322,7 +322,7 @@ internal sealed class RunEventPage : Grid
         content.Children.Add(RunParts.Words($"Prize for clearing all {_fights.Count}: {RunEvents.DungeonGearPicks} picks of gear ({RunEvents.DungeonGearChoices} pieces each), the best spell of your school you can use, and a pack of {RunRewards.CardCount(Rewards.PackSize)} of the kind you choose.", 16, PageParts.Quiet, 0)
             .With(t => t.Margin = new Thickness(0, 6, 0, 4)));
         var go = RunParts.Big("Fight", "EventFight", () => { _fighting = true; FightWanted?.Invoke(fight.Duel, _node); });
-        Show(RunParts.Standard(_run, EventKind.Dungeon, $"Dungeon: fight {_fightNo + 1} of {_fights.Count}", $"{FightNames[index]}. Your health carries from fight to fight. The dungeon is saved only when you finish it: leave in the middle and you start it again.", content, go), "Dungeon");
+        Show(RunParts.Standard(_run, _pack, EventKind.Dungeon, $"Dungeon: fight {_fightNo + 1} of {_fights.Count}", $"{FightNames[index]}. Health and mana carry from fight to fight. The dungeon is saved only at its end: leave early and you start it again.", content, go), "Dungeon");
     }
 
     /// <summary>The destination of a dungeon prize (U36): the prize cards go there, starts as the "Add won cards to my deck" setting says.</summary>
@@ -368,7 +368,7 @@ internal sealed class RunEventPage : Grid
         }
         words.Children.Add(kinds);
         var standing = new StackPanel { Orientation = Orientation.Horizontal };
-        standing.Children.Add(PageParts.Text(RunParts.Standing(_run), 17, PageParts.Quiet, 0).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+        standing.Children.Add(PageParts.Text(RunParts.Standing(_run, _pack), 17, PageParts.Quiet, 0).With(t => t.VerticalAlignment = VerticalAlignment.Center));
         standing.Children.Add(RunParts.EquipTick(Equip, on => _equip = on).With(b => b.Margin = new Thickness(24, 0, 0, 0)));        // U38: on the Standing line, so the full board gets no new row
         words.Children.Add(standing);
         Grid.SetColumn(words, 1);
@@ -380,7 +380,7 @@ internal sealed class RunEventPage : Grid
         top.Children.Add(prizeButton);
         root.Children.Add(top);
 
-        var cardBox = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var cardBox = new StackPanel { Margin = new Thickness(0, 0, 0, 2) };
         // The card-box header line carries both the "Spells you take" caption and the 3-way destination choice, so the choice adds no new row to an already-full board.
         var header = new DockPanel { LastChildFill = true };
         var dests = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
@@ -439,8 +439,8 @@ internal sealed class RunEventPage : Grid
                 take.FontSize = 15;
                 take.Padding = new Thickness(14, 3, 14, 4);
                 take.SetReason(_gearTaken[k] is null ? null : _gearTaken[k] == id ? "You took this one." : "You took another piece from this list.");
-                var tile = RunParts.GearTile(piece, _pack, take, lines: 5, width: 215);
-                RunParts.GearTip(tile, piece, _pack);                                 // U1: every stat while the mouse rests on the tile (it cuts at 5 lines)
+                var tile = RunParts.GearTile(piece, _pack, take, lines: 2, width: 215);       // the board has no room for more
+                RunParts.GearTip(tile, piece, _pack);                                 // U1: every stat while the mouse rests on the tile (it cuts at 2 lines)
                 tiles.Children.Add(tile);
             }
             column.Children.Add(tiles);
@@ -506,13 +506,12 @@ internal sealed class RunEventPage : Grid
     private void ShowCampfire(string? heading = null)
     {
         var rest = RunEvents.Rest(_run, _node, _boon);
-        int back = rest.Run.Health - _run.Health;
         long xp = RunEvents.StrengthenElites * Runs.EliteXp(_node.Level);
         var train = RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps);
         string reach = train.LevelsReached.Count == 0 ? "" : $" You reach level {train.LevelsReached[^1]}.";
 
-        var restBoard = Option("Rest", $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.",
-            back > 0 ? $"+{back} health, to {rest.Run.Health} of {RunParts.MaxHealth(_run)}" : "You are not hurt: it changes nothing.",
+        var restBoard = Option("Rest", RunWords.RestLead,
+            RunWords.RestGives(_run, rest.Run, _pack),
             RunParts.Big("Rest", "CampRest", () => Finished?.Invoke(RunEvents.Rest(_run, _node, _boon))).With(b => b.Margin = new Thickness(0)));
         var trainBoard = Option("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.",
             $"+{xp} XP.{reach}",
@@ -534,7 +533,7 @@ internal sealed class RunEventPage : Grid
         both.Children.Add(options);
         both.Children.Add(board);
         UIElement body = both;
-        Show(RunParts.Standard(_run, EventKind.Campfire, heading ?? "Campfire", "You rest at the fire. Choose one: you cannot do both.", body, place: VerticalAlignment.Stretch), heading ?? "Campfire");
+        Show(RunParts.Standard(_run, _pack, EventKind.Campfire, heading ?? "Campfire", "You rest at the fire. Choose one: you cannot do both.", body, place: VerticalAlignment.Stretch), heading ?? "Campfire");
     }
 
     // ---- a chest ----
@@ -584,7 +583,7 @@ internal sealed class RunEventPage : Grid
             withTick.Children.Add(tiles);
             content = withTick;
         }
-        Show(RunParts.Standard(_run, EventKind.Treasure, heading ?? "Chest", lead, content, actions), heading ?? "Chest");
+        Show(RunParts.Standard(_run, _pack, EventKind.Treasure, heading ?? "Chest", lead, content, actions), heading ?? "Chest");
     }
 
     /// <summary>What the chest's XP reached, for its page (E2/U8): the last level, and the card picks that come after the gear (only the levels the website's "reward every N levels" counts, E10). Empty when no level was reached.</summary>
@@ -618,7 +617,7 @@ internal sealed class RunEventPage : Grid
     internal void BuyPotion()
     {
         var deal = Bazaar.BuyPotion(_run, _stock);
-        _note = deal.Ok ? "You drank the potion and are back to full health." : deal.Why ?? "";
+        _note = deal.Ok ? RunWords.PotionDrunk : deal.Why ?? "";
         if (deal.Ok) { (_run, _stock) = (deal.Run, deal.Stock!); _potionBought = true; }
         ShowBazaar();
     }
@@ -961,14 +960,14 @@ internal sealed class RunEventPage : Grid
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(PageParts.Text(_heading, 32, Palette.Paper, 2, bold: true));
         words.Children.Add(PageParts.Text($"For sale. You have {_run.Gold} gold.", 21, Palette.Paper, 2));
-        words.Children.Add(PageParts.Text($"Level {_run.Level}, health {_run.Health} of {RunParts.MaxHealth(_run)}", 17, PageParts.Quiet, 2));
+        words.Children.Add(PageParts.Text($"Level {_run.Level}, health {_run.Health} of {RunParts.MaxHealth(_run)}, {RunParts.SmallMana(_run, _pack)}", 17, PageParts.Quiet, 2));
         words.Children.Add(RunParts.Words(_note, 17, PageParts.Quiet, 0).With(t => AutomationProperties.SetAutomationId(t, "BazaarNote")));
         Grid.SetColumn(words, 1);
         bar.Children.Add(words);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         if (_stock.Potion is int potion)
         {
-            var buyPotion = PageParts.Button($"Full-health potion ({potion} gold)", "BazaarPotion", BuyPotion);
+            var buyPotion = PageParts.Button(RunWords.PotionButton(potion), "BazaarPotion", BuyPotion);
             buyPotion.FontSize = 19;
             buyPotion.Margin = new Thickness(0, 0, 14, 0);
             buyPotion.SetReason(_run.Gold >= potion ? null : $"The potion costs {potion} gold.");

@@ -127,7 +127,7 @@ public class StatAggregatorTests
         var g2 = Piece("b", resist: new[] { ("fire", 0.50), ("ice", 0.10) });
         var r = StatAggregator.Aggregate(Base(), 1, 0, new[] { g1, g2 });
         Assert.Equal(1.0, r.Resist["fire"], 10);        // 0.25+0.50+0.50 = 1.25 -> 1.0
-        Assert.Equal(0.0, r.Resist["ice"], 10);         // -0.30+0.10 = -0.20 -> 0.0
+        Assert.Equal(-0.2, r.Resist["ice"], 10);        // -0.30+0.10 = -0.20: a weakness (0.8.4.4; it was 0.0 before)
     }
 
     [Fact]

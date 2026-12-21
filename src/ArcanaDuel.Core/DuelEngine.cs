@@ -615,11 +615,18 @@ public sealed partial class DuelEngine
     }
 
     /// <summary>The pip of a round, then the power stored with it: a point turns a power pip into one of the chosen school, as often as
-    /// there are both, then three points turn a plain pip into a power pip.</summary>
+    /// there are both, then three points turn a plain pip into a power pip. Then the pip conversion. Last the second pip of an aura that makes this one come double.</summary>
     private void NextPip(DuelState duel, Combatant c, Action<DuelEvent>? onEvent)
     {
         GeneratePip(duel, c, onEvent);
         NextShadow(duel, c, onEvent);
+        StorePower(duel, c, onEvent);
+        ConvertPip(c, onEvent);
+        for (int more = c.MorePipsNow(); more > 0; more--) GeneratePip(duel, c, onEvent);
+    }
+
+    private static void StorePower(DuelState duel, Combatant c, Action<DuelEvent>? onEvent)
+    {
         double more = duel.PowerPerRound(c);
         if (more <= 0.0) return;
         c.StoredPower = Math.Min(Combatant.MaxStoredPower, Math.Round(c.StoredPower + more, 6));
@@ -629,13 +636,23 @@ public sealed partial class DuelEngine
             onEvent?.Invoke(new DuelEvent.PipTurned(c, null));
     }
 
+    /// <summary>With seven pips and a plain one among them the pip conversion of its best school may turn a plain one into a power pip: one roll, none without a rating.</summary>
+    private void ConvertPip(Combatant c, Action<DuelEvent>? onEvent)
+    {
+        if (c.Pips.Count < PipPool.MaxPips || c.Pips.PlainPips == 0 || PipPool.ConversionChance(c.BestPipConversion) is not (> 0.0 and var chance)) return;
+        if (_rng.NextDouble() < chance && c.Pips.PlainToPower()) onEvent?.Invoke(new DuelEvent.PipTurned(c, null));
+    }
+
     /// <summary>What a round adds to the shadow gauge, and a shadow pip for each 100. The official timing: in PvE the first one comes between
-    /// turn 3 (about half the time) and turn 5, in PvP one turn later. It only runs for cards that need one, and not while there are two.</summary>
+    /// turn 3 (about half the time) and turn 5, in PvP one turn later. It only runs for cards that need one, and not while there are two.
+    /// The shadow ratings make it faster or slower (<see cref="DuelState.ShadowSpeed"/>).</summary>
     private void NextShadow(DuelState duel, Combatant c, Action<DuelEvent>? onEvent)
     {
         if (c.Cards is not { NeedsShadow: true } || c.Pips.ShadowPips >= PipPool.MaxShadowPips) return;
         var (least, most) = duel.Format == DuelFormat.PvPAlternating ? (4.0, 46.0) : (10.0, 57.0);
-        c.ShadowGauge = Math.Round(c.ShadowGauge + least + _rng.NextDouble() * (most - least), 6);
+        double roll = _rng.NextDouble(), speed = duel.ShadowSpeed(c);
+        c.ShadowGauge = Math.Round(speed == 1.0 ? c.ShadowGauge + least + roll * (most - least)        // to the last digit as without ratings
+            : c.ShadowGauge + (least + roll * (most - least)) * speed, 6);
         if (c.ShadowGauge < 100.0) return;
         c.ShadowGauge = Math.Round(c.ShadowGauge - 100.0, 6);
         c.Pips.AddShadow();

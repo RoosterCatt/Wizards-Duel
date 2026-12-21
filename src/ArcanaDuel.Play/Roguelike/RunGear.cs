@@ -8,21 +8,22 @@ namespace ArcanaDuel.Play.Roguelike;
 /// deck piece lets the deck editor hold, and the small rules of wearing. A screen asks here and shows what comes back.
 /// <para><b>The level band</b> (one helper, <see cref="Pool"/>): only a piece whose level is at or below the event's level (<see cref="EventLevel"/>) ever shows up,
 /// and, like a pack (<see cref="Rewards.Pack"/>), one in the band, the level rounded down to <see cref="Rewards.PackBand"/>; a band with nothing in it gives the pieces of
-/// the nearest level below it (the gear data stops at level 50, so every higher floor offers level 50 pieces). Only pieces the run's school may wear are in it: universal
+/// the nearest level below it (the default pool file goes up to level 180; one from before 0.8.4.4 stops at 50, so every higher floor offers level 50 pieces then). Only pieces the run's school may wear are in it: universal
 /// pieces and the school's own. The five hand-written pieces of the card file have no slot and no level, so they are never offered.</para>
 /// <para>Every roll comes from <see cref="RunSeeds.For"/> with a purpose of its own, so no earlier seed moves.</para>
 /// </summary>
 public static class RunGear
 {
     /// <summary>[ours] The chance that a chest or dungeon piece is school gear: 40% against 60% universal, so a school piece is a little rarer than a universal one
-    /// (a category with nothing in it gives way to the other). Listed for C8.</summary>
+    /// (a category with nothing in it gives way to the other). Rolled after the kind (<see cref="CommonChance"/>), within it. Listed for C8.</summary>
     public const double SchoolChance = 0.40;
+
+    /// <summary>[user 2026-12-18, N-q21] The chance that a piece of a chest or a bazaar is common, and of a dungeon's prize. Rolled before the piece; all else is uncommon. [ours] The bought
+    /// starting piece is drawn as in a chest, the discount pieces as the other shelves; rare and legendary have no chance of their own yet, so they would come with the uncommon ones.</summary>
+    public const double CommonChance = 0.70, DungeonCommonChance = 0.55;
 
     /// <summary>[E4c] The bazaar's discount pieces are drawn at a seeded percent off in this inclusive range (integer percent, independent per piece).</summary>
     public const int DiscountMinPercent = 25, DiscountMaxPercent = 67;
-
-    /// <summary>[user 2026-12-10, formula A] School gear costs this many times a universal piece of the same level (was 1.5).</summary>
-    public const decimal SchoolPriceFactor = 1.3m;
 
     /// <summary>[user 2026-12-10, formula A] A piece's base price: this plus <see cref="PricePerLevel"/> x its level.</summary>
     public const int PriceBase = 8;
@@ -33,7 +34,7 @@ public static class RunGear
     /// <summary>[user 2026-12-10] Every piece costs this much more than formula A's line, so the first bazaar (row 3) leaves about half a piece after selling cards at 20%.</summary>
     public const decimal PriceFactor = 1.2m;
 
-    /// <summary>[ours] The floor whose start gets the plain universal set, and the level of that set (floors 3 to 5 have no data: C9, DT).</summary>
+    /// <summary>[ours] The first floor whose start gets a set, and the level of the card file's set, which is the one for a run without a pool file.</summary>
     public const int StartSetFloor = 2, StartSetLevel = 50;
 
     /// <summary>The slots, in the order a set is listed.</summary>
@@ -95,48 +96,46 @@ public static class RunGear
 
     // ---- what a piece costs ----
 
-    /// <summary>[user 2026-12-10, formula A] What a piece is worth: round((<see cref="PriceBase"/> + <see cref="PricePerLevel"/> x its level) x <see cref="SchoolPriceFactor"/> for school
-    /// gear x <see cref="PriceFactor"/>), half away from zero, rounded once: (8 + 3L) x 1.2 for any school, x 1.3 more for school gear. A piece is sold for
+    /// <summary>[user 2026-12-18, N-q21] What the kind of a piece does to its price. It took the place of the 1.3 for school gear.</summary>
+    public static decimal TierFactor(GearTier tier) => tier switch { GearTier.Common => 1m, GearTier.Uncommon => 1.3m, GearTier.Rare => 1.6m, _ => 2m };
+
+    /// <summary>[user 2026-12-10, formula A] What a piece is worth: round((<see cref="PriceBase"/> + <see cref="PricePerLevel"/> x its level) x <see cref="PriceFactor"/> x
+    /// <see cref="TierFactor"/>), half away from zero, rounded once: (8 + 3L) x 1.2 for a common piece. A piece is sold for
     /// <see cref="Bazaar.GearSellShare"/> of this (<see cref="Bazaar.GearSellPrice(int)"/>).</summary>
     public static int Price(Gear gear)
     {
         ArgumentNullException.ThrowIfNull(gear);
-        decimal b = (PriceBase + PricePerLevel * gear.Level) * PriceFactor;
-        return (int)Math.Round(gear.SchoolOnly ? b * SchoolPriceFactor : b, MidpointRounding.AwayFromZero);
+        return (int)Math.Round((PriceBase + PricePerLevel * gear.Level) * PriceFactor * TierFactor(gear.Tier), MidpointRounding.AwayFromZero);
     }
 
     // ---- the rolls ----
 
-    /// <summary>Up to <paramref name="count"/> different pieces of the pool, every one equally likely (the bazaar: school gear is dearer, not rarer).</summary>
-    internal static IReadOnlyList<Gear> Draw(IReadOnlyList<Gear> pool, int count, IRandom rng)
+    /// <summary>Up to <paramref name="count"/> different pieces of the pool. Each takes its rolls in this order: common (<paramref name="commonChance"/>) or better; with a
+    /// <paramref name="schoolChance"/> (chests, dungeons, the starting piece) school gear or universal; then the piece, every one that is left equally likely. A bazaar has no
+    /// <paramref name="schoolChance"/>. What is empty gives way to the other, and its roll is made all the same.</summary>
+    internal static IReadOnlyList<Gear> DrawByTier(IReadOnlyList<Gear> pool, int count, double commonChance, IRandom rng, double? schoolChance = null)
     {
         var left = pool.ToList();
         var picked = new List<Gear>();
-        while (picked.Count < count && left.Count > 0)
-        {
-            int i = (int)(rng.NextDouble() * left.Count);
-            picked.Add(left[i]);
-            left.RemoveAt(i);
-        }
+        while (picked.Count < count && left.Count > 0) picked.Add(TakeOne(left, commonChance, rng, schoolChance));
         return picked;
     }
 
-    /// <summary>Up to <paramref name="count"/> different pieces, each first rolled school (<see cref="SchoolChance"/>) or universal, then a piece of that kind.
-    /// A kind with nothing left gives way to the other one.</summary>
-    internal static IReadOnlyList<Gear> DrawWeighted(IReadOnlyList<Gear> pool, int count, IRandom rng)
+    /// <summary>One piece of <see cref="DrawByTier"/>, taken out of <paramref name="left"/>.</summary>
+    private static Gear TakeOne(List<Gear> left, double commonChance, IRandom rng, double? schoolChance = null)
     {
-        var school = pool.Where(g => g.SchoolOnly).ToList();
-        var universal = pool.Where(g => !g.SchoolOnly).ToList();
-        var picked = new List<Gear>();
-        while (picked.Count < count && (school.Count > 0 || universal.Count > 0))
+        static List<Gear> OrAll(List<Gear> from, Func<Gear, bool> kind) => from.Where(kind).ToList() is { Count: > 0 } some ? some : from;
+
+        bool common = rng.NextDouble() < commonChance;
+        var from = OrAll(left, g => g.Tier == GearTier.Common == common);
+        if (schoolChance is { } chance)
         {
-            bool wantSchool = rng.NextDouble() < SchoolChance;
-            var from = wantSchool ? (school.Count > 0 ? school : universal) : (universal.Count > 0 ? universal : school);
-            int i = (int)(rng.NextDouble() * from.Count);
-            picked.Add(from[i]);
-            from.RemoveAt(i);
+            bool school = rng.NextDouble() < chance;
+            from = OrAll(from, g => g.SchoolOnly == school);
         }
-        return picked;
+        var piece = from[(int)(rng.NextDouble() * from.Count)];
+        left.Remove(piece);
+        return piece;
     }
 
     /// <summary>[E4b/E4c] The gear a bazaar at this node sells: two rows and a discount list.
@@ -146,7 +145,7 @@ public static class RunGear
 
     /// <summary>[E4b/E4c] The bazaar's gear after <paramref name="rerollsHere"/> rerolls. With a pool file that carries gear rows the rows come from the file's row levels (purposes
     /// <c>bazaar-gear-row1{n}</c> / <c>bazaar-gear-row2{n}</c>) and the discount from the row one step below (purpose <c>bazaar-discount{n}</c>: for each of the
-    /// <see cref="Bazaar.GearDiscountSlots"/> slots, first the piece index then the percent off, in [<see cref="DiscountMinPercent"/>, <see cref="DiscountMaxPercent"/>]). Without those rows the
+    /// <see cref="Bazaar.GearDiscountSlots"/> slots, first the piece (<see cref="DrawByTier"/>) then the percent off, in [<see cref="DiscountMinPercent"/>, <see cref="DiscountMaxPercent"/>]). Without those rows the
     /// game's own banded <see cref="Pool"/> fills two rows of <see cref="Bazaar.GearRowSlots"/> and the discount is empty.</summary>
     public static GearShelf BazaarGear(Run run, MapNode node, ContentPack pack, int rerollsHere)
     {
@@ -164,9 +163,9 @@ public static class RunGear
             int row1Level = atOrBelow[^1];
             int[] above = levels.Where(l => l > row1Level).ToArray();
             int[] below = levels.Where(l => l < row1Level).ToArray();
-            var row1 = Draw(PiecesOfRow(pack, rows[row1Level], run.School), Bazaar.GearRowSlots, Rng("bazaar-gear-row1")).Select(g => g.Id).ToArray();
+            var row1 = DrawByTier(PiecesOfRow(pack, rows[row1Level], run.School), Bazaar.GearRowSlots, CommonChance, Rng("bazaar-gear-row1")).Select(g => g.Id).ToArray();
             var row2 = above.Length > 0
-                ? Draw(PiecesOfRow(pack, rows[above[0]], run.School), Bazaar.GearRowSlots, Rng("bazaar-gear-row2")).Select(g => g.Id).ToArray()
+                ? DrawByTier(PiecesOfRow(pack, rows[above[0]], run.School), Bazaar.GearRowSlots, CommonChance, Rng("bazaar-gear-row2")).Select(g => g.Id).ToArray()
                 : Array.Empty<string>();
             var discount = below.Length > 0
                 ? DrawDiscount(PiecesOfRow(pack, rows[below[^1]], run.School), Bazaar.GearDiscountSlots, Rng("bazaar-discount"))
@@ -177,9 +176,9 @@ public static class RunGear
         // [E4b fallback] No file rows for the player's school + universal: today's banded pool fills two rows. Row2 draws from the band with row1's pieces REMOVED, so a piece never lands in
         // both rows (two identical BazaarBuyGear tiles, of which BuyGear would remove only one). Same two seeds/purposes and same order as before — only row2's pool shrinks by row1's picks.
         var band = Pool(pack, run.School, level);
-        var r1 = Draw(band, Bazaar.GearRowSlots, Rng("bazaar-gear-row1")).Select(g => g.Id).ToArray();
+        var r1 = DrawByTier(band, Bazaar.GearRowSlots, CommonChance, Rng("bazaar-gear-row1")).Select(g => g.Id).ToArray();
         var r1Ids = r1.ToHashSet(StringComparer.Ordinal);
-        var r2 = Draw(band.Where(g => !r1Ids.Contains(g.Id)).ToArray(), Bazaar.GearRowSlots, Rng("bazaar-gear-row2")).Select(g => g.Id).ToArray();
+        var r2 = DrawByTier(band.Where(g => !r1Ids.Contains(g.Id)).ToArray(), Bazaar.GearRowSlots, CommonChance, Rng("bazaar-gear-row2")).Select(g => g.Id).ToArray();
         return new GearShelf(r1, r2, Array.Empty<GearSale>());
     }
 
@@ -190,7 +189,7 @@ public static class RunGear
         return pack.Gear.Where(g => want.Contains(g.Id) && IsReal(g) && FitsSchool(g, school)).ToArray();
     }
 
-    /// <summary>[E4c] Up to <paramref name="count"/> different pieces of the pool, each at a seeded percent off: per slot, first the piece index then the percent (uniform integer in
+    /// <summary>[E4c] Up to <paramref name="count"/> different pieces of the pool, each at a seeded percent off: per slot, first the piece (as on the other shelves) then the percent (uniform integer in
     /// [<see cref="DiscountMinPercent"/>, <see cref="DiscountMaxPercent"/>]); discounted price = round(<see cref="Price"/> x (1 - pct/100), away from zero).</summary>
     private static IReadOnlyList<GearSale> DrawDiscount(IReadOnlyList<Gear> pool, int count, IRandom rng)
     {
@@ -198,9 +197,7 @@ public static class RunGear
         var picked = new List<GearSale>();
         while (picked.Count < count && left.Count > 0)
         {
-            int i = (int)(rng.NextDouble() * left.Count);
-            var g = left[i];
-            left.RemoveAt(i);
+            var g = TakeOne(left, CommonChance, rng);
             int pct = DiscountMinPercent + (int)(rng.NextDouble() * (DiscountMaxPercent - DiscountMinPercent + 1));
             int price = (int)Math.Round(Price(g) * (1 - pct / 100m), MidpointRounding.AwayFromZero);
             picked.Add(new GearSale(g.Id, price));
@@ -212,27 +209,45 @@ public static class RunGear
     public static IReadOnlyList<string> ChestPieces(Run run, MapNode node, ContentPack pack)
     {
         var rng = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "chest-gear"));
-        return DrawWeighted(Pool(pack, run.School, EventLevel(run, node)), RunEvents.ChestGearChoices, rng).Select(g => g.Id).ToArray();
+        return DrawByTier(Pool(pack, run.School, EventLevel(run, node)), RunEvents.ChestGearChoices, CommonChance, rng, SchoolChance).Select(g => g.Id).ToArray();
     }
 
-    /// <summary>The picks of a dungeon: <see cref="RunEvents.DungeonGearPicks"/> lists of <see cref="RunEvents.DungeonGearChoices"/> pieces, one to take from each. Purpose
+    /// <summary>The picks of a dungeon: <see cref="RunEvents.DungeonGearPicks"/> lists of <see cref="RunEvents.DungeonGearChoices"/> pieces, one to take from each. A list has no piece
+    /// of the list before it, unless too few are left to fill it (in co-op a take goes by the piece, so a piece in both lists cost the player the second pick). Purpose
     /// <c>dungeon-gear{pick}</c>. A dungeon is paid after its third fight, so the wizard's level may have risen by then: <paramref name="run"/> is as it is then.</summary>
     public static IReadOnlyList<IReadOnlyList<string>> DungeonPieces(Run run, MapNode node, ContentPack pack)
     {
         var pool = Pool(pack, run.School, EventLevel(run, node));
-        return Enumerable.Range(0, RunEvents.DungeonGearPicks).Select(k =>
-            (IReadOnlyList<string>)DrawWeighted(pool, RunEvents.DungeonGearChoices, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"dungeon-gear{k}")))
-                .Select(g => g.Id).ToArray()).ToArray();
+        var left = pool;
+        var lists = new List<IReadOnlyList<string>>();
+        for (int k = 0; k < RunEvents.DungeonGearPicks; k++)
+        {
+            var list = DrawByTier(left, RunEvents.DungeonGearChoices, DungeonCommonChance, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"dungeon-gear{k}")), SchoolChance);
+            lists.Add(list.Select(g => g.Id).ToArray());
+            left = left.Except(list).ToArray();
+            if (left.Count < RunEvents.DungeonGearChoices) left = pool;
+        }
+        return lists;
     }
 
     // ---- the start set ----
 
-    /// <summary>[ours] The plain universal set a floor's start gives: for floor <see cref="StartSetFloor"/>, one universal piece of level <see cref="StartSetLevel"/> for each
-    /// of the eight slots (the first one in the card file, which is the "plain" one); empty for every other floor. Floors 3 to 5 would get 100, 130 and 170 sets: there is
-    /// no data for them (C9, DT). A slot the pack has no such piece for is left out.</summary>
+    /// <summary>[user 2026-12-17, F-q23] The set a start on floor 2 to 5 wears: for each slot one common piece of the pool file's universal row of the floor's start level (50, 100, 130, 170),
+    /// the same for every school. [ours] The first common one of the row (the damage piece), and for a slot the row has none for, that of the nearest lower row that has one; a slot
+    /// no row has one for is left out. Without universal rows: floor <see cref="StartSetFloor"/> gets the first universal piece of level <see cref="StartSetLevel"/> of the card file
+    /// for each slot (the "plain" ones), the other floors nothing. Floor 1 starts with nothing.</summary>
     public static IReadOnlyList<string> StartSet(ContentPack pack, int floor)
     {
         ArgumentNullException.ThrowIfNull(pack);
+        if (floor < StartSetFloor) return Array.Empty<string>();
+        int level = Arcs.For(floor).StartLevel;
+        if (RunPools.Of(pack)?.GearRows("universal") is { Count: > 0 } rows)
+        {
+            var common = rows.Where(r => r.Key <= level)        // [ours] lower rows fill the slots this row has nothing for; "==" leaves them empty
+                .OrderByDescending(r => r.Key).SelectMany(r => r.Value).Select(id => pack.Gear.FirstOrDefault(g => g.Id == id))
+                .Where(g => g is not null && IsReal(g) && !g.SchoolOnly && g.Tier == GearTier.Common && g.Level <= level).ToArray();
+            return Slots.Select(slot => common.FirstOrDefault(g => g!.Slot == slot)).Where(g => g is not null).Select(g => g!.Id).ToArray();
+        }
         if (floor != StartSetFloor) return Array.Empty<string>();
         return Slots.Select(slot => pack.Gear.FirstOrDefault(g => IsReal(g) && !g.SchoolOnly && g.Level == StartSetLevel && g.Slot == slot))
             .Where(g => g is not null).Select(g => g!.Id).ToArray();
@@ -287,11 +302,11 @@ public static class RunGear
     // ---- a full set of school gear (0.8.4.2, C9b) ----
 
     /// <summary>[ours, EX] What a SET is. A "level-L set of school S" is wearing, in EVERY standard slot (<see cref="Slots"/>) for which the gear data has a school-only piece
-    /// of school S at level L, a school-only piece of school S at level L. The slots come from the data, not from a list: at level 50 every school has a school-only piece
+    /// of school S at level L, a school-only piece of school S at level L. The slots come from the data, not from a list: every school has a school-only piece
     /// for all eight slots (hat, robe, boots, wand, athame, amulet, ring, deck), with more than one to choose from in the athame and ring slots, and any of them counts
     /// (a school has up to 3 athames and 3 rings at level 50, and a wizard wears one of each). A universal piece, a piece of another level or a piece of another
-    /// school breaks the set, and so does an empty slot. Only the levels of <see cref="Badges.GearSetLevels"/> are asked about (50, 100, 150, 180); the data has gear for
-    /// level 50 only, so that is the only set there is now, and when C9 adds gear for the others they need no new rule.</summary>
+    /// school breaks the set, and so does an empty slot. Only the levels of <see cref="Badges.GearSetLevels"/> are asked about (50, 100, 150, 180); the card file has
+    /// gear for level 50 only, the default pool file for all four.</summary>
     public static string? FullSchoolSetWorn(Run run, ContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -317,6 +332,7 @@ public static class RunGear
         ArgumentNullException.ThrowIfNull(players);
         ArgumentNullException.ThrowIfNull(player);
         saved = false;
+        if (run.CheatsOff) return player;          // [task 5.5] a run with "Boss cheats" off earns no badge
         if (FullSchoolSetWorn(run, pack) is not { } key || (player.GearSetsWorn ?? Array.Empty<string>()).Contains(key, StringComparer.OrdinalIgnoreCase)) return player;
         return players.RecordGearSet(player, key, out saved);
     }
@@ -339,15 +355,31 @@ public static class RunGear
         return WizardLevels.Exact(run.School, run.Level).Health + run.GearHealth;
     }
 
+    /// <summary>The most mana the wizard can have, in a duel and between duels: the level's own (<see cref="WizardLevels.Mana"/>) and that of the worn pieces the pack knows.</summary>
+    public static int MaxMana(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        return WizardLevels.Mana(run.Level) + Pieces(pack, run.GearWorn).Sum(g => g.MaxMana);
+    }
+
+    /// <summary>The mana to show: <see cref="Run.Mana"/>, all of it for null, and never above the most.</summary>
+    public static int ManaOf(Run run, ContentPack pack)
+    {
+        int most = MaxMana(run, pack);
+        return run.Mana is { } left ? Math.Min(left, most) : most;
+    }
+
     /// <summary>[ours] The run wearing exactly these pieces: <see cref="Run.GearHealth"/> follows them, and the health moves with it, as much as the gear's health changed
-    /// (put a +260 piece on and the wizard has 260 more, take it off and 260 less, never under 1 or over the new maximum), so a wounded wizard stays as wounded.</summary>
+    /// (put a +260 piece on and the wizard has 260 more, take it off and 260 less, never under 1 or over the new maximum), so a wounded wizard stays as wounded.
+    /// The mana does not move: it stays the number it is, cut to the new most, and a full wizard stays full (null), so taking a piece off and on again never gives any.</summary>
     private static Run Wearing(Run run, ContentPack pack, IReadOnlyList<string> worn, IReadOnlyList<string> bag)
     {
         int gear = Pieces(pack, worn).Sum(g => g.MaxHealth);
         var moved = run with { GearWorn = worn, GearBag = bag, GearHealth = gear };
         // [U11] A piece that is no longer worn takes its switches with it: put on again it brings all its cards.
         if (moved.ItemCardsOff.Any(k => !worn.Contains(PieceOfKey(k)))) moved = moved with { ItemCardsOff = moved.ItemCardsOff.Where(k => worn.Contains(PieceOfKey(k))).ToArray() };
-        return moved with { Health = Math.Clamp(run.Health + gear - run.GearHealth, 1, MaxHealth(moved)) };
+        return moved with { Health = Math.Clamp(run.Health + gear - run.GearHealth, 1, MaxHealth(moved)), Mana = run.Mana is null ? null : ManaOf(moved, pack) };
     }
 
     /// <summary>The limits of the run's deck editor: today's caps unless a deck piece is worn, then <see cref="DeckLimitsOf"/>.</summary>

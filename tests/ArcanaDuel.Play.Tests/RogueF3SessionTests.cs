@@ -302,6 +302,20 @@ public sealed class RogueF3SessionTests
         Assert.Equal(bagBefore, se.RunOf(0).GearBag.Count);
     }
 
+    /// <summary>0.8.4.4: a cleared dungeon gives one piece of each of its two lists, whatever is taken first, and no third. (A piece in both lists made the screen call both taken.)</summary>
+    [Fact]
+    public void ADungeonPrize_GivesOnePieceOfEachList_AndNoPieceIsInBoth()
+    {
+        var s = Reach(x => x.ViewFor(0).DungeonPrize is { } p && p.GearPicks.All(l => l.Count == RunEvents.DungeonGearChoices), "a cleared dungeon prize with gear");
+        var lists = s.ViewFor(0).DungeonPrize!.GearPicks;
+        Assert.Empty(lists[0].Intersect(lists[1]));
+        var bag = s.RunOf(0).GearBag;
+        s.PickReward(0, RogueChoiceKind.Gear, lists[1][0]);
+        s.PickReward(0, RogueChoiceKind.Gear, lists[0][2]);
+        s.PickReward(0, RogueChoiceKind.Gear, lists[0][1]);                  // a second piece of the first list: refused
+        Assert.Equal(bag.Append(lists[1][0]).Append(lists[0][2]), s.RunOf(0).GearBag);
+    }
+
     // ---- G17: the dungeon-prize pack is a ONE-take (as solo); a doubled/forged pack pick adds nothing ----
 
     /// <summary>At a cleared dungeon's prize, taking a pack kind gains the school spell + that kind's cards ONCE. A second pack pick — the same kind, or a different offered kind — adds nothing more

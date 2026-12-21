@@ -28,12 +28,15 @@ public sealed record GearChange(string Label, double Before, double After, bool 
 
 /// <summary>
 /// The words of gear for the screens of both games (C7, W4): a piece's stats as lines, and what changes when a piece replaces the one worn in its slot. It decides nothing
-/// and adds no number: every value is one the piece holds, a percent only shown as a whole percent. Mana is stored on a piece and has no effect, so it is not listed.
+/// and adds no number: every value is one the piece holds, a percent only shown as a whole percent.
 /// </summary>
 public static class GearText
 {
     /// <summary>"Hat", "Wand": the slot as a word.</summary>
     public static string SlotName(string slot) => string.IsNullOrEmpty(slot) ? slot : char.ToUpperInvariant(slot[0]) + slot[1..];
+
+    /// <summary>"Uncommon hat": the kind and the slot, for the popup (the colour of the frame says it too, but not to everybody).</summary>
+    public static string KindAndSlot(Gear gear) => $"{gear.Tier} {gear.Slot}";
 
     /// <summary>"12%" / "120", no sign.</summary>
     public static string Plain(double value, bool percent) => value.ToString("0.#", CultureInfo.InvariantCulture) + (percent ? "%" : "");
@@ -45,9 +48,13 @@ public static class GearText
         return (value < 0 ? TextBits.Minus : "+") + n;
     }
 
+    /// <summary>A rating and the chance it stands for: "55 (38%)"; a plain percent when there is no rating, only the rating when there is no chance to say.</summary>
+    public static string RatingAndChance(double rating, double chance) =>
+        rating == 0 ? Plain(Pct(chance), true) : chance == 0 ? Plain(rating, false) : $"{Plain(rating, false)} ({Plain(Math.Round(chance * 100.0, MidpointRounding.AwayFromZero), true)})";
+
     private static double Pct(double fraction) => Math.Round(fraction * 100.0, 1, MidpointRounding.AwayFromZero);
 
-    /// <summary>The stats a piece gives, in a fixed order (health, damage, accuracy, critical, block, armor piercing, power pips, healing, resists, starting pips). Zero ones are left out.</summary>
+    /// <summary>The stats a piece gives, in a fixed order (health, damage, accuracy, critical, critical rating, block, block rating, armor piercing, power pips, healing, resists, starting pips, stun resist, archmastery, shadow pip rating, pip conversion). Zero ones are left out.</summary>
     public static IReadOnlyList<GearStat> Stats(Gear gear)
     {
         ArgumentNullException.ThrowIfNull(gear);
@@ -60,11 +67,20 @@ public static class GearText
             foreach (var (school, v) in bySchool.OrderBy(p => p.Key, StringComparer.Ordinal)) Percent($"{key}.{school}", $"{TextBits.School(school)} {label.ToLowerInvariant()}", v);
         }
 
+        void Rating(string key, string label, double rating, IReadOnlyDictionary<string, double> bySchool)      // a rating is a number, no percent
+        {
+            Flat(key, label, rating);
+            foreach (var (school, v) in bySchool.OrderBy(p => p.Key, StringComparer.Ordinal)) Flat($"{key}.{school}", $"{TextBits.School(school)} {label.ToLowerInvariant()}", v);
+        }
+
         Flat("health", "Health", gear.MaxHealth);
+        Flat("mana", "Mana", gear.MaxMana);
         ByWord("damage", "Damage", gear.DamageBoost, gear.DamageBySchool);
         ByWord("accuracy", "Accuracy", gear.AccuracyBonus, gear.AccuracyBySchool);
         ByWord("crit", "Critical", gear.CritChance, gear.CritBySchool);
+        Rating("critrating", "Critical rating", gear.CritRating, gear.CritRatingBySchool);
         ByWord("block", "Block", gear.BlockChance, gear.BlockBySchool);
+        Rating("blockrating", "Block rating", gear.BlockRating, gear.BlockRatingBySchool);
         ByWord("pierce", "Armor piercing", gear.Pierce, gear.PierceBySchool);
         Percent("powerpip", "Power pip chance", gear.PowerPipChance);
         Percent("healout", "Healing given", gear.HealingOut);
@@ -72,6 +88,10 @@ public static class GearText
         foreach (var (school, v) in gear.Resist.OrderBy(p => p.Key, StringComparer.Ordinal)) Percent($"resist.{school}", $"{TextBits.School(school)} resist", v);
         Flat("startpips", "Starting pips", gear.StartingPips);
         Flat("startpower", "Starting power pips", gear.StartingPowerPips);
+        Percent("stunresist", "Stun resist", gear.StunResist);
+        Flat("archmastery", "Archmastery", gear.Archmastery);
+        Flat("shadowrating", "Shadow pip rating", gear.ShadowRating);
+        Rating("pipconversion", "Pip conversion", gear.PipConversion, gear.PipConversionBySchool);
         return list;
     }
 
@@ -94,7 +114,8 @@ public static class GearText
         return changes;
     }
 
-    private static readonly string[] Kinds = { "health", "damage", "accuracy", "crit", "block", "pierce", "powerpip", "healout", "healin", "resist", "startpips", "startpower" };
+    private static readonly string[] Kinds = { "health", "mana", "damage", "accuracy", "crit", "critrating", "block", "blockrating", "pierce", "powerpip", "healout", "healin", "resist", "startpips", "startpower",
+        "stunresist", "archmastery", "shadowrating", "pipconversion" };
 
     /// <summary>Where a stat stands in a listing: by kind (<see cref="Stats"/>'s order), the all-school one before the per-school ones.</summary>
     private static int Rank(string key) => Array.IndexOf(Kinds, key.Split('.')[0]);
@@ -111,11 +132,18 @@ public static class GearText
         return bits.Count == 0 ? null : "Deck holds " + string.Join(", ", bits);
     }
 
-    /// <summary>The item cards a piece brings, as words: "Fire Cat x2".</summary>
+    /// <summary>The item cards a piece brings, as words: "Fire Cat x2", with the letter of a version ("Jury Duty B"). [ours] Item cards made from two versions of one spell have the same name
+    /// and no letter: the second one of a piece is "Orchard Warden (another version)".</summary>
     public static IReadOnlyList<string> Cards(Gear gear, ContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(gear);
         ArgumentNullException.ThrowIfNull(pack);
-        return gear.ItemCards.Select(c => c.Copies == 1 ? pack.Spell(c.SpellId).Name : $"{pack.Spell(c.SpellId).Name} x{c.Copies}").ToArray();
+        var names = new HashSet<string>();
+        return gear.ItemCards.Select(c =>
+        {
+            string name = pack.Spell(c.SpellId).FullName;
+            if (!names.Add(name)) name += " (another version)";
+            return c.Copies == 1 ? name : $"{name} x{c.Copies}";
+        }).ToArray();
     }
 }

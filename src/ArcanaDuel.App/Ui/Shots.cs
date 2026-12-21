@@ -120,7 +120,7 @@ internal static class Shots
             using var computersHost = HostLobby.Alone(SampleContent.StarterPack, "RoosterCat", rules, out _)!;
             computersHost.SetComputer(new Seat(0, 1), new ComputerPick(new Seat(0, 1), "storm"));
             computersHost.SetComputer(new Seat(1, 0), new ComputerPick(new Seat(1, 0), "ice", Difficulty: Difficulty.Easy));
-            var sandbox = new GameRules { PvPSeconds = 45, PvESeconds = 0, FastPvP = true, Stats = new WizardStats { Health = 120, PowerPips = 5 } };
+            var sandbox = new GameRules { PvPSeconds = 45, PvESeconds = 0, FastPvP = true, Stats = new WizardStats { Health = 120, PowerPips = 5 }, BossCheats = false };     // task 5.5: the switch shown off
             var draft = new DraftRules(6, 20, new[] { new PackKind(PackTheme.Fusion), new PackKind(PackTheme.Minion), new PackKind(PackTheme.School, "ice", 50) }, 7);
 
             // 0.8.4.2: the Bosses page of a lobby before a fight is chosen (the list opens by itself), and the modes page alone and with 16 people.

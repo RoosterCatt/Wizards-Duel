@@ -81,7 +81,7 @@ public static class RunBank
         var pool = RunGear.Pool(pack, run.School, level).Where(g => g.Level <= level).ToArray();
         // A pool file may place nothing this low: then the game's own gear of the level, as the bazaar does with no file.
         if (pool.Length == 0) pool = own.Where(g => g.Level <= level).GroupBy(g => g.Level).MaxBy(g => g.Key)!.ToArray();
-        return RunGear.DrawWeighted(pool, GearChoices, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, 0, "start-gear"))).Select(g => g.Id).ToArray();
+        return RunGear.DrawByTier(pool, GearChoices, RunGear.CommonChance, new SeededRandom(RunSeeds.For(run.Seed, run.Arc, 0, "start-gear")), RunGear.SchoolChance).Select(g => g.Id).ToArray();
     }
 
     /// <summary>The run wearing the starting piece. [user 2026-12-18: "it basically turns a lvl 5 gear to lvl 0"] A piece above the wizard's level is <see cref="Run.StartGear"/>: it alone may be

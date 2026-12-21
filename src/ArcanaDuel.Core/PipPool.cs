@@ -156,15 +156,25 @@ public sealed class PipPool
     }
 
     /// <summary>Pays for the spell (see the spend rule). False = it cannot be paid, nothing changes.</summary>
-    public bool TrySpend(Spell spell)
+    public bool TrySpend(Spell spell) => TrySpend(spell, out _);
+
+    /// <summary>The same. <paramref name="overpaid"/>: what the pips were worth above the cost. The school pips the card asks for and the
+    /// shadow pips do not count.</summary>
+    public bool TrySpend(Spell spell, out int overpaid)
     {
+        overpaid = 0;
         if (!CanAfford(spell)) return false;
         _schools = Without(spell.SchoolPips)!;
         ShadowPips -= spell.ShadowPips;
         bool own = spell.SchoolId == _own;
+        int before = PayableValue(spell);
         Pay(spell.PipCost, powerDouble: own, s => own || s == spell.SchoolId);
+        overpaid = before - PayableValue(spell) - spell.PipCost;
         return true;
     }
+
+    /// <summary>The chance that a pip conversion of this rating works: r / (r + 600), so 600 is one in two. Nobody published one, it is OURS.</summary>
+    public static double ConversionChance(double rating) => rating <= 0.0 ? 0.0 : rating / (rating + 600.0);
 
     private void Pay(int cost, bool powerDouble, Func<string, bool> isDouble)
     {

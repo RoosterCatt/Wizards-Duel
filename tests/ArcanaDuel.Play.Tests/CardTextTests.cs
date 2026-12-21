@@ -10,6 +10,37 @@ public class CardTextTests
     private static string[] Lines(Spell s) => CardText.For(s).Lines.Select(l => l.Text).ToArray();
 
     [Fact]
+    public void Every_spell_of_the_card_file_has_words_and_signs_without_an_error()
+    {
+        // Task 5.5: the Mr. Last-Page pages asked for "hanging:<school>", which had no words and threw. Every card, minion spell, boss spell and shape card.
+        var pack = SampleContent.StarterPack;
+        var all = pack.Spells.Concat(pack.MinionSpells).Concat(pack.BossSpells).Concat(pack.Shapes.SelectMany(s => s.Cards)).ToArray();
+        Assert.Contains(all, s => s.Better?.Needs.Any(n => n.What == Thing.Hanging) == true);       // the ones that threw are in it
+        var failed = new List<string>();
+        foreach (var spell in all)
+        {
+            try
+            {
+                _ = CardText.For(spell);
+                _ = CardText.LineTexts(spell);
+                _ = CardSigns.Lines(spell);
+            }
+            catch (Exception ex) { failed.Add($"{spell.Id}: {ex.GetType().Name} {ex.Message}"); }
+        }
+        Assert.Empty(failed);
+    }
+
+    [Fact]
+    public void A_need_of_what_hangs_on_everybody_says_so_in_words_and_signs()
+    {
+        var page = SampleContent.StarterPack.BossSpells.Single(s => s.Id == "boss.last-page-fire");
+        Assert.Contains("Instead, if 3 Fire blades, weaknesses, shields, traps, damage or heals over time are on anybody in the duel, counted together: ", string.Join("|", CardText.LineTexts(page)));
+        Assert.Contains(CardSigns.Lines(page), l => l.StartsWith("or if 3+", StringComparison.Ordinal) && l.Contains("{fire}{charm}{hex}{ward}{crack}{dot}{hot} → "));
+        var one = page with { Better = page.Better! with { Needs = new[] { page.Better.Needs[0] with { Count = 1 } } } };
+        Assert.Contains("Instead, if a Fire blade, weakness, shield, trap, damage or heal over time is on anybody in the duel: ", string.Join("|", CardText.LineTexts(one)));
+    }
+
+    [Fact]
     public void Blade_on_self_or_ally()
     {
         var s = Make("fire.flare-edge", "Flare Edge", "fire", 0, 1.0, TargetMode.SelfOrAlly, new BladeEffect(0.35, new[] { "fire" }));
@@ -342,6 +373,86 @@ public class CardTextTests
         Assert.Equal(70, lines[1].Amount);
         Assert.Equal(3, lines[1].Rounds);
         Assert.Equal(new[] { "fire" }, lines[1].Schools);
+    }
+
+    // 0.8.4.4, task 3.1: the words and the signs of the seven new things, each with a control.
+    [Fact]
+    public void What_the_item_cards_can_do_in_words_and_signs()
+    {
+        static string Signs(Spell s) => string.Join(" | ", CardSigns.Lines(s)).Replace('\u00a0', ' ');
+        Spell Own(params SpellEffect[] effects) => Make("x", "X", "fire", 1, 1.0, TargetMode.SelfOrAlly, effects);
+        void Says(Spell s, string kind, string words, string signs)
+        {
+            Assert.Equal((kind, words, signs), (CardText.For(s).Kind, string.Join(" | ", Lines(s)), Signs(s)));
+        }
+
+        Says(Own(new BladeEffect(0.35, new[] { "fire" })) with { Protects = Protection.Helpful }, "Blade on you or a teammate",
+            "+35% to the next Fire hit | The first removal only takes its protection", "+35% {fire}{blade} | Protect {charm}{ward}");
+        Says(Make("s", "S", "sun", 0, 1.0, TargetMode.Self, new EnchantEffect { Shield = 0.1 }), "Enchant for a card in your hand",
+            $"Put it on a shield: {Minus}10% for each shield", $"{{card}}: {Minus}10% {{shield}}");
+
+        Says(Own(new OpenBladesEffect(1) { Strength = 0.5, OtherSchoolOnly = true }), "Blade on you or a teammate",
+            "The newest blade that is not for Fire hits counts for any school, at 50% of its strength", "Turn other {schools}{blade} to {blade} at 50%");
+        Says(Own(new OpenBladesEffect(2)), "Blade on you or a teammate", "The newest 2 blades count for any school", "Turn 2 {schools}{blade} to {blade}");
+
+        Says(Make("w", "W", "storm", 1, 1.0, TargetMode.Self, new CharmEffect(Stat.Critical, 0.07, new[] { "storm" })) with { IsX = true }, "Charm on yourself",
+            "+7% critical chance for the next Storm hit for each pip", "{self}: +7% {storm}{critical}{charm} per {pip}");
+        Says(Own(new CharmEffect(Stat.Pierce, 0.07)), "Charm on you or a teammate", "+7% armor pierce for the next hit", "+7% {pierce}{charm}");
+
+        Says(Own(new BladeEffect(0.3), new BladeEffect(0.3) { PerCharm = 0.05, MostCharms = 5 }), "Blade on you or a teammate",
+            "+30% to the next hit | +30% to the next hit, and +5% for each helpful charm already there, at most 5", "+30% {blade} | +30% {blade}, +5% per {charm} (at most 5)");
+    }
+
+    [Fact]
+    public void What_goes_by_the_school_of_the_caster_names_the_schools_that_get_the_same_together()
+    {
+        static string Signs(Spell s) => string.Join(" | ", CardSigns.Lines(s)).Replace('\u00a0', ' ');
+        static Dictionary<string, IReadOnlyList<SpellEffect>> By(SpellEffect three, SpellEffect balance, params string[] schools) =>
+            schools.ToDictionary(x => x, _ => (IReadOnlyList<SpellEffect>)new[] { three }).Append(new("balance", new[] { balance })).ToDictionary(x => x.Key, x => x.Value);
+        var beam = Make("b", "B", "balance", 4, 1.0, TargetMode.AllAllies, new CasterSchoolEffect(By(new BladeEffect(0.25), new BladeEffect(0.15), "death", "storm", "life"))) with
+        {
+            Also = new[] { new SpellPart(TargetMode.AllEnemies, new[] { new CasterSchoolEffect(By(new TrapEffect(0.25), new TrapEffect(0.15), "myth", "ice", "fire")) }) },
+        };
+        Assert.Equal("Blade on your whole team", CardText.For(beam).Kind);
+        Assert.Equal(new[]
+        {
+            "If your school is Storm, Life, or Death: +25% to the next hit", "If your school is Balance: +15% to the next hit",
+            "Every enemy: if your school is Fire, Ice, or Myth: +25% to the next hit they take", "Every enemy: if your school is Balance: +15% to the next hit they take",
+        }, Lines(beam));
+        Assert.Equal("{friends}: {storm}{life}{death} → +25% {blade} | {balance} → +15% {blade} | {enemies}: {fire}{ice}{myth} → +25% {trap} | {balance} → +15% {trap}", Signs(beam));
+        Assert.Equal("Blade on your whole team", CardText.For(beam.CastBy("storm")).Kind);                 // as a storm wizard casts it
+        Assert.Equal(new[] { "+25% to the next hit" }, Lines(beam.CastBy("storm")));
+    }
+
+    [Fact]
+    public void The_steps_of_an_aura_say_what_comes_next()
+    {
+        static string Signs(Spell s) => string.Join(" | ", CardSigns.Lines(s)).Replace('\u00a0', ' ');
+        AuraEffect two = new(0.4, 0.3, 4) { Step = 2 }, three = new(0.4, 0.0, 4) { Step = 3, DoublePipEvery = 2 };
+        Assert.Equal(new[] { "+30% damage dealt, +40% damage taken for 4 rounds (step 1)" }, Lines(Make("c", "C", "star", 0, 1.0, TargetMode.Self, new AuraEffect(0.3, 0.4, 4) { Step = 1 })));
+        Assert.Equal(new[] { "+30% damage dealt, +40% damage taken for 4 rounds" }, Lines(Make("c", "C", "star", 0, 1.0, TargetMode.Self, new AuraEffect(0.3, 0.4, 4))));
+
+        var hit = Attack("h", "H", "myth", 3, 245, 245) with { CasterEffects = new[] { new AuraStepEffect(new[] { two, three }) } };
+        Assert.Equal(new[]
+        {
+            "245 damage", "Then on you: if your aura is at step 1, it goes up: +40% damage dealt, +30% damage taken for 4 rounds (step 2)",
+            "Then on you: if your aura is at step 2, it goes up: +40% damage dealt, every second pip comes double for 4 rounds (step 3)",
+        }, Lines(hit));
+        Assert.Equal("245 {myth}{damage} | {self}: {aura} step 1 → 2: +40% {out}{damage}, +30% {in}{damage} (4{round}) | {aura} step 2 → 3: +40% {out}{damage}, ×2 {pip} every 2 {pip} (4{round})", Signs(hit));
+        Assert.Equal("+40% {out}{damage}, ×2 {pip} every 2 {pip} (4{round}) step 3", Signs(Make("c", "C", "star", 0, 1.0, TargetMode.Self, three)));
+    }
+
+    [Fact]
+    public void The_new_things_on_a_wizard_have_a_label_and_a_sentence()
+    {
+        var charm = new CombatantEffect(CombatantEffectKind.Charm, 0.28, new[] { "storm" }, 0, 0) { Stat = Stat.Critical };
+        Assert.Equal(("+28% Storm critical", "Charm: the next Storm hit this wizard casts has 28% more chance of a critical, then it is used up."), (EffectText.For(charm).Label, EffectText.For(charm).Sentence));
+        Assert.Equal("+28% Storm pierce", EffectText.Label(charm with { Stat = Stat.Pierce }));
+
+        var aura = new CombatantEffect(CombatantEffectKind.Aura, 0.4, Array.Empty<string>(), 0, 3) { Modifiers = new AuraEffect(0.4, 0.0, 4).Modifiers };
+        var pot = EffectText.For(aura with { Step = 3, DoublePipEvery = 2 });
+        Assert.Equal(("+40% dealt, double pips, 3 rounds", "Aura (step 3) for 3 more rounds: its hits do 40% more damage, and every second pip comes double."), (pot.Label, pot.Sentence));
+        Assert.Equal(("+40% dealt, 3 rounds", "Aura for 3 more rounds: its hits do 40% more damage."), (EffectText.For(aura).Label, EffectText.For(aura).Sentence));
     }
 
     [Fact]

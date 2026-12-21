@@ -173,7 +173,7 @@ internal static class RogueScreens
     internal static UIElement Me(RogueView view, bool withBoon = true)
     {
         var stack = new StackPanel();
-        stack.Children.Add(RunParts.Wizard(view.Me, 292));
+        stack.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         if (withBoon && view.Mode == RoguelikeMode.Competitive) stack.Children.Add(BoonBanner(view.MyBoon).With(b => b.Margin = new Thickness(0, 14, 0, 0)));
         return stack;
     }
@@ -263,7 +263,7 @@ internal static class RogueScreens
             bar.Children.Add(new Border { Background = Theme.Brush(Palette.FeltDeep), CornerRadius = new CornerRadius(4) });
             bar.Children.Add(new Border { Background = Theme.Brush(m.Down ? "#8a4a4a" : "#5fae5a"), CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, (width - 60) * share) });
             words.Children.Add(bar);
-            string state = m.Left ? "Left: the computer plays" : m.Down ? "Knocked out: back after the next win" : $"Health {m.Health} of {m.MaxHealth}, {m.Gold} gold";
+            string state = m.Left ? "Left: the computer plays" : m.Down ? "Knocked out: back after the next win" : $"Health {m.Health} of {m.MaxHealth}\nMana {m.Mana} of {m.MaxMana}, {m.Gold} gold";
             words.Children.Add(PageParts.Text(state, 12, m.Down ? PageParts.Bad : PageParts.Quiet, 0));
             line.Children.Add(words);
             var plate = Plate(line, m.Id == myId, m.Down || m.Left ? 0.8 : 1);
@@ -332,7 +332,7 @@ internal static class RogueScreens
         stack.Children.Add(PageParts.Text("A fight is 1 point, a PvP win 3, a boss 5, a floor cleared 2. Ties go to the PvP points.", 14, PageParts.Quiet, 0).With(t => { t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 8, 0, 0); }));
         var go = RunParts.Big("Back to the lobby", "StandingsBack", back);
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         return new RogueBoardPage("Final standings", lead, left, stack, go, escape: back);
     }
 
@@ -342,7 +342,7 @@ internal static class RogueScreens
     internal static RogueBoardPage CoopWait(RogueView view, int myId, string title, string lead, Action? back = null)
     {
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         UIElement right = Party(view, myId, 520);
         if (VoteBoard(view, myId) is { } votes) right = new StackPanel { Children = { votes, right } };      // [P1] my vote is in: who voted for which room, so far
         return new RogueBoardPage(title, lead, left, right, back: back);
@@ -353,7 +353,7 @@ internal static class RogueScreens
     {
         string lead = view.Cleared ? "The floor's boss is down. The whole party stands." : "The whole party fell. The run is over.";
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         return new RogueBoardPage(view.Cleared ? "Floor cleared" : "The run is over", lead, left, Party(view, myId, 520), RunParts.Big("Back to the lobby", "CoopOverBack", back), escape: back);
     }
 
@@ -654,7 +654,7 @@ internal static class RogueScreens
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
                 if (shop.Potion is int potion && !view.PotionBought)
                 {
-                    var buyPotion = PageParts.Button($"Full-health potion ({potion} gold)", "BazaarPotion", () => lobby.BuyPotion());
+                    var buyPotion = PageParts.Button(RunWords.PotionButton(potion), "BazaarPotion", () => lobby.BuyPotion());
                     buyPotion.Margin = new Thickness(0, 0, 14, 0);
                     buyPotion.SetReason(view.Me.Gold >= potion ? null : $"The potion costs {potion} gold.");
                     actions.Children.Add(buyPotion);
@@ -701,7 +701,7 @@ internal static class RogueScreens
                     foreach (string id in list)
                     {
                         var piece = pack.GearById(id);
-                        var tile = RunParts.GearTile(piece, pack, TakeButton(id, list, ui, lobby, marks), lines: 5, width: 215);
+                        var tile = RunParts.GearTile(piece, pack, TakeButton(id, list, ui, lobby, marks), lines: 2, width: 215);
                         RunParts.GearTip(tile, piece, pack);
                         row.Children.Add(tile);
                     }
@@ -740,7 +740,7 @@ internal static class RogueScreens
                 {
                     // [F3/G9] Solo's fire: Rest or Strengthen, one of them (Lobby.Campfire(false) / Campfire(true)); the party no longer rests by itself. Play tells what Rest would give; what Strengthen gives depends on the node's level, which the view does not carry.
                     lead = "You rest at the fire. Choose one: you cannot do both.";
-                    int back = RunEvents.Rest(view.Me, view.Me.Map.Nodes[0]).Run.Health - view.Me.Health;
+                    var rested = RunEvents.Rest(view.Me, view.Me.Map.Nodes[0]).Run;
                     ActionButton restButton = RunParts.Big("Rest", "CampRest", () => { ui.CampChoice = "rest"; lobby.Campfire(false); foreach (var mark in marks) mark(); }).With(b => b.Margin = new Thickness(0));
                     ActionButton trainButton = RunParts.Big("Strengthen", "CampStrengthen", () => { ui.CampChoice = "strengthen"; lobby.Campfire(true); foreach (var mark in marks) mark(); }, primary: false).With(b => b.Margin = new Thickness(0));
                     void MarkFire()
@@ -751,8 +751,8 @@ internal static class RogueScreens
                     }
                     marks.Add(MarkFire);
                     MarkFire();
-                    stack.Children.Add(FireOption("Rest", $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum.",
-                        back > 0 ? $"+{back} health, to {view.Me.Health + back} of {RunParts.MaxHealth(view.Me)}" : "You are not hurt: it changes nothing.", restButton));
+                    stack.Children.Add(FireOption("Rest", RunWords.RestLead,
+                        RunWords.RestGives(view.Me, rested, pack), restButton));
                     stack.Children.Add(FireOption("Strengthen", $"Train by the fire: you gain the experience of {RunEvents.StrengthenElites} elite enemies, and a level it reaches may bring a card.", null, trainButton));
                     stack.Children.Add(RunParts.Board(CombinePanel(view, pack, lobby, ui), new Thickness(0, 4, 0, 0)));
                 }
@@ -760,7 +760,7 @@ internal static class RogueScreens
                 break;
         }
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         left.Children.Add(Party(view, myId, 292).With(p => p.Margin = new Thickness(0, 14, 0, 0)));
         var leave = prizeLeave ?? RunParts.Big(iAmDone ? "Waiting for the party..." : "Move on", "NodeLeave", lobby.LeaveNode);
         if (prizeLeave is null) leave.SetReason(iAmDone ? "You are ready. The party goes on when everyone is." : null);

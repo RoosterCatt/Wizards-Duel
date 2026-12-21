@@ -15,13 +15,28 @@ public class BossSheetTests
         var c = Pack.CharacterById("boss.balance.challenge").Build.Build();
         Assert.Equal((13860, 2), (c.MaxHealth, c.Pips.Count));
         Assert.Equal((1.37, 0.42, 0.47), (c.DamageBoost, c.HealingOut, c.HealingIn));
-        Assert.Equal((0.227, 0.244, 0.27), (c.CritChance, c.BlockChance, c.Pierce));
+        Assert.Equal((227.0, 244.0, 0.27), (c.CritRating, c.BlockRating, c.Pierce));
+        Assert.Equal((0.0, 0.0), (c.CritChance, c.BlockChance));
         Assert.Equal(0.73, c.ResistFor("balance"), 9);
         Assert.Equal(0.0, c.ResistFor("fire"), 9);
         Assert.True(c.StunImmune && c.Unbeguilable);
         var wizard = Pack.CharacterById("char.tobias-pennyweight").Build.Build();
         Assert.False(wizard.StunImmune || wizard.Unbeguilable);                                  // control: a wizard has neither
         Assert.Equal((0.0, 0.0, 0.0), (wizard.DamageBoost, wizard.HealingOut, wizard.HealingIn));
+    }
+
+    [Fact]
+    public void Every_boss_has_ratings_and_no_plain_chance()
+    {
+        var bosses = Pack.Characters.Where(c => c.Id.StartsWith("boss.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(16, bosses.Length);
+        Assert.All(bosses, b => Assert.Equal((0.0, 0.0), (b.Build.BaseCritChance, b.Build.BaseBlockChance)));
+        Assert.All(bosses.Where(b => b.Id.EndsWith(".challenge", StringComparison.Ordinal)), b => Assert.Equal((227.0, 244.0), (b.Build.BaseCritRating, b.Build.BaseBlockRating)));
+        var plain = Pack.CharacterById("boss.death").Build;
+        Assert.Equal((74.0, 248.0), (plain.BaseCritRating, plain.BaseBlockRating));
+        var brawler = Pack.CharacterById("char.ashen-brawler").Build;                            // control: no boss keeps its chance
+        Assert.Equal((0.05, 0.0), (brawler.BaseCritChance, brawler.BaseCritRating));
+        Assert.Contains(Pack.Shapes, s => s.CritChance > 0);
     }
 
     [Fact]
@@ -34,8 +49,8 @@ public class BossSheetTests
         foreach (var boss in Pack.Characters.Where(c => c.Id.StartsWith("boss.", StringComparison.Ordinal)))
         {
             var (a, b) = (boss.Build, again.CharacterById(boss.Id).Build);
-            Assert.Equal((a.StunImmune, a.Unbeguilable, a.BaseDamageBoost, a.BaseHealingOut, a.BaseHealingIn, a.BaseMaxHealth, a.Deck!.Id),
-                         (b.StunImmune, b.Unbeguilable, b.BaseDamageBoost, b.BaseHealingOut, b.BaseHealingIn, b.BaseMaxHealth, b.Deck!.Id));
+            Assert.Equal((a.StunImmune, a.Unbeguilable, a.BaseDamageBoost, a.BaseHealingOut, a.BaseHealingIn, (a.BaseCritRating, a.BaseBlockRating), a.BaseMaxHealth, a.Deck!.Id),
+                         (b.StunImmune, b.Unbeguilable, b.BaseDamageBoost, b.BaseHealingOut, b.BaseHealingIn, (b.BaseCritRating, b.BaseBlockRating), b.BaseMaxHealth, b.Deck!.Id));
         }
     }
 
@@ -59,7 +74,7 @@ public class BossSpellTests
     [Fact]
     public void They_are_apart_from_the_cards_and_found_by_any_spell()
     {
-        Assert.Equal(11 + 23, Pack.BossSpells.Count);                                         // 11 in their decks, 23 only their cheats cast
+        Assert.Equal(11 + 23 + 32, Pack.BossSpells.Count);                                    // 11 in their decks, 23 only their cheats cast; 32 of the arc bosses (0.8.4.4 task 5.4), 2 of them given cards
         Assert.All(Pack.BossSpells, s => Assert.DoesNotContain(Pack.Spells, c => c.Id == s.Id));
         Assert.Equal("Bedtime Tonic", Pack.AnySpell("boss.bedtime-tonic")!.Name);
         Assert.Throws<KeyNotFoundException>(() => Pack.Spell("boss.bedtime-tonic"));          // control: no card of that name

@@ -196,7 +196,7 @@ public sealed class BazaarTabsGlTests
     public void AGearTile_ShowsAllItsStatsOnHover_InTheRowsTheDiscountAndTheSellList() => Quiet(() =>
     {
         var (pack, _, _, _) = FilePack();
-        var page = new RunEventPage(Rich(pack), At(25), pack);
+        var page = new RunEventPage(Rich(pack), At(25), pack) { EquipNewGear = false };      // the piece bought at the end goes to the bag, also where the start set left a slot empty
         var host = Mount(page);
         // The pieces of the file's rows have several words each, more than the tile shows (it cuts at one line and says "and N more").
         Assert.Equal(2 * Bazaar.GearRowSlots + Bazaar.GearDiscountSlots, page.GearTiles.Count);

@@ -37,6 +37,7 @@ public class LogTextTests
         Assert.Equal(LogRole.Emphasis, LogText.For(new DuelStep.RoundStarted(3) { Before = v, After = v })[0].Parts[0].Role);
 
         Assert.Equal(new[] { "Aria gains a pip." }, Log(new DuelStep.PipGained(Aria, false) { Before = v, After = v }));
+        Assert.Equal(new[] { "Aria gets a pip back." }, Log(new DuelStep.PipReturned(Aria) { Before = v, After = v }));
         Assert.Equal(new[] { "Borin gains a power pip." }, Log(new DuelStep.PipGained(Borin, true) { Before = v, After = v }));
 
         Assert.Equal(new[] { "Aria draws 3 cards." }, Log(new DuelStep.CardsDrawn(Aria, new[] { 1, 2, 3 }, 3) { Before = v, After = v }));
@@ -92,6 +93,10 @@ public class LogTextTests
         var v = V();
         Assert.Equal(["Aria casts Flint Flick, and a dispel stops it. The pips are lost."],
             Log(new DuelStep.Cast(Aria, Flick, false, CastOutcome.Countered, Array.Empty<CastHit>(), 0) { Before = v, After = v }));
+        // A wizard that has mana lost that as well.
+        DuelView With(int mana) => v with { Wizards = v.Wizards.Select(w => w.Seat == Aria ? w with { Mana = mana, MaxMana = 34 } : w).ToArray() };
+        Assert.Equal(["Aria casts Flint Flick, and a dispel stops it. The pips and the mana are lost."],
+            Log(new DuelStep.Cast(Aria, Flick, false, CastOutcome.Countered, Array.Empty<CastHit>(), 0) { Before = With(20), After = With(19) }));
 
         CastHit Hit(Seat who, int damage = 0, params CombatantEffect[] lost) => new(who, damage, 0, 0, false, false, false, false, false, [], lost);
         var poorer = v with { Wizards = v.Wizards.Select(w => w.Seat == Borin ? w with { PlainPips = w.PlainPips - 1 } : w).ToArray() };

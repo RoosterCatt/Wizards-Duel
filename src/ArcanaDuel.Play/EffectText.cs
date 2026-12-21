@@ -59,6 +59,9 @@ public static class EffectText
                     Stat.Accuracy => new(Signed(e.Percent) + school + " accuracy",
                         $"Charm: the next {spell} this wizard tries is {Percent(e.Percent)} {more} likely to work, then it is used up.{treasure}",
                         IconKind.Charm, schools),
+                    Stat.Critical => new(Signed(e.Percent) + school + " critical",
+                        $"Charm: the next {hit} this wizard casts has {Percent(e.Percent)} {more} chance of a critical, then it is used up.{treasure}",
+                        IconKind.Charm, schools),
                     _ => new(Signed(e.Percent) + school + " pierce",
                         $"Charm: the next {hit} this wizard casts goes through {Percent(e.Percent)} {more} of shields and resist, then it is used up.{treasure}",
                         IconKind.Charm, schools),
@@ -154,11 +157,16 @@ public static class EffectText
                     label.Add($"{(e.Power ? "power pip" : "pip")} from rank {e.Amount}");
                     words.Add($"each spell of the other side that lands here and costs {e.Amount} pips or more gives a {(e.Power ? "power pip" : "pip")}");
                 }
-                string name = e.Kind == CombatantEffectKind.Form ? "Shadow form" : "Aura";
+                if (e.DoublePipEvery > 0)
+                {
+                    label.Add("double pips");
+                    words.Add(CardText.DoublePips(e.DoublePipEvery));
+                }
+                string name = e.Kind == CombatantEffectKind.Form ? "Shadow form" : e.Step > 0 ? $"Aura (step {e.Step})" : "Aura";
                 string left = $"{e.Remaining} more {Plural(e.Remaining, "round", "rounds")}";
                 // The sentence says it all; the label has to fit on a name plate.
                 string changes = label.Count > 2 ? $"{label[0]}, {label.Count - 1} more" : string.Join(", ", label);
-                return new(label.Count == 0 ? $"{name}, {rounds}" : $"{changes}, {rounds}",
+                return new(label.Count == 0 ? $"{(e.Kind == CombatantEffectKind.Form ? "Shadow form" : "Aura")}, {rounds}" : $"{changes}, {rounds}",
                     words.Count == 0 ? $"{name} for {left}." : $"{name} for {left}: {string.Join(", and ", words)}.",
                     e.Kind == CombatantEffectKind.Form ? IconKind.Shadow : IconKind.Aura, schools);
             }

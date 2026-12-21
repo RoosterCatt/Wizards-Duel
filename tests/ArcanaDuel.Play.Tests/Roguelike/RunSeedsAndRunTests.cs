@@ -52,7 +52,7 @@ public class RunSeedsAndRunTests
         Assert.Null(run.At);
         Assert.Empty(run.Done);
 
-        // No mana anywhere on the run (a ruling): the record has no member with that name.
-        Assert.DoesNotContain(typeof(Run).GetProperties(), p => p.Name.Contains("Mana", StringComparison.OrdinalIgnoreCase));
+        // Nothing said about mana is all of it (RunManaTests).
+        Assert.Null(run.Mana);
     }
 }

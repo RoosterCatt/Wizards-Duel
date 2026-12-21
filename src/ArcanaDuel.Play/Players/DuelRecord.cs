@@ -60,6 +60,9 @@ public sealed record DuelRecord
     /// Hard computers and people count (user, 0.8.4.1, item 4). Badges earned under the old rules stay (<see cref="Badges.FromBefore"/>).</summary>
     public int BadgeRules { get; init; }
 
+    /// <summary>[task 5.5] A boss fight played with "Boss cheats" off (<see cref="DuelPlan.BossCheats"/>): it earns no badge (<see cref="Badges.Counting"/>). false in every duel of before.</summary>
+    public bool BossCheatsOff { get; init; }
+
     /// <summary>What a later version of the game counted. All versions share the file, so it is written back as it was. A new count gets a
     /// field of its own here; a new value in one of the enums above would make older versions put the whole file aside.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
@@ -168,6 +171,7 @@ public sealed class DuelTally
             Rounds = over.Rounds,
             Spells = _spells,
             BadgeRules = 1,
+            BossCheatsOff = !_plan.BossCheats,
         };
     }
 }

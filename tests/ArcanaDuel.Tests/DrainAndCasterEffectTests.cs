@@ -50,7 +50,7 @@ public class DrainAndCasterEffectTests
     [Fact]
     public void A_drain_on_every_enemy_heals_for_each_hit_a_crit_counts_and_an_odd_half_rounds_up()
     {
-        // 335 to each of two: 167.5 rounds to 168, twice = 336. With a crit (roll 0.0 < 0.5): 670 each, 335 each = 670, but
+        // 335 to each of two: 167.5 rounds to 168, twice = 336. With a crit on both (one roll for the cast, 0.0 < 0.5): 670 each, 335 each = 670, but
         // only 500 was missing.
         var caster = Hurt();
         var result = Cast(caster, Drain(335, TargetMode.AllEnemies), [new Combatant("a", "life", 1000), new Combatant("b", "life", 1000)]);

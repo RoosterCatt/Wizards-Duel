@@ -116,7 +116,7 @@ public sealed partial class CoopF2ScreenTests
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(page, 1280, 720);
         var potion = Btn(page, "BazaarPotion");
-        Assert.Equal($"Full-health potion ({view.Shop!.Potion} gold)", potion.Content);
+        Assert.Equal($"Health and mana potion ({view.Shop!.Potion} gold)", potion.Content);
         Assert.True(potion.IsEnabled);
         // CONTROL: the potion bought (the view says so; Play also empties the shelf) shows no potion.
         var (bought, _, _) = PooledBazaar(6, 9000, potionBought: true);

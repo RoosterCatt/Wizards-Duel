@@ -36,7 +36,7 @@ public static class PageShots
         "tournament-drawn", "tournament-round", "tournament-finished-duel", "tournament-over",
         "tournament-team-lobby", "tournament-team-standings", "tournament-team-over", "modes-lobby32", "lobby-sitout32", "tournament-lobby32", "tournament-team-lobby32",
         "run-start", "run-start-new-player", "run-start-upgrades", "run-start-gear", "run-map-start", "run-map", "run-map-mid", "run-map-boss",
-        "run-map-backpack-gear-empty", "run-map-backpack-gear", "run-map-backpack-gear-hat", "run-gear-figures", "run-deck-editor-gear", "run-map-backpack-stats", "run-map-backpack-deck", "run-map-backpack-deck-empty", "run-map-backpack-settings", "run-map-backpack-save",
+        "run-map-backpack-gear-empty", "run-map-backpack-gear", "run-map-backpack-gear-hat", "run-gear-figures", "run-gear-kinds", "run-deck-editor-gear", "run-map-backpack-stats", "run-map-backpack-deck", "run-map-backpack-deck-empty", "run-map-backpack-settings", "run-map-backpack-save",
         "run-event-bazaar", "run-event-campfire", "run-event-chest", "run-event-bazaar-gear", "run-event-chest-open", "run-event-dungeon-prize", "run-event-dungeon-prize-picked", "run-event-mystery", "run-event-story", "run-event-story-told", "run-event-dungeon", "run-event-mystery-ambush", "run-event-mystery-team", "run-event-mystery-pvp", "run-event-mystery-miniboss", "run-event-dungeon-elite",
         "run-reward-pick", "run-reward-level", "run-reward-pack", "run-reward-none", "run-over", "run-over-paid", "run-floor-cleared",
         "rogue-lobby-alone-competitive", "rogue-lobby-alone-coop", "rogue-lobby-host-competitive", "rogue-lobby-guest-competitive", "rogue-lobby-host-coop",
@@ -104,7 +104,7 @@ public static class PageShots
         yield return ("schools", new SchoolsPage(WizardLevels.Default));
         yield return ("rules", new RulesPage(new GameRules()));
         // 0.8.4.1: the host's rules as a guest sees them in the lobby (read only), the boss page with a helper set, and the list of boss fights over the duel screen.
-        var sandbox = new GameRules { PvPSeconds = 45, PvESeconds = 0, FastPvP = true, Stats = new WizardStats { Health = 120, PowerPips = 5 } };
+        var sandbox = new GameRules { PvPSeconds = 45, PvESeconds = 0, FastPvP = true, Stats = new WizardStats { Health = 120, PowerPips = 5 }, BossCheats = false };     // task 5.5: the switch shown off
         yield return ("rules-read-only", new RulesPage(sandbox, readOnly: true));
         var statsReadOnly = new RulesPage(sandbox, readOnly: true);
         statsReadOnly.ShowTab(stats: true);

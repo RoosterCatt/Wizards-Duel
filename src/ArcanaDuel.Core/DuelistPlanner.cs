@@ -89,6 +89,12 @@ internal sealed class DuelistPlanner
         /// <summary>What absorbs still take. It is part of the health above.</summary>
         public double MyAbsorb { get; init; }
 
+        /// <summary>The mana left. null = it needs none.</summary>
+        public int? Mana { get; init; }
+
+        /// <summary>The mana that went into fizzles on the way here. The estimate counts it as if it were there still: nobody saves the last spell because it may fizzle.</summary>
+        public int Fizzled { get; init; }
+
         /// <summary>The power stored toward better pips.</summary>
         public double Stored { get; init; }
 
@@ -97,6 +103,9 @@ internal sealed class DuelistPlanner
 
         /// <summary>The schools this wizard's next spell of will be stopped.</summary>
         public string[] MyCounters { get; init; } = Array.Empty<string>();
+
+        /// <summary>The step of this wizard's aura (<see cref="AuraEffect.Step"/>). It is over with <see cref="AuraTurns"/>.</summary>
+        public int AuraStep { get; init; }
     }
 
     private readonly int _depth;
@@ -173,12 +182,12 @@ internal sealed class DuelistPlanner
             Copy(me.Pips), 0.5,
             target.Pips.PayableValue(true), enemies.Where(e => e != target).Sum(e => e.Pips.PayableValue(true)),
             target.StunnedRounds, target.StunBlocks > 0,
-            Mods(me, CombatantEffectKind.Blade, CombatantEffectKind.Weakness), Mods(me, CombatantEffectKind.Shield, CombatantEffectKind.Trap),
+            Mods(me, CombatantEffectKind.Blade, CombatantEffectKind.Weakness).Concat(Charms(me, Stat.Critical)).ToArray(), Mods(me, CombatantEffectKind.Shield, CombatantEffectKind.Trap),
             Mods(target, CombatantEffectKind.Blade, CombatantEffectKind.Weakness), Mods(target, CombatantEffectKind.Shield, CombatantEffectKind.Trap),
-            AimCharms(me), myOut, myIn, myAuraTurns, enemyOut, enemyIn, enemyAuraTurns, Global(_mainSchool) * Shape(me, _mainSchool), Global(target.SchoolId) * Shape(target, target.SchoolId),
+            Charms(me, Stat.Accuracy), myOut, myIn, myAuraTurns, enemyOut, enemyIn, enemyAuraTurns, Global(_mainSchool) * Shape(me, _mainSchool), Global(target.SchoolId) * Shape(target, target.SchoolId),
             0, me.Cards?.MainCount ?? 0)
         {
-            Stored = me.StoredPower, MyAbsorb = myAbsorb, EnemyCountered = Counters(target).Contains(target.SchoolId), MyCounters = Counters(me),
+            Mana = me.Mana, Stored = me.StoredPower, MyAbsorb = myAbsorb, EnemyCountered = Counters(target).Contains(target.SchoolId), MyCounters = Counters(me),
         };
     }
 
@@ -247,9 +256,10 @@ internal sealed class DuelistPlanner
             v = _others == 0 || landed.OthersHealth <= 0 ? Math.Pow(Patience, _depth - turns) : Estimate(EndTurn(landed));
         else v = Value(EndTurn(landed), turns - 1);
 
-        // A fizzle keeps the pips, the blades and (nearly) the card: only the turn and an aim charm are lost.
+        // A fizzle costs the mana and keeps the pips, the blades and (nearly) the card: only the turn and an aim charm are lost.
         if (accuracy >= 1.0) return v;
-        var fizzled = s with { MyAim = Without(s.MyAim, _options[i].Spell.SchoolId) };
+        int cost = Spell.ManaCost(SpellOf(i, s.Pips));
+        var fizzled = s with { Mana = s.Mana - cost, Fizzled = s.Fizzled + cost, MyAim = Without(s.MyAim, _options[i].Spell.SchoolId) };
         return accuracy * v + (1.0 - accuracy) * Value(EndTurn(fizzled), Math.Min(turns - 1, 1));
     }
 
@@ -258,6 +268,7 @@ internal sealed class DuelistPlanner
         if ((s.Used & (1 << _card[i])) != 0) return false;
         if (!s.Pips.CanAfford(_options[i].Spell)) return false;
         var spell = SpellOf(i, s.Pips);
+        if (ManaAfter(s, spell) < 0) return false;
         if (_rawDamage[i] > 0) return true;
         if (_takes[i] is { } t0 && (t0.MyWards.Any(w => w.Percent > 0) || t0.EnemyCharms.Any(w => w.Percent > 0) || t0.EnemyWards.Any(w => w.Percent < 0))) return true;
 
@@ -266,7 +277,8 @@ internal sealed class DuelistPlanner
         foreach (var e in spell.IsX ? spell.AllEffects : _effects[i])
             switch (e)
             {
-                case BladeEffect b when Fits(b.Schools, _mainSchool) && !Has(s.MyCharms, b.Percent, b.Schools, i): return true;
+                case BladeEffect b when Fits(b.Schools, _mainSchool) && !(b.PerCharm == 0.0 ? Has(s.MyCharms, b.Percent, b.Schools, i) : s.MyCharms.Any(m => m.SourceId == _options[i].SourceId)): return true;
+                case CharmEffect { Stat: Stat.Critical, Percent: > 0 } c when !atEnemy && Fits(c.Schools, _mainSchool) && !Has(s.MyCharms, c.Percent, c.Schools, i): return true;
                 case TrapEffect { OverTimeOnly: false } t when Fits(t.Schools, _mainSchool) && !Has(s.EnemyWards, t.Percent, t.Schools, i): return true;
                 case ShieldEffect d when _enemySchools.Any(x => Fits(d.Schools, x)) && !Has(s.MyWards, -d.Percent, d.Schools, i): return true;
                 case WeaknessEffect w when Fits(w.Schools, _enemy.SchoolId) && !Has(s.EnemyCharms, -w.Percent, w.Schools, i): return true;
@@ -303,7 +315,7 @@ internal sealed class DuelistPlanner
         var pips = Copy(s.Pips);
         var spell = SpellOf(i, pips);
         pips.TrySpend(spell);
-        var n = s with { Pips = pips, Used = _me.Cards is null ? s.Used : s.Used | (1 << _card[i]), MyAim = Without(s.MyAim, spell.SchoolId) };
+        var n = s with { Pips = pips, Mana = ManaAfter(s, spell), Used = _me.Cards is null ? s.Used : s.Used | (1 << _card[i]), MyAim = Without(s.MyAim, spell.SchoolId) };
         if (Array.IndexOf(n.MyCounters, spell.SchoolId) is var stopped and >= 0)
             return n with { MyCounters = n.MyCounters.Where((_, k) => k != stopped).ToArray() };
 
@@ -358,7 +370,8 @@ internal sealed class DuelistPlanner
         {
             case HealEffect h when onMe: return Healed(s, h.Amount);
             case HotEffect h when onMe: return Healed(s, h.Total);
-            case BladeEffect b when onMe: return s with { MyCharms = With(s.MyCharms, b.Percent, b.Schools, source) };
+            case BladeEffect b when onMe: return s with { MyCharms = With(s.MyCharms, b.With(s.MyCharms.Count(w => w.Percent > 0) + s.MyAim.Length), b.Schools, source) };
+            case CharmEffect { Stat: Stat.Critical, Percent: > 0 } c when onMe: return s with { MyCharms = With(s.MyCharms, c.Percent, c.Schools, source) };     // a critical doubles the hit: so much chance of it is worth a blade of so much
             case ShieldEffect d when onMe: return s with { MyWards = With(s.MyWards, -d.Percent, d.Schools, source) };
             case TrapEffect { OverTimeOnly: false } t when !onMe: return s with { EnemyWards = With(s.EnemyWards, t.Percent, t.Schools, source) };
             case WeaknessEffect w when !onMe: return s with { EnemyCharms = With(s.EnemyCharms, -w.Percent, w.Schools, source) };
@@ -396,8 +409,9 @@ internal sealed class DuelistPlanner
                 return s with
                 {
                     OutAura = 1.0 + Change(a.Modifiers, _mainSchool, incoming: false), InAura = Change(a.Modifiers, _enemy.SchoolId, incoming: true),
-                    AuraTurns = a.Rounds,
+                    AuraTurns = a.Rounds, AuraStep = a.Step,
                 };
+            case AuraStepEffect up when onMe && s.AuraTurns > 0 && up.After(s.AuraStep) is { } next: return Plain(s, next, onMe, source);
             case AuraEffect a:
                 return s with
                 {
@@ -440,6 +454,9 @@ internal sealed class DuelistPlanner
         int payable = pips.PayableValue(spell);
         return _x.TryGetValue((i, payable), out var known) ? known : _x[(i, payable)] = spell.ForPips(payable);
     }
+
+    /// <summary>The mana left once this is cast, below 0 when there is too little. An X card: as it is with its pips (<see cref="SpellOf"/>).</summary>
+    private static int? ManaAfter(in State s, Spell spell) => s.Mana - Spell.ManaCost(spell);
 
     /// <summary>The enemies spend their pips on a hit, then everyone gains a pip.</summary>
     private State EndTurn(in State s)
@@ -506,7 +523,7 @@ internal sealed class DuelistPlanner
         {
             double cards = s.DeckCards * _perDeckCard;
             for (int i = 0; i < _options.Length; i++)
-                if (_card[i] == i && (s.Used & (1 << i)) == 0) cards += _rawDamage[i];
+                if (_card[i] == i && (s.Used & (1 << i)) == 0 && !(ManaAfter(s, SpellOf(i, s.Pips)) + s.Fizzled < 0)) cards += _rawDamage[i];      // without the mana it is no attack
             stock = Math.Min(stock, cards * boost);
         }
 
@@ -522,8 +539,8 @@ internal sealed class DuelistPlanner
 
     // --- charms and wards (a Ward stands for both: a signed percent on some schools, from a source) ------------
 
-    private static Ward[] AimCharms(Combatant c) =>
-        c.Effects.Where(e => e.Kind == CombatantEffectKind.Charm && e.Stat == Stat.Accuracy && e.Percent > 0)
+    private static Ward[] Charms(Combatant c, Stat stat) =>
+        c.Effects.Where(e => e.Kind == CombatantEffectKind.Charm && e.Stat == stat && e.Percent > 0)
             .Select(e => Mod(e.Percent, e.Schools, e.FromTreasure ? e.SpellId + Combatant.TreasureSuffix : e.SpellId!)).ToArray();
 
     private double Accuracy(Spell s, Ward[] aim)

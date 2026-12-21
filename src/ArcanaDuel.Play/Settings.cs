@@ -38,6 +38,13 @@ public sealed record GameRules
 
     /// <summary>Show the post-duel report on the end screen (user, 0.8.4.1, item 10a). On by default; a Sandbox Option turns it off.</summary>
     public bool ShowBattleReport { get; init; } = true;
+
+    /// <summary>"Boss cheats" (spec 0.8.4.4, 5.1, OURS). On by default, also for a file of before. Off = no boss cheats in a boss fight (the challenge bosses and the bosses of the
+    /// Roguelike), and that duel or run earns no badge (<see cref="DuelRecord.BossCheatsOff"/>, <see cref="Roguelike.Run.CheatsOff"/>). Online the host's counts.</summary>
+    public bool BossCheats { get; init; } = true;
+
+    /// <summary>What a lobby says when the host has turned boss cheats off; null when they are on.</summary>
+    public string? CheatsOffWords => BossCheats ? null : "Boss cheats are off: the bosses do not cheat, and no badge is earned.";
 }
 
 /// <summary>
@@ -143,7 +150,7 @@ public sealed record Settings
             ["rules"] = new JsonObject
             {
                 ["pveSeconds"] = Rules.PvESeconds, ["pvpSeconds"] = Rules.PvPSeconds, ["fastPvp"] = Rules.FastPvP,
-                ["showBattleReport"] = Rules.ShowBattleReport, ["petPlaces"] = Rules.PetPlaces,
+                ["showBattleReport"] = Rules.ShowBattleReport, ["petPlaces"] = Rules.PetPlaces, ["bossCheats"] = Rules.BossCheats,
                 ["stats"] = new JsonObject(WizardStats.Sliders.Select(s => KeyValuePair.Create(Camel(s.Id), (JsonNode?)s.Get(Rules.Stats)))),
             },
             ["tournament"] = new JsonObject
@@ -256,6 +263,7 @@ public sealed record Settings
                 FastPvP = r.TryGetProperty("fastPvp", out var fast) && fast.ValueKind is JsonValueKind.True or JsonValueKind.False ? fast.GetBoolean() : game.FastPvP,
                 ShowBattleReport = r.TryGetProperty("showBattleReport", out var rep) && rep.ValueKind is JsonValueKind.True or JsonValueKind.False ? rep.GetBoolean() : game.ShowBattleReport,
                 PetPlaces = r.TryGetProperty("petPlaces", out var pets) && pets.ValueKind is JsonValueKind.True or JsonValueKind.False ? pets.GetBoolean() : game.PetPlaces,
+                BossCheats = Bool(r, "bossCheats") ?? game.BossCheats,
                 Stats = r.TryGetProperty("stats", out var st) && st.ValueKind == JsonValueKind.Object
                     ? WizardStats.Sliders.Aggregate(new WizardStats(), (s, slider) =>
                         Int(st, Camel(slider.Id)) is { } v && v >= slider.Min && v <= slider.Max ? slider.Set(s, v) : s)

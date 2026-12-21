@@ -108,12 +108,12 @@ public class CardLevelBoxTests
             }
         output.WriteLine("pierce covers the foot of the words on: " + string.Join(", ", covered.Distinct().Order()));
 
-        // Only the eight cards with the most words (all of them versions) cannot keep their words clear of the pierce box; the box covers their last line
-        // (the same eight as in the WPF game).
+        // Only the nine cards with the most words (eight versions and an item card) cannot keep their words clear of the pierce box; the box covers their last line
+        // (the same nine as in the WPF game).
         Assert.Equal(new[]
         {
             "fire.caldera-tortoise.b", "fire.hot-coal-forecast.b", "fire.rocket-nobody-ordered.b", "fire.rocket-with-a-delay.b",
-            "life.butterfly-effect.b", "life.gorilla-lost-the-crown.b", "life.wildbloom-burst.b", "balance.tie-dye-snake.b",
+            "life.butterfly-effect.b", "life.gorilla-lost-the-crown.b", "life.wildbloom-burst.b", "balance.tie-dye-snake.b", "item.myth.barbarian-between-meals",
         }.Order(), covered.Distinct().Order());
 
         // CONTROL: the number really is drawn (yellow pixels in the hexagon).

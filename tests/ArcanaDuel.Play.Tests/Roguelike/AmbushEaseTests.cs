@@ -38,9 +38,9 @@ public class AmbushEaseTests
     [Fact]
     public void A_plain_wizard_seat_is_eased_too()
     {
-        // Floor 2 has no enemies of its own in the card file, so its ambush seats plain wizards: the other branch of the build.
+        // Without enemies of its own in the card file (the pack without them; every floor has them since 0.8.4.4) an ambush seats plain wizards: the other branch of the build.
         var run = Runs.New(4242, "fire", 2, Pack);
-        var plan = RunDuels.ForMystery(run, Fx.Node(60, EventKind.Mystery, 7), Pack, new MysteryOutcome(MysteryKind.Ambush) { Enemies = 3 }).Plan;
+        var plan = RunDuels.ForMystery(run, Fx.Node(60, EventKind.Mystery, 7), Fx.NoEnemyContent, new MysteryOutcome(MysteryKind.Ambush) { Enemies = 3 }).Plan;
         Assert.All(plan.SideB, s => Assert.Null(s.Character));
         Assert.All(Build(plan).State.TeamB, c => Assert.True(c.SlowPips && c.Health == c.MaxHealth && c.MaxHealth < WizardLevels.Exact(c.SchoolId, 60).Health));
     }

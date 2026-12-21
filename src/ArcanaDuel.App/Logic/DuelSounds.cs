@@ -41,6 +41,7 @@ public static class DuelSounds
                 return new[] { new SoundCue(new SoundId(Sfx.RoundStart), 0.8), new SoundCue(new SoundId(Sfx.Blade), 0.7, 0, 0.15) };
             case DuelStep.RoundStarted: return One(Sfx.RoundStart, 0.8);
             case DuelStep.PipGained p: return At(p.Seat, p.IsPower ? Sfx.PowerPip : Sfx.Pip, 0.22);
+            case DuelStep.PipReturned p: return At(p.Seat, Sfx.Pip, 0.22);
             case DuelStep.PipTurned p: return At(p.Seat, p.School is null ? Sfx.PipTurned : Sfx.SchoolPip, 0.22);
             case DuelStep.ShadowPipGained p: return At(p.Seat, Sfx.ShadowPip, 0.4);
             case DuelStep.CardsDrawn { CardIds: not null } d:

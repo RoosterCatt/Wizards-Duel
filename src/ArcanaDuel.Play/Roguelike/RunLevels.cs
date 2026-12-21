@@ -24,6 +24,7 @@ public static class RunLevels
     /// from zero, at least 1 and at most the new maximum. Gives the new run and the levels newly reached, in order, so a screen can offer the
     /// cards of every level passed. [E10] <paramref name="levelUps"/> (null = <see cref="LevelUps.BuiltIn"/>, today's rules) adds its <see cref="LevelUps.HealPercent"/> of the new maximum health
     /// after each level-up (<see cref="HealOnLevel"/>), never above the maximum; <see cref="LevelUps.RewardEvery"/> is not used here (<see cref="RunRewards"/> reads it).
+    /// The mana grows by what the level chart adds (a full wizard stays full); no percent gives any.
     /// </summary>
     public static (Run Run, IReadOnlyList<int> LevelsReached) Gain(Run run, long xp, Boon? boon = null, LevelUps? levelUps = null)
     {
@@ -47,7 +48,7 @@ public static class RunLevels
             if (healPercent > 0) health = HealOnLevel(run.School, health, level, healPercent, run.GearHealth);
             reached.Add(level);
         }
-        return (run with { Level = level, Xp = held, Health = health }, reached);
+        return (run with { Level = level, Xp = held, Health = health, Mana = run.Mana + WizardLevels.Mana(level) - WizardLevels.Mana(run.Level) }, reached);
     }
 
     /// <summary>[E10] <paramref name="health"/> plus <paramref name="percent"/> of the maximum at <paramref name="level"/> (the school's <see cref="WizardLevels.Exact"/> health + gear), the share rounded half

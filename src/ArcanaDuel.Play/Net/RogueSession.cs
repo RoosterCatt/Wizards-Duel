@@ -94,7 +94,8 @@ public sealed class RogueSession
     /// in a STABLE order (it never changes for the run — a leaver stays in). Every player's run is built from the ONE shared seed on floor 1 (<see cref="Runs.New"/>), so
     /// every player walks the SAME map. Both the host and the guests call this with the same roster (read from the shared lobby state), so they build identical parties.
     /// </summary>
-    public static RogueSession StartCoop(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0)
+    /// <param name="cheatsOff">[task 5.5] The host's "Boss cheats" was off: every run of the party has <see cref="Run.CheatsOff"/>. The roster's computers all read it from the host's rules.</param>
+    public static RogueSession StartCoop(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0, bool cheatsOff = false)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(roster);
@@ -105,7 +106,7 @@ public sealed class RogueSession
         foreach (var (id, person, school) in roster)
         {
             string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
-            var run0 = Runs.New(seed, sch, 1, pack);
+            var run0 = Runs.New(seed, sch, 1, pack) with { CheatsOff = cheatsOff };
             session._party.Add(new Member { Id = id, Person = person ?? "", Run = run0 });
             // [F3/G1] Offer each player the deterministic start pack (RunRewards.StartPackOffer, seeded from the run seed), exactly as solo offers it at the run start. It is a flat pack
             // (IsPack, no kind choice); the party takes it like any reward through the Reward channel (RewardPackAll + destination, G13) before the first path vote. Null = the pack is empty.
@@ -160,9 +161,10 @@ public sealed class RogueSession
     {
         var me = MemberOf(myId).Run;
         var party = _party.Select(m => new RogueMember(m.Id, m.Person, m.Run.School, m.Run.Level, m.Run.Health,
-            RunGear.MaxHealth(m.Run), m.Run.Gold, Down: m.Run.Health <= 0, Left: m.Left)).ToArray();
+            RunGear.MaxHealth(m.Run), m.Run.Gold, Down: m.Run.Health <= 0, Left: m.Left, RunGear.ManaOf(m.Run, _pack), RunGear.MaxMana(m.Run, _pack))).ToArray();
         return new RogueView(Run, RoguelikeMode.Coop, me, party, Phase, Cleared)
         {
+            Mana = RunGear.ManaOf(me, _pack), MaxMana = RunGear.MaxMana(me, _pack),
             Rewards = _rewards.TryGetValue(myId, out var offers) ? offers : Array.Empty<RewardOffer>(),
             NodeKind = Phase == RoguePhase.AtNode ? _atKind : null,
             Shop = _shop.TryGetValue(myId, out var shop) ? shop.Stock : null,
@@ -340,6 +342,7 @@ public sealed class RogueSession
     /// <summary>
     /// Applies the outcome of the shared fight (host reads it from its own duel session and it travels so every computer applies the same). <paramref name="partyWon"/> is
     /// whether the party beat the enemies; <paramref name="endHealth"/> is each party member's health at the end of the fight, by lobby id (0 or below = knocked out).
+    /// <paramref name="endMana"/> is the mana left of each who spent some (<see cref="WizardView.ManaLeft"/>); who is not in it keeps the run's own. A knocked-out wizard keeps what it had left (ours).
     /// <list type="bullet">
     /// <item>The party LOST (a wipe, <see cref="RunCoop.PartyDown"/>): the run is over (the host deletes the save). Nothing is gained.</item>
     /// <item>The party WON: EVERY player gains a SOLO player's XP and gold and their own reward/level-up offers (<see cref="RunEvents.AfterDuel"/> with the
@@ -349,7 +352,7 @@ public sealed class RogueSession
     /// </list>
     /// Back to <see cref="RoguePhase.Choosing"/> for the next node (or <see cref="RoguePhase.Over"/>). Does nothing if the party is not fighting.
     /// </summary>
-    public void ApplyFightResult(bool partyWon, IReadOnlyDictionary<int, int> endHealth)
+    public void ApplyFightResult(bool partyWon, IReadOnlyDictionary<int, int> endHealth, IReadOnlyDictionary<int, int>? endMana = null)
     {
         ArgumentNullException.ThrowIfNull(endHealth);
         if (_fighting is not { } node) return;
@@ -381,7 +384,8 @@ public sealed class RogueSession
             // scaled by the extra enemies), but returns at RunCoop.ReturnHealth instead of its end health. A survivor carries its own end health. Both go through the one
             // solo AfterDuel, so a party of one stays byte-identical to solo and the node is finished on every player's run.
             int carried = end > 0 ? end : RunCoop.ReturnHealth(RunGear.MaxHealth(m.Run));
-            var step = RunEvents.AfterDuel(m.Run, node, won, eventXp, enemyXp, carried, boon: null, levelUps: PoolLevelUps);
+            var step = RunEvents.AfterDuel(m.Run, node, won, eventXp, enemyXp, carried, boon: null, levelUps: PoolLevelUps,
+                manaLeft: endMana is not null && endMana.TryGetValue(m.Id, out int mana) ? mana : null);
             m.Run = step.Run;
             // A plain fight offers this player its own seeded reward offers (W7); a dungeon fight does not offer per-fight (its card reward is the dungeon prize after the last fight), matching solo.
             if (_dungeonFight < 0 && RunRewards.For(node, step, _pack, PoolLevelUps) is { Count: > 0 } offers) _rewards[m.Id] = offers;

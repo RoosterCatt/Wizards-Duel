@@ -141,6 +141,7 @@ public static class CardSigns
             { Healing: > 0 } => $"+{e.Healing}{Gap}{{heal}}",
             { Blade: > 0 } => $"{Signed(e.Blade)}{Gap}{{blade}}",
             { Trap: > 0 } => $"{Signed(e.Trap)}{Gap}{{trap}}",
+            { Shield: > 0 } => $"{Signed(-e.Shield)}{Gap}{{shield}}",
             { Protects: not Protection.None } => Protects(e.Protects),
             { Cloaks: true } => Hides,
             { Delay: not Delay.None } => $"next turn, {CardText.When(e.Delay)} your card",
@@ -202,7 +203,7 @@ public static class CardSigns
                     run = CardText.RunLength(effects, i);
                     var signs = Enumerable.Range(i, run).Select(k => Sign(effects[k])).ToList();
                     string percent = Signed(CardText.Read(effect)) + (CardText.OnBalance(effect) is { } b ? $" ({Signed(b)} {{balance}})" : "") + (Wizard(effect) is { } whose ? $" {whose}" : "");
-                    lines.Add((signs.Distinct().Count() == 1 ? $"{percent}{Gap}{signs[0]}{(run > 1 ? $"{Gap}{Times}{run}" : "")}" : $"{percent}{Gap}{string.Join(" ", signs)}") + perPip);
+                    lines.Add((signs.Distinct().Count() == 1 ? $"{percent}{Gap}{signs[0]}{(run > 1 ? $"{Gap}{Times}{run}" : "")}" : $"{percent}{Gap}{string.Join(" ", signs)}") + perPip + (effect is BladeEffect { PerCharm: > 0 } grows ? $", {Signed(grows.PerCharm)} per{Gap}{{charm}} (at most {grows.MostCharms})" : ""));
                     break;
                 }
 
@@ -240,11 +241,22 @@ public static class CardSigns
 
                 // An aura card shows by its own sign that it is one.
                 case AuraEffect a:
-                    string gives = a.PipFromRank == 0 ? "" : $"+1{Gap}{(a.PowerFromRank ? "{powerpip}" : "{pip}")} per{Gap}{{enemy}}{Gap}{a.PipFromRank}+{{pip}}";
-                    lines.Add($"{(a.IsForm ? "{form}" + Gap : effects.Count == 1 && spell.Mode == mode && !OnEnemies(mode) ? "" : OnEnemies(mode) ? "{badaura}" + Gap : "{aura}" + Gap)}{Changes(a.Modifiers)}{gives} {Rounds(a.Rounds)}");
+                    lines.Add($"{(a.IsForm ? "{form}" + Gap : effects.Count == 1 && spell.Mode == mode && !OnEnemies(mode) ? "" : OnEnemies(mode) ? "{badaura}" + Gap : "{aura}" + Gap)}{Gives(a)}{(a.Step > 0 ? $" step{Gap}{a.Step}" : "")}");
                     break;
 
-                case GlobalEffect g: lines.Add((effects.Count == 1 && spell.Mode == mode && spell.CasterEffects.Count == 0 ? "" : "{global}" + Gap) + Changes(g.Modifiers)); break;
+                case AuraStepEffect up:
+                    foreach (var next in up.Steps) lines.Add($"{{aura}} step{Gap}{next.Step - 1}{Gap}→{Gap}{next.Step}: {Gives(next)}");
+                    break;
+
+                case CasterSchoolEffect by:
+                    foreach (var (schools, mine) in CardText.BySchool(by, e => string.Join("+", Say(e, spell, mode))))
+                        lines.Add($"{string.Concat(schools.Select(s => $"{{{s}}}"))}{Gap}→{Gap}{string.Join(" + ", Say(mine, spell, mode))}");
+                    break;
+
+                case GlobalEffect g:
+                    lines.Add((effects.Count == 1 && spell.Mode == mode && spell.CasterEffects.Count == 0 ? "" : "{global}" + Gap)
+                        + string.Join(", ", new[] { Changes(g.Modifiers), g.HitCap > 0 ? $"Hits at most {g.HitCap.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)}{Gap}{{damage}}" : "" }.Where(x => x.Length > 0)));
+                    break;
 
                 case PrismEffect p: lines.Add($"Convert {{{p.From}}}{{damage}} to{Gap}{{{p.To}}}{{damage}}{(p.IsCharm ? Gap + "{charm}" : "")}"); break;
                 case AbsorbEffect a:
@@ -267,11 +279,15 @@ public static class CardSigns
                 case LengthenEffect l: lines.Add($"Extend {Many(l.Count)}{(l.Heal ? "{hot}" : "{dot}")} +{l.Rounds}{{round}}"); break;
                 case PipsEffect p: lines.Add($"{(p.Count > 0 ? "+" : Minus)}{Math.Abs(p.Count)}{Gap}{Pip(p)}"); break;
                 case HealWardEffect w: lines.Add($"{Signed(w.Percent)}{Gap}{{heal}}{(w.Percent > 0 ? "{ward}" : "{crack}")}"); break;
-                case OpenBladesEffect o: lines.Add($"Turn {Many(o.Count)}{{schools}}{{blade}} to{Gap}{{blade}}"); break;
+                case OpenBladesEffect o: lines.Add($"Turn {Many(o.Count)}{(o.OtherSchoolOnly ? "other" + Gap : "")}{{schools}}{{blade}} to{Gap}{{blade}}{(o.Strength == 1.0 ? "" : $" at{Gap}{Percent(o.Strength)}")}"); break;
                 case LoseHealthEffect l: lines.Add($"{Minus}{Percent(l.Percent)}{Gap}{{heal}}"); break;
                 case StunEffect s: lines.Add($"Stun{Gap}{Rounds(s.Rounds)}"); break;
                 case StunBlockEffect b: lines.Add($"{Many(b.Count)}{{stunblock}}"); break;
                 case ReshuffleEffect: lines.Add("All cards back into your deck"); break;
+                case GiveCardEffect give: lines.Add($"Card: {give.Card?.Name ?? give.SpellId}"); break;
+                case LosePipsEffect: lines.Add($"Lose all{Gap}{{pip}}"); break;
+                case BreakShapeEffect: lines.Add("End polymorph"); break;
+                case RandomShapeEffect r: lines.Add($"Polymorph, 1 of {r.Of.Count}{Gap}{Rounds(r.Rounds)}"); break;
 
                 case DispelEffect d:
                 {
@@ -309,6 +325,16 @@ public static class CardSigns
                     lines.Add($"{((HotEffect)o.Of[0]).Each}{Gap}{{hot}} for {JoinOr(o.Of.Select(e => $"{((HotEffect)e).Ticks}").ToList())}{Gap}{{round}}");
                     break;
 
+                // The same blade for one school or another, perhaps twice; the same prism to one school or another: the marks of the schools once.
+                case OneOfEffect o when OneBlade(o) is { } blade:
+                    while (i + run < effects.Count && effects[i + run] is OneOfEffect next && OneBlade(next) == blade) run++;
+                    lines.Add($"{blade}{(run == 1 ? "" : $"{Gap}{Times}{run}")}");
+                    break;
+
+                case OneOfEffect o when o.Of.All(e => e is PrismEffect { IsCharm: false } p && p.From == ((PrismEffect)o.Of[0]).From):
+                    lines.Add($"Convert {{{((PrismEffect)o.Of[0]).From}}}{{damage}} to{Gap}{JoinOr(o.Of.Select(e => $"{{{((PrismEffect)e).To}}}").ToList())}{{damage}}");
+                    break;
+
                 case OneOfEffect o:
                 {
                     // "+15% {blade}, +45% {blade}": the sign they share is shown once.
@@ -341,6 +367,14 @@ public static class CardSigns
         return lines;
     }
 
+    /// <summary>"+40% {out}{damage}, every 2. {pip} ×2 (4{round})".</summary>
+    private static string Gives(AuraEffect a)
+    {
+        string pips = a.PipFromRank == 0 ? "" : $"+1{Gap}{(a.PowerFromRank ? "{powerpip}" : "{pip}")} per{Gap}{{enemy}}{Gap}{a.PipFromRank}+{{pip}}";
+        string twice = a.DoublePipEvery == 0 ? "" : $"{(a.Modifiers.Count > 0 ? ", " : "")}{Times}2{Gap}{{pip}} every{Gap}{a.DoublePipEvery}{Gap}{{pip}}";
+        return $"{Changes(a.Modifiers)}{pips}{twice} {Rounds(a.Rounds)}";
+    }
+
     private static string Number(DamageEffect d) => d.IsRange ? $"{d.Min}{EnDash}{d.Max}" : $"{d.Min}";
 
     private static string Hit(DamageEffect d, Spell spell) =>
@@ -351,7 +385,7 @@ public static class CardSigns
 
     private static string Rounds(int rounds) => $"({rounds}{{round}})";
     private static string Copies(int n) => n == 1 ? "" : $"{n}{Gap}{Times}{Gap}";
-    private static string Many(int n) => n == 1 ? "" : $"{n}{Gap}";
+    private static string Many(int n) => n == 1 ? "" : n >= CardText.All ? $"all{Gap}" : $"{n}{Gap}";
 
     private static string Pip(PipsEffect p) => p switch
     {
@@ -362,6 +396,11 @@ public static class CardSigns
         { School: PipsEffect.ChosenSchool } => "chosen {schools}{pip}",
         _ => $"{{{p.School}}}{{pip}}",
     };
+
+    /// <summary>"+45% {fire}, {ice} or any {blade}", when the ways are the same blade for different schools; else null.</summary>
+    private static string? OneBlade(OneOfEffect o) =>
+        o.Of[0] is BladeEffect first && o.Of.All(e => e is BladeEffect { Schools: null or { Count: <= 1 } } b && b.Percent == first.Percent)
+            ? $"{Signed(first.Percent)} {JoinOr(o.Of.Select(e => ((BladeEffect)e).Schools is [var school] ? School(school) : "any").ToList())}{Gap}{{blade}}" : null;
 
     private static string JoinOr(IReadOnlyList<string> parts) => $"{string.Join(", ", parts.Take(parts.Count - 1))} or {parts[^1]}";
 
@@ -424,6 +463,7 @@ public static class CardSigns
 
     private static string Trade(TradeEffect t, Spell spell, TargetMode mode)
     {
+        if (t.Needs.Count == 0 && !t.ToCaster) return string.Join(" + ", Say(t.Then, spell, mode));
         if (t.Needs.Count == 0) return $"{{self}}: {string.Join(" + ", Say(t.Then, spell, TargetMode.Self))}";
         var first = t.Needs[0];
         bool bring = t.Then.All(e => e is SummonEffect);      // who gets a minion goes without saying
@@ -454,6 +494,8 @@ public static class CardSigns
         string thing = Thing(n.What), whom = who ? Holder(n, mode, always: n.Taking == Taking.Nothing || n.What == Core.Thing.MinionRank) : "";
         return n switch
         {
+            // What hangs on everybody of a school (Mr. Last-Page's pages): its charms, wards and effects over time, whoever has them.
+            { What: Core.Thing.Hanging } => $"{(n.Count == 1 ? "" : $"{n.Count}+{Gap}")}{{{n.School}}}{{charm}}{{hex}}{{ward}}{{crack}}{{dot}}{{hot}}",
             { What: Core.Thing.MinionRank, Taking: Taking.Nothing, AtMost: false, Count: 1 } => "{minion}" + whom,
             { What: Core.Thing.Health } => $"{{heal}}{Gap}{(n.AtMost ? "≤" : "≥")}{Gap}{n.Count}%{(whom.Length > 0 ? Gap + whom : "")}",
             { AtMost: true, Count: 0 } => $"no{Gap}{thing}{whom}",

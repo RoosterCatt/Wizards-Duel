@@ -127,6 +127,20 @@ public sealed class RoguePoolTransferTests : IDisposable
         Assert.NotEqual(7, BuiltIn.Spell("death.three-day-flu").Level); // the built-in lane is the shipped 33, not the fixture's 7
     }
 
+    /// <summary>[0.8.4.4] The game's own pool file with the gear of levels 5 to 180 (2.6 MB, 70 chunks) reaches the other computer whole: the same pieces with the same numbers on both.</summary>
+    [Fact]
+    public async Task Coop_Transfer_CarriesTheWholeDefaultPool()
+    {
+        var bytes = SampleContent.DefaultRoguePoolBytes;
+        var (host, ben) = await Roguelike(RoguelikeMode.Coop);
+        Assert.Null(host.StartRoguelike(bytes, seed: 777));
+        await Until(() => host.RogueState is not null && ben.RogueState is not null, "both build a run session");
+        static string[] Said(ContentPack p) => p.Gear.Select(g => $"{g.Id} {g.Tier} {g.Level} " + string.Join(", ", GearText.Stats(g).Select(s => $"{s.Label} {s.Text}").Concat(g.ItemCards.Select(c => c.ToString())))).ToArray();
+        Assert.Equal(876 + 1289 + 4775, ben.RogueState!.Pack.Gear.Count);
+        Assert.Equal(Said(host.RogueState!.Pack), Said(ben.RogueState.Pack));
+        Assert.All(RoguePoolChunks.Make(1, bytes), c => Assert.True(c.ToLine().Length < Peer.MaxLine));
+    }
+
     // ============================================================ 2: divergence WITHOUT the transfer (the control that proves it is required) ============================================================
 
     /// <summary>Building each side from its OWN file yields DIFFERENT packs, which is why the host's bytes must travel. CONTROL: FixtureA and FixtureB move the same card to different lanes,

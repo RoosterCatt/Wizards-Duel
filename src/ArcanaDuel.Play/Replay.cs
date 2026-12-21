@@ -72,7 +72,7 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
         if (r is not { Version: not null, Stamp: not null, Title: not null, Plan: { } plan, Moves: not null }) return false;
         if (plan is not { SideA: { Count: >= 1 and <= DuelChoices.MaxSide }, SideB: { Count: >= 1 and <= DuelChoices.MaxSide } } || !Enum.IsDefined(plan.Format) || plan.Stats is { IsSane: false } || !plan.HasSaneTurns || !DuelSetup.HasCharacters(pack, plan)) return false;
         if (!plan.SideA.Concat(plan.SideB).All(s => s is not null && (s.School is null || DuelSetup.IsMainSchool(s.School))
-                && (s.Deck is null || (s.Deck.School == s.School && DeckRules.IsFine(pack, s.Deck))))) return false;
+                && (s.Deck is null || (s.Deck.School == s.School && DeckRules.IsFine(pack, s.Deck)))) || !plan.HasSaneStart) return false;
         if (r.ViewFrom.Team is not (0 or 1) || r.ViewFrom.Position < 0 || r.ViewFrom.Position >= (r.ViewFrom.Team == 0 ? plan.SideA : plan.SideB).Count) return false;
         return r.Moves.All(m => m is not null && (m.Gone || m.Choice is not null));
     }

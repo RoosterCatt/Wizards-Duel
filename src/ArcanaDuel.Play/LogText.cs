@@ -160,6 +160,10 @@ public static class LogText
                 Add(New().Who(p.Seat).Text(" gains a ").Add("shadow pip", LogRole.Emphasis).Text("."));
                 break;
 
+            case DuelStep.PipReturned p:
+                Add(New().Who(p.Seat).Text(" gets a pip back."));
+                break;
+
             case DuelStep.PactTurned p:
             {
                 var (one, many) = CardText.Name(p.What);
@@ -266,7 +270,8 @@ public static class LogText
         }
         if (c.Outcome == CastOutcome.Countered)
         {
-            add(make().Who(c.Caster).Text(" casts ").Spell(c.Spell, spell + treasure).Text(", and a dispel stops it. The pips are lost."));
+            bool paidMana = Mana(c.After, c.Caster) < Mana(c.Before, c.Caster);
+            add(make().Who(c.Caster).Text(" casts ").Spell(c.Spell, spell + treasure).Text($", and a dispel stops it. The pips {(paidMana ? "and the mana are" : "are")} lost."));
             return;
         }
         if (c.Outcome == CastOutcome.Rejected)
@@ -335,6 +340,8 @@ public static class LogText
             if (pips != 0) add(make().Who(hit.Target).Text($" {(pips > 0 ? "gets" : "loses")} {Math.Abs(pips)} {Plural(Math.Abs(pips), "pip", "pips")}."));
             int shadow = Shadow(c.After, hit.Target) - Shadow(c.Before, hit.Target) + (hit.Target == c.Caster && !c.Arrives ? c.Spell.ShadowPips : 0);
             if (shadow != 0) add(make().Who(hit.Target).Text($" {(shadow > 0 ? "gets" : "loses")} {Math.Abs(shadow)} shadow {Plural(Math.Abs(shadow), "pip", "pips")}."));
+            if (c.Spell.AllEffects.Any(e => e is RandomShapeEffect) && c.After.Wizards.FirstOrDefault(w => w.Seat == hit.Target)?.Shape is { } turned)
+                add(make().Who(hit.Target).Text($" is {Article(turned.Kind.Name)} for {turned.RoundsLeft} rounds: {turned.Kind.MaxHealth} health and other cards."));
             AddMinion(c, hit.Target, make, add);
             // The caster's own changes are worked out above from the two views (blades used up, wards put up by the card).
             if (hit.Target != c.Caster) AddChanges(hit.Target, hit.Gained, hit.Lost, make, add);
@@ -353,7 +360,7 @@ public static class LogText
         {
             var l = make().Text("For everyone now: ")
                 .Add(string.Join(", ", c.Spell.Effects.Concat(c.Spell.CasterEffects).OfType<GlobalEffect>()
-                    .SelectMany(g => ModifierText.Phrases(g.Modifiers))), LogRole.Emphasis).Text(".");
+                    .SelectMany(g => ModifierText.Phrases(g.Modifiers).Concat(g.HitCap > 0 ? new[] { $"no hit does more than {g.HitCap.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} damage" } : Array.Empty<string>()))), LogRole.Emphasis).Text(".");
             if (c.Before.Global is { } old && old.Id != global.Id) l.Text($" {old.Name} is over.");
             add(l);
         }
@@ -370,18 +377,21 @@ public static class LogText
         if (now.CastsLeft > was.CastsLeft) add(make().Who(seat).Text(" starts over."));
     }
 
+    /// <summary>The mana somebody has; null for whoever needs none.</summary>
+    private static int? Mana(DuelView view, Seat seat) => view.Wizards.FirstOrDefault(w => w.Seat == seat)?.Mana;
+
     private static int Shadow(DuelView view, Seat seat) => view.Wizards.FirstOrDefault(w => w.Seat == seat)?.ShadowPips ?? 0;
 
     private static string Article(string name) => $"{("AEIOU".Contains(name[0], StringComparison.Ordinal) ? "an" : "a")} {name}";
 
     private static int Count(DuelView view, Seat seat) => view.Wizards.FirstOrDefault(w => w.Seat == seat) is { } w ? w.AllPips : 0;
 
-    /// <summary>How many pips the caster had left when it had paid.</summary>
+    /// <summary>How many pips the caster had left when it had paid, with the one that came back: that has a line of its own.</summary>
     private static int Paid(DuelStep.Cast c)
     {
         if (c.Before.Wizards.FirstOrDefault(w => w.Seat == c.Caster)?.Pips is not { } pool) return 0;
         if (!c.Arrives) pool.TrySpend(c.Spell);
-        return pool.Count;
+        return pool.Count + (c.PipCameBack ? 1 : 0);
     }
 
     private static void AddChanges(Seat seat, IReadOnlyList<CombatantEffect> gained, IReadOnlyList<CombatantEffect> lost,

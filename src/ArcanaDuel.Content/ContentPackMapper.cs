@@ -26,6 +26,10 @@ internal static class ContentPackMapper
         var minions = (dto.Minions ?? Array.Empty<MinionDto?>()).Select(m => MapMinion(m!, id => minionSpells.Find(s => s.Id == id) ?? spells.First(s => s.Id == id))).ToList();
         var shapes = (dto.Shapes ?? Array.Empty<ShapeDto?>()).Select(s => MapShape(s!, id => minionSpells.Find(x => x.Id == id) ?? spells.First(x => x.Id == id))).ToList();
         var bossSpells = (dto.BossSpells ?? Array.Empty<SpellDto?>()).Select(MapSpell).ToList();
+        var given = spells.Concat(bossSpells).ToList();
+        Spell Given(string id) => given.First(s => s.Id == id);
+        spells = spells.Select(s => WithGiven(s, Given, shapes)).ToList();
+        bossSpells = bossSpells.Select(s => WithGiven(s, Given, shapes)).ToList();
         Spell CheatSpell(string id) => bossSpells.Find(s => s.Id == id) ?? spells.First(s => s.Id == id);
         return new ContentPack(
             dto.Id!,
@@ -106,6 +110,28 @@ internal static class ContentPackMapper
         }).ToList();
     }
 
+    /// <summary>Puts the cards a <see cref="GiveCardEffect"/> gives and the shapes of a <see cref="RandomShapeEffect"/> into a spell (boss cheats, 0.8.4.4).</summary>
+    private static Spell WithGiven(Spell spell, Func<string, Spell> card, IReadOnlyList<ShapeKind> shapes)
+    {
+        SpellEffect Filled(SpellEffect e) => e switch
+        {
+            GiveCardEffect g => g with { Card = card(g.SpellId) },
+            RandomShapeEffect r => r with { Of = r.Of.Select(k => shapes.First(x => x.Id == k.Id)).ToArray() },
+            OneOfEffect o => new OneOfEffect(o.Of.Select(Filled).ToArray()),
+            TradeEffect t => t with { Then = t.Then.Select(Filled).ToArray() },
+            _ => e,
+        };
+        static bool Has(SpellEffect e) => e is GiveCardEffect or RandomShapeEffect || e is OneOfEffect o && o.Of.Any(Has) || e is TradeEffect t && t.Then.Any(Has);
+        if (!spell.Effects.Concat(spell.CasterEffects).Concat(spell.Also.SelectMany(p => p.Effects)).Concat(spell.Better?.Effects ?? Array.Empty<SpellEffect>()).Any(Has)) return spell;
+        return spell with
+        {
+            Effects = spell.Effects.Select(Filled).ToArray(),
+            CasterEffects = spell.CasterEffects.Select(Filled).ToArray(),
+            Also = spell.Also.Select(p => p with { Effects = p.Effects.Select(Filled).ToArray() }).ToArray(),
+            Better = spell.Better is { } b ? b with { Effects = b.Effects.Select(Filled).ToArray() } : null,
+        };
+    }
+
     private static School MapSchool(SchoolDto? s) =>
         new(s!.Id!, s.Name!, s.Opposes, s.Kind is null ? SchoolKind.Primary : MapKind(s.Kind), s.Identity);
 
@@ -137,6 +163,8 @@ internal static class ContentPackMapper
             BaseDamageBoost = b.DamageBoost ?? 0.0,
             BaseHealingOut = b.HealingOut ?? 0.0,
             BaseHealingIn = b.HealingIn ?? 0.0,
+            BaseCritRating = b.CritRating ?? 0.0,
+            BaseBlockRating = b.BlockRating ?? 0.0,
             StunImmune = c.StunImmune ?? false,
             Unbeguilable = c.Unbeguilable ?? false,
             Cheats = (c.Cheats ?? Array.Empty<CheatDto?>()).Select(x => MapCheat(x!, spell)).ToList(),
@@ -153,7 +181,7 @@ internal static class ContentPackMapper
             ResistOverride = o?.Resist is { } ro ? new Dictionary<string, double>(ro) : null,
         };
         return new CharacterDef(c.Id!, build, c.Roguelike is { } r
-            ? new RoguelikeInfo(Enum.Parse<RoguelikeKind>(r.Kind!, ignoreCase: true), r.Arc!.Value, r.Xp!.Value, r.BandFrom ?? build.Level, r.BandTo ?? build.Level)
+            ? new RoguelikeInfo(Enum.Parse<RoguelikeKind>(r.Kind!, ignoreCase: true), r.Arc!.Value, r.Xp!.Value, r.BandFrom ?? build.Level, r.BandTo ?? build.Level, r.Looks, r.LastRows ?? false)
             : null);
     }
 
@@ -176,6 +204,13 @@ internal static class ContentPackMapper
         Change = c.Change is { } ch ? new CheatChange(ch.Factor ?? 1.0, ch.Schools?.Select(s => s!).ToArray()) { ToMe = ch.ToMe ?? false } : null,
         Says = c.Says,
         Once = c.Once ?? false,
+        Amount = c.Amount ?? 0,
+        CountPerWizard = c.CountPerWizard ?? 1,
+        MinEnemies = c.MinEnemies ?? 0,
+        SpellIds = c.Spells?.Select(s => s!).ToArray(),
+        OneOf = c.OneOf ?? false,
+        FromCounted = c.FromCounted ?? false,
+        StandIn = c.StandIn ?? 0,
     };
 
     private static EncounterDef MapEncounter(EncounterDto? e) => new(
@@ -194,6 +229,11 @@ internal static class ContentPackMapper
         string.Equals(kind, "ai", StringComparison.OrdinalIgnoreCase) ? ControllerKind.Ai
         : string.Equals(kind, "player", StringComparison.OrdinalIgnoreCase) ? ControllerKind.Player
         : throw new InvalidOperationException($"Unvalidated controller kind '{kind}'.");
+
+    /// <summary>[ours] The kind of a piece whose file says none: our crowns pieces of the pool (<c>custom.gear.&lt;pool&gt;-&lt;slot&gt;-c-l&lt;level&gt;</c>) are uncommon, all others common.
+    /// A pool file pushed from the website before 0.8.4.4 has no <c>tier</c>. The one place that reads a kind from an id; a <c>tier</c> in the file wins.</summary>
+    internal static GearTier TierById(string id) =>
+        System.Text.RegularExpressions.Regex.IsMatch(id, @"^custom\.gear\.[a-z]+-[a-z]+-c-l[0-9]+$") ? GearTier.Uncommon : GearTier.Common;
 
     internal static Gear MapGear(GearDto? g)
     {
@@ -232,6 +272,15 @@ internal static class ContentPackMapper
             CritBySchool = Copy(m?.CritBySchool),
             BlockBySchool = Copy(m?.BlockBySchool),
             PierceBySchool = Copy(m?.PierceBySchool),
+            CritRating = m?.CritRating ?? 0.0,
+            BlockRating = m?.BlockRating ?? 0.0,
+            CritRatingBySchool = Copy(m?.CritRatingBySchool),
+            BlockRatingBySchool = Copy(m?.BlockRatingBySchool),
+            StunResist = m?.StunResist ?? 0.0,
+            Archmastery = m?.Archmastery ?? 0.0,
+            ShadowRating = m?.ShadowRating ?? 0.0,
+            PipConversion = m?.PipConversion ?? 0.0,
+            PipConversionBySchool = Copy(m?.PipConversionBySchool),
             MaxMana = m?.MaxMana ?? 0,
             DeckSize = m?.DeckSize,
             MaxCopies = m?.MaxCopies,
@@ -243,6 +292,7 @@ internal static class ContentPackMapper
             SchoolOnly = g.SchoolOnly ?? false,
             Level = level,
             Look = g.Look ?? "",
+            Tier = ContentPackValidator.GearTiers.IndexOf(g.Tier ?? "") is var tier && tier >= 0 ? (GearTier)tier : TierById(g.Id!),
         };
     }
 
@@ -301,7 +351,7 @@ internal static class ContentPackMapper
         SchoolPips = s.SchoolPips?.ToArray() ?? Array.Empty<string>(),
         ShadowPips = s.ShadowPips ?? 0,
         VersionOf = s.VersionOf, Version = s.Version, UsedUp = s.UsedUp ?? false,
-        ItemOnly = s.ItemOnly ?? false, LooksLike = s.LooksLike,
+        ItemOnly = s.ItemOnly ?? false, LooksLike = s.LooksLike, Protects = MapProtection(s.Protects),
         Better = MapBetter(s.Better),
         Shares = s.Shares?.Select(x => new Share(x!.Effects!.Select(e => MapEffect(e!)).ToList())
             { CasterEffects = x.CasterEffects?.Select(e => MapEffect(e!)).ToList(), Better = MapBetter(x.Better) }).ToArray() ?? Array.Empty<Share>(),
@@ -313,8 +363,13 @@ internal static class ContentPackMapper
     private static IReadOnlyList<SpellPart> MapParts(IReadOnlyList<SpellPartDto?>? parts) =>
         (parts ?? Array.Empty<SpellPartDto?>()).Select(p => new SpellPart(MapMode(p!.TargetMode!), p.Effects!.Select(e => MapEffect(e!)).ToList()) { First = p.First ?? false }).ToList();
 
-    private static Need MapNeed(NeedDto? n) => new(Enum.Parse<Thing>(n!.What!, ignoreCase: true), n.Count ?? 1, n.On == "caster")
+    /// <summary>Of <c>hanging:&lt;school&gt;</c> in a need's <c>what</c>.</summary>
+    internal const string HangingPrefix = "hanging:";
+
+    private static Need MapNeed(NeedDto? n) => new(n!.What!.StartsWith(HangingPrefix, StringComparison.Ordinal) ? Thing.Hanging : Enum.Parse<Thing>(n.What, ignoreCase: true),
+        n.Count ?? 1, n.On == "caster")
     {
+        School = n.What.StartsWith(HangingPrefix, StringComparison.Ordinal) ? n.What[HangingPrefix.Length..] : null,
         OnEither = n.On == "either",
         Taking = n.Take is { } take ? Enum.Parse<Taking>(take, ignoreCase: true) : Taking.Them,
         AtMost = n.AtMost ?? false,
@@ -342,18 +397,25 @@ internal static class ContentPackMapper
     private static IReadOnlyList<DamageEffect> MapHits(IReadOnlyList<EffectDto?>? hits) =>
         hits is null ? Array.Empty<DamageEffect>() : hits.Select(e => (DamageEffect)MapEffect(e!)).ToArray();
 
+    private static Protection MapProtection(string? protects) => protects switch { "helpful" => Protection.Helpful, "harmful" => Protection.Harmful, _ => Protection.None };
+
     private static Hanging MapHanging(string kind) => Enum.Parse<Hanging>(kind, ignoreCase: true);
 
     private static Stat MapStat(string name) => Enum.Parse<Stat>(name, ignoreCase: true);
 
     private static Modifier MapModifier(ModifierDto? m) => new(MapStat(m!.Stat!), m.Percent!.Value, m.School, m.Incoming ?? false) { To = m.To };
 
+    private static AuraEffect MapAura(EffectDto e) => (e.Modifiers is not null || e.PipFromRank is not null
+        ? new AuraEffect((e.Modifiers ?? Array.Empty<ModifierDto?>()).Select(MapModifier).ToList(), e.Rounds!.Value)
+            { IsForm = e.Form ?? false, PipFromRank = e.PipFromRank ?? 0, PowerFromRank = e.Power ?? false }
+        : new AuraEffect(e.OutgoingPercent!.Value, e.IncomingPercent!.Value, e.Rounds!.Value)) with { Step = e.Step ?? 0, DoublePipEvery = e.DoublePipEvery ?? 0 };
+
     private static SpellEffect MapEffect(EffectDto e) => e.Type switch
     {
         "damage" => (e.Min is { } lo ? new DamageEffect(lo, e.Max!.Value) : new DamageEffect(e.Amount!.Value))
             with { DrainPercent = e.Drain ?? 0.0, School = e.School, Or = MapHits(e.Or), Backfires = e.Backfires ?? 0.0, PerTargetPip = e.PerTargetPip ?? false },
         "heal" => new HealEffect(e.Amount!.Value),
-        "blade" => new BladeEffect(e.Percent!.Value, MapSchools(e.Schools)),
+        "blade" => new BladeEffect(e.Percent!.Value, MapSchools(e.Schools)) { PerCharm = e.PerCharm ?? 0.0, MostCharms = e.MostCharms ?? 0 },
         "weakness" => new WeaknessEffect(e.Percent!.Value, MapSchools(e.Schools)) { OnBalance = e.OnBalance },
         "shield" => new ShieldEffect(e.Percent!.Value, MapSchools(e.Schools)) { OnBalance = e.OnBalance },
         "trap" => new TrapEffect(e.Percent!.Value, MapSchools(e.Schools)) { OverTimeOnly = e.OverTimeOnly ?? false },
@@ -361,11 +423,10 @@ internal static class ContentPackMapper
         "dot" => (e.Total is { } all ? DotEffect.Over(all, e.Ticks!.Value) : new DotEffect(e.PerTick!.Value, e.Ticks!.Value))
             with { School = e.School, AtEnd = e.AtEnd ?? false },
         "hot" => e.Total is { } sum ? HotEffect.Over(sum, e.Ticks!.Value) : new HotEffect(e.PerTick!.Value, e.Ticks!.Value),
-        "aura" => e.Modifiers is not null || e.PipFromRank is not null
-            ? new AuraEffect((e.Modifiers ?? Array.Empty<ModifierDto?>()).Select(MapModifier).ToList(), e.Rounds!.Value)
-                { IsForm = e.Form ?? false, PipFromRank = e.PipFromRank ?? 0, PowerFromRank = e.Power ?? false }
-            : new AuraEffect(e.OutgoingPercent!.Value, e.IncomingPercent!.Value, e.Rounds!.Value),
-        "global" => new GlobalEffect(e.Modifiers!.Select(MapModifier).ToList()),
+        "aura" => MapAura(e),
+        "auraStep" => new AuraStepEffect(e.Steps!.Select(s => MapAura(s!)).ToList()),
+        "casterSchool" => new CasterSchoolEffect(e.BySchool!.ToDictionary(s => s.Key, s => (IReadOnlyList<SpellEffect>)s.Value!.Select(x => MapEffect(x!)).ToList())),
+        "global" => new GlobalEffect(e.Modifiers!.Select(MapModifier).ToList()) { HitCap = e.HitCap ?? 0 },
         "dispel" => new DispelEffect(e.Kind switch
         {
             "charm" => DispelKind.Charm,
@@ -389,12 +450,12 @@ internal static class ContentPackMapper
         "lengthen" => new LengthenEffect(e.Kind == "heal", e.Count ?? 1, e.Rounds ?? 1),
         "enchant" when e.Enchant is { } n => new EnchantEffect
         {
-            Damage = n.Damage ?? 0, Healing = n.Healing ?? 0, Accuracy = n.Accuracy ?? 0.0, Pierce = n.Pierce ?? 0.0, Blade = n.Blade ?? 0.0, Trap = n.Trap ?? 0.0,
-            Protects = n.Protects switch { "helpful" => Protection.Helpful, "harmful" => Protection.Harmful, _ => Protection.None }, Cloaks = n.Cloaks ?? false,
+            Damage = n.Damage ?? 0, Healing = n.Healing ?? 0, Accuracy = n.Accuracy ?? 0.0, Pierce = n.Pierce ?? 0.0, Blade = n.Blade ?? 0.0, Trap = n.Trap ?? 0.0, Shield = n.Shield ?? 0.0,
+            Protects = MapProtection(n.Protects), Cloaks = n.Cloaks ?? false,
             Delay = n.Delay switch { "before" => Delay.Before, "after" => Delay.After, _ => Delay.None }, MorePips = n.MorePips ?? 0,
             From = n.From, Into = n.Into is null ? null : MapSpell(n.Into),
         },
-        "openBlades" => new OpenBladesEffect(e.Count ?? 1),
+        "openBlades" => new OpenBladesEffect(e.Count ?? 1) { Strength = e.Strength ?? 1.0, OtherSchoolOnly = e.OtherSchool ?? false },
         "loseHealth" => new LoseHealthEffect(e.Percent!.Value),
         "oneOf" => new OneOfEffect(e.Of!.Select(o => MapEffect(o!)).ToList()),
         "trade" => new TradeEffect(e.Needs!.Select(MapNeed).ToList(), e.Times ?? 1, e.Then!.Select(t => MapEffect(t!)).ToList()) { ToCaster = e.ToCaster ?? false, SplitsAt = e.SplitsAt ?? 0 },
@@ -413,6 +474,10 @@ internal static class ContentPackMapper
         "guardian" => new GuardianEffect(e.Percent!.Value),
         "absorbToBlade" => new AbsorbToBladeEffect(e.Percent!.Value, e.School!),
         "polymorph" => new ShapeEffect(new ShapeKind(e.Shape!, "", "", 1, Array.Empty<Spell>()), e.Rounds!.Value),      // filled in at the end
+        "giveCard" => new GiveCardEffect(e.Spell!),                                                                       // the card is filled in at the end
+        "losePips" => new LosePipsEffect(),
+        "breakShape" => new BreakShapeEffect(),
+        "randomShape" => new RandomShapeEffect(e.Shapes!.Select(id => new ShapeKind(id!, "", "", 1, Array.Empty<Spell>())).ToArray(), e.Rounds!.Value),   // filled in at the end
         _ => throw new InvalidOperationException($"Unvalidated effect type '{e.Type}'."),
     };
 }

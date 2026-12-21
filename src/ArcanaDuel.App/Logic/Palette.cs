@@ -51,6 +51,15 @@ public static class Palette
     public static string SchoolColour(string? id) =>
         id is not null && (SchoolColours.TryGetValue(id, out var c) || CardColours.TryGetValue(id, out c)) ? c : Neutral;
 
+    /// <summary>The frame of a piece of gear by its kind (user 2026-12-18): grey, green, blue, gold.</summary>
+    public static string TierColour(Core.GearTier tier) => tier switch
+    {
+        Core.GearTier.Common => "#aab4b6",
+        Core.GearTier.Uncommon => "#4fcb57",
+        Core.GearTier.Rare => "#459cff",
+        _ => "#ffb81c",
+    };
+
     /// <summary>True for a school with a colour and a sign of its own.</summary>
     public static bool IsKnownSchool(string? id) => IsMainSchool(id) || (id is not null && CardColours.ContainsKey(id));
 

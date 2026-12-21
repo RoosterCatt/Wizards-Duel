@@ -143,7 +143,7 @@ internal sealed partial class MainWindow
             string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
             _upgrades = page.Upgrades;
             var fresh = Runs.New(seed, actualSchool, floor, RunPack);
-            _run = fresh with { Gold = fresh.Gold + _upgrades.Gold };
+            _run = fresh with { Gold = fresh.Gold + _upgrades.Gold, CheatsOff = !_settings.Rules.BossCheats };     // [task 5.5] the run keeps what it starts with
             ShowStartGear();
         };
         Content = page;
@@ -300,7 +300,7 @@ internal sealed partial class MainWindow
             if (ended) return;
             ended = true;
             _runFlee = null;
-            var step = RunEvents.AfterDuel(run(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.Health, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn);
+            var step = RunEvents.AfterDuel(run(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.Health, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn, over.After.Player.ManaLeft);
             done(step);
         }
         duel.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };
@@ -373,12 +373,12 @@ internal sealed partial class MainWindow
     {
         var run = _run!;
         string name = _player!.Name;
-        if (cleared) _player = _players.SetRogueFloors(_player, run.Arc, out _);
+        if (cleared) _player = _players.SetRogueFloors(_player, run.Arc, out _, forBadges: !run.CheatsOff);
         _player = _players.Add(_player, RunRecord.Of(run, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         _run = cleared ? Runs.NextFloor(run) : null;
         bool saved = _run is null || SaveRun();
         if (_run is null) RogueStore.Delete(name);
-        var page = new RunOverPage(run, cleared, _players.Find(name)?.RogueFloorsCleared ?? _player.RogueFloorsCleared, _player, _run);
+        var page = new RunOverPage(run, cleared, _players.Find(name)?.RogueFloorsCleared ?? _player.RogueFloorsCleared, _player, _run, RunPack);
         page.Continued += () => ShowRunMap();
         page.Closed += ShowModes;
         Content = page;

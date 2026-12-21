@@ -56,10 +56,10 @@ internal static class RunParts
     }
 
     /// <summary>[P4.2] The picture of a piece of gear, <paramref name="width"/> wide (the 120 x 90 frame of the card pictures): its look is made from its id, slot and school
-    /// (<see cref="GearPictures.PartsOf"/>) and drawn by <see cref="Doodles.GearFor"/>. Its automation id is <c>GearPicture_&lt;id&gt;</c>. Every place a piece of gear shows uses this.</summary>
+    /// (<see cref="GearPictures.PartsOf"/>) and drawn by <see cref="Doodles.GearFor"/>. Its automation id is <c>GearPicture_&lt;id&gt;</c>. Its frame has the colour of the kind (<see cref="Palette.TierColour"/>). Every place a piece of gear shows uses this.</summary>
     public static CardPicture GearIcon(Gear piece, double width)
     {
-        var picture = new CardPicture { Width = width, Height = width * Doodles.FrameHeight / Doodles.FrameWidth, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        var picture = new CardPicture { Width = width, Height = width * Doodles.FrameHeight / Doodles.FrameWidth, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, Rim = Theme.Brush(Palette.TierColour(piece.Tier)) };
         picture.Set(Doodles.GearFor(GearPictures.PartsOf(piece)));
         System.Windows.Automation.AutomationProperties.SetAutomationId(picture, $"GearPicture_{piece.Id}");
         return picture;
@@ -70,8 +70,8 @@ internal static class RunParts
     public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1, bool tip = false)
     {
         var stack = new StackPanel();
-        // [P4.2] The picture stands beside the name. The bazaar's tile (one stat line, a button) has no height to spare, and a narrower name wraps to another line: its picture stands beside the button.
-        bool compact = lines <= 1 && button is not null;
+        // [P4.2] The picture stands beside the name. The tiles of the bazaar and of a dungeon's prize (one or two lines, a button) have no height to spare, and a narrower name wraps to another line: their picture stands beside the button.
+        bool compact = lines <= 2 && button is not null;
         var name = PageParts.Text(tip ? GearTipLayout.TipName(piece.Name) : piece.Name, 16 * text, Palette.Paper, 1, bold: true).With(t => t.TextWrapping = TextWrapping.Wrap);
         if (compact) stack.Children.Add(name);
         else
@@ -83,7 +83,7 @@ internal static class RunParts
             stack.Children.Add(head);
         }
         string school = piece.SchoolOnly ? $"{Palette.SchoolName(piece.School)} only" : "any school";
-        stack.Children.Add(PageParts.Text($"{GearText.SlotName(piece.Slot)}, level {piece.Level}, {school}", 13 * text, PageParts.Quiet, 3));
+        stack.Children.Add(PageParts.Text($"{(tip ? GearText.KindAndSlot(piece) : GearText.SlotName(piece.Slot))}, level {piece.Level}, {school}", 13 * text, PageParts.Quiet, 3));
         var rows = GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").ToList();
         if (GearText.DeckLine(piece) is { } deck) rows.Add(deck);
         rows.AddRange(GearText.Cards(piece, pack).Select(c => $"Item card: {c}"));
@@ -104,8 +104,8 @@ internal static class RunParts
         }
         var tile = new StickerBorder
         {
-            Child = stack, Width = width, Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(4), CornerRadius = new CornerRadius(10),
-            Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
+            Child = stack, Width = width, Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(4), CornerRadius = new CornerRadius(10),
+            Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush(Palette.TierColour(piece.Tier)), BorderThickness = new Thickness(3),
         };
         System.Windows.Automation.AutomationProperties.SetAutomationId(tile, $"Gear_{piece.Id}");
         return tile;
@@ -192,8 +192,8 @@ internal static class RunParts
         };
     }
 
-    /// <summary>The wizard's standing as a block: level, a health bar, health and gold.</summary>
-    public static StackPanel Wizard(Run run, double width)
+    /// <summary>The wizard's standing as a block: level, a health bar, health, mana (<see cref="RunWords"/>) and gold.</summary>
+    public static StackPanel Wizard(Run run, double width, string mana)
     {
         int max = MaxHealth(run);
         var stack = new StackPanel { Width = width, HorizontalAlignment = HorizontalAlignment.Center };
@@ -208,20 +208,21 @@ internal static class RunParts
         });
         stack.Children.Add(bar);
         stack.Children.Add(PageParts.Text($"Health {run.Health} of {max}", 19, Palette.Paper, 2));
+        stack.Children.Add(PageParts.Text(mana, 19, Palette.Paper, 2));
         stack.Children.Add(PageParts.Text($"{run.Gold} gold", 21, Palette.Gold, 0, bold: true));
         return stack;
     }
 
     /// <summary>The usual event board: the event's drawing large on the left with the wizard under it, and on the right the <paramref name="title"/>, a <paramref name="lead"/> line,
     /// the <paramref name="content"/> (in the middle) and the <paramref name="actions"/> (at the bottom).</summary>
-    public static Viewbox Standard(Run? run, EventKind kind, string title, string? lead, UIElement content, UIElement? actions = null, string? school = null, bool dim = false, VerticalAlignment place = VerticalAlignment.Center)
+    public static Viewbox Standard(Run? run, ContentPack? pack, EventKind kind, string title, string? lead, UIElement content, UIElement? actions = null, string? school = null, bool dim = false, VerticalAlignment place = VerticalAlignment.Center)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(390) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 28, 0) };
         left.Children.Add(Picture(kind, run?.School ?? school ?? "fire", 360, dim).With(p => { p.HorizontalAlignment = HorizontalAlignment.Center; p.Margin = new Thickness(0, 0, 0, 20); }));
-        if (run is not null) left.Children.Add(Wizard(run, 330));
+        if (run is not null) left.Children.Add(Wizard(run, 330, Mana(run, pack)));
         grid.Children.Add(left);
 
         var right = new Grid();
@@ -271,8 +272,9 @@ internal static class RunParts
         double pw = slim ? 64 : width - 28, ph = pw * Doodles.FrameHeight / Doodles.FrameWidth;
         var stack = new StackPanel();
         UIElement picture;
-        if (seat.CharacterId is { } character && Doodles.Has(character))
-            picture = new CardPicture { Width = pw, Height = ph }.With(p => p.Set(Doodles.For(character, Palette.SchoolColour(seat.School))));
+        string? drawing = seat.CharacterId is { } character ? new[] { RunFoes.DrawingOf(character, seat.Looks), character }.FirstOrDefault(Doodles.Has) : null;
+        if (drawing is not null)
+            picture = new CardPicture { Width = pw, Height = ph }.With(p => p.Set(Doodles.For(drawing, Palette.SchoolColour(seat.School))));
         else
             picture = new Grid { Width = pw, Height = ph, Children = { CardBrowser.SchoolMark(seat.School, ph * 0.86).With(m => { m.Margin = new Thickness(0); m.HorizontalAlignment = HorizontalAlignment.Center; }) } };
         string name = NameOf(seat);
@@ -361,8 +363,13 @@ internal static class RunParts
         return box;
     }
 
-    /// <summary>"Level 12, health 500 of 600, 40 gold".</summary>
-    public static string Standing(Run run) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {run.Gold} gold";
+    /// <summary>"Level 12, health 500 of 600, mana 80 of 120, 40 gold".</summary>
+    public static string Standing(Run run, ContentPack? pack) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {SmallMana(run, pack)}, {run.Gold} gold";
+
+    /// <summary>"Mana 80 of 120"; without a pack the gear of the card file counts.</summary>
+    public static string Mana(Run run, ContentPack? pack) => RunWords.Mana(run, pack ?? SampleContent.StarterPack);
+    /// <summary>The same in the middle of a line.</summary>
+    public static string SmallMana(Run run, ContentPack? pack) => "m" + Mana(run, pack)[1..];
 
     public static TextBlock Words(string text, double size = 17, string colour = Palette.Paper, double bottom = 8) =>
         PageParts.Text(text, size, colour, bottom).With(t => t.TextWrapping = TextWrapping.Wrap);

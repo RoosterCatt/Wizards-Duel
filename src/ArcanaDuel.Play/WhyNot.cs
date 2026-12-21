@@ -14,6 +14,7 @@ public static class WhyNot
     public const string YouAreDown = "You are down";
     public const string NotInHand = "That card is not in your hand";
     public const string NotEnoughPips = "Not enough pips";
+    public const string NotEnoughMana = "Not enough mana";
     public const string NoTarget = "No one to aim at";
     public const string NoTeammate = "You have no teammate for it";
     public const string NoMinion = "You have no minion";
@@ -35,7 +36,7 @@ public static class WhyNot
         if (card is null) return NotInHand;
         if (card.Spell.IsEnchant) return Enchanting.Fits(view, cardId).Count == 0 ? NoCardForIt : null;
         if (card.OnlyForFusing) return OnlyForFusing;
-        if (!card.CanPay) return NotEnoughPips;
+        if (!card.CanPay) return card.TooLittleMana ? NotEnoughMana : NotEnoughPips;
         if (card.Spell.OnlySummons && !view.HasPlaceFor(view.Player.Seat)) return NoPlace;
         var options = Targeting.For(view, card);
         if (card.Spell.Mode == TargetMode.OwnMinion && options.Affected.Count == 0 && options.Choices.Count == 0) return NoMinion;   // several: a choice (item 8)

@@ -156,4 +156,9 @@ public sealed record CombatantEffect(
 
     /// <summary>That spell was a treasure card, which counts as a different source.</summary>
     public bool FromTreasure { get; init; }
+
+    /// <summary>Aura only: <see cref="AuraEffect.Step"/>, <see cref="AuraEffect.DoublePipEvery"/>, and how many pips of a round were counted for the second.</summary>
+    public int Step { get; init; }
+    public int DoublePipEvery { get; init; }
+    public int PipsSeen { get; init; }
 }

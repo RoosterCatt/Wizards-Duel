@@ -57,7 +57,7 @@ public static class RunCoop
 
     /// <summary>
     /// How many seats a co-op BOSS fight seats in total: the boss's own seats (<paramref name="bossBaseSeats"/> — the boss and its elite,
-    /// <see cref="RunEnemies.BossSeats(ContentPack, Arc)"/>, which is 2 in Arc 1) plus ONE regular enemy per extra wizard, capped at <see cref="MaxEnemies"/>.
+    /// <see cref="RunEnemies.BossSeats(ContentPack, Arc, int)"/> against one wizard, which is 2 in Arcs 1 and 2, 1 in Arcs 3 to 5) plus ONE regular enemy per extra wizard, capped at <see cref="MaxEnemies"/>.
     /// A party of one seats exactly the boss and its elite, as solo. The extras are rolled like ordinary regular enemies, seated beside the boss.
     /// </summary>
     public static int BossSeatCount(int bossBaseSeats, int partySize)
@@ -88,7 +88,7 @@ public static class RunCoop
 
         // A boss node with the floor's boss characters: the boss and its elite, plus the extra regulars. (A floor without boss content falls through to
         // an ordinary scaled fight, exactly as RunDuels.Duel routes a content-less boss node to Against.)
-        if (node.Kind == EventKind.Boss && RunEnemies.BossSeats(pack, Arcs.For(shared.Arc)) is { } bossIds)
+        if (node.Kind == EventKind.Boss && RunEnemies.BossSeats(pack, Arcs.For(shared.Arc), party.Count) is { } bossIds)
             return CoopBoss(shared, node, pack, bossIds, sideA, party.Count);
 
         // [W3-q2] A PvPDuel node is an equal match: solo seats the player's side size (1) plain opponent in PvPAlternating (RunDuels.Duel). Co-op seats the
@@ -108,7 +108,8 @@ public static class RunCoop
         // The boss and its elite are content seats (their deck capped to the node level), boss first; its elite flag is false, every seat beside it is an elite.
         var sideB = bossIds.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level, ReshuffleWhenEmpty = true }).ToList();     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
         var elite = bossIds.Select((_, i) => i > 0).ToList();
-        int extras = BossSeatCount(bossIds.Count, partySize) - bossIds.Count;
+        // The extras fill up to the count the boss's seats against ONE wizard give (task 5.4: the queen's forms that come for more wizards take their places).
+        int extras = Math.Max(0, BossSeatCount(RunEnemies.BossSeats(Arcs.For(shared.Arc), 1).Count, partySize) - bossIds.Count);
         if (extras > 0)
         {
             // The extra regulars seated beside the boss, rolled like ordinary regular enemies, at the seat indices PAST the boss and its elite (so their
@@ -117,7 +118,7 @@ public static class RunCoop
             sideB.AddRange(extraSeats);
             elite.AddRange(extraElite);
         }
-        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
+        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, BossCheats = !shared.CheatsOff };
         return new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite.ToArray());
     }
 
@@ -203,7 +204,7 @@ public static class RunCoop
         };
     }
 
-    /// <summary>One party player's side-A seat, built from their own run exactly as the solo player's seat is (school, carried health, exact level, worn gear
+    /// <summary>One party player's side-A seat, built from their own run exactly as the solo player's seat is (school, carried health and mana, exact level, worn gear
     /// and their own deck), but with their own <see cref="CoopPlayer.Person"/> and NO boon gear (co-op uses no boons). <see cref="SeatPlan.ExtraStartingPips"/>
     /// stays 0 (co-op has no ambush) so, with an empty person, it is identical to a solo Duel seat.</summary>
     private static SeatPlan PlayerSeat(CoopPlayer player, ContentPack pack)
@@ -214,6 +215,7 @@ public static class RunCoop
             Deck = Runs.DeckForPack(run, pack),
             Level = run.Level,
             StartHealth = run.Health,
+            StartMana = run.Mana,
             GearIds = RunGear.WornIds(run, pack),
             ItemCardsOff = RunGear.ItemsOff(run),
         };

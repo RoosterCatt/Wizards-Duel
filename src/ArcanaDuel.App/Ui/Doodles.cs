@@ -317,6 +317,9 @@ internal sealed class CardPicture : FrameworkElement
 
     public CardPicture() => IsHitTestVisible = false;
 
+    /// <summary>A frame round the picture (the kind of a piece of gear); null = none. Set before it is shown.</summary>
+    public Brush? Rim { get; init; }
+
     public void Set(Drawing doodle)
     {
         _doodle = doodle;
@@ -331,5 +334,7 @@ internal sealed class CardPicture : FrameworkElement
         dc.PushTransform(new MatrixTransform(s, 0, 0, s, (w - s * Doodles.FrameWidth) / 2, (h - s * Doodles.FrameHeight) / 2));
         dc.DrawDrawing(_doodle);
         dc.Pop();
+        double t = Math.Max(2, w * 0.045);
+        if (Rim is not null) dc.DrawRoundedRectangle(null, new Pen(Rim, t), new Rect(t / 2, t / 2, w - t, h - t), w * 0.09, w * 0.09);
     }
 }

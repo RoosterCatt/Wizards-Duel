@@ -66,14 +66,14 @@ public sealed class RogueCoopFightTests : IDisposable
     /// <summary>The end state both computers see (per-seat health on both teams); the same string means the very same duel ended.</summary>
     private static string EndSig(DuelStep.DuelOver over) =>
         $"winner={over.Winner};" + string.Join(",", over.After.Wizards
-            .OrderBy(w => w.Seat.Team).ThenBy(w => w.Seat.Position).Select(w => $"{w.Seat.Team}.{w.Seat.Position}:{w.Health}"));
+            .OrderBy(w => w.Seat.Team).ThenBy(w => w.Seat.Position).Select(w => $"{w.Seat.Team}.{w.Seat.Position}:{w.Health}/{w.Mana}"));
 
     /// <summary>The run state of a party, as one string, so two computers compare directly: each player's node/level/xp/gold/health, the phase and whether the run cleared.</summary>
     private static string RunSig(RogueSession s) =>
         $"phase={s.Phase};cleared={s.Cleared};fighting={s.FightingAt?.Id};" + string.Join("|", s.PartyIds.Select(id =>
         {
             var r = s.RunOf(id);
-            return $"{id}:at={r.At},lvl={r.Level},xp={r.Xp},gold={r.Gold},hp={r.Health}";
+            return $"{id}:at={r.At},lvl={r.Level},xp={r.Xp},gold={r.Gold},hp={r.Health},mana={r.Mana}";
         }));
 
     /// <summary>Takes the host and a guest to a started co-op run, votes the first-row node (always a Duel fight) unanimously, and returns both parties at Phase Fighting.</summary>
@@ -132,12 +132,21 @@ public sealed class RogueCoopFightTests : IDisposable
         Assert.Equal(RunSig(host.RogueState!), RunSig(ben.RogueState!));
 
         bool won = overA.Winner == 0;
+        Assert.True(won, "the fight is lost: another seed is needed, or the mana is not looked at");
         if (won)
         {
             Assert.Equal(RoguePhase.Choosing, host.RogueState!.Phase);     // a win returns the party to choosing the next node
             Assert.Null(host.RogueState!.FightingAt);
             Assert.Equal(node, host.RogueState!.RunOf(0).At);              // the fight node is finished (the party advanced onto it)
             Assert.True(host.RogueState!.RunOf(0).Xp > 0, "the party gained XP for the won fight");
+            // 0.8.4.4: each wizard's mana is what this duel left it, and what a level added; both computers were compared above.
+            for (int i = 0; i < 2; i++)
+            {
+                var run = host.RogueState!.RunOf(i);
+                int left = overB.After.Wizards.First(w => w.Seat == new Seat(0, i)).Mana!.Value;
+                Assert.True(left < 15, "a fight without a spell proves nothing");
+                Assert.Equal(left + WizardLevels.Mana(run.Level) - 15, run.Mana);
+            }
         }
         else
         {

@@ -25,6 +25,10 @@ internal sealed class RulesPage : Grid
     private readonly List<(bool On, StartScreen.PickButton Pick)> _fast = new();
     private readonly List<(bool On, StartScreen.PickButton Pick)> _report = new();
     private readonly List<(bool On, StartScreen.PickButton Pick)> _pets = new();
+    private readonly List<(bool On, StartScreen.PickButton Pick)> _cheats = new();
+
+    /// <summary>The On or Off board of the boss cheats (task 5.5).</summary>
+    internal StartScreen.PickButton CheatsPick(bool on) => _cheats.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the pet places (0.8.4.1, item 8a).</summary>
     internal StartScreen.PickButton PetPick(bool on) => _pets.Single(f => f.On == on).Pick;
@@ -200,6 +204,28 @@ internal sealed class RulesPage : Grid
             pets.Children.Add(pick);
         }
         body.Children.Add(pets);
+
+        body.Children.Add(PageParts.Text("Boss cheats", 20, Sketch.Heading, bold: true, bottom: 6).With(t => t.Margin = new Thickness(0, 18, 0, 6)));
+        body.Children.Add(PageParts.Text("Bosses cheat: they answer what you do out of turn and for nothing. With this off no boss cheats, in boss fights and in the Roguelike, but that fight or run earns no badge. A run keeps what it started with.", 16, bottom: 10).With(t => t.TextWrapping = TextWrapping.Wrap));
+        var cheats = new WrapPanel();
+        foreach (bool on in new[] { false, true })
+        {
+            bool o = on;
+            var pick = new StartScreen.PickButton(o ? "On" : "Off", minWidth: 70, tip: o ? "Bosses cheat." : "No boss cheats, and no badge for that fight or run.");
+            pick.Margin = new Thickness(0, 0, 6, 6);
+            pick.Tapped += () =>
+            {
+                if (_readOnly) return;
+                _rules = _rules with { BossCheats = o };
+                Refresh();
+                Changed?.Invoke(_rules);
+            };
+            if (_readOnly) Lock(pick);
+            AutomationProperties.SetAutomationId(pick, o ? "BossCheatsOn" : "BossCheatsOff");
+            _cheats.Add((o, pick));
+            cheats.Children.Add(pick);
+        }
+        body.Children.Add(cheats);
         return body;
     }
 
@@ -289,6 +315,7 @@ internal sealed class RulesPage : Grid
         foreach (var (on, pick) in _fast) pick.On = on == _rules.FastPvP;
         foreach (var (on, pick) in _report) pick.On = on == _rules.ShowBattleReport;
         foreach (var (on, pick) in _pets) pick.On = on == _rules.PetPlaces;
+        foreach (var (on, pick) in _cheats) pick.On = on == _rules.BossCheats;
     }
 
     /// <summary>A tab of the bag: a picture and a word. The chosen one is the colour of the panel and joins it; the others are dark wood.</summary>

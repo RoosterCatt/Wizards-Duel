@@ -21,7 +21,17 @@ public sealed record EffectiveStats(
     IReadOnlyDictionary<string, double>? AccuracyBySchool = null,
     IReadOnlyDictionary<string, double>? CritBySchool = null,
     IReadOnlyDictionary<string, double>? BlockBySchool = null,
-    IReadOnlyDictionary<string, double>? PierceBySchool = null)
+    IReadOnlyDictionary<string, double>? PierceBySchool = null,
+    double CritRating = 0.0,
+    double BlockRating = 0.0,
+    IReadOnlyDictionary<string, double>? CritRatingBySchool = null,
+    IReadOnlyDictionary<string, double>? BlockRatingBySchool = null,
+    double StunResist = 0.0,
+    double Archmastery = 0.0,
+    double ShadowRating = 0.0,
+    double PipConversion = 0.0,
+    IReadOnlyDictionary<string, double>? PipConversionBySchool = null,
+    int MaxMana = 0)
 {
     private static readonly IReadOnlyDictionary<string, double> None = new Dictionary<string, double>();
 
@@ -31,4 +41,7 @@ public sealed record EffectiveStats(
     public IReadOnlyDictionary<string, double> CritBySchool { get; init; } = CritBySchool ?? None;
     public IReadOnlyDictionary<string, double> BlockBySchool { get; init; } = BlockBySchool ?? None;
     public IReadOnlyDictionary<string, double> PierceBySchool { get; init; } = PierceBySchool ?? None;
+    public IReadOnlyDictionary<string, double> CritRatingBySchool { get; init; } = CritRatingBySchool ?? None;
+    public IReadOnlyDictionary<string, double> BlockRatingBySchool { get; init; } = BlockRatingBySchool ?? None;
+    public IReadOnlyDictionary<string, double> PipConversionBySchool { get; init; } = PipConversionBySchool ?? None;
 }

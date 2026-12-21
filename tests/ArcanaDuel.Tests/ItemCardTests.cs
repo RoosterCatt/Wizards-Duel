@@ -14,10 +14,11 @@ public class ItemCardTests
 {
     /// <summary>The item-only spells of the pack: 45 cards whose numbers differ from our card of the same spell + 33 wand cards that our pack has no card for
     /// + 39 wand hits that fill the damage ladder (E5d, <see cref="WandHitLadderTests.FillIds"/>).</summary>
-    internal const int ItemOnlySpells = 117;
+    internal const int LowItemSpells = 117;            // levels 5 to 50: 78 of C7 and the 39 wand hits of E5d
+    internal const int ItemOnlySpells = LowItemSpells + 399;      // and those of levels 55 to 180 (HighItemCardTests)
 
     private static readonly ContentPack Pack = SampleContent.StarterPack;
-    private static Spell[] Items => Pack.Spells.Where(s => s.ItemOnly).ToArray();
+    private static Spell[] Items => Pack.Spells.Where(s => s.ItemOnly).Take(LowItemSpells).ToArray();       // those of levels 5 to 50, the first; HighItemCardTests has the others
 
     private static string P(double x) => x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -44,7 +45,7 @@ public class ItemCardTests
     [Fact]
     public void The_pack_holds_117_item_only_spells_after_its_1127_other_spells()
     {
-        Assert.Equal(ItemOnlySpells, Items.Length);
+        Assert.Equal(ItemOnlySpells, Pack.Spells.Count(s => s.ItemOnly));
         Assert.Equal(1127, Pack.Spells.Count(s => !s.ItemOnly));
         Assert.Equal(1127 + ItemOnlySpells, Pack.Spells.Count);
         Assert.All(Pack.Spells.Skip(1127), s => Assert.True(s.ItemOnly, s.Id));          // appended: every other spell keeps its place
@@ -148,11 +149,11 @@ public class ItemCardTests
         // [U22, E5b] this is a wand (L50): only the STRIKE (the larger stored entry, item.ice.mitten-nip 4->5) scales; the gift death.shroud-veil keeps its stored 1. Ids unchanged.
         Assert.Equal(new[] { ("death.shroud-veil", 1), ("item.ice.mitten-nip", 5) }, Pack.GearById("gear.grand-frost-stick").ItemCards);
         Assert.Equal("shield 0.8", Show(Pack.Spell("death.shroud-veil").Effects[0]));
-        // 149 (piece, card) entries on 114 pieces: 119 point at an item-only spell and 30 at one of ours (counted by tools/make-gear.py from the data).
+        // 149 (piece, card) entries on 114 pieces: 120 point at an item-only spell (the bucket of -55% since 0.8.4.4) and 29 at one of ours (counted by tools/make-gear.py from the data).
         var entries = Pack.Gear.SelectMany(g => g.ItemCards).ToArray();
         Assert.Equal(149, entries.Length);
-        Assert.Equal(119, entries.Count(c => Pack.Spell(c.SpellId).ItemOnly));
-        Assert.Equal(30, entries.Count(c => !Pack.Spell(c.SpellId).ItemOnly));
+        Assert.Equal(120, entries.Count(c => Pack.Spell(c.SpellId).ItemOnly));
+        Assert.Equal(29, entries.Count(c => !Pack.Spell(c.SpellId).ItemOnly));
         // The five old hand-written pieces carry none.
         Assert.All(Pack.Gear.Where(g => g.Level == 0), g => Assert.Empty(g.ItemCards));
     }
@@ -247,7 +248,7 @@ public class ItemCardTests
         // CONTROL: the whole starter pack round-trips with them, and its own text (the generated file) has them on exactly the 117.
         var starter = SampleContent.StarterPack;
         ContentPackStructuralAssert.AssertEqual(starter, ContentPackLoader.Load(ContentPackWriter.Serialize(starter)));
-        Assert.Equal(ItemOnlySpells, starter.Spells.Count(s => s.ItemOnly && s.LooksLike is not null));
+        Assert.Equal(ItemOnlySpells - 55, starter.Spells.Count(s => s.ItemOnly && s.LooksLike is not null));        // 55 of levels 55 to 180 have a drawing of their own
     }
 
     private static ContentValidationException Reject(string json) => Assert.Throws<ContentValidationException>(() => ContentPackLoader.Load(json));

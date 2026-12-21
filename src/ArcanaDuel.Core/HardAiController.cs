@@ -119,7 +119,7 @@ public sealed class HardAiController : DuelistAiController, IDuelWatcher
         IReadOnlyList<Combatant> myTeam, IReadOnlyList<Combatant> enemies)
     {
         if (enemies.Count == 0) return null;
-        var usable = options.Where(o => actor.Pips.CanAfford(o.Spell)).ToList();
+        var usable = options.Where(o => actor.CanPay(o.Spell)).ToList();
         return TryWeakenImminent(actor, usable, myTeam, enemies)
             ?? TryStripSetup(usable, enemies)
             ?? TryBypassShield(actor, usable, enemies);

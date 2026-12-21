@@ -184,7 +184,7 @@ public sealed class CircleView : Element
         ring.SetGlobal(view.Global is { } g ? CardArt.For(g.PictureKey, Palette.SchoolColour(g.SchoolId)) : null);
         var plans = extraPlans is not { Count: > 0 } ? view.Plans
             : view.Plans.Concat(extraPlans.Where(e => view.Plans.All(p => p.Seat != e.Seat))).ToArray();
-        chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, this.sideSize, plans)).ToArray();
+        chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, this.sideSize, plans, view.Player.Seat.Team)).ToArray();
         level = view.Player.Level;
         playerSeat = view.Player.Seat;
         RebuildChildren();
@@ -882,7 +882,7 @@ public sealed class CircleView : Element
 
     private static IconKind SettleIconFor(Spell spell)
     {
-        foreach (var e in spell.Effects.SelectMany(Spell.Unfold))
+        foreach (var e in spell.AllEffects.Where(e => e is not PipsEffect { Count: 0 }))
         {
             var k = e switch
             {
@@ -892,7 +892,7 @@ public sealed class CircleView : Element
                 WeaknessEffect => IconKind.Weakness,
                 HotEffect => IconKind.HealOverTime,
                 HealEffect => IconKind.Heal,
-                AuraEffect => IconKind.Aura,
+                AuraEffect or AuraStepEffect => IconKind.Aura,
                 GlobalEffect => IconKind.Global,
                 CharmEffect => IconKind.Charm,
                 StunBlockEffect => IconKind.StunBlock,
@@ -927,7 +927,7 @@ public sealed class CircleView : Element
     /// <summary>The distinct travelling/settling shape for a non-attack, non-heal spell, from its first laid effect: a blade planting, a shield doming, a trap snapping, a weakness drooping, an over-time cycle, or a plain settling sigil.</summary>
     private static CastShape ShapeForEffect(Spell spell)
     {
-        foreach (var e in spell.Effects.SelectMany(Spell.Unfold))
+        foreach (var e in spell.AllEffects.Where(e => e is not PipsEffect { Count: 0 }))
             switch (e)
             {
                 case BladeEffect: return CastShape.Blade;

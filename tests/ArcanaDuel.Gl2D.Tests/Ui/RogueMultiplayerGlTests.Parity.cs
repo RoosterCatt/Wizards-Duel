@@ -157,7 +157,7 @@ public sealed partial class RogueMultiplayerGlTests
         var state = new CoopNodeState();
         var page = Shown(out var ui, lobby, s, state);
         int price = s.ViewFor(0).Shop!.Potion!.Value;
-        Assert.Equal($"Full-health potion ({price} gold)", page.Buttons["BuyPotion"].Text);
+        Assert.Equal($"Health and mana potion ({price} gold)", page.Buttons["BuyPotion"].Text);
         Assert.True(page.Buttons["BuyPotion"].IsEnabled);
         Assert.True(s.RunOf(0).Health < RunGear.MaxHealth(s.RunOf(0)));
         int gold = s.RunOf(0).Gold;
@@ -463,6 +463,9 @@ public sealed partial class RogueMultiplayerGlTests
     {
         var (lobby, s, _) = CoopAt(EventKind.Dungeon);
         var prize = s.ViewFor(0).DungeonPrize!;
+        // Each list is its own draw, so a piece can be in both; here the second list is without the pieces of the first.
+        prize = prize with { GearPicks = prize.GearPicks.Select((l, i) => i == 0 ? l : (IReadOnlyList<string>)l.Except(prize.GearPicks[0]).ToArray()).ToArray() };
+        ((System.Collections.IDictionary)PrivateMap(s, "_prize"))[0] = prize;
         Assert.NotEmpty(prize.Packs);
         var lists = prize.GearPicks.Select((l, i) => (List: l, Index: i)).Where(x => x.List.Count > 0).ToArray();
         Assert.NotEmpty(lists);

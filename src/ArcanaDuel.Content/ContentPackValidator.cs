@@ -76,15 +76,21 @@ internal static class ContentPackValidator
         ["guardian"] = new[] { "percent" },
         ["absorbToBlade"] = new[] { "percent", "school" },
         ["polymorph"] = new[] { "shape", "rounds" },
+        ["casterSchool"] = new[] { "bySchool" },
+        ["auraStep"] = new[] { "steps" },
+        ["giveCard"] = new[] { "spell" },
+        ["losePips"] = Array.Empty<string>(),
+        ["breakShape"] = Array.Empty<string>(),
+        ["randomShape"] = new[] { "shapes", "rounds" },
     };
 
     /// <summary>Optional fields an effect type may carry in addition to its required ones (W2).</summary>
     private static readonly Dictionary<string, string[]> OptionalEffectFields = new()
     {
         ["damage"] = new[] { "amount", "min", "max", "drain", "school", "or", "backfires", "perTargetPip" },
-        ["aura"] = new[] { "form", "pipFromRank", "power", "modifiers" },
+        ["aura"] = new[] { "form", "pipFromRank", "power", "modifiers", "step", "doublePipEvery" },
         ["pact"] = new[] { "on" },
-        ["blade"] = new[] { "schools" },
+        ["blade"] = new[] { "schools", "perCharm", "mostCharms" },
         ["weakness"] = new[] { "schools", "onBalance" },
         ["shield"] = new[] { "schools", "onBalance" },
         ["trap"] = new[] { "schools", "overTimeOnly" },
@@ -99,7 +105,7 @@ internal static class ContentPackValidator
         ["push"] = new[] { "count", "school" },
         ["pips"] = new[] { "power", "school", "shadow" },
         ["lengthen"] = new[] { "count", "rounds" },
-        ["openBlades"] = new[] { "count" },
+        ["openBlades"] = new[] { "count", "strength", "otherSchool" },
         ["trade"] = new[] { "times", "toCaster", "splitsAt" },
         ["cleanse"] = new[] { "count" },
         ["shorten"] = new[] { "rounds" },
@@ -107,13 +113,17 @@ internal static class ContentPackValidator
         ["stun"] = new[] { "rounds" },
         ["stunBlock"] = new[] { "count" },
         ["spike"] = new[] { "schools" },
+        ["global"] = new[] { "hitCap" },
     };
 
     /// <summary>The exact vocabulary of <c>stat</c> in an aura or a global.</summary>
     internal static readonly IReadOnlyList<string> Stats = new[] { "damage", "healing", "accuracy", "pierce", "critical", "powerPip", "drain", "intercept", "stunResist", "block", "turn" };
 
     /// <summary>The exact vocabulary of <c>stat</c> in a <c>charm</c> (damage charms are <c>blade</c> and <c>weakness</c>).</summary>
-    internal static readonly IReadOnlyList<string> CharmStats = new[] { "healing", "accuracy", "pierce" };
+    internal static readonly IReadOnlyList<string> CharmStats = new[] { "healing", "accuracy", "pierce", "critical" };
+
+    /// <summary>The effects that cannot be in a <c>casterSchool</c>: what a card hits with, what has to be known before it is cast, and what holds effects itself.</summary>
+    private static readonly IReadOnlyList<string> NotBySchool = new[] { "damage", "dot", "reshuffle", "trade", "oneOf", "summon", "polymorph", "enchant", "casterSchool" };
 
     /// <summary>The exact vocabulary of <c>reach</c>. Absent = the newest helpful one.</summary>
     internal static readonly IReadOnlyList<string> DispelReaches = new[] { "allHelpful", "all" };
@@ -164,6 +174,7 @@ internal static class ContentPackValidator
         ValidateShapes(pack, schoolIds, spellIds, errors);
         var gearIds = ValidateGear(pack, schoolIds, spellIds, errors);
         var bossSpellIds = ValidateBossSpells(pack, schoolIds, spellIds, errors);
+        ValidateGiven(pack, spellIds.Concat(bossSpellIds).ToHashSet(), errors);
         var deckIds = ValidateDecks(pack, schoolIds, spellIds.Concat(bossSpellIds).ToHashSet(), errors);
         var characterIds = ValidateCharacters(pack, schoolIds, gearIds, deckIds, spellIds.Concat(bossSpellIds).ToHashSet(), errors);
         ValidateEncounters(pack, characterIds, errors);
@@ -259,6 +270,20 @@ internal static class ContentPackValidator
         ValidateLooksLike(pack.Spells, errors);
         ValidateFusions(pack.Spells, schoolIds, spellIds, errors);
         return spellIds;
+    }
+
+    /// <summary>What a <c>giveCard</c> gives is a card or a boss spell; what a <c>randomShape</c> rolls are shapes (boss cheats, 0.8.4.4).</summary>
+    private static void ValidateGiven(ContentPackDto pack, HashSet<string> castable, List<string> errors)
+    {
+        var shapes = (pack.Shapes ?? Array.Empty<ShapeDto?>()).Select(s => s?.Id).OfType<string>().ToHashSet();
+        foreach (var spell in (pack.Spells ?? Array.Empty<SpellDto?>()).Concat(pack.BossSpells ?? Array.Empty<SpellDto?>()).OfType<SpellDto>())
+            foreach (var effect in Unfolded(spell).Concat((spell.Better?.Effects ?? Array.Empty<EffectDto?>()).OfType<EffectDto>()))
+            {
+                if (effect.Type == "giveCard" && !castable.Contains(effect.Spell ?? "")) errors.Add($"spell '{spell.Id}': giveCard names the unknown spell '{effect.Spell}'");
+                if (effect.Type == "randomShape")
+                    foreach (var id in effect.Shapes ?? Array.Empty<string?>())
+                        if (!shapes.Contains(id ?? "")) errors.Add($"spell '{spell.Id}': unknown shape '{id}'");
+            }
     }
 
     /// <summary>The spells only bosses have: each a whole spell, with an id that no card has. A deck may hold them.</summary>
@@ -465,6 +490,7 @@ internal static class ContentPackValidator
         if (spell.MaxCopies < 1)
             errors.Add($"{label}: maxCopies must be >= 1 (was {spell.MaxCopies})");
 
+        if (spell.Protects is not (null or "helpful" or "harmful")) errors.Add($"{label}: unknown protects '{spell.Protects}'");
         ValidateEffects(spell, label, schoolIds, errors);
         ValidateCasterEffects(spell, label, schoolIds, errors);
         if (spell.SelfHits is { Count: 0 }) errors.Add($"{label}: selfHits must have at least one effect when present (leave it out for none)");
@@ -487,7 +513,7 @@ internal static class ContentPackValidator
     private static void ValidateBetter(SpellDto spell, string label, BetterDto? better, HashSet<string> schoolIds, List<string> errors)
     {
         if (better is null) return;
-        ValidateNeeds($"{label} better", better.Needs, errors);
+        ValidateNeeds($"{label} better", better.Needs, schoolIds, errors);
         if (better.Effects is null or { Count: 0 }) errors.Add($"{label}: better must have at least one effect");
         else ValidateEffectList(spell, label, "better.effects", better.Effects, schoolIds, errors);
         ValidateParts(spell, label, "better.also", better.Also, schoolIds, errors);
@@ -531,14 +557,22 @@ internal static class ContentPackValidator
         }
     }
 
-    private static void ValidateNeeds(string label, IReadOnlyList<NeedDto?>? needs, List<string> errors)
+    private static void ValidateNeeds(string label, IReadOnlyList<NeedDto?>? needs, HashSet<string> schoolIds, List<string> errors)
     {
         if (needs is null or { Count: 0 }) { errors.Add($"{label}: needs must have at least one entry"); return; }
         for (var i = 0; i < needs.Count; i++)
         {
             var n = needs[i];
             if (n?.What is null) { errors.Add($"{label}: needs[{i}] is missing 'what'"); continue; }
-            if (!Things.Contains(n.What)) errors.Add($"{label}: needs[{i}] has the unknown what '{n.What}' (expected one of: {string.Join(", ", Things)})");
+            if (n.What.StartsWith(ContentPackMapper.HangingPrefix, StringComparison.Ordinal))
+            {
+                string school = n.What[ContentPackMapper.HangingPrefix.Length..];
+                if (!schoolIds.Contains(school)) errors.Add($"{label}: needs[{i}] counts the hanging effects of the unknown school '{school}'");
+                if (n.Take != "nothing") errors.Add($"{label}: needs[{i}]: hanging effects are only counted (say take 'nothing')");
+                if (n.On is not null) errors.Add($"{label}: needs[{i}]: hanging effects are counted on everybody (leave 'on' out)");
+            }
+            else if (!Things.Contains(n.What) || n.What == "hanging")
+                errors.Add($"{label}: needs[{i}] has the unknown what '{n.What}' (expected one of: {string.Join(", ", Things.Where(t => t != "hanging"))}, hanging:<school>)");
             if (n.Count < 0) errors.Add($"{label}: needs[{i}]: count must be >= 0 (was {n.Count})");
             if (n.On is not (null or "caster" or "either")) errors.Add($"{label}: needs[{i}] has the unknown on '{n.On}' (only 'caster' or 'either', or leave it out for the target)");
             if (n.On == "either" && (n.What == "health" || n.AtMost == true)) errors.Add($"{label}: needs[{i}]: 'either' is for things that are counted");
@@ -549,6 +583,9 @@ internal static class ContentPackValidator
 
     /// <summary>The slots a piece of gear can be worn in (the <c>slot</c> of a gear entry).</summary>
     internal static readonly IReadOnlyList<string> GearSlots = new[] { "hat", "robe", "boots", "wand", "athame", "ring", "amulet", "deck" };
+
+    /// <summary>The words of <see cref="Core.GearTier"/>, in its order (the <c>tier</c> of a gear entry).</summary>
+    internal static readonly List<string> GearTiers = new() { "common", "uncommon", "rare", "legendary" };
 
     /// <summary>
     /// Gear (optional list; absent/null = none). Each chance/pierce/resist modifier must be within
@@ -581,6 +618,8 @@ internal static class ContentPackValidator
             if (gear.School is not null && gear.School != "universal" && pack.Schools is not null && !schoolIds.Contains(gear.School))
                 errors.Add($"{label}: unknown school '{gear.School}' (a declared school, or 'universal')");
             if (gear.Level is < 0) errors.Add($"{label}: level must be >= 0 (was {gear.Level})");
+            if (gear.Tier is not null && !GearTiers.Contains(gear.Tier))
+                errors.Add($"{label}: unknown tier '{gear.Tier}' (only {string.Join(", ", GearTiers)})");
             if (gear.Look is not null && Blank(gear.Look)) errors.Add($"{label}: look must not be blank");
 
             var m = gear.Modifiers;
@@ -590,6 +629,13 @@ internal static class ContentPackValidator
             CheckUnit(label, "blockChance", m.BlockChance, errors);
             CheckUnit(label, "pierce", m.Pierce, errors);
             CheckUnit(label, "powerPipChance", m.PowerPipChance, errors);
+
+            CheckRating(label, "critRating", m.CritRating, errors);
+            CheckRating(label, "blockRating", m.BlockRating, errors);
+            CheckUnit(label, "stunResist", m.StunResist, errors);
+            CheckRating(label, "archmastery", m.Archmastery, errors);
+            CheckRating(label, "shadowRating", m.ShadowRating, errors);
+            CheckRating(label, "pipConversion", m.PipConversion, errors);
 
             CheckNotBelowZero(label, "startingPips", m.StartingPips, errors);
             CheckNotBelowZero(label, "startingPowerPips", m.StartingPowerPips, errors);
@@ -619,6 +665,11 @@ internal static class ContentPackValidator
             CheckSchoolMap(label, "critBySchool", m.CritBySchool, schoolIds, true, errors);
             CheckSchoolMap(label, "blockBySchool", m.BlockBySchool, schoolIds, true, errors);
             CheckSchoolMap(label, "pierceBySchool", m.PierceBySchool, schoolIds, true, errors);
+            foreach (var (field, map) in new[] { ("critRatingBySchool", m.CritRatingBySchool), ("blockRatingBySchool", m.BlockRatingBySchool), ("pipConversionBySchool", m.PipConversionBySchool) })
+            {
+                CheckSchoolMap(label, field, map, schoolIds, false, errors);
+                foreach (var (school, rating) in map ?? new Dictionary<string, double>()) CheckRating(label, $"{field} '{school}'", rating, errors);
+            }
         }
 
         return gearIds;
@@ -640,6 +691,13 @@ internal static class ContentPackValidator
     private static void CheckNotBelowZero(string label, string field, int? value, List<string> errors)
     {
         if (value is < 0) errors.Add($"{label}: {field} must be >= 0 (was {value})");
+    }
+
+    /// <summary>A rating: a number from 0 up, no top.</summary>
+    private static void CheckRating(string label, string field, double? value, List<string> errors)
+    {
+        if (value is { } v && !(v >= 0 && double.IsFinite(v)))
+            errors.Add($"{label}: {field} must be a number of at least 0 (was {Fmt(v)})");
     }
 
     private static void CheckUnit(string label, string field, double? value, List<string> errors)
@@ -840,6 +898,12 @@ internal static class ContentPackValidator
             if (c.Roguelike is { } rl) ValidateRoguelike(label, rl, errors);
         }
 
+        // A variant wears the drawing of an enemy of the card file (0.8.4.4 task 5.1).
+        var enemies = pack.Characters.Where(c => c?.Roguelike is not null && !Blank(c.Id)).Select(c => c!.Id!).ToHashSet();
+        foreach (var c in pack.Characters)
+            if (c?.Roguelike?.Looks is { } looks && !enemies.Contains(looks))
+                errors.Add($"character '{c.Id}': roguelike.looks '{looks}' is no enemy of the card file");
+
         return ids;
     }
 
@@ -859,6 +923,8 @@ internal static class ContentPackValidator
             if (from < 1) errors.Add($"{label}: roguelike.bandFrom must be >= 1 (was {from})");
             if (to < from) errors.Add($"{label}: roguelike.bandTo must not be below bandFrom (was {from} to {to})");
         }
+        if (r.LastRows == true && !string.Equals(r.Kind, "regular", StringComparison.OrdinalIgnoreCase) && !string.Equals(r.Kind, "elite", StringComparison.OrdinalIgnoreCase))
+            errors.Add($"{label}: roguelike.lastRows goes with a regular or an elite");
     }
 
     /// <summary>One cheat of a boss: its words name known values, its spells and schools exist, and it either casts or changes.</summary>
@@ -879,6 +945,19 @@ internal static class ContentPackValidator
         if (c.Every is < 0) errors.Add($"{label}: every must be >= 0 (was {c.Every})");
         if (c.Chance is <= 0 or > 1) errors.Add($"{label}: chance must be above 0 and at most 1 (was {c.Chance})");
         if (when == CheatWhen.Low && c.Below is not (> 0 and < 1)) errors.Add($"{label}: a low cheat needs below between 0 and 1");
+        if (when == CheatWhen.Lost && c.Amount is not >= 1) errors.Add($"{label}: a lost cheat needs an amount of 1 or more");
+        if (when != CheatWhen.Lost && c.Amount is not null) errors.Add($"{label}: amount goes with a lost cheat");
+        if (c.CountPerWizard is < 1) errors.Add($"{label}: countPerWizard must be >= 1 (was {c.CountPerWizard})");
+        if (when != CheatWhen.Counted && c.CountPerWizard is not null) errors.Add($"{label}: countPerWizard goes with a counted cheat");
+        if (c.MinEnemies is < 1) errors.Add($"{label}: minEnemies must be >= 1 (was {c.MinEnemies})");
+        if (c.Spells is { } counted)
+        {
+            if (when is not (CheatWhen.Casts or CheatWhen.Counted)) errors.Add($"{label}: spells goes with a casts or counted cheat");
+            if (counted.Count == 0 || counted.Any(Blank)) errors.Add($"{label}: spells must list spell ids");
+        }
+        if (c.FromCounted == true && when is not (CheatWhen.RoundStart or CheatWhen.RoundEnd)) errors.Add($"{label}: fromCounted goes with a roundStart or roundEnd cheat");
+        if (c.OneOf == true && c.Casts is not { Count: >= 2 }) errors.Add($"{label}: oneOf needs two spells or more in casts");
+        if (c.StandIn is < 1) errors.Add($"{label}: standIn must be >= 1 (was {c.StandIn})");
         foreach (var id in c.Casts ?? Array.Empty<string?>())
             if (Blank(id) || !castable.Contains(id!)) errors.Add($"{label}: unknown spell '{id}' in casts");
         if (c.Change is { } change)
@@ -890,7 +969,7 @@ internal static class ContentPackValidator
                 if (Blank(s) || !schoolIds.Contains(s!)) errors.Add($"{label}: unknown school '{s}' in change");
         }
         else if (c.Casts is not { Count: > 0 } && c.Says is null) errors.Add($"{label}: casts nothing, changes nothing and says nothing");
-        if (Enum.TryParse<CheatOn>(c.On, true, out var on) && on is CheatOn.Caster or CheatOn.Targets && when != CheatWhen.Casts)
+        if (Enum.TryParse<CheatOn>(c.On, true, out var on) && on is CheatOn.Caster or CheatOn.Targets && when != CheatWhen.Casts && when != CheatWhen.Counted)
             errors.Add($"{label}: only a casts cheat can land on the caster or the targets");
     }
 
@@ -913,6 +992,8 @@ internal static class ContentPackValidator
             CheckUnit(label, $"{block}.blockChance", s.BlockChance, errors);
             CheckUnit(label, $"{block}.pierce", s.Pierce, errors);
             CheckUnit(label, $"{block}.powerPipChance", s.PowerPipChance, errors);
+            CheckRating(label, $"{block}.critRating", s.CritRating, errors);
+            CheckRating(label, $"{block}.blockRating", s.BlockRating, errors);
             // Boosts may pass 100% (a boss has 137%), but a cut of more than all of it can not be.
             foreach (var (name, value) in new[] { ("damageBoost", s.DamageBoost), ("healingOut", s.HealingOut), ("healingIn", s.HealingIn) })
                 if (value is < -1.0 || value is { } v && (double.IsNaN(v) || double.IsInfinity(v)))
@@ -1013,12 +1094,12 @@ internal static class ContentPackValidator
         bool[] does =
         {
             e.Damage is not null, e.Healing is not null, e.Accuracy is not null || e.Pierce is not null, e.Blade is not null, e.Trap is not null,
-            e.Protects is not null, e.Cloaks is not null, e.Delay is not null, e.From is not null || e.Into is not null,
+            e.Protects is not null, e.Cloaks is not null, e.Delay is not null, e.From is not null || e.Into is not null, e.Shield is not null,
         };
         int things = does.Count(d => d);
         if (things == 0) errors.Add($"{label}: this enchant does nothing");
         if (things > 1) errors.Add($"{label}: an enchant does one thing");
-        foreach (var (name, value) in new (string, double?)[] { ("damage", e.Damage), ("healing", e.Healing), ("accuracy", e.Accuracy), ("pierce", e.Pierce), ("blade", e.Blade), ("trap", e.Trap), ("morePips", e.MorePips) })
+        foreach (var (name, value) in new (string, double?)[] { ("damage", e.Damage), ("healing", e.Healing), ("accuracy", e.Accuracy), ("pierce", e.Pierce), ("blade", e.Blade), ("trap", e.Trap), ("shield", e.Shield), ("morePips", e.MorePips) })
             if (value <= 0) errors.Add($"{label}: {name} must be above 0 (was {Fmt(value.Value)})");
         if (e.Protects is not (null or "helpful" or "harmful")) errors.Add($"{label}: unknown protects '{e.Protects}'");
         if (e.Delay is not (null or "before" or "after")) errors.Add($"{label}: unknown delay '{e.Delay}'");
@@ -1131,6 +1212,17 @@ internal static class ContentPackValidator
                 ("shape", effect.Shape is not null),
                 ("splitsAt", effect.SplitsAt is not null),
                 ("upgrade", effect.Upgrade is not null),
+                ("strength", effect.Strength is not null),
+                ("otherSchool", effect.OtherSchool is not null),
+                ("bySchool", effect.BySchool is not null),
+                ("perCharm", effect.PerCharm is not null),
+                ("mostCharms", effect.MostCharms is not null),
+                ("step", effect.Step is not null),
+                ("doublePipEvery", effect.DoublePipEvery is not null),
+                ("steps", effect.Steps is not null),
+                ("hitCap", effect.HitCap is not null),
+                ("shapes", effect.Shapes is not null),
+                ("spell", effect.Spell is not null),
             };
             if (effect.Type is "dot" or "hot" && effect.Total is not null && effect.PerTick is null) fields = new[] { "total", "ticks" };
             if (effect.Type == "aura" && (effect.Modifiers is not null || effect.PipFromRank is not null)) fields = new[] { "rounds" };
@@ -1171,8 +1263,8 @@ internal static class ContentPackValidator
 
             if (effect.Type == "trade")
             {
-                bool choice = listName.EndsWith(".of", StringComparison.Ordinal) && effect is { ToCaster: true, Needs.Count: 0 };       // one of several: something for the caster
-                if (effect.Needs is not null && !choice) ValidateNeeds(label, effect.Needs, errors);
+                bool choice = listName.EndsWith(".of", StringComparison.Ordinal) && effect.Needs is { Count: 0 };       // one of several: something for the caster, or several things together
+                if (effect.Needs is not null && !choice) ValidateNeeds(label, effect.Needs, schoolIds, errors);
                 if (effect.Times < 1) errors.Add($"{label}: times must be >= 1 (was {effect.Times})");
                 if (effect.SplitsAt < 2) errors.Add($"{label}: splitsAt must be >= 2 (was {effect.SplitsAt})");
                 if (effect.SplitsAt is not null && effect.Then?.Any(t => t?.Type is "dot" or "hot" or "aura" or "summon") != true) errors.Add($"{label}: splitsAt is for effects over time, auras and minions");
@@ -1191,6 +1283,26 @@ internal static class ContentPackValidator
                     errors.Add($"{label}: direct hits belong in 'or' of a damage effect, unless another choice is for the caster");
             }
 
+            if (effect.BySchool is { } bySchool)
+            {
+                if (listName.Contains(".then", StringComparison.Ordinal) || listName.Contains(".of", StringComparison.Ordinal) || listName.Contains(".bySchool", StringComparison.Ordinal)
+                    || listName.StartsWith("better", StringComparison.Ordinal) || spell.Shares is not null) errors.Add($"{label}: 'casterSchool' stands by itself in effects, also or casterEffects");
+                if (bySchool.Count == 0) errors.Add($"{label}: bySchool must have at least one school");
+                foreach (var (school, mine) in bySchool)
+                {
+                    if (!schoolIds.Contains(school)) errors.Add($"{label}: unknown school '{school}' in bySchool");
+                    if (mine is not { Count: > 0 }) { errors.Add($"{label}: school '{school}' in bySchool needs at least one effect"); continue; }
+                    foreach (var no in mine.Where(e => e?.Type is not null && NotBySchool.Contains(e.Type))) errors.Add($"{label}: '{no!.Type}' cannot go by the school of the caster");
+                    ValidateEffectList(spell, spellLabel, $"{listName}[{k}].bySchool.{school}", mine, schoolIds, errors);
+                }
+            }
+
+            if (effect.Steps is { } steps)
+            {
+                ValidateEffectList(spell, spellLabel, $"{listName}[{k}].steps", steps, schoolIds, errors);
+                if (steps.Count == 0 || steps.Any(s => s is not { Type: "aura", Step: >= 2, Form: null })) errors.Add($"{label}: steps must list auras with a step from 2 up");
+            }
+
             if (effect.Type == "enchant" && effect.Enchant is { } enchant)
             {
                 if (spell.TargetMode != "self") errors.Add($"{label}: effect type 'enchant' needs targetMode 'self' (was '{spell.TargetMode}')");
@@ -1200,6 +1312,13 @@ internal static class ContentPackValidator
 
             if (effect.OnBalance is < 0 or > 1) errors.Add($"{label}: onBalance must be between 0 and 1 (was {Fmt(effect.OnBalance.Value)})");
             if (effect is { OnBalance: not null, Schools: not [Core.Spell.TargetSchool] }) errors.Add($"{label}: onBalance needs the schools ['target']");
+            if (effect.Strength is { } kept && !(kept > 0 && kept <= 1)) errors.Add($"{label}: strength must be above 0 and at most 1 (was {Fmt(kept)})");
+            if (effect.PerCharm is null != effect.MostCharms is null) errors.Add($"{label}: perCharm and mostCharms go together");
+            if (effect.PerCharm <= 0) errors.Add($"{label}: perCharm must be above 0 (was {Fmt(effect.PerCharm.Value)})");
+            if (effect.MostCharms < 1) errors.Add($"{label}: mostCharms must be >= 1 (was {effect.MostCharms})");
+            if (effect.Step < 1) errors.Add($"{label}: step must be >= 1 (was {effect.Step})");
+            if (effect is { Step: not null, Form: true }) errors.Add($"{label}: a form has no step");
+            if (effect.DoublePipEvery < 2) errors.Add($"{label}: doublePipEvery must be >= 2 (was {effect.DoublePipEvery})");
             if (effect.Type == "lengthen" && effect.Kind is not (null or "heal" or "damage")) errors.Add($"{label}: unknown kind '{effect.Kind}' for effect type 'lengthen'");
             if (effect.Type == "push" && effect.School is not null && effect.Kind != "ward") errors.Add($"{label}: only a pushed ward can change its school");
             if (effect.Type is "loseHealth" or "spike" or "pact" or "confuse" or "guardian" or "absorbToBlade" && effect.Percent is { } share && !(share > 0 && share <= 1)) errors.Add($"{label}: percent must be above 0 and at most 1 (was {Fmt(share)})");
@@ -1239,7 +1358,9 @@ internal static class ContentPackValidator
             if (effect.Type == "pips" && effect.Count == 0) errors.Add($"{label}: count must not be 0");
             if (effect.Count < 1 && effect.Type != "pips") errors.Add($"{label}: count must be >= 1 (was {effect.Count})");
             if (effect.Total < 0) errors.Add($"{label}: total must be >= 0 (was {effect.Total})");
-            if (effect.Modifiers is { Count: 0 }) errors.Add($"{label}: modifiers must have at least one entry");
+            if (effect.Modifiers is { Count: 0 } && !(effect.Type == "global" && effect.HitCap is not null)) errors.Add($"{label}: modifiers must have at least one entry");
+            if (effect.HitCap < 1) errors.Add($"{label}: hitCap must be >= 1 (was {effect.HitCap})");
+            if (effect.Shapes is { Count: 0 }) errors.Add($"{label}: shapes must name at least one shape");
             ValidateModifiers(label, effect.Modifiers, schoolIds, errors);
             if (effect.Type == "global" && effect.Modifiers is { } all && all.Any(m => m?.School == Core.Spell.TargetSchool || m is { Incoming: true, Stat: "pierce" or "drain" }))
                 errors.Add($"{label}: a global has no target, and only damage, healing and turn can be incoming there");
@@ -1249,7 +1370,7 @@ internal static class ContentPackValidator
             if (effect.Backfires is { } back && !(back > 0 && back < 1)) errors.Add($"{label}: backfires must be between 0 and 1 (was {Fmt(back)})");
             if (effect.Type == "pips" && new[] { effect.Power == true, effect.School is not null, effect.Shadow == true }.Count(x => x) > (effect.Count < 0 ? 0 : 1))
                 errors.Add($"{label}: pips are power pips, of a school or shadow pips, and only when it gives them");
-            if (effect.Type == "pact" && effect.What is not null && (!Things.Contains(effect.What) || effect.What is "health" or "stun" or "minionRank"))
+            if (effect.Type == "pact" && effect.What is not null && (!Things.Contains(effect.What) || effect.What is "health" or "stun" or "minionRank" or "hanging"))
                 errors.Add($"{label}: a pact cannot ask for '{effect.What}'");
             if (effect.On is not (null or "caster")) errors.Add($"{label}: unknown on '{effect.On}' (only 'caster', or leave it out for the target)");
             if (effect.Type == "pact" && listName == "effects" && spell.TargetMode is not ("singleEnemy" or "self")) errors.Add($"{label}: on more than one target a pact belongs in casterEffects");

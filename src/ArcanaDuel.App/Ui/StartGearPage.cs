@@ -29,7 +29,7 @@ internal sealed class StartGearPage : Grid
             tiles.Children.Add(tile);
         }
         RunParts.Rows(this, RunParts.Head(RunBankText.GearName, null),
-            RunParts.Standard(run, EventKind.Treasure, RunBankText.GearName, "Take one piece. Your wizard puts it on at once.", tiles));
+            RunParts.Standard(run, pack, EventKind.Treasure, RunBankText.GearName, "Take one piece. Your wizard puts it on at once.", tiles));
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 

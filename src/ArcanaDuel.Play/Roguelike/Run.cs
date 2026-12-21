@@ -3,8 +3,7 @@ using ArcanaDuel.Core;
 namespace ArcanaDuel.Play.Roguelike;
 
 /// <summary>
-/// The whole state of one roguelike run (the shape only; later steps add what happens to it). There is no mana: its rules are
-/// not researched yet. <see cref="Deck"/> is null until a deck is chosen; the gear lists are empty until gear exists.
+/// The whole state of one roguelike run (the shape only; later steps add what happens to it). <see cref="Deck"/> is null until a deck is chosen; the gear lists are empty until gear exists.
 /// <see cref="At"/> is the node the player is on (null at the floor's start), <see cref="Done"/> the finished node ids.
 /// </summary>
 public sealed record Run(
@@ -66,4 +65,12 @@ public sealed record Run(
     /// <summary>[user 2026-12-18] How many floors this run has cleared before the one it is on (<see cref="Runs.NextFloor"/>). 0 = it is on the floor it started on, and so is every save from before this field.
     /// Not part of the save <see cref="CurrentVersion"/>.</summary>
     public int FloorsBefore { get; init; }
+
+    /// <summary>[user 2026-12-19] The mana the wizard has left. null = all of it, whatever the most is by then (<see cref="RunGear.MaxMana"/>), so a full wizard stays full when the most grows; a number, 0 included,
+    /// is what a fight left over. Show it with <see cref="RunGear.ManaOf"/>. Not part of the save <see cref="CurrentVersion"/>: a save from before this field loads full.</summary>
+    public int? Mana { get; init; }
+
+    /// <summary>[task 5.5] "Boss cheats" was off when the run started (<see cref="GameRules.BossCheats"/>; online the host's): its bosses do not cheat and it earns no badge, also on its
+    /// later floors and after a save. A run keeps what it started with. false = cheats on, as every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public bool CheatsOff { get; init; }
 }

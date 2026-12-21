@@ -36,7 +36,7 @@ public static class RunBankText
         ArgumentNullException.ThrowIfNull(run);
         return next is null
             ? $"The boss of floor {run.Arc} is down. That was the last floor: your run is complete."
-            : $"The boss of floor {run.Arc} is down and your run is saved. Go on to floor {next.Arc} now, or stop here and continue later. You keep your level, cards, gear and gold, and begin floor {next.Arc} at full health.";
+            : $"The boss of floor {run.Arc} is down and your run is saved. Go on to floor {next.Arc} now, or stop here and continue later. You keep your level, cards, gear and gold, and begin floor {next.Arc} with full health and mana.";
     }
 
     public static string GoOn(Run next) => $"Continue to floor {(next ?? throw new ArgumentNullException(nameof(next))).Arc}";

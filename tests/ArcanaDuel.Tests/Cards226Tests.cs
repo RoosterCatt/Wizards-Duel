@@ -153,8 +153,11 @@ public class Cards226Tests
     [Fact]
     public void Every_shape_is_what_the_notes_say()
     {
-        Assert.Equal(ReadTable("Shapes12.txt"), Pack.Shapes.Select(Show));
-        Assert.Equal(Pack.Shapes.Select(s => s.Id).Order(), Pack.Spells.SelectMany(s => s.Effects).OfType<ShapeEffect>().Select(e => e.Kind.Id).Order());      // each comes with a card
+        Assert.Equal(ReadTable("Shapes12.txt"), Pack.Shapes.Take(12).Select(Show));
+        Assert.Equal(Pack.Shapes.Take(12).Select(s => s.Id).Order(), Pack.Spells.SelectMany(s => s.Effects).OfType<ShapeEffect>().Select(e => e.Kind.Id).Order());      // each comes with a card
+        // 0.8.4.4 task 5.4: after them the Moon Hamster's 7 creatures and his 4 old-boss costumes, which only his cheats bring (their numbers: ArcBossTests in the Play tests).
+        Assert.Equal(Pack.Shapes.Skip(12).Select(s => s.Id).Order(),
+            Pack.BossSpells.SelectMany(s => s.Effects).OfType<RandomShapeEffect>().SelectMany(e => e.Of).Select(k => k.Id).Distinct().Order());
         var theirs = Pack.Shapes.SelectMany(s => s.Cards).Concat(Pack.Minions.SelectMany(m => m.Ways).SelectMany(w => w).SelectMany(t => t.Spells)).ToHashSet();
         Assert.All(Pack.MinionSpells, s => Assert.Contains(s, theirs));       // nobody's spell is not there
     }
@@ -206,7 +209,7 @@ public class Cards226Tests
     {
         var again = ContentPackLoader.Load(ContentPackWriter.Serialize(Pack));
         ContentPackStructuralAssert.AssertEqual(Pack, again);
-        Assert.Equal(Pack.Spells.Skip(113).Select(Show), again.Spells.Skip(113).Select(Show));
+        Assert.Equal(Pack.Spells.Where(s => !s.ItemOnly).Skip(113).Select(Show), again.Spells.Where(s => !s.ItemOnly).Skip(113).Select(Show));      // item cards: the line above
         Assert.Equal(Pack.Shapes.Select(Show), again.Shapes.Select(Show));
     }
 
@@ -253,7 +256,7 @@ public class Cards226Tests
     public void Every_enchant_goes_on_a_card_and_changes_it()
     {
         var enchants = Pack.Spells.Where(s => s.IsEnchant).ToArray();
-        Assert.Equal(27, enchants.Length);
+        Assert.Equal(27 + 5, enchants.Length);        // and 5 item cards of levels 55 to 180
         foreach (var enchant in enchants)
         {
             var e = (EnchantEffect)enchant.Effects[0];

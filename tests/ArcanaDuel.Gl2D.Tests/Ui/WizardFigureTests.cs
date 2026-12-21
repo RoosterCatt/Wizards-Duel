@@ -251,6 +251,20 @@ public class WizardFigureTests
     }
 
     [Fact]
+    public void A_name_tip_says_what_the_wizard_is_weak_to()
+    {
+        var card = NameTip.For(Chrome(Array.Empty<EffectChip>()) with { Weaknesses = new[] { "Takes 45% more from storm", "Takes 20% more from fire and death" } }, "Ember Quill, Fire wizard, level 50: no pips");
+        Assert.Contains("Takes 45% more from storm", card.ToString());
+        Assert.Contains("Takes 20% more from fire and death", card.ToString());
+        Assert.DoesNotContain("Takes", NameTip.For(Chrome(Array.Empty<EffectChip>()), "Ember Quill").ToString());      // control
+        if (Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") is not { Length: > 0 } folder) return;
+        var page = new Canvas { Width = 440, Height = 200 };
+        Canvas.SetLeft(card, 20); Canvas.SetTop(card, 20);
+        page.Children.Add(card);
+        ArcanaDuel.Render.Png.PngWriter.WriteFile(Path.Combine(folder, "gl-enemy-tip-weakness.png"), FigureSheet.Render(page, 440, 200), 440, 200);
+    }
+
+    [Fact]
     public void A_name_tip_lists_helping_then_against_and_is_one_line_as_a_tooltip_text()
     {
         var card = NameTip.For(Chrome(new[] { Chip("Shield"), Chip("Shield"), Chip("Poison", buff: false) }), "Ember Quill, Fire wizard, level 50: no pips");

@@ -33,7 +33,7 @@ public sealed class PlayerLikeYardstickTests
     /// <summary>Which floor's enemies the party meets. The party itself is always a fresh FLOOR-2 start (level 50, the level-50 start deck and start gear): the
     /// level-1 start deck holds only plain attacks, so every scripted type would play identically with it and the yardstick would measure nothing.
     /// <see cref="Profile.Arc1"/>: arc 1's own roguelike characters (authored decks, capped to the node level). <see cref="Profile.Arc2"/>: the floor-2 map's enemies,
-    /// which the game seats today as plain wizards of the node's level with a ready-made deck of a random school (arcs 2-5 have no enemy content yet).</summary>
+    /// as the game seated them before 0.8.4.4: plain wizards of the node's level with a ready-made deck of a random school (the pack without its enemies, so the measured profile stays what it was).</summary>
     internal enum Profile { Arc1 = 1, Arc2 = 2 }
 
     /// <summary>One cell of the sweep: party size, the node's (enemy) level, the party's profile and how many enemies at most (0 = as the co-op fight seats them).</summary>
@@ -73,7 +73,7 @@ public sealed class PlayerLikeYardstickTests
     {
         var party = SchoolsFor(f.Party, seed).Select((s, k) => new CoopPlayer(PartyRun(s, seed, f.Profile, f.PartyLevel), $"p{k}")).ToArray();
         var node = new MapNode(3, 3, 1, EventKind.Duel, f.NodeLevel, Array.Empty<int>());
-        var plan = RunCoop.CoopDuel(party, node, Pack).Plan;
+        var plan = RunCoop.CoopDuel(party, node, f.Profile == Profile.Arc2 ? Fx.NoEnemyContent : Pack).Plan;
         return f.EnemyCap > 0 && plan.SideB.Count > f.EnemyCap ? plan with { SideB = plan.SideB.Take(f.EnemyCap).ToList() } : plan;
     }
 
@@ -713,7 +713,7 @@ public sealed class PlayerLikeYardstickTests
     private static string WhyPass(DuelState state, Combatant c)
     {
         if (c.Cards is not { } cards) return "";
-        int afford = cards.Hand.Count(x => x.IsCastable && c.Pips.CanAfford(x.Spell) && x.Spell.IsDamaging && x.Spell.PipValue > 0
+        int afford = cards.Hand.Count(x => x.IsCastable && c.CanPay(x.Spell) && x.Spell.IsDamaging && x.Spell.PipValue > 0
             && x.Spell.Mode is TargetMode.SingleEnemy or TargetMode.AllEnemies);
         int handAtk = cards.Hand.Count(x => x.Spell.IsDamaging && x.Spell.PipValue > 0);
         return $"  [pips {c.Pips.PayableValue(true)}, affordable-attacks {afford}, attacks-in-hand {handAtk}]";

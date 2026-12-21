@@ -46,6 +46,7 @@ internal static class ContentPackStructuralAssert
         Assert.Equal(e.Pierce, a.Pierce);
         Assert.Equal(e.PowerPipChance, a.PowerPipChance);
         AssertResist(e.Resist, a.Resist);
+        Assert.Equal(e.Tier, a.Tier);
         // C7: every other field the gear data carries.
         Assert.Equal(e.DamageBoost, a.DamageBoost);
         Assert.Equal(e.HealingOut, a.HealingOut);
@@ -57,6 +58,11 @@ internal static class ContentPackStructuralAssert
         AssertResist(e.CritBySchool, a.CritBySchool);
         AssertResist(e.BlockBySchool, a.BlockBySchool);
         AssertResist(e.PierceBySchool, a.PierceBySchool);
+        Assert.Equal((e.CritRating, e.BlockRating), (a.CritRating, a.BlockRating));
+        AssertResist(e.CritRatingBySchool, a.CritRatingBySchool);
+        AssertResist(e.BlockRatingBySchool, a.BlockRatingBySchool);
+        Assert.Equal((e.StunResist, e.Archmastery, e.ShadowRating, e.PipConversion), (a.StunResist, a.Archmastery, a.ShadowRating, a.PipConversion));
+        AssertResist(e.PipConversionBySchool, a.PipConversionBySchool);
         Assert.Equal(e.MaxMana, a.MaxMana);
         Assert.Equal(e.DeckSize, a.DeckSize);
         Assert.Equal(e.MaxCopies, a.MaxCopies);
@@ -105,6 +111,7 @@ internal static class ContentPackStructuralAssert
         Assert.Equal(x.BasePierce, y.BasePierce);
         Assert.Equal(x.BasePowerPipChance, y.BasePowerPipChance);
         AssertResist(x.BaseResist, y.BaseResist);
+        Assert.Equal((x.BaseCritRating, x.BaseBlockRating), (y.BaseCritRating, y.BaseBlockRating));
 
         Assert.Equal(x.Gear.Count, y.Gear.Count);
         for (var i = 0; i < x.Gear.Count; i++) AssertGear(x.Gear[i], y.Gear[i]);   // order matters (it is the equip order)
@@ -128,7 +135,8 @@ internal static class ContentPackStructuralAssert
         $"{c.When} r{c.Round} e{c.Every} {c.By} {c.Kind} {c.SpellId} {c.OnMe} {c.OnOthers} {c.CasterHas} b{c.Below} c{c.Chance} {c.UnlessHurt} "
         + $"[{string.Join(",", c.Spells.Select(s => s.Id))}] {c.On} "
         + (c.Change is { } ch ? $"x{ch.Factor} {(ch.Schools is null ? "keep" : "[" + string.Join(",", ch.Schools) + "]")} {ch.ToMe}" : "-")
-        + $" '{c.Says}' {c.Once}";
+        + $" '{c.Says}' {c.Once} a{c.Amount} n{c.CountPerWizard} m{c.MinEnemies}"
+        + $" [{(c.SpellIds is null ? "-" : string.Join(",", c.SpellIds))}] {c.OneOf} {c.FromCounted} s{c.StandIn}";
 
     private static void AssertEncounter(EncounterDef e, EncounterDef a)
     {

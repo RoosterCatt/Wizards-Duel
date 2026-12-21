@@ -72,8 +72,10 @@ public static class RunEvents
     /// <item><b>No result</b> (a draw at the round limit, or a duel that broke off): treated like a flee.</item>
     /// <item><b>Loss</b>: the run is over; nothing is changed or given.</item>
     /// </list>
+    /// <paramref name="manaLeft"/> is the mana left at the end (<see cref="WizardView.ManaLeft"/>), kept on a win, a draw and a flee alike, 0 included; null = none was spent: the run's own stays, and a full
+    /// wizard is still full when the level or the gear grows.
     /// </summary>
-    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null, Boon? boon = null, LevelUps? levelUps = null)
+    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null, Boon? boon = null, LevelUps? levelUps = null, int? manaLeft = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -85,7 +87,7 @@ public static class RunEvents
 
         // Win and flee both carry the player's health at the end of the duel into the run (a fled player stays wounded).
         int max = RunGear.MaxHealth(run);
-        var done = (fled && node.Kind == EventKind.Boss ? run : Finished(run, node)) with { Health = healthLeft is { } left ? Math.Clamp(left, 1, max) : run.Health };
+        var done = (fled && node.Kind == EventKind.Boss ? run : Finished(run, node)) with { Health = healthLeft is { } left ? Math.Clamp(left, 1, max) : run.Health, Mana = manaLeft ?? run.Mana };
         if (fled) return new StepResult(done, RunOver: false, OffersReward: false);
 
         // [E4f, E3h-gold, user 2026-12-13] A PvPDuel seats one opponent since U39 but pays the gold of the fight it was before: per enemy x the count RunDuels.EnemyCount gives the node
@@ -126,7 +128,7 @@ public static class RunEvents
         return new StepResult(gained, RunOver: false, OffersReward: true) { LevelsReached = levels, Won = true };
     }
 
-    /// <summary>[ours] A campfire's rest gives back this share of the maximum health. There is no mana (ruling: its rules are not researched).</summary>
+    /// <summary>[ours] A campfire's rest gives back this share of the maximum health, and all the mana.</summary>
     public const decimal RestHeal = 0.60m;
 
     /// <summary>[ours] A campfire's strengthen is worth this many elites' XP.</summary>
@@ -147,12 +149,12 @@ public static class RunEvents
         return run with { Health = Math.Min(max, run.Health + back) };
     }
 
-    /// <summary>A campfire, Rest: health +60% of the maximum (capped at the maximum), the node finished. No mana.</summary>
+    /// <summary>A campfire, Rest: health +60% of the maximum (capped at the maximum) and all the mana, the node finished.</summary>
     public static StepResult Rest(Run run, MapNode node, Boon? boon = null)
     {
         ArgumentNullException.ThrowIfNull(node);
-        // [E9] A campfire boon (G12 Deep Rest 100%, B10 Restless Night 40%) replaces the rest share; null = the normal 60%, so the solo path is unchanged.
-        return new StepResult(Finished(Heal(run, Boons.CampfireHealShare(boon, RestHeal)), node), RunOver: false, OffersReward: false);
+        // [E9] A campfire boon (G12 Deep Rest 100%, B10 Restless Night 40%) replaces the rest share of the health; null = the normal 60%, so the solo path is unchanged.
+        return new StepResult(Finished(Heal(run, Boons.CampfireHealShare(boon, RestHeal)) with { Mana = null }, node), RunOver: false, OffersReward: false);
     }
 
     /// <summary>A campfire, Strengthen: XP equal to two elites (<paramref name="eliteXp"/> is the content's XP of one elite, like the XP of
@@ -189,7 +191,7 @@ public static class RunEvents
 
     /// <summary>
     /// A dungeon's three fights in a row: regular enemies (no elite), elites (every seat), a miniboss alone. Each is <see cref="RunDuels.Against"/> at the node's level,
-    /// rolled apart (own stage in the seed). Play them one after the other with <see cref="AfterDuel"/>, which keeps the health from fight to fight; save only
+    /// rolled apart (own stage in the seed). Play them one after the other with <see cref="AfterDuel"/>, which keeps the health and the mana from fight to fight; save only
     /// after the third, so a quit in the middle starts the dungeon again.
     /// </summary>
     public static IReadOnlyList<DungeonFight> DungeonFights(Run run, MapNode node, ContentPack pack)

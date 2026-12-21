@@ -68,7 +68,7 @@ internal static class ContentPackReverseMapper
         s.ShadowPips > 0 ? s.ShadowPips : null,
         s.VersionOf, s.Version, s.UsedUp ? true : null,
         s.IsX && !s.Summons.Any() ? s.MostPips : null,
-        s.ItemOnly ? true : null, s.LooksLike);
+        s.ItemOnly ? true : null, s.LooksLike, s.Protects == Protection.None ? null : Camel(s.Protects));
 
     private static BetterDto? ToDto(Better? b) => b is null ? null
         : new BetterDto(b.Needs.Select(ToDto).ToList(), b.Effects.Select(e => (EffectDto?)ToDto(e)).ToList(), b.One ? true : null, Parts(b.Also));
@@ -76,7 +76,7 @@ internal static class ContentPackReverseMapper
     private static IReadOnlyList<SpellPartDto?>? Parts(IReadOnlyList<SpellPart> parts) => parts.Count == 0 ? null
         : parts.Select(p => (SpellPartDto?)new SpellPartDto(ModeName(p.Mode), p.Effects.Select(e => (EffectDto?)ToDto(e)).ToList(), p.First ? true : null)).ToList();
 
-    private static NeedDto? ToDto(Need n) => new(Camel(n.What), n.Count == 1 ? null : n.Count, n.OnCaster ? "caster" : n.OnEither ? "either" : null,
+    private static NeedDto? ToDto(Need n) => new(n.What == Thing.Hanging ? ContentPackMapper.HangingPrefix + n.School : Camel(n.What), n.Count == 1 ? null : n.Count, n.OnCaster ? "caster" : n.OnEither ? "either" : null,
         n.Taking == Taking.Them ? null : Camel(n.Taking), n.AtMost ? true : null);
 
     private static double? Some(double value) => value == 0.0 ? null : value;
@@ -112,7 +112,7 @@ internal static class ContentPackReverseMapper
             : Effect("damage", amount: d.Amount, drain: d.DrainPercent > 0.0 ? d.DrainPercent : null))
             with { School = d.School, Or = d.Or.Count > 0 ? d.Or.Select(o => (EffectDto?)ToDto(o)).ToList() : null, Backfires = Some(d.Backfires), PerTargetPip = d.PerTargetPip ? true : null },
         HealEffect h => Effect("heal", amount: h.Amount),
-        BladeEffect b => Effect("blade", percent: b.Percent, schools: b.Schools),
+        BladeEffect b => Effect("blade", percent: b.Percent, schools: b.Schools) with { PerCharm = Some(b.PerCharm), MostCharms = b.MostCharms == 0 ? null : b.MostCharms },
         WeaknessEffect w => Effect("weakness", percent: w.Percent, schools: w.Schools) with { OnBalance = w.OnBalance },
         ShieldEffect s => Effect("shield", percent: s.Percent, schools: s.Schools) with { OnBalance = s.OnBalance },
         TrapEffect t => Effect("trap", percent: t.Percent, schools: t.Schools) with { OverTimeOnly = t.OverTimeOnly ? true : null },
@@ -121,14 +121,19 @@ internal static class ContentPackReverseMapper
             : Effect("dot", ticks: d.Ticks) with { Total = d.Total }) with { School = d.School, AtEnd = d.AtEnd ? true : null },
         HotEffect h => h.Total == h.PerTick * h.Ticks ? Effect("hot", perTick: h.PerTick, ticks: h.Ticks)
             : Effect("hot", ticks: h.Ticks) with { Total = h.Total },
-        AuraEffect a => a.Equals(new AuraEffect(a.OutgoingPercent, a.IncomingPercent, a.Rounds))
+        AuraEffect a => (a.Equals(new AuraEffect(a.OutgoingPercent, a.IncomingPercent, a.Rounds) { Step = a.Step, DoublePipEvery = a.DoublePipEvery })
             ? Effect("aura", outgoingPercent: a.OutgoingPercent, incomingPercent: a.IncomingPercent, rounds: a.Rounds)
             : Effect("aura", rounds: a.Rounds) with
             {
                 Modifiers = a.Modifiers.Count == 0 ? null : ToDto(a.Modifiers), Form = a.IsForm ? true : null,
                 PipFromRank = a.PipFromRank > 0 ? a.PipFromRank : null, Power = a.PowerFromRank ? true : null,
-            },
-        GlobalEffect g => Effect("global") with { Modifiers = ToDto(g.Modifiers) },
+            }) with { Step = a.Step == 0 ? null : a.Step, DoublePipEvery = a.DoublePipEvery == 0 ? null : a.DoublePipEvery },
+        AuraStepEffect a => Effect("auraStep") with { Steps = a.Steps.Select(s => (EffectDto?)ToDto(s)).ToList() },
+        CasterSchoolEffect c => Effect("casterSchool") with
+        {
+            BySchool = c.BySchool.ToDictionary(s => s.Key, s => (IReadOnlyList<EffectDto?>?)s.Value.Select(e => (EffectDto?)ToDto(e)).ToList()),
+        },
+        GlobalEffect g => Effect("global") with { Modifiers = ToDto(g.Modifiers), HitCap = g.HitCap == 0 ? null : g.HitCap },
         DispelEffect d => Effect("dispel", kind: d.Kind switch
         {
             DispelKind.Charm => "charm",
@@ -154,9 +159,9 @@ internal static class ContentPackReverseMapper
         {
             Enchant = new EnchantDto(n.Damage > 0 ? n.Damage : null, n.Healing > 0 ? n.Healing : null, Some(n.Accuracy), Some(n.Pierce), Some(n.Blade), Some(n.Trap),
                 n.Protects == Protection.None ? null : Camel(n.Protects), n.Cloaks ? true : null, n.Delay == Delay.None ? null : Camel(n.Delay),
-                n.MorePips > 0 ? n.MorePips : null, n.From, n.Into is null ? null : ToDto(n.Into)),
+                n.MorePips > 0 ? n.MorePips : null, n.From, n.Into is null ? null : ToDto(n.Into), Some(n.Shield)),
         },
-        OpenBladesEffect o => Effect("openBlades") with { Count = o.Count == 1 ? null : o.Count },
+        OpenBladesEffect o => Effect("openBlades") with { Count = o.Count == 1 ? null : o.Count, Strength = o.Strength == 1.0 ? null : o.Strength, OtherSchool = o.OtherSchoolOnly ? true : null },
         LoseHealthEffect l => Effect("loseHealth", percent: l.Percent),
         OneOfEffect o => Effect("oneOf") with { Of = o.Of.Select(e => (EffectDto?)ToDto(e)).ToList() },
         TradeEffect t => Effect("trade") with
@@ -178,6 +183,10 @@ internal static class ContentPackReverseMapper
         GuardianEffect g => Effect("guardian", percent: g.Percent),
         AbsorbToBladeEffect a => Effect("absorbToBlade", percent: a.Share) with { School = a.School },
         ShapeEffect s => Effect("polymorph", rounds: s.Rounds) with { Shape = s.Kind.Id },
+        GiveCardEffect g => Effect("giveCard") with { Spell = g.SpellId },
+        LosePipsEffect => Effect("losePips"),
+        BreakShapeEffect => Effect("breakShape"),
+        RandomShapeEffect r => Effect("randomShape", rounds: r.Rounds) with { Shapes = r.Of.Select(k => (string?)k.Id).ToList() },
         _ => throw new NotSupportedException($"No JSON form for effect type '{e.GetType().Name}'."),
     };
 
@@ -201,12 +210,17 @@ internal static class ContentPackReverseMapper
             g.MaxMana != 0 ? g.MaxMana : null,
             g.DeckSize, g.MaxCopies, g.MaxSchoolCopies, g.Sideboard,
             g.ItemCards.Count > 0 ? g.ItemCards.Select(c => (DeckCardDto?)new DeckCardDto(c.SpellId, c.Copies)).ToList() : null,
-            Some(g.DamageBySchool), Some(g.AccuracyBySchool), Some(g.CritBySchool), Some(g.BlockBySchool), Some(g.PierceBySchool)),
+            Some(g.DamageBySchool), Some(g.AccuracyBySchool), Some(g.CritBySchool), Some(g.BlockBySchool), Some(g.PierceBySchool),
+            g.CritRating != 0 ? g.CritRating : null,
+            g.BlockRating != 0 ? g.BlockRating : null,
+            Some(g.CritRatingBySchool), Some(g.BlockRatingBySchool),
+            Some(g.StunResist), Some(g.Archmastery), Some(g.ShadowRating), Some(g.PipConversion), Some(g.PipConversionBySchool)),
         g.Slot.Length > 0 ? g.Slot : null,
         g.School.Length > 0 ? g.School : null,
         g.SchoolOnly ? true : null,
         g.Level != 0 ? g.Level : null,
-        g.Look.Length > 0 ? g.Look : null);
+        g.Look.Length > 0 ? g.Look : null,
+        g.Tier != ContentPackMapper.TierById(g.Id) ? ContentPackValidator.GearTiers[(int)g.Tier] : null);
 
     private static Dictionary<string, double>? Some(IReadOnlyDictionary<string, double> d) => d.Count > 0 ? new Dictionary<string, double>(d) : null;
 
@@ -234,7 +248,7 @@ internal static class ContentPackReverseMapper
             new CharacterStatsDto(
                 b.BaseMaxHealth, b.BaseStartingPips, b.BaseStartingPowerPips, b.BaseAccuracyBonus, b.BaseCritChance,
                 b.BaseBlockChance, b.BasePierce, b.BasePowerPipChance, new Dictionary<string, double>(b.BaseResist),
-                Some(b.BaseDamageBoost), Some(b.BaseHealingOut), Some(b.BaseHealingIn)),
+                Some(b.BaseDamageBoost), Some(b.BaseHealingOut), Some(b.BaseHealingIn), Some(b.BaseCritRating), Some(b.BaseBlockRating)),
             b.Gear.Select(g => (string?)g.Id).ToList(),
             b.Deck?.Id,
             HasAnyOverride(b)
@@ -247,7 +261,7 @@ internal static class ContentPackReverseMapper
             b.Unbeguilable ? true : null,
             b.Cheats.Count == 0 ? null : b.Cheats.Select(c => (CheatDto?)ToDto(c)).ToList(),
             def.Roguelike is { } rg
-                ? new RoguelikeDto(Camel(rg.Kind), rg.Arc, rg.Xp, rg.BandFrom == b.Level && rg.BandTo == b.Level ? null : rg.BandFrom, rg.BandFrom == b.Level && rg.BandTo == b.Level ? null : rg.BandTo)
+                ? new RoguelikeDto(Camel(rg.Kind), rg.Arc, rg.Xp, rg.BandFrom == b.Level && rg.BandTo == b.Level ? null : rg.BandFrom, rg.BandFrom == b.Level && rg.BandTo == b.Level ? null : rg.BandTo, rg.Looks, rg.LastRows ? true : null)
                 : null);
     }
 
@@ -268,7 +282,14 @@ internal static class ContentPackReverseMapper
         c.On == CheatOn.Self ? null : Camel(c.On),
         c.Change is { } ch ? new CheatChangeDto(ch.Factor == 1.0 ? null : ch.Factor, ch.Schools?.Select(s => (string?)s).ToList(), ch.ToMe ? true : null) : null,
         c.Says,
-        c.Once ? true : null);
+        c.Once ? true : null,
+        c.Amount == 0 ? null : c.Amount,
+        c.CountPerWizard == 1 ? null : c.CountPerWizard,
+        c.MinEnemies == 0 ? null : c.MinEnemies,
+        c.SpellIds?.Select(s => (string?)s).ToList(),
+        c.OneOf ? true : null,
+        c.FromCounted ? true : null,
+        c.StandIn == 0 ? null : c.StandIn);
 
     private static bool HasAnyOverride(CharacterBuild b) =>
         b.MaxHealthOverride is not null || b.StartingPipsOverride is not null || b.StartingPowerPipsOverride is not null

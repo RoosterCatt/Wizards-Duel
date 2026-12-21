@@ -66,7 +66,7 @@ public static class ArenaSigns
         {
             CombatantEffectKind.Blade => Make(SignRing.Head, SignFrame.Blade),
             CombatantEffectKind.Weakness => Make(SignRing.Head, SignFrame.BrokenBlade),
-            CombatantEffectKind.Charm => Make(SignRing.Head, SignFrame.Coin, e.Stat switch { Stat.Healing => "heal", Stat.Accuracy => "accuracy", _ => "pierce" }),
+            CombatantEffectKind.Charm => Make(SignRing.Head, SignFrame.Coin, e.Stat switch { Stat.Healing => "heal", Stat.Accuracy => "accuracy", Stat.Critical => "critical", _ => "pierce" }),
             CombatantEffectKind.Counter => Make(SignRing.Head, SignFrame.Coin, "block"),
             CombatantEffectKind.Beguiled => Make(SignRing.Head, SignFrame.Coin, "hex"),
             CombatantEffectKind.Confused => Make(SignRing.Head, SignFrame.Coin, "random"),

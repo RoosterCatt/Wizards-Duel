@@ -44,6 +44,7 @@ public static class StepTiming
         DuelStep.Planned p => p.After.Format == DuelFormat.PvE ? 0 : PlannedMilliseconds,      // PvP: a moment to see what a teammate casts
         DuelStep.Cast => 3300,
         DuelStep.PipGained => 250,
+        DuelStep.PipReturned => 250,
         DuelStep.PipTurned => 150,
         DuelStep.PipSchoolChosen => 0,
         DuelStep.CardsDrawn => 250,

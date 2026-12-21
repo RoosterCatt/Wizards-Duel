@@ -63,6 +63,9 @@ public sealed record CastResult(
 
     /// <summary>Health the caster got from the spell itself: drains plus heals in <see cref="Spell.CasterEffects"/>.</summary>
     public int CasterHealing { get; init; }
+
+    /// <summary>The caster's pip conversion gave one plain pip back.</summary>
+    public bool PipReturned { get; init; }
 }
 
 /// <summary>
@@ -85,16 +88,20 @@ public sealed record CastResult(
 /// caster's outgoing part when the spell is cast, over time included; the target's incoming part when it lands or ticks.</para>
 ///
 /// <para><b>RNG contract (W2, PINNED — the exact roll order for scripting/goldens):</b> per cast,
-/// (C1) the pip gate consumes no roll; (C2) one accuracy roll, always; (C3) if landed and the cast
+/// (C1) the pip and mana gate consumes no roll; (C2) one accuracy roll, always; (C2b) once the pips are paid, one roll for a pip back
+/// if they were worth more than the cost and the caster's pip conversion for the spell's school &gt; 0; (C3) if landed and the cast
 /// carries a ranged (min&lt;max) damage effect, ONE range roll shared across all targets, parts and ranged
-/// effects (fixed damage rolls nothing); (C4) if landed and damaging and the caster's crit chance
-/// &gt; 0, one crit roll; (C5) if that crit landed, then for each target in set order whose block
-/// chance &gt; 0, one block roll. A chance of exactly 0 consumes no roll.</para>
+/// effects (fixed damage rolls nothing); (C4) for each target, in the order the hits meet them, as its
+/// first part with direct damage begins: if the caster's crit chance against it &gt; 0 and the cast has no crit roll yet, ONE crit roll
+/// for the whole cast (N-q46: every later target is held against the same roll, with its own chance), then
+/// at once (C5) if that crit landed on this target and its block chance &gt; 0, one block roll. A target met again
+/// keeps its result. The caster struck by its own spell is a target like any other, asked when it is struck.
+/// A chance of exactly 0 consumes no roll.</para>
 /// </summary>
 public sealed class TurnResolver
 {
-    /// <summary>Damage multiplier for an unblocked crit. Formula shape is PINNED; the value is a
-    /// placeholder tunable (ties into the tuning question Q3).</summary>
+    /// <summary>The most an unblocked crit multiplies damage by: against a target without a block rating
+    /// (<see cref="CriticalCurve.Factor"/>).</summary>
     public const double CritMultiplier = 2.0;
 
     /// <summary>The cards of a shape have numbers of their own, so that they are never taken for the wizard's.</summary>
@@ -121,7 +128,7 @@ public sealed class TurnResolver
 
     /// <summary>
     /// Resolves a cast against a target set (one target, or every enemy for an AoE). The outgoing
-    /// charm, the range roll and the crit roll are shared across the whole cast; block is per target
+    /// charm, the range roll and the crit roll are shared across the whole cast; whether it crits (its own chance) and block are per target
     /// and wards are consumed fresh per damage hit (W2). Charms and wards from a treasure card
     /// (<paramref name="isTreasure"/>) count as a different source, so they stack with the ordinary card's.
     /// </summary>
@@ -133,12 +140,18 @@ public sealed class TurnResolver
         ArgumentNullException.ThrowIfNull(spell);
         ArgumentNullException.ThrowIfNull(targets);
 
-        // 1. Pip gate (value-based, see PipPool). No roll consumed.
+        // 1. Pip and mana gate (pips value-based, see PipPool). No roll consumed.
         if (!caster.Pips.CanAfford(spell))
         {
             return Cast0(CastOutcome.Rejected, spell, caster,
                 $"{caster.Name} cannot cast {spell.Name}: needs {string.Join(" + ", spell.SchoolPips.Prepend($"{spell.PipCost} pip(s)").Concat(Enumerable.Repeat("shadow", spell.ShadowPips)))}, has value {caster.Pips.PayableValue(spell)}.");
         }
+
+        if (!caster.CanPay(spell))
+            return Cast0(CastOutcome.Rejected, spell, caster, $"{caster.Name} cannot cast {spell.Name}: needs {caster.ManaFor(spell)} mana, has {caster.Mana}.");
+
+        // The mana is paid whatever becomes of the spell.
+        caster.SpendMana(caster.ManaFor(spell));
 
         // 2. Accuracy check (fizzle keeps pips). Exactly one roll per committed cast. The attempt uses up accuracy charms.
         double roll = _rng.NextDouble();
@@ -151,16 +164,19 @@ public sealed class TurnResolver
         }
 
         // 3. Pay the pip cost; the spell is now committed. An X card takes everything there is.
-        if (spell.IsX) spell = spell.ForPips(caster.Pips.PayableValue(spell));
-        caster.Pips.TrySpend(spell);
+        bool takesAll = spell.IsX;
+        if (takesAll) spell = spell.ForPips(caster.Pips.PayableValue(spell));
+        caster.Pips.TrySpend(spell, out int overpaid);
+        bool returned = overpaid > 0 && !takesAll && PipPool.ConversionChance(caster.PipConversionFor(spell.SchoolId)) is > 0.0 and var chance && _rng.NextDouble() < chance;
+        if (returned && caster.Pips.AddPip(power: false)) duel.News.Add(new DuelEvent.PipReturned(caster));
         if (caster.ConsumeCounter(spell.SchoolId))
-            return Cast0(CastOutcome.Countered, spell, caster, $"{caster.Name}'s {spell.Name} is stopped; pips spent.");
+            return Cast0(CastOutcome.Countered, spell, caster, $"{caster.Name}'s {spell.Name} is stopped; pips spent.") with { PipReturned = returned };
         if (spell.Delay != Delay.None)
         {
             caster.Wait(new DelayedSpell(spell, targets, isTreasure));
-            return Cast0(CastOutcome.Delayed, spell, caster, $"{caster.Name}'s {spell.Name} will come next turn; pips spent.");
+            return Cast0(CastOutcome.Delayed, spell, caster, $"{caster.Name}'s {spell.Name} will come next turn; pips spent.") with { PipReturned = returned };
         }
-        return Land(duel, caster, spell, targets, isTreasure);
+        return Land(duel, caster, spell, targets, isTreasure) with { PipReturned = returned };
     }
 
     /// <summary>A spell that is paid for and not stopped does what it does.</summary>
@@ -170,7 +186,7 @@ public sealed class TurnResolver
         (IReadOnlyList<Combatant> On, IReadOnlyList<SpellEffect> Effects)? stronger = null;
         if (spell.Better is { } better)
         {
-            var mine = caster.Standing;
+            var mine = OnBoard(duel, caster.Standing, better.Needs);
             var met = targets.Where(t => better.IsMet(mine, t.Standing)).ToArray();
             for (int i = 0; i < met.Length; i++)      // what the caster gives up goes once
                 Take(i == 0 ? better.Needs : better.Needs.Where(n => !n.OnCaster).ToArray(), 1, caster, met[i]);
@@ -269,6 +285,11 @@ public sealed class TurnResolver
     internal static double IncomingHealing(DuelState duel, Combatant target, string school) =>
         Math.Max(0.0, (1.0 + target.AuraSum(Stat.Healing, school, incoming: true)) * (1.0 + duel.GlobalSum(Stat.Healing, school, incoming: true)) * (1.0 + target.HealingIn));
 
+    /// <summary>N-q48: against the computer the pip of a round comes at its start (<see cref="DuelEngine"/> R1), so an aura put on in that round has
+    /// had its pip already: it counts as the first one under it, and of four pips two come double, as between wizards.</summary>
+    private static bool PipOfTheRoundCame(DuelState duel, Combatant holder) =>
+        duel.Format == DuelFormat.PvE && duel.IsPipRound && !(holder.SlowPips && duel.Round % 2 == 0);
+
     private static CastResult Cast0(CastOutcome outcome, Spell spell, Combatant caster, string log) =>
         new(outcome, spell, caster, Array.Empty<TurnResult>(), log);
 
@@ -278,16 +299,17 @@ public sealed class TurnResolver
         public int Damage, Healing, Drained;
         public bool StunBlocked, Defeated, Revived;
         public readonly List<int> Strikes = new();
-        public bool? Blocked;     // null until this target's block chance was asked
+        public bool Asked;        // whether a critical on this target was asked for yet; it keeps its result
+        public bool Crit, Blocked;
+        public double CritFactor = 1.0;
     }
 
     private IReadOnlyList<TurnResult> ResolveLanded(Casting cast, IReadOnlyList<Combatant> targets)
     {
         var (duel, caster, spell, _, _) = cast;
-        bool damaging = spell.IsDamaging;                                   // has a direct DamageEffect (drives crit)
 
         // Shared across the whole cast (W2): for each school it hits with, every DIFFERENT matching outgoing charm
-        // (identical charms do not stack), consumed once, at the first hit; one range roll; one crit roll; the caster's aura and the global.
+        // (identical charms do not stack), consumed once, at the first hit; one range roll; the caster's aura and the global.
         IReadOnlyDictionary<string, (double Factor, double Pierce, string School)>? used = null;
         (double Factor, double Pierce, string School) Charms(string school) =>
             (used ??= caster.ConsumeDamageCharms(spell.SelfHits.Concat(spell.AllEffects).Concat(cast.Stronger?.Effects ?? Array.Empty<SpellEffect>()).Select(spell.DamageSchool).OfType<string>()))[school];
@@ -299,11 +321,11 @@ public sealed class TurnResolver
         bool hasRange = spell.SelfHits.Concat(spell.AllEffects).Any(e => e is DamageEffect { IsRange: true });
         double rangeT = hasRange ? _rng.NextDouble() : 0.0;
 
-        // C4: one crit roll iff landed, has a direct damage effect, and the chance is above 0.
-        bool isCrit = false;
-        double critChance = caster.CritChanceFor(spell.SchoolId) + Sum(Stat.Critical, duel, caster, spell.SchoolId);
-        if (damaging && critChance > 0.0)
-            isCrit = _rng.NextDouble() < critChance;
+        // What its critical starts from on every target: its rating, and its plain chances. Only a spell with direct damage can be critical.
+        bool damaging = spell.IsDamaging;
+        double critRating = caster.CritRatingFor(spell.SchoolId);
+        double critPercent = caster.CritChanceFor(spell.SchoolId) + Sum(Stat.Critical, duel, caster, spell.SchoolId);
+        if (damaging) critPercent += caster.ConsumeCharms(Stat.Critical, spell.SchoolId).Sum();
 
         string Turned(string school) => caster.TurnedByAura(school, incoming: false);
         var tallies = new List<(Combatant Target, Tally Tally)>(targets.Count);
@@ -315,10 +337,31 @@ public sealed class TurnResolver
             return so;
         }
 
+        // C4 and C5: whether the cast is critical on this target and whether that is blocked, asked when direct damage first comes its way.
+        // One critical roll for the whole cast (N-q46), held against each target's own chance; each target that takes it rolls its own block.
+        // The ratings are met on the curve, the plain chances are added; the size of the critical goes by the ratings alone.
+        double? critRoll = null;
+        Tally Critical(Combatant on)
+        {
+            var so = Of(on);
+            if (so.Asked) return so;
+            so.Asked = true;
+            if (!damaging) return so;
+            double blockRating = on.BlockRatingFor(spell.SchoolId);
+            double chance = CriticalCurve.Chance(critRating, blockRating, caster.Level, on.Level) + critPercent;
+            so.Crit = chance > 0.0 && (critRoll ??= _rng.NextDouble()) < chance;
+            if (!so.Crit) return so;
+            double block = CriticalCurve.BlockChance(critRating, blockRating) + on.BlockChanceFor(spell.SchoolId) + on.AuraSum(Stat.Block, spell.SchoolId);
+            so.Blocked = block > 0.0 && _rng.NextDouble() < block;
+            if (!so.Blocked) so.CritFactor = CriticalCurve.Factor(critRating, blockRating);
+            return so;
+        }
+
         // One hit that came through: rounded, taken and written down. A teammate in the way takes its part of it.
         int Strike(Combatant on, double raw)
         {
             int dealt = (int)Math.Round(Math.Max(0.0, raw), MidpointRounding.AwayFromZero);
+            if (duel.Global is { HitCap: > 0 } cap) dealt = Math.Min(dealt, cap.HitCap);     // a boss's cap on every hit, before a teammate in the way takes its part
             int other = 0;
             if (dealt > 0 && !ReferenceEquals(on, caster) && duel.InTheWayOf(on) is var (guard, share)) Take(guard, other = (int)Math.Round(dealt * share, MidpointRounding.AwayFromZero));
             Take(on, dealt - other);
@@ -343,11 +386,7 @@ public sealed class TurnResolver
                 var so = Of(target);
                 cast.On = target;
 
-                // C5: block is per target (only when this damaging cast crit and the target can block).
-                double block = target.BlockChanceFor(spell.SchoolId) + target.AuraSum(Stat.Block, spell.SchoolId);
-                if (hits && isCrit && so.Blocked is null && block > 0.0)
-                    so.Blocked = _rng.NextDouble() < block;
-                double critFactor = (isCrit && so.Blocked != true) ? CritMultiplier : 1.0;
+                if (hits) Critical(target);
 
                 var list = aimed && cast.Stronger is { } s && s.On.Contains(target) ? s.Effects : effects;
                 for (int at = 0; at < list.Count; at++) One(list[at], list, at);
@@ -386,7 +425,7 @@ public sealed class TurnResolver
                             if (struck.IsDefeated) break;
                             double drains = de.DrainPercent > 0.0 ? (1.0 + caster.AuraSum(Stat.Drain, castAs)) * (1.0 + struck.AuraSum(Stat.Drain, school, incoming: true)) : 1.0;
                             double amount = (RollAmount(de, rangeT) + Plus(from, at)) * (de.PerTargetPip ? target.Pips.Count : 1) * drains;
-                            int dealt = Strike(struck, struck.Meet(amount * Charms(school).Factor * outgoing * critFactor,
+                            int dealt = Strike(struck, struck.Meet(amount * Charms(school).Factor * outgoing * Critical(struck).CritFactor,
                                 pierce + Charms(school).Pierce, Turned(Charms(school).School), pastAbsorbs: de.DrainPercent > 0.0));
                             if (de.DrainPercent > 0.0)
                                 so.Drained += Healed(caster, (int)Math.Round(dealt * de.DrainPercent, MidpointRounding.AwayFromZero));
@@ -430,12 +469,11 @@ public sealed class TurnResolver
         return tallies.Select(x =>
         {
             var (target, so) = x;
-            bool blocked = so.Blocked == true;
-            string log = BuildTargetLog(caster, spell, target, so.Damage, so.Healing, isCrit, blocked);
+            string log = BuildTargetLog(caster, spell, target, so.Damage, so.Healing, so.Crit, so.Blocked);
             return new TurnResult(CastOutcome.Resolved, spell, caster, target, so.Damage, so.Healing, log)
             {
-                WasCrit = isCrit && !blocked && so.Damage > 0,
-                WasBlocked = isCrit && blocked,
+                WasCrit = so.Crit && !so.Blocked && so.Damage > 0,
+                WasBlocked = so.Blocked,
                 StunWasBlocked = so.StunBlocked,
                 WasDefeated = so.Defeated,
                 WasRevived = so.Revived,
@@ -451,13 +489,17 @@ public sealed class TurnResolver
         if (cast.Counted.Remove((trade, target), out int counted)) return counted;
         bool once = trade.Needs.All(n => n.OnCaster);
         if (once && cast.PaidByCaster.TryGetValue(trade, out int known)) return trade.ToCaster ? 0 : known;      // what it gives the caster it gives once
-        Standing caster = cast.Caster.Standing, other = target.Standing;
+        Standing caster = OnBoard(cast.Duel, cast.Caster.Standing, trade.Needs), other = target.Standing;
         int times = trade.Times;
         foreach (var n in trade.Needs) times = Math.Min(times, n.TimesMet(caster, other, trade.Times));
         if (times > 0) Take(trade.Needs, times, cast.Caster, target);
         if (once) cast.PaidByCaster[trade] = times;
         return times;
     }
+
+    /// <summary>The caster's standing with what hangs on everybody in the duel, when a need counts it (<see cref="Thing.Hanging"/>).</summary>
+    private static Standing OnBoard(DuelState duel, Standing caster, IReadOnlyList<Need> needs) =>
+        needs.Any(n => n.What == Thing.Hanging) ? caster with { Board = duel.TeamA.Concat(duel.TeamB).Where(duel.IsThere).SelectMany(c => c.Effects).ToArray() } : caster;
 
     private static void Take(IReadOnlyList<Need> needs, int times, Combatant caster, Combatant target)
     {
@@ -503,20 +545,21 @@ public sealed class TurnResolver
             case HealEffect he:
                 double amount = he.Amount * healing * IncomingHealing(duel, target, "") * target.MeetHeal();
                 return (Healed(target, (int)Math.Round(amount, MidpointRounding.AwayFromZero)), false);
-            case BladeEffect be: target.AddCharm(+be.Percent, Schools(be.Schools), sourceId); break;
-            case WeaknessEffect we: target.AddCharm(-we.For(cast.On ?? target), Schools(we.Schools), sourceId); break;
+            case BladeEffect be: target.AddCharm(+be.With((int)target.Standing.Count(Thing.HelpfulCharm)), Schools(be.Schools), sourceId); break;
+            case WeaknessEffect we: target.AddCharm(-we.For(cast.On ?? target), Schools(we.SchoolsFor(cast.On ?? target)), sourceId); break;
             case CharmEffect ce: target.AddCharm(ce.Percent, Schools(ce.Schools), sourceId, ce.Stat); break;
-            case ShieldEffect se: target.AddWard(-se.For(cast.On ?? target), Schools(se.Schools), sourceId); break;
+            case ShieldEffect se: target.AddWard(-se.For(cast.On ?? target), Schools(se.SchoolsFor(cast.On ?? target)), sourceId); break;
             case TrapEffect te: target.AddWard(+te.Percent, Schools(te.Schools), sourceId, te.OverTimeOnly); break;
             case HotEffect hot: target.AddOverTime(hot.Each * healing, hot.Ticks, isHeal: true, caster: caster); break;
-            case AuraEffect ae: target.AddAura(ae with { Modifiers = ae.Modifiers.Select(m => m.For(caster, cast.On ?? target)).ToArray() }); break;
-            case GlobalEffect ge: duel.Global = new GlobalInForce(cast.Spell.Id, ge.Modifiers.Select(m => m.For(caster)).ToArray()); break;
+            case AuraEffect ae: target.AddAura(ae with { Modifiers = ae.Modifiers.Select(m => m.For(caster, cast.On ?? target)).ToArray() }, PipOfTheRoundCame(duel, target) ? 1 : 0); break;
+            case AuraStepEffect up: return up.After(target.AuraStep) is { } next ? Put(next, target, cast) : (0, false);
+            case GlobalEffect ge: duel.Global = new GlobalInForce(cast.Spell.Id, ge.Modifiers.Select(m => m.For(caster)).ToArray()) { HitCap = ge.HitCap }; break;
             case DispelEffect dispel:
                 if (dispel.Kind == DispelKind.Charm) target.RemoveCharms(dispel.Reach);
                 else target.RemoveWards(dispel.Reach);
                 break;
             case StunEffect when target.StunImmune: return (0, true);
-            case StunEffect when target.AuraSum(Stat.StunResist, "") is > 0.0 and var resists && _rng.NextDouble() < resists: return (0, true);
+            case StunEffect when target.StunResist + target.AuraSum(Stat.StunResist, "") is > 0.0 and var resists && _rng.NextDouble() < resists: return (0, true);
             case StunEffect stun: return (0, !target.ApplyStun(stun.Rounds, duel.BlocksPerStun(target)));
             case StunBlockEffect block: target.AddStunBlocks(block.Count); break;
             case AbsorbEffect ab: target.AddWard(Combatant.AbsorbWard(ab.Amount, sourceId)); break;
@@ -554,7 +597,7 @@ public sealed class TurnResolver
                 break;
             case HealWardEffect hw: target.AddWard(Combatant.HealWard(hw.Percent, sourceId)); break;
             case LengthenEffect longer: target.Lengthen(longer.Heal, longer.Count, longer.Rounds); break;
-            case OpenBladesEffect open: target.OpenBlades(open.Count, sourceId); break;
+            case OpenBladesEffect open: target.OpenBlades(open.Count, sourceId, open.Strength, open.OtherSchoolOnly ? cast.Spell.SchoolId : null); break;
             case LoseHealthEffect lose: target.TakeDamage((int)Math.Round(target.MaxHealth * lose.Percent, MidpointRounding.AwayFromZero)); break;
             case SpikeEffect spike: target.AddWard(Combatant.SpikeWard(spike.Percent, Schools(spike.Schools), sourceId)); break;
             case SummonEffect summon: duel.Called.Add((caster, summon.For(caster), summon.Upgrades ? DuelState.MinionOf(caster) : null)); break;
@@ -581,6 +624,21 @@ public sealed class TurnResolver
                 cards.RemoveNotAllowed(duel.Format);
                 target.TakeShape(new ShapePart(shape.Kind, shape.Rounds, cards));
                 break;
+            case GiveCardEffect give: if (give.Card is { } given && target.Cards?.Give(given) is { } card) duel.News.Add(new DuelEvent.CardsDrawn(target, new[] { card })); break;
+            case LosePipsEffect: target.Pips.Lose(target.Pips.Count); break;
+            case BreakShapeEffect when target.Shape is { } ended:
+                target.EndShape();
+                duel.News.Add(new DuelEvent.ShapeEnded(target, ended.Kind));
+                break;
+            case BreakShapeEffect: break;
+            case RandomShapeEffect rolled:
+            {
+                var of = rolled.Of.Where(k => target.Shape is not { } now || now.Kind != k).ToArray();      // one of them already: another one
+                if (of.Length == 0) of = rolled.Of.ToArray();
+                var rolledKind = of.Length == 1 ? of[0] : of[Math.Min((int)(_rng.NextDouble() * of.Length), of.Length - 1)];
+                Put(new ShapeEffect(rolledKind, rolled.Rounds), target, cast);
+                break;
+            }
             case PactEffect pact:
                 if (caster.Pact is { } old)
                 {
@@ -635,7 +693,7 @@ public sealed class TurnResolver
     /// Applies the mitigating pipeline to a raw damage value: the target's incoming AURA, then its
     /// WARDS (newest-first), then school RESIST. Pierce (<paramref name="pierce"/>) is a budget spent
     /// in exactly that order (W2 item 6) against mitigating pieces only; traps and harmful auras are
-    /// not pierced. Used by both a direct hit and a DoT tick, with the same inputs. An absorb takes what it can in its turn;
+    /// not pierced. A resist below 0 is a weakness: the hit grows by it, and pierce neither makes nor deepens one. Used by both a direct hit and a DoT tick, with the same inputs. An absorb takes what it can in its turn;
     /// <paramref name="absorbLeft"/> gets what is left of it, at its place in <paramref name="wards"/>.
     /// </summary>
     internal static double Mitigate(double raw, double pierce, double incomingAuraPercent,
@@ -674,7 +732,7 @@ public sealed class TurnResolver
             else raw *= 1.0 + ward.Percent;   // trap: pierce does not apply
         }
 
-        double resist = Math.Max(0.0, schoolResist - pierceLeft);
+        double resist = schoolResist < 0.0 ? schoolResist : Math.Max(0.0, schoolResist - pierceLeft);
         return raw * (1.0 - resist);
     }
 

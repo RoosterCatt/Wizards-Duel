@@ -111,7 +111,11 @@ public class ContentPackCheatTests
             Assert.Empty(pack.Characters.Single(c => c.Id == $"boss.{school}").Build.Cheats);
             Assert.NotEmpty(pack.Characters.Single(c => c.Id == $"boss.{school}.challenge").Build.Cheats);
         }
-        Assert.DoesNotContain(pack.Characters.Where(c => !c.Id.StartsWith("boss.", StringComparison.Ordinal)), c => c.Build.Cheats.Count > 0);
+        // 0.8.4.4 (user 2026-12-18): of the roguelike enemies only the four arc bosses of arcs 2 to 5 cheat, and the queen's forms beside her (task 5.4).
+        var arcBosses = new[] { "rogue.queen-spindle-silk", "rogue.icebound-spindle-silk", "rogue.stormy-spindle-silk", "rogue.balanced-spindle-silk",
+            "rogue.the-thunder-fork", "rogue.the-moon-hamster", "rogue.mr-last-page" };
+        Assert.All(arcBosses, id => Assert.NotEmpty(pack.CharacterById(id).Build.Cheats));
+        Assert.DoesNotContain(pack.Characters.Where(c => !c.Id.StartsWith("boss.", StringComparison.Ordinal) && !arcBosses.Contains(c.Id)), c => c.Build.Cheats.Count > 0);
         // What a boss says is short plain words: no dashes, no capitals only.
         foreach (var says in pack.Characters.SelectMany(c => c.Build.Cheats).Select(c => c.Says).OfType<string>())
         {

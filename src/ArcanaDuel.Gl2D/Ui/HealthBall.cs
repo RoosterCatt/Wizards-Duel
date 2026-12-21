@@ -11,7 +11,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// <summary>
 /// The player's own health, bottom left, in a crystal ball: the Gl2D twin of the WPF <c>HealthBall</c>. Red and as full as they are healthy, with the number on
 /// it, the pips round the top. The ball lives: it has a face that looks as the player feels (a grin, a smile, a worry, crosses when it is empty), it cracks below a
-/// quarter of the health and it stands in a pair of yellow slippers. There is no second ball: this game has no mana and no energy.
+/// quarter of the health and it stands in a pair of yellow slippers. There is no second ball: the mana is a number on the plate.
 /// <para>What differs from WPF, for want of a geometry clip and a wobbling circle: the glass is a true circle (WPF's wobbles by 0.4 percent, a quarter of a pixel),
 /// and the liquid is cut to the circle by working out where the wave meets it, not clipped; the two waves are kept by their (rounded) level, size and phase so that the
 /// toolkit cuts each one out once, which makes the slosh step through 64 phases of a turn.</para>
@@ -49,7 +49,7 @@ public sealed class HealthBall : Element
                 if (i >= pips.Count || pips[i] != now[i]) popped[i] = motion.Ms;
         pips = now;
         string words = DisplayModels.Chrome(me, 4).PipWords;
-        ToolTip = $"Your health: {me.Health} of {me.MaxHealth}. Your pips: {(words.Length == 0 ? "none" : words)}.";
+        ToolTip = $"Your health: {me.Health} of {me.MaxHealth}.{(me.Mana is { } mana ? $" Your mana: {mana} of {me.MaxMana}." : "")} Your pips: {(words.Length == 0 ? "none" : words)}.";
     }
 
     public void Tick(double ms) => motion.Tick(ms);

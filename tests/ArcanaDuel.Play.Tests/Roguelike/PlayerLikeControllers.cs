@@ -26,7 +26,7 @@ internal abstract class ScriptedPlayer : IDuelController
     // ---- what a card is (read from its own effects) ----
 
     protected static bool Ready(DuelState duel, Combatant actor, Card c) =>
-        c.IsCastable && actor.Pips.CanAfford(c.Spell) && duel.IsUsable(actor, c.Spell);
+        c.IsCastable && actor.CanPay(c.Spell) && duel.IsUsable(actor, c.Spell);
 
     protected static bool OnSelf(Spell s) => s.Mode is TargetMode.Self or TargetMode.SelfOrAlly or TargetMode.AllAllies;
 

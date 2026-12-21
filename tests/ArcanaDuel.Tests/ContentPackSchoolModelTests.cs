@@ -194,8 +194,8 @@ public class ContentPackSchoolModelTests
     {
         var pack = SampleContent.StarterPack;
         Assert.Contains(pack.Schools, s => s.Id == "shadow");
-        Assert.Equal(16, pack.Spells.Count(s => s.SchoolId == "shadow"));
-        Assert.All(pack.Spells.Where(s => s.SchoolId == "shadow"), s => Assert.Equal((0, 1), (s.PipCost, s.ShadowPips)));
+        Assert.Equal(16, pack.Spells.Count(s => s.SchoolId == "shadow" && !s.ItemOnly));
+        Assert.All(pack.Spells.Where(s => s.SchoolId == "shadow" && !s.ItemOnly), s => Assert.Equal((0, 1), (s.PipCost, s.ShadowPips)));
     }
 
     [Fact]

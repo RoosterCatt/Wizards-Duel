@@ -177,14 +177,14 @@ public sealed class V12FirstFightTests
 
     /// <summary>F-q22 CONTROL: a row-1 fight on an arc WITHOUT the 55 HP enemy (Arc 2, start level 50) is left fully unchanged - the elite roll still decides the flag, so an
     /// elite-firing seed keeps its slot flagged elite (the V12 force does NOT fire). This is the behaviour that would REGRESS under an unconditional row-1 force (it would
-    /// clear the flag); the firstFight-null gate preserves it. The enemy is a plain wizard because the pack has no Arc-2 characters, exactly as before V12.</summary>
+    /// clear the flag); the firstFight-null gate preserves it. Since 0.8.4.4 the seat is an Arc-2 ELITE character (the kept flag picks the kind).</summary>
     [Fact]
     public void Arc2Row1_WithoutThe55HpEnemy_KeepsEliteFlag_Unchanged()
     {
         int found = -1;
         for (int seed = 1; seed <= 5000 && found < 0; seed++)
         {
-            var run = Runs.New(seed, "fire", 2, Pack);                   // floor 2, start level 50; no Arc-2 roguelike content
+            var run = Runs.New(seed, "fire", 2, Pack);                   // floor 2, start level 50; no 55 HP Arc-2 enemy
             var node = run.Map.Nodes.First(n => n.Row == 1);
             if (new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, "elite0")).NextDouble() < RunDuels.EliteChance)
                 found = seed;
@@ -195,7 +195,7 @@ public sealed class V12FirstFightTests
         var n = r.Map.Nodes.First(x => x.Row == 1);
         Assert.Null(RunEnemies.FirstFightEnemy(Pack, r.Arc));            // gate is OFF for this arc
         var plan = RunDuels.Duel(r, n, Pack);
-        Assert.Null(plan.Plan.SideB[0].Character);                      // a plain wizard (no Arc-2 content), unchanged from pre-V12
+        Assert.Equal((2, RoguelikeKind.Elite), (Pack.CharacterById(plan.Plan.SideB[0].Character!).Roguelike!.Arc, Pack.CharacterById(plan.Plan.SideB[0].Character!).Roguelike!.Kind));   // an Arc-2 elite
         Assert.True(plan.EnemyElite[0]);                                // the elite flag is NOT forced off -> F-q22 honored
     }
 }

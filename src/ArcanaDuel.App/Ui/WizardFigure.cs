@@ -64,6 +64,8 @@ internal sealed class WizardFigure : FrameworkElement
 
     public void Set(string school, string colourHex, Facing facing, Pose pose, string? minion = null, bool isShape = false)
     {
+        if (minion is not null && (minion.StartsWith("foe.", StringComparison.Ordinal) || minion.StartsWith("shape.", StringComparison.Ordinal)) && !Doodles.Has(minion))
+            (minion, isShape) = (null, false);   // a run's enemy or a shape not drawn yet: a wizard
         if (_school == school && _colour == colourHex && _facing == facing && _pose == pose && Minion == minion && IsShape == isShape) return;
         (Minion, IsShape) = (minion, isShape);
         _school = school;

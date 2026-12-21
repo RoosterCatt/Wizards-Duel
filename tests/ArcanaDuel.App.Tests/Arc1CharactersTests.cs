@@ -39,8 +39,8 @@ public class Arc1CharactersTests
         // The kinds in order, as the XP is: the boss pays more than every miniboss, a miniboss more than every elite of its own band's level or lower.
         long Top(RoguelikeKind k) => pack.Characters.Where(c => c.Roguelike?.Kind == k).Max(c => c.Roguelike!.Xp);
         Assert.True(Top(RoguelikeKind.Regular) < Top(RoguelikeKind.Elite) && Top(RoguelikeKind.Elite) < Top(RoguelikeKind.Miniboss) && Top(RoguelikeKind.Miniboss) < Top(RoguelikeKind.Boss));
-        // CONTROL: the check is real: a drawing that is not in the file is found missing, and the 17 are exactly the enemies of the card file.
+        // CONTROL: the check is real: a drawing that is not in the file is found missing, and the 17 are exactly the enemies of arc 1 in the card file (arcs 2 to 5: task 5.2).
         Assert.False(Doodles.Has("rogue.nobody-at-all"));
-        Assert.Equal(Slugs.Select(s => $"rogue.{s}").OrderBy(x => x), pack.Characters.Where(c => c.Roguelike is not null).Select(c => c.Id).OrderBy(x => x));
+        Assert.Equal(Slugs.Select(s => $"rogue.{s}").OrderBy(x => x), pack.Characters.Where(c => c.Roguelike is { Arc: 1 }).Select(c => c.Id).OrderBy(x => x));
     });
 }

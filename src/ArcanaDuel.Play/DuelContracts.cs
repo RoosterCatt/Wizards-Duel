@@ -120,6 +120,10 @@ public sealed record SeatPlan(string? School, string? Person = null, Difficulty 
 
     /// <summary>[user 2026-12-18] Gains a pip only every other round, from round 1 on (<see cref="Core.Combatant.SlowPips"/>): an enemy of a lone player's ambush. false = every round, as before.</summary>
     public bool SlowPips { get; init; }
+
+    /// <summary>[user 2026-12-19] The mana this wizard starts the duel with, from 0 to its most (what earlier fights of a run left). null = all of it, as before (every other seat, every older plan or replay).
+    /// A new field goes at the end: the plan travels.</summary>
+    public int? StartMana { get; init; }
 }
 
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and
@@ -148,11 +152,20 @@ public sealed record DuelPlan(DuelFormat Format, int Seed, IReadOnlyList<SeatPla
     /// <summary>The side that casts first, or null for the engine to roll it from the seed.</summary>
     public int? StartingTeam { get; init; }
 
+    /// <summary>"Boss cheats" (task 5.5): false = every character seat comes into the duel without its cheats (<see cref="DuelSetup.Build"/>). Set by the plans of boss fights from the
+    /// host's <see cref="GameRules.BossCheats"/> or the run's <see cref="Roguelike.Run.CheatsOff"/>. true (the default, every other plan, every older plan or replay) = as before.
+    /// A new field goes at the end: the plan travels.</summary>
+    public bool BossCheats { get; init; } = true;
+
     /// <summary>False for a split or a first side that can not be: a check for plans that come from elsewhere (a replay, the host).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasSaneTurns =>
         StartingTeam is null or 0 or 1
         && (SplitTeam is null || (SplitTeam is 0 or 1 && (SplitTeam == 0 ? SideA : SideB).Count == 2 * DuelState.SplitSize));
+
+    /// <summary>False when a wizard would start with less than no mana: the same check for plans that come from elsewhere.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasSaneStart => SideA.Concat(SideB).All(s => s.StartMana is null or >= 0);
 
     public SeatPlan At(Seat place) => (place.Team == 0 ? SideA : SideB)[place.Position];
 
@@ -193,6 +206,9 @@ public sealed record WizardView(
 
     /// <summary>Spells it has paid for that come on its next turn.</summary>
     public IReadOnlyList<Spell> Waiting { get; init; } = Array.Empty<Spell>();
+
+    /// <summary>The schools it takes more damage of and how much more: 0.45 = 45% more (a resist below 0).</summary>
+    public IReadOnlyList<(string School, double More)> Weaknesses { get; init; } = Array.Empty<(string, double)>();
 
     /// <summary>The badge a person wears under their name, and their plate trim (user, 2026-12-05, item 15).</summary>
     public string? Badge { get; init; }
@@ -235,6 +251,17 @@ public sealed record WizardView(
     /// <summary>The side it fights for. A borrowed minion stands on the other one.</summary>
     public int Side => Minion is { BorrowedTurns: > 0 } ? 1 - Seat.Team : Seat.Team;
 
+    /// <summary>The mana it has left and the most it can have. null and 0 = it needs none (an enemy of the card file, a boss, a minion).</summary>
+    public int? Mana { get; init; }
+    public int MaxMana { get; init; }
+
+    /// <summary>A run's enemy that wears the drawing of another (a variant, <c>roguelike.looks</c>): that character's id. Null for anybody else.</summary>
+    public string? Looks { get; init; }
+
+    /// <summary>What a run keeps after a fight (<see cref="Roguelike.Run.Mana"/>): the mana left, or null when none is missing (and for whoever needs none).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? ManaLeft => Mana < MaxMana ? Mana : null;
+
     /// <summary>A minion that comes this round does nothing yet, and nothing can be done to it.</summary>
     internal bool IsInPlay => Minion is not { Arriving: true };
 
@@ -270,6 +297,9 @@ public sealed record CardView(int Id, Spell Spell, bool IsTreasure, bool CanPay)
 
     /// <summary>The pierce Fast PvP gives this card when it is cast (0.2), shown apart from the card; 0 when none.</summary>
     public double FastPierce { get; init; }
+
+    /// <summary>The pips for it are there and the mana is not (<see cref="CanPay"/> is false then too). False when pips are missing as well.</summary>
+    public bool TooLittleMana { get; init; }
 }
 
 /// <summary>The whole duel as a screen sees it after the last step it finished.</summary>
@@ -389,6 +419,9 @@ public abstract record DuelStep
 
         /// <summary>A boss cheated it: cast by itself out of its turn, for nothing (boss-4v8.md part C).</summary>
         public bool IsCheat { get; init; }
+
+        /// <summary>One plain pip came back to the caster. It is there in <see cref="DuelStep.After"/>, and <see cref="DuelStep.PipReturned"/> tells it.</summary>
+        public bool PipCameBack { get; init; }
     }
     public sealed record Passed(Seat Seat, PassReason Reason) : DuelStep;
     public sealed record StunBlocked(Seat Seat) : DuelStep;
@@ -402,6 +435,8 @@ public abstract record DuelStep
         public bool IsForm { get; init; }
     }
     public sealed record ShadowPipGained(Seat Seat) : DuelStep;
+    /// <summary>A spell was paid with more than it costs, and one plain pip came back.</summary>
+    public sealed record PipReturned(Seat Seat) : DuelStep;
     /// <summary>A pact asked for its due, or came to its end. <paramref name="Damage"/> is what that cost the one who made it.</summary>
     public sealed record PactTurned(Seat Maker, Seat Holder, Thing What, PactTurn Turn, int Level, int Damage) : DuelStep;
     /// <summary>The wizard is itself again.</summary>

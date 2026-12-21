@@ -5,7 +5,7 @@ using ArcanaDuel.App.Logic;
 namespace ArcanaDuel.App.Ui;
 
 /// <summary>
-/// Name, health and pips of somebody in a duel, laid out as in Wizard101 (the user's picture): a torn piece of parchment with the name in black and the health in
+/// Name, health, mana and pips of somebody in a duel, laid out as in Wizard101 (the user's picture): a torn piece of parchment with the name in black and the health in
 /// red, on its left a diamond with the sign of their place and on that a round badge with the sign of their school. The pips sit on the edge of the parchment, on
 /// the upper one for the other side and on the lower one for yours, and the badge is at the same end of the diamond. All of it is drawn by us.
 /// </summary>
@@ -20,9 +20,11 @@ internal sealed class NamePlate : FrameworkElement
     internal const double Band = 24, Hidden = 14, SliverHeight = FullHeight - Hidden + Band, BackIn = 22, BackOut = 3;
     /// <summary>Where the words of the band start, right of the swap button that is pinned on the stack's lower left corner.</summary>
     private const double BandLeft = 12;
+    /// <summary>Between the health and the mana.</summary>
+    private const double ManaGap = 7;
 
     private WizardChrome? _who;
-    private Lettering? _name, _health, _note, _bandHealth, _bandNote;
+    private Lettering? _name, _health, _mana, _note, _bandHealth, _bandMana, _bandNote;
     /// <summary>A name that is too long for one line (U13): its lines, each cut at <see cref="PlateName.Wrapped"/>, and how much taller than <see cref="FullHeight"/> the plate is for them.</summary>
     private Lettering[]? _nameLines;
     private IReadOnlyList<string> _wrapped = Array.Empty<string>();
@@ -47,6 +49,14 @@ internal sealed class NamePlate : FrameworkElement
     internal IReadOnlyList<string> NameLines => _wrapped;
     internal double NameLetterHeight { get; private set; }
     internal string HealthText { get; private set; } = "";
+    /// <summary>The mana left, in blue after the health (<see cref="WizardChrome.ManaText"/>); "" = none is shown.</summary>
+    internal string ManaText { get; private set; } = "";
+    /// <summary>Test seam: where the health, the mana and what comes after it (a note, the pips of the band) begin and end on the line they share, in the units of the plate.</summary>
+    internal (double HealthEnd, double ManaFrom, double ManaEnd, double NextFrom) LineSpots { get; private set; }
+    /// <summary>Test seam: how far the health and the mana are squeezed to fit, the worse of the two (1 = not at all).</summary>
+    internal double Squeeze { get; private set; } = 1;
+    /// <summary>Test seam: how far apart the pips of the band are.</summary>
+    internal double PipGap { get; private set; }
     /// <summary>What stands where the pips of a wizard are: what a minion has left to do.</summary>
     internal string NoteText { get; private set; } = "";
     internal IReadOnlyList<PipMark> Pips => _who?.Pips ?? Array.Empty<PipMark>();
@@ -66,10 +76,15 @@ internal sealed class NamePlate : FrameworkElement
             _wrapped = wrapped;
         }
         _extra = PlateName.Extra(wrapped.Count);
-        if (who.HealthText != HealthText || _health is null)
+        if (who.HealthText != HealthText || who.ManaText != ManaText || _health is null)
         {
             _health = new Lettering(HealthText = who.HealthText, 14, 0.82);
-            _bandHealth = new Lettering(HealthText, 11.5, 0.85);
+            _bandHealth = new Lettering(who.ManaText.Length > 0 ? HealthText.Split('/')[0] : HealthText, 11.5, 0.85);      // the band has no room for the most of both and the pips
+        }
+        if (who.ManaText != ManaText || _mana is null)
+        {
+            _mana = new Lettering(ManaText = who.ManaText, 14, 0.82);
+            _bandMana = new Lettering(ManaText, 11.5, 0.85);
         }
         if (note != NoteText || _note is null)
         {
@@ -120,7 +135,17 @@ internal sealed class NamePlate : FrameworkElement
         else _name!.Draw(dc, TextLeft, textMiddle - 17.5 + up, Ink, null, room);
         // What a minion has left to do sits at the end of the health line, so its pips keep the whole edge (user, 2026-12-05: pips and "spells left" both).
         double noteWide = NoteText.Length > 0 ? Math.Min(_note!.Width, room * 0.52) + 12 : 0;
-        _health!.Draw(dc, TextLeft, textMiddle + 3.5 + up + _extra, Red, RedEdge, noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room);
+        double line = noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room, manaWide = ManaText.Length > 0 ? _mana!.Width : 0;
+        // Too long for the plate: both numbers get smaller alike.
+        if (manaWide > 0) manaWide *= Math.Min(1, (line - ManaGap) / (_health!.Width + manaWide));
+        double healthLine = manaWide > 0 ? line - manaWide - ManaGap : line, manaFrom = TextLeft + Math.Min(_health!.Width, healthLine) + ManaGap;
+        _health.Draw(dc, TextLeft, textMiddle + 3.5 + up + _extra, Red, RedEdge, healthLine);
+        if (manaWide > 0)
+        {
+            _mana!.Draw(dc, manaFrom, textMiddle + 3.5 + up + _extra, Blue, BlueEdge, manaWide);
+            LineSpots = (manaFrom - ManaGap, manaFrom, manaFrom + manaWide, noteWide > 0 ? w - 4 - 6 - noteWide : w - 4);
+            Squeeze = Math.Min(Math.Min(_health.Width, healthLine) / _health.Width, manaWide / _mana!.Width);
+        }
         if (noteWide > 0)
         {
             double from = w - 4 - 6 - noteWide, at = textMiddle + 2 + up + _extra;
@@ -168,10 +193,23 @@ internal sealed class NamePlate : FrameworkElement
         else dc.DrawGeometry(null, Outline, paper);
 
         double mid = SliverHeight - 2 - Band / 2, right = w - 4 - BandReserve / k, x = BandLeft;
-        double healthRoom = Math.Max(20, (right - x) * (who.Minion is null ? 0.5 : 0.4));
+        double healthRoom = Math.Max(20, (right - x) * (who.Minion is null ? 0.5 : 0.4)), manaRoom = 0;
+        if (ManaText.Length > 0)
+        {
+            double both = _bandHealth!.Width + _bandMana!.Width, share = Math.Min(1, ((right - x) * 0.66 - 5) / both);
+            (healthRoom, manaRoom) = (_bandHealth.Width * share, _bandMana.Width * share);
+        }
         double healthW = Math.Min(_bandHealth!.Width, healthRoom);
         _bandHealth.Draw(dc, x, mid - _bandHealth.Height / 2, Red, RedEdge, healthRoom);
         x += healthW + 5;
+        if (ManaText.Length > 0)
+        {
+            double manaW = Math.Min(_bandMana!.Width, manaRoom);
+            _bandMana.Draw(dc, x, mid - _bandMana.Height / 2, Blue, BlueEdge, manaRoom);
+            LineSpots = (x - 5, x, x + manaW, x + manaW + 5);
+            Squeeze = Math.Min(healthW / _bandHealth.Width, manaW / _bandMana.Width);
+            x += manaW + 5;
+        }
         if (who.Minion is not null)
         {
             if (NoteText.Length == 0 || right - x < 16) { dc.Pop(); return; }
@@ -182,7 +220,7 @@ internal sealed class NamePlate : FrameworkElement
         else if (who.Pips.Count > 0)
         {
             const double r = 6.4;
-            double apart = Math.Min(13.4, (right - x - 2 * r) / Math.Max(1, who.Pips.Count - 1));
+            double apart = PipGap = Math.Min(13.4, (right - x - 2 * r) / Math.Max(1, who.Pips.Count - 1));
             for (int i = 0; i < who.Pips.Count; i++) PipOrb.Draw(dc, new Point(x + r + i * apart, mid), r, who.Pips[i]);
         }
         dc.Pop();
@@ -241,9 +279,9 @@ internal sealed class NamePlate : FrameworkElement
 
     private static readonly Brush Paper = Across("#e6c98c", "#dcb877", "#e2c486"), Bright = Across("#fbe6ae", "#f3d692", "#f9e2a6"), Picked = Across("#ffe56a", "#ffd83a", "#ffe56a"),
         Frame = Across("#fff0bf", "#e3b552", "#f6dc93"), BadgeWood = Across("#5a3b22", "#39220f", "#4a2d16"),
-        Ink = Theme.Brush("#15100a"), Red = Theme.Brush("#d31f16"), Shade = Clear("#000000", 0.38), Spot = Clear("#a9793a", 0.10), Light = Clear("#fff3cf", 0.16),
+        Ink = Theme.Brush("#15100a"), Red = Theme.Brush("#d31f16"), Blue = Theme.Brush("#1d4fb8"), Shade = Clear("#000000", 0.38), Spot = Clear("#a9793a", 0.10), Light = Clear("#fff3cf", 0.16),
         Behind = Clear("#3a2410", 0.13);
-    private static readonly Pen Burnt = Make(Clear("#8a5a22", 0.5), 5), Outline = Make(Theme.Brush("#4a2f14"), 1.3), RedEdge = Make(Clear("#5a0a04", 0.35), 1.1);
+    private static readonly Pen Burnt = Make(Clear("#8a5a22", 0.5), 5), Outline = Make(Theme.Brush("#4a2f14"), 1.3), RedEdge = Make(Clear("#5a0a04", 0.35), 1.1), BlueEdge = Make(Clear("#06194a", 0.35), 1.1);
 
     private static Pen Make(Brush brush, double width) { var p = new Pen(brush, width) { LineJoin = PenLineJoin.Round }; p.Freeze(); return p; }
 

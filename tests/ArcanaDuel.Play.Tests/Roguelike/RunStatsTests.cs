@@ -37,15 +37,19 @@ public sealed class RunStatsTests
         Assert.Equal(wiz.PowerPipChance, stats.PowerPipChance, 10);
         Assert.Equal(wiz.Pips.Count, stats.StartingPips);
 
+        Assert.Equal((wiz.StunResist, wiz.Archmastery, wiz.ShadowRating, wiz.PipConversion), (stats.StunResist, stats.Archmastery, stats.ShadowRating, stats.PipConversion));
+
         Assert.Equal(DuelSetup.Schools.Count, stats.Schools.Count);
         foreach (var row in stats.Schools)
         {
             Assert.Equal(wiz.DamageBoostFor(row.School), row.Damage, 10);
             Assert.Equal(wiz.ResistFor(row.School), row.Resist, 10);
             Assert.Equal(wiz.AccuracyBonusFor(row.School), row.Accuracy, 10);
-            Assert.Equal(wiz.CritChanceFor(row.School), row.Critical, 10);
+            Assert.Equal(CriticalCurve.Chance(wiz.CritRatingFor(row.School), 0, wiz.Level, wiz.Level) + wiz.CritChanceFor(row.School), row.Critical, 10);
+            Assert.Equal((wiz.CritRatingFor(row.School), wiz.BlockRatingFor(row.School)), (row.CritRating, row.BlockRating));
             Assert.Equal(wiz.BlockChanceFor(row.School), row.Block, 10);
             Assert.Equal(wiz.PierceFor(row.School), row.Pierce, 10);
+            Assert.Equal(wiz.PipConversionFor(row.School), row.PipConversion);
         }
     }
 
@@ -70,6 +74,20 @@ public sealed class RunStatsTests
         // The ice per-school damage rose by the piece's bonus; a different school did not move.
         Assert.Equal(Row(bare, "ice").Damage + 0.09, Row(stats, "ice").Damage, 10);
         Assert.Equal(Row(bare, "fire").Damage, Row(stats, "fire").Damage, 10);
+    }
+
+    [Fact]
+    public void Ratings_MatchTheDuel_AndTheChanceIsTheOneAgainstAnEnemyOfTheSameLevelWithoutBlock()
+    {
+        // gear.grand-cinder-duster: robe, fire only: fire critical rating 25, fire block rating 20. At level 50: 75 / (75 + 50) x 0.5 = 0.30.
+        var run = Wearing("fire", 50, "gear.grand-cinder-duster");
+        AssertMatchesDuel(run);
+        var stats = RunStats.For(run, Pack);
+        Assert.Equal((25.0, 20.0), (Row(stats, "fire").CritRating, Row(stats, "fire").BlockRating));
+        Assert.Equal(0.30, Row(stats, "fire").Critical, 10);
+        Assert.Equal(("25 (30%)", "20"), (Row(stats, "fire").CriticalText, Row(stats, "fire").BlockText));
+        Assert.Equal(("0%", "0%"), (Row(stats, "ice").CriticalText, Row(stats, "ice").BlockText));       // control: another school has neither
+        Assert.Equal(0.0, Row(stats, "fire").Block);                                                     // what a block rating is worth goes by the attacker
     }
 
     [Fact]

@@ -23,7 +23,7 @@ public sealed class RunGearScreensGlTests
     private static ContentPack Pack => SampleContent.StarterPack;
 
     private const string PlainHelm = "gear.grand-plain-helm";           // hat, universal, level 50: resist death 24%
-    private const string CinderHelm = "gear.grand-cinder-helm";         // hat, fire only, level 50: max health 180, fire critical 24%
+    private const string CinderHelm = "gear.grand-cinder-helm";         // hat, fire only, level 50: max health 180, fire critical rating 24
     private const string CinderStick = "gear.grand-cinder-stick";       // wand, fire only, level 50
     private const string PlainStick = "gear.grand-plain-stick";         // wand, universal, level 50: item card item.myth.moral-thump x5 (item-only)
     private const string Circlet = "gear.prized-plain-circlet";         // ring, universal, level 45: max health 176
@@ -94,11 +94,11 @@ public sealed class RunGearScreensGlTests
         Assert.Equal("Hat: Grand Plain Helm", popup.WornLines["hat"].Words);
         Assert.Equal(8, popup.WornLines.Count);                                      // one line a slot
 
-        // The compare: Plain Helm gives death resist 24%; Cinder Helm gives health 180 and fire critical 24% (the file). In the order of the listing: health, critical, resist.
+        // The compare: Plain Helm gives death resist 24%; Cinder Helm gives health 180 and fire critical rating 24 (the file). In the order of the listing: health, critical, resist.
         popup.Select(CinderHelm);
         Frame(host);
         var lines = popup.CompareLines.ToList();
-        int health = lines.IndexOf("Health  0 to 180  (+180)"), crit = lines.IndexOf("Fire critical  0% to 24%  (+24%)"), resist = lines.IndexOf("Death resist  24% to 0%  (−24%)");
+        int health = lines.IndexOf("Health  0 to 180  (+180)"), crit = lines.IndexOf("Fire critical rating  0 to 24  (+24)"), resist = lines.IndexOf("Death resist  24% to 0%  (−24%)");
         Assert.True(health >= 0 && crit > health && resist > crit, string.Join(" | ", lines));
 
         Click(host, popup.WearButton(CinderHelm)!);                                  // a real click on the Wear board
@@ -195,7 +195,7 @@ public sealed class RunGearScreensGlTests
     [Fact]
     public void Gear_Sell_Pays30PercentOfTheValue_AfterTheQuestion() => Quiet(() =>
     {
-        // Formula A: Cinder Stick is level 50 school gear: (8 + 3 x 50) x 1.2 x 1.3 = 246.48, 246; 30% of that is 73.8, 74. The circlet is level 45 universal: (8 + 3 x 45) x 1.2 = 171.6, 172; 30% is 51.6, 52.
+        // Formula A: Cinder Stick is level 50 and common: (8 + 3 x 50) x 1.2 = 189.6, 190; 30% of that is 57 (being school gear costs nothing more since N-q21). The circlet is level 45: (8 + 3 x 45) x 1.2 = 171.6, 172; 30% is 51.6, 52.
         var (popup, _) = OpenGear(Geared(CinderStick, Circlet));
         var changed = new List<RogueRun>();
         popup.RunChanged += changed.Add;
@@ -205,17 +205,17 @@ public sealed class RunGearScreensGlTests
         Assert.Equal(new[] { CinderStick, Circlet }, popup.Run.GearBag);              // CONTROL: said no, nothing sold
         Assert.Empty(changed);
         Sketch.Answer = _ => true;
-        Assert.Equal("Sell 74", popup.SellButton(CinderStick)!.Text);
+        Assert.Equal("Sell 57", popup.SellButton(CinderStick)!.Text);
         popup.Sell(CinderStick);
-        Assert.Equal(240 + 74, popup.Run.Gold);
+        Assert.Equal(240 + 57, popup.Run.Gold);
         Assert.Equal(new[] { Circlet }, popup.Run.GearBag);
-        Assert.Equal("You sold Grand Cinder Stick for 74 gold.", popup.GearNote);
+        Assert.Equal("You sold Grand Cinder Stick for 57 gold.", popup.GearNote);
         popup.Sell(Circlet);
-        Assert.Equal(240 + 74 + 52, popup.Run.Gold);
+        Assert.Equal(240 + 57 + 52, popup.Run.Gold);
         Assert.Empty(popup.Run.GearBag);
         Assert.Equal(2, changed.Count);
         popup.Sell(PlainHelm);                                                        // CONTROL: a worn piece is not in the bag; it can not be sold from there
-        Assert.Equal(240 + 74 + 52, popup.Run.Gold);
+        Assert.Equal(240 + 57 + 52, popup.Run.Gold);
         Assert.Contains(PlainHelm, popup.Run.GearWorn);
     });
 
@@ -234,7 +234,7 @@ public sealed class RunGearScreensGlTests
         Click(host, popup.SellButton(CinderStick)!);                                  // the Sell board of the bag line
         Frame(host);
         var ask = All<ActionButton>(map).Single(b => b.Text == "Sell");               // the parchment's own yes board
-        Assert.Contains("Sell Grand Cinder Stick for 74 gold?", Words(map));
+        Assert.Contains("Sell Grand Cinder Stick for 57 gold?", Words(map));
         Assert.Equal(240, popup.Run.Gold);                                            // nothing is sold before the answer
         Click(host, All<ActionButton>(map).Single(b => b.Text == "Keep it"));
         Frame(host);
@@ -246,10 +246,10 @@ public sealed class RunGearScreensGlTests
         Frame(host);
         Click(host, All<ActionButton>(map).Single(b => b.Text == "Sell"));
         Frame(host);
-        Assert.Equal(240 + 74, popup.Run.Gold);
+        Assert.Equal(240 + 57, popup.Run.Gold);
         Assert.Empty(popup.Run.GearBag);
         Assert.Single(changed);                                                       // the page was told, with the run as it now stands
-        Assert.Equal(240 + 74, changed[0].Gold);
+        Assert.Equal(240 + 57, changed[0].Gold);
         Assert.NotNull(ask);
         Assert.Contains($"Health {changed[0].Health} of {RunGear.MaxHealth(changed[0])}", Words(map));      // and the side board of the map was drawn again from it
     }
@@ -285,13 +285,13 @@ public sealed class RunGearScreensGlTests
         Assert.Equal(long6.Length, popup.BagLines.Count);
         var board = HoverTip.OnScreen(popup.Child!);
         Assert.True(board.Bottom <= H, $"board {board}");                              // six rows do not make the board taller than the window: the list scrolls
-        var scroll = All<ScrollViewer>(popup).Single();
+        var scroll = All<ScrollViewer>(popup).First();                               // the bag; the compare panel under it has its own
         Assert.True(scroll.Height < 6 * 39, "the list is shorter than its rows, so it scrolls");
         Assert.Equal(4 * 39, scroll.Height);
         Frame(host);
         // CONTROL: with three pieces the list is as high as its rows and has nothing to scroll.
         var (few, _) = OpenGear(Geared(CinderHelm, CinderStick, Circlet));
-        Assert.Equal(3 * 39, All<ScrollViewer>(few).Single().Height);
+        Assert.Equal(3 * 39, All<ScrollViewer>(few).First().Height);
     });
 
     // ---- the deck editor's bottom row ----
@@ -578,8 +578,9 @@ public sealed class RunGearScreensGlTests
         Click(healHost, healPage.Button("ChestOpen")!);
         Frame(healHost);
         Click(healHost, healPage.Button("ChestGear_0")!);
-        int plainHealth = RunLevels.Gain(wizard, RunEvents.ChestXp(12)).Run.Health;
-        Assert.Equal(RunLevels.Gain(wizard, RunEvents.ChestXp(12), levelUps: new LevelUps(1, 10)).Run.Health, step!.Run.Health);
+        int ofThePiece = Pack.GearById(step!.Run.GearWorn[^1]).MaxHealth;      // the piece taken is worn at once, and its health comes with it
+        int plainHealth = RunLevels.Gain(wizard, RunEvents.ChestXp(12)).Run.Health + ofThePiece;
+        Assert.Equal(RunLevels.Gain(wizard, RunEvents.ChestXp(12), levelUps: new LevelUps(1, 10)).Run.Health + ofThePiece, step.Run.Health);
         Assert.True(step.Run.Health > plainHealth);
     });
 
@@ -784,7 +785,7 @@ public sealed class RunGearScreensGlTests
     {
         var run = Geared();
         Assert.True(run.GearHealth > 0);                                               // the start set carries health
-        Assert.Equal($"Level 50, health {run.Health} of {run.Health}, 240 gold", RunParts.Standing(run));       // a full wizard is full, not "of" the level's own maximum
+        Assert.Equal($"Level 50, health {run.Health} of {run.Health}, mana {RunGear.MaxMana(run, Pack)} of {RunGear.MaxMana(run, Pack)}, 240 gold", RunParts.Standing(run, Pack));       // a full wizard is full, not "of" the level's own maximum
         Assert.Equal(WizardLevels.Exact("fire", 50).Health + run.GearHealth, RunParts.MaxHealth(run));         // the level's own, and the gear's
         // CONTROL: a wizard with no gear has the level's own maximum.
         var bare = Runs.New(7, "fire", 1);

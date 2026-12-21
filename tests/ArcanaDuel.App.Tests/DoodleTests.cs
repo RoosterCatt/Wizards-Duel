@@ -39,8 +39,13 @@ public class DoodleTests
     {
         var pack = SampleContent.StarterPack;
         var items = pack.Spells.Where(s => s.ItemOnly).ToArray();
-        Assert.Equal(117, items.Length);   // 78 of C7 + the 39 wand hits of E5d
-        foreach (var s in items)
+        Assert.Equal(117 + 399, items.Length);   // 78 of C7 + the 39 wand hits of E5d + those of levels 55 to 180
+        // 54 new cards and the hits of shadow have a drawing of their own, every other item card wears one of a card there is.
+        var own = items.Where(s => s.LooksLike is null).ToArray();
+        Assert.Equal(54 + 1, own.Length);
+        Assert.All(own, s => Assert.True(Doodles.Has(s.Id), $"{s.Id} has no drawing"));
+        Assert.All(own, s => Assert.Equal(s.Id, DisplayModels.Face(new CardView(1, s, false, true), 50).SpellId));
+        foreach (var s in items.Except(own))
         {
             Assert.False(Doodles.Has(s.Id), $"{s.Id} should have no drawing of its own");
             Assert.True(Doodles.Has(s.PictureKey), $"{s.Id} looks like {s.LooksLike}, which has no picture");
@@ -56,7 +61,7 @@ public class DoodleTests
     public void Every_spell_of_the_bosses_has_its_own_picture_that_fits_the_frame() => Sta.Run(() =>
     {
         var pack = SampleContent.StarterPack;
-        Assert.Equal(11 + 23, pack.BossSpells.Count);          // 11 in their decks, 23 only their cheats cast
+        Assert.Equal(11 + 23 + 32, pack.BossSpells.Count);     // 11 in their decks, 23 only their cheats cast; 32 of the four arc bosses of a run (task 5.4)
         foreach (var spell in pack.BossSpells)
         {
             Assert.True(Doodles.Has(spell.Id), $"{spell.Id} has no picture in doodles.txt");

@@ -77,7 +77,7 @@ public class WandHitLadderTests
         Assert.Equal("balance", pendulum.SchoolId);
         Assert.Equal(95, Hit(pendulum));
         // 39 added to the 33 hit cards the wands had (35 wands; balance counterweight-thump and myth moral-thump are each on two): 72 in all.
-        Assert.Equal(72, Pack.Spells.Count(IsHit));
+        Assert.Equal(72 + 88, Pack.Spells.Count(IsHit));             // and the 88 of levels 55 to 180
         Assert.Equal(39, FillIds.Distinct().Count());
         Assert.All(FillIds, id => Assert.True(IsHit(Pack.Spell(id)), id));
         // No card-file piece carries a fill (they are for the custom wands of the pool file).

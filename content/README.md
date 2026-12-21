@@ -139,6 +139,7 @@ The cards of `shadow` cost shadow pips (`shadowPips`) and give shadow forms, pac
 | `fusion` | `{ "of": [spell id, spell id], "school", "inDecks"? }` | **optional**; a wizard of `school` makes this card out of those two in a duel (rules: `docs/w101-reference/mechanics.md`, section 18). Two cards become only one thing for one school. No deck may hold the card, unless it says `inDecks: true`. Maps to `Spell.Fusion` |
 | `versionOf`, `version` | spell id, `"B"` or `"C"` | **optional**, only together; this card is another version of that one (rules: `docs/w101-reference/mechanics.md`, section 21). Its id is that of the card with `.b` or `.c` after it, its name, school and `fusion` are the same. All versions share the copy limit of a deck, and each counts as the card in a fusion. Maps to `Spell.Family` and `Spell.Version` |
 | `usedUp` | boolean | **optional**; a used copy is out for this duel, a reshuffle does not bring it back. Maps to `Spell.UsedUp` |
+| `protects` | string | **optional**; `"helpful"` or `"harmful"`: the first removal of such a charm or ward that the card leaves takes only its protection. Maps to `Spell.Protects` |
 
 `pve`, `pvp` and `pvpLevel` are checked by the engine when a duel starts, for a wizard that has cards (see "How a duel
 draws cards"): a card that is not allowed in this kind of duel is left out of both of its decks, and in PvP so is a card
@@ -176,7 +177,7 @@ Percent fields are fractions: `0.30` means 30%.
 |---|---|---|---|
 | `damage` | `amount` (int >= 0) **or** `min` + `max` (ints, `0 <= min <= max`), optional `school` (a school id: this hit is of that school, not of the card's; absent = the card's; `"random"` = rolled for each cast), optional `or` (array of further `damage` effects: one of them all is rolled for each cast), optional `drain` (number, above 0 and at most 1) | `DamageEffect` | direct damage; a range rolls once per cast (below). `drain` is the share of the damage dealt that heals the caster (`DrainPercent`; `0.5` = "heals the caster for half of the damage dealt"). The writer emits it only when set |
 | `heal` | `amount` (int >= 0) | `HealEffect` | direct healing |
-| `blade` | `percent` (number), optional `schools` (array of school ids) | `BladeEffect` | outgoing charm: next damaging cast x(1 + percent); matches only the listed schools when `schools` is present |
+| `blade` | `percent` (number), optional `schools` (array of school ids), optional `perCharm` (number) with `mostCharms` (int >= 1): so much more for each helpful charm already there, for at most so many | `BladeEffect` | outgoing charm: next damaging cast x(1 + percent); matches only the listed schools when `schools` is present |
 | `weakness` | `percent` (number), optional `schools` (array of school ids), optional `onBalance` (the percent when `schools` is `["target"]` and the target is a Balance wizard) | `WeaknessEffect` | outgoing charm on the target: next damaging cast x(1 - percent); matches only the listed schools when `schools` is present |
 | `shield` | `percent` (number), optional `schools` (array of school ids), optional `onBalance` (the percent when `schools` is `["target"]` and the target is a Balance wizard) | `ShieldEffect` | incoming ward: next hit x(1 - percent); matches only the listed schools when `schools` is present |
 | `trap` | `percent` (number), optional `schools` (array of school ids), optional `overTimeOnly` (`true`: only damage over time sets it off) | `TrapEffect` | incoming ward: next hit x(1 + percent); matches only the listed schools when `schools` is present |
@@ -184,7 +185,7 @@ Percent fields are fractions: `0.30` means 30%.
 | `hot` | `perTick` (int >= 0) **or** `total`, `ticks` (int >= 1) | `HotEffect` | healing in the same way |
 | `aura` | `outgoingPercent` (number), `incomingPercent` (number), `rounds` (int >= 1); **or** `modifiers` (below), `rounds` | `AuraEffect` | timed changes to its holder. A new aura replaces the old one |
 | `global` | `modifiers` (below) | `GlobalEffect` | the same changes for everyone in the duel, until another global replaces it. Use `targetMode` `"self"` |
-| `charm` | `stat`: `"healing"`, `"accuracy"` or `"pierce"`, `percent` (number, **signed**), optional `schools` | `CharmEffect` | changes the next heal, the next spell tried, or the next hit. Damage charms are `blade` and `weakness` |
+| `charm` | `stat`: `"healing"`, `"accuracy"`, `"pierce"` or `"critical"`, `percent` (number, **signed**), optional `schools` | `CharmEffect` | changes the next heal, the next spell tried, or the next hit. Damage charms are `blade` and `weakness` |
 | `dispel` | `kind`: `"charm"` or `"ward"`, optional `reach`: `"allHelpful"` or `"all"` | `DispelEffect` | remove the target's newest helpful charm or ward; with `reach` all helpful ones, or all of them, harmful ones too |
 | `stun` | optional `rounds` (int >= 1, absent = 1) | `StunEffect` | target skips its next actions and gains one stun block (in PvP as many as there are opponents) |
 | `prism` | `from`, `to` (school ids, `to` may be `"random"`), optional `charm` (`true`: on the caster instead of the target) | `PrismEffect` | the next hit of `from` counts as `to` from its place on |
@@ -202,7 +203,9 @@ Percent fields are fractions: `0.30` means 30%.
 | `oneOf` | `of` (two effects or more, no direct damage) | `OneOfEffect` | one of them is rolled for each cast, all with the same chance |
 | `healWard` | `percent` (signed) | `HealWardEffect` | changes the next heal that comes to its holder |
 | `lengthen` | `kind`: `"damage"` or `"heal"`, optional `count`, `rounds` (both 1 when absent) | `LengthenEffect` | the newest effects over time of that kind last longer |
-| `openBlades` | `count` | `OpenBladesEffect` | the newest blades for one school count for every school from now on |
+| `openBlades` | optional `count` (absent = 1), `strength` (above 0, at most 1: the share of its percent each keeps), `otherSchool` (`true`: only blades that do not count for the school of the card) | `OpenBladesEffect` | the newest blades for one school count for every school from now on |
+| `casterSchool` | `bySchool` (object: school id to array of effects) | `CasterSchoolEffect` | the effects for the school of the caster, nothing for a school that is not listed. Stands in `effects`, `also` or `casterEffects`, not inside another effect, not on a card with `shares`, and holds no `damage`, `dot`, `reshuffle`, `trade`, `oneOf`, `summon`, `polymorph` or `enchant` |
+| `auraStep` | `steps` (array of `aura` effects with a `step` from 2 up) | `AuraStepEffect` | the aura of the target goes up: the one whose `step` follows takes its place. Nothing without an aura, with one without a `step`, or at the last one |
 | `loseHealth` | `percent` (above 0, at most 1) | `LoseHealthEffect` | the target loses this much of its whole health, nothing changes it |
 | `summon` | `minions` (ids), optional `upgrade` (`true`, with two ids) | `SummonEffect` | brings that minion for the caster. Several only on an `x` card (the first for 1 pip, the next for 2, and so on), in a trade with `splitsAt`, or with `upgrade`: the second comes when there is a minion already. Goes in `effects` with `targetMode: "self"`, or in `casterEffects` |
 | `sacrifice` | none | `SacrificeEffect` | the minion it is cast on is gone; what it pays goes in `casterEffects` (`ownMinion`) |
@@ -218,6 +221,10 @@ Percent fields are fractions: `0.30` means 30%.
 | `guardian` | `percent` | `GuardianEffect` | the target comes back once with this share of its health |
 | `absorbToBlade` | `percent`, `school` | `AbsorbToBladeEffect` | the newest absorb becomes a blade of that school: this share of what it could still take, in percent |
 | `polymorph` | `shape` (an id of `shapes`), `rounds` | `ShapeEffect` | the caster is that for so long. Stands alone on a card for `self` |
+| `randomShape` | `shapes` (ids of `shapes`, at least one), `rounds` | `RandomShapeEffect` | each target becomes one of them, rolled for each (one that is one of them already becomes another one). For boss cheats |
+| `losePips` | none | `LosePipsEffect` | the target loses all plain, power and school pips; shadow pips stay. For boss cheats |
+| `giveCard` | `spell` (a card or a boss spell id) | `GiveCardEffect` | a treasure card of that spell comes into the target's hand (its shape's while it has one); nothing when the hand is full. For boss cheats |
+| `breakShape` | none | `BreakShapeEffect` | the target's polymorph ends now; nothing without one. For boss cheats (the gift card that frees a wizard) |
 | `stunBlock` | optional `count` (int >= 1, absent = 1) | `StunBlockEffect` | the target gets stun blocks, each stops one stun |
 | `reshuffle` | none | `ReshuffleEffect` | every ordinary card in the caster's discard pile goes back into its main deck; the spell must have `targetMode` `"self"` (an error otherwise). The used card is out for the duel |
 
@@ -226,14 +233,17 @@ Percent fields are fractions: `0.30` means 30%.
 what it deals; `school` limits it: outgoing to spells of that school, incoming damage to hits of that school.
 
 More for single types: `damage` takes `backfires` (the chance that this hit strikes the caster) and `perTargetPip` (`true`: the amount is for each pip the target has). `aura` takes `form` (`true`: a shadow form, it stands
-beside an aura) and `pipFromRank` (a pip for each spell of the other side that lands on its holder and costs at least that many; with `power` a power pip).
+beside an aura) and `pipFromRank` (a pip for each spell of the other side that lands on its holder and costs at least that many; with `power` a power pip). `aura` also takes `step` (int >= 1, see `auraStep`)
+and `doublePipEvery` (int >= 2: of the pips of a round its holder gains under it every second, or third, comes double). `global` takes `hitCap` (int >= 1: while it is in force no direct hit does more;
+with it `modifiers` may be `[]`).
 
-`enchant` is one of these: `damage` or `healing` (int, shared by all hits or heals of the card), `accuracy` and/or `pierce` (only on a card that can fizzle), `blade` or `trap`
+`enchant` is one of these: `damage` or `healing` (int, shared by all hits or heals of the card), `accuracy` and/or `pierce` (only on a card that can fizzle), `blade`, `trap` or `shield`
 (added to each), `protects` (`"helpful"` or `"harmful"`: the first removal takes only the protection), `cloaks` (`true`: the other side does not see what it is), `delay` (`"before"` or `"after"`
 the card of the next turn) with `morePips`, or `from` (a spell id) with `into` (a whole spell that is in nobody's card list). Rules: `docs/w101-reference/mechanics.md` section 17.
 
 `needs` is a list of `{ "what", "count"?, "on"?, "take"?, "atMost"? }`. `what`: `helpfulCharm`, `harmfulCharm`, `anyCharm`, `helpfulWard`, `harmfulWard`, `anyWard`,
-`healOverTime`, `damageOverTime`, `helpfulAura`, `harmfulAura`, `anyAura`, `stunBlock`, `stun`, `health` (in percent of all of it). `count` is 1 when absent. `on`: `"caster"`, `"either"` (both together, the caster's first), absent =
+`healOverTime`, `damageOverTime`, `helpfulAura`, `harmfulAura`, `anyAura`, `stunBlock`, `stun`, `health` (in percent of all of it), `hanging:<school>` (charms, wards and damage over time of that school
+on everybody in the duel; only with `take: "nothing"` and without `on`). `count` is 1 when absent. `on`: `"caster"`, `"either"` (both together, the caster's first), absent =
 the target. `take`: absent = as many as were asked for, `"all"`, or `"nothing"` (it only has to be there; a must for `stun` and `health`). `atMost: true`: no more than `count`.
 
 `"caster"` in `schools` or in a modifier's `school` means the school of whoever casts the card ("+35% damage taken of your school").
@@ -306,7 +316,7 @@ Gear is an equippable bundle of additive stat bonuses. It maps to `ArcanaDuel.Co
 {
   "id": "gear.brinestitch-vest",
   "name": "Brinestitch Vest",
-  "modifiers": { "maxHealth": 80, "blockChance": 0.04, "resist": { "ice": 0.08 } }
+  "modifiers": { "maxHealth": 80, "blockRating": 4, "resist": { "ice": 0.08 } }
 }
 ```
 
@@ -315,6 +325,7 @@ Gear is an equippable bundle of additive stat bonuses. It maps to `ArcanaDuel.Co
 | `id` | string | non-empty, unique among gear |
 | `name` | string | non-empty |
 | `modifiers` | object | optional; absent = a neutral piece (every bonus 0, no resist) |
+| `tier` | string | optional: `common`, `uncommon`, `rare` or `legendary`. Absent = common, but uncommon for our crowns pieces (an id `custom.gear.<pool>-<slot>-c-l<level>`) |
 
 Every `modifiers` field is optional; an absent one is neutral (0, or no entry for `resist`).
 
@@ -326,7 +337,12 @@ Every `modifiers` field is optional; an absent one is neutral (0, or no entry fo
 | `blockChance` | number | `-1` to `1` inclusive |
 | `pierce` | number | `-1` to `1` inclusive |
 | `powerPipChance` | number | `-1` to `1` inclusive |
-| `resist` | object, school id -> number | every key must be a declared school id; every value `-1` to `1` inclusive |
+| `resist` | object, school id -> number | every key must be a declared school id; every value `-1` to `1` inclusive. Below 0 it takes resist away; what is below 0 in the end is a weakness |
+| `critRating`, `blockRating` | number | `0` or more, no top: ratings, not chances (`CriticalCurve`). The gear of this pack uses these, not `critChance` and `blockChance`. In a pool file a chance (a decimal, as the website and older files write it) becomes a rating of 100 times as much when it is read |
+| `critRatingBySchool`, `blockRatingBySchool` | object, school id -> number | every key must be a declared school id; every value `0` or more |
+| `stunResist` | number | `-1` to `1` inclusive: the chance that a stun does nothing, on top of an aura |
+| `archmastery`, `shadowRating`, `pipConversion` | number | `0` or more, no top: ratings, the first two on top of what the level gives |
+| `pipConversionBySchool` | object, school id -> number | every key must be a declared school id; every value `0` or more |
 
 The magnitude check is on each piece, not on the summed total (summing and clamping is the
 stat aggregator's job). Unknown modifier names are an error like any other unknown field, but
@@ -418,7 +434,8 @@ decks, and exposed as `pack.Characters` / `pack.CharacterById(id)` (a `Character
 | `blockChance` | number | `-1` to `1` inclusive | none |
 | `pierce` | number | `-1` to `1` inclusive | none |
 | `powerPipChance` | number | `-1` to `1` inclusive | none |
-| `resist` | object, school id -> number | every key a declared school; every value `-1` to `1` | every key a declared school; values **not** range-checked |
+| `resist` | object, school id -> number | every key a declared school; every value `-1` to `1`; below 0 is a weakness (`-0.45`: it takes 45% more, and pierce changes nothing about it) | every key a declared school; values **not** range-checked |
+| `critRating`, `blockRating` | number | `0` or more | no effect, as `damageBoost` (only `base` has them) |
 
 `overrides` is the pillar-4 escape hatch: each override **replaces** the aggregated value (base + level + gear,
 then clamped) verbatim and is not re-clamped, so its tuning numbers are deliberately not range-checked. The only
@@ -437,7 +454,8 @@ Deliberately lenient: a character's `school` is not cross-checked against its de
 A character with a `roguelike` block is an enemy of a floor of a roguelike run (C6 of 0.8.4.2; the 17 `rogue.*` characters of floor 1). `ArcanaDuel.Play`'s `RunEnemies` picks the seats of a fight from them.
 `{ "kind": "regular", "arc": 1, "xp": 435, "bandFrom": 1, "bandTo": 3 }`: `kind` is `regular`, `elite`, `miniboss` or `boss`; `arc` the floor, 1 to 5; `xp` what a win over it gives (at least 1);
 `bandFrom` / `bandTo` (both or neither, `bandFrom` at least 1, `bandTo` not below it; neither = the character's own `level`) the levels of the floor's map it is met at. The character is always built at its OWN `level` and
-`base.maxHealth`, wherever on the map it stands. The block maps to `CharacterDef.Roguelike` (`RoguelikeInfo`) and is written back by the writer; every character without it is as before.
+`base.maxHealth`, wherever on the map it stands. `"lastRows": true` (a regular or an elite, user 2026-12-20): its band lies above its arc's last map rows, and it is met on the last two rows
+(14 and 15) too, at its own level with its whole deck. The block maps to `CharacterDef.Roguelike` (`RoguelikeInfo`) and is written back by the writer; every character without it is as before.
 
 ## Encounters
 

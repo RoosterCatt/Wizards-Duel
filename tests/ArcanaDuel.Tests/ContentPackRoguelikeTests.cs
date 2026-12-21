@@ -73,13 +73,39 @@ public class ContentPackRoguelikeTests
     }
 
     [Fact]
-    public void The_starter_pack_round_trips_its_17_enemies()
+    public void The_starter_pack_round_trips_its_100_enemies()
     {
         var pack = SampleContent.StarterPack;
         var again = ContentPackLoader.Load(ContentPackWriter.Serialize(pack));
         var rogue = pack.Characters.Where(c => c.Roguelike is not null).ToArray();
-        Assert.Equal(17, rogue.Length);
+        Assert.Equal(17 + 68 + 12 + 3, rogue.Length);                    // arc 1, the picks of arcs 2 to 5 and their 12 variants (task 5.1), the queen's 3 forms (task 5.4)
+        Assert.Equal(12, rogue.Count(c => c.Roguelike!.Looks is not null));
         Assert.Equal(rogue.Select(c => c.Roguelike), rogue.Select(c => again.CharacterById(c.Id).Roguelike));
+    }
+
+    // ---- looks (0.8.4.4 task 5.1): the enemy whose drawing a variant wears ----
+
+    [Fact]
+    public void Looks_is_read_written_back_and_absent_is_null()
+    {
+        Assert.Null(ContentPackLoader.Load(With(Block)).CharacterById("char.min").Roguelike!.Looks);
+        var pack = ContentPackLoader.Load(With(J("'roguelike': { 'kind': 'regular', 'arc': 2, 'xp': 9, 'looks': 'char.min' }")));
+        Assert.Equal("char.min", pack.CharacterById("char.min").Roguelike!.Looks);
+        string json = ContentPackWriter.Serialize(pack);
+        Assert.Contains("\"looks\": \"char.min\"", json);
+        Assert.Equal(pack.CharacterById("char.min").Roguelike, ContentPackLoader.Load(json).CharacterById("char.min").Roguelike);
+        // CONTROL: without it nothing is written.
+        Assert.DoesNotContain("looks", ContentPackWriter.Serialize(ContentPackLoader.Load(With(Block))));
+    }
+
+    [Fact]
+    public void Looks_must_name_an_enemy_that_exists()
+    {
+        Assert.Contains(Reject(J("'roguelike': { 'kind': 'regular', 'arc': 2, 'xp': 9, 'looks': 'char.nobody' }")).Errors,
+            e => e.Contains("char.min") && e.Contains("roguelike.looks") && e.Contains("char.nobody"));
+        // char.full exists, but it is no enemy of a run (no roguelike block).
+        Assert.Contains(Reject(J("'roguelike': { 'kind': 'regular', 'arc': 2, 'xp': 9, 'looks': 'char.full' }")).Errors,
+            e => e.Contains("char.min") && e.Contains("roguelike.looks") && e.Contains("char.full"));
     }
 
     [Theory]
@@ -95,6 +121,7 @@ public class ContentPackRoguelikeTests
     [InlineData("'roguelike': { 'kind': 'elite', 'arc': 1, 'xp': 5, 'bandTo': 3 }", "come together")]
     [InlineData("'roguelike': { 'kind': 'elite', 'arc': 1, 'xp': 5, 'bandFrom': 9, 'bandTo': 3 }", "must not be below bandFrom")]
     [InlineData("'roguelike': { 'kind': 'elite', 'arc': 1, 'xp': 5, 'bandFrom': 0, 'bandTo': 3 }", "bandFrom must be >= 1")]
+    [InlineData("'roguelike': { 'kind': 'miniboss', 'arc': 2, 'xp': 5, 'lastRows': true }", "roguelike.lastRows goes with a regular or an elite")]
     public void A_bad_block_is_rejected_and_names_the_character(string roguelike, string words)
     {
         var ex = Reject(J(roguelike));

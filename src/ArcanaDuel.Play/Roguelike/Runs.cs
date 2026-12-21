@@ -23,9 +23,8 @@ public static class Runs
     /// The first state of a new run on <paramref name="floor"/> (1 to 5). The wizard is at the floor's start level (<see cref="Arc.StartLevel"/>: 1, 50, 100, 130, 170)
     /// with full health, no XP, <see cref="StartGold"/> gold and no cards. <see cref="Run.Deck"/> is the school's start deck for that level (<see cref="StartDeck"/>) when a
     /// <paramref name="pack"/> is given, else null (a ready-made deck is dealt for each fight: what a test without content, or a pack with no start deck, gets). The screens
-    /// always pass their pack. The floor's map is made from the seed and the player is at its start (<see cref="Run.At"/> null). The floor's plain starting gear set (spec 5.4,
-    /// C7): a start on floor 2 wears the plain universal level 50 set (<see cref="RunGear.StartSet"/>); a start on floor 1 wears nothing, and floors 3 to 5 have no set yet
-    /// (no data for levels 100, 130 and 170: C9). Without a <paramref name="pack"/> there is no gear either. Which floors a player may choose is <see cref="RunStore.StartableFloors"/>, the screen's to offer; this only builds.
+    /// always pass their pack. The floor's map is made from the seed and the player is at its start (<see cref="Run.At"/> null). The floor's starting gear set (spec 5.4,
+    /// C7): a start on floor 2 to 5 wears the set of <see cref="RunGear.StartSet"/>, a start on floor 1 nothing. Without a <paramref name="pack"/> there is no gear either. Which floors a player may choose is <see cref="RunStore.StartableFloors"/>, the screen's to offer; this only builds.
     /// </summary>
     public static Run New(int seed, string school, int floor, ContentPack? pack = null)
     {
@@ -79,7 +78,7 @@ public static class Runs
         return run.Map.Nodes.Any(n => n.Kind == EventKind.Boss && run.Done.Contains(n.Id));
     }
 
-    /// <summary>[user 2026-12-18] The run at the start of the next floor, after its boss was beaten: the wizard keeps the level, experience, gold, cards, deck and gear and is healed to full, on the new floor's
+    /// <summary>[user 2026-12-18] The run at the start of the next floor, after its boss was beaten: the wizard keeps the level, experience, gold, cards, deck and gear, is healed to full and has all the mana, on the new floor's
     /// map (made from the run's seed, as a run started there would have it). The score and the stashed gold begin at 0 again: the cleared floor has paid them (<see cref="Players.RunRecord"/>). It rolls
     /// nothing of its own. null when the floor is not cleared, and after the last floor.</summary>
     public static Run? NextFloor(Run run)
@@ -89,7 +88,7 @@ public static class Runs
         return run with
         {
             Arc = arc.Number, Map = MapMaker.Make(run.Seed, arc), At = null, Done = Array.Empty<int>(), FightTries = new Dictionary<int, int>(),
-            Health = WizardLevels.Exact(run.School, run.Level).Health + run.GearHealth, Score = new(), Stashed = 0, FloorsBefore = run.FloorsBefore + 1,
+            Health = WizardLevels.Exact(run.School, run.Level).Health + run.GearHealth, Mana = null, Score = new(), Stashed = 0, FloorsBefore = run.FloorsBefore + 1,
         };
     }
 

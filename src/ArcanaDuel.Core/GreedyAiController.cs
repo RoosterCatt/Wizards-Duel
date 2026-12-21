@@ -5,7 +5,7 @@ namespace ArcanaDuel.Core;
 /// afford, at the weakest living enemy.
 ///
 /// <para><b>Heuristic (PINNED):</b> keep only candidates that are affordable now
-/// (<see cref="PipPool.CanAfford"/> with <c>sameSchool = spell.SchoolId == actor.SchoolId</c>) and,
+/// (<see cref="Combatant.CanPay"/>: pips and mana) and,
 /// when the actor has a <see cref="Deck"/>, allowed by it (so the AI never wastes a turn on the
 /// engine's off-deck pass-guard). Order the survivors by highest <see cref="Spell.PipCost"/>;
 /// equal costs are broken by candidate order (earlier in the injected list wins). The first spell
@@ -63,7 +63,7 @@ public sealed class GreedyAiController : IDuelController
 
         // Best-first: highest PipCost, ties by candidate order (LINQ OrderBy is a stable sort).
         var ranked = options
-            .Where(o => actor.Pips.CanAfford(o.Spell)
+            .Where(o => actor.CanPay(o.Spell)
                         && (reshuffleHelps || !o.Spell.IsReshuffle)
                         && duel.IsUsable(actor, o.Spell) && !(o.Spell.OnlySummons && duel.WouldReplace(actor)))
             .OrderByDescending(o => o.Spell.PipValue);

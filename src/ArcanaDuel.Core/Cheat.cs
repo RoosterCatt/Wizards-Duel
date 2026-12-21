@@ -17,13 +17,20 @@ public enum CheatWhen
 
     /// <summary>Its health went below <see cref="Cheat.Below"/> of its most: once.</summary>
     Low,
+
+    /// <summary>It lost <see cref="Cheat.Amount"/> health since it last went off (or since the duel began): at the end of that round, then ready again.</summary>
+    Lost,
+
+    /// <summary>The spells it answers (<see cref="Cheat.By"/>, <see cref="Cheat.Kind"/>, <see cref="Cheat.SpellId"/>) landed <see cref="Cheat.CountPerWizard"/> times for
+    /// each wizard against it: at once, once in the duel.</summary>
+    Counted,
 }
 
 /// <summary>Whose cast a <see cref="CheatWhen.Casts"/> cheat answers. New values only at the end.</summary>
 public enum CheatBy { Enemy, Ally, Self, Anybody }
 
 /// <summary>What kind of spell a <see cref="CheatWhen.Casts"/> cheat answers. New values only at the end.</summary>
-public enum CheatKind { Any, Blade, Shield, Trap, Global, DamageOverTime, HealOverTime, Heal, Damage, Aura }
+public enum CheatKind { Any, Blade, Shield, Trap, Global, DamageOverTime, HealOverTime, Heal, Damage, Aura, Prism, Weakness }
 
 /// <summary>Who a cheat's spell lands on. New values only at the end.</summary>
 public enum CheatOn
@@ -75,7 +82,7 @@ public sealed record Cheat
     /// <summary><see cref="CheatWhen.Casts"/>: what kind of spell.</summary>
     public CheatKind Kind { get; init; }
 
-    /// <summary><see cref="CheatWhen.Casts"/>: only this spell (by id; its versions count).</summary>
+    /// <summary><see cref="CheatWhen.Casts"/> and <see cref="CheatWhen.Counted"/>: only this spell (by id; its versions count).</summary>
     public string? SpellId { get; init; }
 
     /// <summary><see cref="CheatWhen.Casts"/>: only a spell that lands on the boss itself.</summary>
@@ -111,6 +118,31 @@ public sealed record Cheat
     /// <summary>It goes off once in the whole duel.</summary>
     public bool Once { get; init; }
 
+    /// <summary><see cref="CheatWhen.Lost"/>: the health it must lose each time.</summary>
+    public int Amount { get; init; }
+
+    /// <summary><see cref="CheatWhen.Counted"/>: how many of those spells for each wizard against it.</summary>
+    public int CountPerWizard { get; init; } = 1;
+
+    /// <summary>It goes off only while at least so many wizards (not minions) stand against it; 0 = always.</summary>
+    public int MinEnemies { get; init; }
+
+    /// <summary><see cref="CheatWhen.Casts"/> and <see cref="CheatWhen.Counted"/>: only one of these spells (by id; their versions count), beside
+    /// <see cref="SpellId"/>. Null = any (0.8.4.4: the Moon Hamster counts seven creature cards).</summary>
+    public IReadOnlyList<string>? SpellIds { get; init; }
+
+    /// <summary>Its <see cref="Spells"/> are one of them, rolled as it goes off (one roll, only with two or more), not one after the other. A rolled spell that is
+    /// for <see cref="TargetMode.Self"/> lands on the boss, any other where <see cref="On"/> says.</summary>
+    public bool OneOf { get; init; }
+
+    /// <summary><see cref="CheatWhen.RoundStart"/> and <see cref="CheatWhen.RoundEnd"/>: its rounds count from the round the boss's first
+    /// <see cref="CheatWhen.Counted"/> cheat went off (that round is 0), and never before it.</summary>
+    public bool FromCounted { get; init; }
+
+    /// <summary>0 = always. Above 0 it goes off only when no teammate who stands has a cheat that casts the same first spell with a lower number
+    /// (the queen's spider: her Ice form casts it, when that one is down the queen, then Storm, then Balance).</summary>
+    public int StandIn { get; init; }
+
     /// <summary>True when round <paramref name="round"/> is one of its rounds.</summary>
     public bool IsRound(int round) => round == Round || (Every > 0 && round > Round && (round - Round) % Every == 0);
 
@@ -119,6 +151,7 @@ public sealed record Cheat
     {
         ArgumentNullException.ThrowIfNull(spell);
         if (SpellId is { } id && spell.Id != id && spell.Family != id) return false;
+        if (SpellIds is { } ids && !ids.Contains(spell.Id) && !ids.Contains(spell.Family)) return false;
         var all = spell.AllEffects;
         return Kind switch
         {
@@ -132,6 +165,8 @@ public sealed record Cheat
             CheatKind.Heal => all.Any(e => e is HealEffect or HotEffect),
             CheatKind.Damage => all.Any(e => e is DamageEffect or DotEffect),
             CheatKind.Aura => all.Any(e => e is AuraEffect),
+            CheatKind.Prism => all.Any(e => e is PrismEffect),
+            CheatKind.Weakness => all.Any(e => e is WeaknessEffect),
             _ => false,
         };
     }

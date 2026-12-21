@@ -155,7 +155,7 @@ internal sealed class RewardPickPage : ScreenPage
 
         var eventKind = _offer.IsPack ? EventKind.Treasure : EventKind.Duel;
         _head.Child = RunParts.Head(title, null);
-        _view.Child = RunParts.Standard(_run, eventKind, title, lead, content, actions);
+        _view.Child = RunParts.Standard(_run, _pack, eventKind, title, lead, content, actions);
     }
 
     /// <summary>[U26] The 3-way kind choice: Universal, the seven schools (a school of your choice), and the seeded "other" kind (Enchantment/Support, when the other is not a school).</summary>

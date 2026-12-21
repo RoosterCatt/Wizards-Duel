@@ -21,6 +21,10 @@ public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRe
     /// <summary>The highest roguelike floor (1 to 5) this player has cleared, 0 for none. Kept here, outside the run save, so a lost run does not lose it.</summary>
     public int RogueFloorsCleared { get; init; }
 
+    /// <summary>[task 5.5] The highest floor cleared in a run with "Boss cheats" on: the floors the badges count. null = the same as <see cref="RogueFloorsCleared"/> (every file
+    /// from before, and a player who never cleared a floor with cheats off).</summary>
+    public int? RogueFloorsForBadges { get; init; }
+
     /// <summary>The full sets of school gear this player has worn in a Roguelike run, as "school.level" keys such as "ice.50" (<see cref="Badges.GearSetKey"/>), in
     /// the order first worn. Kept here, outside the run save, like <see cref="RogueFloorsCleared"/>, so a lost run does not lose it; only ever added to
     /// (<see cref="PlayerStore.RecordGearSet"/>). A file from before this field has none.</summary>
@@ -135,9 +139,14 @@ public sealed class PlayerStore
         Change(player, now => now with { Badge = badge, Looks = looks }, out saved);
 
     /// <summary>Saves that the player has cleared this many roguelike floors, like a duel. Floors are never un-cleared: a smaller number than the
-    /// saved one changes nothing.</summary>
-    public Player SetRogueFloors(Player player, int floorsCleared, out bool saved) =>
-        Change(player, now => now with { RogueFloorsCleared = Math.Max(now.RogueFloorsCleared, floorsCleared) }, out saved);
+    /// saved one changes nothing. <paramref name="forBadges"/> false (a run with "Boss cheats" off, task 5.5): the floors open all the same, but the badges keep counting
+    /// the floors cleared before (<see cref="Player.RogueFloorsForBadges"/>).</summary>
+    public Player SetRogueFloors(Player player, int floorsCleared, out bool saved, bool forBadges = true) =>
+        Change(player, now => now with
+        {
+            RogueFloorsCleared = Math.Max(now.RogueFloorsCleared, floorsCleared),
+            RogueFloorsForBadges = forBadges ? (now.RogueFloorsForBadges is int badge ? Math.Max(badge, floorsCleared) : null) : now.RogueFloorsForBadges ?? now.RogueFloorsCleared,
+        }, out saved);
 
     /// <summary>Saves that the player has worn the full set of this key ("school.level", <see cref="Badges.GearSetKey"/>), like a duel. Sets are never un-worn: a key
     /// already there changes nothing, a new one is added after the others (case makes no difference).</summary>

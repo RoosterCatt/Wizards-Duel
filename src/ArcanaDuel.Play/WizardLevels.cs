@@ -69,5 +69,11 @@ public static class WizardLevels
         return new LevelStats(WizardLevelsTable.Health[i][column], WizardLevelsTable.PowerPipChance[i], WizardLevelsTable.Archmastery[i], WizardLevelsTable.Mana[i], WizardLevelsTable.ShadowRating[i]);
     }
 
+    /// <summary>The shadow rating of the level chart (<see cref="Exact"/>; no school has another): 0 below level 90, 45 at 90, 90 at 180.</summary>
+    public static double ShadowRating(int level) => Exact(Schools[0], Math.Clamp(level, 1, WizardLevelsTable.ShadowRating.Length)).ShadowRating;
+
+    /// <summary>The mana of the level chart (<see cref="Exact"/>; no school has another): 34 at level 10, 120 at 50, 148 at 100. A wizard's most is this and its gear.</summary>
+    public static int Mana(int level) => Exact(Schools[0], Math.Clamp(level, 1, WizardLevelsTable.Mana.Length)).Mana;
+
     private static int[] Row(int level) => Rows[(Fit(level) - Lowest) / Step];
 }

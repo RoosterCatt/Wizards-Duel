@@ -86,6 +86,6 @@ public static class BossFights
             Computers = choices.Helpers?.Where(h => h.Seat.Team == 0).ToArray(),
         });
         var bosses = Schools.Select(s => new SeatPlan(null) { Character = IdOf(s, choices.Mode) }).ToArray();
-        return wizards with { SideB = bosses, SplitTeam = 1, StartingTeam = 0, FastPvP = false };
+        return wizards with { SideB = bosses, SplitTeam = 1, StartingTeam = 0, FastPvP = false, BossCheats = choices.Rules.BossCheats };
     }
 }

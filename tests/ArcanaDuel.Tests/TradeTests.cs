@@ -327,8 +327,10 @@ public class TradeTests
         var duel = new DuelState([me], [foe]);
         Cast(duel, me, At("w", new WeaknessEffect(0.45, [Spell.TargetSchool]) { OnBalance = 0.5 })
             with { CasterEffects = [new ShieldEffect(0.65, [Spell.TargetSchool]) { OnBalance = 0.55 }] }, foe);
-        Assert.Equal((-weakness, school), (foe.Effects[0].Percent, Assert.Single(foe.Effects[0].Schools!)));
-        Assert.Equal((-shield, school), (me.Effects[0].Percent, Assert.Single(me.Effects[0].Schools!)));
+        // N-q49 (e): against Balance it counts for every hit, so it has no school (it had "balance").
+        string schools = school == "balance" ? "" : school;
+        Assert.Equal((-weakness, schools), (foe.Effects[0].Percent, string.Join('/', foe.Effects[0].Schools ?? [])));
+        Assert.Equal((-shield, schools), (me.Effects[0].Percent, string.Join('/', me.Effects[0].Schools ?? [])));
     }
 
     [Theory]

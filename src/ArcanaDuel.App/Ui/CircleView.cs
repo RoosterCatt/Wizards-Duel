@@ -117,7 +117,7 @@ internal sealed class CircleView : Canvas
         // item 12a(a): a remote teammate's arrived-but-not-yet-planned pick is overlaid on top of the formal plans; a seat already in Plans wins.
         var plans = extraPlans is not { Count: > 0 } ? view.Plans
             : view.Plans.Concat(extraPlans.Where(e => view.Plans.All(p => p.Seat != e.Seat))).ToArray();
-        _chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, _sideSize, plans)).ToArray();
+        _chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, _sideSize, plans, view.Player.Seat.Team)).ToArray();
         _level = view.Player.Level;
         _playerSeat = view.Player.Seat;
         RebuildChildren();
@@ -747,7 +747,7 @@ internal sealed class CircleView : Canvas
 
     private static IconKind SettleIconFor(Spell spell)
     {
-        foreach (var e in spell.Effects.SelectMany(Spell.Unfold))
+        foreach (var e in spell.AllEffects.Where(e => e is not PipsEffect { Count: 0 }))
         {
             var k = e switch
             {
@@ -757,7 +757,7 @@ internal sealed class CircleView : Canvas
                 WeaknessEffect => IconKind.Weakness,
                 HotEffect => IconKind.HealOverTime,
                 HealEffect => IconKind.Heal,
-                AuraEffect => IconKind.Aura,
+                AuraEffect or AuraStepEffect => IconKind.Aura,
                 GlobalEffect => IconKind.Global,
                 CharmEffect => IconKind.Charm,
                 StunBlockEffect => IconKind.StunBlock,
@@ -793,7 +793,7 @@ internal sealed class CircleView : Canvas
     /// planting, a shield doming, a trap snapping, a weakness drooping, an over-time cycle, or a plain settling sigil.</summary>
     private static CastShape ShapeForEffect(Spell spell)
     {
-        foreach (var e in spell.Effects.SelectMany(Spell.Unfold))
+        foreach (var e in spell.AllEffects.Where(e => e is not PipsEffect { Count: 0 }))
             switch (e)
             {
                 case BladeEffect: return CastShape.Blade;

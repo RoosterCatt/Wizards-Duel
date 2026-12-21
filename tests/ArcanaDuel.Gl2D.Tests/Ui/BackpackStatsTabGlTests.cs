@@ -24,7 +24,7 @@ public sealed class BackpackStatsTabGlTests
     private static readonly string[] Schools = { "fire", "ice", "storm", "myth", "life", "death", "balance" };
 
     private const string FrostHelm = "gear.grand-frost-helm";           // hat, ice only: +9% ice damage (the file)
-    private const string CinderHelm = "gear.grand-cinder-helm";         // hat, fire only: max health 180, fire critical 24%
+    private const string CinderHelm = "gear.grand-cinder-helm";         // hat, fire only: max health 180, fire critical rating 24
 
     /// <summary>An ice wizard on floor 2: level 50, wearing the plain universal set, with these pieces in the bag.</summary>
     private static RogueRun Iced(params string[] bag) => Runs.New(7, "ice", 2, Pack) with { GearBag = bag };
@@ -69,7 +69,7 @@ public sealed class BackpackStatsTabGlTests
 
     private static RunSchoolStat Row(RunStats stats, string school) => stats.Schools.Single(r => r.School == school);
 
-    private static IReadOnlyList<string> Cells(RunSchoolStat s) => new[] { Palette.SchoolName(s.School), Pct(s.Damage), Pct(s.Resist), Pct(s.Accuracy), Pct(s.Critical), Pct(s.Block), Pct(s.Pierce) };
+    private static IReadOnlyList<string> Cells(RunSchoolStat s) => new[] { Palette.SchoolName(s.School), Pct(s.Damage), Pct(s.Resist), Pct(s.Accuracy), s.CriticalText, s.BlockText, Pct(s.Pierce) };
 
     private static IReadOnlyList<string> Shown(BackpackPopup popup, string school) => popup.StatsTable.Single(r => r[0] == Palette.SchoolName(school));
 
@@ -82,7 +82,7 @@ public sealed class BackpackStatsTabGlTests
         Assert.Equal(new[] { BackpackPopup.Tab.Gear, BackpackPopup.Tab.Stats, BackpackPopup.Tab.Deck, BackpackPopup.Tab.Settings, BackpackPopup.Tab.Save }, popup.Tabs.Select(t => t.Tab));
 
         var stats = RunStats.For(run, Pack);
-        Assert.Equal(new[] { ("Level", stats.Level.ToString()), ("Max health", stats.MaxHealth.ToString()), ("Power pip chance", Pct(stats.PowerPipChance)), ("Starting pips", stats.StartingPips.ToString()) }, popup.StatsSummary);
+        Assert.Equal(new[] { ("Level", stats.Level.ToString()), ("Max health", stats.MaxHealth.ToString()), ("Max mana", stats.MaxMana.ToString()), ("Power pip chance", Pct(stats.PowerPipChance)), ("Starting pips", stats.StartingPips.ToString()) }, popup.StatsSummary);
         Assert.Equal(new[] { "School", "Damage", "Resist", "Accuracy", "Critical", "Block", "Pierce" }, BackpackPopup.StatsColumns);
         Assert.Equal(Schools.Length, popup.StatsTable.Count);
         for (int i = 0; i < Schools.Length; i++)
@@ -124,13 +124,14 @@ public sealed class BackpackStatsTabGlTests
         var before = RunStats.For(run, Pack);
         Assert.Equal(before.MaxHealth.ToString(), popup.StatsSummary.Single(s => s.Label == "Max health").Text);
 
-        popup.Equip(CinderHelm);                      // +180 maximum health, +24% fire critical (the file)
+        popup.Equip(CinderHelm);                      // +180 maximum health, fire critical rating 24 (the file)
         popup.Show(BackpackPopup.Tab.Stats);
         var after = RunStats.For(popup.Run, Pack);
         Assert.Equal(before.MaxHealth + 180, after.MaxHealth);
         Assert.Equal((before.MaxHealth + 180).ToString(), popup.StatsSummary.Single(s => s.Label == "Max health").Text);
-        Assert.Equal(Pct(Row(before, "fire").Critical + 0.24), Shown(popup, "fire")[4]);
-        Assert.Equal(Pct(Row(before, "ice").Critical), Shown(popup, "ice")[4]);
+        Assert.Equal("0%", Row(before, "fire").CriticalText);
+        Assert.Equal("24 (30%)", Shown(popup, "fire")[4]);          // level 50: 72 / (72 + 50) x 0.5 = 0.295
+        Assert.Equal("0%", Shown(popup, "ice")[4]);
     }
 
     [Fact]
@@ -152,10 +153,74 @@ public sealed class BackpackStatsTabGlTests
         foreach (var row in TableRows(popup))
             Assert.True(HoverTip.OnScreen(row).Right <= inner, $"a table row ends at {HoverTip.OnScreen(row).Right:0}, the board's inside ends at {inner:0}");
 
-        // The tab is no place for mana or for another game's name.
+        // The tab is no place for another game's name.
         string all = string.Join("|", Texts(popup));
-        Assert.DoesNotContain("mana", all, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Max mana", all, StringComparison.Ordinal);      // 0.8.4.4: wizards have mana
         Assert.DoesNotContain("Wizard101", all, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("W101", all, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Stats_ARatingWithItsChance_FitsItsColumn()
+    {
+        // The game's own pool: hat critical rating 55, boots 50, wand fire 73, robe block rating 69. Fire: 178, so 534 / 584 x 0.5 = 46%; the others 105: 315 / 365 x 0.5 = 43%.
+        var pack = RunPools.Apply(Pack, RunPools.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes))!);
+        var run = Runs.New(7, "fire", 2, pack) with { GearWorn = new[] { "custom.gear.fire-hat-c-l50", "custom.gear.fire-robe-c-l50", "custom.gear.fire-boots-c-l50", "custom.gear.fire-wand-c-l50" } };
+        var popup = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Stats, pack);
+        var host = new UiHost(Fonts) { Root = popup };
+        Frame(host);
+        Assert.Equal(("178 (46%)", "69"), (Shown(popup, "fire")[4], Shown(popup, "fire")[5]));
+        Assert.Equal(("105 (43%)", "69"), (Shown(popup, "ice")[4], Shown(popup, "ice")[5]));
+        // The widest there will be is a rating of four figures: it stays inside its 104.
+        foreach (string words in new[] { Shown(popup, "fire")[4], "1000 (100%)" })
+        {
+            var text = PageParts.Text(words, 16, Palette.Paper);
+            text.HorizontalAlignment = HorizontalAlignment.Center;
+            var probe = new UiHost(Fonts) { Root = text };
+            Frame(probe);
+            double wide = HoverTip.OnScreen(text).Width;
+            Assert.True(wide <= 104, $"'{words}' is {wide:0} wide");
+        }
+        if (Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") is { Length: > 0 } folder) ArcanaDuel.Render.Png.PngWriter.WriteFile(Path.Combine(folder, "gl-backpack-stats-ratings.png"), Draw2DSurface.RenderRgba(W, H, c => { host.Layout(W, H); host.Render(c); }), W, H);
+    }
+
+    /// <summary>The widest of it there will be: every number, of one school, three and four figures.</summary>
+    private static readonly Gear Charm = new("test.charm", "Charm")
+    {
+        Slot = "amulet", StunResist = 0.25, Archmastery = 112, ShadowRating = 140, PipConversionBySchool = new Dictionary<string, double> { ["balance"] = 1000 },
+    };
+
+    [Fact]
+    public void Stats_TheNewerNumbers_HaveOneMoreLine_OnlyWhenThereAreAny_AndItFits()
+    {
+        var pack = Pack with { Gear = Pack.Gear.Append(Charm).ToArray() };
+        (BackpackPopup Popup, UiHost Host) On(RogueRun run)
+        {
+            var popup = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Stats, pack);
+            var host = new UiHost(Fonts) { Root = popup };
+            Frame(host);
+            return (popup, host);
+        }
+        var bare = On(Runs.New(7, "fire", 1, pack)).Popup;
+        Assert.Empty(bare.StatsExtras);             // control: level 1 without gear
+        Assert.DoesNotContain("Stun resist", Texts(bare));
+
+        var (worn, host) = On(Runs.New(7, "fire", 2, pack) with { GearWorn = new[] { Charm.Id } });
+        Assert.Equal(new[] { "Stun resist 25%", "Archmastery 152", "Shadow pip rating 140", "Balance pip conversion 1000 (63%)" }, worn.StatsExtras.Select(e => $"{e.Label} {e.Text}"));
+        // Each word whole and beside the next one: a cell is a quarter of the line.
+        double cell = HoverTip.OnScreen(TableRows(worn)[0]).Width / 4;
+        foreach (var (label, words) in worn.StatsExtras)
+            foreach (string word in new[] { label, words })
+            {
+                Assert.Contains(word, Texts(worn));
+                var text = PageParts.Text(word, word == label ? 14 : 20, Palette.Paper, 0, bold: word != label);
+                text.HorizontalAlignment = HorizontalAlignment.Center;
+                Frame(new UiHost(Fonts) { Root = text });
+                Assert.True(HoverTip.OnScreen(text).Width <= cell, $"'{word}' is {HoverTip.OnScreen(text).Width:0} wide in {cell:0}");
+            }
+        // The last row of the table is still inside the board.
+        double bottom = HoverTip.OnScreen(TableRows(worn)[^1]).Bottom, end = HoverTip.OnScreen((Element)worn.Child!).Bottom;
+        Assert.True(bottom <= end && end <= H, $"the table ends at {bottom:0}, the board at {end:0}");
+        if (Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") is { Length: > 0 } folder) ArcanaDuel.Render.Png.PngWriter.WriteFile(Path.Combine(folder, "gl-stats-new-line.png"), Draw2DSurface.RenderRgba(W, H, c => { host.Layout(W, H); host.Render(c); }), W, H);
     }
 }
