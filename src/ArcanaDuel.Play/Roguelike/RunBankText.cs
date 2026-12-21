@@ -119,7 +119,7 @@ public static class RunBankText
         ArgumentNullException.ThrowIfNull(state);
         var arc = Arcs.For(state.StartFloor);
         string line = $"Floor {arc.Number}: every wizard starts at level {arc.StartLevel}.";
-        return state.StartFloor < Arcs.All.Count && state.WhyNotFloor(mode, state.FloorsOpen(mode) + 1) is { } why ? $"{line} {why}" : line;
+        return state.FloorsOpen(mode) < Arcs.All.Count && state.WhyNotFloor(mode, state.FloorsOpen(mode) + 1) is { } why ? $"{line} {why}" : line;
     }
 
     /// <summary>Why this floor is closed.</summary>

@@ -309,13 +309,14 @@ internal static class RunParts
     public static StackPanel Seats(Run run, IReadOnlyList<FightSeatInfo> mates, IReadOnlyList<FightSeatInfo> foes, double soloWidth = 280)
     {
         double width = foes.Count > 3 ? 168 : foes.Count == 1 ? soloWidth : foes.Count == 2 ? 214 : 200;
+        double mateWidth = mates.Count > 2 && mates.All(m => m.Name is null) ? 178 : 238;        // four a side stand in one row: a second row has no room above the enemies (the name of a person needs the wide tile; their page scrolls)
         var stack = new StackPanel();
         if (mates.Count > 0)
         {
             stack.Children.Add(PageParts.Text("Your side", 19, Palette.Paper, 2, bold: true));
             var side = new WrapPanel();
-            side.Children.Add(FoeTile(new FightSeatInfo(run.School, run.Level, "You", null, null, false), 238, "your wizard", "Mate_You", slim: true));
-            for (int i = 0; i < mates.Count; i++) side.Children.Add(FoeTile(mates[i], 238, "teammate", $"Mate_{i}", slim: true));
+            side.Children.Add(FoeTile(new FightSeatInfo(run.School, run.Level, "You", null, null, false), mateWidth, "your wizard", "Mate_You", slim: true));
+            for (int i = 0; i < mates.Count; i++) side.Children.Add(FoeTile(mates[i], mateWidth, "teammate", $"Mate_{i}", slim: true));
             stack.Children.Add(side);
         }
         stack.Children.Add(PageParts.Text(foes.Count == 1 ? "Your enemy" : "Your enemies", 19, Palette.Paper, 2, bold: true).With(t => { if (mates.Count > 0) t.Margin = new Thickness(0, 8, 0, 2); }));

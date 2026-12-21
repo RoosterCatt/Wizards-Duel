@@ -119,15 +119,17 @@ internal abstract class LobbyPage : Grid
     {
         if (action is { } a)
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            line.Children.Add(PageParts.Text(text, 16, Palette.Paper).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+            var line = new DockPanel { HorizontalAlignment = HorizontalAlignment.Right };          // the button keeps its place, and a long line wraps beside it
             var button = new ActionButton(a.Words) { Padding = new Thickness(9, 2, 9, 3), Margin = new Thickness(10, 0, 0, 0), FontSize = 14 };
             button.Click += (_, _) => { button.Content = a.Act(); button.IsEnabled = false; };
             AutomationProperties.SetAutomationId(button, "NewsAction");
+            DockPanel.SetDock(button, Dock.Right);
+            button.VerticalAlignment = VerticalAlignment.Center;
             line.Children.Add(button);
+            line.Children.Add(PageParts.Text(text, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = TextWrapping.Wrap; }));
             _news.Children.Add(line);
         }
-        else _news.Children.Add(PageParts.Text(text, 16, Palette.Paper));
+        else _news.Children.Add(PageParts.Text(text, 16, Palette.Paper).With(t => t.TextWrapping = TextWrapping.Wrap));
         while (_news.Children.Count > NewsLines) _news.Children.RemoveAt(0);
     }
 

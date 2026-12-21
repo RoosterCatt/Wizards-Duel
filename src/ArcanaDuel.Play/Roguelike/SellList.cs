@@ -29,7 +29,7 @@ public static class SellList
     public static IReadOnlyList<GearRow> Gear(Run run, ContentPack pack)
     {
         GearRow Row(Gear piece, bool worn) => new(piece, worn, Bazaar.GearSellPrice(RunGear.Price(piece)));
-        return RunGear.Worn(run, pack).Select(g => Row(g, true)).Concat(run.GearBag.Select(id => Row(pack.GearById(id), false))).ToArray();
+        return RunGear.Worn(run, pack).Select(g => Row(g, true)).Concat(RunGear.Bag(run, pack).Select(g => Row(g, false))).ToArray();
     }
 
     /// <summary>How many things can be sold in a tab: pieces of gear, or copies of cards.</summary>

@@ -343,6 +343,12 @@ public sealed class DuelSession : IDisposable
         }
     }
 
+    /// <summary>True when everybody on the other side has gone away. The duel ends when the engine next needs a choice of theirs, which can be after a turn of the player here.</summary>
+    public bool IsOtherSideGone
+    {
+        get { lock (_gate) return _remotes.Where(r => r.Key.Team != _own.Team).Select(r => r.Value.IsGone).DefaultIfEmpty(false).All(gone => gone); }
+    }
+
     /// <summary>Item 12 (host-judge): a remote teammate's tentative pick (null = they sit the round out), only for the live preview — it is NOT
     /// fed to the engine until the host locks the side. A take-back clears it (<see cref="RetractTentative"/>).</summary>
     internal void FeedTentative(Seat place, SeatChoice? choice)
@@ -1273,6 +1279,7 @@ public sealed class DuelSession : IDisposable
                 Minion = c.AsMinion is { } m ? new MinionView(m.Kind, _seats.SeatOf(m.Owner), m.RanksLeft, m.CastsLeft, m.FullHealth, m.Arriving, m.BorrowedTurns, m.Owner.Minions.ToList().IndexOf(c)) : null,
                 HasMinionPlace = c.AsMinion is null && _state.PlaceFor(c) is not null, MinionWouldReplace = c.AsMinion is null && _state.WouldReplace(c),
                 ShadowPips = c.Pips.ShadowPips, Weaknesses = c.Weaknesses, Shape = c.Shape is { } shape ? new ShapeView(shape.Kind, shape.RoundsLeft) : null, OwnSchoolId = c.OwnSchoolId,
+                OwnHealth = c.Shape is null ? null : c.OwnHealth,
                 Mana = c.Mana, MaxMana = c.MaxMana, Badge = SeatPlanOf(c)?.Badge, Look = SeatPlanOf(c)?.Look,
                 Boss = c.AsMinion is null && SeatPlanOf(c)?.Character is { } boss ? BossFights.LookOf(boss) : null,
                 Group = _state.GroupOf(c), IsResting = _state.IsResting(c),

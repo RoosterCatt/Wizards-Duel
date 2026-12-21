@@ -702,7 +702,7 @@ public sealed class DeckEditor : ScreenPage
         string full = spell.Letter is null ? spell.Name : $"{spell.Name} {spell.Letter}";
         var nameText = PageParts.Text(full, 16, Palette.Paper, bold: true);
         nameText.TextWrapping = TextWrapping.NoWrap;
-        var name = new DeckPage.Trimmed(nameText, full, nameText.FontSize, true, text => nameText.Text = text);
+        var name = new DeckPage.Trimmed(nameText, full, nameText.FontSize, true, text => nameText.Text = text) { Margin = new Thickness(0, 0, 6, 0) };
         var number = PageParts.Text(copies.ToString(CultureInfo.InvariantCulture), 18, Sketch.Letters, bold: true);
         number.HorizontalAlignment = HorizontalAlignment.Center;         // the toolkit has no text alignment: the number is centred in a box of 24
         var numberBox = new Border { Width = 24, Child = number };

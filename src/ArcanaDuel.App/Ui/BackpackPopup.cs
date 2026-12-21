@@ -186,11 +186,12 @@ internal sealed class BackpackPopup : Grid
         grid.Children.Add(wornColumn);
 
         // The bag, and the compare panel under it.
+        var bag = RunGear.Bag(_run, _pack);
         var bagColumn = new StackPanel();
-        bagColumn.Children.Add(PageParts.Text($"Bag ({_run.GearBag.Count})", 19, Palette.Paper, 4, bold: true));
+        bagColumn.Children.Add(PageParts.Text($"Bag ({bag.Count})", 19, Palette.Paper, 4, bold: true));
         var rows = new StackPanel();
-        foreach (var id in _run.GearBag) rows.Children.Add(BagRow(_pack.GearById(id)));
-        if (_run.GearBag.Count == 0) rows.Children.Add(RunParts.Words("Nothing in the bag. Chests, dungeons and the bazaar give gear.", 15, PageParts.Quiet, 4));
+        foreach (var piece in bag) rows.Children.Add(BagRow(piece));
+        if (bag.Count == 0) rows.Children.Add(RunParts.Words("Nothing in the bag. Chests, dungeons and the bazaar give gear.", 15, PageParts.Quiet, 4));
         bagColumn.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 152, Focusable = false, Margin = new Thickness(0, 0, 0, 8) });
         bagColumn.Children.Add(new ScrollViewer { Content = _compare, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = CompareHeight, Focusable = false });
         bagColumn.Children.Add(_gearNote);

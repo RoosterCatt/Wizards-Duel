@@ -1,4 +1,5 @@
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
@@ -521,5 +522,46 @@ internal static class ShotStates
             YourTurn: true, Selected: null, Array.Empty<Seat>(),
             "Your turn. Defeated wizards stay in their place, clearly down.",
             new[] { LogLine.Plain("Dara Galecrest is defeated."), LogLine.Plain("Fenn Grimmel is defeated.") });
+    }
+
+    /// <summary>A run with a full deck that won a pack with all three rows of kinds: Universal, the schools and a surprise kind.</summary>
+    internal static (Run Run, RewardOffer Offer) SurprisePack(ContentPack pack)
+    {
+        var run = Runs.New(7, "ice", 1, pack);
+        var deck = run.Deck!;
+        foreach (var spell in pack.Spells.Where(s => s is { GoesInDecks: true, ItemOnly: false, SchoolId: "ice" }))
+            while (DeckRules.WhyNotAdd(deck, spell, false, RunGear.Limits(run, pack)) is null) deck = DeckRules.Add(deck, spell, false);
+        run = run with { Level = 118, Health = 2224, Gold = 2452, Deck = deck };
+        for (int node = 1; ; node++)
+            if (RunRewards.BoughtPackOffer(run with { Seed = node }, pack) is { } offer && offer.PackChoices!.Any(o => !o.IsUniversal && !o.IsSchool)) return (run, offer);
+    }
+
+    /// <summary>A deck of creature cards: each of its lines has the "Spells" button, some with a long name before it.</summary>
+    internal static Deck CreatureDeck(ContentPack pack) =>
+        pack.Spells.Where(s => s is { GoesInDecks: true, ItemOnly: false } && s.Summons.Any()).Take(12).Aggregate(DeckRules.New("creatures", "Creatures", "myth"), (deck, spell) => DeckRules.Add(deck, spell, false));
+
+    /// <summary>The same for the pack a story gives: five cards of each kind.</summary>
+    internal static (Run Run, RewardOffer Offer) StoryPack(ContentPack pack)
+    {
+        var run = SurprisePack(pack).Run;
+        for (int node = 1; ; node++)
+            if (RunRewards.StoryPackChoices(run, new MapNode(node, 5, 2, EventKind.Mystery, run.Level, Array.Empty<int>()), pack) is var kinds && kinds.Any(o => !o.IsUniversal && !o.IsSchool))
+                return (run, new RewardOffer(true, Array.Empty<Spell>(), null) { PackChoices = kinds });
+    }
+
+    /// <summary>Question marks that are a team fight of four against four, each with the wizard who stands before it.</summary>
+    internal static IEnumerable<(Run Run, MapNode Node)> FourAgainstFour(ContentPack pack)
+    {
+        var run = Runs.New(3, "fire", 1, pack) with { Level = 12, Gold = 50 };
+        return Enumerable.Range(41, 5000).Select(i => new MapNode(i, 5, 2, EventKind.Mystery, 12, Array.Empty<int>()))
+            .Where(n => Mystery.Roll(run, n) is { Kind: MysteryKind.Team, TeamSize: 4 }).Select(n => (run, n));
+    }
+
+    /// <summary>The fight a player of a party fled and now watches: two wizards against the creatures of an ambush.</summary>
+    internal static Replay FledFight(ContentPack pack)
+    {
+        var side = new[] { new CoopPlayer(Runs.New(7, "death", 2, pack) with { Level = 50 }, "RoosterCat"), new CoopPlayer(Runs.New(8, "storm", 2, pack) with { Level = 50 }, "Cleopatra") };
+        var plan = RunCoop.CoopForMystery(side, new MapNode(40, 5, 2, EventKind.Mystery, 50, Array.Empty<int>()), pack, new MysteryOutcome(MysteryKind.Ambush) { Enemies = 4 }).Plan;
+        return new Replay("", "", Replay.TitleOf(plan), default, plan, new Seat(0, 0), Array.Empty<ReplayMove>());
     }
 }

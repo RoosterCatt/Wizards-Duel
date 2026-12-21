@@ -221,6 +221,14 @@ internal static class RogueShots
             foreach (bool party in new[] { true, false })
                 page($"rogue-{(party ? "coop" : "comp")}-backpack-{tab.ToString().ToLowerInvariant()}", MapWith(deep, party ? coop : boonRun, 0, competitive: !party).With(m => m.OpenBackpack(tab)));
         page("rogue-coop-fled", RogueScreens.Wait(coop, 0, "The fight is over", "Waiting for the others and the result."));
+        var fledFight = ShotStates.FledFight(pack);
+        using (var seen = fledFight.Play(pack))
+        {
+            var watching = new DuelScreen();
+            watching.Watch(seen, PlaySpeed.Instant, fledFight.Title, () => { });
+            page("rogue-coop-watching", watching);
+            watching.Stop();
+        }
         // [task 7.2] the page of a cleared floor: before this wizard goes on, while they wait, and in a competitive run
         var boss = coop.Me.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
         var beaten = coop.Me with { At = boss.Id, Done = new[] { boss.Id }, Health = 210, Gold = 240, Level = 11, Score = new PlayerScore(Fights: 9, Bosses: 1, ArcsCleared: 1) };

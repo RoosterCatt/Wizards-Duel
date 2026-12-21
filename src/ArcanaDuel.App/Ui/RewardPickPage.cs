@@ -90,9 +90,9 @@ internal sealed class RewardPickPage : Grid
             var stack = new StackPanel();
             stack.Children.Add(ChoicePanel(choices));
             var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
-            foreach (var spell in Cards) row.Children.Add(RunParts.Card(spell, _level, 0.7).With(c => c.Margin = new Thickness(6, 0, 6, 8)));
-            stack.Children.Add(row);
-            if (_run is not null && _pack is not null && Cards.Count > 0) stack.Children.Add(DestinationPanel());
+            double scale = Cards.Count > 4 ? 0.56 : 0.7;        // the five cards of a story's pack stand in one row too
+            foreach (var spell in Cards) row.Children.Add(RunParts.Card(spell, _level, scale).With(c => c.Margin = new Thickness(6, 0, 6, 8)));
+            stack.Children.Add(_run is not null && _pack is not null && Cards.Count > 0 ? WithDestination(row, beside: true) : row);
             content = stack;
             var takeAll = RunParts.Big("Take them all", "RewardTakeAll", () => { if (_chosen is not null) Taken?.Invoke(_chosen.Cards); });
             takeAll.SetReason(_chosen is null ? "Pick a kind of pack first." : null);
@@ -120,10 +120,7 @@ internal sealed class RewardPickPage : Grid
             content = row;
             if (_run is not null && _pack is not null && _offer.Cards.Count > 0)
             {
-                var stack = new StackPanel();
-                stack.Children.Add(row);
-                stack.Children.Add(DestinationPanel());
-                content = stack;
+                content = WithDestination(row, beside: !_offer.IsPack);
             }
             if (_offer.IsPack || _offer.Cards.Count == 0)
                 actions = RunParts.Big(_offer.IsPack ? "Take them all" : "Continue", _offer.IsPack ? "RewardTakeAll" : "RewardContinue", () => Taken?.Invoke(_offer.Cards));
@@ -133,15 +130,19 @@ internal sealed class RewardPickPage : Grid
         RunParts.Rows(this, RunParts.Head(title, null), RunParts.Standard(_run, _pack, eventKind, title, lead, content, actions));
     }
 
-    /// <summary>[U26] The 3-way kind choice: Universal, the seven schools (a school of your choice), and the seeded "other" kind (Enchantment/Support, when the other is not a school).</summary>
+    /// <summary>[U26] The 3-way kind choice: Universal, the seven schools (a school of your choice), and the seeded "other" kind (Enchantment/Support, when the other is not a school).
+    /// Universal and the other kind share the first row: three rows leave no room for the cards.</summary>
     private UIElement ChoicePanel(IReadOnlyList<PackKindOption> choices)
     {
         var panel = new StackPanel();
-        void Group(string caption, IEnumerable<PackKindOption> options)
+        var first = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(first);
+        void Group(Panel place, string caption, IEnumerable<PackKindOption> options)
         {
             var list = options.ToArray();
             if (list.Length == 0) return;
-            panel.Children.Add(PageParts.Text(caption, 16, PageParts.Quiet, 2, bold: true));
+            var group = new StackPanel { Margin = place == first ? new Thickness(0, 0, 32, 0) : new Thickness(0) };
+            group.Children.Add(PageParts.Text(caption, 16, PageParts.Quiet, 2, bold: true));
             var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
             foreach (var option in list)
             {
@@ -153,11 +154,12 @@ internal sealed class RewardPickPage : Grid
                 b.Picked = kind == _chosen?.Kind;
                 wrap.Children.Add(b);
             }
-            panel.Children.Add(wrap);
+            group.Children.Add(wrap);
+            place.Children.Add(group);
         }
-        Group("Universal:", choices.Where(o => o.IsUniversal));
-        Group("A school of your choice:", choices.Where(o => o.IsSchool));
-        Group("Or a surprise kind:", choices.Where(o => !o.IsUniversal && !o.IsSchool));
+        Group(first, "Universal:", choices.Where(o => o.IsUniversal));
+        Group(first, "Or a surprise kind:", choices.Where(o => !o.IsUniversal && !o.IsSchool));
+        Group(panel, "A school of your choice:", choices.Where(o => o.IsSchool));
         return panel;
     }
 
@@ -169,11 +171,13 @@ internal sealed class RewardPickPage : Grid
         RefreshWhy();
     }
 
-    private UIElement DestinationPanel()
+    /// <summary>The cards with the three places they can go to, and under both why a card stays in the collection.</summary>
+    /// <param name="beside">The places stand in a column right of the cards (four cards, or five small ones, leave room for it), else in a row under them.</param>
+    private StackPanel WithDestination(UIElement cards, bool beside)
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        panel.Children.Add(PageParts.Text("Where it goes:", 16, PageParts.Quiet, 4, bold: true));
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var places = new StackPanel { Margin = beside ? new Thickness(12, 0, 0, 0) : new Thickness(0, 6, 0, 0) };
+        places.Children.Add(PageParts.Text("Where it goes:", 16, PageParts.Quiet, 4, bold: true));
+        var row = new StackPanel { Orientation = beside ? Orientation.Vertical : Orientation.Horizontal };
         foreach (var (dest, label, id) in new[]
         {
             (CardDestination.Collection, "Collection only", "RewardDest_Collection"),
@@ -182,12 +186,19 @@ internal sealed class RewardPickPage : Grid
         })
         {
             var b = PageParts.Button(label, id, () => ChooseDestination(dest));
-            b.Margin = new Thickness(0, 0, 8, 0);
+            b.FontSize = 16;
+            b.Padding = new Thickness(14, 4, 14, 5);
+            b.Margin = beside ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 8, 0);
             b.Picked = dest == _dest;
             _destButtons[dest] = b;
             row.Children.Add(b);
         }
-        panel.Children.Add(row);
+        places.Children.Add(row);
+        var both = new StackPanel { Orientation = beside ? Orientation.Horizontal : Orientation.Vertical };
+        both.Children.Add(cards);
+        both.Children.Add(places);
+        var panel = new StackPanel();
+        panel.Children.Add(both);
         _whyNote = PageParts.Text("", 15, Palette.Gold, 0);
         _whyNote.TextWrapping = TextWrapping.Wrap;
         _whyNote.Margin = new Thickness(0, 4, 0, 0);

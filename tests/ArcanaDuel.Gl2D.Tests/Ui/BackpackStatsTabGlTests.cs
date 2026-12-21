@@ -134,6 +134,14 @@ public sealed class BackpackStatsTabGlTests
         Assert.Equal("0%", Shown(popup, "ice")[4]);
     }
 
+    /// <summary>One of the player's own pieces that they took off the website is still in the bag of a saved run: the Gear tab opens all the same and counts the pieces it shows.</summary>
+    [Fact]
+    public void Gear_ABagPieceThePackNoLongerHas_IsLeftOut()
+    {
+        var (popup, _) = Open(Iced() with { GearBag = new[] { Pack.Gear[0].Id, "custom.gear.gone" } }, BackpackPopup.Tab.Gear);
+        Assert.Contains("Bag (1)", Texts(popup));
+    }
+
     [Fact]
     public void Stats_ItsTabBoard_ShowsTheTab_AndTheBoardHoldsTheTabsAndTheTable()
     {

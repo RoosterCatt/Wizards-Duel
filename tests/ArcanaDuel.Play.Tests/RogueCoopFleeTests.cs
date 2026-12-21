@@ -234,6 +234,21 @@ public sealed partial class RogueCoopFleeTests : IDisposable
         await Vote(all);
     }
 
+    /// <summary>[update 0.8.4.4] A fight won as a shape: the run keeps the health of the wizard, whatever the shape had.</summary>
+    [Fact]
+    public async Task A_shape_at_the_end_is_not_the_wizard()
+    {
+        var all = await InAFight(2, s => Strong(s, EventKind.Duel) with { Health = 700 });
+        var plays = all.Select(l => Play(l, 1, 0)).ToArray();
+        for (int i = 0; i < all.Length; i++)
+        {
+            var over = await plays[i];
+            all[i].RogueDone(over with { After = over.After with { Wizards = over.After.Wizards.Select(w => w.Seat == new Seat(0, 1) ? w with { Health = 333, OwnHealth = 44 } : w).ToArray() } });
+        }
+        await Same(all, "after the fight", RoguePhase.Choosing);
+        Assert.InRange(all[0].RogueState!.RunOf(all[1].MyId).Health, 44, 200);      // a level-up may add some
+    }
+
     /// <summary>Everybody flees: the party keeps its wounds, nobody is paid, the room is done, and the run goes on. One of them flees first, the others after a turn more.</summary>
     [Theory]
     [InlineData(2)]

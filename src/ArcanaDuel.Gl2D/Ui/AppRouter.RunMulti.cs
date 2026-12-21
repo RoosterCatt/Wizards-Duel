@@ -156,7 +156,7 @@ public sealed partial class AppRouter
     private bool RoundIsOver()
     {
         var view = mView!;
-        if (!mAtGate || view.Contest != ContestPhase.Running || view.Round < mRound) return false;
+        if (mInDuel || !mAtGate || view.Contest != ContestPhase.Running || view.Round < mRound) return false;
         mAtGate = mGateSeen = false;
         mRun = view.Me;
         MultiAfterRound(view.PvPPay);
@@ -202,8 +202,14 @@ public sealed partial class AppRouter
     {
         if (mOver) { WatchOn(); return; }
         if (!InRound) { RefreshMulti(); return; }
+        if (mInDuel)
+        {
+            if (session is { IsOtherSideGone: false }) return;           // the other computer was done with the duel first: this player sees its end, then the boons come (ShowRogueDuel)
+            mInDuel = false;                // the other one left it: nothing more is to be seen, and the lobby hears that this player is back
+            DisposeSession();
+            lobby?.DuelDone();
+        }
         mAtGate = mGateSeen = true;
-        mInDuel = false;
         ShowMulti(BoonPage);
     }
 
@@ -298,7 +304,9 @@ public sealed partial class AppRouter
             DisposeSession();
             ShowMulti(() => RogueScreens.Wait(mView!, MyId, "The fight is over", "Waiting for the others and the result."));
             lobby?.RogueDone(over);
-            if (lobbyClosed is { } why) LeaveLobby(why);
+            if (lobbyClosed is { } why) { LeaveLobby(why); return; }
+            if (mView is { Mode: RoguelikeMode.Competitive, Contest: ContestPhase.Awarding }) OnMultiBoons();          // they came while the duel was on
+            else if (mView is { Mode: RoguelikeMode.Competitive }) RoundIsOver();
         };
         screen.Failed += ex => Fail("The fight hit an unexpected error.", ex);
         screen.SpeedChanged += speed => Remember(settings with { Speed = speed });
@@ -496,6 +504,7 @@ public sealed partial class AppRouter
     private void MultiRunEnded(RogueRun ended, bool fell)
     {
         mOver = true;
+        if (fell) ended = ended with { Health = 0 };         // the run is still that from before the lost fight: nobody may see a fallen wizard in full health
         mRun = ended;
         lobby!.ReportProgress(-1, mScore, ended, runOver: true);
         RecordRunBadges();                                                         // [F3/G21] the run is over: a floor cleared is credited

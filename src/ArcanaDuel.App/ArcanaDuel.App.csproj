@@ -6,8 +6,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>WizardsDuel</AssemblyName>
     <!-- The name of the release is GameVersion (up to 5 numbers). <Version> is the build number: a .NET version holds 4 numbers, so it is the first four of GameVersion. -->
-    <GameVersion>0.8.4.3.2</GameVersion>
-    <Version>0.8.4.3</Version>
+    <GameVersion>0.8.4.4</GameVersion>
+    <Version>0.8.4.4</Version>
     <InformationalVersion>$(GameVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>

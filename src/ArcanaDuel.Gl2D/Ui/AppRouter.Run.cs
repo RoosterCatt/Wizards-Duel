@@ -328,7 +328,7 @@ public sealed partial class AppRouter
             if (ended) return;
             ended = true;
             runFlee = null;
-            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.Health, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn, over.After.Player.ManaLeft));
+            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.HealthLeft, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn, over.After.Player.ManaLeft));
         }
         screen.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };
         screen.Ended += End;

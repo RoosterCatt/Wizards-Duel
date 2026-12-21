@@ -587,6 +587,12 @@ public sealed class Combatant
 
     private int _ownMaxHealth;
 
+    /// <summary>The most health it has as itself, whatever it is now.</summary>
+    public int OwnMaxHealth => Shape is null ? MaxHealth : _ownMaxHealth;
+
+    /// <summary>The health it would have as itself: the same part of it, as when a shape ends. This is what is left of it after a duel.</summary>
+    public int OwnHealth => Part(OwnMaxHealth);
+
     internal void EndShape()
     {
         Shape = null;
@@ -595,10 +601,12 @@ public sealed class Combatant
 
     private void Become(int maxHealth)
     {
-        if (Health > 0) Health = Math.Clamp((int)Math.Round((double)Health * maxHealth / MaxHealth, MidpointRounding.AwayFromZero), 1, maxHealth);
+        Health = Part(maxHealth);
         MaxHealth = maxHealth;
         Pips.Become(SchoolId);
     }
+
+    private int Part(int maxHealth) => Health > 0 ? Math.Clamp((int)Math.Round((double)Health * maxHealth / MaxHealth, MidpointRounding.AwayFromZero), 1, maxHealth) : Health;
 
     private readonly List<DelayedSpell> _waiting = new();
 

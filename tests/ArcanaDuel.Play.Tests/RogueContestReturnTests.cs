@@ -343,6 +343,43 @@ public sealed class RogueContestReturnTests : IDisposable
         await ToTheEnd(here.ToArray());
     }
 
+    /// <summary>His line goes in the middle of their duel, and the one who stayed hears that it broke off: who stayed has won the round, as when he had fled. Their pages know the mana, and the boon they then gave.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Who_stays_wins_the_round_when_the_others_line_is_lost(int players)
+    {
+        var all = await Start(players);
+        foreach (var l in all) WalkToTheNextRound(l);
+        await Until(() => all.All(l => l.ContestState!.Phase == ContestPhase.Dueling && Events<LobbyEvent.RogueFightStarting>(l).Count == 1), "the round is on");
+        var pair = all[0].ContestState!.Pairing!;
+        var gone = all.Skip(1).First(l => pair.OpponentOf(l.MyId) is not null);
+        var stays = all.Single(l => l.MyId == pair.OpponentOf(gone.MyId));
+        var rest = all.Where(l => l != gone).ToArray();
+        await Lost(gone, rest);
+        DuelStep.DuelOver? over = null;
+        await Task.Run(() => new AutoPlayer(Events<LobbyEvent.RogueFightStarting>(stays)[^1].Session, AutoPlayer.Policy.Sensible, 1).Run(TimeSpan.FromSeconds(20), s => over = s as DuelStep.DuelOver ?? over));
+        Assert.Equal((DuelEnding.ConnectionLost, (int?)null), (over!.Ending, over.Winner));
+        stays.RogueDone(over);
+        await Until(() => rest.All(l => l.ContestState!.ScoreOf(stays.MyId).PvPWins == 1 && l.ContestState.ScoreOf(gone.MyId).PvPWins == 0), "the one who stayed has the win on every computer");
+
+        foreach (var l in rest.Where(l => l != stays))
+        {
+            Events<LobbyEvent.RogueFightStarting>(l)[^1].Session.Dispose();
+            l.RogueDone(new DuelStep.DuelOver(0, 1, false) { Before = null!, After = null! });
+        }
+        await Until(() => stays.ContestState!.Phase == ContestPhase.Awarding, "the boons");
+        var view = stays.ContestState!.ViewFor(stays.MyId);
+        Assert.Equal((RunGear.ManaOf(view.Me, stays.RunCards), RunGear.MaxMana(view.Me, stays.RunCards)), (view.Mana, view.MaxMana));
+        Assert.True(view.MaxMana > 0);
+        if (view.Decisions.FirstOrDefault(d => !d.Voting && !d.Made) is { } owed && players == 3)          // the third wizard's choices keep the award open
+        {
+            Assert.Null(owed.Chosen);
+            stays.PickBoon(owed.Offers[1].Id);
+            await Until(() => stays.ContestState.Phase != ContestPhase.Awarding || stays.ContestState.ViewFor(stays.MyId).Decisions.Any(d => d.Recipient == owed.Recipient && d.Chosen == owed.Offers[1].Id), "their page knows which boon they gave");
+        }
+    }
+
     /// <summary>The boon he owed was given for him while he was away: it stays. And a round he won pays once, also when the line went before he heard of it.</summary>
     [Theory]
     [InlineData(false)]

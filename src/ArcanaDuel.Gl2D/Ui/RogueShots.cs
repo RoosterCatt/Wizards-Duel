@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ArcanaDuel.App.Ui;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -292,6 +293,14 @@ internal static class RogueShots
             }
         }
         yield return ("rogue-coop-fled", RogueScreens.Wait(coop, 0, "The fight is over", "Waiting for the others and the result."));
+        var fledFight = ShotStates.FledFight(pack);
+        using (var seen = fledFight.Play(pack))
+        {
+            var watching = new DuelScreen();
+            watching.Watch(seen, PlaySpeed.Instant, fledFight.Title, () => { });
+            yield return ("rogue-coop-watching", watching);
+            watching.Stop();
+        }
         // [task 7.2] the page of a cleared floor: before this wizard goes on, while they wait, and in a competitive run
         var boss = coop.Me.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
         var beaten = coop.Me with { At = boss.Id, Done = new[] { boss.Id }, Health = 210, Gold = 240, Level = 11, Score = new PlayerScore(Fights: 9, Bosses: 1, ArcsCleared: 1) };

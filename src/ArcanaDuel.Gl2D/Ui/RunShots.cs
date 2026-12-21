@@ -138,6 +138,8 @@ internal static class RunShots
         MapNode MysteryOf(Func<MysteryOutcome, bool> kind) => Enumerable.Range(41, 800).Select(i => At(EventKind.Mystery) with { Id = i }).First(n => kind(Mystery.Roll(mid, n)));
         yield return ("run-event-mystery-ambush", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Ambush), pack));
         yield return ("run-event-mystery-team", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Team && o.TeamSize == 3), pack));
+        var (teamRun, teamNode) = ShotStates.FourAgainstFour(pack).First();
+        yield return ("run-event-mystery-team4", new RunEventPage(teamRun, teamNode, pack));
         yield return ("run-event-mystery-pvp", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.PvP), pack));
         yield return ("run-event-mystery-miniboss", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Miniboss), pack));
         var inDungeon = new RunEventPage(mid, At(EventKind.Dungeon), pack);
@@ -148,6 +150,16 @@ internal static class RunShots
         yield return ("run-reward-pick", new RewardPickPage(new RewardOffer(false, cards.Take(3).ToArray(), null), mid.Level, mid));
         yield return ("run-reward-level", new RewardPickPage(new RewardOffer(false, cards.Skip(3).Take(3).ToArray(), 12), mid.Level, mid));
         yield return ("run-reward-pack", new RewardPickPage(new RewardOffer(true, cards.Take(5).ToArray(), null), mid.Level, mid));
+        var (packRun, packOffer) = ShotStates.SurprisePack(pack);
+        var kindPage = new RewardPickPage(packOffer, packRun.Level, packRun, pack);
+        kindPage.ChoosePackKind(packOffer.PackChoices!.First(o => !o.IsUniversal && !o.IsSchool).Kind);
+        yield return ("run-reward-pack-kind", kindPage);
+        var (storyRun, storyOffer) = ShotStates.StoryPack(pack);
+        var storyPage = new RewardPickPage(storyOffer, storyRun.Level, storyRun, pack);
+        storyPage.ChoosePackKind("ice");
+        yield return ("run-reward-pack-story", storyPage);
+        yield return ("run-deck-editor-new", new DeckEditor(pack, ShotStates.CreatureDeck(pack), 180, pack.Spells.Where(s => s is { GoesInDecks: true, ItemOnly: false }).ToDictionary(s => s.Id, _ => 1), _ => { },
+            newCards: pack.Spells.Select(s => s.Id).ToArray()));
         yield return ("run-reward-none", new RewardPickPage(new RewardOffer(false, Array.Empty<Spell>(), null), mid.Level, mid));
         yield return ("run-over", new RunOverPage(mid, cleared: false, floorsCleared: 1));
         yield return ("run-over-paid", new RunOverPage(mid with { Score = new PlayerScore(Fights: 9), Stashed = 150 }, cleared: false, floorsCleared: 1,

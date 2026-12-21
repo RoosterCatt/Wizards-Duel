@@ -232,15 +232,16 @@ internal sealed class BackpackPopup : Border
         grid.Children.Add(wornColumn);
 
         // The bag, and the compare panel under it.
+        var bag = RunGear.Bag(_run, _pack);
         var bagColumn = new StackPanel();
-        bagColumn.Children.Add(PageParts.Text($"Bag ({_run.GearBag.Count})", 19, Palette.Paper, 4, bold: true));
-        if (_run.GearBag.Count == 0) bagColumn.Children.Add(RunParts.Words("Nothing in the bag. Chests, dungeons and the bazaar give gear.", 15, PageParts.Quiet, 4));
+        bagColumn.Children.Add(PageParts.Text($"Bag ({bag.Count})", 19, Palette.Paper, 4, bold: true));
+        if (bag.Count == 0) bagColumn.Children.Add(RunParts.Words("Nothing in the bag. Chests, dungeons and the bazaar give gear.", 15, PageParts.Quiet, 4));
         else
         {
             var rows = new StackPanel();
-            foreach (var id in _run.GearBag) rows.Children.Add(BagRow(_pack.GearById(id)));
+            foreach (var piece in bag) rows.Children.Add(BagRow(piece));
             // Each row is 35 high (32 and its edge) with 4 under it; the list scrolls past four rows (the toolkit's scroll box is as high as it is given, so it is given its content's height up to that).
-            bagColumn.Children.Add(new ScrollViewer { Content = rows, Height = Math.Min(4 * RowStep, RowStep * _run.GearBag.Count), Margin = new Thickness(0, 0, 0, 8) });
+            bagColumn.Children.Add(new ScrollViewer { Content = rows, Height = Math.Min(4 * RowStep, RowStep * bag.Count), Margin = new Thickness(0, 0, 0, 8) });
         }
         bagColumn.Children.Add(_compareBox = new ScrollViewer { Content = _compare, ClipHitTest = true });
         bagColumn.Children.Add(_gearNote);

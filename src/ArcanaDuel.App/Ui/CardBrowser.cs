@@ -480,11 +480,11 @@ internal sealed class CardBrowser : Grid
         private readonly TextBlock _badgeText = Theme.Label("", 14, Theme.Heading, Palette.Paper, bold: true);
         private readonly Border _badge;
         private static readonly Geometry StarShape = ParseStar();
-        /// <summary>[U37] The small gold star at the top of a card gained since the deck editor was last left.</summary>
+        /// <summary>[U37] The small gold star on the top right corner (the name keeps its room) of a card gained since the deck editor was last left.</summary>
         private readonly System.Windows.Shapes.Path _star = new()
         {
             Data = StarShape, Fill = Theme.Brush("#ffd23f"), Stroke = Theme.Brush("#7a5a00"), StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round, Stretch = Stretch.Uniform,
-            Width = 28, Height = 28, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0),
+            Width = 26, Height = 26, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -16, -12, 0),
             IsHitTestVisible = false, Visibility = Visibility.Collapsed,
         };
 
@@ -514,6 +514,7 @@ internal sealed class CardBrowser : Grid
             Children.Add(_hover);
             Children.Add(_badge);
             Children.Add(_star);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(_star, "NewCardStar");
             MouseEnter += (_, _) => _hover.Visibility = Visibility.Visible;
             MouseLeave += (_, _) => _hover.Visibility = Visibility.Collapsed;
         }

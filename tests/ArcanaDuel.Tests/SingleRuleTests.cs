@@ -203,18 +203,19 @@ public class SingleRuleTests
         var me = new Combatant("me", "fire", 1000, pierce: 0.5, cards: new CardPiles([Card("be", TargetMode.Self, new ShapeEffect(Rock, 2)), W3Kit.Skill("mine")], [], 1));
         var bolt = new Spell("bolt", "bolt", "storm", 0, 1.0, TargetMode.SingleEnemy, [new DamageEffect(300)]);
         var foe = new Combatant("foe", "fire", 1000, resist: new Dictionary<string, double> { ["ice"] = 0.5 }, cards: new CardPiles([W3Kit.Hit, bolt], [Reserve], 1));   // the spare card: it casts both and is then asked to pass in round 4, not knocked out
-        var seen = new List<string>();
+        List<string> seen = new(), itself = new();
         W3Kit.Go(new DuelState([me], [foe]), new Dictionary<Combatant, IDuelController>
         {
             [me] = new W3Kit.Play(W3Kit.Cast("be"), W3Kit.Cast("crush", foe)), [foe] = new W3Kit.Play(W3Kit.Pass, W3Kit.Cast("hit", me), W3Kit.Cast("bolt", me)),
         }, 4, DuelFormat.PvE, 0, [0, 0, 0, 0], e =>
         {
-            if (e is DuelEvent.RoundStarted) seen.Add($"{me.Health}/{me.MaxHealth} {me.SchoolId} {W3Kit.Ids(me.Cards!.Hand)}");
+            if (e is DuelEvent.RoundStarted) { seen.Add($"{me.Health}/{me.MaxHealth} {me.SchoolId} {W3Kit.Ids(me.Cards!.Hand)}"); itself.Add($"{me.OwnHealth}/{me.OwnMaxHealth}"); }
             if (e is DuelEvent.ShapeEnded s) seen.Add("over " + s.Was.Id);
         });
         Assert.Equal(1000 - 140, foe.Health);       // 200 x 1.4, half resisted: the pierce of the gear does not count meanwhile
         // Round 2: hit 100, half resisted: 2950. Round 3: 300 x 1.2: 2590 of 3000 is 863 of 1000.
         Assert.Equal(new[] { "1000/1000 fire be mine", "3000/3000 ice ", "2950/3000 ice ", "over shape.rock", "863/1000 fire mine" }, seen);
+        Assert.Equal(new[] { "1000/1000", "1000/1000", "983/1000", "863/1000" }, itself);      // what is left of the wizard when the duel ends now
         Assert.Equal("be", W3Kit.Ids(me.Cards!.DiscardPile));
     }
 }

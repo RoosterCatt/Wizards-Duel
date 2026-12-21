@@ -232,11 +232,11 @@ internal static partial class RogueScreens
                 about.MinHeight = 66;
                 card.Children.Add(about);
                 var recipient = d.Recipient;
-                var button = PageParts.Button(d.Voting ? "Vote" : "Give it", () => decide(recipient, boon.Id, d.Voting));
+                var button = PageParts.Button(boon.Id == d.Chosen ? "Your choice" : d.Voting ? "Vote" : "Give it", () => decide(recipient, boon.Id, d.Voting));
                 button.SetReason(shut ? "Already chosen. Press Back to change it." : null);
                 keys[$"Boon_{d.Recipient}_{boon.Id}"] = button;
                 card.Children.Add(button);
-                var plate = Plate(card, false, shut ? 0.6 : 1);
+                var plate = Plate(card, boon.Id == d.Chosen, shut && boon.Id != d.Chosen ? 0.6 : 1);
                 plate.Margin = new Thickness(0, 0, 10, 10);
                 cards.Add(plate);
             }
@@ -292,9 +292,10 @@ internal static partial class RogueScreens
         return new RogueBoardPage(title, lead, left, right, go, buttons: new Dictionary<string, ActionButton> { ["VoteBack"] = go });
     }
 
-    /// <summary>The end of a co-op run: cleared or fallen, with the party as it ended.</summary>
+    /// <summary>The end of a co-op run: cleared or fallen, with the party as it ended. The view of a fallen party is still that from before its last fight: nobody has any health left.</summary>
     internal static RogueBoardPage CoopOver(RogueView view, int myId, Action back, IReadOnlyList<string>? paid = null)
     {
+        if (view.Fell) view = view with { Me = view.Me with { Health = 0 }, Party = view.Party.Select(m => m with { Health = 0, Down = false }).ToArray() };
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         left.Children.Add(PaidLines(paid ?? Array.Empty<string>(), competitive: false));

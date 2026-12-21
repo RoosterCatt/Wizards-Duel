@@ -40,6 +40,7 @@ internal sealed class DuelScreen : Grid
 
     private readonly CombatButton _treasure = new("Draw");
     private readonly PipSchoolPicker _pipSchool = new();
+    private readonly DockPanel _infoRow = new() { LastChildFill = true, Margin = new Thickness(18, 6, 18, 2) };
     private readonly VersionChoice _versions = new();
     private (int A, int B)? _fusing;       // the two cards whose versions are shown
     private readonly CombatButton _pass = new("Pass");
@@ -214,13 +215,18 @@ internal sealed class DuelScreen : Grid
         _catchUp = true;        // a spectator joins at the newest point: the backlog is fast-forwarded (item 9)
         _hand.Visibility = Visibility.Collapsed;
         _ball.Visibility = Visibility.Collapsed;
-        _info.Visibility = Visibility.Hidden;       // it speaks to the person who plays
+        _info.Visibility = Visibility.Collapsed;    // it speaks to the person who plays; hidden it would still take room: beside a long sentence one letter to a line, as high as the ring
+        _cast.Visibility = _cancel.Visibility = _pipSchool.Visibility = Visibility.Collapsed;       // the choices of the person who plays, too
         if (_stopWatching is null)
         {
             var words = PageParts.Text(_watching, 17, Palette.Paper, bold: true);
             words.VerticalAlignment = VerticalAlignment.Center;
+            words.TextAlignment = TextAlignment.Right;
+            words.TextWrapping = TextWrapping.NoWrap;
+            words.TextTrimming = TextTrimming.CharacterEllipsis;
+            words.ToolTip = _watching;
             words.Margin = new Thickness(0, 0, 16, 0);
-            _buttons.Children.Add(words);
+            _infoRow.Children.Add(words);       // the last one of the row: it has what the button leaves
             _stopWatching = new ActionButton("Stop watching", primary: true);
             AutomationProperties.SetAutomationId(_stopWatching, "StopWatching");
             _buttons.Children.Add(_stopWatching);
@@ -408,14 +414,13 @@ internal sealed class DuelScreen : Grid
         _buttons.Children.Add(_pipSchool);
         _takeBack.Visibility = Visibility.Collapsed;
 
-        var infoRow = new DockPanel { LastChildFill = true, Margin = new Thickness(18, 6, 18, 2) };
         DockPanel.SetDock(_buttons, Dock.Right);
         _info.VerticalAlignment = VerticalAlignment.Center;
-        infoRow.Children.Add(_buttons);
-        infoRow.Children.Add(_info);
+        _infoRow.Children.Add(_buttons);
+        _infoRow.Children.Add(_info);
 
         var bottom = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-        bottom.Children.Add(infoRow);
+        bottom.Children.Add(_infoRow);
         var handRow = new Grid();
         handRow.Children.Add(_hand);
         handRow.Children.Add(_ball);
@@ -686,7 +691,7 @@ internal sealed class DuelScreen : Grid
         _circle.ClearPreview();   // re-set below only while choosing a target
         ShowRing(ring ?? view, targetable);
         _hand.Show(view, _selectedCard);
-        _pipSchool.Show(view.Player, Choosing);
+        if (!IsWatching) _pipSchool.Show(view.Player, Choosing);
         UpdateTopBar(view);
     }
 

@@ -344,10 +344,10 @@ internal static class RogueScreens
                 var card = new StackPanel { Width = 214 };
                 card.Children.Add(PageParts.Text(boon.Name, 20, boon.Kind == BoonKind.Good ? "#a6e3a0" : PageParts.Bad, 2, bold: true));
                 card.Children.Add(PageParts.Text(Boons.Describe(boon), 15, Palette.Paper, 8).With(t => { t.TextWrapping = TextWrapping.Wrap; t.MinHeight = 66; }));
-                var button = PageParts.Button(d.Voting ? "Vote" : "Give it", $"Boon_{d.Recipient}_{boon.Id}", () => decide(d.Recipient, boon.Id, d.Voting));
+                var button = PageParts.Button(boon.Id == d.Chosen ? "Your choice" : d.Voting ? "Vote" : "Give it", $"Boon_{d.Recipient}_{boon.Id}", () => decide(d.Recipient, boon.Id, d.Voting));
                 button.SetReason(shut ? "Already chosen. Press Back to change it." : null);
                 card.Children.Add(button);
-                var plate = Plate(card, false, shut ? 0.6 : 1);
+                var plate = Plate(card, boon.Id == d.Chosen, shut && boon.Id != d.Chosen ? 0.6 : 1);
                 plate.Margin = new Thickness(0, 0, 10, 10);
                 row.Children.Add(plate);
             }
@@ -391,9 +391,10 @@ internal static class RogueScreens
         return new RogueBoardPage(title, lead, left, right, back: back);
     }
 
-    /// <summary>The end of a co-op run: cleared or fallen, with the party as it ended.</summary>
+    /// <summary>The end of a co-op run: cleared or fallen, with the party as it ended. The view of a fallen party is still that from before its last fight: nobody has any health left.</summary>
     internal static RogueBoardPage CoopOver(RogueView view, int myId, Action back, IReadOnlyList<string>? paid = null)
     {
+        if (view.Fell) view = view with { Me = view.Me with { Health = 0 }, Party = view.Party.Select(m => m with { Health = 0, Down = false }).ToArray() };
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         left.Children.Add(PaidLines(paid ?? Array.Empty<string>(), competitive: false));

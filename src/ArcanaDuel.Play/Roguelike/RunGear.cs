@@ -264,6 +264,14 @@ public static class RunGear
         return Pieces(pack, run.GearWorn);
     }
 
+    /// <summary>The pieces in the bag that the pack knows, in order. One of the player's own pieces that they took off the website stays in the save, but is nowhere shown or sold.</summary>
+    public static IReadOnlyList<Gear> Bag(Run run, ContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(pack);
+        return Pieces(pack, run.GearBag);
+    }
+
     /// <summary>[rule 7] The gear of these ids the pack knows, in order; an id the pack does not have is skipped (kept playable, never a throw).</summary>
     private static IReadOnlyList<Gear> Pieces(ContentPack pack, IReadOnlyList<string> ids) =>
         ids.Select(id => pack.Gear.FirstOrDefault(g => g.Id == id)).Where(g => g is not null).Select(g => g!).ToArray();

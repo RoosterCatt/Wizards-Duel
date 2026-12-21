@@ -446,7 +446,7 @@ internal sealed partial class MainWindow : Window
         _duel.Ended += over => Back(over switch
         {
             { Counts: false } => $"The duel you watched broke off: {title}.",
-            { Winner: 0 or 1 } => $"{(over.Winner == 0 ? title.Split(" against ")[0] : title.Split(" against ")[^1])} won the duel you watched.",
+            { Winner: { } side } => Replay.WonLine(title, side),
             _ => $"The duel you watched was a draw: {title}.",
         });
         _duel.Failed += _ => Back("The duel you watched could not be shown.");

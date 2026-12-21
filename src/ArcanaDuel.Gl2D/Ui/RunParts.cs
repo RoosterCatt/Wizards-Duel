@@ -259,8 +259,7 @@ internal static class RunParts
     /// <summary>The name a fight's wizard is shown under: the character's own, else "Fire wizard".</summary>
     public static string NameOf(FightSeatInfo seat) => seat.Name ?? $"{Palette.SchoolName(seat.School)} wizard";
 
-    /// <summary>One wizard of a fight as a small board: its picture (the character's own drawing, else the mark of its school), name, level and tag. The toolkit's text has no
-    /// centring, so a name that wraps is left-aligned in the tile (a parity note).</summary>
+    /// <summary>One wizard of a fight as a small board: its picture (the character's own drawing, else the mark of its school), name, level and tag.</summary>
     public static StickerBorder FoeTile(FightSeatInfo seat, double width, string tag, bool slim = false)
     {
         double pw = slim ? 64 : width - 28, ph = pw * CardArt.FrameHeight / CardArt.FrameWidth;
@@ -301,7 +300,7 @@ internal static class RunParts
             var stack = new StackPanel();
             stack.Children.Add(picture);
             var nameText = PageParts.Text(name, 18, Palette.Paper, 1, bold: true);
-            nameText.TextWrapping = TextWrapping.Wrap;
+            (nameText.TextWrapping, nameText.CentreLines) = (TextWrapping.Wrap, true);
             nameText.Margin = new Thickness(0, 6, 0, 1);
             nameText.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(nameText);
@@ -325,17 +324,18 @@ internal static class RunParts
     public static StackPanel Seats(RogueRun run, IReadOnlyList<FightSeatInfo> mates, IReadOnlyList<FightSeatInfo> foes, IDictionary<string, Element> tiles, double soloWidth = 280)
     {
         double width = foes.Count > 3 ? 168 : foes.Count == 1 ? soloWidth : foes.Count == 2 ? 214 : 200;
+        double mateWidth = mates.Count > 2 && mates.All(m => m.Name is null) ? 178 : 238;        // four a side stand in one row: a second row has no room above the enemies (the name of a person needs the wide tile; their page scrolls)
         var stack = new StackPanel();
         if (mates.Count > 0)
         {
             stack.Children.Add(PageParts.Text("Your side", 19, Palette.Paper, 2, bold: true));
             var side = new WrapPanel();
-            var you = FoeTile(new FightSeatInfo(run.School, run.Level, "You", null, null, false), 238, "your wizard", slim: true);
+            var you = FoeTile(new FightSeatInfo(run.School, run.Level, "You", null, null, false), mateWidth, "your wizard", slim: true);
             tiles["Mate_You"] = you;
             side.Children.Add(you);
             for (int i = 0; i < mates.Count; i++)
             {
-                var tile = FoeTile(mates[i], 238, "teammate", slim: true);
+                var tile = FoeTile(mates[i], mateWidth, "teammate", slim: true);
                 tiles[$"Mate_{i}"] = tile;
                 side.Children.Add(tile);
             }

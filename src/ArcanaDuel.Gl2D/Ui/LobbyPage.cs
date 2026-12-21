@@ -158,10 +158,10 @@ public abstract class LobbyPage : ScreenPage
     {
         if (action is { } a)
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var line = new DockPanel { HorizontalAlignment = HorizontalAlignment.Right };          // the button keeps its place, and a long line wraps beside it
             var words = PageParts.Text(text, 16, Palette.Paper);
             words.VerticalAlignment = VerticalAlignment.Center;
-            line.Children.Add(words);
+            words.TextWrapping = TextWrapping.Wrap;
             var button = new ActionButton(a.Words) { Padding = new Thickness(9, 2, 9, 3), Margin = new Thickness(10, 0, 0, 0), FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
             button.Click += () =>
             {
@@ -170,20 +170,27 @@ public abstract class LobbyPage : ScreenPage
                 button.Opacity = 0.5;
                 OwnerHost?.InvalidateLayout();
             };
+            DockPanel.SetDock(button, Dock.Right);
             line.Children.Add(button);
+            line.Children.Add(words);
             _news.Children.Add(line);
         }
-        else _news.Children.Add(PageParts.Text(text, 16, Palette.Paper));
+        else
+        {
+            var words = PageParts.Text(text, 16, Palette.Paper);
+            words.TextWrapping = TextWrapping.Wrap;
+            _news.Children.Add(words);
+        }
         while (_news.Children.Count > NewsLines) _news.Children.Remove(_news.Children[0]);
         OwnerHost?.InvalidateLayout();
     }
 
     /// <summary>The lines of news shown now (for tests): the words of each.</summary>
     internal IReadOnlyList<string> News => _news.Children
-        .Select(c => c is TextBlock t ? t.Text : c is StackPanel p ? string.Join(" ", p.Children.OfType<TextBlock>().Select(t => t.Text)) : "").ToArray();
+        .Select(c => c is TextBlock t ? t.Text : c is DockPanel p ? string.Join(" ", p.Children.OfType<TextBlock>().Select(t => t.Text)) : "").ToArray();
 
     /// <summary>The Save-replay style boards of the news (for tests).</summary>
-    internal IEnumerable<ActionButton> NewsActions => _news.Children.OfType<StackPanel>().SelectMany(p => p.Children.OfType<ActionButton>());
+    internal IEnumerable<ActionButton> NewsActions => _news.Children.OfType<DockPanel>().SelectMany(p => p.Children.OfType<ActionButton>());
 
     /// <summary>The top of the page: leave and the title, the host's addresses, the news.</summary>
     protected Grid Head(string title, Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses)

@@ -166,7 +166,7 @@ internal sealed partial class MainWindow
     private bool RoundIsOver()
     {
         var view = _mView!;
-        if (!_mAtGate || view.Contest != ContestPhase.Running || view.Round < _mRound) return false;
+        if (_mInDuel || !_mAtGate || view.Contest != ContestPhase.Running || view.Round < _mRound) return false;
         _mAtGate = _mGateSeen = false;
         _mBoonChanging = false;
         _mRun = view.Me;
@@ -195,8 +195,14 @@ internal sealed partial class MainWindow
     {
         if (_mOver) { WatchOn(); return; }
         if (!InRound) { RefreshMulti(); return; }
+        if (_mInDuel)
+        {
+            if (_session is { IsOtherSideGone: false }) return;           // the other computer was done with the duel first: this player sees its end, then the boons come (ShowRogueDuel)
+            _mInDuel = false;               // the other one left it: nothing more is to be seen, and the lobby hears that this player is back
+            DisposeSession();
+            _lobby?.DuelDone();
+        }
         _mAtGate = _mGateSeen = true;
-        _mInDuel = false;
         ShowMulti(() => RogueScreens.BoonAward(_mView!, MyId,
             (recipient, id, voting) =>
             {
@@ -295,7 +301,9 @@ internal sealed partial class MainWindow
             DisposeSession();
             ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "The fight is over", "Waiting for the others and the result."));
             _lobby?.RogueDone(over);
-            if (_lobbyClosed is { } why) LeaveLobby(why);
+            if (_lobbyClosed is { } why) { LeaveLobby(why); return; }
+            if (_mView is { Mode: RoguelikeMode.Competitive, Contest: ContestPhase.Awarding }) OnMultiBoons();          // they came while the duel was on
+            else if (_mView is { Mode: RoguelikeMode.Competitive }) RoundIsOver();
         };
         duel.Failed += ex => Fail("The fight hit an unexpected error.", ex);
         duel.SpeedChanged += speed => Remember(_settings with { Speed = speed });
@@ -512,6 +520,7 @@ internal sealed partial class MainWindow
     private void MultiRunEnded(MapNode node, Run run, bool fell)
     {
         _mOver = true;
+        if (fell) run = run with { Health = 0 };         // the run is still that from before the lost fight: nobody may see a fallen wizard in full health
         _mRun = run;
         _lobby!.ReportProgress(-1, _mScore, run, runOver: true);
         RecordRunBadges();          // [F3/G21] this wizard's run is over: a cleared floor counts for them (and a set worn)

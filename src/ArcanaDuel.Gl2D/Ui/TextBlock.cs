@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ArcanaDuel.Render.Draw2D;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -37,6 +38,9 @@ public sealed class TextBlock : Element
     public Brush Foreground { get; set; } = SolidColorBrush.Hex("#000000");
     public FontWeight FontWeight { get; set; } = FontWeight.Normal;
     public TextWrapping TextWrapping { get; set; } = TextWrapping.NoWrap;
+
+    /// <summary>Each line in the middle of the block (WPF <c>TextAlignment.Center</c>), for words that wrap.</summary>
+    public bool CentreLines { get; set; }
 
     /// <summary>Per-run text. When empty, the whole block is <see cref="Text"/> in the block's weight/colour.</summary>
     public List<Run> Inlines { get; } = new();
@@ -116,6 +120,13 @@ public sealed class TextBlock : Element
         foreach (var line in lines)
         {
             double x = RenderBounds.X;
+            if (CentreLines && line.Count > 0)
+            {
+                // A word is measured with the space after it: the one at the end of the line does not count.
+                var last = line[^1];
+                double space = last.Width - fonts.Atlas(last.Bold, FontSize).Measure(last.Text.TrimEnd(' '), kern: true).Width;
+                x += (RenderBounds.Width - line.Sum(p => p.Width) + space) / 2;
+            }
             foreach (var piece in line)
             {
                 var atlas = fonts.Atlas(piece.Bold, FontSize);

@@ -651,6 +651,12 @@ public sealed class LaneOOnlineTests : IDisposable
         Click(guestUi, save);
         Assert.Equal("Saved", save.Text);
         Assert.False(save.IsEnabled);
+
+        // [0.8.4.4] A long line wraps beside its board: neither ends outside the window.
+        foreach (int i in new[] { 1, 2, 3 }) guestPage.AddNews($"{i} A computer wizard with a very long name indeed won the duel you watched.", ("Save replay", () => "Saved"));
+        Frame(guestUi);
+        Assert.Equal(3, guestPage.NewsActions.Count());
+        Assert.All(guestPage.NewsActions, b => Assert.True(b.RenderBounds.X > 0 && b.RenderBounds.Right <= 1280 && b.RenderBounds.Width > 60, $"{b.RenderBounds}"));
     }
 
     /// <summary>The addresses a host page shows in the tests: never this computer's own.</summary>

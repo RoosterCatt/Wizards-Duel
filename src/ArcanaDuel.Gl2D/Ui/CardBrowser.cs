@@ -722,7 +722,7 @@ public sealed class CardBrowser : Border
         };
     }
 
-    /// <summary>[U37] The small gold star at the top of a tile: a five-pointed path in a 0 to 100 box, scaled to fit (the WPF twin is a <c>Path</c> of the same points).</summary>
+    /// <summary>[U37] The small gold star on the top right corner of a tile (the name keeps its room): a five-pointed path in a 0 to 100 box, scaled to fit (the WPF twin is a <c>Path</c> of the same points).</summary>
     private sealed class StarGlyph : Element
     {
         private static readonly Geometry Shape = GlTheme.ParseGeometry("M50 3 L61 37 L97 37 L68 58 L79 92 L50 71 L21 92 L32 58 L3 37 L39 37 Z");
@@ -731,11 +731,11 @@ public sealed class CardBrowser : Border
 
         public StarGlyph()
         {
-            Width = 28;
-            Height = 28;
-            HorizontalAlignment = HorizontalAlignment.Center;
+            Width = 26;
+            Height = 26;
+            HorizontalAlignment = HorizontalAlignment.Right;
             VerticalAlignment = VerticalAlignment.Top;
-            Margin = new Thickness(0, 4, 0, 0);
+            Margin = new Thickness(0, -16, -12, 0);
             IsHitTestVisible = false;
             Visibility = Visibility.Hidden;
         }

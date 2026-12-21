@@ -19,7 +19,7 @@ internal sealed class RunOverPage : ScreenPage
     /// <summary>"Continue to floor N" of a cleared floor.</summary>
     public event Action? Continued;
 
-    /// <param name="run">The run as it was when it ended.</param>
+    /// <param name="run">The run as it was when it ended; after a lost fight that is the run from before it, so the page of a lost run shows no health left.</param>
     /// <param name="cleared">The floor's boss was beaten.</param>
     /// <param name="floorsCleared">The floors this player has cleared in all, now.</param>
     /// <param name="player">The player as the run left them, for the points and the gold it brought; null = those lines are left out.</param>
@@ -57,7 +57,7 @@ internal sealed class RunOverPage : ScreenPage
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         if (next is not null && others is not { Ready: true }) actions.Children.Add(ContinueButton = RunParts.Big(RunBankText.GoOn(next), () => Continued?.Invoke()));
         actions.Children.Add(ModesButton = RunParts.Big(next is null ? "Back to the modes" : others?.Stop ?? RunBankText.StopHere, () => Closed?.Invoke(), primary: next is null));
-        var board = RunParts.Standard(run, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared, place: VerticalAlignment.Center);
+        var board = RunParts.Standard(cleared ? run : run with { Health = 0 }, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared, place: VerticalAlignment.Center);
         FloorChips = floors;
         RunParts.Rows(Body, RunParts.Head(cleared ? "Floor cleared" : "Run over", null), board);
     }

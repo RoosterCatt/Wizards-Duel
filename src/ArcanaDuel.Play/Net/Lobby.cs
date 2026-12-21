@@ -170,10 +170,18 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, Difficulty Diff
     public IReadOnlyList<LobbyPerson> RunRoster(RoguelikeMode mode) =>
         People.Where(p => IsPlace(p.Place)).OrderBy(p => p.JoinedAt).Take(mode == RoguelikeMode.Competitive ? RunContest.MaxPlayers : RunCoop.MaxPlayers).ToArray();
 
-    /// <summary>Why the host cannot start a roguelike run of this <paramref name="mode"/> now, or null: a competitive run needs <see cref="RunContest.MinPlayers"/> wizards, a co-op run one.</summary>
-    public string? WhyNotStartRun(RoguelikeMode mode) => mode == RoguelikeMode.Competitive
-        ? RunRoster(mode).Count < RunContest.MinPlayers ? $"A competitive run needs at least {RunContest.MinPlayers} wizards." : null
-        : RunRoster(mode).Count < RunCoop.MinPlayers ? "Nobody is seated for the run." : null;
+    /// <summary>Why the host cannot start a roguelike run of this <paramref name="mode"/> now, or null: a competitive run needs <see cref="RunContest.MinPlayers"/> wizards, a co-op run one,
+    /// and nobody of them may still be in the last fight of the run before (their game takes no new run until they have left it).</summary>
+    public string? WhyNotStartRun(RoguelikeMode mode)
+    {
+        var roster = RunRoster(mode);
+        if (mode == RoguelikeMode.Competitive && roster.Count < RunContest.MinPlayers) return $"A competitive run needs at least {RunContest.MinPlayers} wizards.";
+        if (roster.Count < RunCoop.MinPlayers) return "Nobody is seated for the run.";
+        return WhoIsStillFighting(roster);
+    }
+
+    /// <summary>"Ben is still in the last duel.", or null when nobody of these people is.</summary>
+    internal static string? WhoIsStillFighting(IEnumerable<LobbyPerson> people) => people.FirstOrDefault(p => p.InDuel) is { } busy ? $"{busy.Name} is still in the last duel." : null;
 
     /// <summary>The <see cref="LobbyPerson.Place"/> of somebody who is in the lobby but has no duel seat (0.8.4.3, E6a): a plain duel seats only
     /// the first 2×<see cref="SideSize"/> people, and the rest hold this and sit out (they may watch, as spectators do). <see cref="IsPlace"/> is
@@ -196,7 +204,7 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, Difficulty Diff
     public string? WhyNotStart()
     {
         if (Tournament is null && People.Count < 2) return "Nobody has joined yet.";
-        if (People.FirstOrDefault(p => p.InDuel) is { } busy) return $"{busy.Name} is still in the last duel.";
+        if (WhoIsStillFighting(People) is { } busy) return busy;
         if (People.FirstOrDefault(p => !p.IsHost && IsPlace(p.Place) && !p.Ready) is { } slow) return $"{slow.Name} is not ready yet.";   // unseated people (E6a) sit out and do not block the start
         return null;
     }
@@ -626,7 +634,7 @@ public abstract class Lobby : IDisposable
         var ids = r.PartyIds;
         void Note(int id, WizardView w)
         {
-            ends[id] = w.Health;
+            ends[id] = w.HealthLeft;
             if (w.ManaLeft is { } left) mana[id] = left; else mana.Remove(id);
         }
         if (over?.After is { } after)
@@ -714,7 +722,8 @@ public abstract class Lobby : IDisposable
         if (Contest is not { Phase: ContestPhase.Dueling } c) return null;
         // over.Winner is VIEW-RELATIVE (DuelSession.WinnerTeam via ViewTeam: 0 = THIS computer's own seat won), so a pair's two ends read opposite numbers for the same duel.
         // ContestSession.ResultFor turns that own-side view into the round's absolute (winner, loser) by the pairing, so both ends build the SAME result.
-        bool iWon = over is { Counts: true, Winner: 0 };
+        // [0.8.4.4] A duel that broke off because the OTHER one's line was lost is won by who stayed, as when they had fled (OURS). A computer whose own line was lost tells nobody.
+        bool iWon = over is { Counts: true, Winner: 0 } || (over is { Ending: DuelEnding.ConnectionLost } && c.OpponentOf(MyId) is not null);
         return c.ResultFor(MyId, iWon) is { } r ? new NetMessage.RogueResult(c.Run, c.Round, r.Winner, r.Loser, r.Odd, r.OddWon) : null;
     }
 

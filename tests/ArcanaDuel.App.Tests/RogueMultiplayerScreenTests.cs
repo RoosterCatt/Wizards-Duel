@@ -172,6 +172,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
             var shut = RogueScreens.BoonAward(after, chooser, (r, b, v) => sent.Add((r, b, v)));
             Sta.Layout(shut, 1280, 720);
             Assert.All(All<ButtonBase>(shut).Where(b => Id(b).StartsWith($"Boon_{first.Recipient}_", StringComparison.Ordinal)), b => Assert.False(b.IsEnabled));
+            Assert.Equal($"Boon_{first.Recipient}_{first.Offers[1].Id}", Id(Assert.Single(All<ActionButton>(shut), b => b.Content as string == "Your choice")));          // and which one was chosen
         }
     });
 
@@ -408,6 +409,8 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                 Sta.Pump(() => false, TimeSpan.FromSeconds(0.5));
                 host.Session!.Flee();
                 Assert.True(Sta.Pump(() => host.Content is RogueBoardPage { Title: "Boons for the round" } && guest.Content is RogueBoardPage { Title: "Boons for the round" }, Wait), "both get the boon page");
+                // The boons do not cut off the duel of whoever sees its end a little later: both have told that they are back, or a guest would be thrown out at the next round.
+                Assert.True(Sta.Pump(() => new[] { host, guest }.All(w => w.Lobby!.State is { Live: null or { Count: 0 } } s && s.People.All(p => !p.InDuel)), TimeSpan.FromSeconds(3)), "nobody is still in the duel");
                 void PickFirstBoon(MainWindow w)
                 {
                     var page = (FrameworkElement)w.Content;
@@ -439,6 +442,32 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
             finally { guest.SaveAndClose(); host.SaveAndClose(); }
         });
     }
+
+    /// <summary>[0.8.4.4] The other computer is done with the duel first and its result brings the boons: whoever still sees the end of the duel sees it out, gets the boon page then, and has told that they are back. Before, the
+    /// boon page cut the duel off, the lobby kept them in it for ever, and a guest was thrown out when the next round's duel came.</summary>
+    [Fact]
+    public void The_boons_wait_for_whoever_still_sees_the_end_of_the_pvp_duel() => Sta.Run(() =>
+    {
+        var (host, guest) = JoinedOnTheRoguelikePage(RoguelikeMode.Competitive);
+        try
+        {
+            Press(host, "StartRun");
+            Assert.True(Sta.Pump(() => host.Content is RewardPickPage && guest.Content is RewardPickPage, Wait));
+            foreach (var w in new[] { host, guest }) Press(w, "RewardTakeAll");
+            host.Lobby!.ReportProgress(0, new PlayerScore(5), host.MultiView!.Me);
+            guest.Lobby!.ReportProgress(0, new PlayerScore(4), guest.MultiView!.Me);
+            Assert.True(Sta.Pump(() => host.Content is DuelScreen && guest.Content is DuelScreen, Wait), "the PvP duel is on both screens");
+            host.Lobby.RogueDone(new DuelStep.DuelOver(1, 1, true) { Before = null!, After = null! });
+            Assert.True(Sta.Pump(() => guest.Lobby.ContestState!.Phase == ContestPhase.Awarding, Wait), "the boons are on");
+            Sta.Pump(() => false, TimeSpan.FromSeconds(0.5));
+            Assert.IsType<DuelScreen>(guest.Content);
+            Assert.False(guest.Session!.IsOtherSideGone);
+            foreach (var w in new[] { host, guest }) w.Session!.Flee();                 // each sees an end of its own
+            Assert.True(Sta.Pump(() => host.Content is RogueBoardPage { Title: "Boons for the round" } && guest.Content is RogueBoardPage { Title: "Boons for the round" }, Wait), "both get the boon page");
+            Assert.True(Sta.Pump(() => new[] { host, guest }.All(w => w.Lobby!.State is { Live: null or { Count: 0 } } s && s.People.All(p => !p.InDuel)), Wait), "nobody is still in the duel");
+        }
+        finally { guest.SaveAndClose(); host.SaveAndClose(); }
+    });
 
     [Fact]
     public void A_coop_run_starts_on_both_windows_with_the_party_map_a_vote_and_a_shared_fight()
@@ -736,6 +765,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                     EndRun(w, 2);
                     Assert.Equal("Your run is over", Page<RogueBoardPage>(w).Title);
                     Assert.Contains(RunBankText.NoDuels, Shown(w));                                     // CONTROL: nobody fights yet
+                    Assert.True(Sta.Pump(() => Shown(w).Any(t => t.StartsWith("Health 0 of ", StringComparison.Ordinal)), Wait), "no health left");         // the wizard fell
                     Assert.Contains("You earned 10 points (score 2 x 5). You now have 10.", Shown(w));
                     Assert.Contains(RunBankText.BoardOnly, Shown(w));
                 }

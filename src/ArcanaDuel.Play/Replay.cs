@@ -42,11 +42,25 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
 
     internal static string StampNow => GameStamp.Value;
 
-    /// <summary>"Ben and Cleo against Aric and a computer wizard": the people, or the names of the computers.</summary>
+    /// <summary>"Ben won the duel you watched.", from the title of that duel and the side that won it (0 or 1).</summary>
+    public static string WonLine(string title, int winner)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        var sides = title.Split(" against ");
+        string who = winner == 0 ? sides[0] : sides[^1];
+        return $"{char.ToUpperInvariant(who[0])}{who[1..]} won the duel you watched.";
+    }
+
+    /// <summary>"Ben and Cleo against Aric, Damp Imp and a computer wizard": the people, or the names of the computers and of the creatures.</summary>
     public static string TitleOf(DuelPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        string Side(IReadOnlyList<SeatPlan> side) => string.Join(" and ", side.Select(s => s.Person ?? s.Called ?? "a computer wizard"));
+        string Name(SeatPlan s) => s.Person ?? s.Called ?? SampleContent.StarterPack.Characters.FirstOrDefault(c => c.Id == s.Character)?.Build.Name ?? "a computer wizard";
+        string Side(IReadOnlyList<SeatPlan> side)
+        {
+            var names = side.Select(Name).ToArray();
+            return names.Length < 3 ? string.Join(" and ", names) : $"{string.Join(", ", names[..^1])} and {names[^1]}";
+        }
         return $"{Side(plan.SideA)} against {Side(plan.SideB)}";
     }
 

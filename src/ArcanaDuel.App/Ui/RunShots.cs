@@ -112,6 +112,8 @@ internal static class RunShots
         MapNode MysteryOf(Func<MysteryOutcome, bool> kind) => Enumerable.Range(41, 800).Select(i => At(EventKind.Mystery) with { Id = i }).First(n => kind(Mystery.Roll(mid, n)));
         page("run-event-mystery-ambush", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Ambush), pack));
         page("run-event-mystery-team", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Team && o.TeamSize == 3), pack));
+        var (teamRun, teamNode) = ShotStates.FourAgainstFour(pack).First();
+        page("run-event-mystery-team4", new RunEventPage(teamRun, teamNode, pack));
         page("run-event-mystery-pvp", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.PvP), pack));
         page("run-event-mystery-miniboss", new RunEventPage(mid, MysteryOf(o => o.Kind == MysteryKind.Miniboss), pack));
         var inDungeon = new RunEventPage(mid, At(EventKind.Dungeon), pack);
@@ -123,6 +125,16 @@ internal static class RunShots
         page("run-reward-pick", new RewardPickPage(pick, mid.Level, mid));
         page("run-reward-level", new RewardPickPage(new RewardOffer(false, cards.Skip(3).Take(3).ToArray(), 12), mid.Level, mid));
         page("run-reward-pack", new RewardPickPage(new RewardOffer(true, cards.Take(5).ToArray(), null), mid.Level, mid));
+        var (packRun, packOffer) = ShotStates.SurprisePack(pack);
+        var kindPage = new RewardPickPage(packOffer, packRun.Level, packRun, pack);
+        kindPage.ChoosePackKind(packOffer.PackChoices!.First(o => !o.IsUniversal && !o.IsSchool).Kind);
+        page("run-reward-pack-kind", kindPage);
+        var (storyRun, storyOffer) = ShotStates.StoryPack(pack);
+        var storyPage = new RewardPickPage(storyOffer, storyRun.Level, storyRun, pack);
+        storyPage.ChoosePackKind("ice");
+        page("run-reward-pack-story", storyPage);
+        page("run-deck-editor-new", new DeckEditor(pack, ShotStates.CreatureDeck(pack), 180, pack.Spells.Where(s => s is { GoesInDecks: true, ItemOnly: false }).ToDictionary(s => s.Id, _ => 1), _ => { },
+            newCards: pack.Spells.Select(s => s.Id).ToArray()));
         page("run-reward-none", new RewardPickPage(new RewardOffer(false, Array.Empty<ArcanaDuel.Core.Spell>(), null), mid.Level, mid));
         page("run-over", new RunOverPage(mid, cleared: false, floorsCleared: 1));
         page("run-over-paid", new RunOverPage(mid with { Score = new PlayerScore(Fights: 9), Stashed = 150 }, cleared: false, floorsCleared: 1,

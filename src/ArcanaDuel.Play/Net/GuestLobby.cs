@@ -520,7 +520,12 @@ public sealed class GuestLobby : Lobby
     {
         lock (Gate)
         {
-            if (IsClosed || !(Rogue is null or { Phase: RoguePhase.Over }) || !(Contest is null or { Phase: ContestPhase.Over }) || !Enum.IsDefined(rs.Mode)) return;
+            if (IsClosed) return;
+            if (!(Rogue is null or { Phase: RoguePhase.Over }) || !(Contest is null or { Phase: ContestPhase.Over }) || !Enum.IsDefined(rs.Mode))
+            {
+                _line.Send(new NetMessage.RogueReady(rs.Run, null));               // never silent: the host waits for an answer
+                return;
+            }
             Rogue = null; Contest = null; _pending = null;    // P5b: a finished run makes room for the next
 
             ContentPack runPack;
@@ -628,8 +633,9 @@ public sealed class GuestLobby : Lobby
         NetDuel? duel;
         (int Id, DuelSession Session)? watching;
         lock (Gate) (duel, watching) = (Duel, _watching);
-        if (duel?.Id == id) duel.Take(message);
-        else if (watching is { } w && w.Id == id) FeedWatched(w.Session, message);
+        // Watching comes first: who fled a fight of the party watches the SAME duel, and their own part in it is over.
+        if (watching is { } w && w.Id == id) FeedWatched(w.Session, message);
+        else if (duel?.Id == id) duel.Take(message);
     }
 
     public override int? ChatDuel { get { lock (Gate) return _inDuel ? Duel?.Id : _watching?.Id; } }

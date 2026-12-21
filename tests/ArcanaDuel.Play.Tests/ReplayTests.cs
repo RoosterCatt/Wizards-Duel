@@ -19,6 +19,16 @@ public sealed class ReplayTests : IDisposable
         if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
     }
 
+    [Fact]
+    public void The_title_of_a_fight_names_its_creatures_and_joins_more_than_two_with_commas()
+    {
+        var ants = Pack.Characters.Take(3).ToArray();
+        SeatPlan Creature(CharacterDef c) => new(null) { Character = c.Id };
+        var plan = new DuelPlan(DuelFormat.PvE, 1, new[] { new SeatPlan("fire", "Ben"), new SeatPlan("ice", "Cleo") }, ants.Select(Creature).ToArray());
+        Assert.Equal($"Ben and Cleo against {ants[0].Build.Name}, {ants[1].Build.Name} and {ants[2].Build.Name}", Replay.TitleOf(plan));
+        Assert.Equal("Ben against a computer wizard", Replay.TitleOf(plan with { SideA = new[] { new SeatPlan("fire", "Ben") }, SideB = new[] { new SeatPlan("storm") } }));
+    }
+
     private static List<DuelStep> Play(DuelSession session, int seed, Func<DuelStep, bool>? flee = null)
     {
         var steps = new List<DuelStep>();

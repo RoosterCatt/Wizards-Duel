@@ -44,6 +44,7 @@ public sealed class DuelScreen : ScreenPage
 
     private readonly CombatButton _treasure = new("Draw");
     private readonly DuelPipSchoolPicker _pipSchool = new();
+    private readonly DockPanel _infoRow = new() { LastChildFill = true, Margin = new Thickness(18, 6, 18, 2) };
     private readonly VersionChoice _versions = new();
     private (int A, int B)? _fusing;       // the two cards whose versions are shown
     private readonly CombatButton _pass = new("Pass");
@@ -283,13 +284,15 @@ public sealed class DuelScreen : ScreenPage
         _catchUp = true;                            // a spectator joins at the newest point: the backlog is fast-forwarded (item 9)
         _hand.Visibility = Visibility.Collapsed;
         _ball.Visibility = Visibility.Collapsed;
-        _info.Visibility = Visibility.Hidden;       // it speaks to the person who plays
+        _info.Visibility = Visibility.Collapsed;    // it speaks to the person who plays
+        _cast.Visibility = _cancel.Visibility = _pipSchool.Visibility = Visibility.Collapsed;       // the choices of the person who plays, too
         if (_stopWatching is null)
         {
-            var words = PageParts.Text(_watching, 17, Palette.Paper, bold: true);
-            words.VerticalAlignment = VerticalAlignment.Center;
-            words.Margin = new Thickness(0, 0, 16, 0);
-            _buttons.Children.Add(words);
+            // The last one of the row: it has what the button leaves, and is cut there (beside the button it pushed that out of the window).
+            _infoRow.Children.Add(new LobbyPage.Trimmed(PageParts.Text("", 17, Palette.Paper, bold: true), _watching, 17 * PageParts.TextScale, bold: true)
+            {
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), ToolTip = _watching,
+            });
             _stopWatching = new ActionButton("Stop watching", primary: true);
             _buttons.Children.Add(_stopWatching);
             _stopWatching.Click += () => stop();
@@ -480,14 +483,13 @@ public sealed class DuelScreen : ScreenPage
         _takeBack.Visibility = Visibility.Collapsed;
         _buttons.Children.Add(_pipSchool);
 
-        var infoRow = new DockPanel { LastChildFill = true, Margin = new Thickness(18, 6, 18, 2) };
         DockPanel.SetDock(_buttons, Dock.Right);
         _info.VerticalAlignment = VerticalAlignment.Center;
-        infoRow.Children.Add(_buttons);
-        infoRow.Children.Add(_info);
+        _infoRow.Children.Add(_buttons);
+        _infoRow.Children.Add(_info);
 
         var bottom = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-        bottom.Children.Add(infoRow);
+        bottom.Children.Add(_infoRow);
         var handRow = new Grid();
         handRow.RowDefinitions.Add(new RowDefinition(GridLength.Auto));      // a grid with only a star row has no height of its own in the toolkit
         handRow.Children.Add(_hand);
@@ -775,7 +777,7 @@ public sealed class DuelScreen : ScreenPage
         _circle.ClearPreview();   // re-set below only while choosing a target
         ShowRing(ring ?? view, targetable);
         _hand.Show(view, _selectedCard);
-        _pipSchool.Show(view.Player, Choosing);
+        if (!IsWatching) _pipSchool.Show(view.Player, Choosing);
         UpdateTopBar(view);
     }
 

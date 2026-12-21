@@ -166,6 +166,7 @@ public sealed class ContestSession
             Phase == ContestPhase.Dueling ? RoguePhase.Fighting : Phase == ContestPhase.Over ? RoguePhase.Over : RoguePhase.Choosing,
             Cleared: Phase == ContestPhase.Over)
         {
+            Mana = RunGear.ManaOf(me, _pack), MaxMana = RunGear.MaxMana(me, _pack),
             Contest = Phase,
             Scores = _party.Select(m => new RogueScore(m.Id, m.Score)).ToArray(),
             MyBoon = MemberOf(myId).Boon,
@@ -185,9 +186,9 @@ public sealed class ContestSession
         if (Phase != ContestPhase.Awarding || _pairing is not { } pair || MemberOf(myId).Left) return Array.Empty<BoonDecision>();
         var list = new List<BoonDecision>();
         foreach (var m in _party.Where(m => ChooserFor(m.Id) == myId))
-            list.Add(new BoonDecision(m.Id, KindFor(m.Id), Voting: false, OffersFor(m.Id), Made: _awarded.ContainsKey(m.Id)));
+            list.Add(new BoonDecision(m.Id, KindFor(m.Id), Voting: false, OffersFor(m.Id), Made: _awarded.ContainsKey(m.Id), _awarded.GetValueOrDefault(m.Id)?.Id));
         if (pair.OddOneOut is { } odd && pair.OpponentOf(myId) is not null)
-            list.Add(new BoonDecision(odd, KindFor(odd), Voting: true, OffersFor(odd), Made: _votes.ContainsKey(myId) || _awarded.ContainsKey(odd)));
+            list.Add(new BoonDecision(odd, KindFor(odd), Voting: true, OffersFor(odd), Made: _votes.ContainsKey(myId) || _awarded.ContainsKey(odd), _votes.GetValueOrDefault(myId)));
         return list;
     }
 

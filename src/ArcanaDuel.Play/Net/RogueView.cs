@@ -194,8 +194,9 @@ public sealed record RogueView(
 
 /// <summary>[P5b] One boon decision the local player owes at a PvP round's award: <paramref name="Recipient"/> (a lobby id) gets a boon of <paramref name="Kind"/> (Good for a duel winner, Bad for a
 /// loser); <paramref name="Voting"/> says it is the odd one out's boon everybody else votes on (<see cref="Lobby.VoteBoon"/>) rather than a pick the local player is the chooser of
-/// (<see cref="Lobby.PickBoon"/>); <paramref name="Offers"/> are the three to choose from; <paramref name="Made"/> is true once the choice (or the vote) is in.</summary>
-public sealed record BoonDecision(int Recipient, BoonKind Kind, bool Voting, IReadOnlyList<Boon> Offers, bool Made);
+/// (<see cref="Lobby.PickBoon"/>); <paramref name="Offers"/> are the three to choose from; <paramref name="Made"/> is true once the choice (or the vote) is in,
+/// and <paramref name="Chosen"/> is then the id of the boon the local player chose or voted for.</summary>
+public sealed record BoonDecision(int Recipient, BoonKind Kind, bool Voting, IReadOnlyList<Boon> Offers, bool Made, string? Chosen = null);
 
 /// <summary>[W9] One player's competitive score for the scoreboard: their lobby id and their <see cref="PlayerScore"/>.</summary>
 public sealed record RogueScore(int Id, PlayerScore Score);

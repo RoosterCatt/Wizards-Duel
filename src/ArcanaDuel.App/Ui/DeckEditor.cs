@@ -587,6 +587,7 @@ internal sealed class DeckEditor : Grid
         var name = PageParts.Text(spell.Letter is null ? spell.Name : $"{spell.Name} {spell.Letter}", 16, Palette.Paper, bold: true);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
+        name.Margin = new Thickness(0, 0, 6, 0);
         var number = PageParts.Text(copies.ToString(CultureInfo.InvariantCulture), 18, Sketch.Letters, bold: true);
         number.Width = 24;
         number.TextAlignment = TextAlignment.Center;

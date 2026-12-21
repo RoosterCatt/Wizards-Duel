@@ -555,6 +555,7 @@ public sealed class HostLobby : Lobby
             // A run that is OVER may be followed by another in the same lobby (P5b): the finished session is dropped here; a run still going refuses.
             if (Rogue is { Phase: not RoguePhase.Over } || Contest is { Phase: not ContestPhase.Over }) return "A run is already going.";
             if (_pending is not null) return "A run is already starting.";
+            if (Now.Roguelike is { } wanted && LobbyState.WhoIsStillFighting(Now.RunRoster(wanted)) is { } busy) return busy;       // before anything is dropped: the button may be pressed again
             Rogue = null;
             Contest = null;
             _places.Clear();
@@ -764,6 +765,7 @@ public sealed class HostLobby : Lobby
             if (!r.IsLeft(ids[i])) continue;
             var gone = new NetMessage.Gone(duel.Id, new Seat(0, i), Fled: false);
             foreach (var peer in duel.Peers) peer.Send(gone);
+            ToWatchers(duel, gone);             // whoever comes back and watches must hear it too, or their picture waits for this wizard for ever
             ThreadPool.QueueUserWorkItem(_ => duel.Here?.Take(gone));      // not here: the duel's lock comes before this one (see UnderGate)
         }
     }
@@ -863,7 +865,7 @@ public sealed class HostLobby : Lobby
         if (Contest is not { } c || !c.PartyIds.Contains(player)) return;
         var msg = new NetMessage.RogueProgress(c.Run, reachedRound, score, save, runOver) { Player = player };
         foreach (var (peer, guest) in _guests) if (guest.SaidHello) peer.Send(msg);
-        if (RunSaves is { } store && Now.People.FirstOrDefault(p => p.Id == player) is { } who) store.Save(who.Name, save);
+        if (save.Health > 0 && RunSaves is { } store && Now.People.FirstOrDefault(p => p.Id == player) is { } who) store.Save(who.Name, save);
         ApplyContestProgress(player, reachedRound, score, save, runOver);
         TryOpenContestRound();
     }

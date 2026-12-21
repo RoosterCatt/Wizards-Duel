@@ -129,6 +129,16 @@ namespace ArcanaDuel.Play.Tests.Roguelike
             foreach (var tab in SellList.Tabs) Assert.DoesNotContain(Bazaar.SellRows(run, Pack, tab), r => r.Spell.Id == Item);
         }
 
+        /// <summary>One of the player's own pieces that they took off the website is still in the bag of a saved run: it is left out, and nothing breaks.</summary>
+        [Fact]
+        public void A_bag_piece_the_pack_no_longer_has_is_left_out_of_the_tab()
+        {
+            var run = ThreePiles();
+            var after = run with { GearBag = run.GearBag.Append("custom.gear.gone").ToArray() };
+            Assert.Equal(SellList.Gear(run, Pack), SellList.Gear(after, Pack));
+            Assert.Equal(new[] { Boots }, RunGear.Bag(after, Pack));
+        }
+
         [Fact]
         public void An_empty_tab_says_so_in_plain_words()
         {

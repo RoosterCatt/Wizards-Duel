@@ -66,6 +66,31 @@ public sealed class ShadowPlayTests
         s.Flee();
     }
 
+    /// <summary>[update 0.8.4.4] A duel that ends while the wizard is a shape: a run keeps the health of the wizard, not of the shape.</summary>
+    [Fact]
+    public void What_is_left_after_a_duel_is_the_wizards_health_and_not_the_shapes()
+    {
+        var deck = DeckRules.New("mine", "Mine", "ice") with { Cards = new[] { new DeckCard("moon.suddenly-a-goose", 4), new DeckCard("ice.icicle-eel", 4) } };
+        using var s = DuelSession.Start(Pack, new DuelPlan(DuelFormat.PvPAlternating, 3, new[] { new SeatPlan("ice", "You") { Deck = deck, StartHealth = 1200 } }, new[] { new SeatPlan("life", Difficulty: Difficulty.Easy) }) { Level = 170 }, Me, null);
+        ToChoice(s);
+        Assert.Equal((1200, null, 1200), (s.View.Player.Health, s.View.Player.OwnHealth, s.View.Player.HealthLeft));
+        int most = s.View.Player.MaxHealth;
+        Assert.True(s.Cast(Of(s, "moon.suddenly-a-goose"), null).Accepted);
+        ToChoice(s);
+        var goose = s.View.Player;
+        Assert.NotNull(goose.Shape);
+        double share = (double)goose.Health / goose.MaxHealth;
+        Assert.InRange(share, 0.001, 0.9);
+        Assert.InRange(goose.HealthLeft, share * most - 1, share * most + 1);
+        Assert.True(Math.Abs(goose.Health - goose.HealthLeft) > 50, $"{goose.Health} and {goose.HealthLeft}");       // CONTROL: the two are not the same number
+        s.Flee();
+        DuelStep.DuelOver? over = null;
+        var clock = Stopwatch.StartNew();
+        while (over is null && clock.Elapsed < TimeSpan.FromSeconds(10)) if (s.TryTake() is { } step) { over = step as DuelStep.DuelOver; s.Finished(step); } else s.WaitForWork(25);
+        Assert.NotNull(over!.After.Player.Shape);
+        Assert.Equal(goose.HealthLeft, over.After.Player.HealthLeft);
+    }
+
     [Fact]
     public void A_shadow_card_waits_for_its_pip_and_its_pact_is_told_turn_by_turn()
     {

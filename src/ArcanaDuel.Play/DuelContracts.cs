@@ -265,6 +265,14 @@ public sealed record WizardView(
     [System.Text.Json.Serialization.JsonIgnore]
     public int? ManaLeft => Mana < MaxMana ? Mana : null;
 
+    /// <summary>The health it has as itself while it is a shape (<see cref="Core.Combatant.OwnHealth"/>), null for anybody else.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? OwnHealth { get; init; }
+
+    /// <summary>What a run keeps after a fight (<see cref="Roguelike.Run.Health"/>): never the health of a shape.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int HealthLeft => OwnHealth ?? Health;
+
     /// <summary>A minion that comes this round does nothing yet, and nothing can be done to it.</summary>
     internal bool IsInPlay => Minion is not { Arriving: true };
 

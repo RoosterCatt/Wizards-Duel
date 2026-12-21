@@ -226,6 +226,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
             Assert.True(after.Decisions.First(d => d.Recipient == first.Recipient).Made);
             var shut = RogueScreens.BoonAward(after, chooser, (r, b, v) => sent.Add((r, b, v)));
             Mount(shut);
+            Assert.Equal($"Boon_{first.Recipient}_{first.Offers[1].Id}", Assert.Single(shut.Buttons, b => b.Value.Text == "Your choice").Key);          // and which one was chosen
             Assert.All(shut.Buttons.Where(b => b.Key.StartsWith($"Boon_{first.Recipient}_", StringComparison.Ordinal)), b => Assert.False(b.Value.IsEnabled));
         }
         // CONTROL: a decision still owed has live buttons, and the page for a wizard owing nothing says so.
@@ -573,6 +574,8 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var (loser, winner) = ((DuelScreen)host.Current).InputShown ? (host, guest) : (guest, host);
         ClickElement(loser, ((DuelScreen)loser.Current).FleeButton);
         Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Boons for the round" } && guest.Current is RogueBoardPage { Title: "Boons for the round" }, host, guest));
+        // The boons do not cut off the duel of whoever sees its end a little later: both have told that they are back, or a guest would be thrown out at the next round.
+        Assert.True(Pump(() => new[] { host, guest }.All(r => r.Lobby!.State is { Live: null or { Count: 0 } } s && s.People.All(p => !p.InDuel)), 3, host, guest), "nobody is still in the duel");
         ClickElement(winner, ((RogueBoardPage)winner.Current).Buttons.Values.First());
         Pump(() => false, 0.3, host, guest);
         ClickElement(loser, ((RogueBoardPage)loser.Current).Buttons.Values.First());
@@ -590,6 +593,29 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Assert.True(Pump(() => winner.MultiView!.Me.Collection.Values.Sum() == winner.MultiRun!.Collection.Values.Sum(), host, guest), "the picked cards are in the run the lobby holds");
         Assert.Equal((winner.MultiRun!.Gold, winner.MultiRun.Level), loser.MultiView!.Party.Where(m => m.Id == id).Select(m => (m.Gold, m.Level)).Single());      // and the other computer sees the same pay
         Assert.Equal(ContestPhase.Running, winner.MultiView!.Contest);
+    }
+
+    /// <summary>[0.8.4.4] The other computer is done with the duel first and its result brings the boons: whoever still sees the end of the duel sees it out, gets the boon page then, and has told that they are back. Before, the
+    /// boon page cut the duel off, the lobby kept them in it for ever, and a guest was thrown out when the next round's duel came.</summary>
+    [Fact]
+    public void The_boons_wait_for_whoever_still_sees_the_end_of_the_pvp_duel()
+    {
+        var (host, guest) = OnTheRoguelikePage(RoguelikeMode.Competitive);
+        Pump(() => false, 0.3, host, guest);
+        ClickButton(host, "Start the run");
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunReward && guest.CurrentRoute == AppRouter.Route.RunReward, host, guest));
+        foreach (var r in new[] { host, guest }) { ClickButton(r, "Collection only"); ClickButton(r, "Take them all"); }
+        host.Lobby!.ReportProgress(0, new PlayerScore(5), host.MultiRun!);
+        guest.Lobby!.ReportProgress(0, new PlayerScore(4), guest.MultiRun!);
+        Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.Duel && guest.CurrentRoute == AppRouter.Route.Duel, host, guest));
+        host.Lobby.RogueDone(new DuelStep.DuelOver(1, 1, true) { Before = null!, After = null! });
+        Assert.True(Pump(() => guest.MultiView!.Contest == ContestPhase.Awarding, host, guest), "the boons are on");
+        Pump(() => false, 0.5, host, guest);
+        Assert.Equal(AppRouter.Route.Duel, guest.CurrentRoute);
+        Assert.False(guest.Session!.IsOtherSideGone);
+        foreach (var r in new[] { host, guest }) r.Session!.Flee();                 // each sees an end of its own
+        Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Boons for the round" } && guest.Current is RogueBoardPage { Title: "Boons for the round" }, host, guest), "both get the boon page");
+        Assert.True(Pump(() => new[] { host, guest }.All(r => r.Lobby!.State is { Live: null or { Count: 0 } } s && s.People.All(p => !p.InDuel)), host, guest), "nobody is still in the duel");
     }
 
     [Fact]
@@ -1485,6 +1511,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         foreach (var r in new[] { host, guest })
         {
             EndRun(r, 2);
+            Assert.True(Pump(() => Words(r.Current!).Any(t => t.StartsWith("Health 0 of ", StringComparison.Ordinal)), host, guest), "no health left");          // the wizard fell
             Assert.Equal("Your run is over", Assert.IsType<RogueBoardPage>(r.Current).Title);
             Assert.Contains(RunBankText.NoDuels, Words(r.Current!));                               // CONTROL: nobody fights yet
             Assert.Contains("You earned 10 points (score 2 x 5). You now have 10.", Words(r.Current!));

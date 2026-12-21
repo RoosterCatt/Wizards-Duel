@@ -106,6 +106,9 @@ public sealed class RogueOnlineStartTests : IDisposable
         Assert.Equal(1, host.State.StartFloor);
         host.SetStartFloor(4);
         Assert.Equal(1, host.State.StartFloor);
+        Assert.EndsWith("Floor 4 is closed: Ben has not reached it.", RunBankText.FloorLine(host.State, mode));
+        var everything = host.State with { People = host.State.People.Select(p => p with { Reached = Arcs.All.Count }).ToArray() };
+        Assert.DoesNotContain("closed", RunBankText.FloorLine(everything, mode));          // there is no floor after the last
         Assert.Equal("Floor 4 is closed: Ben has not reached it.", host.State.WhyNotFloor(mode, 4));
         Assert.Equal("Floor 5 is closed: Ben and Cy have not reached it.", host.State.WhyNotFloor(mode, 5));
         host.SetStartFloor(3);

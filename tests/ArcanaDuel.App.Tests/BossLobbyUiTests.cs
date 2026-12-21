@@ -47,6 +47,25 @@ public sealed class BossLobbyUiTests
         return lobby!;
     }
 
+    /// <summary>[0.8.4.4] What is said after a watched duel is read from its first word, and its button is on the page.</summary>
+    [Fact]
+    public void A_long_line_of_news_wraps_beside_its_button() => Sta.Run(() =>
+    {
+        using var host = Host();
+        var page = new LobbyScreen(host);
+        for (int i = 0; i < 3; i++) page.AddNews(Replay.WonLine("Ben against a computer wizard with a very long name indeed", 1), ("Save replay", () => "Saved"));
+        Sta.Layout(page, 1280, 720);
+        var buttons = Sta.Descendants(page).OfType<System.Windows.Controls.Primitives.ButtonBase>().Where(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "NewsAction").ToArray();
+        var lines = Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Where(t => t.Text == "A computer wizard with a very long name indeed won the duel you watched.").ToArray();
+        Assert.Equal((3, 3), (buttons.Length, lines.Length));
+        Assert.All(buttons.Concat<System.Windows.FrameworkElement>(lines), e =>
+        {
+            Assert.Null(System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(e));
+            var at = e.TransformToAncestor(page).TransformBounds(new System.Windows.Rect(e.RenderSize));
+            Assert.True(at.Left > 0 && at.Right <= 1280, $"{at}");
+        });
+    });
+
     [Fact]
     public void A_host_goes_to_the_Bosses_page_then_Standard_then_Challenge_then_Duel_and_the_lobby_and_screen_follow() => Sta.Run(() =>
     {
