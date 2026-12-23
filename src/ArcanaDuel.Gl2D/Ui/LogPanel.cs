@@ -126,7 +126,7 @@ public sealed class LogPanel : Border
     internal sealed class LogLineView : Element
     {
         private const double Size = 13, LineHeight = 17;
-        private static readonly SolidColorBrush SpellGround = GlTheme.Brush("#3d3417");
+        private static SolidColorBrush SpellGround => GlTheme.Brush(NewLook.On ? PageLook.SpellGround : "#3d3417");
         private static UiFonts? shared;
 
         private readonly record struct Part(string Text, bool Bold, SolidColorBrush Brush, Core.Spell? Spell);
@@ -146,7 +146,7 @@ public sealed class LogPanel : Border
             this.level = level;
             foreach (var part in line.Parts)
                 parts.Add(new Part(part.Text.Replace('\n', ' '), part.Role is LogRole.Emphasis or LogRole.PlayerName or LogRole.EnemyName or LogRole.Spell,
-                    GlTheme.Brush(Colour(part.Role)), part.Role == LogRole.Spell ? part.Card : null));
+                    GlTheme.Brush(NewLook.On && part.Role == LogRole.Spell && part.Card is not null ? PageLook.SpellInk : Colour(part.Role)), part.Role == LogRole.Spell ? part.Card : null));
             Margin = new Thickness(0, 0, 0, 3);
         }
 

@@ -166,7 +166,7 @@ public sealed class DeckPage : ScreenPage
         var row = new DeckRow
         {
             Deck = deck, Child = words, Background = board.Wood, BorderBrush = board.Rim,
-            BorderThickness = new Thickness(on ? 3 : 2.4), CornerRadius = new CornerRadius(5), Padding = NewLook.On ? new Thickness(18, 7, 14, 9) : new Thickness(14, 5, 14, 7), Margin = new Thickness(0, 0, 0, 7),
+            BorderThickness = new Thickness(on ? 3 : 2.4), CornerRadius = new CornerRadius(5), Padding = NewLook.On ? new Thickness(24, 8, 18, 10) : new Thickness(14, 5, 14, 7), Margin = new Thickness(0, 0, 0, 7),
         };
         row.Tapped += () => { _book.Choose(deck); Show(); };
         return row;

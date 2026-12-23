@@ -330,6 +330,18 @@ internal static class DuelLook
         return true;
     }
 
+    /// <summary>How wide the arrow before the first <see cref="Aim"/> is.</summary>
+    public const double ArrowWide = 28;
+
+    /// <summary>The sign of the place a chosen spell goes to, on a round piece of paper 24 wide; with an arrow before it.</summary>
+    public static void Aim(IBoard on, string sign, string colour, bool arrow)
+    {
+        double x = arrow ? ArrowWide : 0;
+        if (arrow) on.Shape("M4 9 L14 9 L13 4 L24 12 L13 20 L14 15 L4 15 Z", PaperLook.Gold, ArtColours.WildInk, 2);
+        PaperLook.Disc(on, x + 12, 12, 11, PaperLook.Paper, ArtColours.WildInk, 2);
+        Place(on, sign, colour, x + 12, 12, 8);
+    }
+
     /// <summary>A tab of a page: a flap of coloured paper with a face. The one that is not open sleeps, the open one is awake and grins.</summary>
     public static void Tab(IBoard on, double w, double h, string colour, bool open, bool over)
     {

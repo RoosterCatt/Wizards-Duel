@@ -54,7 +54,7 @@ internal static partial class RogueScreens
             if (!state.Tab.Choose(name)) return;
             state.Page?.Scroll.ScrollToVerticalOffset(0);
             redraw?.Invoke();
-        }, Keep));
+        }, Keep, narrow: true));
         top.Children.Add(bar);
 
         void Ask(string title, string question, string yes, Action<bool> answered)

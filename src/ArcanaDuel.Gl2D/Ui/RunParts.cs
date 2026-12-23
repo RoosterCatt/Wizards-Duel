@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -336,6 +337,7 @@ internal static class RunParts
         double pw = slim ? 64 : width - 28, ph = pw * CardArt.FrameHeight / CardArt.FrameWidth;
         Element picture;
         string? drawing = seat.CharacterId is { } character ? new[] { RunFoes.DrawingOf(character, seat.Looks), character }.FirstOrDefault(CardArt.Has) : null;
+        if (drawing is null && !slim && PaintedArt.Has($"wizard.{seat.School}.stand")) drawing = $"wizard.{seat.School}.stand";
         if (drawing is not null)
         {
             var drawn = new CardPicture { Width = pw, Height = ph };

@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -120,12 +121,13 @@ internal sealed class DeckPage : Grid
         Sketch.OnBoard(name);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
+        if (NewLook.On) (name.MayBeCut, name.FontSize, name.Effect) = (true, 20, null);
         words.Children.Add(name);
         words.Children.Add(PageParts.Text(Size(deck), 12.5, on ? "#fff6d0" : "#d9cfa8"));
         var row = new DeckRow
         {
             Deck = deck, Child = words, Background = Sketch.Board(on, false).Wood, BorderBrush = Sketch.Board(on, false).Rim,
-            BorderThickness = new Thickness(on ? 3 : 2.4), CornerRadius = new CornerRadius(5), Padding = new Thickness(14, 5, 14, 7), Margin = new Thickness(0, 0, 0, 7),
+            BorderThickness = new Thickness(on ? 3 : 2.4), CornerRadius = new CornerRadius(5), Padding = NewLook.On ? new Thickness(24, 8, 18, 10) : new Thickness(14, 5, 14, 7), Margin = new Thickness(0, 0, 0, 7),
         };
         AutomationProperties.SetName(row, deck.Name);
         row.Tapped += () => { _book.Choose(deck); Show(); };

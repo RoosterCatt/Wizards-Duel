@@ -146,7 +146,8 @@ internal sealed class LogPanel : Border
             if (part.Role == LogRole.Spell && part.Card is { } spell)
             {
                 // The spell name stands out, and its card shows when the mouse rests on it (user, 2026-12-05, item 6).
-                run.Background = Theme.Brush("#3d3417");
+                run.Background = Theme.Brush(NewLook.On ? PageLook.SpellGround : "#3d3417");
+                if (NewLook.On) run.Foreground = Theme.Brush(PageLook.SpellInk);
                 run.Cursor = System.Windows.Input.Cursors.Help;
                 CardTip(run, spell, level);
             }

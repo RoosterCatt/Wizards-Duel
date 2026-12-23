@@ -712,7 +712,7 @@ internal static class RogueScreens
                 var boards = new ContentControl { Focusable = false };
                 void Fill()
                 {
-                    boards.Content = BazaarParts.Tabs(ui.Tab, stash: true, name => { if (ui.Tab.Choose(name)) { page?.Scroll.ScrollToTop(); Fill(); } });
+                    boards.Content = BazaarParts.Tabs(ui.Tab, stash: true, name => { if (ui.Tab.Choose(name)) { page?.Scroll.ScrollToTop(); Fill(); } }, narrow: true);
                     stack.Children.Clear();
                     switch (ui.Tab.Place)
                     {

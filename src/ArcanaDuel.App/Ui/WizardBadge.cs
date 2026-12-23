@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using ArcanaDuel.Core;
 using System.Windows.Controls;
@@ -200,8 +202,8 @@ internal sealed class WizardBadge : StackPanel
         var arrow = Theme.Label("→", 20, Theme.Heading, Palette.Paper, bold: true);
         arrow.VerticalAlignment = VerticalAlignment.Center;
         arrow.Margin = new Thickness(5, 0, 3, 0);
-        _chosen.Children.Add(arrow);
-        foreach (var (team, mark) in chosen.Targets) _chosen.Children.Add(new SignDot(team, mark) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 1, 0) });
+        if (!NewLook.On) _chosen.Children.Add(arrow);
+        foreach (var (team, mark) in chosen.Targets) _chosen.Children.Add(new SignDot(team, mark, NewLook.On && _chosen.Children.Count == 1) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 1, 0) });
     }
 
     /// <summary>How large the chosen card is beside a plate.</summary>
@@ -214,16 +216,19 @@ internal sealed class WizardBadge : StackPanel
 internal sealed class SignDot : FrameworkElement
 {
     private readonly int _team, _mark;
+    private readonly bool _arrow;
 
-    public SignDot(int team, int mark)
+    /// <param name="arrow">New look: the first of a row has the arrow before it.</param>
+    public SignDot(int team, int mark, bool arrow = false)
     {
-        (_team, _mark) = (team, mark);
-        Width = Height = 24;
+        (_team, _mark, _arrow) = (team, mark, arrow);
+        (Width, Height) = (arrow ? 24 + DuelLook.ArrowWide : 24, 24);
         ToolTip = $"At the {PlaceSign.Name(team, mark)}";
     }
 
     protected override void OnRender(DrawingContext dc)
     {
+        if (NewLook.On) { DuelLook.Aim(new LookBoard(dc, this), PlaceSign.Name(_team, _mark), PlaceSign.Colour(_team, _mark), _arrow); return; }
         var c = new Point(12, 12);
         dc.DrawEllipse(Theme.Brush("#140c06"), new Pen(Theme.Brush("#e9cf97"), 1.2), c, 11.4, 11.4);
         PlaceSign.Draw(dc, PlaceSign.Name(_team, _mark), c, 7.6, Theme.Brush(PlaceSign.Colour(_team, _mark)), Theme.Brush("#140c06"));

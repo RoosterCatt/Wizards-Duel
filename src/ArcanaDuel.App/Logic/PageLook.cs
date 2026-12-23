@@ -143,6 +143,9 @@ internal static class PageLook
     // ---- scroll bars: a faint groove and a bar of the colour of the buttons
     public const string Groove = "#382a1230", Grip = "#8a3a5e", GripOver = "#c03a4e";
 
+    /// <summary>Behind the name of a spell in the log, and its ink.</summary>
+    public const string SpellGround = "#ffdf86", SpellInk = "#4a1c50";
+
     /// <summary>The colour of a tab, by its words.</summary>
     public static string TabColour(string words) => words switch
     {

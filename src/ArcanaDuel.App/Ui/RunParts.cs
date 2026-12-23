@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -369,6 +370,7 @@ internal static class RunParts
         var stack = new StackPanel();
         UIElement picture;
         string? drawing = seat.CharacterId is { } character ? new[] { RunFoes.DrawingOf(character, seat.Looks), character }.FirstOrDefault(Doodles.Has) : null;
+        if (drawing is null && !slim && Doodles.HasFigure($"wizard.{seat.School}.stand")) drawing = $"wizard.{seat.School}.stand";
         if (drawing is not null)
             picture = new CardPicture { Width = pw, Height = ph }.With(p => p.Set(Doodles.For(drawing, Palette.SchoolColour(seat.School))));
         else

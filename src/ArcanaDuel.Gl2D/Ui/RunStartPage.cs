@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -87,7 +88,7 @@ internal sealed class RunStartPage : ScreenPage
         StartButton.HorizontalAlignment = HorizontalAlignment.Left;
         body.Children.Add(StartButton);
 
-        RunParts.Rows(Body, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(body, VerticalAlignment.Top));
+        RunParts.Rows(Body, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(NewLook.On ? OnPaper(body) : body, VerticalAlignment.Top));
         Refresh();
     }
 
@@ -124,6 +125,17 @@ internal sealed class RunStartPage : ScreenPage
 
     /// <summary>Picks a floor; one that is not offered does nothing.</summary>
     internal void ChooseFloor(int floor) { if (_floors.Contains(floor)) { _floor = floor; Refresh(); } }
+
+    /// <summary>New look: the whole page lies on one sheet.</summary>
+    private static StickerBorder OnPaper(StackPanel body)
+    {
+        body.Margin = new Thickness(0);
+        return new StickerBorder
+        {
+            Child = body, Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), Padding = new Thickness(34, 22, 34, 24), Margin = new Thickness(20, 6, 20, 20),
+            HorizontalAlignment = HorizontalAlignment.Center, CornerRadius = new CornerRadius(12),
+        };
+    }
 
     private void Refresh()
     {

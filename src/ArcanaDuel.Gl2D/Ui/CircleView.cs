@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -521,12 +523,12 @@ public sealed class CircleView : Element
         }, HoverTip.Side.Left, () => HoverTip.OnScreen(small));
         row.Children.Add(small);
         if (chosen.Targets.Count == 0) return row;
-        row.Children.Add(new TextBlock
+        if (!NewLook.On) row.Children.Add(new TextBlock
         {
             Text = "→", FontSize = 20, FontWeight = FontWeight.Bold, Foreground = GlTheme.Paper, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 3, 0),
         });
         foreach (var (team, mark) in chosen.Targets)
-            row.Children.Add(new SignDot(team, mark) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 1, 0) });
+            row.Children.Add(new SignDot(team, mark, NewLook.On && row.Children.Count == 1) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 1, 0) });
         return row;
     }
 
@@ -955,18 +957,21 @@ public sealed class CircleView : Element
 internal sealed class SignDot : Element
 {
     private readonly int team, mark;
+    private readonly bool arrow;
 
-    public SignDot(int team, int mark)
+    /// <param name="arrow">New look: the first of a row has the arrow before it.</param>
+    public SignDot(int team, int mark, bool arrow = false)
     {
-        (this.team, this.mark) = (team, mark);
-        Width = Height = 24;
+        (this.team, this.mark, this.arrow) = (team, mark, arrow);
+        (Width, Height) = (arrow ? 24 + DuelLook.ArrowWide : 24, 24);
         ToolTip = $"At the {PlaceSign.Name(team, mark)}";
     }
 
-    protected override Size MeasureOverride(Size available) => new(24, 24);
+    protected override Size MeasureOverride(Size available) => new(Width, 24);
 
     public override void OnRender(DrawingContext dc)
     {
+        if (NewLook.On) { DuelLook.Aim(new LookBoard(dc, RenderBounds), PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark), arrow); return; }
         var c = new Point(RenderBounds.X + 12, RenderBounds.Y + 12);
         dc.DrawEllipse(GlTheme.Brush("#140c06"), new Pen(GlTheme.Brush("#e9cf97"), 1.2), c, 11.4, 11.4);
         PlaceSign.Draw(dc, PlaceSign.Name(team, mark), c, 7.6, GlTheme.Brush(PlaceSign.Colour(team, mark)), GlTheme.Brush("#140c06"));

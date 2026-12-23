@@ -4,7 +4,7 @@ namespace ArcanaDuel.Art;
 public static class NewLook
 {
     /// <summary>Set once at the start (<c>--new-look</c>, or <c>Settings.NewLook</c>).</summary>
-    public static bool On { get; set; }
+    public static bool On { get; set; } = Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") == "new";     // the variable is for running the tests in it
 
     /// <summary>Pictures are painted before anything is shown: for <c>--shot</c>, the sheets and the tests. In the game the old picture stands there until the new one is ready.</summary>
     public static bool Wait { get; set; }
