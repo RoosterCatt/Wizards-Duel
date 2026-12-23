@@ -71,6 +71,14 @@ public sealed record Run(
     /// is what a fight left over. Show it with <see cref="RunGear.ManaOf"/>. Not part of the save <see cref="CurrentVersion"/>: a save from before this field loads full.</summary>
     public int? Mana { get; init; }
 
+    /// <summary>[user 2026-12-22] What <see cref="Mana"/> was before gear changed the most, so that swapping pieces keeps the exact percent and rounds nothing away (<see cref="RunGear"/>). It counts only while it
+    /// still gives the mana the wizard has; null = none. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public ManaShare? ManaShare { get; init; }
+
+    /// <summary>[user 2026-12-22] "Mana" was off when the run started (<see cref="GameRules.RunMana"/>; online the host's): spells cost none, in no fight of the run, and nothing speaks of it. A run keeps what it
+    /// started with. false = every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public bool ManaOff { get; init; }
+
     /// <summary>[task 5.5] "Boss cheats" was off when the run started (<see cref="GameRules.BossCheats"/>; online the host's): its bosses do not cheat and it earns no badge, also on its
     /// later floors and after a save. A run keeps what it started with. false = cheats on, as every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool CheatsOff { get; init; }
@@ -87,3 +95,6 @@ public sealed record Run(
     /// <see cref="RunBank.PickStart"/>), so a saved run and a player who comes back still have what was paid. Null = nothing was bought, or all of it is picked.</summary>
     public IReadOnlyList<string>? ToPick { get; init; }
 }
+
+/// <summary>So much mana of a most of so much (<see cref="Run.ManaShare"/>).</summary>
+public sealed record ManaShare(int Mana, int Most);

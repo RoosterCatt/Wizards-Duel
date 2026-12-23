@@ -145,7 +145,7 @@ public sealed class RogueCoopFightTests : IDisposable
                 var run = host.RogueState!.RunOf(i);
                 int left = overB.After.Wizards.First(w => w.Seat == new Seat(0, i)).Mana!.Value;
                 Assert.True(left < 15, "a fight without a spell proves nothing");
-                Assert.Equal(left + WizardLevels.Mana(run.Level) - 15, run.Mana);
+                Assert.Equal(left + 1 >= 15 ? null : left + 1 + WizardLevels.Mana(run.Level) - 15, run.Mana);        // 1 of 15 comes back (user 2026-12-22); back to the most is full
             }
         }
         else

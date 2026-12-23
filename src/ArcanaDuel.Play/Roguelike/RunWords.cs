@@ -5,14 +5,14 @@ namespace ArcanaDuel.Play.Roguelike;
 /// <summary>What both games say about the mana of a run, the campfire and the potion, in one place.</summary>
 public static class RunWords
 {
-    /// <summary>"Mana 80 of 120".</summary>
-    public static string Mana(Run run, ContentPack pack) => $"Mana {RunGear.ManaOf(run, pack)} of {RunGear.MaxMana(run, pack)}";
+    /// <summary>"Mana 80 of 120"; "" in a run without mana.</summary>
+    public static string Mana(Run run, ContentPack pack) => run.ManaOff ? "" : $"Mana {RunGear.ManaOf(run, pack)} of {RunGear.MaxMana(run, pack)}";
 
     /// <summary>The same for the player of a run with others.</summary>
-    public static string Mana(Net.RogueView view) => $"Mana {view.Mana} of {view.MaxMana}";
+    public static string Mana(Net.RogueView view) => view.Me.ManaOff ? "" : $"Mana {view.Mana} of {view.MaxMana}";
 
     /// <summary>What a campfire's rest does.</summary>
-    public static string RestLead => $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum, and all your mana.";
+    public static string RestLead(Run run) => $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum{(run.ManaOff ? "" : ", and all your mana")}.";
 
     /// <summary>What a rest would give here: "+60 health, to 340 of 400. Your mana is back to 120."</summary>
     public static string RestGives(Run before, Run after, ContentPack pack)
@@ -129,8 +129,9 @@ public static class RunWords
         return parts.Count == 0 ? "The dungeon is cleared. There was nothing in it for you." : $"The dungeon is cleared. Your prize: {string.Join(", ", parts.SkipLast(1))}{(parts.Count > 1 ? " and " : "")}{parts[^1]}.";
     }
 
-    public static string PotionButton(int price) => $"Health and mana potion ({price} gold)";
-    public const string PotionDrunk = "You drank the potion and are back to full health and mana.";
+    public static string PotionButton(int price) => $"Health potion ({price} gold)";
+    public static string ManaPotionButton(int price) => $"Mana potion ({price} gold)";
+    public const string PotionDrunk = "You drank the potion and are back to full health.", ManaPotionDrunk = "You drank the potion and are back to full mana.";
 
     // ---- what a deal at a bazaar was, alone or with others ----
 

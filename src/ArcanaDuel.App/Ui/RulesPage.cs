@@ -25,13 +25,16 @@ internal sealed class RulesPage : Grid
     private readonly List<(bool On, StartScreen.PickButton Pick)> _fast = new();
     private readonly List<(bool On, StartScreen.PickButton Pick)> _report = new();
     private readonly List<(bool On, StartScreen.PickButton Pick)> _pets = new();
-    private readonly List<(bool On, StartScreen.PickButton Pick)> _cheats = new();
+    private readonly List<(bool On, StartScreen.PickButton Pick)> _cheats = new(), _mana = new();
 
     private readonly List<(bool On, StartScreen.PickButton Pick)> _gear = new(), _computerGear = new();
 
     /// <summary>The On or Off board of "Gear" and of "Gear for computer wizards" (task 6.4).</summary>
     internal StartScreen.PickButton GearPick(bool on) => _gear.Single(f => f.On == on).Pick;
     internal StartScreen.PickButton ComputerGearPick(bool on) => _computerGear.Single(f => f.On == on).Pick;
+
+    /// <summary>The On or Off board of the mana of the Roguelike (user 2026-12-22).</summary>
+    internal StartScreen.PickButton ManaPick(bool on) => _mana.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the boss cheats (task 5.5).</summary>
     internal StartScreen.PickButton CheatsPick(bool on) => _cheats.Single(f => f.On == on).Pick;
@@ -145,7 +148,7 @@ internal sealed class RulesPage : Grid
         // The switches stand two beside each other (task 6.4): one under the other the page would shrink too much to read on a small window.
         var switches = new Grid();
         foreach (double share in new[] { 1.0, 1.0 }) switches.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star) });
-        var cells = Enumerable.Range(0, 6).Select(i =>
+        var cells = Enumerable.Range(0, 7).Select(i =>
         {
             if (i % 2 == 0) switches.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var cell = new StackPanel { Margin = new Thickness(i % 2 * 14, 0, (1 - i % 2) * 14, 0) };
@@ -251,6 +254,8 @@ internal sealed class RulesPage : Grid
             "Gear", _gear, "People wear their gearsets.", "Nobody wears gear.", (r, on) => r with { Gear = on });
         AddSwitch(cells[5], "Gear for computer wizards", "Computer wizards wear gear too: a drawn set for the level of the duel, never of a higher level than the best piece you have found. The bosses keep what they have.",
             "ComputerGear", _computerGear, "Computer wizards wear gear too.", "Computer wizards wear no gear.", (r, on) => r with { ComputerGear = on });
+        AddSwitch(cells[6], "Mana in the Roguelike", "You start with full mana in the Roguelike and every spell takes some of it. With this off spells cost no mana there. A run keeps what it started with.",
+            "RunMana", _mana, "Spells cost mana in the Roguelike.", "Spells cost no mana in the Roguelike.", (r, on) => r with { RunMana = on });
         return body;
     }
 
@@ -368,6 +373,7 @@ internal sealed class RulesPage : Grid
         foreach (var (on, pick) in _cheats) pick.On = on == _rules.BossCheats;
         foreach (var (on, pick) in _gear) pick.On = on == _rules.Gear;
         foreach (var (on, pick) in _computerGear) pick.On = on == _rules.ComputerGear;
+        foreach (var (on, pick) in _mana) pick.On = on == _rules.RunMana;
     }
 
     /// <summary>A tab of the bag: a picture and a word. The chosen one is the colour of the panel and joins it; the others are dark wood.</summary>

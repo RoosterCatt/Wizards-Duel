@@ -68,6 +68,9 @@ public sealed class RunPools
     /// have for fewer than four wizards. A missing object or sub-key, a percent out of 0 to 99, a level below 2 or a health below 0 is <see cref="SmallPartyHelp.BuiltIn"/>'s value for that field.</summary>
     public SmallPartyHelp SmallParty { get; }
 
+    /// <summary>[user 2026-12-22] <c>mana</c> = <c>{"afterFight":n}</c>: the percent of the most mana that comes back after a fight of a run. Missing or out of 0 to 100 is <see cref="RunGear.ManaBack"/>.</summary>
+    public int ManaBack { get; }
+
     /// <summary>[P3.1] One enemy's edit from the pool file's optional <c>enemies</c> section. Each field is null when the file leaves it out (or gives something unusable), and a null field
     /// keeps the card file's value. <see cref="Deck"/> holds the entries as written (copies above 0); spell ids are checked against the run pack when <see cref="Apply"/> merges them.</summary>
     public sealed record EnemyEdit(int? Health, int? BandFrom, int? BandTo, IReadOnlyList<DeckCard>? Deck);
@@ -82,7 +85,7 @@ public sealed class RunPools
         Dictionary<(string, int, string), int> prices, Dictionary<string, Dictionary<int, List<string>>> gearPools,
         IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors,
         IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells, LevelUps levelUps,
-        IReadOnlyDictionary<string, EnemyEdit> enemyEdits, AmbushEase ambush, SmallPartyHelp smallParty)
+        IReadOnlyDictionary<string, EnemyEdit> enemyEdits, AmbushEase ambush, SmallPartyHelp smallParty, int manaBack)
     {
         _spellPools = spellPools;
         _spellUniversal = spellUniversal;
@@ -104,6 +107,7 @@ public sealed class RunPools
         EnemyEdits = enemyEdits;
         Ambush = ambush;
         SmallParty = smallParty;
+        ManaBack = manaBack;
     }
 
     /// <summary>id -> the lowest lane it sits at in these lanes (a card sits in a pool once, but the min keeps it deterministic if it were listed twice).</summary>
@@ -352,7 +356,8 @@ public sealed class RunPools
                 GearList(gear, "edited"), GearList(gear, "custom"), Factors(Child(bazaar, "factors")),
                 SpellList(spells, "edited"), SpellList(spells, "custom"), ReadLevelUps(Child(root, "levelUps")),
                 ReadEnemyEdits(Child(root, "enemies")), ReadAmbush(Child(root, "ambush")),
-                ReadSmallParty(Child(root, "smallParty")));
+                ReadSmallParty(Child(root, "smallParty")),
+                Child(root, "mana") is { ValueKind: JsonValueKind.Object } mana && ReadWhole(mana, "afterFight", RunGear.ManaBack) is >= 0 and <= 100 and var back ? back : RunGear.ManaBack);
         }
         catch { return null; }
     }

@@ -117,6 +117,8 @@ public sealed record RogueView(
     /// <summary>[F3/G3] True once the local player has bought this visit's full-heal potion (<see cref="Shop"/>'s <see cref="BazaarStock.Potion"/> is then null and a reroll does not restock it). False when
     /// not shopping or the potion is still on the shelf. Append-only init property.</summary>
     public bool PotionBought { get; init; }
+    /// <summary>The same for the mana potion (<see cref="BazaarStock.ManaPotion"/>).</summary>
+    public bool ManaPotionBought { get; init; }
 
     /// <summary>[W8] The local player's own treasure-chest offer (<see cref="Roguelike.RunEvents.Chest"/>: the XP is already in <see cref="Me"/>, these are the gear pieces to pick one of) while at a chest, else null.</summary>
     public ChestResult? Chest { get; init; }
@@ -144,7 +146,7 @@ public sealed record RogueView(
     public bool IsSameRoomFor(int myId, RogueView before) =>
         Phase == before.Phase && NodeKind == before.NodeKind && Node == before.Node && StorySeed == before.StorySeed && Me == before.Me && Mana == before.Mana && MaxMana == before.MaxMana
         && ReferenceEquals(Rewards, before.Rewards) && RewardsTaken == before.RewardsTaken && Took.SequenceEqual(before.Took)
-        && Shop == before.Shop && Rerolls == before.Rerolls && PotionBought == before.PotionBought && StashedBefore == before.StashedBefore && Said == before.Said
+        && Shop == before.Shop && Rerolls == before.Rerolls && PotionBought == before.PotionBought && ManaPotionBought == before.ManaPotionBought && StashedBefore == before.StashedBefore && Said == before.Said
         && Chest == before.Chest && StoryTaken == before.StoryTaken && DungeonPrize == before.DungeonPrize && Done.Contains(myId) == before.Done.Contains(myId);
 
     /// <summary>[P1] Who voted for which room while the party is choosing the next one: lobby id to node id, ordered by lobby id. The host relays every accepted vote to every guest

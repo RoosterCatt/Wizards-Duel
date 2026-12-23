@@ -46,6 +46,12 @@ public sealed record GameRules
     /// <summary>What a lobby says when the host has turned boss cheats off; null when they are on.</summary>
     public string? CheatsOffWords => BossCheats ? null : "Boss cheats are off: the bosses do not cheat, and no badge is earned.";
 
+    /// <summary>"Mana in the Roguelike" (user 2026-12-22). On by default, also for a file of before. Off = in a run that starts now spells cost no mana (<see cref="Roguelike.Run.ManaOff"/>). Online the host's counts.</summary>
+    public bool RunMana { get; init; } = true;
+
+    /// <summary>What a lobby says when the host has turned mana off; null when it is on.</summary>
+    public string? ManaOffWords => RunMana ? null : "Mana is off: spells cost no mana in this run.";
+
     /// <summary>"Gear" (user, N-q24): people wear their gearset (<see cref="GearSets"/>) in duels, boss fights and tournaments. On by default, also for a file of before. Off = no gear for anybody,
     /// computer wizards included. A Roguelike run keeps its own gear either way. Online the host's counts.</summary>
     public bool Gear { get; init; } = true;
@@ -160,7 +166,7 @@ public sealed record Settings
             ["rules"] = new JsonObject
             {
                 ["pveSeconds"] = Rules.PvESeconds, ["pvpSeconds"] = Rules.PvPSeconds, ["fastPvp"] = Rules.FastPvP,
-                ["showBattleReport"] = Rules.ShowBattleReport, ["petPlaces"] = Rules.PetPlaces, ["bossCheats"] = Rules.BossCheats,
+                ["showBattleReport"] = Rules.ShowBattleReport, ["petPlaces"] = Rules.PetPlaces, ["bossCheats"] = Rules.BossCheats, ["runMana"] = Rules.RunMana,
                 ["gear"] = Rules.Gear, ["computerGear"] = Rules.ComputerGear,
                 ["stats"] = new JsonObject(WizardStats.Sliders.Select(s => KeyValuePair.Create(Camel(s.Id), (JsonNode?)s.Get(Rules.Stats)))),
             },
@@ -274,7 +280,7 @@ public sealed record Settings
                 FastPvP = r.TryGetProperty("fastPvp", out var fast) && fast.ValueKind is JsonValueKind.True or JsonValueKind.False ? fast.GetBoolean() : game.FastPvP,
                 ShowBattleReport = r.TryGetProperty("showBattleReport", out var rep) && rep.ValueKind is JsonValueKind.True or JsonValueKind.False ? rep.GetBoolean() : game.ShowBattleReport,
                 PetPlaces = r.TryGetProperty("petPlaces", out var pets) && pets.ValueKind is JsonValueKind.True or JsonValueKind.False ? pets.GetBoolean() : game.PetPlaces,
-                BossCheats = Bool(r, "bossCheats") ?? game.BossCheats,
+                BossCheats = Bool(r, "bossCheats") ?? game.BossCheats, RunMana = Bool(r, "runMana") ?? game.RunMana,
                 Gear = Bool(r, "gear") ?? game.Gear, ComputerGear = Bool(r, "computerGear") ?? game.ComputerGear,
                 Stats = r.TryGetProperty("stats", out var st) && st.ValueKind == JsonValueKind.Object
                     ? WizardStats.Sliders.Aggregate(new WizardStats(), (s, slider) =>

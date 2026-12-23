@@ -219,7 +219,7 @@ internal sealed class BackpackPopup : Border
         me.Children.Add(Centred(RunParts.Words($"{Palette.SchoolName(_run.School)} wizard", 17, Palette.Paper, 1), bold: true));
         me.Children.Add(Centred(RunParts.Words($"Level {_run.Level}", 16, PageParts.Quiet, 1)));
         me.Children.Add(Centred(RunParts.Words($"Health {_run.Health} of {RunGear.MaxHealth(_run)}", 16, PageParts.Quiet, 1)));
-        me.Children.Add(Centred(RunParts.Words(RunWords.Mana(_run, _pack), 16, PageParts.Quiet, 1)));
+        if (!_run.ManaOff) me.Children.Add(Centred(RunParts.Words(RunWords.Mana(_run, _pack), 16, PageParts.Quiet, 1)));
         me.Children.Add(Centred(RunParts.Words($"{_run.Gold} gold", 16, PageParts.Quiet, 0)));
         grid.Children.Add(me);
 
@@ -505,7 +505,7 @@ internal sealed class BackpackPopup : Border
         ("Max mana", stats.MaxMana.ToString()),
         ("Power pip chance", Percent(stats.PowerPipChance)),
         ("Starting pips", stats.StartingPips.ToString()),
-    };
+    }.Where(n => n.Label != "Max mana" || stats.MaxMana > 0).ToArray();          // a run without mana says nothing of it
 
     /// <summary>One school's row of the table, in the order of <see cref="StatsColumns"/>.</summary>
     internal static string[] Cells(RunSchoolStat school) => new[] { Palette.SchoolName(school.School), Percent(school.Damage), Percent(school.Resist), Percent(school.Accuracy), school.CriticalText, school.BlockText, Percent(school.Pierce) };

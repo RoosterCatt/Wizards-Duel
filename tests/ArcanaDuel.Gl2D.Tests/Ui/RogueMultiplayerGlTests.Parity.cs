@@ -157,7 +157,7 @@ public sealed partial class RogueMultiplayerGlTests
         var state = new CoopNodeState();
         var page = Shown(out var ui, lobby, s, state);
         int price = s.ViewFor(0).Shop!.Potion!.Value;
-        Assert.Equal($"Health and mana potion ({price} gold)", page.Buttons["BuyPotion"].Text);
+        Assert.Equal($"Health potion ({price} gold)", page.Buttons["BuyPotion"].Text);
         Assert.True(page.Buttons["BuyPotion"].IsEnabled);
         Assert.True(s.RunOf(0).Health < RunGear.MaxHealth(s.RunOf(0)));
         int gold = s.RunOf(0).Gold;
@@ -165,6 +165,9 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.Equal(RunGear.MaxHealth(s.RunOf(0)), s.RunOf(0).Health);
         Assert.Equal(gold - price, s.RunOf(0).Gold);
         Assert.True(s.ViewFor(0).PotionBought);
+        int mana = s.ViewFor(0).Shop!.ManaPotion!.Value, had = s.RunOf(0).Gold;
+        var other = PageOf(lobby, s, state);                                                    // the mana potion has its own button
+        Assert.Equal($"Mana potion ({mana} gold)", other.Buttons["BuyManaPotion"].Text);
         Assert.DoesNotContain("BuyPotion", PageOf(lobby, s, state).Buttons.Keys);               // bought: the button is gone
         Press(ui, PageOf(lobby, s, state), "RerollShelves");
         Assert.DoesNotContain("BuyPotion", PageOf(lobby, s, state).Buttons.Keys);               // a reroll does not restock it

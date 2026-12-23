@@ -44,7 +44,7 @@ public static class RunBankText
         ArgumentNullException.ThrowIfNull(run);
         return next is null
             ? $"The boss of floor {run.Arc} is down. That was the last floor: your run is complete."
-            : $"The boss of floor {run.Arc} is down and your run is saved. Go on to floor {next.Arc} now, or stop here and continue later. You keep your level, cards, gear and gold, and begin floor {next.Arc} with full health and mana.";
+            : $"The boss of floor {run.Arc} is down and your run is saved. Go on to floor {next.Arc} now, or stop here and continue later. {YouKeep(next)}";
     }
 
     public static string GoOn(Run next) => $"Continue to floor {(next ?? throw new ArgumentNullException(nameof(next))).Arc}";
@@ -52,7 +52,7 @@ public static class RunBankText
 
     // ---- [task 7.2] the page of a cleared floor in a run with others ----
 
-    private static string YouKeep(Run next) => $"You keep your level, cards, gear and gold, and begin floor {next.Arc} with full health and mana.";
+    private static string YouKeep(Run next) => $"You keep your level, cards, gear and gold, and begin floor {next.Arc} with full health{(next.ManaOff ? "" : " and mana")}.";
 
     /// <summary>The page of a cleared floor in a co-op run, for the player at this computer.</summary>
     public static FloorWithOthers Together(Net.RogueView view, int myId, Run next) =>

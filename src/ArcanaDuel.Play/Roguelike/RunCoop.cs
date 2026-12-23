@@ -103,7 +103,7 @@ public static class RunCoop
 
         int enemies = EnemyCount(shared, node, party.Count);
         var (sideB, elite) = RunDuels.EnemySeats(shared, node, pack, enemies, RunDuels.EliteChance, DuelFormat.PvE);
-        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
+        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, NoMana = shared.ManaOff };
         // A scaled PvE fight keeps the solo Duel node's XP flag; it is not consulted for the per-player payout (SoloFightXp uses the solo plan), but is set so the plan is coherent.
         return RunDuels.Helped(new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite) { ScalesXpToHistoricSeats = node.Kind is EventKind.Duel }, shared.Arc, pack);
     }
@@ -123,7 +123,7 @@ public static class RunCoop
             sideB.AddRange(extraSeats);
             elite.AddRange(extraElite);
         }
-        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, BossCheats = !shared.CheatsOff };
+        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, BossCheats = !shared.CheatsOff, NoMana = shared.ManaOff };
         return RunDuels.Helped(new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite.ToArray()), shared.Arc, pack);
     }
 
@@ -146,7 +146,7 @@ public static class RunCoop
         // [W8] stage names the fight of an event with several (a dungeon's :regular/:elite/:miniboss), added to every seed purpose exactly as the solo RunDuels.Against does, so a
         // party of ONE reuses the SAME seeded draws as solo and is byte-identical. Default "" (the PvPDuel node, the question-mark fights) leaves every purpose unchanged.
         var (sideB, elite) = RunDuels.EnemySeats(shared, node, pack, enemies, eliteChance, format, stage, enemyLevel, kind);
-        var plan = new DuelPlan(format, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
+        var plan = new DuelPlan(format, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level, NoMana = shared.ManaOff };
         // A PvP (or off-level) opponent holds only cards up to the fight's level, exactly as the solo Against deals them; a PvE enemy is dealt as usual.
         var dealt = RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), shared, node, stage);
         return RunDuels.Helped(new RunDuelPlan(dealt, elite) { ScalesXpToHistoricSeats = scalesXp }, shared.Arc, pack);

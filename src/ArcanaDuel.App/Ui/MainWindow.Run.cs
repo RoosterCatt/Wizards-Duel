@@ -143,7 +143,7 @@ internal sealed partial class MainWindow
             string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
             _upgrades = page.Upgrades;
             var fresh = Runs.New(seed, actualSchool, floor, RunPack);
-            _run = fresh with { Gold = fresh.Gold + _upgrades.Gold, CheatsOff = !_settings.Rules.BossCheats };     // [task 5.5] the run keeps what it starts with
+            _run = fresh with { Gold = fresh.Gold + _upgrades.Gold, CheatsOff = !_settings.Rules.BossCheats, ManaOff = !_settings.Rules.RunMana };     // [task 5.5] the run keeps what it starts with
             ShowStartGear();
         };
         Content = page;
@@ -306,7 +306,7 @@ internal sealed partial class MainWindow
             if (ended) return;
             ended = true;
             _runFlee = null;
-            var step = RunEvents.AfterDuel(run(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.HealthLeft, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn, over.After.Player.ManaLeft);
+            var step = RunEvents.AfterDuel(run(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.HealthLeft, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn, over.After.Player.ManaLeft, pack);
             done(step);
         }
         duel.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };

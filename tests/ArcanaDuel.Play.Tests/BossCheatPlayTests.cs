@@ -434,7 +434,7 @@ public sealed class BossCheatsOffLobbyTests : IDisposable
     [InlineData(true)]
     public async Task The_hosts_setting_counts_for_a_co_op_run_on_both_computers(bool cheats)
     {
-        var host = Host(new GameRules { BossCheats = cheats });
+        var host = Host(new GameRules { BossCheats = cheats, RunMana = !cheats });
         var ben = await Guest(host);
         await Until(() => host.State.People.Count == 2, "Ben is there");
         host.GoTo(LobbyStep.Roguelike);
@@ -444,7 +444,7 @@ public sealed class BossCheatsOffLobbyTests : IDisposable
         await Until(() => host.RogueState is not null && ben.RogueState is not null, "both build a run session");
         foreach (var lobby in new Lobby[] { host, ben })
             foreach (int id in lobby.RogueState!.PartyIds)
-                Assert.Equal(!cheats, lobby.RogueState!.RunOf(id).CheatsOff);
+                Assert.Equal((!cheats, cheats), (lobby.RogueState!.RunOf(id).CheatsOff, lobby.RogueState!.RunOf(id).ManaOff));      // and "Mana", the other way round
     }
 
     [Theory]
@@ -452,7 +452,7 @@ public sealed class BossCheatsOffLobbyTests : IDisposable
     [InlineData(true)]
     public async Task The_hosts_setting_counts_for_a_competitive_run_on_both_computers(bool cheats)
     {
-        var host = Host(new GameRules { BossCheats = cheats });
+        var host = Host(new GameRules { BossCheats = cheats, RunMana = !cheats });
         var ben = await Guest(host);
         await Until(() => host.State.People.Count == 2, "Ben is there");
         host.GoTo(LobbyStep.Roguelike);
@@ -462,6 +462,6 @@ public sealed class BossCheatsOffLobbyTests : IDisposable
         await Until(() => host.ContestState is not null && ben.ContestState is not null, "both build a contest");
         foreach (var lobby in new Lobby[] { host, ben })
             foreach (int id in lobby.ContestState!.PartyIds)
-                Assert.Equal(!cheats, lobby.ContestState!.RunOf(id).CheatsOff);
+                Assert.Equal((!cheats, cheats), (lobby.ContestState!.RunOf(id).CheatsOff, lobby.ContestState!.RunOf(id).ManaOff));      // and "Mana", the other way round
     }
 }

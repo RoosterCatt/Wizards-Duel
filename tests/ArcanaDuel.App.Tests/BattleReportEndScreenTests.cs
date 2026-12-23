@@ -121,6 +121,20 @@ public sealed class BattleReportEndScreenTests
     }
 
     [Fact]
+    public void The_rules_page_has_a_mana_switch_for_the_Roguelike() => Sta.Run(() =>
+    {
+        var page = new RulesPage(new GameRules());
+        Assert.Contains("Mana in the Roguelike", Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Select(t => t.Text));
+        Assert.True(page.ManaPick(on: true).On);
+        Tap(page.ManaPick(on: false));
+        Assert.False(page.Rules.RunMana);
+        Assert.True(page.ManaPick(on: false).On);
+        var ro = new RulesPage(new GameRules { RunMana = false }, readOnly: true);
+        Tap(ro.ManaPick(on: true));
+        Assert.False(ro.Rules.RunMana);
+    });
+
+    [Fact]
     public void A_pet_place_stands_just_behind_its_wizard_out_of_the_ring_and_its_plate_comes_right_after()
     {
         // 0.8.4.1 item 8a: a seat below 0 is the pet place of the wizard on place -1 - seat.

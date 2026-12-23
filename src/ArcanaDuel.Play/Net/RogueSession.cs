@@ -69,7 +69,7 @@ public sealed class RogueSession
     private readonly Dictionary<int, List<int>> _dungeonLevels = new();   // [F3/G11] playerId -> the levels each reached ACROSS the dungeon's three fights, accumulated so the prize offers one level-up card pick per level (solo carries them to the end). Reset per node (ClearNodeState).
 
     /// <summary>One player's own bazaar session at a bazaar node: the shelves it sees now, how many times it has rerolled, and whether it has bought this visit's potion (so a buy/reroll reconstructs identically on every computer, and a bought potion does not reappear on reroll).</summary>
-    private sealed class BazaarState { public required BazaarStock Stock { get; set; } public int Rerolls { get; set; } public bool PotionBought { get; set; } public int StashedBefore { get; init; } }
+    private sealed class BazaarState { public required BazaarStock Stock { get; set; } public int Rerolls { get; set; } public bool PotionBought { get; set; } public bool ManaPotionBought { get; set; } public int StashedBefore { get; init; } }
     private readonly Dictionary<int, string> _said = new();              // [task 7.8] playerId -> the words of their last deal here (RogueView.Said)
 
     /// <summary>Choosing a node / picking rewards, in a fight, or over.</summary>
@@ -103,10 +103,11 @@ public sealed class RogueSession
     /// every player walks the SAME map. Both the host and the guests call this with the same roster (read from the shared lobby state), so they build identical parties.
     /// </summary>
     /// <param name="cheatsOff">[task 5.5] The host's "Boss cheats" was off: every run of the party has <see cref="Run.CheatsOff"/>. The roster's computers all read it from the host's rules.</param>
+    /// <param name="manaOff">The same for the host's "Mana" (<see cref="Run.ManaOff"/>).</param>
     /// <param name="worn">The badge and the plate trims by school of each player (<see cref="LobbyPerson.Badge"/>, <see cref="LobbyPerson.Looks"/>), from the shared lobby: their seats in the fights show them.</param>
     public static RogueSession StartCoop(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0, bool cheatsOff = false,
         int floor = 1, IReadOnlyDictionary<int, RunUpgrades>? takes = null,
-        IReadOnlyDictionary<int, (string? Badge, IReadOnlyDictionary<string, string>? Looks)>? worn = null)
+        IReadOnlyDictionary<int, (string? Badge, IReadOnlyDictionary<string, string>? Looks)>? worn = null, bool manaOff = false)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(roster);
@@ -117,7 +118,7 @@ public sealed class RogueSession
         foreach (var (id, person, school) in roster)
         {
             string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
-            var run0 = RunBank.Fresh(seed, sch, floor, pack, cheatsOff, takes?.GetValueOrDefault(id));
+            var run0 = RunBank.Fresh(seed, sch, floor, pack, cheatsOff, manaOff, takes?.GetValueOrDefault(id));
             session._party.Add(new Member { Id = id, Person = person ?? "", Run = run0, Badge = worn?.GetValueOrDefault(id).Badge, Look = worn?.GetValueOrDefault(id).Looks?.GetValueOrDefault(sch) });
             // [F3/G1] Offer each player the deterministic start pack (RunRewards.StartPackOffer, seeded from the run seed), exactly as solo offers it at the run start. It is a flat pack
             // (IsPack, no kind choice); the party takes it like any reward through the Reward channel (RewardPackAll + destination, G13) before the first path vote. Null = the pack is empty.
@@ -190,6 +191,7 @@ public sealed class RogueSession
             Shop = _shop.TryGetValue(myId, out var shop) ? shop.Stock : null,
             Rerolls = _shop.TryGetValue(myId, out var shopR) ? shopR.Rerolls : 0,            // [F3/G5] the reroll count the screen reads instead of guessing
             PotionBought = _shop.TryGetValue(myId, out var shopP) && shopP.PotionBought,     // [F3/G3] true once this visit's potion was bought (the Shop's Potion is then null)
+            ManaPotionBought = _shop.TryGetValue(myId, out var shopM) && shopM.ManaPotionBought,
             Chest = _chest.TryGetValue(myId, out var chest) ? chest : null,
             Story = Phase == RoguePhase.AtNode && _atKind == EventKind.Mystery && _storySeed != 0 ? Stories.For(_storySeed) : null,
             StorySeed = _storySeed,
@@ -388,7 +390,7 @@ public sealed class RogueSession
         ArgumentNullException.ThrowIfNull(endHealth);
         if (_fighting is not { } node) return;
         StepResult Fled(Member m) => RunEvents.AfterDuel(m.Run, node, new DuelStep.DuelOver(Winner: 1, Rounds: 0, Fled: true) { Before = null!, After = null! }, 0, Array.Empty<long>(),
-            endHealth.TryGetValue(m.Id, out int left) ? left : null, manaLeft: endMana is not null && endMana.TryGetValue(m.Id, out int mana) ? mana : null);
+            endHealth.TryGetValue(m.Id, out int left) ? left : null, manaLeft: endMana is not null && endMana.TryGetValue(m.Id, out int mana) ? mana : null, pack: _pack);
 
         if (!partyWon && !fell && fled is { Count: > 0 })
         {
@@ -437,7 +439,7 @@ public sealed class RogueSession
             // solo AfterDuel, so a party of one stays byte-identical to solo and the node is finished on every player's run.
             int carried = end > 0 ? end : RunCoop.ReturnHealth(RunGear.MaxHealth(m.Run));
             var step = RunEvents.AfterDuel(m.Run, node, won, eventXp, enemyXp, carried, boon: null, levelUps: PoolLevelUps,
-                manaLeft: endMana is not null && endMana.TryGetValue(m.Id, out int mana) ? mana : null);
+                manaLeft: endMana is not null && endMana.TryGetValue(m.Id, out int mana) ? mana : null, pack: _pack);
             // [user 2026-12-21] The step scores as in a solo run (a dungeon once, for its last fight), on each player's own run.
             m.Run = _dungeonFight is >= 0 and < RunCoop.DungeonFightCount - 1 || _fledDungeon.Contains(m.Id) ? step.Run : RunBank.Scored(step, node);
             // A plain fight offers this player its own seeded reward offers (W7); a dungeon fight does not offer per-fight (its card reward is the dungeon prize after the last fight), matching solo.
@@ -529,7 +531,7 @@ public sealed class RogueSession
     /// <item>[F3/G4] <c>buy:&lt;tab&gt;:&lt;index&gt;</c> (<see cref="BazaarBuy"/>, tab ∈ school/universal/other/flat): buy the EXACT offer at that position of the shelf tab (reference match, so a card on two tabs
     ///   at two prices charges the clicked one). <c>buy:&lt;spellId&gt;</c> still works as a defensive id fallback (first flat match).</item>
     /// <item>[F3/G2] <c>buygear:&lt;gearId&gt;</c> (<see cref="BazaarBuyGear"/>): buy a gear piece off the shelf to the bag.</item>
-    /// <item>[F3/G3] <c>buypotion</c> (<see cref="BazaarBuyPotion"/>): buy this visit's full-heal potion (does not restock on reroll).</item>
+    /// <item>[F3/G3] <c>buypotion</c> (<see cref="BazaarBuyPotion"/>): buy this visit's health potion (does not restock on reroll). <c>buymana</c> (<see cref="BazaarBuyManaPotion"/>): the mana potion, the same.</item>
     /// <item>[F3/G6, task 7.1] <c>sellspell:&lt;pile&gt;:&lt;spellId&gt;</c> (<see cref="BazaarSellSpell"/>, pile a <see cref="SellTab"/> name: Collection, Treasure or MainDeck) / <c>sellgear:&lt;gearId&gt;</c>
     ///   (<see cref="BazaarSellGear"/>, a piece of the bag) / <c>sellworn:&lt;gearId&gt;</c> (<see cref="BazaarSellWorn"/>, a worn piece) / <c>sellwear:&lt;gearId&gt;</c>
     ///   (<see cref="BazaarSellWear"/>, the same with the Equip tick on: the best piece of the bag takes its place): sold at a bazaar only, as solo sells it.</item>
@@ -537,7 +539,7 @@ public sealed class RogueSession
     /// </list>
     /// A pick the shelves/pack/state does not know, or one refused (too little gold, not on the shelves), changes nothing — exactly as the solo bazaar refuses it.
     /// </summary>
-    public const string BazaarBuy = "buy:", BazaarReroll = "reroll", BazaarBuyGear = "buygear:", BazaarBuyPotion = "buypotion",
+    public const string BazaarBuy = "buy:", BazaarReroll = "reroll", BazaarBuyGear = "buygear:", BazaarBuyPotion = "buypotion", BazaarBuyManaPotion = "buymana",
         BazaarSellSpell = "sellspell:", BazaarSellGear = "sellgear:", BazaarCombine = "combine:", BazaarSellWorn = "sellworn:", BazaarSellWear = "sellwear:";
 
     /// <summary>[task 7.8] What solo's bazaar has too: <c>weargear:&lt;gearId&gt;</c> buys a piece with the Equip tick on, <c>swapgear:&lt;gearId&gt;</c> buys it, puts it on and sells the piece it replaces
@@ -881,7 +883,7 @@ public sealed class RogueSession
             if (!deal.Ok) return;
             m.Run = deal.Run;
             shop.Rerolls++;
-            shop.Stock = Bazaar.Stock(m.Run, node, _pack, shop.Rerolls, potionBought: shop.PotionBought);   // [F3/G3] a bought potion does not restock on reroll
+            shop.Stock = Bazaar.Stock(m.Run, node, _pack, shop.Rerolls, potionBought: shop.PotionBought, manaPotionBought: shop.ManaPotionBought);   // [F3/G3] a bought potion does not restock on reroll
         }
         else if (picked == BazaarBuyPotion)
         {
@@ -890,6 +892,15 @@ public sealed class RogueSession
             if (!deal.Ok) return;
             m.Run = deal.Run;
             shop.PotionBought = true;
+            if (deal.Stock is { } left) shop.Stock = left;
+        }
+        else if (picked == BazaarBuyManaPotion)
+        {
+            var deal = Bazaar.BuyManaPotion(m.Run, shop.Stock);
+            Say(deal, RunWords.ManaPotionDrunk);
+            if (!deal.Ok) return;
+            m.Run = deal.Run;
+            shop.ManaPotionBought = true;
             if (deal.Stock is { } left) shop.Stock = left;
         }
         else if (picked.StartsWith(BazaarBuyGear, StringComparison.Ordinal))

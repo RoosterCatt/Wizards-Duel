@@ -87,7 +87,7 @@ public static class RunDuels
         var sideA = new List<SeatPlan> { new(run.School, "") { Deck = Runs.DeckForPack(run, pack), Level = run.Level, StartHealth = run.Health, StartMana = run.Mana, GearIds = RunGear.WornIds(run, pack), ItemCardsOff = RunGear.ItemsOff(run), ExtraGear = BoonGear(run, playerBoon) } };
         // [P1 note 3] The boss and its elite field only cards at or below the node level (their own boss spells excepted): the boss node is always above level 1, so never exempt.
         var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level, ReshuffleWhenEmpty = true }).ToList();     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
-        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, BossCheats = !run.CheatsOff };
+        var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, BossCheats = !run.CheatsOff, NoMana = run.ManaOff };
         // The boss is the first seat; every seat beside it is an elite.
         return Helped(new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), run, node, ""), seats.Select((_, i) => i > 0).ToArray()), run.Arc, pack);
     }
@@ -132,7 +132,7 @@ public static class RunDuels
         var (sideB, elite) = EnemySeats(run, node, pack, enemies, eliteChance, format, stage, enemyLevel, kind);
 
         // The sandbox is left at its defaults on purpose: Stats null, FastPvP false, PetPlaces false.
-        var plan = new DuelPlan(format, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
+        var plan = new DuelPlan(format, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level, NoMana = run.ManaOff };
         // Random decks for the computers only (enemies, and teammates of a team duel): the player's seat has a person, and "no" keeps it as the run has it.
         // The plain wizards of a PvP event (a PvPDuel node, a question mark's PvP wizard) hold only cards up to the event's level (P1 note 2); PvE enemies are dealt as before.
         return Helped(new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), run, node, stage), elite), run.Arc, pack);

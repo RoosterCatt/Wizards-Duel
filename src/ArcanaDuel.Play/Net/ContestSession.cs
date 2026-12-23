@@ -86,10 +86,11 @@ public sealed class ContestSession
     /// run is built from the ONE shared seed on <paramref name="floor"/> with what they bought (<paramref name="takes"/>, <see cref="RunBank.Fresh"/>), so everyone walks the SAME map, with the PvP rooms of a competitive run (<see cref="RunContest.WithPvPRooms"/>). Both host and guests call this with the same roster.
     /// </summary>
     /// <param name="cheatsOff">[task 5.5] The host's "Boss cheats" was off: every player's run has <see cref="Run.CheatsOff"/>.</param>
+    /// <param name="manaOff">The host's "Mana" was off: <see cref="Run.ManaOff"/>, the rounds against each other too.</param>
     /// <param name="worn">The badge and the plate trims by school of each player (<see cref="LobbyPerson.Badge"/>, <see cref="LobbyPerson.Looks"/>), from the shared lobby: their seats in the fights show them.</param>
     public static ContestSession StartContest(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0, bool cheatsOff = false,
         int floor = 1, IReadOnlyDictionary<int, RunUpgrades>? takes = null,
-        IReadOnlyDictionary<int, (string? Badge, IReadOnlyDictionary<string, string>? Looks)>? worn = null)
+        IReadOnlyDictionary<int, (string? Badge, IReadOnlyDictionary<string, string>? Looks)>? worn = null, bool manaOff = false)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(roster);
@@ -100,7 +101,7 @@ public sealed class ContestSession
         foreach (var (id, person, school) in roster)
         {
             string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
-            session._party.Add(new Member { Id = id, Person = person ?? "", Run = RunContest.WithPvPRooms(RunBank.Fresh(seed, sch, floor, pack, cheatsOff, takes?.GetValueOrDefault(id))), Badge = worn?.GetValueOrDefault(id).Badge, Look = worn?.GetValueOrDefault(id).Looks?.GetValueOrDefault(sch) });
+            session._party.Add(new Member { Id = id, Person = person ?? "", Run = RunContest.WithPvPRooms(RunBank.Fresh(seed, sch, floor, pack, cheatsOff, manaOff, takes?.GetValueOrDefault(id))), Badge = worn?.GetValueOrDefault(id).Badge, Look = worn?.GetValueOrDefault(id).Looks?.GetValueOrDefault(sch) });
         }
         return session;
     }
@@ -321,7 +322,7 @@ public sealed class ContestSession
     {
         int seed = RunSeeds.For(Seed, _round, PairKey(a.Id, b.Id), "pvp-duel");
         int level = Math.Max(a.Run.Level, b.Run.Level);
-        var plan = new DuelPlan(DuelFormat.PvPAlternating, seed, new[] { SeatOf(a) }, new[] { SeatOf(b) }) { Level = level };
+        var plan = new DuelPlan(DuelFormat.PvPAlternating, seed, new[] { SeatOf(a) }, new[] { SeatOf(b) }) { Level = level, NoMana = a.Run.ManaOff };
         // Deal a ready-made deck to a human with no deck of their own (kept: "no" seat is random-school); the PvP level cap fields the fight's level, as a run PvP fight does.
         return DuelSetup.DealRandomDecks(_pack, plan, Array.Empty<Deck>(), _ => false, level);
     }
@@ -331,7 +332,7 @@ public sealed class ContestSession
     {
         int seed = RunSeeds.For(Seed, _round, a.Id, "pvp-computer");
         int level = a.Run.Level;
-        var plan = new DuelPlan(DuelFormat.PvPAlternating, seed, new[] { SeatOf(a) }, new[] { new SeatPlan(null) }) { Level = level };
+        var plan = new DuelPlan(DuelFormat.PvPAlternating, seed, new[] { SeatOf(a) }, new[] { new SeatPlan(null) }) { Level = level, NoMana = a.Run.ManaOff };
         // The computer opponent (team 1 seat 0) gets a random school and deck, capped to the fight's level like any PvP wizard.
         return DuelSetup.DealRandomDecks(_pack, plan, Array.Empty<Deck>(), s => s == new Seat(1, 0), level);
     }

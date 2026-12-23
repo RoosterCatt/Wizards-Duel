@@ -164,7 +164,7 @@ public sealed partial class AppRouter
             string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
             upgrades = page.Upgrades;
             var fresh = Runs.New(seed, actualSchool, floor, RunPack);
-            run = fresh with { Gold = fresh.Gold + upgrades.Gold, CheatsOff = !settings.Rules.BossCheats };     // [task 5.5] the run keeps what it starts with
+            run = fresh with { Gold = fresh.Gold + upgrades.Gold, CheatsOff = !settings.Rules.BossCheats, ManaOff = !settings.Rules.RunMana };     // [task 5.5] the run keeps what it starts with
             ShowStartGear();
         };
         Show(page);
@@ -328,7 +328,7 @@ public sealed partial class AppRouter
             if (ended) return;
             ended = true;
             runFlee = null;
-            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.HealthLeft, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn, over.After.Player.ManaLeft));
+            done(RunEvents.AfterDuel(current(), node, over, Runs.EventXp(node), Runs.EnemyXp(pack, plan), over.After.Player.HealthLeft, boon, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn, over.After.Player.ManaLeft, pack));
         }
         screen.StepBegun += step => { if (step is DuelStep.DuelOver over) seen = over; };
         screen.Ended += End;

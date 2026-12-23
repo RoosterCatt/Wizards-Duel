@@ -282,7 +282,7 @@ internal static class RogueScreens
             bar.Children.Add(new Border { Background = Theme.Brush(Palette.FeltDeep), CornerRadius = new CornerRadius(4) });
             bar.Children.Add(new Border { Background = Theme.Brush(m.Down ? "#8a4a4a" : "#5fae5a"), CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, (width - 60) * share) });
             words.Children.Add(bar);
-            string state = m.Left ? "Left: the computer plays" : m.Down ? "Knocked out: back after the next win" : $"Health {m.Health} of {m.MaxHealth}\nMana {m.Mana} of {m.MaxMana}, {m.Gold} gold";
+            string state = m.Left ? "Left: the computer plays" : m.Down ? "Knocked out: back after the next win" : $"Health {m.Health} of {m.MaxHealth}\n{(m.MaxMana > 0 ? $"Mana {m.Mana} of {m.MaxMana}, " : "")}{m.Gold} gold";
             words.Children.Add(PageParts.Text(state, 12, m.Down ? PageParts.Bad : PageParts.Quiet, 0));
             line.Children.Add(words);
             var plate = Plate(line, m.Id == myId, m.Down || m.Left ? 0.8 : 1);
@@ -765,8 +765,15 @@ internal static class RogueScreens
                 {
                     var buyPotion = PageParts.Button(RunWords.PotionButton(potion), "BazaarPotion", () => lobby.BuyPotion());
                     buyPotion.Margin = new Thickness(0, 0, 14, 0);
-                    buyPotion.SetReason(view.Me.Gold >= potion ? null : $"The potion costs {potion} gold.");
+                    buyPotion.SetReason(view.Me.Gold >= potion ? null : $"The health potion costs {potion} gold.");
                     actions.Children.Add(buyPotion);
+                }
+                if (shop.ManaPotion is int manaPotion && !view.ManaPotionBought)
+                {
+                    var buyMana = PageParts.Button(RunWords.ManaPotionButton(manaPotion), "BazaarManaPotion", () => lobby.BuyManaPotion());
+                    buyMana.Margin = new Thickness(0, 0, 14, 0);
+                    buyMana.SetReason(view.Me.Gold >= manaPotion ? null : $"The mana potion costs {manaPotion} gold.");
+                    actions.Children.Add(buyMana);
                 }
                 int rerollPrice = Bazaar.RerollPrice(view.Rerolls);
                 var reroll = PageParts.Button($"Reroll the shelves ({rerollPrice} gold)", "RerollShelves", () => lobby.RerollShop());
@@ -854,7 +861,7 @@ internal static class RogueScreens
                     }
                     marks.Add(MarkFire);
                     MarkFire();
-                    stack.Children.Add(FireOption("Rest", RunWords.RestLead,
+                    stack.Children.Add(FireOption("Rest", RunWords.RestLead(view.Me),
                         RunWords.RestGives(view.Me, rested, pack), restButton));
                     // Who has strengthened reads what that choice gave no more: the run is past it.
                     stack.Children.Add(FireOption("Strengthen", RunWords.StrengthenLead, ui.CampChoice is null ? RunWords.StrengthenGives(view.Me, view.Node!, levelUps) : null, trainButton));

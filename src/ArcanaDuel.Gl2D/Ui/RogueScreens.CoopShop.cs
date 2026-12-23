@@ -43,8 +43,15 @@ internal static partial class RogueScreens
         {
             var drink = key("BuyPotion", PageParts.Button(RunWords.PotionButton(potion), lobby.BuyPotion));
             drink.Margin = new Thickness(0, 0, 10, 6);
-            drink.SetReason(me.Gold >= potion ? null : $"The potion costs {potion} gold.");
+            drink.SetReason(me.Gold >= potion ? null : $"The health potion costs {potion} gold.");
             bar.Children.Add(drink);
+        }
+        if (shop.ManaPotion is int manaPotion && !view.ManaPotionBought)
+        {
+            var drinkMana = key("BuyManaPotion", PageParts.Button(RunWords.ManaPotionButton(manaPotion), lobby.BuyManaPotion));
+            drinkMana.Margin = new Thickness(0, 0, 10, 6);
+            drinkMana.SetReason(me.Gold >= manaPotion ? null : $"The mana potion costs {manaPotion} gold.");
+            bar.Children.Add(drinkMana);
         }
         // [F3/G5] A reroll costs 20 gold more each time; the count is the view's own (Play counts the rerolls that really happened).
         int rerollPrice = Bazaar.RerollPrice(view.Rerolls);
@@ -276,7 +283,7 @@ internal static partial class RogueScreens
             };
         }
         var options = new WrapPanel();
-        options.Children.Add(Option("Rest", RunWords.RestLead, numbers, Choice("CampRest", "Rest", strengthen: false, primary: true)));
+        options.Children.Add(Option("Rest", RunWords.RestLead(me), numbers, Choice("CampRest", "Rest", strengthen: false, primary: true)));
         options.Children.Add(Option("Strengthen", RunWords.StrengthenLead, reach, Choice("CampStrengthen", "Strengthen", strengthen: true, primary: false)));
         stack.Children.Add(options);
         stack.Children.Add(RunParts.Board(CombineBoard(view, lobby, pack, state, redraw, key), new Thickness(0, 6, 0, 0)));      // combining is free and does not use up the fire's choice

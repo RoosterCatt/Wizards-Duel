@@ -327,7 +327,7 @@ internal static class DuelSetup
                 var seatDeck = seats[i].Deck;
                 if (seatDeck is not null && seats[i].Person is null && seats[i].Difficulty == Difficulty.Hard && ShippedCounterKitSize > 0)
                     seatDeck = HardCounterKit.Apply(pack, seatDeck, school, plan.Format, seatLevel, ShippedCounterKitSize);
-                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seatDeck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff);
+                var c = MakeWizard(pack, school, plan.Format, seatLevel, seats.Count, enemies, seatDeck, pick, Given[nameIdx++ % Given.Length], warnings, plan.Stats ?? Default, exact, gear, seats[i].ItemCardsOff, plan.NoMana);
                 Ease(c, seats[i]);
                 if (seats[i].StartHealth is int hp) c.StartAt(hp);
                 if (seats[i].StartMana is int mana) c.StartManaAt(mana);
@@ -446,7 +446,7 @@ internal static class DuelSetup
         gear.SelectMany(g => g.ItemCards.Where(ic => off is not { Count: > 0 } || !off.Contains(Roguelike.RunGear.ItemKey(g.Id, ic.SpellId))))
             .SelectMany(ic => Enumerable.Repeat(pack.Spell(ic.SpellId), ic.Copies)).ToArray();
 
-    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats, WizardLevels.LevelStats? exact = null, IReadOnlyList<Gear>? gear = null, IReadOnlyCollection<string>? itemsOff = null)
+    private static Combatant MakeWizard(ContentPack pack, string school, DuelFormat format, int level, int side, int enemies, Deck? chosen, Random pick, string given, List<string> warnings, WizardStats stats, WizardLevels.LevelStats? exact = null, IReadOnlyList<Gear>? gear = null, IReadOnlyCollection<string>? itemsOff = null, bool noMana = false)
     {
         gear ??= Array.Empty<Gear>();
         var items = ItemCardsOf(pack, gear, itemsOff);
@@ -462,7 +462,7 @@ internal static class DuelSetup
             {
                 Deck = deck, Level = level, BaseMaxHealth = exact?.Health ?? WizardLevels.Health(school, level), BasePowerPipChance = exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
                 Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(realPiles.MainCount - items.Count), FirstPipSchool = firstPip ?? PipSchoolFor(school, Expand(pack, deck.Cards)),
-                BaseShadowRating = WizardLevels.ShadowRating(level), BaseMana = WizardLevels.Mana(level),
+                BaseShadowRating = WizardLevels.ShadowRating(level), BaseMana = noMana ? null : WizardLevels.Mana(level),
             });
             // Worn gear joins the character's own (C7); none leaves the build as it was.
             if (gear.Count > 0) real = real with { Gear = real.Gear.Concat(gear).ToArray() };
@@ -480,7 +480,7 @@ internal static class DuelSetup
             {
                 Level = level, BaseMaxHealth = exact?.Health ?? WizardLevels.Health(school, level), BasePowerPipChance = exact?.PowerPipChance ?? WizardLevels.PowerPipChance(level),
                 Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount - items.Count), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
-                BaseShadowRating = WizardLevels.ShadowRating(level), BaseMana = WizardLevels.Mana(level), Gear = gear,
+                BaseShadowRating = WizardLevels.ShadowRating(level), BaseMana = noMana ? null : WizardLevels.Mana(level), Gear = gear,
             }).Build(piles);
         var bare = new Combatant(
             name,
@@ -493,7 +493,7 @@ internal static class DuelSetup
             Level = level, Archmastery = exact?.Archmastery ?? WizardLevels.Archmastery(level), DeckFullness = Fullness(piles.MainCount), FirstPipSchool = firstPip ?? PipSchoolFor(school, main),
             ShadowRating = WizardLevels.ShadowRating(level),
         };
-        bare.GiveMana(WizardLevels.Mana(level));
+        if (!noMana) bare.GiveMana(WizardLevels.Mana(level));
         return bare;
     }
 

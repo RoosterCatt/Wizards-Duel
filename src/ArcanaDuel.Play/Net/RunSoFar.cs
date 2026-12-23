@@ -8,6 +8,8 @@ namespace ArcanaDuel.Play.Net;
 /// stands (<see cref="Contest"/>): there the players report whole runs, so the way to it would be long.</summary>
 internal sealed record RunSoFar(int Run, int Seed, RoguelikeMode Mode, bool CheatsOff, IReadOnlyList<RunPlayer> Players)
 {
+    /// <summary>[user 2026-12-22] The host's "Mana" was off.</summary>
+    public bool ManaOff { get; init; }
     /// <summary>A resumed run: the saved run of each player it started with.</summary>
     public IReadOnlyList<NetMessage.RogueSave>? Saves { get; init; }
     public IReadOnlyList<NetMessage>? Past { get; init; }
@@ -23,7 +25,7 @@ internal sealed record RunSoFar(int Run, int Seed, RoguelikeMode Mode, bool Chea
 
     public RogueSession Coop(ContentPack pack)
     {
-        var session = RogueSession.StartCoop(Run, Seed, pack, Roster, hostId: 0, CheatsOff, Floor, Takes, Worn);
+        var session = RogueSession.StartCoop(Run, Seed, pack, Roster, hostId: 0, CheatsOff, Floor, Takes, Worn, ManaOff);
         if (Saves is { Count: > 0 }) session.RestoreRuns(Saves.ToDictionary(s => s.Player, s => s.Run));
         foreach (var said in Past ?? Array.Empty<NetMessage>()) session.Redo(said);
         return session;
@@ -31,7 +33,7 @@ internal sealed record RunSoFar(int Run, int Seed, RoguelikeMode Mode, bool Chea
 
     public ContestSession Competitive(ContentPack pack)
     {
-        var session = ContestSession.StartContest(Run, Seed, pack, Roster, hostId: 0, CheatsOff, Floor, Takes, Worn);
+        var session = ContestSession.StartContest(Run, Seed, pack, Roster, hostId: 0, CheatsOff, Floor, Takes, Worn, ManaOff);
         if (Saves is { Count: > 0 }) session.RestoreRuns(Saves.ToDictionary(s => s.Player, s => s.Run));
         if (Contest is { } now) session.Take(now);
         return session;

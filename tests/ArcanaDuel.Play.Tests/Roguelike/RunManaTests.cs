@@ -218,15 +218,15 @@ public sealed class RunManaTests : IDisposable
     }
 
     [Fact]
-    public void The_potion_fills_it_also_for_a_wizard_who_is_not_hurt()
+    public void The_mana_potion_fills_it_also_for_a_wizard_who_is_not_hurt()
     {
         var run = Hero(mana: 3) with { Gold = 1000 };
         run = run with { Health = RunGear.MaxHealth(run) };
-        var deal = Bazaar.BuyPotion(run, Bazaar.Stock(run, Fx.Node(10, EventKind.Bazaar), Pack));
+        var deal = Bazaar.BuyManaPotion(run, Bazaar.Stock(run, Fx.Node(10, EventKind.Bazaar), Pack));
         Assert.True(deal.Ok);
         Assert.Null(deal.Run.Mana);
         var poor = run with { Gold = 0 };
-        Assert.Equal(3, Bazaar.BuyPotion(poor, Bazaar.Stock(poor, Fx.Node(10, EventKind.Bazaar), Pack)).Run.Mana);
+        Assert.Equal(3, Bazaar.BuyManaPotion(poor, Bazaar.Stock(poor, Fx.Node(10, EventKind.Bazaar), Pack)).Run.Mana);
     }
 
     [Fact]
@@ -253,28 +253,27 @@ public sealed class RunManaTests : IDisposable
     }
 
     [Fact]
-    public void Putting_a_piece_on_leaves_the_number_and_full_stays_full()
+    public void Putting_a_piece_on_keeps_the_percent_and_full_stays_full()
     {
         var run = On(Holding(Hero(mana: 12), "t.hat40"), "t.hat40");
-        Assert.Equal((12, 74), (RunGear.ManaOf(run, Pack), RunGear.MaxMana(run, Pack)));
+        Assert.Equal((26, 74), (RunGear.ManaOf(run, Pack), RunGear.MaxMana(run, Pack)));       // 12 of 34 is 26.1 of 74
         var full = On(Holding(Hero(), "t.hat40"), "t.hat40");
         Assert.Equal((null, 74), (full.Mana, RunGear.ManaOf(full, Pack)));
     }
 
     [Fact]
-    public void Taking_off_or_swapping_cuts_to_the_new_most_and_off_and_on_never_gives_any()
+    public void Taking_off_or_swapping_keeps_the_percent_and_off_and_on_never_gives_any()
     {
         var worn = Hero(mana: 60) with { GearWorn = new[] { "t.hat40" }, GearBag = new[] { "t.hat10", "t.hat90" } };
         var off = Off(worn, "t.hat40");
-        Assert.Equal(34, off.Mana);
-        Assert.Equal(34, RunGear.ManaOf(On(off, "t.hat40"), Pack));            // 34 of 74, not "full"
-        Assert.Equal(44, On(worn, "t.hat10").Mana);                            // swapped for a smaller one
-        Assert.Equal(60, On(worn, "t.hat90").Mana);                            // and for a bigger one
+        Assert.Equal(27, off.Mana);                                            // 60 of 74 is 27.6 of 34
+        Assert.Equal(60, RunGear.ManaOf(On(off, "t.hat40"), Pack));
+        Assert.Equal(35, On(worn, "t.hat10").Mana);                            // swapped for a smaller one: 35.7 of 44
+        Assert.Equal(100, On(worn, "t.hat90").Mana);                           // and for a bigger one: 100.5 of 124
         Assert.Equal(20, On(Off(worn with { Mana = 20 }, "t.hat40"), "t.hat40").Mana);
 
-        // Off to the very most of the bare wizard, then a fight without spending, then on again: still no gift.
-        var fought = After(off, Over(0), Seated(RunDuels.Duel(off, Fx.Node(10), Pack).Plan).Mana is 34 ? null : 34).Run;
-        Assert.Equal(34, RunGear.ManaOf(On(fought, "t.hat40"), Pack));
+        // A fight without the piece, 20 of 34 left, then on again: 43 of 74 (43.5), counted from what is left now.
+        Assert.Equal(43, RunGear.ManaOf(On(After(off, Over(0), 20).Run, "t.hat40"), Pack));
     }
 
     // ---- 7: co-op ----
@@ -294,9 +293,9 @@ public sealed class RunManaTests : IDisposable
     {
         var s = AtFight();
         s.ApplyFightResult(true, new Dictionary<int, int> { [0] = 300, [1] = 0 }, new Dictionary<int, int> { [0] = 0, [1] = 4 });
-        // Level 1 has 15; the fight may bring a level, which adds the chart's difference.
-        Assert.Equal(WizardLevels.Mana(s.RunOf(0).Level) - 15, s.RunOf(0).Mana);
-        Assert.Equal(4 + WizardLevels.Mana(s.RunOf(1).Level) - 15, s.RunOf(1).Mana);
+        // Level 1 has 15, 1 of them comes back (5% is 0.75); the fight may bring a level, which adds the chart's difference.
+        Assert.Equal(1 + WizardLevels.Mana(s.RunOf(0).Level) - 15, s.RunOf(0).Mana);
+        Assert.Equal(5 + WizardLevels.Mana(s.RunOf(1).Level) - 15, s.RunOf(1).Mana);
         var party = s.ViewFor(0).Party;
         Assert.Equal((s.RunOf(1).Mana, RunGear.MaxMana(s.RunOf(1), Pack)), (party[1].Mana, party[1].MaxMana));
 
@@ -362,10 +361,11 @@ public sealed class RunManaTests : IDisposable
         Assert.Equal("Your mana is back to 34.", Says(Hero(mana: 3) with { Health = most }));
         Assert.Equal("You are not hurt: it changes nothing.", Says(Hero() with { Health = most }));
         Assert.Equal("You are not hurt: it changes nothing.", Says(Hero(mana: 34) with { Health = most }));
-        Assert.Contains("all your mana", RunWords.RestLead);
+        Assert.Contains("all your mana", RunWords.RestLead(Hero()));
         Assert.Equal("Mana 3 of 34", RunWords.Mana(Hero(mana: 3), Pack));
-        Assert.Contains("mana", RunWords.PotionButton(70));
-        Assert.Contains("mana", RunWords.PotionDrunk);
+        Assert.Equal(("Health potion (70 gold)", "Mana potion (35 gold)"), (RunWords.PotionButton(70), RunWords.ManaPotionButton(35)));
+        Assert.Contains("health", RunWords.PotionDrunk);
+        Assert.Contains("mana", RunWords.ManaPotionDrunk);
     }
 
     [Fact]

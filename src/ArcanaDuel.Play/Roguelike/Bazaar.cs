@@ -12,7 +12,7 @@ public sealed record GearSale(string Id, int Price);
 /// <summary>
 /// What a bazaar sells. <see cref="Spells"/> and <see cref="Gear"/> are the FLAT view kept for back-compat (today's single mixed list of up to <see cref="Bazaar.SpellSlots"/> spells; the gear
 /// ids, which is <see cref="GearRow1"/> then <see cref="GearRow2"/> then <see cref="GearDiscount"/>). The price of a gear id is in <see cref="GearOffers"/> (a discount piece costs less).
-/// <see cref="Potion"/> (P1 note 8): the price of the full-restore potion on the shelves, or null when there is none (already bought this visit).
+/// <see cref="Potion"/> (P1 note 8) and <see cref="ManaPotion"/>: the prices of the two potions on the shelves, or null when there is none (already bought this visit).
 /// <para>[E4a-tabs] WITH a pool file the spells are split into three tabs — <see cref="SchoolSpells"/>, <see cref="UniversalSpells"/>, <see cref="OtherSpells"/> — and <see cref="Spells"/> is
 /// their concatenation (school, then universal, then other). WITHOUT a file the three tab lists are empty and only <see cref="Spells"/> is filled (no tab split).</para>
 /// </summary>
@@ -20,6 +20,9 @@ public sealed record BazaarStock(IReadOnlyList<BazaarOffer> Spells, IReadOnlyLis
 {
     /// <summary>[P1 note 8] The price of the one full-health potion on the shelves (<see cref="Bazaar.PotionPrice"/>), or null when it is not offered (already bought this visit).</summary>
     public int? Potion { get; init; }
+
+    /// <summary>[user 2026-12-22] The same for the mana potion (<see cref="Bazaar.ManaPotionPrice"/>); null too in a run without mana (<see cref="Run.ManaOff"/>).</summary>
+    public int? ManaPotion { get; init; }
 
     /// <summary>[E4a-tabs] The player's own school bazaar tab (empty with no file).</summary>
     public IReadOnlyList<BazaarOffer> SchoolSpells { get; init; } = Array.Empty<BazaarOffer>();
@@ -70,12 +73,6 @@ public static class Bazaar
     /// <summary>[user 2026-12-10, formula A] What each level of a spell adds to its base price.</summary>
     public const int PricePerLevel = 2;
 
-    /// <summary>[ours, P1 note 8] The base B of the potion price: this plus <see cref="PotionPerLevel"/> x level. Kept at the old bazaar base (10 + 5 x level) when spells got cheaper (2026-12-10).</summary>
-    public const int PotionBase = 10;
-
-    /// <summary>[ours, P1 note 8] What each level adds to the potion's base B.</summary>
-    public const int PotionPerLevel = 5;
-
     /// <summary>[ours] The first reroll costs this; each one after it this much more.</summary>
     public const int RerollStep = 20;
 
@@ -88,11 +85,14 @@ public static class Bazaar
     /// <summary>[ours] Arriving heals this share of the maximum health.</summary>
     public const decimal ArriveHeal = 0.20m;
 
-    /// <summary>[ours, P1 note 8, user 2026-12-09] The full-restore potion costs this many times its base B (= <see cref="PotionBase"/> + <see cref="PotionPerLevel"/> x level = 10 + 5 x level), so 2B = 20 + 10 x level.</summary>
-    public const int PotionPriceFactor = 2;
+    /// <summary>[ours, user 2026-12-22] The health potion costs 40 + 2 x level, the mana potion half of that.</summary>
+    public const int PotionBase = 40, PotionPerLevel = 2, ManaPotionBase = 20, ManaPotionPerLevel = 1;
 
-    /// <summary>[P1 note 8] What the full-health potion costs at this run level: <see cref="PotionPriceFactor"/> x B = 20 + 10 x level.</summary>
-    public static int PotionPrice(int level) => PotionPriceFactor * (PotionBase + PotionPerLevel * level);
+    /// <summary>What the potion for all the health costs at this run level.</summary>
+    public static int PotionPrice(int level) => PotionBase + PotionPerLevel * level;
+
+    /// <summary>What the potion for all the mana costs at this run level.</summary>
+    public static int ManaPotionPrice(int level) => ManaPotionBase + ManaPotionPerLevel * level;
 
     /// <summary>[user 2026-12-10] On top of the base price: this for a spell that hits all enemies, this again for one with a trap or a blade. Both apply always (even with no file).
     /// [E4a] The old Universal +10 / +5 surcharges are GONE: the per-tab factor (<see cref="RunPools.TabFactor"/>) now does that differentiation (school x1.0, universal x1.25, other x1.5).</summary>
@@ -199,9 +199,9 @@ public static class Bazaar
     /// What the bazaar at this node sells after <paramref name="rerollsHere"/> rerolls (0 = the first stock). The roll is of the node and the reroll
     /// count, so a reload shows the same shelves and each reroll shows new ones. Up to <see cref="SpellSlots"/> different spells; fewer if there are fewer to sell.
     /// The full-health potion (P1 note 8) is on the shelves once a visit: present unless <paramref name="potionBought"/> (the screen passes true after buying it, so a reroll
-    /// does not restock it); its price is <see cref="PotionPrice"/> of the run's level.
+    /// does not restock it); its price is <see cref="PotionPrice"/> of the run's level. The mana potion is the same with <paramref name="manaPotionBought"/>.
     /// </summary>
-    public static BazaarStock Stock(Run run, MapNode node, ContentPack pack, int rerollsHere = 0, bool potionBought = false, Boon? boon = null)
+    public static BazaarStock Stock(Run run, MapNode node, ContentPack pack, int rerollsHere = 0, bool potionBought = false, Boon? boon = null, bool manaPotionBought = false)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -234,7 +234,7 @@ public static class Bazaar
         }
         stock = stock with
         {
-            Potion = potionBought ? null : PotionPrice(run.Level),
+            Potion = potionBought ? null : PotionPrice(run.Level), ManaPotion = manaPotionBought || run.ManaOff ? null : ManaPotionPrice(run.Level),
             GearRow1 = shelf.Row1, GearRow2 = shelf.Row2, GearDiscount = shelf.Discount, GearOffers = gearOffers,
         };
         // [E9, P5b] A bazaar boon (G11 Friendly Merchant -20%, B9 Price Gouger +20%) scales the SPELL prices of the shelves (the rule W1 put on SpellPrice/EntryPrice, applied where the shelves
@@ -394,7 +394,7 @@ public static class Bazaar
     /// <summary>
     /// [P1 note 8] Buy the full-health potion of the shelves: it has to be on them (<see cref="BazaarStock.Potion"/> not null) and the price (<see cref="PotionPrice"/> of the run's
     /// level) is the shelf's. Refused: no potion on these shelves (already bought this visit); gold less than the price. On success the price leaves <see cref="Run.Gold"/>, the health
-    /// goes to the maximum (<see cref="RunGear.MaxHealth"/>) and so does the mana, and <see cref="Deal.Stock"/> is the shelves without the potion (one per visit). The caller saves the run.
+    /// goes to the maximum (<see cref="RunGear.MaxHealth"/>), and <see cref="Deal.Stock"/> is the shelves without the potion (one per visit). The caller saves the run.
     /// </summary>
     public static Deal BuyPotion(Run run, BazaarStock stock)
     {
@@ -402,8 +402,18 @@ public static class Bazaar
         ArgumentNullException.ThrowIfNull(stock);
         if (stock.Potion is not int price) return new Deal(run, false, "There is no potion on these shelves.") { Stock = stock };
         if (run.Gold < price) return new Deal(run, false, $"The potion costs {price} gold and you have {run.Gold}.") { Stock = stock };
-        var healed = run with { Gold = run.Gold - price, Health = RunGear.MaxHealth(run), Mana = null };
+        var healed = run with { Gold = run.Gold - price, Health = RunGear.MaxHealth(run) };
         return new Deal(healed, true, null) { Stock = stock with { Potion = null } };
+    }
+
+    /// <summary>[user 2026-12-22] The same for the mana potion: all the mana, and no health.</summary>
+    public static Deal BuyManaPotion(Run run, BazaarStock stock)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(stock);
+        if (stock.ManaPotion is not int price) return new Deal(run, false, "There is no mana potion on these shelves.") { Stock = stock };
+        if (run.Gold < price) return new Deal(run, false, $"The mana potion costs {price} gold and you have {run.Gold}.") { Stock = stock };
+        return new Deal(run with { Gold = run.Gold - price, Mana = null }, true, null) { Stock = stock with { ManaPotion = null } };
     }
 
     /// <summary>The price the shelves ask for a piece of gear: its offer's own (a discount piece [E4c] is cheaper), else the full <see cref="RunGear.Price"/>.</summary>

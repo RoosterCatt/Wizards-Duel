@@ -207,7 +207,7 @@ internal static class RunParts
         });
         stack.Children.Add(bar);
         stack.Children.Add(PageParts.Text($"Health {run.Health} of {max}", 19, Palette.Paper, 2));
-        stack.Children.Add(PageParts.Text(mana, 19, Palette.Paper, 2));
+        if (mana.Length > 0) stack.Children.Add(PageParts.Text(mana, 19, Palette.Paper, 2));
         stack.Children.Add(PageParts.Text($"{run.Gold} gold", 21, Palette.Gold, 0, bold: true));
         return stack;
     }
@@ -400,12 +400,13 @@ internal static class RunParts
     }
 
     /// <summary>"Level 12, health 500 of 600, mana 80 of 120, 40 gold".</summary>
-    public static string Standing(RogueRun run, ContentPack? pack) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {SmallMana(run, pack)}, {run.Gold} gold";
+    public static string Standing(RogueRun run, ContentPack? pack) => $"Level {run.Level}, health {run.Health} of {MaxHealth(run)}, {SmallMana(run, pack)}{run.Gold} gold";
 
     /// <summary>"Mana 80 of 120"; without a pack the gear of the card file counts.</summary>
     public static string Mana(RogueRun run, ContentPack? pack) => RunWords.Mana(run, pack ?? SampleContent.StarterPack);
     /// <summary>The same in the middle of a line.</summary>
-    public static string SmallMana(RogueRun run, ContentPack? pack) => "m" + Mana(run, pack)[1..];
+    /// <summary>"mana 80 of 120, " in a list; "" in a run without mana.</summary>
+    public static string SmallMana(RogueRun run, ContentPack? pack) => run.ManaOff ? "" : $"m{Mana(run, pack)[1..]}, ";
 
     public static TextBlock Words(string text, double size = 17, string colour = Palette.Paper, double bottom = 8) => PageParts.Text(text, size, colour, bottom);
 

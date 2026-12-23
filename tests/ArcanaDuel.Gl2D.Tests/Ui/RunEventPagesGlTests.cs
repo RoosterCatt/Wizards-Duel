@@ -219,7 +219,7 @@ public sealed class RunEventPagesGlTests
         var run = RunAt(50, 900, "storm");                                       // gold to spare for the potion (P1 note 8)
         var page = new RunEventPage(run, At(EventKind.Bazaar, 50), Pack);
         Mount(page);
-        Assert.Equal(Bazaar.PotionPrice(50), page.Stock.Potion);                 // 2B at level 50 = 520
+        Assert.Equal(Bazaar.PotionPrice(50), page.Stock.Potion);                 // 140 at level 50
         Assert.NotNull(page.Button("BazaarPotion"));
         // Buying it takes the potion off the shelf and off the page (one a visit).
         Press(page, "BazaarPotion");

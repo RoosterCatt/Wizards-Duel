@@ -73,9 +73,10 @@ public static class RunEvents
     /// <item><b>Loss</b>: the run is over; nothing is changed or given.</item>
     /// </list>
     /// <paramref name="manaLeft"/> is the mana left at the end (<see cref="WizardView.ManaLeft"/>), kept on a win, a draw and a flee alike, 0 included; null = none was spent: the run's own stays, and a full
-    /// wizard is still full when the level or the gear grows.
+    /// wizard is still full when the level or the gear grows. Then a share of the most comes back (<see cref="RunGear.WithManaBack"/>, user 2026-12-22), before the XP: every game gives its
+    /// <paramref name="pack"/>, null = nothing comes back.
     /// </summary>
-    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null, Boon? boon = null, LevelUps? levelUps = null, int? manaLeft = null)
+    public static StepResult AfterDuel(Run run, MapNode node, DuelStep.DuelOver outcome, long eventXp, IReadOnlyList<long> enemyXp, int? healthLeft = null, Boon? boon = null, LevelUps? levelUps = null, int? manaLeft = null, ContentPack? pack = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(node);
@@ -88,6 +89,7 @@ public static class RunEvents
         // Win and flee both carry the player's health at the end of the duel into the run (a fled player stays wounded).
         int max = RunGear.MaxHealth(run);
         var done = (fled && node.Kind == EventKind.Boss ? run : Finished(run, node)) with { Health = healthLeft is { } left ? Math.Clamp(left, 1, max) : run.Health, Mana = manaLeft ?? run.Mana };
+        if (pack is not null) done = RunGear.WithManaBack(done, pack);
         if (fled) return new StepResult(done, RunOver: false, OffersReward: false);
 
         // [E4f, E3h-gold, user 2026-12-13] A PvPDuel seats one opponent since U39 but pays the gold of the fight it was before: per enemy x the count RunDuels.EnemyCount gives the node

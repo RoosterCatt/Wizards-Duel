@@ -449,7 +449,7 @@ public sealed class RunScreensGlTests : IDisposable
         int left = session.View.Player.Mana!.Value;
         if (router.CurrentRoute == AppRouter.Route.Duel) FleeFight(router);
         var run = router.CurrentRun!;
-        Assert.Equal(left + WizardLevels.Mana(run.Level) - 15, run.Mana);
+        Assert.Equal(left + 1 + WizardLevels.Mana(run.Level) - 15, run.Mana);          // 5% of 15 comes back
         Assert.True(left < 9, "CONTROL: something was spent");
     });
 

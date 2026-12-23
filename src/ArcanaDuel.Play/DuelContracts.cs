@@ -160,6 +160,10 @@ public sealed record DuelPlan(DuelFormat Format, int Seed, IReadOnlyList<SeatPla
     /// A new field goes at the end: the plan travels.</summary>
     public bool BossCheats { get; init; } = true;
 
+    /// <summary>[user 2026-12-22] A fight of a run without mana (<see cref="Roguelike.Run.ManaOff"/>): nobody has any and no spell costs any. false (the default, every other plan, every older one) = as before.
+    /// A new field goes at the end: the plan travels.</summary>
+    public bool NoMana { get; init; }
+
     /// <summary>False for a split or a first side that can not be: a check for plans that come from elsewhere (a replay, the host).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasSaneTurns =>

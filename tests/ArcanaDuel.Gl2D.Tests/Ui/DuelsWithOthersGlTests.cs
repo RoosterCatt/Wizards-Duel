@@ -311,6 +311,21 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         Assert.Empty(seen);
     }
 
+    [Fact]
+    public void The_sandbox_rules_page_has_a_mana_switch_for_the_Roguelike()
+    {
+        var page = new RulesPage(new GameRules());
+        var ui = Mount(page);
+        Assert.Contains("Mana in the Roguelike", Words(page));
+        Assert.True(page.ManaPick(on: true).On);
+        Click(ui, page.ManaPick(on: false));
+        Assert.False(page.Rules.RunMana);
+        Assert.True(page.ManaPick(on: false).On);
+        var look = new RulesPage(new GameRules { RunMana = false }, readOnly: true);
+        Click(Mount(look), look.ManaPick(on: true));
+        Assert.False(look.Rules.RunMana);
+    }
+
     /// <summary>The player's commands through the session, confirmed as the Confirm board does (the router holds a single-player pick).</summary>
     private static void CommandDriver(AppRouter router)
     {

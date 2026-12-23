@@ -116,8 +116,9 @@ public sealed partial class CoopF2ScreenTests
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(page, 1280, 720);
         var potion = Btn(page, "BazaarPotion");
-        Assert.Equal($"Health and mana potion ({view.Shop!.Potion} gold)", potion.Content);
+        Assert.Equal($"Health potion ({view.Shop!.Potion} gold)", potion.Content);
         Assert.True(potion.IsEnabled);
+        Assert.Equal($"Mana potion ({view.Shop!.ManaPotion} gold)", Btn(page, "BazaarManaPotion").Content);
         // CONTROL: the potion bought (the view says so; Play also empties the shelf) shows no potion.
         var (bought, _, _) = PooledBazaar(6, 9000, potionBought: true);
         var gone = RogueScreens.CoopNode(bought, 0, lobby, pack, new CoopNodeState());
@@ -128,6 +129,7 @@ public sealed partial class CoopF2ScreenTests
         var flagged = RogueScreens.CoopNode(bought with { Shop = view.Shop }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(flagged, 1280, 720);
         Assert.False(Has(flagged, "BazaarPotion"));
+        Assert.True(Has(flagged, "BazaarManaPotion"));          // each has its own
         // Too little gold: the potion is off and says its price.
         var (poor, _, _) = PooledBazaar(6, 1);
         var broke = RogueScreens.CoopNode(poor, 0, lobby, pack, new CoopNodeState());
@@ -591,6 +593,11 @@ public sealed partial class CoopF2ScreenTests
                 Assert.True(Sta.Pump(() => host.MultiView!.PotionBought, Wait), "the potion was bought");
                 Assert.Equal(gold - potion, run0().Gold);
                 Assert.True(Sta.Pump(() => !PageHas(host, "BazaarPotion"), Wait), "the page no longer offers it");
+                gold = run0().Gold;
+                int mana = host.MultiView!.Shop!.ManaPotion!.Value;
+                Press(host, "BazaarManaPotion");
+                Assert.True(Sta.Pump(() => host.MultiView!.ManaPotionBought, Wait), "the mana potion was bought");
+                Assert.Equal(gold - mana, run0().Gold);
 
                 // G6: sell a spare card (the five copies are free) and the piece just bought.
                 gold = run0().Gold;

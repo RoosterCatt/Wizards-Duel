@@ -183,7 +183,7 @@ public sealed class RunStore
         if (r.Arc < 1 || r.Arc > Arcs.All.Count) return "its floor is not one of the five";
         if (r.Level < 1 || r.Level > RunLevels.MaxLevel) return "its level is out of range";
         if (!DuelSetup.Schools.Contains(r.School, StringComparer.OrdinalIgnoreCase)) return "its school is unknown";
-        if (r.Xp < 0 || r.Gold < 0 || r.Health < 1 || r.Stashed < 0 || r.Mana < 0 || r.Score is null || r.FloorsDone is null || r.FloorsDone.Any(f => f is null)) return "a number is out of range";
+        if (r.Xp < 0 || r.Gold < 0 || r.Health < 1 || r.Stashed < 0 || r.Mana < 0 || r.ManaShare is { Mana: < 0 } or { Most: < 0 } || r.Score is null || r.FloorsDone is null || r.FloorsDone.Any(f => f is null)) return "a number is out of range";
         if (r.Map.Nodes.Count == 0 || r.Map.Nodes.Any(n => n.Next is null)) return "its map is empty or broken";
         var ids = r.Map.Nodes.Select(n => n.Id).ToHashSet();
         if (r.At is { } at && !ids.Contains(at)) return "it is on a map place that does not exist";

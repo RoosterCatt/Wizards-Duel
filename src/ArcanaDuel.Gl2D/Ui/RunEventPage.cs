@@ -34,7 +34,7 @@ internal sealed class RunEventPage : ScreenPage
     // Bazaar
     private BazaarStock _stock = new(Array.Empty<BazaarOffer>(), Array.Empty<string>());
     private int _rerolls;
-    private bool _potionBought;                 // the full-health potion is one a visit, gone across rerolls once bought (P1 note 8)
+    private bool _potionBought, _manaPotionBought;     // each potion is one a visit, gone across rerolls once bought (P1 note 8)
     private string _bazaarTab = "Gear";         // E4a-tabs: the tab shown (Gear / School / Universal / Other); kept across the page's rebuilds
     private SellTab _sellTab;                   // task 7.1: the open tab of the sell list; kept across the page's rebuilds, as is the place of the sell board
     private ScrollViewer? _sellScroll;
@@ -396,7 +396,7 @@ internal sealed class RunEventPage : ScreenPage
         content.Children.Add(prize);
         var go = BigNamed("EventFight", "Fight", () => { _fighting = true; FightWanted?.Invoke(fight.Duel, _node); });
         Show(RunParts.Standard(_run, _pack, EventKind.Dungeon, $"Dungeon: fight {_fightNo + 1} of {_fights.Count}",
-            $"{FightNames[NameIndex(fight.Kind)]}. Health and mana carry from fight to fight. The dungeon is saved only at its end: leave early and you start it again.", content, go), "Dungeon");
+            $"{FightNames[NameIndex(fight.Kind)]}. {(_run.ManaOff ? "Health carries" : "Health and mana carry")} from fight to fight. The dungeon is saved only at its end: leave early and you start it again.", content, go), "Dungeon");
     }
 
     /// <summary>The destination of a dungeon prize (U36): the prize cards go there, starts as the "Add won cards to my deck" setting says.</summary>
@@ -614,7 +614,7 @@ internal sealed class RunEventPage : ScreenPage
 
         var restButton = BigNamed("CampRest", "Rest", () => Finished?.Invoke(RunEvents.Rest(_run, _node, _boon)));
         restButton.Margin = new Thickness(0);
-        var restBoard = Option("Rest", RunWords.RestLead,
+        var restBoard = Option("Rest", RunWords.RestLead(_run),
             RunWords.RestGives(_run, rest.Run, _pack), restButton);
         var trainButton = BigNamed("CampStrengthen", "Strengthen", () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps)), primary: false);
         trainButton.Margin = new Thickness(0);
@@ -717,7 +717,7 @@ internal sealed class RunEventPage : ScreenPage
     private void Arrive()
     {
         _run = Bazaar.Arrive(_run);
-        _stock = Bazaar.Stock(_run, _node, _pack, 0, _potionBought, _boon);
+        _stock = Bazaar.Stock(_run, _node, _pack, 0, _potionBought, _boon, _manaPotionBought);
     }
 
     internal void BuyPotion()
@@ -725,6 +725,14 @@ internal sealed class RunEventPage : ScreenPage
         var deal = Bazaar.BuyPotion(_run, _stock);
         _note = deal.Ok ? RunWords.PotionDrunk : deal.Why ?? "";
         if (deal.Ok) { (_run, _stock) = (deal.Run, deal.Stock!); _potionBought = true; }
+        ShowBazaar();
+    }
+
+    internal void BuyManaPotion()
+    {
+        var deal = Bazaar.BuyManaPotion(_run, _stock);
+        _note = deal.Ok ? RunWords.ManaPotionDrunk : deal.Why ?? "";
+        if (deal.Ok) { (_run, _stock) = (deal.Run, deal.Stock!); _manaPotionBought = true; }
         ShowBazaar();
     }
 
@@ -868,7 +876,7 @@ internal sealed class RunEventPage : ScreenPage
         if (deal.Ok)
         {
             _run = deal.Run;
-            _stock = Bazaar.Stock(_run, _node, _pack, ++_rerolls, _potionBought, _boon);
+            _stock = Bazaar.Stock(_run, _node, _pack, ++_rerolls, _potionBought, _boon, _manaPotionBought);
         }
         ShowBazaar();
     }
@@ -1085,20 +1093,23 @@ internal sealed class RunEventPage : ScreenPage
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(PageParts.Text(_heading, 32, Palette.Paper, 2, bold: true));
         words.Children.Add(PageParts.Text($"For sale. You have {_run.Gold} gold.", 21, Palette.Paper, 2));
-        words.Children.Add(PageParts.Text($"Level {_run.Level}, health {_run.Health} of {RunParts.MaxHealth(_run)}, {RunParts.SmallMana(_run, _pack)}", 17, PageParts.Quiet, 2));
+        words.Children.Add(PageParts.Text($"Level {_run.Level}, health {_run.Health} of {RunParts.MaxHealth(_run)}{(_run.ManaOff ? "" : $", m{RunParts.Mana(_run, _pack)[1..]}")}", 17, PageParts.Quiet, 2));
         words.Children.Add(RunParts.Words(_note, 17, PageParts.Quiet, 0));
         Grid.SetColumn(words, 1);
         bar.Children.Add(words);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        ActionButton? buyPotion = null;
-        if (_stock.Potion is int potion)
+        ActionButton? Potion(int? cost, string words, Action buy, string name)
         {
-            buyPotion = PageParts.Button(RunWords.PotionButton(potion), BuyPotion);
-            buyPotion.FontSize = 19;
-            buyPotion.Margin = new Thickness(0, 0, 14, 0);
-            buyPotion.SetReason(_run.Gold >= potion ? null : $"The potion costs {potion} gold.");
-            actions.Children.Add(buyPotion);
+            if (cost is not int gold) return null;
+            var button = PageParts.Button(words, buy);
+            button.FontSize = 19;
+            button.Margin = new Thickness(0, 0, 14, 0);
+            button.SetReason(_run.Gold >= gold ? null : $"The {name} potion costs {gold} gold.");
+            actions.Children.Add(button);
+            return button;
         }
+        var buyPotion = Potion(_stock.Potion, RunWords.PotionButton(_stock.Potion ?? 0), BuyPotion, "health");
+        var buyMana = Potion(_stock.ManaPotion, RunWords.ManaPotionButton(_stock.ManaPotion ?? 0), BuyManaPotion, "mana");
         int price = Bazaar.RerollPrice(_rerolls);
         var reroll = PageParts.Button($"Reroll the shelves ({price} gold)", Reroll);
         reroll.FontSize = 19;
@@ -1193,6 +1204,7 @@ internal sealed class RunEventPage : ScreenPage
         _buttons["BazaarReroll"] = reroll;
         _buttons["BazaarLeave"] = leave;
         if (buyPotion is not null) _buttons["BazaarPotion"] = buyPotion;
+        if (buyMana is not null) _buttons["BazaarManaPotion"] = buyMana;
         foreach (var (id, button) in buttons) _buttons[id] = button;
     }
 

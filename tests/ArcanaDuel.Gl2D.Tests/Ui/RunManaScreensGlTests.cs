@@ -96,7 +96,7 @@ public sealed class RunManaScreensGlTests
         Lay(page);
         Assert.Contains($"Your mana is back to {RunGear.MaxMana(run, Pack)}.", Words(page));
         Assert.DoesNotContain(Words(page), t => t.StartsWith("You are not hurt", StringComparison.Ordinal));
-        Assert.Contains(RunWords.RestLead, Words(page));
+        Assert.Contains(RunWords.RestLead(run), Words(page));
         // CONTROL: nothing is missing and it does say that.
         var well = new RunEventPage(run with { Mana = null }, At(EventKind.Campfire), Pack);
         Lay(well);
@@ -104,17 +104,58 @@ public sealed class RunManaScreensGlTests
     });
 
     [Fact]
-    public void The_potion_says_mana_and_can_be_bought_when_only_mana_is_missing() => Quiet(() =>
+    public void The_mana_potion_can_be_bought_when_only_mana_is_missing_and_the_health_potion_stays() => Quiet(() =>
     {
         var run = Tired(7);
         run = run with { Health = RunGear.MaxHealth(run) };
         var page = new RunEventPage(run, At(EventKind.Bazaar, 50), Pack);
         Lay(page);
-        Press(page, "BazaarPotion");
+        Press(page, "BazaarManaPotion");
         Assert.Null(page.Run.Mana);
-        Assert.True(page.Run.Gold < run.Gold, "it was paid");
+        Assert.Equal(run.Gold - Bazaar.ManaPotionPrice(run.Level), page.Run.Gold);
         Lay(page);
-        Assert.Contains(RunWords.PotionDrunk, Words(page));
+        Assert.Contains(RunWords.ManaPotionDrunk, Words(page));
+        Assert.False(page.Button("BazaarManaPotion") is not null, "one a visit");
+        Assert.True(page.Button("BazaarPotion") is not null, "the health potion is still there");
+        Press(page, "BazaarReroll");
+        Lay(page);
+        Assert.False(page.Button("BazaarManaPotion") is not null, "a reroll brings none back");
+        // CONTROL: too little gold and it is refused.
+        page = new RunEventPage(run with { Gold = Bazaar.ManaPotionPrice(run.Level) - 1 }, At(EventKind.Bazaar, 50), Pack);
+        Lay(page);
+        Press(page, "BazaarManaPotion");
+        Assert.Equal(7, page.Run.Mana);
+    });
+
+    /// <summary>[user 2026-12-22] A run that started with "Mana" off says nothing of mana, anywhere.</summary>
+    [Fact]
+    public void A_run_without_mana_never_speaks_of_it() => Quiet(() =>
+    {
+        var run = Tired(null) with { ManaOff = true };
+        foreach (var (name, make) in new (string, Func<RogueRun, Element>)[]
+        {
+            ("fight", r => new RunEventPage(r, At(EventKind.Dungeon), Pack)),
+            ("campfire", r => new RunEventPage(r, At(EventKind.Campfire), Pack)),
+            ("bazaar", r => new RunEventPage(r, At(EventKind.Bazaar), Pack)),
+            ("map", r => new RunMapPage(r, PlaySpeed.Normal, Pack)),
+            ("backpack", r => new BackpackPopup(r, PlaySpeed.Normal, BackpackPopup.Tab.Stats, Pack)),
+            ("run over", r => new RunOverPage(r, cleared: false, floorsCleared: 0, pack: Pack)),
+        })
+        {
+            var page = make(run);
+            Lay(page);
+            string? said = Words(page).FirstOrDefault(t => t != WhyNot.NotEnoughMana && !t.StartsWith("Mana +", StringComparison.Ordinal) && t.Contains("mana", StringComparison.OrdinalIgnoreCase));      // the first lies hidden on every card, the second is what a piece of gear gives
+            Assert.True(said is null, $"{name}: {said}");
+            var with = make(run with { ManaOff = false });                     // CONTROL
+            Lay(with);
+            Assert.Contains(Words(with), t => t.Contains("mana", StringComparison.OrdinalIgnoreCase));
+        }
+        Assert.DoesNotContain("mana", RunParts.Standing(run, Pack));
+        var view = RogueShots.CoopView();
+        var party = RogueScreens.Party(view with { Party = view.Party.Select(m => m with { Left = false, Down = false, Mana = 0, MaxMana = 0 }).ToArray() }, 0);
+        Lay(party);
+        Assert.DoesNotContain(Words(party), t => t.Contains("Mana", StringComparison.Ordinal));
+        Assert.Contains(Words(party), t => t.Contains("gold", StringComparison.Ordinal));
     });
 
     [Fact]

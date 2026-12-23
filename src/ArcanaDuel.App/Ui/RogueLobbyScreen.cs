@@ -219,7 +219,7 @@ internal sealed class RogueLobbyScreen : LobbyPage
         _about.Text = mode == RoguelikeMode.Competitive
             ? "Everybody plays their own run on the same map. Every 4th step is a PvP room, whatever road you take: you all meet there and fight another player. Win your duel for points, the rewards of a normal duel and a boon; lose and your opponent picks a boon that hurts. The most points at the end wins."
             : "One party shares one run. You vote for the road, fight each fight together against more enemies, and each wizard keeps their own gold, cards and gear. The run ends when every wizard is down or the floor's boss falls.";
-        _limit.Text = (mode == RoguelikeMode.Competitive ? $"{RunContestMin} to {RunContestMax} wizards." : $"Up to {RunCoopMax} wizards.") + (state.Rules.CheatsOffWords is { } off ? $" {off}" : "");
+        _limit.Text = (mode == RoguelikeMode.Competitive ? $"{RunContestMin} to {RunContestMax} wizards." : $"Up to {RunCoopMax} wizards.") + (state.Rules.CheatsOffWords is { } off ? $" {off}" : "") + (state.Rules.ManaOffWords is { } noMana ? $" {noMana}" : "");
 
         var roster = state.RunRoster(mode);
         _playersHead.Text = $"Wizards in the run ({roster.Count})";

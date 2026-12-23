@@ -378,6 +378,7 @@ public static class RunGear
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(pack);
+        if (run.ManaOff) return 0;
         return WizardLevels.Mana(run.Level) + Pieces(pack, run.GearWorn).Sum(g => g.MaxMana);
     }
 
@@ -390,14 +391,34 @@ public static class RunGear
 
     /// <summary>[ours] The run wearing exactly these pieces: <see cref="Run.GearHealth"/> follows them, and the health moves with it, as much as the gear's health changed
     /// (put a +260 piece on and the wizard has 260 more, take it off and 260 less, never under 1 or over the new maximum), so a wounded wizard stays as wounded.
-    /// The mana does not move: it stays the number it is, cut to the new most, and a full wizard stays full (null), so taking a piece off and on again never gives any.</summary>
+    /// The mana keeps its percent (user 2026-12-22: 30 of 60 becomes 50 of 100), rounded down and counted from what it was before the first swap (<see cref="Run.ManaShare"/>), so taking a piece off and on again
+    /// neither gives nor loses any; a full wizard stays full (null).</summary>
     private static Run Wearing(Run run, ContentPack pack, IReadOnlyList<string> worn, IReadOnlyList<string> bag)
     {
         int gear = Pieces(pack, worn).Sum(g => g.MaxHealth);
         var moved = run with { GearWorn = worn, GearBag = bag, GearHealth = gear };
         // [U11] A piece that is no longer worn takes its switches with it: put on again it brings all its cards.
         if (moved.ItemCardsOff.Any(k => !worn.Contains(PieceOfKey(k)))) moved = moved with { ItemCardsOff = moved.ItemCardsOff.Where(k => worn.Contains(PieceOfKey(k))).ToArray() };
-        return moved with { Health = Math.Clamp(run.Health + gear - run.GearHealth, 1, MaxHealth(moved)), Mana = run.Mana is null ? null : ManaOf(moved, pack) };
+        moved = moved with { Health = Math.Clamp(run.Health + gear - run.GearHealth, 1, MaxHealth(moved)) };
+        if (run.ManaOff || run.Mana is null) return moved with { ManaShare = null };
+        int now = ManaOf(run, pack), most = MaxMana(run, pack);
+        var share = run.ManaShare is { Most: > 0 } kept && Of(kept, most) == now ? kept : new ManaShare(now, most);
+        return moved with { Mana = Of(share, MaxMana(moved, pack)), ManaShare = share };
+
+        static int Of(ManaShare share, int most) => share.Most <= 0 ? 0 : (int)((long)share.Mana * most / share.Most);
+    }
+
+    /// <summary>[user 2026-12-22, "lets do 5% for now"] The percent of the most mana that comes back after a fight, without a number from the website.</summary>
+    public const int ManaBack = 5;
+
+    /// <summary>[user 2026-12-22] The run after a fight it survived, won or fled: a share of its most mana is back (<see cref="RunPools.ManaBack"/>, else <see cref="ManaBack"/> percent; rounded half up), never above the
+    /// most. Full is null, as everywhere.</summary>
+    internal static Run WithManaBack(Run run, ContentPack pack)
+    {
+        if (run.ManaOff || run.Mana is null) return run;
+        int most = MaxMana(run, pack), percent = RunPools.Of(pack)?.ManaBack ?? ManaBack;
+        int then = ManaOf(run, pack) + (most * percent + 50) / 100;
+        return run with { Mana = then >= most ? null : then };
     }
 
     /// <summary>The limits of the run's deck editor: today's caps unless a deck piece is worn, then <see cref="DeckLimitsOf"/>.</summary>

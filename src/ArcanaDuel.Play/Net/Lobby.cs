@@ -430,7 +430,7 @@ public abstract class Lobby : IDisposable
     private RunSoFar StartOf(int run, int seed, RoguelikeMode mode, IReadOnlyList<int> ids, IReadOnlyList<NetMessage.RogueSave>? saves,
         int floor, IReadOnlyList<NetMessage.RogueTake>? takes) =>
         new(run, seed, mode, CheatsOff: !Now.Rules.BossCheats, ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).OfType<LobbyPerson>().Select(p => new RunPlayer(p.Id, p.Name, p.School) { Take = takes?.FirstOrDefault(t => t.Player == p.Id)?.Take, Badge = p.Badge, Looks = p.Looks }).ToArray())
-        { Saves = saves, Floor = floor };
+        { Saves = saves, Floor = floor, ManaOff = !Now.Rules.RunMana };
 
     /// <summary>[task 7.8] The points and the stash of the player at this computer (the window sets it). Null: nothing is looked up or paid.</summary>
     public RunPurse? Purse { get; set; }
@@ -527,6 +527,8 @@ public abstract class Lobby : IDisposable
     public void PutInStash(int gold) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarStash + gold.ToString(System.Globalization.CultureInfo.InvariantCulture));
     public void TakeBackStash() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarStashBack);
     public void BuyGear(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyGear + gearId);
+    /// <summary>[user 2026-12-22] Buy this visit's mana potion, the same way.</summary>
+    public void BuyManaPotion() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyManaPotion);
     /// <summary>[F3/G3] Buy this visit's full-heal potion off the local player's bazaar shelf (does not restock on reroll).</summary>
     public void BuyPotion() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyPotion);
     /// <summary>[F3/G6, task 7.1] Sell one copy of a spell of the local player out of the pile of the open tab (<see cref="SellTab.Collection"/>, Treasure or MainDeck; the screen asks first for the deck); at a bazaar only.</summary>

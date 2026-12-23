@@ -84,9 +84,9 @@ public static class RunBank
 
     /// <summary>[task 7.8] The first state of a run with others, for one player: <see cref="Runs.New"/> on the floor of all, with what this player bought. Every computer makes it out of the same values. Without upgrades
     /// it is the plain new run.</summary>
-    public static Run Fresh(int seed, string school, int floor, ContentPack pack, bool cheatsOff, RunUpgrades? take)
+    public static Run Fresh(int seed, string school, int floor, ContentPack pack, bool cheatsOff, bool manaOff, RunUpgrades? take)
     {
-        var run = Runs.New(seed, school, floor, pack) with { CheatsOff = cheatsOff };
+        var run = Runs.New(seed, school, floor, pack) with { CheatsOff = cheatsOff, ManaOff = manaOff };
         if (take is null || take.IsNothing) return run;
         run = run with { Gold = run.Gold + take.Gold };
         var picks = new List<string>();

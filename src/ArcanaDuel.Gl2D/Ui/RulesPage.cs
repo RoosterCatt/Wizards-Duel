@@ -28,7 +28,7 @@ public sealed class RulesPage : ScreenPage
     private readonly List<(bool On, PickButton Pick)> report = new();
     private readonly List<(bool On, PickButton Pick)> pets = new();
     private readonly List<(bool On, PickButton Pick)> cheats = new();
-    private readonly List<(bool On, PickButton Pick)> gear = new(), computerGear = new();
+    private readonly List<(bool On, PickButton Pick)> gear = new(), computerGear = new(), mana = new();
     private readonly BackpackTab rulesTab, statsTab;
     private readonly StickerBorder bag;
     private readonly Element rulesBody, statsBody;
@@ -158,6 +158,9 @@ public sealed class RulesPage : ScreenPage
     internal PickButton GearPick(bool on) => gear.Single(f => f.On == on).Pick;
     internal PickButton ComputerGearPick(bool on) => computerGear.Single(f => f.On == on).Pick;
 
+    /// <summary>The On or Off board of the mana of the Roguelike (user 2026-12-22).</summary>
+    internal PickButton ManaPick(bool on) => mana.Single(f => f.On == on).Pick;
+
     /// <summary>The On or Off board of the boss cheats (task 5.5).</summary>
     internal PickButton CheatsPick(bool on) => cheats.Single(f => f.On == on).Pick;
 
@@ -182,7 +185,7 @@ public sealed class RulesPage : ScreenPage
         // The switches stand two beside each other (task 6.4): one under the other the page would shrink too much to read on a small window.
         var switches = new Grid();
         foreach (double share in new[] { 1.0, 1.0 }) switches.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star) });
-        var cells = Enumerable.Range(0, 6).Select(i =>
+        var cells = Enumerable.Range(0, 7).Select(i =>
         {
             if (i % 2 == 0) switches.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var cell = new StackPanel { Margin = new Thickness(i % 2 * 14, 0, (1 - i % 2) * 14, 0) };
@@ -292,6 +295,8 @@ public sealed class RulesPage : ScreenPage
             gear, "People wear their gearsets.", "Nobody wears gear.", (r, on) => r with { Gear = on });
         AddSwitch(cells[5], "Gear for computer wizards", "Computer wizards wear gear too: a drawn set for the level of the duel, never of a higher level than the best piece you have found. The bosses keep what they have.",
             computerGear, "Computer wizards wear gear too.", "Computer wizards wear no gear.", (r, on) => r with { ComputerGear = on });
+        AddSwitch(cells[6], "Mana in the Roguelike", "You start with full mana in the Roguelike and every spell takes some of it. With this off spells cost no mana there. A run keeps what it started with.",
+            mana, "Spells cost mana in the Roguelike.", "Spells cost no mana in the Roguelike.", (r, on) => r with { RunMana = on });
         return body;
     }
 
@@ -409,6 +414,7 @@ public sealed class RulesPage : ScreenPage
         foreach (var (on, pick) in cheats) pick.On = on == rules.BossCheats;
         foreach (var (on, pick) in gear) pick.On = on == rules.Gear;
         foreach (var (on, pick) in computerGear) pick.On = on == rules.ComputerGear;
+        foreach (var (on, pick) in mana) pick.On = on == rules.RunMana;
     }
 
     /// <summary>A tab of the bag: a picture and a word. The chosen one is the colour of the panel and joins it; the others are dark wood.</summary>

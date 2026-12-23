@@ -110,27 +110,27 @@ public class BazaarTests
     }
 
     [Fact]
-    public void Potion_HealsToFull_Costs2B_OnePerVisit_NeedsGold()
+    public void Potion_HealsToFull_OnePerVisit_NeedsGold()
     {
-        // [P1 note 8] The full-health potion costs 2B = 20 + 10 x level. Level 50 -> 520, level 1 -> 30, level 10 -> 120.
-        Assert.Equal(520, Bazaar.PotionPrice(50));
-        Assert.Equal(30, Bazaar.PotionPrice(1));
-        Assert.Equal(120, Bazaar.PotionPrice(10));
+        // [user 2026-12-22] The health potion costs 40 + 2 x level. Level 50 -> 140, level 1 -> 42, level 10 -> 60. The mana potion: ManaRulesTests.
+        Assert.Equal(140, Bazaar.PotionPrice(50));
+        Assert.Equal(42, Bazaar.PotionPrice(1));
+        Assert.Equal(60, Bazaar.PotionPrice(10));
 
         var node = Fx.Node(50, EventKind.Bazaar, 5);
         var pack = SampleContent.StarterPack;
         var wounded = Fx.RunOf("storm", 50, health: 300, gold: 1000);
         Assert.Equal(1233, RunGear.MaxHealth(wounded));             // storm 50 maximum
         var stock = Bazaar.Stock(wounded, node, pack);
-        Assert.Equal(520, stock.Potion);                           // on the shelves at 2B
+        Assert.Equal(140, stock.Potion);                           // on the shelves
 
         // Buying it: health to the maximum, gold down by the price, the potion gone from the shelves.
         var deal = Bazaar.BuyPotion(wounded, stock);
         Assert.True(deal.Ok);
         Assert.Equal(1233, deal.Run.Health);
-        Assert.Equal(480, deal.Run.Gold);                          // 1000 - 520
+        Assert.Equal(860, deal.Run.Gold);                          // 1000 - 140
         Assert.Null(deal.Stock!.Potion);
-        Assert.Equal(wounded with { Health = 1233, Gold = 480 }, deal.Run);   // only health and gold moved
+        Assert.Equal(wounded with { Health = 1233, Gold = 860 }, deal.Run);   // only health and gold moved
 
         // One per visit: a reroll does not restock it once bought (the screen passes potionBought). CONTROL: without the flag it would be there.
         Assert.Null(Bazaar.Stock(deal.Run, node, pack, 1, potionBought: true).Potion);
@@ -140,8 +140,8 @@ public class BazaarTests
         Assert.False(twice.Ok);
         Assert.Equal(deal.Run, twice.Run);
 
-        // Can't buy without the gold: refused, nothing changes (519 < 520).
-        var broke = Fx.RunOf("storm", 50, health: 300, gold: 519);
+        // Can't buy without the gold: refused, nothing changes (139 < 140).
+        var broke = Fx.RunOf("storm", 50, health: 300, gold: 139);
         var poor = Bazaar.BuyPotion(broke, Bazaar.Stock(broke, node, pack));
         Assert.False(poor.Ok);
         Assert.Equal(broke, poor.Run);
