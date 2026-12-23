@@ -59,8 +59,8 @@ internal sealed class RunEventPage : ScreenPage
     private DungeonReward? _prize;
     private string?[] _gearTaken = Array.Empty<string?>();
     private string? _packKind;                  // the kind of pack the player chose (Rewards.PackKinds id); null = not yet. Held only here: nothing is in the run until TakePrize.
-    private CardDestination? _prizeDest;        // U36: where the prize cards go (Collection/MainDeck/Treasure); starts as the AddWonCardsToDeck setting says
-    private CardDestination? _combineDest;      // U2/GF: where a combined upgrade goes (bazaar and campfire); starts as the AddWonCardsToDeck setting says
+    private CardDestination? _prizeDest;        // U36: where the prize cards go (Collection/MainDeck/Treasure); starts as CardPlace says, else as the AddWonCardsToDeck setting
+    private CardDestination? _combineDest;      // U2/GF: where a combined upgrade goes (bazaar and campfire); starts as CardPlace says, else as the AddWonCardsToDeck setting
 
     /// <summary>The event is over: the step to go on with (its run has the node finished, or the run is over).</summary>
     public event Action<StepResult>? Finished;
@@ -72,6 +72,12 @@ internal sealed class RunEventPage : ScreenPage
 
     /// <summary>The setting "Add won cards to my deck" (P1 note 7): the router sets it from the settings; a card bought, a story's pack and a dungeon's prize go into the deck too when it is on and the limits allow.</summary>
     internal bool AddWonCardsToDeck { get; set; } = true;
+
+    /// <summary>[user 2026-12-22] Where "Where it goes" starts on this page: the place the player picked last (<see cref="Settings.CardPlace"/>, the window sets it); null = as "Add won cards to my deck" says.</summary>
+    internal CardDestination? CardPlace { get; set; }
+
+    /// <summary>The player picked a place for the cards here: the window remembers it for the next page.</summary>
+    internal event Action<CardDestination>? PlaceChosen;
 
     /// <summary>The setting "Equip new gear" (U38): the router sets it from the settings; the page's Equip tick starts as it says.</summary>
     internal bool EquipNewGear
@@ -431,17 +437,17 @@ internal sealed class RunEventPage : ScreenPage
     }
 
     /// <summary>The destination of a dungeon prize (U36): the prize cards go there, starts as the "Add won cards to my deck" setting says.</summary>
-    internal CardDestination PrizeDestination => _prizeDest ??= Runs.DefaultDestination(AddWonCardsToDeck);
+    internal CardDestination PrizeDestination => _prizeDest ??= CardPlace ?? Runs.DefaultDestination(AddWonCardsToDeck);
 
     /// <summary>Chooses where the dungeon prize cards go (U36); the choice may change until the prize is taken.</summary>
-    internal void ChoosePrizeDestination(CardDestination dest) { _prizeDest = dest; ShowDungeonPrize(); }
+    internal void ChoosePrizeDestination(CardDestination dest) { _prizeDest = dest; PlaceChosen?.Invoke(dest); ShowDungeonPrize(); }
 
     private void ShowDungeonPrize()
     {
         _again = ShowDungeonPrize;
         var prize = _prize ??= RunEvents.DungeonRewards(_run, _node, _pack);
         int packCount = prize.Packs.Count > 0 ? prize.Packs.Max(p => p.Cards.Count) : Rewards.PackSize;      // U20: the real size of the packs on offer
-        _prizeDest ??= Runs.DefaultDestination(AddWonCardsToDeck);
+        _prizeDest ??= CardPlace ?? Runs.DefaultDestination(AddWonCardsToDeck);
         if (_gearTaken.Length != prize.GearPicks.Count) _gearTaken = new string?[prize.GearPicks.Count];
         var cards = new List<Spell>();
         if (_packKind is { } kind) cards.AddRange(prize.CardsFor(kind));        // the school spell and the chosen pack: exactly what TakePrize gives
@@ -922,10 +928,10 @@ internal sealed class RunEventPage : ScreenPage
     // ---- combine (U2/GF): at a bazaar or a campfire, three copies of a card's A become one upgrade (B or C), free ----
 
     /// <summary>Where a combined upgrade goes (U2/GF, the same 3-way choice as a reward): starts as the "Add won cards to my deck" setting says.</summary>
-    internal CardDestination CombineDestination => _combineDest ??= Runs.DefaultDestination(AddWonCardsToDeck);
+    internal CardDestination CombineDestination => _combineDest ??= CardPlace ?? Runs.DefaultDestination(AddWonCardsToDeck);
 
     /// <summary>Chooses where the upgrade of the next combine goes.</summary>
-    internal void ChooseCombineDestination(CardDestination dest) { _combineDest = dest; ShowEvent(); }
+    internal void ChooseCombineDestination(CardDestination dest) { _combineDest = dest; PlaceChosen?.Invoke(dest); ShowEvent(); }
 
     /// <summary>Combines three copies of the upgrade's A into one upgrade (<see cref="Bazaar.Combine"/>: free, no roll); the page shows the run after it. The run goes on with the node's end, as a sale does.</summary>
     internal void Combine(string upgradeId)

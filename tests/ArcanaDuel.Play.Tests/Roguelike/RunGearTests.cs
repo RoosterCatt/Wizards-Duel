@@ -91,7 +91,7 @@ public class RunGearTests
     }
 
     [Fact]
-    public void TheWornGearReachesEveryDuelOfARun_AndOnlyThePlayersSeat()
+    public void TheWornGearReachesEveryDuelOfARun_AndOnlyThePlayersSeat_ExceptInPvP()
     {
         string[] worn = { "gear.scuffed-frost-cap", "gear.grand-plain-stick" };
         var run = RunOf("ice", 47, worn: worn);
@@ -116,13 +116,14 @@ public class RunGearTests
         foreach (var (name, w, b) in plans)
         {
             Assert.True(worn.SequenceEqual(w.Plan.SideA[0].GearIds!), name);            // the player's seat wears it
-            Assert.All(w.Plan.SideA.Skip(1).Concat(w.Plan.SideB), s => Assert.Null(s.GearIds));   // nobody else does
+            Assert.All(w.Plan.SideA.Skip(1), s => Assert.Null(s.GearIds));                // nobody else does,
+            Assert.All(w.Plan.SideB, s => Assert.Equal(w.Plan.Format == DuelFormat.PvE ? 0 : Math.Min(worn.Length, RunDuels.MostRivalPieces), s.GearIds?.Count ?? 0));     // but the wizard of a PvP fight: as many pieces (user 2026-12-22, RivalsAndMinibossTests)
             Assert.Null(b.Plan.SideA[0].GearIds);                                        // CONTROL: no gear worn, no ids
             Assert.Equal(b.Plan.Seed, w.Plan.Seed);                                      // and nothing else of the plan moves
             Assert.Equal(b.EnemyElite, w.EnemyElite);
             // The enemy seats are the same, deck and all. A deck is compared by its cards: the plain wizards of a PvP event get a level-capped COPY of the card file's deck (P1 note 2),
             // and a Deck record holds its card lists by reference, so two equal decks of that kind are not the same object.
-            Assert.Equal(b.Plan.SideB.Select(s => s with { Deck = null }), w.Plan.SideB.Select(s => s with { Deck = null }));
+            Assert.Equal(b.Plan.SideB.Select(s => s with { Deck = null }), w.Plan.SideB.Select(s => s with { Deck = null, GearIds = null }));
             Assert.Equal(b.Plan.SideB.Select(DeckKey), w.Plan.SideB.Select(DeckKey));
         }
     }

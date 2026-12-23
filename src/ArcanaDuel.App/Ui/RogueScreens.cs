@@ -77,14 +77,17 @@ internal sealed class CoopNodeState
     internal SellTab SellTab { get; set; }
     internal double ScrolledTo { get; set; }
 
-    /// <summary>[F3/G8] Where an upgrade of the next combine goes (the page's own pick, sent with the combine): starts as "Add won cards to my deck" says (the window sets it), as in solo.</summary>
+    /// <summary>[F3/G8] Where an upgrade of the next combine goes (the page's own pick, sent with the combine): starts at the place picked last (the window sets it), as in solo.</summary>
     internal CardDestination CombineDest { get; set; } = Runs.DefaultDestination(false);
 
     /// <summary>[task 7.8] Where a card bought at the bazaar goes: what "Add won cards to my deck" says (the window sets it), as in solo.</summary>
     internal CardDestination BoughtTo { get; set; } = Runs.DefaultDestination(false);
 
-    /// <summary>[F3/G13] Where the dungeon prize's pack goes (the page's own pick, sent with the pack's take): starts as "Add won cards to my deck" says (the window sets it), else the collection.</summary>
+    /// <summary>[F3/G13] Where the dungeon prize's pack goes (the page's own pick, sent with the pack's take): starts at the place picked last (the window sets it), else the collection.</summary>
     internal CardDestination PackDest { get; set; } = Runs.DefaultDestination(false);
+
+    /// <summary>[user 2026-12-22] Told each place the player picks for cards: the window remembers it for the next page.</summary>
+    internal Action<CardDestination>? PlaceChosen { get; set; }
 
     /// <summary>[task 7.9] The kind of the dungeon prize's pack picked on the page: it may change until the prize is taken.</summary>
     internal string? PackKind { get; set; }
@@ -444,7 +447,7 @@ internal static class RogueScreens
         })
         {
             var captured = dest;
-            var b = PageParts.Button(label, id, () => { ui.PackDest = captured; foreach (var (d, pb) in piles) pb.Picked = d == captured; changed(); });
+            var b = PageParts.Button(label, id, () => { ui.PackDest = captured; ui.PlaceChosen?.Invoke(captured); foreach (var (d, pb) in piles) pb.Picked = d == captured; changed(); });
             b.Margin = new Thickness(0, 0, 8, 0);
             b.Picked = dest == ui.PackDest;
             piles.Add((dest, b));
@@ -482,7 +485,7 @@ internal static class RogueScreens
         })
         {
             var captured = dest;
-            var b = PageParts.Button(label, id, () => { ui.CombineDest = captured; foreach (var (d, pb) in piles) pb.Picked = d == captured; });
+            var b = PageParts.Button(label, id, () => { ui.CombineDest = captured; ui.PlaceChosen?.Invoke(captured); foreach (var (d, pb) in piles) pb.Picked = d == captured; });
             b.FontSize = 13;
             b.Padding = new Thickness(6, 1, 6, 2);
             b.Margin = new Thickness(0, 0, 4, 0);

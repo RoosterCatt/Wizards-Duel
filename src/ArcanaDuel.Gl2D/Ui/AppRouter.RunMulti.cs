@@ -183,7 +183,11 @@ public sealed partial class AppRouter
     private bool mStandings;        // competitive: the standings are the page on show
 
     /// <summary>[F3] The page of the non-fight node a co-op party is at, built from the newest view. Edit deck opens the solo deck editor over this wizard's deck; the edited deck goes through <see cref="Lobby.EditDeck"/>.</summary>
-    private ScreenPage CoopNodePage() => RogueScreens.CoopNode(mRoomView = mView!, MyId, lobby!, MultiPack, mNode, RefreshMulti, () => CoopEditDeck(() => ShowMulti(CoopNodePage)), settings.EquipNewGear, settings.AddWonCardsToDeck);
+    private ScreenPage CoopNodePage()
+    {
+        (mNode.CardPlace, mNode.PlaceChosen) = (settings.LastCardPlace, KeepCardPlace);
+        return RogueScreens.CoopNode(mRoomView = mView!, MyId, lobby!, MultiPack, mNode, RefreshMulti, () => CoopEditDeck(() => ShowMulti(CoopNodePage)), settings.EquipNewGear, settings.AddWonCardsToDeck);
+    }
 
     /// <summary>[F3/G7] The deck editor of the solo run over the co-op wizard's deck (on the lobby's pack). When it is closed a changed deck travels as one choice (<see cref="Lobby.EditDeck"/>; Play refuses an illegal one)
     /// and <paramref name="back"/> shows the page it came from; the screen's own copy of the run is thrown away, so what the page shows next is what Play holds.</summary>
@@ -349,7 +353,8 @@ public sealed partial class AppRouter
             return;
         }
         if (RunBank.OpenPacks(mRun!, pack) is not [{ } offer, ..]) { ShowMultiMap(); return; }
-        var page = new RewardPickPage(offer, mRun!.Level, mRun, pack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        var page = new RewardPickPage(offer, mRun!.Level, mRun, pack, settings.CardPlace);
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards =>
         {
             mRun = RunBank.Picked(Runs.GainCards(mRun!, cards, pack, page.Destination), mRun!.ToPick?.Contains(RunBank.PickCards) == true ? RunBank.PickCards : RunBank.PickStart);
@@ -376,7 +381,7 @@ public sealed partial class AppRouter
         page.EndRunWanted += LeaveMultiRun;
         page.DeckEditWanted += () => MultiEditDeck();
         page.SpeedChosen += speed => Remember(settings with { Speed = speed });
-        page.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on });                    // [F3/G25] the backpack's switches are remembered, as in a solo run
+        page.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on, LastCardPlace = null });                    // [F3/G25] the backpack's switches are remembered, as in a solo run
         page.KeepCopyChosen += on => Remember(settings with { KeepRunSaveCopyAtEveryRewardPick = on });
         page.EquipGearChosen += on => Remember(settings with { EquipNewGear = on });
         mMap = page;
@@ -414,7 +419,8 @@ public sealed partial class AppRouter
             PlayRunFight(RunDuels.Duel(mRun!, node, pack, boon), node, () => mRun!, step => MultiAfterStep(node, step), boon, pack);
             return;
         }
-        var page = new RunEventPage(mRun!, node, pack, boon, stash: true) { AddWonCardsToDeck = settings.AddWonCardsToDeck, EquipNewGear = settings.EquipNewGear };
+        var page = new RunEventPage(mRun!, node, pack, boon, stash: true) { CardPlace = settings.CardPlace, AddWonCardsToDeck = settings.AddWonCardsToDeck, EquipNewGear = settings.EquipNewGear };
+        page.PlaceChosen += KeepCardPlace;
         page.FightWanted += (plan, at) => PlayRunFight(plan, at, () => page.Run, step => { Show(page); page.FightEnded(step); }, boon, pack);
         page.DeckEditWanted += () => MultiEditDeck(page.Run, () => { Show(page); page.DeckEdited(mRun!); });
         page.Finished += step => MultiAfterStep(node, step);
@@ -462,7 +468,8 @@ public sealed partial class AppRouter
         mAgain = () => MultiRewards(offers, at, done);
         var pack = MultiPack;
         RewardPickPage? page = null;
-        page = new RewardPickPage(offers[at], mRun!.Level, mRun, pack, Runs.DefaultDestination(settings.AddWonCardsToDeck), () => { mRun = RunPotion.Drink(mRun!, pack); page!.ShowRun(mRun); });
+        page = new RewardPickPage(offers[at], mRun!.Level, mRun, pack, settings.CardPlace, () => { mRun = RunPotion.Drink(mRun!, pack); page!.ShowRun(mRun); });
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards =>
         {
             mRun = Runs.GainCards(mRun!, cards, pack, page.Destination);
@@ -564,7 +571,8 @@ public sealed partial class AppRouter
     {
         var view = mView!;
         if (PendingCoopReward(view) is not { } offer) { mRewardPage = null; next(); return; }
-        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, Runs.DefaultDestination(settings.AddWonCardsToDeck), () => lobby!.DrinkPotion());
+        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, settings.CardPlace, () => lobby!.DrinkPotion());
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards =>
         {
             TakeCoopOffer(offer, page, cards);
@@ -643,7 +651,7 @@ public sealed partial class AppRouter
         map.Closed += LeaveMultiRun;
         map.SaveQuitWanted += LeaveMultiRun;
         map.EndRunWanted += LeaveMultiRun;
-        map.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on });
+        map.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on, LastCardPlace = null });
         map.EquipGearChosen += on => Remember(settings with { EquipNewGear = on });
         map.SpeedChosen += speed => Remember(settings with { Speed = speed });
         map.DeckEditWanted += () => CoopEditDeck(() => { mReopenBackpack = BackpackPopup.Tab.Deck; ShowCoopStep(options); });      // [F3/G7] the party backpack's Deck tab edits too

@@ -294,11 +294,12 @@ public sealed partial class CoopF2ScreenTests
                 var run = host.Lobby!.RogueState!.RunOf(0);
                 var card = page.Cards[0];
                 int had = run.Collection.GetValueOrDefault(card.Id), main = run.Deck!.Cards.Count;
-                if (i == 0) page.ChooseDestination(CardDestination.MainDeck);               // a pick sent with its destination
+                Assert.Equal(i == 0 ? CardDestination.Collection : CardDestination.MainDeck, page.Destination);     // [user 2026-12-22] the place picked on the page before stays
+                page.ChooseDestination(i == 0 ? CardDestination.MainDeck : CardDestination.Collection);              // a pick sent with its destination
                 page.Take(0);
                 Assert.True(Sta.Pump(() => host.Lobby.RogueState!.RunOf(0).Collection.GetValueOrDefault(card.Id) == had + 1, Wait), "the chest's pick is in the collection (TakeChestCard)");
                 if (i == 0) Assert.True(host.Lobby.RogueState!.RunOf(0).Deck!.Cards.Count > main, "and, with Main deck chosen, in the main pile");
-                else Assert.Equal(main, host.Lobby.RogueState!.RunOf(0).Deck!.Cards.Count);   // CONTROL: the next page's destination is its own (Collection): the deck did not grow
+                else Assert.Equal(main, host.Lobby.RogueState!.RunOf(0).Deck!.Cards.Count);   // CONTROL: Collection picked here: the deck did not grow
             }
             var chest = Page<RogueBoardPage>(host);
             Assert.Equal("Chest", chest.Title);
@@ -339,6 +340,7 @@ public sealed partial class CoopF2ScreenTests
             {
                 var page = Page<RewardPickPage>(host);
                 Assert.Equal(offers[i].Cards, page.Cards);
+                Assert.Equal(CardDestination.MainDeck, page.Destination);                   // [user 2026-12-22] where the prize went
                 var card = page.Cards[0];
                 int had = host.Lobby!.RogueState!.RunOf(0).Collection.GetValueOrDefault(card.Id);
                 page.Take(0);

@@ -348,7 +348,7 @@ internal static partial class RogueScreens
     {
         string? took = view.Took.FirstOrDefault(t => t.StartsWith("pack:", StringComparison.Ordinal))?[5..];
         if (took is { Length: > 0 }) state.PackKind = took;
-        var dest = state.PackDest ?? state.CardsTo;
+        var dest = state.PackDest ?? state.StartsAt;
         if (prize.Packs.Count > 0)
         {
             stack.Children.Add(PageParts.Text("Pick one kind of pack: you keep all of its cards.", 17, Palette.Gold, 4, bold: true));
@@ -373,7 +373,7 @@ internal static partial class RogueScreens
         var dests = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         foreach (var (to, label) in new[] { (CardDestination.Collection, "Collection only"), (CardDestination.MainDeck, "Main deck"), (CardDestination.Treasure, "Treasure") })
         {
-            var b = key($"PackDest_{to}", PageParts.Button(label, () => { state.PackDest = to; redraw?.Invoke(); }));
+            var b = key($"PackDest_{to}", PageParts.Button(label, () => { state.PackDest = to; state.PlaceChosen?.Invoke(to); redraw?.Invoke(); }));
             b.Margin = new Thickness(0, 0, 8, 0);
             b.Picked = to == dest;
             dests.Children.Add(b);
@@ -495,7 +495,7 @@ internal static partial class RogueScreens
                 if (view.OpenChoice is not null && !iAmDone && (prize.Packs.Count > 0 || prize.SchoolSpell is not null) && !view.Took.Any(t => t.StartsWith("pack:", StringComparison.Ordinal)))
                 {
                     // [F3/G16] As the solo prize: only when a piece of each list is taken and a kind of pack is picked. It sends the cards; the kind may change until then.
-                    take = Key("TakePrize", RunParts.Big("Take the prize", () => { if (state.PackKind is { } picked) lobby.TakePack(picked, state.PackDest ?? state.CardsTo); else lobby.TakeStartPack(state.PackDest ?? state.CardsTo); }));
+                    take = Key("TakePrize", RunParts.Big("Take the prize", () => { if (state.PackKind is { } picked) lobby.TakePack(picked, state.PackDest ?? state.StartsAt); else lobby.TakeStartPack(state.PackDest ?? state.StartsAt); }));
                     take.SetReason(PrizeRefusal());
                 }
                 string? PrizeRefusal() => prize.Packs.Count > 0 && state.PackKind is null ? "Pick a kind of pack first."
@@ -568,17 +568,21 @@ internal sealed class CoopNodeState
     internal BazaarTab Tab { get; private set; } = new();
     /// <summary>[F3/G19] This node's Equip tick; null = not touched, so it follows the "Equip new gear" setting the router passes the page.</summary>
     internal bool? Equip { get; set; }
-    /// <summary>[F3/G8] Where the next combined upgrade goes; null = <see cref="CardsTo"/>.</summary>
+    /// <summary>[F3/G8] Where the next combined upgrade goes; null = <see cref="StartsAt"/>.</summary>
     internal CardDestination? CombineDest { get; set; }
-    /// <summary>[task 7.8] Where a bought card goes and a combined one starts: what "Add won cards to my deck" says, as in solo.</summary>
+    /// <summary>[task 7.8] Where a bought card goes: what "Add won cards to my deck" says, as in solo.</summary>
     internal CardDestination CardsTo { get; set; } = Runs.DefaultDestination(false);
+    /// <summary>[user 2026-12-22] The place the player picked last for won cards, on any page (the router sets it), and who is told of a pick here. The choices of this page start there.</summary>
+    internal CardDestination? CardPlace { get; set; }
+    internal Action<CardDestination>? PlaceChosen { get; set; }
+    internal CardDestination StartsAt => CardPlace ?? CardsTo;
 
     /// <summary>[Task 7.1] The open tab of the sell list, the page on show (the next one opens as far down) and the question of a deal that has no answer yet.</summary>
     internal SellTab SellTab { get; set; }
     internal RogueBoardPage? Page { get; set; }
     internal (string Title, string Words, string Yes, Action<bool> Answered)? Question { get; set; }
 
-    /// <summary>[task 7.9] The kind of the dungeon prize's pack picked on the page, and where its cards go (null = <see cref="CardsTo"/>): both may change until the prize is taken.</summary>
+    /// <summary>[task 7.9] The kind of the dungeon prize's pack picked on the page, and where its cards go (null = <see cref="StartsAt"/>): both may change until the prize is taken.</summary>
     internal string? PackKind { get; set; }
     internal CardDestination? PackDest { get; set; }
 

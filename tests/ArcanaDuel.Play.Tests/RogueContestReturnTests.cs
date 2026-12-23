@@ -67,8 +67,9 @@ public sealed class RogueContestReturnTests : IDisposable
         var sw = Stopwatch.StartNew();
         while (true)
         {
+            bool there = phase is null || all[0].ContestState!.Phase == phase;      // looked at first: a host that goes on between the two looks must not count
             var states = all.Select(ReturnParts.All).ToArray();
-            if (states.Distinct().Count() == 1 && (phase is null || all[0].ContestState!.Phase == phase)) return;
+            if (states.Distinct().Count() == 1 && there) return;
             Assert.True(sw.Elapsed.TotalSeconds < 20, $"Not the same: {what}; {string.Join(" ", all.Select(l => l.ContestState!.Phase))}; {ReturnParts.Differs(states)}");
             await Task.Delay(5);
         }

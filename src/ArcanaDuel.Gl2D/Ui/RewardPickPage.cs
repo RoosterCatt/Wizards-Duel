@@ -38,6 +38,9 @@ internal sealed class RewardPickPage : ScreenPage
     public event Action<IReadOnlyList<Spell>>? Taken;
     public event Action? Closed;
 
+    /// <summary>The player picked another place for the cards: the window remembers it for the next page (<see cref="Settings.LastCardPlace"/>).</summary>
+    public event Action<CardDestination>? PlaceChosen;
+
     /// <param name="level">The wizard's level, which the cards are shown at.</param>
     /// <param name="run">The run, for the wizard shown beside the cards and the destination choice; without it only the drawing is shown.</param>
     /// <param name="pack">The content pack, for the destination choice's "why it stays" note; without it the choice is not shown.</param>
@@ -204,9 +207,11 @@ internal sealed class RewardPickPage : ScreenPage
     /// <summary>Sets the destination (U36): marks the boards and refreshes the "why it stays" note.</summary>
     internal void ChooseDestination(CardDestination dest)
     {
+        bool other = _dest != dest;
         _dest = dest;
         foreach (var (d, b) in _destButtons) b.Picked = d == dest;
         RefreshWhy();
+        if (other) PlaceChosen?.Invoke(dest);
     }
 
     /// <summary>The cards with the three places they can go to, and under both why a card stays in the collection.</summary>

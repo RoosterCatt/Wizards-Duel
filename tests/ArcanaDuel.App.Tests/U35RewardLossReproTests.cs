@@ -62,9 +62,11 @@ public sealed class U35RewardLossReproTests : IDisposable
         Press(window, "ModesGo");
         Page<RunStartPage>(window).ChooseSchool("storm");
         Press(window, "RunStart");
-        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+        // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only, and forget that place (it is remembered, WonCardsToDeck tests).
         Page<RewardPickPage>(window).ChooseDestination(CardDestination.Collection);
         Press(window, "RewardTakeAll");
+        var kept = typeof(MainWindow).GetField("_settings", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        kept.SetValue(window, (Settings)kept.GetValue(window)! with { LastCardPlace = null });
         Page<RunMapPage>(window);
     }
 

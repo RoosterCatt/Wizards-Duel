@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
     private IReadOnlyList<RewardOffer>? _mRewardSet;   // [F3/G14] the offer list _mRewardIdx walks: a NEW list (the offers of a new node) starts the walk again from its first offer
     private RewardOffer? _mRewardShown;     // [F3] the offer the pick page on show is for, so a redraw of the run does not rebuild a page (and lose its destination) the wizard is on
     private bool _mGearTaken;               // [task 7.8] co-op: the bought starting piece is taken (the lobby tells the run without it a moment later)
-    private CoopNodeState _mNodeUi = NewNodeUi(true, false); // [F2/V7] co-op: what the page of the node on show remembers between its redraws (the gear taken here); fresh for each stop on the road
+    private CoopNodeState _mNodeUi = new(); // [F2/V7] co-op: what the page of the node on show remembers between its redraws (the gear taken here); fresh for each stop on the road
     private bool _mBoonChanging;            // [F2/V4] competitive: the player pressed Back on the boon page, so their made choices are open to change until they choose again
     private RunMapPage? _mMap;              // the map on the screen, to redraw its side when the lobby tells news
     private Func<UIElement>? _mBuild;       // the board on the screen (not the map), to build it again from a newer view
@@ -45,8 +45,8 @@ internal sealed partial class MainWindow
     internal bool InMultiRun => _mView is not null;
     internal RogueView? MultiView => _mView;
 
-    /// <summary>[F3/G19] A fresh page state for a stop on the road: its Equip tick starts as the "Equip new gear" setting says. [F3/G13] The dungeon pack's destination starts as "Add won cards to my deck" says.</summary>
-    private static CoopNodeState NewNodeUi(bool equipNewGear, bool addWonCards) => new() { EquipDefault = equipNewGear, PackDest = Runs.DefaultDestination(addWonCards), CombineDest = Runs.DefaultDestination(addWonCards), BoughtTo = Runs.DefaultDestination(addWonCards) };
+    /// <summary>[F3/G19] A fresh page state for a stop on the road: its Equip tick starts as the "Equip new gear" setting says. [F3/G13] The places for won cards start at the one picked last.</summary>
+    private CoopNodeState NewNodeUi() => new() { EquipDefault = _settings.EquipNewGear, PackDest = _settings.CardPlace, CombineDest = _settings.CardPlace, BoughtTo = Runs.DefaultDestination(_settings.AddWonCardsToDeck), PlaceChosen = KeepCardPlace };
 
     private int MyId => _lobby!.Me.Id;
     internal ContentPack MultiPack => _lobby!.RunCards;      // [F1] the RUN's pack (the host's pools) while a run is live, else the built-in one
@@ -54,7 +54,7 @@ internal sealed partial class MainWindow
     private void ResetMultiRun()
     {
         (_mView, _mRun, _mScore, _mAtGate, _mGateSeen, _mOver, _mRewardIdx, _mMap, _mBuild, _mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
-        (_mNodeUi, _mBoonChanging) = (NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck), false);
+        (_mNodeUi, _mBoonChanging) = (NewNodeUi(), false);
         (_mRewardSet, _mRewardShown, _mRoomView) = (null, null, null);
         (_mBefore, _mAgain, _mRound, _mGearTaken) = (null, null, -1, false);
     }
@@ -80,7 +80,7 @@ internal sealed partial class MainWindow
                 break;
             case LobbyEvent.RogueFightStarting f:
                 _mRewardIdx = 0;
-                _mNodeUi = NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck);
+                _mNodeUi = NewNodeUi();
                 _mMap = null;
                 DisposeSession();
                 ShowRogueDuel(f.Session);
@@ -155,7 +155,7 @@ internal sealed partial class MainWindow
         if (view.Mode == RoguelikeMode.Coop)
         {
             if (view.Phase == RoguePhase.AtNode) { if (!OnlyOthersChanged()) ShowCoopNode(); }
-            else if (view.Phase == RoguePhase.BeforeFight) { _mNodeUi = NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck); ShowMulti(() => RogueScreens.CoopFight(_mView!, MyId, _lobby!, MultiPack)); }
+            else if (view.Phase == RoguePhase.BeforeFight) { _mNodeUi = NewNodeUi(); ShowMulti(() => RogueScreens.CoopFight(_mView!, MyId, _lobby!, MultiPack)); }
             else if (view.Phase == RoguePhase.FloorCleared) ShowCoopFloor();
             else RefreshMulti();
             return;
@@ -346,7 +346,8 @@ internal sealed partial class MainWindow
             return;
         }
         if (RunBank.OpenPacks(_mRun!, pack) is not [{ } offer, ..]) { ShowMultiMap(); return; }
-        var page = new RewardPickPage(offer, _mRun!.Level, _mRun, pack, Runs.DefaultDestination(_settings.AddWonCardsToDeck));
+        var page = new RewardPickPage(offer, _mRun!.Level, _mRun, pack, _settings.CardPlace);
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards =>
         {
             _mRun = RunBank.Picked(Runs.GainCards(_mRun!, cards, pack, page.Destination), _mRun!.ToPick?.Contains(RunBank.PickCards) == true ? RunBank.PickCards : RunBank.PickStart);
@@ -373,7 +374,7 @@ internal sealed partial class MainWindow
         page.EndRunWanted += LeaveMultiRun;
         page.DeckEditWanted += () => MultiEditDeck();
         page.SpeedChosen += speed => Remember(_settings with { Speed = speed });
-        page.AddWonChosen += on => Remember(_settings with { AddWonCardsToDeck = on });      // [F3/G25] the backpack's switches are remembered with the settings, as solo remembers them
+        page.AddWonChosen += on => Remember(_settings with { AddWonCardsToDeck = on, LastCardPlace = null });      // [F3/G25] the backpack's switches are remembered with the settings, as solo remembers them
         page.KeepCopyChosen += on => Remember(_settings with { KeepRunSaveCopyAtEveryRewardPick = on });
         page.EquipGearChosen += on => Remember(_settings with { EquipNewGear = on });
         _mMap = page;
@@ -426,7 +427,8 @@ internal sealed partial class MainWindow
             PlayRunFight(RunDuels.Duel(_mRun!, node, pack, boon), node, () => _mRun!, step => MultiAfterStep(node, step), boon, pack);
             return;
         }
-        var page = new RunEventPage(_mRun!, node, pack, boon, stash: true) { AddWonCardsToDeck = _settings.AddWonCardsToDeck, EquipNewGear = _settings.EquipNewGear };
+        var page = new RunEventPage(_mRun!, node, pack, boon, stash: true) { CardPlace = _settings.CardPlace, AddWonCardsToDeck = _settings.AddWonCardsToDeck, EquipNewGear = _settings.EquipNewGear };
+        page.PlaceChosen += KeepCardPlace;
         page.FightWanted += (plan, at) => PlayRunFight(plan, at, () => page.Run, step => { Content = page; page.FightEnded(step); }, boon, pack);
         page.DeckEditWanted += () =>
         {
@@ -478,7 +480,8 @@ internal sealed partial class MainWindow
         _mAgain = () => MultiRewards(offers, at, done);
         var pack = MultiPack;
         RewardPickPage? page = null;
-        page = new RewardPickPage(offers[at], _mRun!.Level, _mRun, pack, Runs.DefaultDestination(_settings.AddWonCardsToDeck), () => { _mRun = RunPotion.Drink(_mRun!, pack); page!.ShowRun(_mRun); });
+        page = new RewardPickPage(offers[at], _mRun!.Level, _mRun, pack, _settings.CardPlace, () => { _mRun = RunPotion.Drink(_mRun!, pack); page!.ShowRun(_mRun); });
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards =>
         {
             _mRun = Runs.GainCards(_mRun!, cards, pack, page.Destination);
@@ -555,7 +558,8 @@ internal sealed partial class MainWindow
         if (view.Rewards.Count <= _mRewardIdx) return false;
         var offer = view.Rewards[_mRewardIdx];
         if (_mRewardShown is not null && ReferenceEquals(_mRewardShown, offer) && Content is RewardPickPage shown) { shown.ShowRun(view.Me); return true; }
-        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, Runs.DefaultDestination(_settings.AddWonCardsToDeck), () => _lobby!.DrinkPotion());
+        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, _settings.CardPlace, () => _lobby!.DrinkPotion());
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards =>
         {
             SendCoopPick(offer, page, cards);
@@ -614,7 +618,7 @@ internal sealed partial class MainWindow
 
     private void ShowCoopStep(IReadOnlyList<MapNode> options, BackpackPopup.Tab? backpack = null)
     {
-        _mNodeUi = NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck);
+        _mNodeUi = NewNodeUi();
         var view = _mView!;
         if (!_mGearTaken && _mView!.StartGear is { Count: > 0 } pieces)          // [task 7.8] the piece this player bought for the run, before the packs
         {
@@ -647,7 +651,7 @@ internal sealed partial class MainWindow
         map.SaveQuitWanted += LeaveMultiRun;
         map.EndRunWanted += LeaveMultiRun;
         map.DeckEditWanted += () => CoopEditDeck(() => ShowCoopStep(options, BackpackPopup.Tab.Deck));      // [F3/G7] the backpack's Deck tab edits; it comes back open at the Deck tab
-        map.AddWonChosen += on => Remember(_settings with { AddWonCardsToDeck = on });
+        map.AddWonChosen += on => Remember(_settings with { AddWonCardsToDeck = on, LastCardPlace = null });
         map.EquipGearChosen += on => Remember(_settings with { EquipNewGear = on });
         map.SpeedChosen += speed => Remember(_settings with { Speed = speed });
         _mMap = map;

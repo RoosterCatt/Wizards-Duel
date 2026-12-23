@@ -188,7 +188,8 @@ public sealed partial class AppRouter
     private void ShowBoughtPack()
     {
         if (!upgrades.Cards || RunRewards.BoughtPackOffer(run!, RunPack) is not { } offer) { upgrades = upgrades with { Cards = false }; ShowStartPack(); return; }
-        var page = new RewardPickPage(offer, run!.Level, run, RunPack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        var page = new RewardPickPage(offer, run!.Level, run, RunPack, settings.CardPlace);
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards => { run = Runs.GainCards(run!, cards, RunPack, page.Destination); ShowStartPack(); };
         page.Closed += ShowModes;
         Show(page);
@@ -199,7 +200,8 @@ public sealed partial class AppRouter
     private void ShowStartPack()
     {
         if (RunRewards.StartPackOffer(run!, RunPack) is not { } offer) { StartRun(); return; }
-        var page = new RewardPickPage(offer, run!.Level, run, RunPack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        var page = new RewardPickPage(offer, run!.Level, run, RunPack, settings.CardPlace);
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards =>
         {
             run = Runs.GainCards(run!, cards, RunPack, page.Destination);
@@ -255,7 +257,7 @@ public sealed partial class AppRouter
         page.SaveQuitWanted += ShowModes;
         page.EndRunWanted += AbandonRun;
         page.SpeedChosen += speed => Remember(settings with { Speed = speed });
-        page.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on });      // P1 note 7: saved with the settings
+        page.AddWonChosen += on => Remember(settings with { AddWonCardsToDeck = on, LastCardPlace = null });      // P1 note 7: saved with the settings
         page.KeepCopyChosen += on => Remember(settings with { KeepRunSaveCopyAtEveryRewardPick = on });      // U40: saved with the settings
         page.EquipGearChosen += on => Remember(settings with { EquipNewGear = on });      // U38: saved with the settings
         Show(page);
@@ -293,7 +295,8 @@ public sealed partial class AppRouter
             PlayRunFight(RunDuels.Duel(run!, node, RunPack), node, () => run!, step => AfterStep(node, step));
             return;
         }
-        var page = new RunEventPage(run!, node, RunPack, stash: true) { AddWonCardsToDeck = settings.AddWonCardsToDeck, EquipNewGear = settings.EquipNewGear };
+        var page = new RunEventPage(run!, node, RunPack, stash: true) { CardPlace = settings.CardPlace, AddWonCardsToDeck = settings.AddWonCardsToDeck, EquipNewGear = settings.EquipNewGear };
+        page.PlaceChosen += KeepCardPlace;
         page.FightWanted += (plan, as_) => PlayRunFight(plan, as_, () => page.Run, step => { Show(page); page.FightEnded(step); });
         page.DeckEditWanted += () =>                // U31: the bazaar's Edit deck: the editor works on the page's own run (run is the one before the node) and the bazaar gets the edited run back
         {
@@ -352,11 +355,15 @@ public sealed partial class AppRouter
         ShowRewards(RunRewards.For(node, step, RunPack, RunPools.Of(RunPack)?.LevelUps ?? LevelUps.BuiltIn), 0);
     }
 
+    /// <summary>[user 2026-12-22] The place picked for won cards stays for the next page, in every run (<see cref="Settings.LastCardPlace"/>).</summary>
+    private void KeepCardPlace(CardDestination place) => Remember(settings with { LastCardPlace = place });
+
     private void ShowRewards(IReadOnlyList<RewardOffer> offers, int at)
     {
         if (at >= offers.Count) { FinishStep(); return; }
         RewardPickPage? page = null;
-        page = new RewardPickPage(offers[at], run!.Level, run, RunPack, Runs.DefaultDestination(settings.AddWonCardsToDeck), () => { run = RunPotion.Drink(run!, RunPack); page!.ShowRun(run); });
+        page = new RewardPickPage(offers[at], run!.Level, run, RunPack, settings.CardPlace, () => { run = RunPotion.Drink(run!, RunPack); page!.ShowRun(run); });
+        page.PlaceChosen += KeepCardPlace;
         page.Taken += cards =>
         {
             run = Runs.GainCards(run!, cards, RunPack, page.Destination);      // U36: the 3-way destination chosen on the page (starts as the "Add won cards to my deck" setting says)

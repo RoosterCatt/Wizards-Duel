@@ -135,7 +135,7 @@ public static class RunDuels
         var plan = new DuelPlan(format, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level, NoMana = run.ManaOff };
         // Random decks for the computers only (enemies, and teammates of a team duel): the player's seat has a person, and "no" keeps it as the run has it.
         // The plain wizards of a PvP event (a PvPDuel node, a question mark's PvP wizard) hold only cards up to the event's level (P1 note 2); PvE enemies are dealt as before.
-        return Helped(new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), run, node, stage), elite), run.Arc, pack);
+        return Helped(Geared(new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), run, node, stage), elite), run, node, pack), run.Arc, pack);
     }
 
     /// <summary>The computer teammates of a team duel, for a solo run and for a party (<see cref="RunCoop"/>).</summary>
@@ -190,7 +190,8 @@ public static class RunDuels
                 }
                 else
                 {
-                    var wanted = kind == FightKind.Miniboss ? RoguelikeKind.Miniboss : isElite ? RoguelikeKind.Elite : RoguelikeKind.Regular;
+                    var wanted = kind == FightKind.Miniboss && i == 0 ? RoguelikeKind.Miniboss :      // [user 2026-12-22] one miniboss a fight; whoever comes with more players is a regular
+                        isElite ? RoguelikeKind.Elite : RoguelikeKind.Regular;
                     if (RunEnemies.Pick(pack, run.Arc, level, wanted, roll, seated) is { } id)
                     {
                         seated.Add(id);
@@ -223,6 +224,42 @@ public static class RunDuels
         return ambush with { Plan = ambush.Plan with { SideB = ambush.Plan.SideB.Select(seat => seat with { HealthPercent = Math.Min(percent, seat.HealthPercent), SlowPips = ease.SlowPips }).ToArray() } };
     }
 
+    /// <summary>[ours, measured 2026-12-23] The most pieces a computer wizard of a run's PvP fight wears ("not a full set"). Played by the computer on both sides in real runs, a player
+    /// in a full set wins about half of these fights with four, nearly none with eight and nine in ten without gear.</summary>
+    internal const int MostRivalPieces = 4;
+
+    /// <summary>[user 2026-12-22] The computer wizards of a PvP fight wear gear like the players': as many pieces as the player across from them, but never a full set (<see cref="MostRivalPieces"/>;
+    /// which of the player's slots, is drawn), each like the player's piece there (<see cref="LikePiece"/>). Who faces a player without gear wears none. Its own seeds (<c>rivalgear{i}</c>), so nothing else moves.</summary>
+    internal static RunDuelPlan Geared(RunDuelPlan fight, Run run, MapNode node, ContentPack pack, int most = MostRivalPieces)
+    {
+        var plan = fight.Plan;
+        if (plan.Format == DuelFormat.PvE) return fight;
+        SeatPlan Dressed(SeatPlan seat, int i)
+        {
+            if (seat.School is not { } school || i >= plan.SideA.Count || plan.SideA[i].GearIds is not { Count: > 0 } worn) return seat;
+            var dice = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"rivalgear{i}"));
+            var ids = worn.Select(pack.GearById).Select(mine => (Order: dice.NextDouble(), Piece: LikePiece(pack, school, mine, dice.NextDouble()))).ToArray()
+                .Where(p => p.Piece is not null).OrderBy(p => p.Order).Take(most).Select(p => p.Piece!)
+                .OrderBy(g => RunGear.Slots.TakeWhile(s => s != g.Slot).Count()).Select(g => g.Id).ToArray();
+            return ids.Length > 0 ? seat with { GearIds = ids } : seat;
+        }
+        return fight with { Plan = plan with { SideB = plan.SideB.Select(Dressed).ToArray() } };
+    }
+
+    /// <summary>A piece like this one for a wizard of <paramref name="school"/>: the same slot and level or the nearest below that the pools have, for one school or for every school and as rare as this one
+    /// if there is such a piece. null = the pools have nothing for the slot. <paramref name="roll"/> (0 up to but not including 1) picks among them.</summary>
+    private static Gear? LikePiece(ContentPack pack, string school, Gear mine, double roll)
+    {
+        for (int at = mine.Level; at >= 1; at = at / Rewards.PackBand * Rewards.PackBand - 1)
+        {
+            var there = RunGear.Pool(pack, school, at).Where(g => g.Slot == mine.Slot && g.Level <= mine.Level).ToArray();
+            if (there.Length == 0) continue;
+            foreach (var alike in new Func<Gear, bool>[] { g => g.SchoolOnly == mine.SchoolOnly && g.Tier == mine.Tier, g => g.SchoolOnly == mine.SchoolOnly, _ => true })
+                if (there.Where(alike).ToArray() is { Length: > 0 } some) return some[(int)(roll * some.Length)];
+        }
+        return null;
+    }
+
     /// <summary>[user 2026-12-22] The enemies of a PvE fight have less health when fewer than four wizards face them (computer teammates count: they fight too), as <see cref="SmallPartyHelp"/> or the
     /// website's pool file says. An enemy with a base health of <see cref="SmallPartyHelp.FullHealthUpTo"/> or less keeps all of it. Nothing is rolled, and XP and gold go by the enemies, not by their
     /// health. Every builder of a run's fight, solo and co-op, ends here; a fight between wizards (PvP) is left alone.</summary>
@@ -242,7 +279,7 @@ public static class RunDuels
     /// <item><b>Team</b>: <see cref="MysteryOutcome.TeamSize"/> a side, PvE. The player (seat 0, the run's school, level and health) and TeamSize - 1 computer teammates of the
     /// player's level on side A (plain wizards with random schools, ruling CV); TeamSize enemies of the node's level on side B (the floor's characters).</item>
     /// <item><b>Ambush</b>: the lone player against <see cref="MysteryOutcome.Enemies"/> enemies of the node's level (the floor's characters), PvE ("elite chance as usual").</item>
-    /// <item><b>PvP</b>: the lone player against ONE enemy at <see cref="MysteryOutcome.WizardLevel"/> (not the node's level), PvP format.</item>
+    /// <item><b>PvP</b>: the lone player against ONE enemy at <see cref="MysteryOutcome.WizardLevel"/> (not the node's level), PvP format, in gear like the player's (<see cref="Geared"/>).</item>
     /// <item><b>Miniboss</b>: one enemy slot, never flagged elite, the floor's content miniboss (a plain wizard in a floor without one), PvE.</item>
     /// </list>
     /// Event and Story are not fights of this kind and throw <see cref="ArgumentException"/>: an Event is the node of its own <see cref="MysteryOutcome.Event"/> (the caller

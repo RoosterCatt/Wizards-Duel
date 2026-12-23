@@ -102,6 +102,13 @@ public sealed record Settings
     /// (<see cref="Roguelike.Runs.GainCards"/>). Changes the state of a run, never a roll.</summary>
     public bool AddWonCardsToDeck { get; init; } = true;
 
+    /// <summary>[user 2026-12-22, playtest] Where the player last sent won cards ("Where it goes" on a reward, a prize or the combine board): the next page starts there, in every run, until another place is
+    /// picked. null = nothing picked since "Add won cards to my deck" was last switched, so that says it. Only the start of a page: nothing goes anywhere unasked.</summary>
+    public Roguelike.CardDestination? LastCardPlace { get; init; }
+
+    /// <summary>Where the choice of a page starts.</summary>
+    public Roguelike.CardDestination CardPlace => LastCardPlace ?? Roguelike.Runs.DefaultDestination(AddWonCardsToDeck);
+
     /// <summary>"Equip new gear" (user, 0.8.4.3, U38), in the Backpack's Settings tab of a roguelike run, next to "Add won cards to my deck". True (the default, also for an old save with no such
     /// field) = a gear piece gained (a chest, a dungeon prize, a bazaar buy) is worn at once when it can be worn and its slot is empty or it is the same level or higher than the worn piece
     /// (<see cref="Roguelike.RunGear.Gain"/>); false = every gained piece goes to the bag. The gear pages start their per-reward "Equip" tick at this value; the tick never changes the setting.
@@ -161,6 +168,7 @@ public sealed record Settings
             ["lastAddress"] = LastAddress,
             ["warnOnDraftDone"] = WarnOnDraftDone,
             ["addWonCardsToDeck"] = AddWonCardsToDeck,
+            ["lastCardPlace"] = LastCardPlace?.ToString(),
             ["equipNewGear"] = EquipNewGear,
             ["keepRunSaveCopyAtEveryRewardPick"] = KeepRunSaveCopyAtEveryRewardPick,
             ["rules"] = new JsonObject
@@ -297,6 +305,7 @@ public sealed record Settings
             LastPlayer = Str(root, "lastPlayer"), LastAddress = Str(root, "lastAddress"),
             WarnOnDraftDone = Bool(root, "warnOnDraftDone") ?? defaults.WarnOnDraftDone,
             AddWonCardsToDeck = Bool(root, "addWonCardsToDeck") ?? defaults.AddWonCardsToDeck,
+            LastCardPlace = Str(root, "lastCardPlace") is { } place && !int.TryParse(place, out _) && Enum.TryParse(place, ignoreCase: true, out Roguelike.CardDestination pile) ? pile : null,
             EquipNewGear = Bool(root, "equipNewGear") ?? defaults.EquipNewGear,
             KeepRunSaveCopyAtEveryRewardPick = Bool(root, "keepRunSaveCopyAtEveryRewardPick") ?? defaults.KeepRunSaveCopyAtEveryRewardPick,
         };

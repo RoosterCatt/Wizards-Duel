@@ -87,9 +87,11 @@ public sealed class RewardDestinationChoiceGlTests : IDisposable
         {
             Expect<RunStartPage>(router, AppRouter.Route.RunStart).ChooseSchool("storm");
             ClickButton(router, "Start the run");
-            // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
+            // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only, and forget that place (it is remembered, WonCardsToDeck tests).
             ClickButton(router, "Collection only");
             ClickButton(router, "Take them all");
+            var kept = typeof(AppRouter).GetField("settings", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            kept.SetValue(router, (Settings)kept.GetValue(router)! with { LastCardPlace = null });
         }
         Expect<RunMapPage>(router, AppRouter.Route.RunMap);
     }

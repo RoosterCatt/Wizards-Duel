@@ -86,8 +86,7 @@ public sealed class WonCardsToDeckScreenTests : IDisposable
         {
             Page<RunStartPage>(window).ChooseSchool("ice");
             Press(window, "RunStart");
-            // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
-            Page<RewardPickPage>(window).ChooseDestination(CardDestination.Collection);
+            // U21: a new run opens with its start pack; it goes where the setting says (a place picked here would be remembered).
             Press(window, "RewardTakeAll");
         }
         return Page<RunMapPage>(window);
@@ -230,6 +229,45 @@ public sealed class WonCardsToDeckScreenTests : IDisposable
 
             Assert.True(page.Run.Collection[offer.Spell.Id] >= 1);                                             // owned either way
             Assert.Equal(had + (on ? 1 : 0), DeckRules.Copies(page.Run.Deck!, offer.Spell.Id, false));
+        });
+    }
+
+    // ---- the place picked last ----
+
+    [Fact]
+    public void ThePlaceOfTheCards_StaysAsPicked_OnTheNextPages_AndInTheNextWindow_UntilTheSwitchIsUsed()
+    {
+        Quiet(() =>
+        {
+            var window = Open();
+            NewRun(window);
+            RewardPickPage Offer()
+            {
+                Private<object?>(window, "ShowRewards", new[] { new RewardOffer(false, new[] { Fresh(window.CurrentRun!) }, null) }.ToList(), 0);
+                return Page<RewardPickPage>(window);
+            }
+            Assert.Equal(CardDestination.MainDeck, Offer().Destination);                                        // CONTROL: as the switch says, while nothing was picked
+            Press(window, "RewardDest_Treasure");
+            Press(window, "RewardTake_0");
+            Assert.Equal(CardDestination.Treasure, Offer().Destination);
+            Assert.Equal(CardDestination.Treasure, Settings.Load(_root).LastCardPlace);
+            Assert.True(Settings.Load(_root).AddWonCardsToDeck);                                               // the switch is another setting: what is bought still goes by it
+
+            // The combine board and a dungeon's prize of a room start there too, and a pick there counts as well.
+            Private<object?>(window, "EnterNode", new MapNode(40, 5, 2, EventKind.Campfire, 12, Array.Empty<int>()));
+            var room = Page<RunEventPage>(window);
+            Assert.Equal((CardDestination.Treasure, CardDestination.Treasure), (room.CombineDestination, room.PrizeDestination));
+            room.ChooseCombineDestination(CardDestination.Collection);
+            Assert.Equal(CardDestination.Collection, Offer().Destination);
+
+            var again = Open();
+            var map = NewRun(again);
+            Assert.Equal(CardDestination.Collection, Settings.Load(_root).CardPlace);
+            map.OpenBackpack(BackpackPopup.Tab.Settings);
+            TapId(map, "BackpackAddWon_Off");
+            TapId(map, "BackpackAddWon_On");
+            Assert.Null(Settings.Load(_root).LastCardPlace);
+            Assert.Equal(CardDestination.MainDeck, Settings.Load(_root).CardPlace);
         });
     }
 }

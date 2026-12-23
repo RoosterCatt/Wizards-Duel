@@ -93,8 +93,10 @@ public sealed class RogueCoopReturnTests : IDisposable
         var sw = Stopwatch.StartNew();
         while (true)
         {
+            // The phase first: a host that goes on between the two looks must not count as everybody being there.
+            bool there = phase is null || all[0].RogueState!.Phase == phase;
             var states = all.Select(ReturnParts.All).ToArray();
-            if (states.Distinct().Count() == 1 && (phase is null || all[0].RogueState!.Phase == phase)) return;
+            if (states.Distinct().Count() == 1 && there) return;
             Assert.True(sw.Elapsed.TotalSeconds < 20, $"Not the same: {what}; {string.Join(" ", all.Select(l => l.RogueState!.Phase))}; {ReturnParts.Differs(states)}");
             await Task.Delay(5);
         }

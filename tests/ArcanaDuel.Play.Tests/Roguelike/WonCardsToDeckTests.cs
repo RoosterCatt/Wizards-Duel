@@ -301,4 +301,16 @@ public class WonCardsToDeckTests : IDisposable
         Assert.Equal(0, left);
         return run.Deck! with { Cards = cards.ToArray() };
     }
+
+    [Theory]
+    [InlineData(true, null, CardDestination.MainDeck)]
+    [InlineData(false, null, CardDestination.Collection)]
+    [InlineData(true, CardDestination.Treasure, CardDestination.Treasure)]
+    [InlineData(true, CardDestination.Collection, CardDestination.Collection)]
+    public void ThePlacePickedLast_IsSaved_AndSaysWhereAPageStarts(bool toDeck, CardDestination? last, CardDestination starts)
+    {
+        Assert.True((new Settings { AddWonCardsToDeck = toDeck, LastCardPlace = last }).Save(_folder));
+        var back = Settings.Load(_folder);
+        Assert.Equal((toDeck, last, starts), (back.AddWonCardsToDeck, back.LastCardPlace, back.CardPlace));
+    }
 }

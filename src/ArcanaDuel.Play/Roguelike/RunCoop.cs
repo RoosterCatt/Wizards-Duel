@@ -149,12 +149,12 @@ public static class RunCoop
         var plan = new DuelPlan(format, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level, NoMana = shared.ManaOff };
         // A PvP (or off-level) opponent holds only cards up to the fight's level, exactly as the solo Against deals them; a PvE enemy is dealt as usual.
         var dealt = RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), shared, node, stage);
-        return RunDuels.Helped(new RunDuelPlan(dealt, elite) { ScalesXpToHistoricSeats = scalesXp }, shared.Arc, pack);
+        return RunDuels.Helped(RunDuels.Geared(new RunDuelPlan(dealt, elite) { ScalesXpToHistoricSeats = scalesXp }, shared, node, pack), shared.Arc, pack);
     }
 
     /// <summary>
     /// [W8] One fight of a co-op DUNGEON (<paramref name="fightIndex"/> 0, 1 or 2), the co-op analogue of the solo <see cref="RunEvents.DungeonFights"/>: the whole party on side A
-    /// against the scaled enemies of that fight — regular enemies (0), elites (1, every seat), a miniboss alone (2) — each rolled with the SAME seed purposes and stages
+    /// against the scaled enemies of that fight — regular enemies (0), elites (1, every seat), one miniboss (2; the seats that come for more players are regular enemies, user 2026-12-22) — each rolled with the SAME seed purposes and stages
     /// (<c>:regular</c>, <c>:elite</c>, <c>:miniboss</c>) the solo dungeon uses, so a party of ONE is byte-identical to <see cref="RunEvents.DungeonFights"/>[fightIndex]. The regular and
     /// elite fights seat <see cref="EnemyCount"/> (the solo count + one per extra wizard, capped at <see cref="MaxEnemies"/>); the miniboss scales from one the same +1-per-extra way
     /// (as the question-mark miniboss does). The regular/elite fights keep the historic-XP seat flag. Each fight's side A is built from the party's CURRENT runs, so carried health
@@ -186,7 +186,7 @@ public static class RunCoop
     /// <summary>
     /// [W3-q2] The co-op duel of a question-mark node whose outcome (<see cref="Mystery.Roll"/>, shared by the whole party: it is one seeded roll of the shared run)
     /// is a FIGHT: the party on side A against the scaled enemies of the outcome. Team and Ambush seat the floor's characters (PvE), PvP one plain wizard a wizard-level
-    /// (<see cref="MysteryOutcome.WizardLevel"/>, PvPAlternating), Miniboss the floor's miniboss (never elite). The enemy count is the outcome's solo base plus one per
+    /// (<see cref="MysteryOutcome.WizardLevel"/>, PvPAlternating), Miniboss one miniboss of the floor and regular enemies beside it (never elite). The enemy count is the outcome's solo base plus one per
     /// extra wizard (capped at <see cref="MaxEnemies"/>), via <see cref="CoopAgainst"/>. Event and Story are not fights of their own and throw, as <see cref="RunDuels.ForMystery"/>
     /// does (an Event node is replayed as its own <see cref="MysteryOutcome.Event"/> kind — a Duel/PvPDuel then routes through <see cref="CoopDuel"/>). Deterministic.
     /// </summary>

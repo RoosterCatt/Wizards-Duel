@@ -185,7 +185,7 @@ internal static partial class RogueScreens
     {
         var options = Bazaar.CombineOptions(view.Me, pack);
         var panel = new StackPanel();
-        var current = state.CombineDest ?? state.CardsTo;
+        var current = state.CombineDest ?? state.StartsAt;
         panel.Children.Add(CoopHead("Combine cards (free)"));
         panel.Children.Add(RunParts.Words($"{Bazaar.CombineCopies} copies of the same card (A) combine into its B or C version.", 14, PageParts.Quiet, 4));
         if (view.NodeKind == EventKind.Campfire && view.Said.Length > 0) panel.Children.Add(RunParts.Words(view.Said, 15, Palette.Gold, 4));          // [task 7.8] a bazaar says it at its top
@@ -203,7 +203,7 @@ internal static partial class RogueScreens
         })
         {
             var d = dest;
-            var b = key(id, PageParts.Button(label, () => { state.CombineDest = d; redraw?.Invoke(); }));
+            var b = key(id, PageParts.Button(label, () => { state.CombineDest = d; state.PlaceChosen?.Invoke(d); redraw?.Invoke(); }));
             (b.FontSize, b.Padding, b.Margin, b.Picked) = (13, new Thickness(6, 1, 6, 2), new Thickness(0, 0, 4, 0), dest == current);
             dests.Children.Add(b);
         }
@@ -212,7 +212,7 @@ internal static partial class RogueScreens
         {
             var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
             string upgrade = option.Upgrade.Id;
-            var btn = Small(key($"Combine_{upgrade}", PageParts.Button("Combine", () => lobby.Combine(upgrade, state.CombineDest ?? state.CardsTo))));
+            var btn = Small(key($"Combine_{upgrade}", PageParts.Button("Combine", () => lobby.Combine(upgrade, state.CombineDest ?? state.StartsAt))));
             DockPanel.SetDock(btn, Dock.Right);
             line.Children.Add(btn);
             string label = option.Upgrade.FullName;

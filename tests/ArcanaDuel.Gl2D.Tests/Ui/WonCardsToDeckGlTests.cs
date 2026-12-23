@@ -104,8 +104,7 @@ public sealed class WonCardsToDeckGlTests : IDisposable
         {
             Expect<RunStartPage>(router, AppRouter.Route.RunStart).ChooseSchool("ice");
             ClickButton(router, "Start the run");
-            // U21: a new run opens with its start pack; these tests are about what comes after, so take it into the collection only.
-            ClickButton(router, "Collection only");
+            // U21: a new run opens with its start pack; it goes where the setting says (a place picked here would be remembered).
             ClickButton(router, "Take them all");
         }
         return Expect<RunMapPage>(router, AppRouter.Route.RunMap);
@@ -285,5 +284,44 @@ public sealed class WonCardsToDeckGlTests : IDisposable
 
         Assert.True(page.Run.Collection[spell.Id] >= 1);                                              // owned either way
         Assert.Equal(had + (on ? 1 : 0), DeckRules.Copies(page.Run.Deck!, spell.Id, false));
+    }
+
+    // ---- the place picked last ----
+
+    [Fact]
+    public void ThePlaceOfTheCards_StaysAsPicked_OnTheNextPages_AndInTheNextRouter_UntilTheSwitchIsUsed()
+    {
+        string at = Path.Combine(_root, "here");
+        var router = Router("here");
+        NewRun(router);
+        RewardPickPage Offer()
+        {
+            var now = (RogueRun)typeof(AppRouter).GetField("run", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(router)!;
+            Private<object?>(router, "ShowRewards", new[] { new RewardOffer(false, new[] { Fresh(now) }, null) }.ToList(), 0);
+            router.Host.Layout(W, H);
+            return Assert.IsType<RewardPickPage>(router.Current);
+        }
+        Assert.Equal(CardDestination.MainDeck, Offer().Destination);                                           // CONTROL: as the switch says, while nothing was picked
+        ClickButton(router, "Treasure");
+        Assert.Equal(CardDestination.Treasure, Offer().Destination);
+        Assert.Equal(CardDestination.Treasure, Settings.Load(at).LastCardPlace);
+        Assert.True(Settings.Load(at).AddWonCardsToDeck);
+
+        Private<object?>(router, "EnterNode", new MapNode(40, 5, 2, EventKind.Campfire, 12, Array.Empty<int>()));
+        router.Host.Layout(W, H);
+        var room = Assert.IsType<RunEventPage>(router.Current);
+        Assert.Equal((CardDestination.Treasure, CardDestination.Treasure), (room.CombineDestination, room.PrizeDestination));
+        room.ChooseCombineDestination(CardDestination.Collection);
+        Assert.Equal(CardDestination.Collection, Offer().Destination);
+
+        var again = Router("here", freshSettings: false);
+        var map = NewRun(again);
+        Assert.Equal(CardDestination.Collection, Settings.Load(at).CardPlace);
+        map.OpenBackpack(BackpackPopup.Tab.Settings);
+        again.Host.Layout(W, H);
+        map.Popup!.AddWonButton(false).Tap();
+        map.Popup!.AddWonButton(true).Tap();
+        Assert.Null(Settings.Load(at).LastCardPlace);
+        Assert.Equal(CardDestination.MainDeck, Settings.Load(at).CardPlace);
     }
 }

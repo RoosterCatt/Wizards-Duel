@@ -178,8 +178,9 @@ public sealed class RogueFightReturnTests : IDisposable
         var sw = Stopwatch.StartNew();
         while (true)
         {
+            bool there = all[0].Lobby.RogueState!.Phase != RoguePhase.Fighting;      // looked at first: a host that goes on between the two looks must not count
             var states = all.Select(s => ReturnParts.All(s.Lobby)).ToArray();
-            if (states.Distinct().Count() == 1 && all[0].Lobby.RogueState!.Phase != RoguePhase.Fighting) return;
+            if (states.Distinct().Count() == 1 && there) return;
             Assert.True(sw.Elapsed.TotalSeconds < 15, $"The runs are not the same: {ReturnParts.Differs(states)}");
             await Task.Delay(5);
         }
