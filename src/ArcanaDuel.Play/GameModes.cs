@@ -13,9 +13,12 @@ public sealed record GameMode(string Id, string Title, string About, string Prev
     /// <summary>The words on the list in a lobby: "Roguelike (coming soon)" for the one that is not there yet, the plain title for the others.
     /// <paramref name="lobby"/> false = alone, the plain title always.</summary>
     public string TitleIn(bool lobby) => lobby && ComingSoonInLobby ? $"{Title} (coming soon)" : Title;
+
+    /// <summary>Why it can not be started in a lobby, or null.</summary>
+    public string? WhyNotInLobby => InLobby ? null : Id == GameModes.Career ? "Career has worlds of its own: leave the lobby, open Career and choose \"Friends\" on a wizard." : $"{Title} is not ready for lobbies yet.";
 }
 
-/// <summary>The four ways to play, in the order the mode selection screen shows them.</summary>
+/// <summary>The five ways to play, in the order the mode selection screen shows them.</summary>
 public static class GameModes
 {
     public const string Duel = "duel";
@@ -24,7 +27,7 @@ public static class GameModes
     public const string Roguelike = "roguelike";
     public const string Career = "career";
 
-    /// <summary>Duel, Tournament, Boss fights, Roguelike, in that order.</summary>
+    /// <summary>Duel, Tournament, Boss fights, Roguelike, Career, in that order.</summary>
     public static IReadOnlyList<GameMode> All { get; } = new GameMode[]
     {
         new(Duel, "Duel",
@@ -42,7 +45,7 @@ public static class GameModes
             "mode.roguelike", Solo: true, InLobby: true, ComingSoonInLobby: false),
         new(Career, "Career",
             "One wizard from level 1 to 180: islands to walk, trainers, five arcs.\nLearn spells, find gear and build your own deck.\nUp to seven wizards, alone or with three friends.",
-            "mode.career", Solo: true, InLobby: false, ComingSoonInLobby: true),
+            "mode.career", Solo: true, InLobby: false, ComingSoonInLobby: false),
     };
 
     /// <summary>The mode with this id, or null.</summary>

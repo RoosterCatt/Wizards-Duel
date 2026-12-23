@@ -192,6 +192,7 @@ public sealed partial class AppRouter
     {
         Host.Tick(seconds);
         FinishJoins();
+        PumpCareer();
         (current as LineLostPage)?.Look();          // [task 7.7] the game tries by itself to come back
         if (lobby is null) return;
         lobbyWait += seconds;

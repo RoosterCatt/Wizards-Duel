@@ -15,6 +15,14 @@ public static class CareerWords
     public const string LostWords = "You wake up in Inkwell Square, well again. You keep your level, gold and items.";
     public const string SaveLead = "Your career is written down after every step: every fight, every spell, every piece.", Leave = "Leave to the menu";
     public const string FleeFight = "Flee this fight? You wake up in Inkwell Square, and the enemies of this place come back.", FleeBet = "Flee this duel? You lose your bet.";
+    public const string FleeParty = "Flee this fight? You wake up in Inkwell Square. The computer plays your wizard on for your friends.";
+    public const string FriendsLeave = "Your world closes and your friends go home. Everybody's wizard is saved.";
+    public const string HostLead = "Friends come in with a wizard of their own: Career, then \"Friends\" and \"I go to a friend\". They type this address:";
+    public const string NoAddress = "This computer is in no network now.";
+    public const string LevelLead = "An island gets its level when somebody first goes there, and keeps it:";
+    public static string GuestLead(string host) => $"You are in {host}'s world. XP, gold and items are yours. A place counts at home when it is open in your own world. Stand close together and you fight together.";
+    public static string Goes(Career career) => $"Your level {career.Level} {career.School} wizard goes to a friend's world.";
+
     public const string HostOnly = "Only the wizard whose world this is can do that.";
 
     /// <summary>The hidden characters who raise islands, one in each arc.</summary>

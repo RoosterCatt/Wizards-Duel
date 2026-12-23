@@ -17,13 +17,16 @@ public static class CareerFoes
     private static IEnumerable<CharacterDef> Of(ContentPack pack, RoguelikeKind kind) =>
         pack.Characters.Where(c => c.Roguelike?.Kind == kind && c.Build.Deck is not null && !RunEnemies.IsBossSeat(c.Id));
 
+    /// <summary>The boss of an island is always as strong as a miniboss of the roguelike, also when the creature is an elite there; and it is met nowhere else in a career.</summary>
+    private static readonly HashSet<string> Bosses = CareerMap.All.Where(p => p.Kind != PlaceKind.Arc && p.Boss is not null).Select(p => p.Boss!).ToHashSet();
+
     private static int Apart(CharacterDef c, int level) =>
         c.Roguelike is not { } r ? Math.Abs(level - c.Build.Level) : level < r.BandFrom ? r.BandFrom - level : level > r.BandTo ? level - r.BandTo : 0;
 
     /// <summary>A creature of the school and kind for this level: one of the <see cref="Near"/> nearest (a school without one of the kind gives the nearest of any school).</summary>
     public static string At(ContentPack pack, string? school, RoguelikeKind kind, int level, double roll, IReadOnlyCollection<string>? taken = null)
     {
-        var all = Of(pack, kind).ToArray();
+        var all = Of(pack, kind).Where(c => !Bosses.Contains(c.Id)).ToArray();
         var some = school is null ? all : all.Where(c => string.Equals(c.Build.SchoolId, school, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (some.Length == 0) some = all;
         if (taken is { Count: > 0 } && some.Where(c => !taken.Contains(c.Id)).ToArray() is { Length: > 0 } free) some = free;
@@ -32,7 +35,7 @@ public static class CareerFoes
     }
 
     /// <summary>The level a seat needs: null when the creature has it in its own band.</summary>
-    public static int? LevelFor(ContentPack pack, string id, int level) => pack.CharacterById(id) is { Roguelike: { } r } && level >= r.BandFrom && level <= r.BandTo ? null : level;
+    public static int? LevelFor(ContentPack pack, string id, int level) => pack.CharacterById(id) is { Roguelike: { } r } && (r.Kind == RoguelikeKind.Miniboss || !Bosses.Contains(id)) && level >= r.BandFrom && level <= r.BandTo ? null : level;
 
     /// <summary>The seat's creature as it stands in the duel: itself, or at <see cref="SeatPlan.FoeLevel"/>.</summary>
     public static CharacterDef Seated(ContentPack pack, SeatPlan seat)
@@ -44,7 +47,7 @@ public static class CareerFoes
     private static CharacterBuild At(ContentPack pack, CharacterDef def, int level)
     {
         var kind = def.Roguelike?.Kind ?? RoguelikeKind.Miniboss;            // a school's own boss fights an island as the roguelike's minibosses do
-        if (kind == RoguelikeKind.Boss) kind = RoguelikeKind.Miniboss;
+        if (kind == RoguelikeKind.Boss || Bosses.Contains(def.Id)) kind = RoguelikeKind.Miniboss;
         var like = Of(pack, kind).OrderBy(c => Math.Abs(c.Build.Level - level)).ThenBy(c => c.Build.Level).First().Build;
         double own = like.BaseResist.GetValueOrDefault(like.SchoolId), weak = like.BaseResist.Values.Where(v => v < 0).DefaultIfEmpty(0).Min();
         var resist = def.Build.BaseResist.ToDictionary(r => r.Key, r => r.Key == def.Build.SchoolId ? own : r.Value < 0 ? weak : r.Value > 0 ? Math.Min(r.Value, Math.Max(0, own)) : 0);

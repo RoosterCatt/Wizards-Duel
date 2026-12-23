@@ -26,7 +26,7 @@ public class PainterTests
             catch (Exception ex) { wrong.Add($"{pick}: {ex.Message}"); }
         });
         Assert.True(wrong.IsEmpty, string.Join('\n', wrong.Take(20)));
-        Assert.Equal(1542 * 2 + 1471, all.Length);
+        Assert.Equal(1542 * 2 + 1472, all.Length);
     }
 
     [Theory]

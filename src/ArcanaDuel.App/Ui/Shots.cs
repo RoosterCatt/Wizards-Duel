@@ -200,6 +200,7 @@ internal static class Shots
                 signs.ShowSigns();
                 Page("cards-signs", signs);
                 Page("others", new OthersPage("RoosterCat", "25.12.34.56"));
+                Page("others-career", new OthersPage("RoosterCat", "25.12.34.56", career: "Your level 34 fire wizard goes to a friend's world."));
                 Page("others-problem", new OthersPage("RoosterCat", null,
                     "Nobody answers at 25.12.34.56. Is the host's lobby open, are you both in the same Hamachi network, and did the host let WizardsDuel through the Windows firewall?"));
                 Page("lobby-host", Screen(host, addresses));

@@ -22,14 +22,14 @@ internal sealed class OthersPage : Grid
     private readonly ContentControl _return = new() { HorizontalAlignment = HorizontalAlignment.Center, Focusable = false };
     private ActionButton? _goBack;
 
-    public OthersPage(string playerName, string? lastAddress, string? problem = null, KeptPlace? place = null)
+    public OthersPage(string playerName, string? lastAddress, string? problem = null, KeptPlace? place = null, string? career = null)
     {
         Background = Sketch.Felt;
         var page = new StackPanel { Margin = new Thickness(12) };
-        var title = PageParts.Text("Play with others", 34, Palette.Paper, 4, bold: true);
+        var title = PageParts.Text(career is null ? "Play with others" : "Go to a friend", 34, Palette.Paper, 4, bold: true);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         page.Children.Add(title);
-        var sub = PageParts.Text($"You play as {playerName}.", 16, bottom: 8);
+        var sub = PageParts.Text(career ?? $"You play as {playerName}.", 16, bottom: 8);
         sub.HorizontalAlignment = HorizontalAlignment.Center;
         page.Children.Add(sub);
 
@@ -56,19 +56,19 @@ internal sealed class OthersPage : Grid
         _join.HorizontalAlignment = HorizontalAlignment.Left;
         _join.Margin = new Thickness(0, 12, 0, 0);
         var (joinPanel, joinBody) = PageParts.Panel("Join", 440);
-        joinBody.Children.Add(PageParts.Text("The host sees their address in the lobby. Type it here.", bottom: 12));
+        joinBody.Children.Add(PageParts.Text(career is null ? "The host sees their address in the lobby. Type it here." : "Your friend opens their world with \"Friends come to me\" and sees the address there. Type it here.", bottom: 12));
         joinBody.Children.Add(box);
         joinBody.Children.Add(_join);
 
         var two = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        two.Children.Add(hostPanel);
+        if (career is null) two.Children.Add(hostPanel);
         two.Children.Add(joinPanel);
         page.Children.Add(two);
 
         var (how, howBody) = PageParts.Panel("With Hamachi", 896);
         how.HorizontalAlignment = HorizontalAlignment.Center;
         howBody.Children.Add(PageParts.Text("1. Everybody starts Hamachi and joins the same Hamachi network.", bottom: 4));
-        howBody.Children.Add(PageParts.Text("2. One of you opens a lobby and tells the others the address shown there. It starts with 25.", bottom: 4));
+        howBody.Children.Add(PageParts.Text(career is null ? "2. One of you opens a lobby and tells the others the address shown there. It starts with 25." : "2. One of you opens their world and tells the others the address shown there. It starts with 25.", bottom: 4));
         howBody.Children.Add(PageParts.Text("3. Everybody needs the same version of WizardsDuel."));
         page.Children.Add(how);
 

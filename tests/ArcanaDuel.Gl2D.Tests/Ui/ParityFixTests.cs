@@ -36,7 +36,7 @@ public class ParityFixTests : IDisposable
     [Fact]
     public void Delete_and_Pause_are_keys_and_the_first_ten_keep_their_values()
     {
-        Assert.Equal(new[] { "Other", "Escape", "Enter", "Space", "Backspace", "Tab", "Left", "Right", "Up", "Down", "Delete", "Pause", "Shift" }, Enum.GetNames<Key>());
+        Assert.Equal(new[] { "Other", "Escape", "Enter", "Space", "Backspace", "Tab", "Left", "Right", "Up", "Down", "Delete", "Pause", "Shift", "W", "A", "S", "D" }, Enum.GetNames<Key>());
         Assert.Equal(9, (int)Key.Down);
         Assert.Equal(10, (int)Key.Delete);
         Assert.Equal(11, (int)Key.Pause);

@@ -29,8 +29,9 @@ public static class PageShots
     /// <summary>The names of the pictures (without size and extension), in the order they are made.</summary>
     public static readonly IReadOnlyList<string> Names = new[]
     {
+        "career-slots", "career-new", "career-square", "career-square-trainers", "career-island", "career-friends", "career-island-end", "career-arc-1", "career-arc-2", "career-arc-3", "career-arc-4", "career-arc-5", "career-hidden-far", "career-map", "career-map-late", "career-trainer", "career-trainer-other", "career-library", "career-bet", "career-hidden", "career-warning", "career-world-host", "career-world-guest", "career-won", "career-pick", "career-lost",
         "title", "schools", "rules", "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "modes-solo", "modes-lobby16", "modes-roguelike-solo", "modes-roguelike-saved", "computers", "start-screen", "sign-in", "stats", "stats-empty", "badges", "decks", "decks-ready-made",
-        "deck-editor", "deck-editor-versions", "deck-editor-minion-spells", "draft-create-deck", "draft-done-are-you-sure", "draft-deck-locked", "fusing-versions", "cards", "cards-signs", "replays", "others", "others-problem",
+        "deck-editor", "deck-editor-versions", "deck-editor-minion-spells", "draft-create-deck", "draft-done-are-you-sure", "draft-deck-locked", "fusing-versions", "cards", "cards-signs", "replays", "others", "others-career", "others-problem",
         "lobby-host", "lobby-host-no-hamachi", "lobby-guest", "lobby-boss-list", "lobby-boss", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "lobby-all-cards",
         "tournament-one-life", "tournament-three-lives", "tournament-random", "tournament-draft-ready", "tournament-draft-opened", "tournament-host", "tournament-guest",
         "tournament-drawn", "tournament-round", "tournament-finished-duel", "tournament-over",
@@ -154,6 +155,7 @@ public static class PageShots
         yield return ("cards-signs", signs);
         yield return ("replays", new ReplaysPage(pack, SampleReplays(Path.Combine(temp, "replays"))));
         yield return ("others", new OthersPage("RoosterCat", "25.12.34.56"));
+        yield return ("others-career", new OthersPage("RoosterCat", "25.12.34.56", career: "Your level 34 fire wizard goes to a friend's world."));
         yield return ("others-problem", new OthersPage("RoosterCat", null,
             "Nobody answers at 25.12.34.56. Is the host's lobby open, are you both in the same Hamachi network, and did the host let WizardsDuel through the Windows firewall?"));
         foreach (var page in LobbyPages(pack, decks)) yield return page;

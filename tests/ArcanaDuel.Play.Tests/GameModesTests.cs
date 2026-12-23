@@ -55,7 +55,8 @@ public sealed class GameModesTests
             Assert.Equal(m.Title, m.TitleIn(lobby: true));                 // control: nobody is "(coming soon)" now
             Assert.Equal(m.Title, m.TitleIn(lobby: false));
             Assert.DoesNotContain("coming soon", m.TitleIn(lobby: true));
-            Assert.True(m.InLobby);
+            Assert.Equal(m.Id != GameModes.Career, m.InLobby);             // a career's friends come into its own world, not through a lobby
+            Assert.Equal(m.InLobby, m.WhyNotInLobby is null);
             Assert.False(m.ComingSoonInLobby);
             Assert.True(m.Solo);
         }

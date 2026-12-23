@@ -3,6 +3,7 @@ using ArcanaDuel.Art.Look;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Careers;
+using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Play.Sound;
 
@@ -14,7 +15,7 @@ public enum CareerDoor { Bazaar, Potions, Deck, Backpack, Menu }
 /// <summary>Walking in a place, with what stands along the way: the map of the islands, trainers, library, bets, fires, chests, gear to pick, and what a fight gave.</summary>
 internal sealed class CareerWorld : CareerPage
 {
-    private enum Page { None, Board, Trainer, Library, Bet, Hidden, Ask, Gear, Won, Chest }
+    private enum Page { None, Friends, Board, Trainer, Library, Bet, Hidden, Ask, Gear, Won, Chest }
 
     private readonly CareerGame _game;
     private readonly WalkLook _look = new();
@@ -60,6 +61,7 @@ internal sealed class CareerWorld : CareerPage
         _noteLeft -= seconds;
         _titleLeft -= seconds;
         if (_game.Trouble is { } trouble) { Say(trouble, 9); _game.Trouble = null; }
+        _game.Busy = IsBusy || Paused;
         string at = _game.World.At;
         WalkSpot? met = null;
         if (!IsBusy && !Paused)
@@ -130,7 +132,8 @@ internal sealed class CareerWorld : CareerPage
     private void Travel(string place)
     {
         if (CareerRules.WhyNotEnter(_game.World, place) is { } shut) { Say(shut); return; }
-        if (CareerRules.Warning(_game.Mine, place) is { } warning && _ask is null)
+        string? further = _game.OwnsWorld || _game.World.At == place ? null : CareerRules.JoinWarning(_game.Mine, _game.World, place);
+        if ((further ?? CareerRules.Warning(_game.Mine, place)) is { } warning && _ask is null)
         {
             _ask = (CareerMap.For(place).Name, warning, "Go in", () => Go(place));
             _page = Page.Ask;
@@ -168,6 +171,7 @@ internal sealed class CareerWorld : CareerPage
         Foot(near);
         switch (_page)
         {
+            case Page.Friends: Shade(); Friends(); break;
             case Page.Board: Shade(); Board(); break;
             case Page.Trainer: Shade(); Trainer(); break;
             case Page.Library: Shade(); Library(); break;
@@ -230,22 +234,74 @@ internal sealed class CareerWorld : CareerPage
         double x = Kit.W - 20, w = 190, h = 58;
         foreach (var (id, text, colour, act) in new (string, string, string, Action)[]
         {
-            ("Menu", "Menu", PaperLook.Purple, () => DoorWanted?.Invoke(CareerDoor.Menu)), ("Map", "Islands", PaperLook.Blue, () => { _place = _game.World.At; Open(Page.Board); }), ("Backpack", "Backpack", PaperLook.Green, () => DoorWanted?.Invoke(CareerDoor.Backpack)),
+            ("Menu", "Menu", PaperLook.Purple, Menu), ("Map", "Islands", PaperLook.Blue, () => { _place = _game.World.At; Open(Page.Board); }), ("Backpack", "Backpack", PaperLook.Green, () => DoorWanted?.Invoke(CareerDoor.Backpack)),
         })
         {
             x -= w;
             Kit.Button(id, text, x, 18, w, h, act, colour: colour);
             x -= 8;
         }
+        if (_game is HostCareer or GuestCareer) Kit.Button("Friends", "Friends", x - w, 18, w, h, () => { _addresses = null; Open(Page.Friends); }, colour: "#e0762c");
         double y = 92;
         foreach (var friend in _game.Friends)
         {
             Kit.Sheet(Kit.W - 330, y, 310, 58, PageLook.Tile(Palette.SchoolColour(friend.School), false), lift: 4);
             DuelLook.Medal(Kit.On, friend.School, Kit.W - 300, y + 29, 20);
             Kit.Line(friend.Name, Kit.W - 270, y + 27, 21, room: 180);
-            Kit.Line(friend.InFight ? "In a fight" : friend.At == _game.World.At ? "Here" : CareerMap.For(friend.At).Name, Kit.W - 270, y + 48, 16, CareerKit.Quiet, room: 236);
+            Kit.Line(friend.IsAway ? "Lost the line" : friend.InFight ? "In a fight" : friend.At == _game.World.At ? "Here" : CareerMap.For(friend.At).Name, Kit.W - 270, y + 48, 16, CareerKit.Quiet, room: 236);
             Kit.Line($"{friend.Level}", Kit.W - 36, y + 28, 22, align: 1);
             y += 66;
+        }
+    }
+
+    private void Menu()
+    {
+        if (_game is not HostCareer || _game.Friends.Count == 0) { DoorWanted?.Invoke(CareerDoor.Menu); return; }
+        _ask = ("Close your world?", CareerWords.FriendsLeave, "Close it", () => DoorWanted?.Invoke(CareerDoor.Menu));
+        Open(Page.Ask);
+    }
+
+    public void ShowFriends() => Open(Page.Friends);
+
+    private IReadOnlyList<string>? _addresses;
+    /// <summary>For pictures and tests: the addresses to show instead of this computer's.</summary>
+    internal static IReadOnlyList<string>? AddressesForTest { get; set; }
+
+    /// <summary>Who is in this world; the host also sees the address for the others, and chooses which level new islands get.</summary>
+    private void Friends()
+    {
+        var host = _game as HostCareer;
+        var (x, y, w, h) = Paper(1060, host is null ? 560 : 860);
+        Kit.Heading(host is null ? "Friends" : "Your world is open", x + 48, y + 34, 38, room: w - 300);
+        double at = y + 110;
+        if (host is not null)
+        {
+            at += Kit.Words(CareerWords.HostLead, x + 50, at, w - 100, 25) + 12;
+            _addresses ??= AddressesForTest ?? LocalAddresses.All().Take(3).Select(a => (a.IsHamachi ? "Hamachi  " : "") + a.Address + (host.Port == Lobby.DefaultPort ? "" : $":{host.Port}")).ToArray();
+            if (_addresses.Count == 0) at += Kit.Words(CareerWords.NoAddress, x + 50, at, w - 100, 25, CareerKit.Bad);
+            for (int i = 0; i < _addresses.Count; i++)
+            {
+                Kit.Sheet(x + 50, at, w - 100, 62, i == 0 ? "#ffe06a" : "#fffaf0", lift: 3);
+                Kit.On.Words(_addresses[i], x + w / 2, at + 14, 30, Inked.Title);
+                at += 72;
+            }
+            at += 12;
+            at += Kit.Words(CareerWords.LevelLead, x + 50, at, w - 100, 25) + 10;
+            double half = (w - 112) / 2;
+            Kit.Button("LevelAverage", "Average of everybody", x + 50, at, half, 56, () => host.Choice = PartyLevel.Average, colour: host.Choice == PartyLevel.Average ? "#d8432a" : "#8d8a99");
+            Kit.Button("LevelHost", "My level", x + 62 + half, at, half, 56, () => host.Choice = PartyLevel.Host, colour: host.Choice == PartyLevel.Host ? "#d8432a" : "#8d8a99");
+            at += 84;
+        }
+        else if (_game is GuestCareer guest) at += Kit.Words(CareerWords.GuestLead(guest.Host), x + 50, at, w - 100, 25) + 20;
+        var friends = _game.Friends;
+        if (friends.Count == 0) Kit.Line(host is null ? "Nobody else is here." : "Nobody is here yet. You can walk and fight meanwhile.", x + 50, at + 30, 25, CareerKit.Quiet);
+        foreach (var f in friends)
+        {
+            Kit.Sheet(x + 50, at, w - 100, 64, PageLook.Tile(Palette.SchoolColour(f.School), false), lift: 3);
+            DuelLook.Medal(Kit.On, f.School, x + 88, at + 32, 22);
+            Kit.Line($"{f.Name}, level {f.Level}", x + 126, at + 41, 26, room: w / 2 - 100);
+            Kit.Line(f.IsAway ? "Lost the line" : f.InFight ? "In a fight" : CareerMap.For(f.At).Name, x + w - 76, at + 41, 23, CareerKit.Quiet, 1, room: w / 2 - 80);
+            at += 74;
         }
     }
 

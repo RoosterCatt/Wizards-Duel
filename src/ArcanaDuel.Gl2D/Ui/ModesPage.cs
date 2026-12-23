@@ -307,7 +307,7 @@ public sealed class ModesPage : LobbyPage
             _about.Children.Add(PageParts.Text(line, 17, Palette.Paper, 6));
 
         // A mode that cannot be started here says so in the corner; a guest's Go says whose it is in its tip.
-        string? grey = Available(mode) ? null : InLobby ? $"{mode.Title} is not ready for lobbies yet." : $"{mode.Title} is not ready to play yet.";
+        string? grey = Available(mode) ? null : InLobby ? mode.WhyNotInLobby : $"{mode.Title} is not ready to play yet.";
         bool waiting = mode.Id == GameModes.Roguelike && _runSaved;
         _go.Text = waiting ? "Continue run" : "Go";
         _restart.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;

@@ -90,7 +90,31 @@ internal static class CareerShots
         yield return ("career-library", After(Using(some, SpotKind.Library), "Shelf_star"));
         yield return ("career-bet", Using(some, SpotKind.Bets));
         yield return ("career-hidden", Using(Going(At("fire", 60, 2, pack), "arc-1", 11), SpotKind.Hidden));
-        yield return ("career-warning", After(After(Using(some, SpotKind.Board), "Place_arc-2"), "Go"));
+        var early = some;
+        foreach (string need in CareerMap.For("arc-2").Needs) early = early.With(need, early.StateOf(need) with { Level = 24, Cleared = true });
+        yield return ("career-warning", After(After(Using(early, SpotKind.Board), "Place_arc-2"), "Go"));
+
+        // A real world with a real friend in it, on this computer only.
+        store.Save("Mira", 1, At("life", 22, 2, pack));
+        var (host, _) = HostCareer.Open(store, "Sam", 1, pack, null, port: 0);
+        if (host is not null)
+        {
+            using var world = host;
+            var joining = Task.Run(() => GuestCareer.Join(store, "Mira", 1, pack, null, $"127.0.0.1:{world.Port}"));
+            for (int i = 0; i < 1000 && !(joining.IsCompleted && world.Friends.Count > 0); i++) { world.Pump(); Thread.Sleep(5); }
+            using var guest = joining.IsCompletedSuccessfully ? joining.Result.Game : null; if (guest is null) throw new InvalidOperationException(joining.IsCompletedSuccessfully ? joining.Result.WhyNot : joining.Exception?.ToString() ?? "slow");
+            CareerWorld.AddressesForTest = new[] { "Hamachi  25.12.34.56", "192.168.1.20" };
+            foreach (var (name, game) in new (string, CareerGame?)[] { ("career-world-host", world), ("career-world-guest", guest) })
+            {
+                if (game is null) continue;
+                for (int i = 0; i < 20; i++) { world.Pump(); guest?.Pump(); Thread.Sleep(5); }
+                var page = new CareerWorld(game);
+                for (int i = 0; i < 90; i++) page.Tick(.05);
+                page.ShowFriends();
+                yield return (name, page);
+            }
+            CareerWorld.AddressesForTest = null;
+        }
 
         var won = World(Going(some, "bathtub-bay", 11, 3), 5200);
         var pieces = pack.Gear.Where(g => RunGear.IsReal(g) && g.Level is >= 25 and <= 35).DistinctBy(g => g.Slot).Take(3).Select(g => g.Id).ToArray();

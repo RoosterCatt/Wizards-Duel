@@ -25,11 +25,12 @@ public sealed class CareerScreenGlTests : IDisposable
         try { if (Directory.Exists(_root)) Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    private AppRouter Router()
+    private AppRouter Router(string name = "Tester")
     {
+        string root = name == "Tester" ? _root : Path.Combine(_root, name);
         Sketch.Answer = _ => true;
-        if (!Directory.Exists(_root)) new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(_root, "players")).SignIn("Tester", out _)!.Name }.Save(_root);
-        var router = new AppRouter(_root, title: true) { DuelClock = () => _now, HostPort = 0, NewRunSeed = () => 11 };
+        if (!Directory.Exists(root)) new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(root, "players")).SignIn(name, out _)!.Name }.Save(root);
+        var router = new AppRouter(root, title: true) { DuelClock = () => _now, HostPort = 0, NewRunSeed = () => 11 };
         router.Host.Layout(W, H);
         _routers.Add(router);
         return router;
@@ -137,6 +138,47 @@ public sealed class CareerScreenGlTests : IDisposable
             if (session.Cast(card.Id, target).Accepted) return;
         }
         session.Pass();
+    }
+
+    [Fact]
+    public void AFriendComesIn_FightsAlong_AndGoesHomeWhenTheWorldCloses()
+    {
+        var host = Router();
+        Start(host, "fire");
+        CareerShots.After(World(host).World, "Menu");
+        CareerShots.After(((CareerHomePage)host.Current).Home, "Friends_1", "Invite_1");
+        var world = Assert.IsType<HostCareer>(World(host).World.Game);
+        var friend = Router("Mira");
+        Start(friend, "ice");
+        CareerShots.After(World(friend).World, "Menu");
+        CareerShots.After(((CareerHomePage)friend.Current).Home, "Friends_1", "Join_1");
+        var door = Assert.IsType<OthersPage>(friend.Current);
+        door.Address = $"127.0.0.1:{world.Port}";
+        Click(friend, "Join");
+        Both(() => friend.Career is GuestCareer && world.Friends.Count == 1, "Mira is in");
+        var guest = (GuestCareer)friend.Career!;
+        Assert.Null(world.Travel("toaster-peak"));
+        Assert.Null(guest.Travel("toaster-peak"));
+        Both(() => world.Friends[0].At == "toaster-peak", "both are on the island");
+        int more = 60;
+        Both(() => more-- < 0, "a moment later");
+        Assert.Null(guest.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
+        Both(() => host.Current is DuelScreen && friend.Current is DuelScreen, "both see the fight");
+        host.SaveAndClose();
+        Both(() => friend.CurrentRoute == AppRouter.Route.Careers, "Mira is home", hostToo: false);
+        Assert.Contains("closed their world", ((CareerHomePage)friend.Current).Home.Note);
+
+        void Both(Func<bool> done, string what, bool hostToo = true)
+        {
+            for (int i = 0; i < 1500 && !done(); i++)
+            {
+                _now = _now.AddMilliseconds(30);
+                if (hostToo) host.Tick(.03);
+                friend.Tick(.03);
+                Thread.Sleep(5);
+            }
+            Assert.True(done(), what);
+        }
     }
 
     [Fact]

@@ -16,7 +16,7 @@ namespace ArcanaDuel.App.Tests;
 public sealed class CareerScreenTests : IDisposable
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "wizardsduel-career-" + Guid.NewGuid().ToString("N"));
+    private string _root = Path.Combine(Path.GetTempPath(), "wizardsduel-career-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {
@@ -30,11 +30,11 @@ public sealed class CareerScreenTests : IDisposable
         finally { Sketch.Answer = null; }
     });
 
-    private MainWindow Open()
+    private MainWindow Open(string name = "Tester")
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         if (!File.Exists(Path.Combine(_root, Settings.FileName)))
-            new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(_root, "players")).SignIn("Tester", out _)!.Name }.Save(_root);
+            new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(_root, "players")).SignIn(name, out _)!.Name }.Save(_root);
         return new MainWindow(_root, title: true) { HostPort = 0, NewRunSeed = () => 11 };
     }
 
@@ -131,6 +131,72 @@ public sealed class CareerScreenTests : IDisposable
         again.SaveAndClose();
         var kept = again.Careers.Load("Tester", 1).Career!;
         Assert.Equal((10, "toaster-peak"), (kept.Wizard.Gold, kept.At));
+    });
+
+    [Fact]
+    public void AFriendComesIn_FightsAlong_AndGoesHomeWhenTheWorldCloses() => Quiet(() =>
+    {
+        var host = Open();
+        var mine = Start(host, "fire").World.Game;
+        CareerShots.After(World(host).World, "Menu");             // back to the slots, to open the world
+        CareerShots.After(Slots(host), "Friends_1", "Invite_1");
+        var world = Assert.IsType<HostCareer>(World(host).World.Game);
+        CareerShots.After(World(host).World, "LevelHost");
+        Assert.Equal(PartyLevel.Host, world.Choice);
+
+        string root = _root;
+        _root = root + "-friend";
+        try
+        {
+            var friend = Open("Mira");
+            Start(friend, "ice");
+            CareerShots.After(World(friend).World, "Menu");
+            CareerShots.After(Slots(friend), "Friends_1", "Join_1");
+            var door = Assert.IsType<OthersPage>(friend.Content);
+            Sta.Layout(door, 1280, 720);
+            Assert.DoesNotContain(Sta.Descendants(door).OfType<ButtonBase>(), b => (b.Content as string) == "Open a lobby");
+            door.Address = $"127.0.0.1:{world.Port}";
+            Press(door, "Join");
+            Assert.True(Sta.Pump(() => friend.Career is GuestCareer && world.Friends.Count == 1, Wait), door.Problem);
+            var guest = (GuestCareer)friend.Career!;
+            Assert.Null(world.Travel("toaster-peak"));
+            Assert.Null(guest.Travel("toaster-peak"));
+            Assert.True(Sta.Pump(() => world.Friends[0].At == "toaster-peak", Wait), "both are on the island");
+            var settled = DateTime.UtcNow.AddMilliseconds(400);
+            Sta.Pump(() => DateTime.UtcNow > settled, Wait);
+            Assert.Null(world.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
+            Assert.True(Sta.Pump(() => host.Content is DuelScreen && friend.Content is DuelScreen, Wait), "both see the fight");
+            Assert.Equal(CareerWords.FleeParty, ((DuelScreen)host.Content).FleeWords);
+            // Mira's window closes: the host fights on, and closing the world is no trouble.
+            friend.SaveAndClose();
+            Assert.Null(friend.Career);
+            Assert.True(Sta.Pump(() => world.Friends.Count == 0, Wait), "Mira is gone");
+            Assert.IsType<DuelScreen>(host.Content);
+            host.SaveAndClose();
+            Assert.Equal("square", friend.Careers.Load("Mira", 1).Career!.At);
+        }
+        finally
+        {
+            if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+            _root = root;
+        }
+    });
+
+    [Fact]
+    public void AWrongAddress_SaysWhy_AndTheWayBackIsTheSlots() => Quiet(() =>
+    {
+        var window = Open();
+        Start(window, "ice");
+        CareerShots.After(World(window).World, "Menu");
+        CareerShots.After(Slots(window), "Friends_1", "Join_1");
+        var door = Assert.IsType<OthersPage>(window.Content);
+        door.Address = "127.0.0.1:1";
+        Press(door, "Join");
+        Assert.True(Sta.Pump(() => door.Problem != "", Wait), "the page says why not");
+        Press(door, "Back");
+        CareerShots.After(Slots(window), "Continue_1");           // the slot was let go
+        Assert.IsType<SoloCareer>(World(window).World.Game);
+        window.SaveAndClose();
     });
 
     [Fact]

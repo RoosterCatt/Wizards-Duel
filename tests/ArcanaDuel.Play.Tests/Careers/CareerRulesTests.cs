@@ -249,6 +249,21 @@ public class CareerRulesTests
     }
 
     [Fact]
+    public void The_boss_of_every_island_is_far_stronger_than_an_elite_and_is_met_nowhere_else()
+    {
+        foreach (var place in CareerMap.All.Where(p => p.Kind is PlaceKind.School or PlaceKind.Universal))
+        {
+            int level = CareerLevels.BossLevel(place.Stretch) - 5;
+            var boss = CareerFoes.Seated(Pack, new SeatPlan(null) { Character = place.Boss, FoeLevel = CareerFoes.LevelFor(Pack, place.Boss!, level) }).Build;
+            string other = CareerFoes.At(Pack, boss.SchoolId, RoguelikeKind.Elite, level, 0);
+            var elite = CareerFoes.Seated(Pack, new SeatPlan(null) { Character = other, FoeLevel = CareerFoes.LevelFor(Pack, other, level) }).Build;
+            Assert.True(boss.BaseMaxHealth > 1.9 * elite.BaseMaxHealth, $"{place.Name}: {boss.BaseMaxHealth} and {elite.BaseMaxHealth}");
+            foreach (var kind in new[] { RoguelikeKind.Regular, RoguelikeKind.Elite, RoguelikeKind.Miniboss })
+                for (int i = 0; i < 4; i++) Assert.NotEqual(place.Boss, CareerFoes.At(Pack, boss.SchoolId, kind, level, i / 4.0));
+        }
+    }
+
+    [Fact]
     public void The_same_visit_has_the_same_enemies_and_the_next_visit_others()
     {
         var c = CareerRules.Enter(New(), "toaster-peak");
