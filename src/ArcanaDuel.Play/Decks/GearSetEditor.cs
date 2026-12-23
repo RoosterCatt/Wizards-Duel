@@ -4,9 +4,13 @@ using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play;
 
-/// <summary>One slot of the open set: the piece in it (null when the slot is empty, or when the game does not have the piece now) and why a duel does not wear it (null when it does).</summary>
-public sealed record GearSetSlot(string Slot, string? Id, Gear? Piece, string? WhyNot)
+/// <summary>One slot of the open set: the piece in it (null when the slot is empty, or when the game does not have the piece now) and why a duel does not wear it (null when it does).
+/// <paramref name="FromEvery"/>: the slot is empty and shows the piece of the player's set for every school, which a duel wears there.</summary>
+public sealed record GearSetSlot(string Slot, string? Id, Gear? Piece, string? WhyNot, bool FromEvery = false)
 {
+    /// <summary>The small line over it: which slot, and where the piece comes from.</summary>
+    public string Head => GearText.SlotName(Slot) + (FromEvery ? $", from {GearSetEditor.EveryName}" : "") + (WhyNot is null ? "" : ", not worn");
+
     /// <summary>What stands in the slot, in words.</summary>
     public string Words => Id is null ? "nothing" : Piece?.Name ?? "a piece the game does not have now";
 }
@@ -25,12 +29,32 @@ public sealed class GearSetEditor
     {
         _players = players ?? throw new ArgumentNullException(nameof(players));
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));
-        (Player, School) = (player, school);
+        (Player, _school, DuelSchool) = (player, school, GearSets.Same(school, GearSets.Every) ? DuelSetup.Schools[0] : school);
         Level = GearSets.Levels.LastOrDefault(l => l <= level, GearSets.Levels[0]);
     }
 
     public Player? Player { get; private set; }
-    public string School { get; set; }
+    private string _school;
+
+    /// <summary>The open school, or <see cref="GearSets.Every"/>.</summary>
+    public string School
+    {
+        get => _school;
+        set
+        {
+            _school = value;
+            if (!IsEvery) DuelSchool = value;
+        }
+    }
+
+    /// <summary>The school the numbers are for and the decks go back to: the open one, or the last one before the sets for every school were opened.</summary>
+    public string DuelSchool { get; private set; }
+
+    /// <summary>True while the sets for every school are open.</summary>
+    public bool IsEvery => GearSets.Same(School, GearSets.Every);
+
+    /// <summary>What the board of <see cref="GearSets.Every"/> says.</summary>
+    public const string EveryName = "Every school";
     public int Level { get; set; }
     public string Slot { get; set; } = RunGear.Slots[0];
 
@@ -47,7 +71,7 @@ public sealed class GearSetEditor
         : null;
 
     /// <summary>How the page works, in one line.</summary>
-    public const string Rule = "A duel wears the set of its level, or else your nearest lower one. A gold line under a level: you have a set there.";
+    public const string Rule = "A duel wears the set of its level, or else your nearest lower one. A school's own piece goes over the Every school one. Gold line: you have a set there.";
 
     /// <summary>What a deck piece does in a duel (it says "Deck holds ..." for a run).</summary>
     public const string DeckNote = "In a duel a deck piece gives its stats and item cards. The size of your deck stays the same.";
@@ -60,6 +84,12 @@ public sealed class GearSetEditor
     /// <summary>The set a duel of the open level wears, or null.</summary>
     public GearSet? Worn => GearSets.ForDuel(Sets, School, Level);
 
+    /// <summary>The set for every school that a duel of the open school and level has under its own one, or null. None under itself.</summary>
+    private GearSet? Under => IsEvery ? null : GearSets.ForDuel(Sets, GearSets.Every, Level);
+
+    /// <summary>True when a slot is worn from <see cref="Under"/>.</summary>
+    private bool Filled => Under is { } under && under.BySlot.Keys.Any(slot => Worn?.BySlot.ContainsKey(slot) != true);
+
     /// <summary>The lower set that is worn while the open one is empty (it can be copied), or null.</summary>
     public GearSet? Lower => Set.IsEmpty ? Worn : null;
 
@@ -71,21 +101,26 @@ public sealed class GearSetEditor
         get
         {
             if (Set.IsEmpty)
+            {
+                if (IsEvery) return Lower is { } below ? $"This set is empty: a level {Level} duel uses your level {below.Level} one." : "This set is empty. What you put in here every school wears, in the slots its own set leaves empty.";
+                if (Filled) return $"This set is empty: a level {Level} duel wears your {(Lower is { } own ? $"level {own.Level} set over your " : "")}{EveryName} set.";
                 return Lower is { } lower ? $"This set is empty: a level {Level} duel wears your level {lower.Level} set." : $"This set is empty and you have no lower one: a level {Level} duel wears no gear.";
+            }
             int last = GearSets.Levels.TakeWhile(l => l <= Level || !HasSet(l)).Last();
             string duels = last == Level ? $"Level {Level} duels wear this set." : $"Duels of level {Level} to {last} wear this set.";
-            return Set.BySlot.Count < RunGear.Slots.Count ? duels + " A slot that is empty here stays empty." : duels;
+            if (IsEvery) return duels[..^1] + ", in the slots a school's own set leaves empty.";
+            return Set.BySlot.Count == RunGear.Slots.Count ? duels : duels + (Filled ? $" A slot that is empty here wears your {EveryName} piece." : " A slot that is empty here stays empty.");
         }
     }
 
-    /// <summary>The eight slots of the open set, in order.</summary>
+    /// <summary>The eight slots of the open set, in order. An empty one shows the piece for every school that is worn there, unless a lower set of the school is worn in the place of an empty one.</summary>
     public IReadOnlyList<GearSetSlot> Slots
     {
         get
         {
-            var set = Set;
-            return RunGear.Slots.Select(slot => !set.BySlot.TryGetValue(slot, out string? id) ? new GearSetSlot(slot, null, null, null)
-                : new GearSetSlot(slot, id, _pack.Gear.FirstOrDefault(g => g.Id == id), GearSets.WhyNot(Player!, _pack, set, id))).ToArray();
+            var (set, under) = (Set, Lower is null ? Under : null);
+            return RunGear.Slots.Select(slot => GearSets.InSlot(set, under, slot) is not { } there ? new GearSetSlot(slot, null, null, null)
+                : new GearSetSlot(slot, there.Id, _pack.Gear.FirstOrDefault(g => g.Id == there.Id), GearSets.WhyNot(Player!, _pack, there.Set, there.Id), there.Set == under)).ToArray();
         }
     }
 
@@ -93,7 +128,7 @@ public sealed class GearSetEditor
     public IReadOnlyList<Gear> Found => Player is null ? Array.Empty<Gear>() : GearSets.Found(Player, _pack, Set, Slot);
 
     /// <summary>What stands in the place of an empty list.</summary>
-    public string NoneFound => $"You have found no {Slot} that a level {Level} {TextBits.School(School)} wizard can wear. Gear comes from Roguelike runs: chests, dungeons and the bazaar.";
+    public string NoneFound => $"You have found no {Slot} that a level {Level} {(IsEvery ? "wizard of any school" : $"{TextBits.School(School)} wizard")} can wear. Gear comes from Roguelike runs: chests, dungeons and the bazaar.";
 
     /// <summary>The line under the name of a found piece.</summary>
     public static string Details(Gear piece)
@@ -131,19 +166,27 @@ public sealed class GearSetEditor
     // ---- the numbers ----
 
     /// <summary>Whose numbers <see cref="Stats"/> are.</summary>
-    public string StatsWords => $"Level {Level} {TextBits.School(School)} wizard " + (Worn is not { } worn ? "without gear" : worn.Level == Level ? "in this set" : $"in your level {worn.Level} set");
+    public string StatsWords => $"Level {Level} {TextBits.School(DuelSchool)} wizard " + (Worn is not { } worn ? Filled ? $"in your {EveryName} set" : "without gear"
+        : (worn.Level == Level ? "in this set" : $"in your level {worn.Level} set") + (Filled ? $" + {EveryName}" : ""));
 
-    /// <summary>The wizard as a duel of the open level has them, with what is worn there.</summary>
+    /// <summary>The wizard as a duel of the open level has them, with what is worn there. While the sets for every school are open: in that set alone.</summary>
     public RunStats Stats
     {
         get
         {
             var ids = WornIds;
-            return RunStats.Of(new SeatPlan(School, "") { Level = Level, GearIds = ids.Count == 0 ? null : ids }, seed: 1, _pack);
+            return RunStats.Of(new SeatPlan(DuelSchool, "") { Level = Level, GearIds = ids.Count == 0 ? null : ids }, seed: 1, _pack);
         }
     }
 
-    private IReadOnlyList<string> WornIds => GearSets.Worn(Sets, _pack, School, Level).Ids;
+    private IReadOnlyList<string> WornIds => GearSets.Worn(IsEvery ? Sets.Where(s => GearSets.Same(s.School, GearSets.Every)).ToArray() : Sets, _pack, DuelSchool, Level).Ids;
+
+    /// <summary>The piece this one is compared with: what a duel of the open level wears in its slot. None when nothing is worn there or it is that piece itself.</summary>
+    public Gear? WornFor(Gear piece)
+    {
+        ArgumentNullException.ThrowIfNull(piece);
+        return WornIds.Select(_pack.GearById).FirstOrDefault(g => g.Slot == piece.Slot && g.Id != piece.Id);
+    }
 
     /// <summary>What the table of the numbers has no column for ("Also: stun resist 25%, healing given 10%."), then the item cards of the worn pieces. No line for what there is none of.</summary>
     public IReadOnlyList<string> MoreStats(RunStats stats)

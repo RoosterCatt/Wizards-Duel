@@ -12,7 +12,7 @@ public sealed partial class AppRouter
         if (player is not null) player = players.Find(player.Name) ?? player;          // a run may have found gear since
         var page = new GearSetPage(players, player, GearSets.PackFor(SoloPack, RunPack), school, level);
         page.Changed += now => player = now;
-        page.Closed += () => ShowDecks(page.Editor.School, level, back);
+        page.Closed += () => ShowDecks(page.Editor.DuelSchool, level, back);
         Show(page);
     }
 }

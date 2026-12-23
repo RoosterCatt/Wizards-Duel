@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
         if (_player is not null) _player = _players.Find(_player.Name) ?? _player;          // a run may have found gear since
         var page = new GearSetPage(_players, _player, GearSets.PackFor(SoloPack, RunPack), school, level);
         page.Changed += player => _player = player;
-        page.Closed += () => ShowDecks(page.Editor.School, level, back);
+        page.Closed += () => ShowDecks(page.Editor.DuelSchool, level, back);
         Content = page;
     }
 }

@@ -11,7 +11,7 @@ namespace ArcanaDuel.App.Ui;
 /// the deck editor with its item cards, the bazaar, a chest and a dungeon prize) are on a floor-2 run that wears the start set and carries a few more pieces in its bag.</summary>
 internal static class RunShots
 {
-    /// <summary>[0.8.4.4, task 6.3] The gearset page: a full set, the highest one, an empty level that wears a lower set, one without any set, and a player who has found nothing.</summary>
+    /// <summary>[0.8.4.4, task 6.3] The gearset page: a full set, the highest one, an empty level that wears a lower set, one without any set, a player who has found nothing, the set for every school and a fire set over it.</summary>
     public static void GearSetPages(Action<string, FrameworkElement> page, string folder)
     {
         var store = new PlayerStore(System.IO.Path.Combine(folder, "gearsets"));
@@ -22,6 +22,10 @@ internal static class RunShots
         page("gearsets-lower", At("fire", 100));
         page("gearsets-no-set", At("ice", 10));
         page("gearsets-nothing-found", new GearSetPage(store, store.SignIn("Ben", out _), ShotStates.GearPack, "fire", 50));
+        var other = new PlayerStore(System.IO.Path.Combine(folder, "gearsets-every"));
+        var every = ShotStates.GearSetPlayerEvery(other);
+        page("gearsets-every", new GearSetPage(other, every, ShotStates.GearPack, GearSets.Every, 50));
+        page("gearsets-every-filled", new GearSetPage(other, every, ShotStates.GearPack, "fire", 50));
     }
 
     public static void Pages(Action<string, FrameworkElement> page)

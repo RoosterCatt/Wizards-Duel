@@ -166,6 +166,41 @@ public sealed class GearSetTests : IDisposable
         Assert.Equal(new DeckLimits(60, 4, 6, 25), DeckLimits.Standard);
     }
 
+    // ---- the sets for every school ----
+
+    [Fact]
+    public void The_set_for_every_school_fills_the_slots_that_a_schools_own_set_leaves_empty()
+    {
+        var sets = new[] { Set("fire", 50, ("hat", "firehat")), Set(GearSets.Every, 50, ("hat", "hat50"), ("ring", "ring50")) };
+        Assert.Equal(new[] { "firehat", "ring50" }, GearSets.Worn(sets, Pack, "fire", 50).Ids);  // the own hat goes over the other one
+        Assert.Equal(new[] { "hat50", "ring50" }, GearSets.Worn(sets, Pack, "ice", 50).Ids);     // no own set at all
+        Assert.Empty(GearSets.Worn(sets, Pack, "ice", 49).Ids);                                  // CONTROL: it is a set of level 50
+        Assert.Equal(new[] { "firehat" }, GearSets.Worn(sets[..1], Pack, "fire", 50).Ids);       // CONTROL: without it the ring slot is empty
+    }
+
+    [Fact]
+    public void Each_of_the_two_is_the_nearest_one_at_or_below_the_duel()
+    {
+        var sets = new[] { Set("fire", 40, ("hat", "firehat")), Set(GearSets.Every, 10, ("hat", "hat10")), Set(GearSets.Every, 50, ("hat", "hat50"), ("ring", "ring50")), Set(GearSets.Every, 60, ("deck", "deck50")) };
+        Assert.Equal(new[] { "firehat", "ring50" }, GearSets.Worn(sets, Pack, "fire", 50).Ids);
+        Assert.Equal(new[] { "firehat", "deck50" }, GearSets.Worn(sets, Pack, "fire", 180).Ids);
+        Assert.Equal(new[] { "hat10" }, GearSets.Worn(sets, Pack, "fire", 30).Ids);
+    }
+
+    [Fact]
+    public void Only_gear_for_any_school_goes_into_the_set_for_every_school()
+    {
+        var me = Who("hat50", "firehat", "hat60");
+        var set = Set(GearSets.Every, 50);
+        Assert.Null(GearSets.WhyNot(me, Pack, set, "hat50"));
+        Assert.Equal("The firehat is Fire gear. The Every school set takes only gear that any school can wear.", GearSets.WhyNot(me, Pack, set, "firehat"));
+        Assert.Equal(new[] { "hat50" }, GearSets.Found(me, Pack, set, "hat").Select(g => g.Id));
+        // Written in by hand it is left out, also for a fire wizard, and said so.
+        var worn = GearSets.Worn(new[] { Set(GearSets.Every, 50, ("hat", "firehat")) }, Pack, "fire", 50);
+        Assert.Empty(worn.Ids);
+        Assert.Equal(new[] { "firehat" }, worn.LeftOut);
+    }
+
     // ---- the file ----
 
     [Fact]

@@ -274,6 +274,24 @@ public sealed class DuelGearLobbyTests : IDisposable
     }
 
     [Fact]
+    public async Task The_sets_for_every_school_are_worn_online_and_a_change_of_them_reaches_the_host()
+    {
+        var host = Host();
+        var ben = await Guest(host);
+        Wear(host, HostFile, Hat(GearSets.Every, "t.host"));
+        Wear(ben, HostFile, Hat("storm", "t.both"), Hat(GearSets.Every, "t.both"));
+        Wear(ben, HostFile, Hat("storm", "t.both"), Hat(GearSets.Every, "t.host"));            // changed before the start, the storm set is as it was
+        await Begin(host, 7, ben);
+        var (a, b) = (await Next<LobbyEvent.DuelStarted>(host), await Next<LobbyEvent.DuelStarted>(ben));
+        foreach (var d in new[] { a, b })
+        {
+            Assert.Equal(new[] { "t.host" }, d.Plan.SideA[0].GearIds);
+            Assert.Equal(new[] { "t.host" }, d.Plan.SideB[0].GearIds);
+        }
+        await SameToTheEnd(a, b);
+    }
+
+    [Fact]
     public async Task What_a_guest_sends_is_checked()
     {
         var host = Host();

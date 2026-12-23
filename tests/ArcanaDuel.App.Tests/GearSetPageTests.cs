@@ -131,6 +131,58 @@ public sealed class GearSetPageTests : IDisposable
     });
 
     [Fact]
+    public void The_set_for_every_school_fills_the_empty_slots_of_a_school_and_its_own_piece_goes_over_it() => Sta.Run(() =>
+    {
+        var any = FireHats.First(g => !g.SchoolOnly && g.Level == 50);
+        var own = FireHats.First(g => g.SchoolOnly && g.Level is >= 1 and <= 50);
+        var page = Open(SignIn(any, own, Ring50));
+        Click(page, "GearSetsEvery");
+        Assert.Equal(new[] { any.Id }, Offered(page));                          // only what every school can wear
+        Click(page, $"GearSetPiece_{any.Id}");
+        Click(page, "GearSetSlot_ring");
+        Click(page, $"GearSetPiece_{Ring50.Id}");
+        Assert.Equal(2, GearSets.At(Saved.GearSets, GearSets.Every, 50).BySlot.Count);
+        Assert.Equal(new[] { 50 }, Marked(page));
+
+        Click(page, "GearSetsStorm");
+        Assert.Contains("This set is empty: a level 50 duel wears your Every school set.", Texts(page));
+        Assert.Contains("Hat, from Every school", Texts(page));
+        Assert.Contains(any.Name, Texts(page));
+        Assert.Null(Find(page, "GearSetOff_hat"));                              // it is taken off where it was put on
+        Assert.Empty(Marked(page));
+
+        Click(page, "GearSetsFire");
+        Click(page, "GearSetSlot_hat");
+        Click(page, $"GearSetPiece_{own.Id}");
+        Assert.DoesNotContain("Hat, from Every school", Texts(page));
+        Assert.Contains("Ring, from Every school", Texts(page));
+        Assert.NotNull(Find(page, "GearSetOff_hat"));
+        Assert.Equal(any.Id, GearSets.At(Saved.GearSets, GearSets.Every, 50).BySlot["hat"]);       // CONTROL: the other set is as it was
+    });
+
+    [Fact]
+    public void A_found_piece_is_compared_with_the_worn_one_also_right_after_another_was_put_on() => Sta.Run(() =>
+    {
+        RunParts.ShiftDown = () => false;
+        try
+        {
+            var page = Open(SignIn(Hat50, Hat40));
+            bool Compares(Gear piece) => Sta.Descendants((DependencyObject)Assert.IsType<ToolTip>(Find(page, $"GearSetPiece_{piece.Id}")!.ToolTip).Content).OfType<TextBlock>().Any(t => t.Text == GearText.HoldShift);
+            Assert.False(Compares(Hat40));                                      // nothing is worn yet
+            Click(page, $"GearSetPiece_{Hat50.Id}");
+            Assert.Equal((true, false), (Compares(Hat40), Compares(Hat50)));    // the worn piece itself has nothing beside it
+            Click(page, $"GearSetPiece_{Hat40.Id}");
+            Assert.Equal((false, true), (Compares(Hat40), Compares(Hat50)));
+            RunParts.ShiftDown = () => true;
+            Click(page, $"GearSetPiece_{Hat50.Id}");
+            var lines = Sta.Descendants((DependencyObject)((ToolTip)Find(page, $"GearSetPiece_{Hat40.Id}")!.ToolTip).Content).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains(Hat50.Name, lines);
+            Assert.Contains(GearText.YouWear, lines);
+        }
+        finally { RunParts.ShiftDown = null; }
+    });
+
+    [Fact]
     public void A_save_that_fails_says_so() => Sta.Run(() =>
     {
         var player = SignIn(Hat50);
@@ -205,6 +257,7 @@ public sealed class GearSetPageTests : IDisposable
             Click(page, $"GearSetPiece_{IceHat.Id}");
             Assert.Equal(IceHat.Id, window.Player!.GearSets.Single().BySlot["hat"]);
             Click(page, "GearSetsStorm");
+            Click(page, "GearSetsEvery");                                       // the decks have no such school: back to the last one
             Click(page, "Back");
             Assert.Equal("storm", Assert.IsType<DeckPage>(window.Content).Picked.School);
         }

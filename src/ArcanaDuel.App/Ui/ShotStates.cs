@@ -140,6 +140,18 @@ internal static class ShotStates
         return player;
     }
 
+    /// <summary>The same player with a set for every school at level 50 and a fire set of two pieces over it.</summary>
+    public static Player GearSetPlayerEvery(PlayerStore store)
+    {
+        var player = GearSetPlayer(store);
+        var any = GearPack.Gear.Where(g => RunGear.IsReal(g) && !g.SchoolOnly && g.Level is >= 30 and <= 50 && g.ItemCards.All(c => GearPack.Spells.Any(s => s.Id == c.SpellId)))
+            .GroupBy(g => g.Slot).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.Level).ThenBy(p => p.Id, StringComparer.Ordinal).First().Id);
+        player = store.Found(player, any.Values, out _);
+        player = store.SaveGearSet(player, new GearSet(GearSets.Every, 50, any), out _);
+        var fire = GearSets.At(player.GearSets, "fire", 50);
+        return store.SaveGearSet(player, fire with { BySlot = fire.BySlot.Where(p => p.Key is "hat" or "ring").ToDictionary(p => p.Key, p => p.Value) }, out _);
+    }
+
     public static Shot Big3v3()
     {
         var mine = new[]

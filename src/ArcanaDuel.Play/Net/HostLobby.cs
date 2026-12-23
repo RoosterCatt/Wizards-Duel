@@ -1491,7 +1491,7 @@ public sealed class HostLobby : Lobby
 
             case NetMessage.MyGear mg:              // [task 6.4] a guest's sets; whether they may wear a piece is looked at when a duel starts
                 lock (Gate)
-                    if (_guests.TryGetValue(from, out var geared) && geared.SaidHello && DuelSetup.IsMainSchool(mg.School))
+                    if (_guests.TryGetValue(from, out var geared) && geared.SaidHello && (mg.School == GearSets.Every || DuelSetup.IsMainSchool(mg.School)))
                     {
                         geared.Sets[mg.School] = HostGear.Sane(mg.School, mg.Sets);
                         geared.LeftOutFor = null;

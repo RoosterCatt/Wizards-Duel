@@ -17,7 +17,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// pieces in its bag.</summary>
 internal static class RunShots
 {
-    /// <summary>[0.8.4.4, task 6.3] The gearset page: a full set, the highest one, an empty level that wears a lower set, one without any set, and a player who has found nothing.</summary>
+    /// <summary>[0.8.4.4, task 6.3] The gearset page: a full set, the highest one, an empty level that wears a lower set, one without any set, a player who has found nothing, the set for every school and a fire set over it.</summary>
     public static IEnumerable<(string Name, Element Page)> GearSetPages(string folder)
     {
         var store = new PlayerStore(System.IO.Path.Combine(folder, "gearsets"));
@@ -28,6 +28,10 @@ internal static class RunShots
         yield return ("gearsets-lower", At("fire", 100));
         yield return ("gearsets-no-set", At("ice", 10));
         yield return ("gearsets-nothing-found", new GearSetPage(store, store.SignIn("Ben", out _), ShotStates.GearPack, "fire", 50));
+        var other = new PlayerStore(System.IO.Path.Combine(folder, "gearsets-every"));
+        var every = ShotStates.GearSetPlayerEvery(other);
+        yield return ("gearsets-every", new GearSetPage(other, every, ShotStates.GearPack, GearSets.Every, 50));
+        yield return ("gearsets-every-filled", new GearSetPage(other, every, ShotStates.GearPack, "fire", 50));
     }
 
     public static IEnumerable<(string Name, Element Page)> Pages()

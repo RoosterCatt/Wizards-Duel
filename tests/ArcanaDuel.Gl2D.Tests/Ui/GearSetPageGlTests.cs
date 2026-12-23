@@ -125,6 +125,67 @@ public sealed class GearSetPageGlTests : IDisposable
         Assert.Contains("Duels of level 50 to 90 wear this set. A slot that is empty here stays empty.", Texts(page));
     }
 
+    private static Element School(GearSetPage page, string school) => page.SchoolPicks.Single(s => s.School == school).Pick;
+
+    [Fact]
+    public void The_set_for_every_school_fills_the_empty_slots_of_a_school_and_its_own_piece_goes_over_it()
+    {
+        var any = FireHats.First(g => !g.SchoolOnly && g.Level == 50);
+        var own = FireHats.First(g => g.SchoolOnly && g.Level is >= 1 and <= 50);
+        var (page, host) = Open(SignIn(any, own, Ring50));
+        Click(host, School(page, GearSets.Every));
+        Assert.Equal(new[] { any.Id }, page.PieceRows.Keys);
+        Click(host, page.PieceRows[any.Id]);
+        Click(host, page.SlotRows["ring"]);
+        Click(host, page.PieceRows[Ring50.Id]);
+        Assert.Equal(2, GearSets.At(Saved.GearSets, GearSets.Every, 50).BySlot.Count);
+        Assert.Equal(new[] { 50 }, Marked(page));
+
+        Click(host, School(page, "storm"));
+        Assert.Contains("This set is empty: a level 50 duel wears your Every school set.", Texts(page));
+        Assert.Contains("Hat, from Every school", Texts(page));
+        Assert.Contains(any.Name, Texts(page));
+        Assert.Null(page.OffButton("hat"));
+        Assert.Empty(Marked(page));
+
+        Click(host, School(page, "fire"));
+        Click(host, page.SlotRows["hat"]);
+        Click(host, page.PieceRows[own.Id]);
+        Assert.DoesNotContain("Hat, from Every school", Texts(page));
+        Assert.Contains("Ring, from Every school", Texts(page));
+        Assert.NotNull(page.OffButton("hat"));
+        Assert.Equal(any.Id, GearSets.At(Saved.GearSets, GearSets.Every, 50).BySlot["hat"]);        // CONTROL: the other set is as it was
+    }
+
+    [Fact]
+    public void A_found_piece_is_compared_with_the_worn_one_also_right_after_another_was_put_on()
+    {
+        var (page, host) = Open(SignIn(Hat50, Hat40));
+        List<string> Tip(Gear piece)
+        {
+            Draw(host);
+            var at = page.PieceRows[piece.Id].RenderBounds;
+            host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, 1, 1, Shift: host.ShiftHeld));
+            host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)at.X + 60, (int)at.Y + 20, Shift: host.ShiftHeld));
+            host.Tick(5);
+            Draw(host);
+            return Texts(Assert.IsType<HoverTip>(page.PieceRows[piece.Id].ToolTip).Content!);
+        }
+        Assert.DoesNotContain(GearText.HoldShift, Tip(Hat40));                  // nothing is worn yet
+        Click(host, page.PieceRows[Hat50.Id]);
+        Assert.Contains(GearText.HoldShift, Tip(Hat40));
+        Assert.DoesNotContain(GearText.HoldShift, Tip(Hat50));                  // the worn piece itself has nothing beside it
+        Click(host, page.PieceRows[Hat40.Id]);
+        Assert.DoesNotContain(GearText.HoldShift, Tip(Hat40));
+        Assert.Contains(GearText.HoldShift, Tip(Hat50));
+        Click(host, page.PieceRows[Hat50.Id]);
+        host.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Shift));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, 1, 1, Shift: true));
+        var lines = Tip(Hat40);
+        Assert.Contains(Hat50.Name, lines);
+        Assert.Contains(GearText.YouWear, lines);
+    }
+
     [Fact]
     public void A_save_that_fails_says_so()
     {
@@ -194,6 +255,7 @@ public sealed class GearSetPageGlTests : IDisposable
             Assert.IsType<TitleScreen>(router.Current);
             router.Show(page);
             Click(router.Host, page.SchoolPicks.Single(s => s.School == "storm").Pick);
+            Click(router.Host, page.SchoolPicks.Single(s => s.School == GearSets.Every).Pick);      // the decks have no such school: back to the last one
             Click(router.Host, page.BackButton);
             Assert.Equal("storm", Assert.IsType<DeckPage>(router.Current).School);
         }

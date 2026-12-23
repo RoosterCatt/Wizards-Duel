@@ -53,7 +53,7 @@ public sealed class GuestLobby : Lobby
 
     public override int MyId => _id;
 
-    /// <summary>Sends the host this person's sets, those of a school only when they are others than the last ones sent.</summary>
+    /// <summary>Sends the host this person's sets, those of a school (or of every school) only when they are others than the last ones sent.</summary>
     public override void WearGear(DuelGear gear)
     {
         ArgumentNullException.ThrowIfNull(gear);
@@ -61,7 +61,7 @@ public sealed class GuestLobby : Lobby
         {
             if (IsClosed) return;
             Mine = gear;
-            foreach (string school in DuelSetup.Schools)
+            foreach (string school in DuelSetup.Schools.Append(GearSets.Every))
             {
                 var sets = gear.Sets.Where(s => s.School == school && !s.IsEmpty).OrderBy(s => s.Level).Select(s => new GearSet(school, s.Level, s.BySlot)).ToArray();
                 string text = string.Join(";", sets.Select(s => $"{s.Level}:{string.Join(",", s.BySlot.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value))}"));

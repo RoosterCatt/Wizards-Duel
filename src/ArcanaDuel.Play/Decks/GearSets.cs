@@ -19,10 +19,13 @@ public sealed record GearSet(string School, int Level, IReadOnlyDictionary<strin
 public sealed record WornGear(IReadOnlyList<string> Ids, IReadOnlyList<string> LeftOut);
 
 /// <summary>[0.8.4.4, task 6.2] The gearsets of a player: one for each school and each 10 levels, made of the pieces they have found (<see cref="Player.GearFound"/>). A duel wears the set of its
-/// level, else the nearest lower one, else nothing. Which slot, school and level a piece is for are the rules of <see cref="RunGear"/>. A deck piece gives its stats and its cards; the limits of
+/// level, else the nearest lower one, else nothing. The sets for every school (<see cref="Every"/>) are looked up the same way and fill the slots the school's own set leaves empty. Which slot, school and level a piece is for are the rules of <see cref="RunGear"/>. A deck piece gives its stats and its cards; the limits of
 /// the decks people make (<see cref="DeckLimits.Standard"/>) stay as they are.</summary>
 public static class GearSets
 {
+    /// <summary>The school of the sets for every school (user, playtest of 0.8.4.4): their pieces fill the slots a school's own set leaves empty.</summary>
+    public const string Every = "every";
+
     /// <summary>The levels a set can be for: 10, 20 ... 180.</summary>
     public static readonly IReadOnlyList<int> Levels = Enumerable.Range(1, 18).Select(n => n * 10).ToArray();
 
@@ -60,6 +63,7 @@ public static class GearSets
         ArgumentNullException.ThrowIfNull(set);
         if (pack.Gear.FirstOrDefault(g => g.Id == gearId) is not { } gear || gear.ItemCards.Any(c => pack.Spells.All(s => s.Id != c.SpellId))) return "The game does not have this piece now.";
         if (!RunGear.IsReal(gear) || !RunGear.Slots.Contains(gear.Slot)) return $"{gear.Name} can not be worn in a gearset.";
+        if (gear.SchoolOnly && Same(set.School, Every)) return $"{gear.Name} is {TextBits.School(gear.School)} gear. The Every school set takes only gear that any school can wear.";
         if (!RunGear.FitsSchool(gear, set.School)) return $"{gear.Name} is {TextBits.School(gear.School)} gear. A {TextBits.School(set.School)} wizard can not wear it.";
         if (gear.Level > set.Level) return $"{gear.Name} is level {gear.Level}. This gearset is for level {set.Level}.";
         return null;
@@ -94,18 +98,22 @@ public static class GearSets
         return player.GearSets.Select(s => s with { BySlot = s.BySlot.Where(p => player.GearFound.Contains(p.Value)).ToDictionary(p => p.Key, p => p.Value) }).ToArray();
     }
 
-    /// <summary>What a wizard of this school with these sets (<see cref="Own"/>) wears in a duel of this level, with the pack the duel is played with. A piece that pack does not have, or has for
+    /// <summary>What a wizard of this school with these sets (<see cref="Own"/>) wears in a duel of this level, its own set over the one for every school, with the pack the duel is played with. A piece that pack does not have, or has for
     /// another slot, school or a higher level than the set's, is left out and given back in <see cref="WornGear.LeftOut"/>.</summary>
     public static WornGear Worn(IReadOnlyList<GearSet> sets, ContentPack pack, string school, int duelLevel)
     {
         ArgumentNullException.ThrowIfNull(pack);
         List<string> ids = new(), leftOut = new();
-        if (ForDuel(sets, school, duelLevel) is { } set)
-            foreach (string slot in RunGear.Slots)
-                if (set.BySlot.TryGetValue(slot, out string? id))
-                    (WhyNotWorn(pack, set, id) is null && pack.GearById(id).Slot == slot ? ids : leftOut).Add(id);
+        var (own, every) = (ForDuel(sets, school, duelLevel), ForDuel(sets, Every, duelLevel));
+        foreach (string slot in RunGear.Slots)
+            if (InSlot(own, every, slot) is { } worn)
+                (WhyNotWorn(pack, worn.Set, worn.Id) is null && pack.GearById(worn.Id).Slot == slot ? ids : leftOut).Add(worn.Id);
         return new WornGear(ids, leftOut);
     }
 
-    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    /// <summary>What stands in a slot of a duel and the set it comes from: the piece of the school's own set, else the one for every school, else nothing.</summary>
+    internal static (GearSet Set, string Id)? InSlot(GearSet? own, GearSet? every, string slot) =>
+        own?.BySlot.GetValueOrDefault(slot) is { } id ? (own, id) : every?.BySlot.GetValueOrDefault(slot) is { } other ? (every, other) : null;
+
+    internal static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

@@ -52,11 +52,11 @@ internal sealed class GearSetPage : Grid
             return;
         }
 
-        foreach (string s in Palette.SchoolOrder)
+        foreach (string s in Palette.SchoolOrder.Prepend(GearSets.Every))                   // the one the others go over comes first
         {
-            var pick = CardBrowser.SchoolPick(s);
+            var pick = s == GearSets.Every ? new StartScreen.PickButton(GearSetEditor.EveryName, minWidth: 34, null) { VerticalAlignment = VerticalAlignment.Center } : CardBrowser.SchoolPick(s);
             pick.Tapped += () => { Editor.School = s; Show(); };
-            AutomationProperties.SetAutomationId(pick, $"GearSets{Palette.SchoolName(s)}");
+            AutomationProperties.SetAutomationId(pick, s == GearSets.Every ? "GearSetsEvery" : $"GearSets{Palette.SchoolName(s)}");
             _schools.Add((s, pick));
             head.Children.Add(pick);
         }
@@ -141,14 +141,14 @@ internal sealed class GearSetPage : Grid
         {
             var line = new DockPanel { MinHeight = RowHeight };
             line.Children.Add(slot.Piece is { } piece ? RunParts.GearIcon(piece, IconWidth) : new Border { Width = IconWidth + 6 });
-            if (slot.Id is not null)
+            if (slot.Id is not null && !slot.FromEvery)                    // a piece for every school is taken off where it was put on
             {
                 var off = PageParts.Button("Take off", $"GearSetOff_{slot.Slot}", () => Do(() => { Editor.Slot = slot.Slot; Editor.TakeOff(slot.Slot); }));
                 (off.FontSize, off.Padding, off.VerticalAlignment, off.Margin) = (14, new Thickness(8, 2, 8, 3), VerticalAlignment.Center, new Thickness(6, 0, 0, 0));
                 DockPanel.SetDock(off, Dock.Right);
                 line.Children.Insert(0, off);
             }
-            line.Children.Add(Words(slot.WhyNot is null ? GearText.SlotName(slot.Slot) : $"{GearText.SlotName(slot.Slot)}, not worn", slot.Words, slot.Id is null ? PageParts.Quiet : slot.WhyNot is null ? Palette.Paper : PageParts.Bad, nameFirst: false));
+            line.Children.Add(Words(slot.Head, slot.Words, slot.Id is null ? PageParts.Quiet : slot.WhyNot is null ? Palette.Paper : PageParts.Bad, nameFirst: false));
             var row = Row(line, slot.Slot == Editor.Slot, $"GearSetSlot_{slot.Slot}");
             row.Tapped += () => { Editor.Slot = slot.Slot; Show(); };
             if (slot.Piece is { } worn) RunParts.GearTip(row, worn, _pack);
@@ -168,7 +168,7 @@ internal sealed class GearSetPage : Grid
         {
             for (int i = 0; i < pieces.Count; i++)
             {
-                if (old.Children[i] is not PieceRow row || row.On == Editor.IsOn(pieces[i].Id)) continue;
+                if (old.Children[i] is not PieceRow row || (row.On == Editor.IsOn(pieces[i].Id) && row.Against == Editor.WornFor(pieces[i])?.Id)) continue;
                 old.Children.Remove(row);
                 old.Children.Insert(i, FoundRow(pieces[i]));
             }
@@ -184,20 +184,21 @@ internal sealed class GearSetPage : Grid
     private PieceRow FoundRow(Gear piece)
     {
         bool on = Editor.IsOn(piece.Id);
+        var worn = Editor.WornFor(piece);
         var line = new DockPanel { MinHeight = RowHeight };
         line.Children.Add(RunParts.GearIcon(piece, IconWidth));
         if (on)
         {
-            var worn = PageParts.Text("Worn", 14, Sketch.Heading, bold: true);
-            worn.VerticalAlignment = VerticalAlignment.Center;
-            worn.Margin = new Thickness(6, 0, 4, 0);
-            DockPanel.SetDock(worn, Dock.Right);
-            line.Children.Add(worn);
+            var said = PageParts.Text("Worn", 14, Sketch.Heading, bold: true);
+            said.VerticalAlignment = VerticalAlignment.Center;
+            said.Margin = new Thickness(6, 0, 4, 0);
+            DockPanel.SetDock(said, Dock.Right);
+            line.Children.Add(said);
         }
         line.Children.Add(Words(GearSetEditor.Details(piece), piece.Name, Palette.Paper, nameFirst: true));
-        var row = Row(line, on, $"GearSetPiece_{piece.Id}", piece.Id);
+        var row = Row(line, on, $"GearSetPiece_{piece.Id}", piece.Id, worn?.Id);
         row.Tapped += () => Do(() => Editor.Click(piece.Id));
-        RunParts.GearTip(row, piece, _pack);
+        RunParts.GearTip(row, piece, _pack, worn);
         return row;
     }
 
@@ -210,11 +211,11 @@ internal sealed class GearSetPage : Grid
         return words;
     }
 
-    private static PieceRow Row(UIElement line, bool on, string id, string? pieceId = null)
+    private static PieceRow Row(UIElement line, bool on, string id, string? pieceId = null, string? against = null)
     {
         var row = new PieceRow
         {
-            On = on, PieceId = pieceId, Child = line, Background = on ? Theme.Brush("#2f6162") : Theme.FeltDeep, BorderBrush = Theme.Brush(on ? Sketch.Edge : Sketch.RimDull), BorderThickness = new Thickness(on ? 2.4 : 1.5),
+            On = on, PieceId = pieceId, Against = against, Child = line, Background = on ? Theme.Brush("#2f6162") : Theme.FeltDeep, BorderBrush = Theme.Brush(on ? Sketch.Edge : Sketch.RimDull), BorderThickness = new Thickness(on ? 2.4 : 1.5),
             CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 1, 6, 1), Margin = new Thickness(5, 4, 5, 4),      // the frame stands a little outside the board
         };
         AutomationProperties.SetAutomationId(row, id);
@@ -226,6 +227,8 @@ internal sealed class GearSetPage : Grid
     {
         public bool On { get; init; }
         public string? PieceId { get; init; }
+        /// <summary>The worn piece its popup compares it with.</summary>
+        public string? Against { get; init; }
     }
 
     private void ShowStats()
