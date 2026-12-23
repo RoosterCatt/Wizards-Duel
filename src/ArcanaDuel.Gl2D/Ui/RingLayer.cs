@@ -1,3 +1,5 @@
+using System.Linq;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
@@ -37,13 +39,18 @@ public sealed class RingLayer : Element
     {
         double w = RenderBounds.Width, h = RenderBounds.Height;
         if (w <= 0 || h <= 0) return;
-        if (builtFor is not { } built || built.W != w || built.H != h || built.Places != places)
+        if (NewLook.On)
+        {
+            DuelLook.Ring(new LookBoard(dc, RenderBounds), w, h, "#1f7a6a", CircleLayout.IsWide(places.Side), CircleLayout.All(places.Side, places.A, places.B).Select(p =>
+                DuelLook.On(p.Spot, PlaceSign.Name(p.Seat.Team, p.Spot.Mark), PlaceSign.Colour(p.Seat.Team, p.Spot.Mark))), global is null);
+        }
+        else if (builtFor is not { } built || built.W != w || built.H != h || built.Places != places)
         {
             Build(w, h);
             builtFor = (w, h, places);
         }
         dc.PushTransform(Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y));
-        foreach (var step in scene) step(dc);
+        if (!NewLook.On) foreach (var step in scene) step(dc);
         if (global is not null)
         {
             // The picture's own frame is what the WPF drawing's bounds come to (a picture that pokes out of it was made smaller to fit).

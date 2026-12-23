@@ -13,7 +13,7 @@ internal static class Shading
     public static void Lay(Sheet sheet, Stroke s, Ink inside, Ink lines, bool wild, double k, double ox, double oy, double seed)
     {
         double least = s.Least, bw = s.X1 - s.X0, bh = s.Y1 - s.Y0;
-        if (s.Part.Eye || least < (wild ? 5 : 3.4)) return;
+        if (s.Part.Eye || s.Part.Flat || least < (wild ? 5 : 3.4)) return;
 
         // The light, slanting across the box of the shape.
         double gx = bw * (wild ? .7 : .75) * k, gy = bh * k, g2 = gx * gx + gy * gy, x0 = s.X0 * k + ox, y0 = s.Y0 * k + oy;

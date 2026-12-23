@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -112,6 +113,12 @@ public sealed class NamePlate : Element, IBadgePlate
         double k = RenderBounds.Height / (FullHeight + extra), w = RenderBounds.Width / k, paperHeight = PaperHeight + extra;
         bool ours = w0.Seat.Team == 0;
         dc.PushTransform(Matrix2D.Multiply(Matrix2D.Scale((float)k, (float)k), Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y)));
+        if (NewLook.On)
+        {
+            DuelLook.Plate(new LookBoard(dc), w, FullHeight + extra, w0, NameLines, NoteText, PlaceSign.Name(w0.Seat.Team, w0.Mark), PlaceSign.Colour(w0.Seat.Team, w0.Mark), new Marked(acting, targetable, picked));
+            dc.Pop();
+            return;
+        }
 
         double top = ours ? 1 : Over - 1, middle = top + paperHeight / 2, textMiddle = top + PaperHeight / 2;       // the lines of text keep to the top part of a taller paper
         double rx = PaperLeft, rw = w - 4 - PaperLeft;
@@ -192,6 +199,12 @@ public sealed class NamePlate : Element, IBadgePlate
     {
         double k = RenderBounds.Height / SliverHeight, w = RenderBounds.Width / k;
         dc.PushTransform(Matrix2D.Multiply(Matrix2D.Scale((float)k, (float)k), Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y)));
+        if (NewLook.On)
+        {
+            DuelLook.Sliver(new LookBoard(dc), w, SliverHeight, Band, BandReserve / k, w0, NoteText, new Marked(acting, targetable, picked));
+            dc.Pop();
+            return;
+        }
         double rx = 1, top = 1, rw = w - 3, rh = SliverHeight - 3;
         var paper = Torn(rx, top, rw, rh, w0.Seat.Position * 3 + w0.Seat.Team + 11);
         dc.PushTransform(Matrix2D.Translate(2f, 2.5f));

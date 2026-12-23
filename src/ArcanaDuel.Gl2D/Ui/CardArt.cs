@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -116,6 +118,11 @@ public static class CardArt
         {
             if (Signs.TryGetValue((name, dim), out var done)) return done;
             CardDrawing made;
+            if (NewLook.On)
+            {
+                var (entry, tone, scale) = CardLook.SignOf(name);
+                return Signs[(name, dim)] = new CardDrawing(dc => new LookBoard(dc).Piece(entry, tone, 0, 0, scale, new Placed(dim)));
+            }
             string halo = dim ? "#e9e7e0" : DoodleRender.Halo;
             if (Has("sign." + name))
             {

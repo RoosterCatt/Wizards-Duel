@@ -21,6 +21,7 @@ internal static class Program
             if (Flag(args, "--shot") is { } shotIndex)
             {
                 string folder = shotIndex + 1 < args.Length ? args[shotIndex + 1] : Path.Combine(Environment.CurrentDirectory, "shots");
+                if (Flag(args, "--only") is { } only && only + 1 < args.Length) Ui.ShotStates.Only = new System.Text.RegularExpressions.Regex(args[only + 1]);
                 return Shots.Run(folder);
             }
 

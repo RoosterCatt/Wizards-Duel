@@ -60,6 +60,9 @@ public static class ArtColours
         return $"#{M(r, r2):x2}{M(g, g2):x2}{M(b, b2):x2}";
     }
 
+    /// <summary>A colour of the new look as the screens read it: <c>#rrggbbaa</c> becomes <c>#aarrggbb</c>.</summary>
+    public static string Old(string hex) => hex.Length == 9 ? $"#{hex[7..]}{hex[1..7]}" : hex;
+
     /// <summary>The three channels, 0 to 255.</summary>
     internal static (float R, float G, float B) Rgb(string hex)
     {

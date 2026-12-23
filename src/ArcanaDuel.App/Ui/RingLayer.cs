@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
@@ -39,6 +40,13 @@ internal sealed class RingLayer : FrameworkElement
         var c = new Point(0.5 * w, 0.5 * h);
         double rx = CircleLayout.RadiusX * w;
         double ry = CircleLayout.RadiusY * h;
+        if (NewLook.On)
+        {
+            DuelLook.Ring(new LookBoard(dc, this), w, h, "#1f7a6a", CircleLayout.IsWide(_places.Side), CircleLayout.All(_places.Side, _places.A, _places.B).Select(p =>
+                DuelLook.On(p.Spot, PlaceSign.Name(p.Seat.Team, p.Spot.Mark), PlaceSign.Colour(p.Seat.Team, p.Spot.Mark))), _global is null);
+            if (_global is { Bounds.IsEmpty: false }) Global(dc, _global, c, rx, ry);
+            return;
+        }
         double pen = Math.Clamp(ry / 110, 1.8, 4.2);
         var ink = DoodlePart.RoundPen(DoodlePart.Ink, pen);
         var thin = DoodlePart.RoundPen(DoodlePart.Ink, pen * 0.7);
@@ -91,12 +99,9 @@ internal sealed class RingLayer : FrameworkElement
         dc.Pop();
         dc.DrawGeometry(null, ink, star);
 
-        if (_global is { Bounds: { IsEmpty: false } box })
+        if (_global is { Bounds.IsEmpty: false })
         {
-            double k = Math.Min(rx * 0.62 / box.Width, ry * 0.66 / box.Height);
-            dc.PushTransform(new MatrixTransform(k, 0, 0, k, c.X - (box.X + box.Width / 2) * k, c.Y - (box.Y + box.Height / 2) * k));
-            dc.DrawDrawing(_global);
-            dc.Pop();
+            Global(dc, _global, c, rx, ry);
             return;
         }
 
@@ -112,6 +117,15 @@ internal sealed class RingLayer : FrameworkElement
         }
         smile.Freeze();
         dc.DrawGeometry(null, ink, smile);
+    }
+
+    private static void Global(DrawingContext dc, Drawing picture, Point c, double rx, double ry)
+    {
+        var box = picture.Bounds;
+        double k = Math.Min(rx * 0.62 / box.Width, ry * 0.66 / box.Height);
+        dc.PushTransform(new MatrixTransform(k, 0, 0, k, c.X - (box.X + box.Width / 2) * k, c.Y - (box.Y + box.Height / 2) * k));
+        dc.DrawDrawing(picture);
+        dc.Pop();
     }
 
     /// <summary>One row of paving stones between two radii.</summary>

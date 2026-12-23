@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
@@ -106,7 +107,8 @@ internal sealed class SignLayer : FrameworkElement
                 if (r <= 0.5) continue;
                 double bob = Math.Sin(s * 1.8 + p.Angle * 2) * h * 0.006;
                 dc.PushOpacity((1 - p.Going) * (near < 0 ? 0.86 : 1));
-                dc.DrawImage(SignArt.Picture(p.Sign), new Rect(at.X - r, at.Y - r + bob, 2 * r, 2 * r));
+                if (NewLook.On) DuelLook.ArenaSign(new LookBoard(dc, this), p.Sign, at.X, at.Y + bob, r);
+                else dc.DrawImage(SignArt.Picture(p.Sign), new Rect(at.X - r, at.Y - r + bob, 2 * r, 2 * r));
                 dc.Pop();
                 if (p.Going > 0) Burst(dc, at, size * (0.4 + 0.7 * p.Going), 1 - p.Going);
             }
@@ -120,7 +122,8 @@ internal sealed class SignLayer : FrameworkElement
                 double k = Math.Clamp(h / 220, 0.6, 1.5) * (0.85 + 0.15 * near);
                 dc.PushTransform(new TranslateTransform(w / 2 + w * 0.30 * Math.Cos(a), h * (_signs.IsSmall ? 0.50 : 0.20) + h * 0.035 * near));
                 dc.PushTransform(new ScaleTransform(k, k));
-                dc.DrawGeometry(Theme.Brush("#ffd24a"), DoodlePart.RoundPen(DoodlePart.Ink, 2), StunStar);
+                if (NewLook.On) DuelLook.Sign(new LookBoard(dc, this), "critical", 0, 0, 13);
+                else dc.DrawGeometry(Theme.Brush("#ffd24a"), DoodlePart.RoundPen(DoodlePart.Ink, 2), StunStar);
                 dc.Pop();
                 dc.Pop();
             }

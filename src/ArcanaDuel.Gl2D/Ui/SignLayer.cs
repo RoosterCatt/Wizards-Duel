@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -121,7 +122,8 @@ public sealed class SignLayer : Element
                 if (r <= 0.5) continue;
                 double bob = Math.Sin(s * 1.8 + p.Angle * 2) * h * 0.006;
                 dc.PushOpacity((1 - p.Going) * (near < 0 ? 0.86 : 1));
-                SignArt.DrawAt(dc, p.Sign, new Point(at.X, at.Y + bob), r);
+                if (NewLook.On) DuelLook.ArenaSign(new LookBoard(dc), p.Sign, at.X, at.Y + bob, r);
+                else SignArt.DrawAt(dc, p.Sign, new Point(at.X, at.Y + bob), r);
                 dc.Pop();
                 if (p.Going > 0) Burst(dc, at, size * (0.4 + 0.7 * p.Going), 1 - p.Going);
             }
@@ -135,7 +137,8 @@ public sealed class SignLayer : Element
                 double k = Math.Round(Math.Clamp(h / 220, 0.6, 1.5) * (0.85 + 0.15 * near) * 50) / 50;
                 dc.PushTransform(Matrix2D.Translate((float)(w / 2 + w * 0.30 * Math.Cos(a)), (float)(h * (signs.IsSmall ? 0.50 : 0.20) + h * 0.035 * near)));
                 dc.PushTransform(Matrix2D.Scale((float)k, (float)k));
-                dc.DrawGeometry(GlTheme.Brush("#ffd24a"), CardShapes.RoundPen(DoodleRender.Ink, 2), StunStar);
+                if (NewLook.On) DuelLook.Sign(new LookBoard(dc), "critical", 0, 0, 13);
+                else dc.DrawGeometry(GlTheme.Brush("#ffd24a"), CardShapes.RoundPen(DoodleRender.Ink, 2), StunStar);
                 dc.Pop();
                 dc.Pop();
             }

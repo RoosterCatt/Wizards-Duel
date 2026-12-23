@@ -11,7 +11,7 @@ namespace ArcanaDuel.App.Ui;
 /// middle, Flee under the last one. Treasure cards and unaffordable cards look different on their own faces.</summary>
 internal sealed class HandBar : StackPanel
 {
-    private readonly StackPanel _row = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly HandRow _row = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock _counts = Theme.Label("", 17, Theme.Body, Palette.Paper, bold: true).With(t =>
     {
         (t.HorizontalAlignment, t.VerticalAlignment, t.TextAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Center, TextAlignment.Center);
@@ -78,13 +78,14 @@ internal sealed class HandBar : StackPanel
             _shown.Insert(i, now);
             _row.Children.Insert(i + 1, place);
         }
+        _row.InvalidateVisual();
         _counts.Text = $"{DeckName ?? "Main deck"}\nTreasure cards: {view.SideCount}";
     }
 
     private Border Place(CardFace? face, bool selected, bool fits)
     {
         if (face is null) return CardControl.EmptySlot().With(e => e.Margin = new Thickness(4, 0, 4, 0));
-        var card = new CardControl { Margin = new Thickness(4, 0, 4, 0) };
+        var card = new CardControl { Margin = new Thickness(4, 0, 4, 0), SpikesBelow = true };
         card.Update(face, selected, fits);
         MinionSpells.OnLongHover(card, face.Minions, _level);
         card.Picked += id => Picked?.Invoke(id);
@@ -98,6 +99,17 @@ internal sealed class HandBar : StackPanel
     }
 
     public void Reset() => _slots = HandSlots.Empty();
+
+    /// <summary>The deck and the places side by side; the spikes of enchanted cards lie under all cards.</summary>
+    private sealed class HandRow : StackPanel
+    {
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            var on = new LookBoard(dc, this);
+            foreach (var card in Children.OfType<CardControl>()) card.Spikes(on, VisualTreeHelper.GetOffset(card));
+        }
+    }
 }
 
 internal static class ElementExtensions

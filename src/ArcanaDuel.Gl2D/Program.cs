@@ -108,6 +108,7 @@ public static class Program
             return 64;
         }
         string folder = Path.GetFullPath(args[at + 1]);
+        if (Array.IndexOf(args, "--only") is >= 0 and var only && only + 1 < args.Length) ArcanaDuel.App.Ui.ShotStates.Only = new System.Text.RegularExpressions.Regex(args[only + 1]);
         try
         {
             var files = DuelShots.Write(folder).Concat(PageShots.Write(folder)).ToList();

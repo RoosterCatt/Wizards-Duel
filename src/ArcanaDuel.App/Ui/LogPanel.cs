@@ -137,7 +137,7 @@ internal sealed class LogPanel : Border
         TextOptions.SetTextFormattingMode(tb, TextFormattingMode.Ideal);
         foreach (var part in line.Parts)
         {
-            var run = new Run(part.Text) { Foreground = Theme.Brush(Colour(part.Role)) };
+            var run = new Dash(part.Text) { Foreground = Theme.Brush(Colour(part.Role)) };
             if (part.Role is LogRole.Emphasis or LogRole.PlayerName or LogRole.EnemyName or LogRole.Spell)
                 run.FontWeight = FontWeights.Bold;
             if (part.Role == LogRole.Spell && part.Card is { } spell)

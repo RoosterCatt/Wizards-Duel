@@ -127,7 +127,7 @@ public sealed class HandBar : Element
     private Element Place(CardFace? face, bool selected, bool fits)
     {
         if (face is null) return WithMargin(CardControl.EmptySlot());
-        var card = new CardControl();
+        var card = new CardControl { SpikesBelow = true };
         card.Update(face, selected, fits);
         MinionSpells.OnLongHover(card, face.Minions, level);
         card.Picked += id => Picked?.Invoke(id);
@@ -184,6 +184,13 @@ public sealed class HandBar : Element
     private sealed class Row : Panel
     {
         public event Action? Left;
+
+        /// <summary>The spikes of enchanted cards lie under all cards.</summary>
+        public override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            foreach (var slot in Children.OfType<Slot>()) slot.Card.Spikes(dc);
+        }
 
         protected override Size MeasureOverride(Size available)
         {

@@ -1,0 +1,153 @@
+using System.Windows;
+using System.Windows.Media;
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
+
+namespace ArcanaDuel.App.Ui;
+
+/// <summary>The board of the new look on a WPF element. An element that draws a piece which is not painted yet draws itself again when it is.</summary>
+internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IBoard
+{
+    /// <summary>Pixels for one unit of the screen: pages and the duel are made larger to fill the window.</summary>
+    private const double Dense = 2;
+
+    public bool Piece(string name, string colour, double x, double y, double scale = 1, in Placed how = default)
+    {
+        double pixels = Math.Clamp(Math.Pow(2, Math.Ceiling(Math.Log2(scale * Dense) * 2 - .05) / 2), .5, 8);
+        var made = Doodles.Piece(new PictureKey(name, false, ArtColours.Fresh(colour), pixels, how.Dim), owner is null ? null : owner.InvalidateVisual);
+        if (made is null) return false;
+        var m = Matrix.Identity;
+        m.Scale(how.Flip ? -scale : scale, how.Taller > 0 ? scale * how.Taller : scale);
+        if (how.Turn != 0) m.Rotate(how.Turn);
+        m.Translate(x, y);
+        dc.PushTransform(new MatrixTransform(m));
+        if (how.Lighter > 0) dc.PushOpacity(1 - how.Lighter);
+        dc.DrawDrawing(made);
+        if (how.Lighter > 0) dc.Pop();
+        dc.Pop();
+        return true;
+    }
+
+    private static readonly Dictionary<(string, double), Lettering> Known = new();
+    private static readonly Dictionary<(string, string?, string?), Brush> Brushes = new();
+
+    /// <summary>The same words at another size have the same shape, so they are cut once, 20 high.</summary>
+    private const double Cut = 20;
+
+    private static Lettering Of(string text)
+    {
+        if (Known.TryGetValue((text, Cut), out var made)) return made;
+        if (Known.Count > 3000) Known.Clear();       // numbers come and go
+        return Known[(text, Cut)] = new Lettering(text, Cut);
+    }
+
+    public double Wide(string text, double size) => Of(text).Width * size / Cut;
+
+    public void Words(string text, double x, double y, double size, in Inked ink, double align = 0.5)
+    {
+        if (string.IsNullOrEmpty(text) || size <= 0) return;
+        var all = Of(text);
+        double k = size / Cut;
+        dc.PushTransform(new MatrixTransform(k, 0, 0, k, x - all.Width * k * align, y));
+        if (ink.Halo is { } halo) all.Draw(dc, 0, .2, Theme.Brush(halo), DoodlePart.RoundPen(halo, 6.4 * Cut / 10));
+        all.Draw(dc, .7, 1.5, Theme.Brush(ink.Edge), DoodlePart.RoundPen(ink.Edge, 1.2 * Cut / 10));
+        all.Draw(dc, 0, 0, Fill(ink), DoodlePart.RoundPen(ink.Edge, 1.5 * Cut / 10));
+        dc.Pop();
+    }
+
+    private static readonly Dictionary<string, Geometry> Shapes = new();
+
+    public void Shape(string path, string? fill, string? line = null, double width = 0)
+    {
+        if (!Shapes.TryGetValue(path, out var g))
+        {
+            if (Shapes.Count > 2000) Shapes.Clear();
+            g = Geometry.Parse(path);
+            g.Freeze();
+            Shapes[path] = g;
+        }
+        dc.DrawGeometry(fill is null ? null : Paint(fill), line is null ? null : DoodlePart.RoundPen(ArtColours.Old(line), width), g);
+    }
+
+    private static Brush Paint(string fill)
+    {
+        if (Brushes.TryGetValue((fill, null, null), out var made)) return made;
+        var ends = fill.Split('>');
+        if (ends.Length == 1) return Theme.Brush(ArtColours.Old(fill));
+        var brush = new LinearGradientBrush((Color)ColorConverter.ConvertFromString(ArtColours.Old(ends[0])), (Color)ColorConverter.ConvertFromString(ArtColours.Old(ends[1])), new Point(0, 0), new Point(1, 1));
+        brush.Freeze();
+        return Brushes[(fill, null, null)] = brush;
+    }
+
+    public void Glow(double x, double y, double rx, double ry, string colour, double strength)
+    {
+        string name = FormattableString.Invariant($"glow{colour}{strength:0.##}");
+        if (!Brushes.TryGetValue((name, null, null), out var brush))
+        {
+            var c = (Color)ColorConverter.ConvertFromString(colour);
+            Color With(double a) => Color.FromArgb((byte)(255 * Math.Clamp(a, 0, 1)), c.R, c.G, c.B);
+            brush = new RadialGradientBrush(new GradientStopCollection { new(With(strength), 0), new(With(strength * .4), .45), new(With(0), 1) });
+            brush.Freeze();
+            Brushes[(name, null, null)] = brush;
+        }
+        dc.DrawEllipse(brush, null, new Point(x, y), rx, ry);
+    }
+
+    private static readonly Dictionary<(string, bool, string), FormattedText> Printed = new();
+
+    /// <summary>Printed words, cut at one size and made larger or smaller: they keep their shape while something moves.</summary>
+    private const double PrintSize = 20;
+
+    private static FormattedText Print(string text, bool bold, string colour)
+    {
+        if (Printed.TryGetValue((text, bold, colour), out var made)) return made;
+        if (Printed.Count > 3000) Printed.Clear();
+        return Printed[(text, bold, colour)] = new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface(Theme.Heading, FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), PrintSize, Theme.Brush(ArtColours.Old(colour)), 1.0);
+    }
+
+    public double TextWide(string text, double size, bool bold = true) => Print(text, bold, "#000000").WidthIncludingTrailingWhitespace * size / PrintSize;
+
+    public void Text(string text, double x, double y, double size, string colour, double align = 0, bool bold = true)
+    {
+        if (text.Length == 0) return;
+        var t = Print(text, bold, colour);
+        double k = size / PrintSize;
+        dc.PushTransform(new MatrixTransform(k, 0, 0, k, x - t.WidthIncludingTrailingWhitespace * k * align, y - t.Baseline * k));
+        dc.DrawText(t, new Point());
+        dc.Pop();
+    }
+
+    private readonly Stack<bool> _faded = new();
+
+    public void Push(double x, double y, double scale = 1, double turn = 0, double strength = 1)
+    {
+        var m = Matrix.Identity;
+        m.Scale(scale, scale);
+        if (turn != 0) m.Rotate(turn);
+        m.Translate(x, y);
+        dc.PushTransform(new MatrixTransform(m));
+        _faded.Push(strength < 1);
+        if (strength < 1) dc.PushOpacity(Math.Max(0, strength));
+    }
+
+    public void Pop()
+    {
+        if (_faded.Pop()) dc.Pop();
+        dc.Pop();
+    }
+
+    private static Brush Fill(in Inked ink)
+    {
+        if (ink.Middle is null && ink.Bottom is null) return Theme.Brush(ink.Top);
+        var key = (ink.Top, ink.Middle, ink.Bottom);
+        if (Brushes.TryGetValue(key, out var made)) return made;
+        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(ink.Top), 0));
+        if (ink.Middle is { } middle) brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(middle), .5));
+        if (ink.Bottom is { } bottom) brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(bottom), 1));
+        brush.Freeze();
+        return Brushes[key] = brush;
+    }
+}

@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -33,6 +35,7 @@ internal sealed class CardControl : Border
     private const double BarRow = 14;           // room under the words for the bar on the bottom edge (it stands up over the words' frame a little)
     private const double LevelBoxHeight = 24;   // the hexagon: the tallest part of the bar, the pierce box stands on its top
     private const double BarLift = -3;          // the bar stands this far out over the card's bottom frame
+    private static double BodySide => NewLook.On ? 6 : 2;       // free paper beside the words
     private const double PierceRoom = 21;       // the words keep this much clear for the pierce box above the level box
 
     /// <summary>The widest a title may be.</summary>
@@ -78,7 +81,7 @@ internal sealed class CardControl : Border
         CornerRadius = new CornerRadius(9);
         BorderThickness = new Thickness(Frame);
         SnapsToDevicePixels = true;
-        ClipToBounds = true;
+        ClipToBounds = !NewLook.On;      // the signs and the spikes of the new look stand out of the card
         Cursor = Cursors.Hand;
 
         _header = new Border { Child = _title, Height = HeaderHeight, Padding = new Thickness(Side, 0, Side, 1) };
@@ -154,6 +157,17 @@ internal sealed class CardControl : Border
         content.Children.Add(_words);
         content.Children.Add(picture);          // last: its signs lie over the header and the words
 
+        if (NewLook.On)
+        {
+            // The new look puts the signs a little further out and draws the frame and the name itself (OnRender).
+            (_cost.Margin, _school.Margin, _accuracy.Margin, _kindSign.Margin) = (new Thickness(-11, -2, 0, 0), new Thickness(0, -4.5, -9.5, 0), new Thickness(-9, 0, 0, -11.5), new Thickness(0, 0, -7, -7.5));
+            _title.Visibility = Visibility.Hidden;
+            _letterText.Visibility = Visibility.Collapsed;
+            (_letter.Background, _letter.BorderBrush, _letter.Child) = (null, null, new LookSpot((on, x, y) => CardLook.Letter(on, x, y, _letterText.Text)));
+            _banner.BorderBrush = Theme.Brush("#1d0b22");
+            _banner.BorderThickness = new Thickness(2);
+        }
+
         _discard = new Button
         {
             Content = "×", Width = 24, Height = 24, FontSize = 16, FontWeight = FontWeights.Bold, Padding = new Thickness(0),
@@ -178,7 +192,7 @@ internal sealed class CardControl : Border
     }
 
     /// <summary>The faint outline of a hand slot with no card: the same size and the same line width as a card, no words.</summary>
-    public static Border EmptySlot() => new Border
+    public static Border EmptySlot() => NewLook.On ? new Border { Width = CardWidth, Height = CardHeight, Background = Brushes.Transparent, Child = new EmptyPlace() } : new Border
     {
         Width = CardWidth, Height = CardHeight, CornerRadius = new CornerRadius(9), Background = Brushes.Transparent,
         BorderBrush = Theme.Brush("#3b7173"), BorderThickness = new Thickness(Frame),
@@ -203,12 +217,29 @@ internal sealed class CardControl : Border
         _art.BorderBrush = _words.BorderBrush = face.IsTreasure ? TreasureGold(dim) : Theme.Blend(frame, CardStuff.Shade, 0.42);
         IsTreasureFrame = face.IsTreasure;
 
+        if (NewLook.On)
+        {
+            string colour = ArtColours.Fresh(item ? Palette.ItemCard : face.ColourHex);
+            _look = new CardLookOf(face.Title, colour, item ? null : face.MakerHex, face.IsTreasure, face.SunDamage, selected, fits, dim, 0);
+            (Background, BorderBrush) = (Brushes.Transparent, null);
+            _header.Background = null;
+            _art.BorderBrush = _words.BorderBrush = null;
+            ink = dim ? "#5a4c52" : "#4a1420";
+            string schoolMark = face.SchoolId, kind = SignOf(face) is { } own ? "sign." + own : "icon." + face.KindIcon.ToString().ToLowerInvariant();
+            _cost.Look = (on, x, y) => CardLook.Pips(on, x, y, face.Cost, dim);
+            _school.Look = (on, x, y) => CardLook.School(on, x, y, schoolMark, ArtColours.Fresh(face.ColourHex), dim);
+            _accuracy.Look = (on, x, y) => CardLook.Accuracy(on, x, y, AccuracyShort(face.Accuracy), dim);
+            _kindSign.Look = (on, x, y) => CardLook.Kind(on, x, y, kind, dim);
+            _level.Look = (on, x, y) => CardLook.Modes(on, x, y + 4, face.Standard, _level.Number, face.Advanced, dim);
+            InvalidateVisual();
+        }
+
         _title.Text = face.Title;
         _title.FontSize = TitleFontSize(face.Title);
         _title.Foreground = Theme.Brush(dim ? "#dcdcd6" : "#ffffff");
 
         string artPaper = Mix(Tone("#d6c08c", dim), school, 0.90);
-        _art.Background = CardStuff.Swirl(artPaper, Mix(artPaper, "#6b4a1e", 0.84));
+        _art.Background = NewLook.On ? null : CardStuff.Swirl(artPaper, Mix(artPaper, "#6b4a1e", 0.84));
         _picture.Set(Doodles.For(face.SpellId, face.ColourHex, dim, face.Wild));
 
         _cost.Paint(CardSignKind.Pips, Theme.Brush(CardStuff.StoneDark));
@@ -217,6 +248,11 @@ internal sealed class CardControl : Border
         _schoolPips.Children.Clear();
         foreach (string pip in face.SchoolPips)
         {
+            if (NewLook.On)
+            {
+                _schoolPips.Children.Add(new LookSpot((on, x, y) => CardLook.School(on, x, y, pip, ArtColours.School(pip) ?? face.ColourHex, dim, 10.5)) { Width = 21, Height = 22 });
+                continue;
+            }
             var gem = CardBrowser.SchoolMark(pip, 22);
             (gem.Margin, gem.BorderBrush, gem.BorderThickness) = (new Thickness(0, 0, 1, 0), Theme.Brush(dim ? CannotPay : CardStuff.Edge), new Thickness(1.6));
             _schoolPips.Children.Add(gem);
@@ -225,7 +261,7 @@ internal sealed class CardControl : Border
         _school.Paint(CardSignKind.Ring, Theme.Blend(school, CardStuff.Shade, 0.52));
         while (_school.Children.Count > 1) _school.Children.RemoveAt(1);
         var mark = Theme.Blend(school, "#fff6df", 0.22);
-        _school.Children.Add(Palette.IsKnownSchool(face.SchoolId)
+        if (!NewLook.On) _school.Children.Add(Palette.IsKnownSchool(face.SchoolId)
             ? new SchoolMarkGlyph(face.SchoolId, mark.Color) { Margin = new Thickness(7.5) }
             : new Border { Margin = new Thickness(11), CornerRadius = new CornerRadius(7), Background = mark });
 
@@ -239,13 +275,13 @@ internal sealed class CardControl : Border
         _pvp.Paint(CardSignKind.PvPMark, Theme.Brush(face.Advanced ? Tone("#b3231b", dim) : MutedDisc), ink: Theme.Brush(face.Advanced ? Tone(CardStuff.StoneLight, dim) : MutedInk), muted: !face.Advanced);
         _level.Paint(CardSignKind.LevelBox, Theme.Brush(dim ? "#4b5055" : "#34405c"));
         _level.Say(face.Level is { } wizardLevel ? wizardLevel.ToString(CultureInfo.InvariantCulture) : "", number);
-        _picture.Margin = new Thickness(7, 4, 7, 4);
+        _picture.Margin = NewLook.On ? new Thickness(6, 2, 6, -2) : new Thickness(7, 4, 7, 4);
 
         // A card with versions has its letter on the left of the picture.
         _letterText.Text = face.Letter ?? "";
         _letter.Visibility = face.Letter is null ? Visibility.Collapsed : Visibility.Visible;
 
-        _words.Background = CardStuff.Parchment(paper);
+        _words.Background = NewLook.On ? null : CardStuff.Parchment(paper);
         _noMana.Visibility = face.TooLittleMana && !face.OnlyForFusing ? Visibility.Visible : Visibility.Collapsed;
         Banner = face.IsTreasure ? "Treasure" : face.EnchantName is not null ? "Enchanted"
             : face.Fuses.Count > 0 ? face.FusesNow ? "Can fuse" : face.OnlyForFusing ? "Only to fuse" : "Fuses later" : face.OnlyForFusing ? "Only to fuse" : face.MakerHex is not null ? face.Versions > 1 ? $"Fusion, {face.Versions} versions" : "Fusion" : face.Versions > 1 ? $"{face.Versions} versions" : face.IsItem ? "Item card" : null;
@@ -256,7 +292,7 @@ internal sealed class CardControl : Border
         _fastPierceText.Text = FastPierce is null ? "" : FastPierce + " {pierce}";
         _fastPierceText.Dim = dim;
         _fastPierce.Visibility = FastPierce is null ? Visibility.Collapsed : Visibility.Visible;
-        _body.Margin = new Thickness(2, 5, 2, FastPierce is null ? 5 : 5 + PierceRoom);      // the words stop above the pierce box
+        _body.Margin = new Thickness(BodySide, 5, BodySide, FastPierce is null ? 5 : 5 + PierceRoom);      // the words stop above the pierce box
         _lines.Children.Clear();
         foreach (var text in face.Signs) _lines.Children.Add(new SignText { Text = text, Colour = ink, Dim = dim });
         if (face.CopyLimit is not null) _lines.Children.Add(new SignText { Text = face.CopyLimit, Colour = dim ? "#54472f" : "#6e3c00", Dim = dim });
@@ -265,7 +301,7 @@ internal sealed class CardControl : Border
         PierceCoversWords = FastPierce is not null && NeededHeight() > CardHeight + 0.5;
         if (PierceCoversWords)
         {
-            _body.Margin = new Thickness(2, 5, 2, 5);
+            _body.Margin = new Thickness(BodySide, 5, BodySide, 5);
             FitBody();
         }
 
@@ -275,6 +311,27 @@ internal sealed class CardControl : Border
         string fastNote = face.FastPierce > 0 ? $"\nFast PvP: +{Math.Round(face.FastPierce * 100)}% pierce when it is cast." : "";
         string fuses = string.Concat(face.Fuses.Select(f => "\n" + f)) + (face.MadeOf is null ? "" : $"\n{face.MadeOf}.");
         ToolTip = $"{face.Kind}{enchant}{itemNote}\n{string.Join('\n', face.Lines)}\n\n{(face.SchoolPips.Count > 0 ? char.ToUpperInvariant(face.CostWords[0]) + face.CostWords[1..] + ". " : "")}{face.Accuracy}. {face.Where}{(face.TooHigh ? ", so too high for this wizard" : "")}.{fuses}{fastNote}{note}";
+    }
+
+    private CardLookOf _look;
+
+    /// <summary>The panel that holds the cards draws their spikes (<see cref="Spikes"/>), under all of them.</summary>
+    internal bool SpikesBelow { get; init; }
+
+    /// <summary>The sun edge, for the panel: with the card's corner at <paramref name="at"/>.</summary>
+    internal void Spikes(IBoard on, Vector at)
+    {
+        if (NewLook.On && _look.Colour is not null) CardLook.Spikes(on, _look.SunDamage, at.X, at.Y, _look.Dim);
+    }
+
+    /// <summary>The frame, the edges and the name of the new look. While a piece of it is painted the card is a plain board in its colour.</summary>
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        if (!NewLook.On || _look.Colour is null) return;
+        if (CardLook.Frame(new LookBoard(dc, this), _look with { WordsHigh = _words.ActualHeight, SpikesBelow = SpikesBelow })) return;
+        dc.DrawRoundedRectangle(Theme.Brush(_look.Colour), DoodlePart.RoundPen("#1d0b22", 3), new Rect(1.5, 1.5, CardWidth - 3, CardHeight - 3), 12, 12);
+        dc.DrawRoundedRectangle(Theme.Brush("#fff6dc"), null, new Rect(11, CardHeight - 18 - _words.ActualHeight, CardWidth - 22, _words.ActualHeight), 6, 6);
     }
 
     /// <summary>The border of a treasure card: gold like metal, dark at its ends so it stands apart from a yellow Myth frame.</summary>
@@ -380,13 +437,20 @@ internal sealed class CardControl : Border
     /// down until all fit under the picture's minimum height.</summary>
     private void FitBody()
     {
+        // The new look leaves free paper beside the words; the few cards with the most words take that too.
+        if (!FitBody(BodySide) && BodySide > 2) FitBody(2);
+    }
+
+    private bool FitBody(double side)
+    {
+        _body.Margin = new Thickness(side, _body.Margin.Top, side, _body.Margin.Bottom);
         // Large letters as long as every line stays in one piece and the picture keeps its usual size.
-        const double room = CardWidth - 2 * Frame - 2 * Side - 2 * 1.8 - 2 * 2;
+        double room = CardWidth - 2 * Frame - 2 * Side - 2 * 1.8 - 2 * side;
         foreach (double size in new[] { 19, 18, 17, 16, 15, 14.5 })
         {
             foreach (SignText line in _lines.Children) line.FontSize = size;
             if (_lines.Children.Cast<SignText>().All(l => l.LineCount(room) == 1 && l.WidestLine(room) <= room)
-                && _lines.Children.Cast<SignText>().Sum(l => l.HeightIn(room)) <= UsualWords + 4) return;
+                && _lines.Children.Cast<SignText>().Sum(l => l.HeightIn(room)) <= UsualWords + 4) return true;
         }
         foreach (double size in new[] { 18, 17, 16, 15, 14, 13, 12 })
         {
@@ -395,8 +459,9 @@ internal sealed class CardControl : Border
             _lines.InvalidateMeasure();
             _body.InvalidateMeasure();
             _words.InvalidateMeasure();
-            if (NeededHeight() <= CardHeight && _body.DesiredSize.Height <= (size > 16 ? UsualWords + 14 : MostWords) && _lines.Children.Cast<SignText>().All(l => l.WidestLine(room) <= room)) return;
+            if (NeededHeight() <= CardHeight && _body.DesiredSize.Height <= (size > 16 ? UsualWords + 14 : MostWords) && _lines.Children.Cast<SignText>().All(l => l.WidestLine(room) <= room)) return true;
         }
+        return false;
     }
 
     /// <summary>The height this card needs for its words with the smallest picture; at most <see cref="CardHeight"/>

@@ -1,3 +1,6 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Media;
 
@@ -107,6 +110,11 @@ internal sealed class TurnClock : FrameworkElement
     private void Dial(DrawingContext dc, Point c)
     {
         bool hurry = SecondsLeft <= HurryFrom;
+        if (NewLook.On)
+        {
+            DuelLook.Clock(new LookBoard(dc, this), c.X, c.Y, Radius * .92, SecondsLeft, (double)SecondsLeft / _total, hurry);
+            return;
+        }
         dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), null, new Point(c.X + 2.5, c.Y + 3.5), Radius, Radius);
         dc.DrawEllipse(Theme.Brush(Sketch.Edge), new Pen(Theme.Brush(Sketch.Pen), 2), c, Radius, Radius);
         dc.DrawEllipse(Sketch.Wood, new Pen(Theme.Brush(Sketch.Rim), 3), c, Radius - 3, Radius - 3);
@@ -118,8 +126,13 @@ internal sealed class TurnClock : FrameworkElement
         n.Draw(dc, c.X - n.Width / 2, c.Y - n.Height / 2, Theme.Brush(hurry ? "#ffb09a" : Sketch.Letters));
     }
 
-    private static void DrawWords(DrawingContext dc, Lettering w, double x, double y)
+    private void DrawWords(DrawingContext dc, Lettering w, double x, double y)
     {
+        if (NewLook.On)
+        {
+            new LookBoard(dc, this).Words(Words, x, y, WordsSize, Inked.Title, 0);
+            return;
+        }
         var shadow = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
         w.Draw(dc, x + 3, y + 4, shadow);
         var gold = new LinearGradientBrush(new GradientStopCollection

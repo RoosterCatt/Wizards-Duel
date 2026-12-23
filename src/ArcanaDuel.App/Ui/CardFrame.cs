@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -221,6 +223,9 @@ internal sealed class CardSign : Grid
 
     public CardSignKind Kind { get; private set; }
 
+    /// <summary>How the new look draws it, round its middle; null = nothing of its own.</summary>
+    public Action<IBoard, double, double>? Look { get; set; }
+
     public CardSign(CardSignKind kind, double width, double height, double numberSize = 1)
     {
         Kind = kind;
@@ -234,6 +239,7 @@ internal sealed class CardSign : Grid
             Margin = kind == CardSignKind.Pips ? new Thickness(-8, 0, -8, height * 0.34) : new Thickness(-12, 0, -12, 0),
         };
         Children.Add(_number);
+        if (NewLook.On) _number.Visibility = Visibility.Hidden;     // the new look writes it itself
     }
 
     internal string Number => _number.Text;
@@ -265,6 +271,11 @@ internal sealed class CardSign : Grid
     {
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0) return;
+        if (NewLook.On)
+        {
+            Look?.Invoke(new LookBoard(dc, this), w / 2, h / 2);
+            return;
+        }
         var edge = DoodlePart.RoundPen(CardStuff.Edge, 1.5);
         var thin = DoodlePart.RoundPen(CardStuff.Edge, 1);
         var light = DoodlePart.RoundPen(CardStuff.StoneLight, 1);
@@ -350,6 +361,25 @@ internal sealed class CardSign : Grid
         (mid.X + rx, mid.Y), (mid.X + rx * 0.5, mid.Y + ry), (mid.X - rx * 0.5, mid.Y + ry));
 }
 
+/// <summary>The place of a card that is not there, in the new look: a dashed line on the ground.</summary>
+internal sealed class EmptyPlace : FrameworkElement
+{
+    protected override void OnRender(DrawingContext dc) => Draw(dc, ActualWidth, ActualHeight);
+
+    internal static void Draw(DrawingContext dc, double w, double h)
+    {
+        if (w < 12 || h < 12) return;
+        var pen = new Pen(Theme.Brush("#c0fff6d6"), 4.5) { DashStyle = new DashStyle(new[] { 3.4, 2.4 }, 0), DashCap = PenLineCap.Round };
+        dc.DrawRoundedRectangle(Theme.Brush("#471e0e32"), pen, new Rect(4, 4, w - 8, h - 8), 13, 13);
+    }
+}
+
+/// <summary>Something small the new look draws round its middle.</summary>
+internal sealed class LookSpot(Action<IBoard, double, double> draw) : FrameworkElement
+{
+    protected override void OnRender(DrawingContext dc) => draw(new LookBoard(dc, this), ActualWidth / 2, ActualHeight / 2);
+}
+
 /// <summary>The main deck, face down: a pile that gets thinner, with the number of cards left on it. An empty one is only an outline.</summary>
 internal sealed class DeckPile : Grid
 {
@@ -368,6 +398,7 @@ internal sealed class DeckPile : Grid
         Width = CardControl.CardWidth + (MostLayers - 1) * Step;
         Height = CardControl.CardHeight;
         _left.Paint(CardSignKind.Ring, Theme.Brush("#2b2238"));
+        _left.Look = (on, x, y) => { if (Cards > 0) CardLook.Count(on, x, y, _left.Number); };
         Children.Add(_left);
     }
 
@@ -388,6 +419,12 @@ internal sealed class DeckPile : Grid
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));     // the whole place shows the tooltip
         int layers = Layers(Cards);
         const double w = CardControl.CardWidth, h = CardControl.CardHeight;
+        if (NewLook.On)
+        {
+            if (layers == 0) EmptyPlace.Draw(dc, w, h);
+            else CardLook.Deck(new LookBoard(dc, this), layers, Step);
+            return;
+        }
         if (layers == 0)
         {
             dc.DrawRoundedRectangle(null, new Pen(Theme.Brush("#3b7173"), 4), new Rect(2, 2, w - 4, h - 4), 8, 8);

@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
@@ -67,6 +68,11 @@ public sealed class SigilDisc : Element
     {
         double w = RenderBounds.Width, h = RenderBounds.Height;
         if (w <= 0 || h <= 0) return;
+        if (NewLook.On)
+        {
+            DuelLook.Disc(new LookBoard(dc, RenderBounds), w, h, colour, pips, new Marked(acting, targetable, picked), defeated);
+            return;
+        }
         if (shapes is not { } s || s.W != w || s.H != h || s.Mark != mark) shapes = s = Cut(w, h, mark);
         var c = new Point(w / 2, h / 2);
         double rx = w / 2 - 2, ry = h / 2 - 2, pen = s.Pen;

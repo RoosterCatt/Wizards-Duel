@@ -1,4 +1,5 @@
 using System.Text;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -64,6 +65,21 @@ internal static class GearPictures
         ["deck"] = new(new Place(50, 62, 0.9), BadgeCorner, GemCorner),
     };
 
+    // The pieces of the new look have faces: their bands stand clear of them.
+    private static readonly Dictionary<string, Place> BandsClearOfFaces = new(StringComparer.Ordinal)
+    {
+        ["hat"] = new(58, 70, 1.1),
+        ["boots"] = new(52, 79, 0.9),
+        ["amulet"] = new(60, 80, 0.52),
+        ["ring"] = new(60, 81, 0.6),
+        ["deck"] = new(54, 80, 0.9),
+    };
+
     /// <summary>Where the small parts go on the silhouette of this look.</summary>
-    public static Layout LayoutOf(GearLookParts parts) => Layouts.TryGetValue(SlotOf(parts), out var layout) ? layout : Layouts["amulet"];
+    public static Layout LayoutOf(GearLookParts parts)
+    {
+        string slot = SlotOf(parts);
+        var layout = Layouts.TryGetValue(slot, out var own) ? own : Layouts["amulet"];
+        return NewLook.On && BandsClearOfFaces.TryGetValue(slot, out var band) ? layout with { Trim = band } : layout;
+    }
 }

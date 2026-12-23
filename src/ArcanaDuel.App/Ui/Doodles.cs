@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 
 namespace ArcanaDuel.App.Ui;
 
@@ -97,6 +98,23 @@ internal static class Doodles
         group.Freeze();
         return group;
     }
+
+    /// <summary>A drawing or a piece made by code, with its own 0 0 at 0 0. Null while it is painted: <paramref name="ready"/> is then called on this thread.</summary>
+    public static Drawing? Piece(PictureKey key, Action? ready)
+    {
+        var here = Dispatcher.CurrentDispatcher;
+        if (Store.Take(key, ready is null ? null : _ => here.BeginInvoke(ready)) is not { } made) return null;
+        return Smooth.GetValue(made, m =>
+        {
+            var group = new DrawingGroup();
+            RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.HighQuality);
+            group.Children.Add(m);
+            group.Freeze();
+            return group;
+        });
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ImageDrawing, Drawing> Smooth = new();
 
     /// <summary>Pixels for one unit of the frame: enough for a card shown large.</summary>
     private const double PaintedScale = 4;
@@ -215,6 +233,15 @@ internal static class Doodles
     public static Drawing Sign(string name, bool dim)
     {
         if (Signs.TryGetValue((name, dim), out var done)) return done;
+        if (NewLook.On)
+        {
+            var (entry, colour, scale) = CardLook.SignOf(name);
+            var painted = new DrawingGroup { Transform = new ScaleTransform(scale, scale) };
+            RenderOptions.SetBitmapScalingMode(painted, BitmapScalingMode.HighQuality);
+            var here = Dispatcher.CurrentDispatcher;
+            if (Store.Take(new PictureKey(entry, false, colour, 2.8, dim), made => here.BeginInvoke(() => painted.Children.Add(made))) is { } ready) painted.Children.Add(ready);
+            return Signs[(name, dim)] = painted;
+        }
         var group = new DrawingGroup();
         using (var dc = group.Open())
         {

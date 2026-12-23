@@ -43,20 +43,25 @@ public static class DuelShots
         foreach (var (w, h) in sizes ?? Sizes)
         {
             foreach (var shot in ShotStates.All())
-                files.Add(Save(Render(Snapshot(shot), w, h), w, h, Path.Combine(folder, $"{shot.Name}_{w}x{h}.png")));
-            files.Add(Save(Render(End(), w, h), w, h, Path.Combine(folder, $"end-screen_{w}x{h}.png")));
+                Add(() => Snapshot(shot), w, h, Path.Combine(folder, $"{shot.Name}_{w}x{h}.png"));
+            Add(() => End(), w, h, Path.Combine(folder, $"end-screen_{w}x{h}.png"));
         }
         var (reportOver, report) = PlayForReport();
         var heldView = PlayToHeld();
         var friend = ShotStates.FriendStats();
         foreach (var (w, h) in sizes ?? Sizes)
         {
-            files.Add(Save(Render(EndWithReport(reportOver, report), w, h), w, h, Path.Combine(folder, $"end-screen-report_{w}x{h}.png")));
-            files.Add(Save(Render(Held(heldView), w, h), w, h, Path.Combine(folder, $"duel-take-back_{w}x{h}.png")));
-            files.Add(Save(Render(SpeedVote(heldView), w, h), w, h, Path.Combine(folder, $"duel-speed-vote_{w}x{h}.png")));
-            files.Add(Save(Render(FriendStats(friend), w, h), w, h, Path.Combine(folder, $"duel-friend-stats_{w}x{h}.png")));
+            Add(() => EndWithReport(reportOver, report), w, h, Path.Combine(folder, $"end-screen-report_{w}x{h}.png"));
+            Add(() => Held(heldView), w, h, Path.Combine(folder, $"duel-take-back_{w}x{h}.png"));
+            Add(() => SpeedVote(heldView), w, h, Path.Combine(folder, $"duel-speed-vote_{w}x{h}.png"));
+            Add(() => FriendStats(friend), w, h, Path.Combine(folder, $"duel-friend-stats_{w}x{h}.png"));
         }
         return files;
+
+        void Add(Func<Element> screen, int w, int h, string path)
+        {
+            if (ShotStates.Wanted(Path.GetFileNameWithoutExtension(path))) files.Add(Save(Render(screen(), w, h), w, h, path));
+        }
     }
 
     /// <summary>The end screen of a duel with the post-duel report over the stage (item 10a).</summary>

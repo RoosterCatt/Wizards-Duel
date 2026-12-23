@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -63,6 +64,15 @@ public sealed class HealthBall : Element
         double k = Math.Min(w / FrameWidth, h / FrameHeight), s = motion.Ms / 1000;
         dc.PushTransform(Matrix2D.Multiply(Matrix2D.Scale((float)k, (float)k), Matrix2D.Translate((float)(RenderBounds.X + (w - FrameWidth * k) / 2), (float)(RenderBounds.Y + h - FrameHeight * k))));
 
+        if (NewLook.On)
+        {
+            var board = new LookBoard(dc);
+            DuelLook.BallFeet(board);
+            DuelLook.Ball(board, motion);
+            PipRing(dc);
+            dc.Pop();
+            return;
+        }
         DoodleRender.Draw(dc, Stand);
         // Only the ball shakes, its feet stay on the ground.
         double turn = motion.Shake * 7 * Math.Sin(s * 46);
@@ -207,7 +217,8 @@ public sealed class HealthBall : Element
         for (int i = 0; i < Places; i++)
         {
             var at = PipPlace(i, false);
-            ChromeKit.Disc(dc, GlTheme.Brush("#0f2a2b"), slot, at, 8.5, 8.5);
+            if (!NewLook.On) ChromeKit.Disc(dc, GlTheme.Brush("#0f2a2b"), slot, at, 8.5, 8.5);
+            else if (i >= seven.Length) DuelLook.NoPip(new LookBoard(dc), at.X, at.Y, 9.5);
             if (i < seven.Length) Pip(dc, at, seven[i].p, Grown(seven[i].i));
         }
         for (int i = 0; i < shadow.Length; i++) Pip(dc, PipPlace(i, true), shadow[i].p, Grown(shadow[i].i));

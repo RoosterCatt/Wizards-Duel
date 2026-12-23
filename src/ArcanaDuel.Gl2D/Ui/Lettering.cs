@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
@@ -39,6 +40,7 @@ public sealed class Lettering
         ArgumentNullException.ThrowIfNull(text);
         lock (Known)
         {
+            if (Known.Count > 4000) Known.Clear();       // numbers come and go
             if (!Known.TryGetValue((text, height, heavy), out var made)) Known[(text, height, heavy)] = made = new Lettering(text, height, heavy);
             return made;
         }
@@ -119,7 +121,7 @@ public sealed class Lettering
         {
             double width = (PenWidth + extra) / (unit * g.Size);      // in the units of the letter
             dc.PushTransform(g.Place);
-            dc.DrawGeometry(null, round ? new Pen(brush, width, LineCap.Flat, LineJoin.Round) : new Pen(brush, width, LineCap.Flat, LineJoin.Miter, 2.2), g.Shape);
+            dc.DrawGeometry(null, round ? new Pen(brush, width, NewLook.On ? LineCap.Round : LineCap.Flat, LineJoin.Round) : new Pen(brush, width, LineCap.Flat, LineJoin.Miter, 2.2), g.Shape);
             dc.Pop();
         }
     }

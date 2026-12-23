@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Painting is all arithmetic: also fast in a debug build, so the tests and the pictures do not wait for it. -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <!-- MatrixMath is shared with the canvas of Render. -->

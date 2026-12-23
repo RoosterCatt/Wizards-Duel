@@ -1,3 +1,5 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using System;
 using ArcanaDuel.Render.Draw2D;
 
@@ -41,6 +43,11 @@ public sealed class CombatButton : ActionButton
         double w = b.Width, h = b.Height;
         if (w <= 0 || h <= 0) return;
         bool on = IsEnabled, over = IsOver;
+        if (NewLook.On)
+        {
+            DuelLook.Button(new LookBoard(dc, b), Text, w, h, DuelLook.ButtonColour(Text), on, over, on && IsPressed);
+            return;
+        }
         double rim = h * 0.055, down = on && IsPressed ? h * 0.04 : 0;
 
         dc.PushTransform(Matrix2D.Translate((float)b.X, (float)(b.Y + down)));

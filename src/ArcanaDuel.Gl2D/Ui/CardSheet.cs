@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -73,6 +74,11 @@ public static class CardSheet
         };
         inner.Children.Add(Heading("States: normal, cannot pay, treasure, picked, empty slot", 18));
         inner.Children.Add(Wrap(states));
+        if (NewLook.On)
+        {
+            inner.Children.Add(Heading("With a sun card that adds damage, the weakest first; made out of two", 18));
+            inner.Children.Add(Wrap(DisplayModels.NewLookStates(pack.Spells, sample).Select(CardOf)));
+        }
 
         var shown = newest > 0 ? pack.Spells.Skip(pack.Spells.Count - newest).ToList() : pack.Spells.ToList();
         foreach (var school in SchoolsInOrder(shown.Select(s => s.SchoolId)))
@@ -138,10 +144,14 @@ public static class CardSheet
         return Palette.SchoolOrder.Where(present.Contains).Concat(present.Except(Palette.SchoolOrder).OrderBy(s => s));
     }
 
-    private static CardControl Card(CardView view, bool selected)
+    private static CardControl Card(CardView view, bool selected) => CardOf(DisplayModels.Face(view, WizardLevels.Default), selected);
+
+    private static CardControl CardOf(CardFace face) => CardOf(face, false);
+
+    private static CardControl CardOf(CardFace face, bool selected)
     {
         var card = new CardControl { Margin = new Thickness(0, 0, Gap, Gap) };
-        card.Update(DisplayModels.Face(view, WizardLevels.Default), selected);
+        card.Update(face, selected);
         return card;
     }
 

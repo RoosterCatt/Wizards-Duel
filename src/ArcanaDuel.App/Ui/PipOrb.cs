@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
@@ -14,6 +15,11 @@ internal static class PipOrb
 
     public static void Draw(DrawingContext dc, Point at, double r, PipMark pip)
     {
+        if (NewLook.On)
+        {
+            DuelLook.Pip(new LookBoard(dc, null), at.X, at.Y, r, pip);
+            return;
+        }
         var edge = new Pen(Theme.Brush("#3a2c14"), r * 0.13);
         edge.Freeze();
         if (pip.School is { } school)

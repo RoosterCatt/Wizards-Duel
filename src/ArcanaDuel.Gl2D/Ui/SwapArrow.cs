@@ -1,3 +1,5 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using System;
 using ArcanaDuel.Render.Draw2D;
 
@@ -32,6 +34,11 @@ public sealed class SwapArrow : Element
     {
         double size = Math.Min(RenderBounds.Width, RenderBounds.Height);
         if (size <= 0) return;
+        if (NewLook.On)
+        {
+            DuelLook.Swap(new LookBoard(dc, RenderBounds), RenderBounds.Width / 2, RenderBounds.Height / 2, size / 2, IsMouseOver);
+            return;
+        }
         var (wood, rim, _) = Sketch.Board(bright: true, over: IsMouseOver);
         var arrow = GlTheme.Brush(IsMouseOver ? Sketch.RimOver : Sketch.Heading);
         double r = size / 2;

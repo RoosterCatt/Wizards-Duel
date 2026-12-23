@@ -1,3 +1,6 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.Render.Draw2D;
@@ -94,6 +97,11 @@ public sealed class TurnClock : Element
     private void Dial(DrawingContext dc, Point c)
     {
         bool hurry = secondsLeft <= HurryFrom;
+        if (NewLook.On)
+        {
+            DuelLook.Clock(new LookBoard(dc), c.X, c.Y, Radius * .92, secondsLeft, (double)secondsLeft / Math.Max(1, total), hurry);
+            return;
+        }
         dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), null, new Point(c.X + 2.5, c.Y + 3.5), Radius, Radius);
         ChromeKit.Disc(dc, GlTheme.Brush(ChromeKit.Edge), new Pen(GlTheme.Brush(ChromeKit.Pen), 2), c, Radius, Radius);
         ChromeKit.Disc(dc, Wood, new Pen(GlTheme.Brush(ChromeKit.Rim), 3), c, Radius - 3, Radius - 3);
@@ -119,8 +127,13 @@ public sealed class TurnClock : Element
         return g;
     }
 
-    private static void DrawWords(DrawingContext dc, Lettering w, double x, double y)
+    private void DrawWords(DrawingContext dc, Lettering w, double x, double y)
     {
+        if (NewLook.On)
+        {
+            new LookBoard(dc).Words(Words, x, y, w.Height, Inked.Title, 0);
+            return;
+        }
         w.Draw(dc, x + 3, y + 4, new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)));
         w.Draw(dc, x, y, Gold, GlTheme.Brush(ChromeKit.LetterEdge), 4);
     }

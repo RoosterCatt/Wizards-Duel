@@ -76,7 +76,7 @@ public static class PageShots
         if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
         try
         {
-            foreach (var (name, page) in Pages(temp, width, height))
+            foreach (var (name, page) in Pages(temp, width, height).Where(p => ShotStates.Wanted($"{p.Name}_{width}x{height}")))
                 yield return (name, ChromeSheet.Render(page, width, height));
         }
         finally

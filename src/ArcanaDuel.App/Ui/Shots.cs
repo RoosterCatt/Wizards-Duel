@@ -525,7 +525,7 @@ internal static class Shots
 
     internal static void Save(FrameworkElement element, int width, int height, string path)
     {
-        var size = new Size(width, height);
+        if (!ShotStates.Wanted(Path.GetFileNameWithoutExtension(path))) return;
         Layout(element, width, height);
 
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);

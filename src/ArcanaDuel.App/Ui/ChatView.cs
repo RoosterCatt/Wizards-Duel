@@ -173,9 +173,9 @@ internal sealed class ChatView : DockPanel
             : watching ? (line.Team == 0 ? "#8fe0c2" : "#f0a98f")
             : "#8fe0c2";
         if (line.Channel == ChatChannel.Team && watching)
-            tb.Inlines.Add(new Run($"Side {line.Team + 1}, ") { Foreground = Theme.Brush("#b9cbc4") });
-        tb.Inlines.Add(new Run(line.From) { Foreground = Theme.Brush(colour), FontWeight = FontWeights.Bold, FontStyle = line.From == me ? FontStyles.Italic : FontStyles.Normal });
-        tb.Inlines.Add(new Run(": " + line.Text) { Foreground = Theme.Brush("#e6eee9") });
+            tb.Inlines.Add(new Dash($"Side {line.Team + 1}, ") { Foreground = Theme.Brush("#b9cbc4") });
+        tb.Inlines.Add(new Dash(line.From) { Foreground = Theme.Brush(colour), FontWeight = FontWeights.Bold, FontStyle = line.From == me ? FontStyles.Italic : FontStyles.Normal });
+        tb.Inlines.Add(new Dash(": " + line.Text) { Foreground = Theme.Brush("#e6eee9") });
         return tb;
     }
 }

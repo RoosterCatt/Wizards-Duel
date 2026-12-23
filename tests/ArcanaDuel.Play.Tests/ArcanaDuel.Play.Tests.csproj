@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ArcanaDuel.Play\ArcanaDuel.Play.csproj" />
+    <ProjectReference Include="..\..\src\ArcanaDuel.Art\ArcanaDuel.Art.csproj" />
   </ItemGroup>
 
   <!-- The 2D app's WPF-free logic, compiled in here so it is unit-tested without a WPF window (app2d-spec §4). -->

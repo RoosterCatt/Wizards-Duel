@@ -42,6 +42,20 @@ internal sealed class Sheet(int width, int height)
         }
     }
 
+    /// <summary>A dark copy of everything there is, this many pixels to the right and down, under it. From the last pixel to the first, so what is read is still as it was painted.</summary>
+    public void Under(double dx, double dy, float strength)
+    {
+        int sx = (int)Math.Round(dx), sy = (int)Math.Round(dy);
+        for (int y = Height - 1; y >= sy; y--)
+            for (int x = Width - 1; x >= sx; x--)
+            {
+                int at = (y * Width + x) * 4;
+                float a = P[((y - sy) * Width + x - sx) * 4 + 3] * strength * (1 - P[at + 3]);
+                if (a <= 0) continue;
+                P[at] += a * 23 / 255; P[at + 1] += a * 10 / 255; P[at + 2] += a * 36 / 255; P[at + 3] += a;
+            }
+    }
+
     /// <summary>The bytes for a screen (blue green red alpha, premultiplied). <paramref name="grey"/> 0 to 1 takes colour out and makes it a little lighter.</summary>
     public byte[] Bytes(double grey)
     {

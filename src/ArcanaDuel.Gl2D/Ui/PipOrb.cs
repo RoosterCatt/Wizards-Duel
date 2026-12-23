@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
@@ -17,6 +18,11 @@ public static class PipOrb
     public static void Draw(DrawingContext dc, Point at, double r, PipMark pip)
     {
         ArgumentNullException.ThrowIfNull(dc);
+        if (NewLook.On)
+        {
+            DuelLook.Pip(new LookBoard(dc), at.X, at.Y, r, pip);
+            return;
+        }
         var edge = CardShapes.RoundPen("#3a2c14", r * 0.13);
         if (pip.School is { } school)
         {

@@ -24,11 +24,16 @@ public static class Painter
     {
         ArgumentNullException.ThrowIfNull(book);
         if (!(scale > 0)) throw new ArgumentOutOfRangeException(nameof(scale));
+        if (Look.Pieces.Is(pick.Entry))
+        {
+            var (made, under) = Look.Pieces.Make(book, pick.Entry, colour);
+            return Paint(made, ArtStyle.Wild, 1, scale, grey, under);
+        }
         var (parts, size) = book.Parts(pick, colour, wear);
         return Paint(parts, pick.Style, size, scale, grey);
     }
 
-    internal static Picture Paint(IReadOnlyList<ArtPart> parts, ArtStyle style, double size, double scale, double grey)
+    internal static Picture Paint(IReadOnlyList<ArtPart> parts, ArtStyle style, double size, double scale, double grey, Look.Shadow under = default)
     {
         bool wild = style == ArtStyle.Wild;
         // A new drawing is painted in the units it was drawn in: its lines are as wide there as they are meant to be. An old one is drawn in the frame itself.
@@ -49,8 +54,9 @@ public static class Painter
         double halo = wild ? 3.2 : 3.4, heavy = wild ? 1.6 : 1.7, pad = halo + heavy + 1 + (wild ? PenLine.LooseStray - 1 : 0);
         pad += 1 / k;     // and a pixel, for a very small picture
         x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+        if (under.Strength > 0) (x1, y1) = (x1 + under.X, y1 + under.Y);
         double most = Math.Max(x1 - x0, y1 - y0) * k;
-        if (most > MostPixels) return Paint(parts, style, size, scale * MostPixels / (most + 1), grey);
+        if (most > MostPixels) return Paint(parts, style, size, scale * MostPixels / (most + 1), grey, under);
 
         int w = Math.Max(1, (int)Math.Ceiling((x1 - x0) * k)), h = Math.Max(1, (int)Math.Ceiling((y1 - y0) * k));
         double ox = -x0 * k, oy = -y0 * k;
@@ -63,7 +69,7 @@ public static class Painter
 
         // The sticker edge under everything, then the heavy outline of the whole figure.
         string pen = wild ? ArtColours.WildInk : ArtColours.Ink;
-        Edge(2 * (halo + heavy), ArtColours.Halo, true);
+        Edge(2 * (halo + heavy), under.Halo ?? ArtColours.Halo, true);
         Edge(2 * heavy, pen, false);
 
         for (int i = 0; i < strokes.Count; i++)
@@ -88,6 +94,7 @@ public static class Painter
             }
             sheet.Paint(ink, line);
         }
+        if (under.Strength > 0) sheet.Under(under.X * k, under.Y * k, (float)under.Strength);
         // The foot is where a wild drawing is painted round; the frame's 0 0 lies up and left of it.
         return new Picture(w, h, sheet.Bytes(grey), scale, ox - footX, oy - footY);
 

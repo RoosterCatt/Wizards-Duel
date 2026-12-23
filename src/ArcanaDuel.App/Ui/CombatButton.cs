@@ -3,6 +3,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 
 namespace ArcanaDuel.App.Ui;
 
@@ -78,6 +80,12 @@ internal sealed class CombatButton : ActionButton
             if (w <= 0 || h <= 0) return;
             var button = (CombatButton)((FrameworkElement)VisualTreeHelper.GetParent(this)).TemplatedParent;
             bool on = button.IsEnabled, over = on && button.IsMouseOver;
+            if (NewLook.On)
+            {
+                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
+                DuelLook.Button(new LookBoard(dc, this), _text, w, h, DuelLook.ButtonColour(_text), on, over, on && button.IsPressed);
+                return;
+            }
             double rim = h * 0.055, down = on && button.IsPressed ? h * 0.04 : 0;
 
             dc.PushTransform(new TranslateTransform(0, down));

@@ -1,3 +1,5 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -35,6 +37,12 @@ internal sealed class SwapArrow : FrameworkElement
         var (wood, rim, _) = Sketch.Board(bright: true, over: IsMouseOver);
         var arrow = Theme.Brush(IsMouseOver ? Sketch.RimOver : Sketch.Heading);
         double r = size / 2;
+        if (NewLook.On)
+        {
+            DuelLook.Swap(new LookBoard(dc, this), ActualWidth / 2, ActualHeight / 2, r, IsMouseOver);
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+            return;
+        }
         var c = new Point(ActualWidth / 2, ActualHeight / 2);
         dc.DrawEllipse(Shadow, null, new Point(c.X + r * 0.06, c.Y + r * 0.1), r, r);
         dc.DrawEllipse(Sketch.PenBrush, null, c, r * 0.97, r * 0.97);                   // the dark line outside

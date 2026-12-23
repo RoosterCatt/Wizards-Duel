@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -60,7 +61,19 @@ internal static class Sketch
     }
 
     /// <summary>The felt of the pages with faint doodles on it: stars, swirls, dots and little crosses, as on the ring.</summary>
-    public static Brush Felt => _felt ??= BuildFelt();
+    public static Brush Felt => _felt ??= NewLook.On ? BuildDesk() : BuildFelt();
+
+    /// <summary>The desk of the new look, painted once: it fills the page whatever its size.</summary>
+    private static Brush BuildDesk()
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen()) PageLook.DeskOf(new LookBoard(dc, null), 1920, 1080);
+        var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(visual);
+        var brush = new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+        brush.Freeze();
+        return brush;
+    }
 
     private static Brush Across(string a, string b, string c)
     {
@@ -270,8 +283,26 @@ internal class StickerBorder : Border
 
     private static readonly Pen InnerPen = Frozen(new Pen(Theme.Brush("#2a0a0a"), 1.2));
 
+    protected override bool Lifted => Sticker;
+
+    /// <summary>The board of a button in the new look.</summary>
+    private bool Button(DrawingContext dc)
+    {
+        bool bright = ReferenceEquals(Background, Sketch.Wood) || ReferenceEquals(Background, Sketch.WoodOver), over = ReferenceEquals(Background, Sketch.WoodOver) || ReferenceEquals(Background, Sketch.WoodDimOver);
+        if (!bright && !over && !ReferenceEquals(Background, Sketch.WoodDim)) return false;
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        bool chosen = bright && BorderThickness.Left >= 3 && (this is StartScreen.PickButton || ReferenceEquals(TextElement.GetForeground(this), Theme.Brush(Sketch.Heading)));
+        DuelLook.Button(new LookBoard(dc, this), "", ActualWidth + 6, ActualHeight + 6, PageLook.Button(bright, chosen), true, over || chosen, false, 0, -3, -3);
+        return true;
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
+        if (NewLook.On)
+        {
+            if (!Button(dc)) base.OnRender(dc);
+            return;
+        }
         if (Sticker && ActualWidth > 4 && ActualHeight > 4)
         {
             double r = CornerRadius.TopLeft;
@@ -329,7 +360,16 @@ internal sealed class LetteredText : FrameworkElement
 
     protected override Size MeasureOverride(Size available) => new(Letters.Width + 3, Letters.Height + 3);
 
-    protected override void OnRender(DrawingContext dc) => Letters.Draw(dc, 1.5, 1.5, Foreground, Edge);
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (!NewLook.On) { Letters.Draw(dc, 1.5, 1.5, Foreground, Edge); return; }
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        string text = Text ?? "";
+        var board = new LookBoard(dc, this);
+        double size = FontSize * .74, wide = board.Wide(text, size);
+        size *= Math.Min(1.12, Letters.Width / Math.Max(1, wide));
+        board.Words(text, ActualWidth / 2, (ActualHeight - size) / 2, size, PageLook.OnButton(ReferenceEquals(Foreground, Theme.Brush(Sketch.Heading)), ReferenceEquals(Foreground, Theme.Brush(Sketch.LettersOver))));
+    }
 }
 
 /// <summary>Gives the words template to words only; anything else (a picture) is shown as itself.</summary>

@@ -7,7 +7,11 @@ namespace ArcanaDuel.Art;
 /// <param name="Path">The path as written.</param>
 /// <param name="Width">The pen, already in the units of the whole drawing.</param>
 /// <param name="Eye">Part of a small eye: drawn plainly, never shaky.</param>
-internal readonly record struct ArtPart(string Path, Matrix2D Place, string? Fill, string? Line, double Width, bool Detail, bool Eye);
+internal readonly record struct ArtPart(string Path, Matrix2D Place, string? Fill, string? Line, double Width, bool Detail, bool Eye)
+{
+    /// <summary>One plain colour, without light and shadow.</summary>
+    public bool Flat { get; init; }
+}
 
 /// <summary>
 /// The two files of drawings and the rule which one is taken. The old one (<c>doodles.txt</c>) holds the pictures of the cards for the middle look and stays as it is; the new one
@@ -32,6 +36,7 @@ public sealed class ArtBook
     /// </summary>
     public ArtPick? Pick(string name, bool wild = false)
     {
+        if (Look.Pieces.Is(name)) return new ArtPick(name, true, ArtStyle.Wild);
         bool card = _new.ContainsKey("wild." + name);
         if (card && wild) return new ArtPick("wild." + name, true, ArtStyle.Wild);
         if (card && _old.ContainsKey(name)) return new ArtPick(name, false, ArtStyle.Middle);

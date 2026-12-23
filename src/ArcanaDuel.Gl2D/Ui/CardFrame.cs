@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -462,6 +464,9 @@ public sealed class CardSign : Element
 
     public CardSignKind Kind { get; private set; }
 
+    /// <summary>How the new look draws it, round its middle; null = nothing of its own.</summary>
+    public Action<IBoard, double, double>? Look { get; set; }
+
     /// <summary>Something laid over the sign (the school's mark on a ring). Null for nothing.</summary>
     public Element? Overlay
     {
@@ -487,6 +492,7 @@ public sealed class CardSign : Element
             Margin = kind == CardSignKind.Pips ? new Thickness(-8, 0, -8, height * 0.34) : new Thickness(-12, 0, -12, 0),
         };
         AddChild(number);
+        if (NewLook.On) number.Visibility = Visibility.Hidden;     // the new look writes it itself
     }
 
     public string Number => number.Text;
@@ -561,6 +567,11 @@ public sealed class CardSign : Element
     {
         double w = RenderBounds.Width, h = RenderBounds.Height;
         if (w <= 0 || h <= 0) return;
+        if (NewLook.On)
+        {
+            Look?.Invoke(new LookBoard(dc, RenderBounds), w / 2, h / 2);
+            return;
+        }
         var edge = CardShapes.RoundPen(CardStuff.Edge, 1.5);
         var thin = CardShapes.RoundPen(CardStuff.Edge, 1);
         var light = CardShapes.RoundPen(CardStuff.StoneLight, 1);
@@ -644,6 +655,67 @@ public sealed class CardSign : Element
     }
 }
 
+/// <summary>The place of a card that is not there, in the new look: a dashed line on the ground.</summary>
+internal sealed class EmptyPlace : Element
+{
+    private static readonly Dictionary<(double, double), Geometry> Dashes = new();
+
+    public override void OnRender(DrawingContext dc) => Draw(dc, RenderBounds);
+
+    internal static void Draw(DrawingContext dc, Rect at)
+    {
+        if (at.Width < 12 || at.Height < 12) return;
+        dc.DrawRoundedRectangle(GlTheme.Brush("#471e0e32"), null, new Rect(at.X + 4, at.Y + 4, at.Width - 8, at.Height - 8), 13, 13);
+        Geometry dashes;
+        lock (Dashes)
+            if (!Dashes.TryGetValue((at.Width, at.Height), out dashes!)) Dashes[(at.Width, at.Height)] = dashes = Dashed(at.Width - 8, at.Height - 8, 13);
+        dc.PushTransform(Matrix2D.Translate((float)at.X + 4, (float)at.Y + 4));
+        dc.DrawGeometry(null, CardShapes.RoundPen("#c0fff6d6", 4.5), dashes);
+        dc.Pop();
+    }
+
+    /// <summary>The line round a box with round corners, cut into dashes (the toolkit has no dashed pen).</summary>
+    private static Geometry Dashed(double w, double h, double r)
+    {
+        var p = new PathGeometry();
+        double straightW = w - 2 * r, straightH = h - 2 * r, arc = Math.PI * r / 2, all = 2 * (straightW + straightH) + 4 * arc;
+        int n = (int)Math.Round(all / 26);
+        (double X, double Y) At(double s)
+        {
+            s %= all;
+            for (int side = 0; side < 4; side++)
+            {
+                double run = side % 2 == 0 ? straightW : straightH, turn = side * Math.PI / 2;
+                double cx = side is 0 or 3 ? r : w - r, cy = side is 0 or 1 ? r : h - r;        // the corner this side starts at
+                double ux = Math.Cos(turn), uy = Math.Sin(turn), nx = uy, ny = -ux;             // along the side, and out of the box
+                if (s < run) return (cx + nx * r + ux * s, cy + ny * r + uy * s);
+                s -= run;
+                double ex = cx + ux * run, ey = cy + uy * run;
+                if (s < arc)
+                {
+                    double a = turn - Math.PI / 2 + s / r;
+                    return (ex + r * Math.Cos(a), ey + r * Math.Sin(a));
+                }
+                s -= arc;
+            }
+            return (r, 0);
+        }
+        for (int i = 0; i < n; i++)
+            for (int k = 0; k <= 6; k++)
+            {
+                var (x, y) = At((i + k / 6.0 * .5) * all / n);
+                if (k == 0) p.MoveTo(x, y); else p.LineTo(x, y);
+            }
+        return new Geometry(p);
+    }
+}
+
+/// <summary>Something small the new look draws round its middle.</summary>
+internal sealed class LookSpot(Action<IBoard, double, double> draw) : Element
+{
+    public override void OnRender(DrawingContext dc) => draw(new LookBoard(dc, RenderBounds), RenderBounds.Width / 2, RenderBounds.Height / 2);
+}
+
 /// <summary>The main deck, face down: a pile that gets thinner, with the number of cards left on it. An empty one is only an outline.</summary>
 public sealed class DeckPile : Element
 {
@@ -663,6 +735,7 @@ public sealed class DeckPile : Element
         Width = CardControl.CardWidth + (MostLayers - 1) * Step;
         Height = CardControl.CardHeight;
         left.Paint(CardSignKind.Ring, GlTheme.Brush("#2b2238"));
+        left.Look = (on, x, y) => { if (Cards > 0) CardLook.Count(on, x, y, left.Number); };
         AddChild(left);
     }
 
@@ -693,6 +766,12 @@ public sealed class DeckPile : Element
     {
         int layers = Layers(Cards);
         const double w = CardControl.CardWidth, h = CardControl.CardHeight;
+        if (NewLook.On)
+        {
+            if (layers == 0) EmptyPlace.Draw(dc, new Rect(RenderBounds.X, RenderBounds.Y, w, h));
+            else CardLook.Deck(new LookBoard(dc, RenderBounds), layers, Step);
+            return;
+        }
         dc.PushTransform(Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y));
         if (layers == 0)
         {

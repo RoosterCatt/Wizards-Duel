@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
@@ -33,6 +34,11 @@ internal sealed class SigilDisc : FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0) return;
+        if (NewLook.On)
+        {
+            DuelLook.Disc(new LookBoard(dc, this), w, h, _colour, _pips, new Marked(_acting, _targetable, _picked), _defeated);
+            return;
+        }
         var c = new Point(w / 2, h / 2);
         double rx = w / 2 - 2, ry = h / 2 - 2;
 

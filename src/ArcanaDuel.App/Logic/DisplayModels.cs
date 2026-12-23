@@ -135,7 +135,10 @@ public sealed record CardFace(
     public string? EnchantName { get; init; }
 
     /// <summary>A damage card with a card on it that adds damage: in the new look it is drawn wild (user 2026-12-23).</summary>
-    public bool Wild { get; init; }
+    public bool Wild => SunDamage > 0;
+
+    /// <summary>The damage of the card on it that adds damage, 0 when there is none: the spikes of its sun edge grow with it.</summary>
+    public int SunDamage { get; init; }
 
     /// <summary>The pips for it are there, the mana is not (<see cref="CardView.TooLittleMana"/>).</summary>
     public bool TooLittleMana { get; init; }
@@ -272,8 +275,22 @@ public static class DisplayModels
         };
     }
 
+    /// <summary>The states of a card only the new look tells apart, for the card sheets: a damage card with each of the sun cards that add damage, a card made out of two, and an item card.</summary>
+    public static IReadOnlyList<CardFace> NewLookStates(IReadOnlyList<Spell> pack, Spell sample)
+    {
+        int id = 50;
+        var suns = pack.Where(s => s.IsEnchant).Select(s => (Card: s, Effect: (EnchantEffect)s.Effects[0])).Where(e => e.Effect.Damage > 0).OrderBy(e => e.Effect.Damage)
+            .DistinctBy(e => e.Effect.Damage).Select(e => (e.Card, Made: e.Effect.On(sample))).Where(e => e.Made is not null)
+            .Select(e => Face(new CardView(id++, e.Made!, false, true) { EnchantName = e.Card.Name }, 170));
+        var fused = pack.Where(s => s.Fusion is not null && !s.GoesInDecks).Take(1).Select(s => Face(new CardView(id++, s, false, true), 170));
+        return suns.Concat(fused).ToArray();
+    }
+
     /// <summary>Whether a spell wears the wild look: a card that adds damage is on it (such a card only fits one that does damage).</summary>
-    public static bool IsWild(Spell spell) => spell.Enchant is { Damage: > 0 };
+    public static bool IsWild(Spell spell) => SunDamage(spell) > 0;
+
+    /// <summary>The damage of the card on it that adds damage.</summary>
+    public static int SunDamage(Spell spell) => spell.Enchant?.Damage ?? 0;
 
     /// <param name="level">The level of the wizard it is for: a card that PvP allows only to higher ones is marked.</param>
     public static CardFace Face(CardView card, int level)
@@ -290,7 +307,7 @@ public static class DisplayModels
         {
             SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, IsItem = card.IsItem || spell.ItemOnly, TooLittleMana = card.TooLittleMana, FastPierce = card.FastPierce,
             Level = spell.Level, Letter = spell.Letter, MadeOf = info.MadeOf, MakerHex = spell.GoesInDecks ? null : Palette.SchoolColour(spell.Fusion!.School),
-            Minions = spell.Summons.Distinct().ToArray(), Wild = IsWild(spell),
+            Minions = spell.Summons.Distinct().ToArray(), SunDamage = SunDamage(spell),
         };
     }
 

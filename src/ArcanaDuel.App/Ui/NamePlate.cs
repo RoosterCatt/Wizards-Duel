@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
@@ -113,6 +114,12 @@ internal sealed class NamePlate : FrameworkElement
         bool ours = who.Seat.Team == 0;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));      // all of it takes the click
         dc.PushTransform(new ScaleTransform(k, k));
+        if (NewLook.On)
+        {
+            DuelLook.Plate(new LookBoard(dc, this), w, FullHeight + _extra, who, _wrapped, NoteText, PlaceSign.Name(who.Seat.Team, who.Mark), PlaceSign.Colour(who.Seat.Team, who.Mark), new Marked(_acting, _targetable, _picked));
+            dc.Pop();
+            return;
+        }
 
         double top = ours ? 1 : Over - 1, middle = top + paperHeight / 2, textMiddle = top + PaperHeight / 2;       // the lines of text keep to the top part of a taller paper
         var paper = Torn(PaperLeft, top, w - 4 - PaperLeft, paperHeight, who.Seat.Position * 3 + who.Seat.Team);
@@ -187,6 +194,12 @@ internal sealed class NamePlate : FrameworkElement
         double k = ActualHeight / SliverHeight, w = ActualWidth / k;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));      // all of it takes the click
         dc.PushTransform(new ScaleTransform(k, k));
+        if (NewLook.On)
+        {
+            DuelLook.Sliver(new LookBoard(dc, this), w, SliverHeight, Band, BandReserve / k, who, NoteText, new Marked(_acting, _targetable, _picked));
+            dc.Pop();
+            return;
+        }
         var paper = Torn(1, 1, w - 3, SliverHeight - 3, who.Seat.Position * 3 + who.Seat.Team + 11);
         dc.PushTransform(new TranslateTransform(2, 2.5));
         dc.DrawGeometry(Shade, null, paper);
