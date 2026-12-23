@@ -278,7 +278,7 @@ public static class RunDuels
         var help = RunPools.Of(pack)?.SmallParty ?? SmallPartyHelp.BuiltIn;
         int share = help.Share(plan.SideA.Count, plan.SideA.Max(s => s.Level ?? plan.Level), floor);
         if (share >= 100) return fight;
-        bool Small(SeatPlan seat) => seat.Character is { } id && pack.CharacterById(id).Build.BaseMaxHealth <= help.FullHealthUpTo;
+        bool Small(SeatPlan seat) => seat.Character is not null && Careers.CareerFoes.Seated(pack, seat).Build.BaseMaxHealth <= help.FullHealthUpTo;
         return fight with { Plan = plan with { SideB = plan.SideB.Select(seat => Small(seat) ? seat : seat with { HealthPercent = Math.Min(share, seat.HealthPercent) }).ToArray() } };
     }
 

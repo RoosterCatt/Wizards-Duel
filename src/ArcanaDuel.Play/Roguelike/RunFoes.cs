@@ -55,7 +55,7 @@ public static class RunFoes
         if (seat.Character is { } id && pack.Characters.FirstOrDefault(c => c.Id == id) is { } def)
         {
             var kind = def.Roguelike?.Kind;
-            return new FightSeatInfo(def.Build.SchoolId, def.Build.Level, def.Build.Name, id, kind, kind == RoguelikeKind.Elite, def.Roguelike?.Looks);
+            return new FightSeatInfo(def.Build.SchoolId, seat.FoeLevel ?? def.Build.Level, def.Build.Name, id, kind, kind == RoguelikeKind.Elite, def.Roguelike?.Looks);
         }
         return new FightSeatInfo(seat.School ?? "", seat.Level ?? plan.Level, null, null, null, elite);
     }

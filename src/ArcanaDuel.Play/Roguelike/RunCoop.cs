@@ -213,7 +213,7 @@ public static class RunCoop
 
     /// <summary>One party player's side-A seat, built from their own run exactly as the solo player's seat is (school, carried health and mana, exact level, worn gear
     /// and their own deck), but with their own <see cref="CoopPlayer.Person"/> and NO boon gear (co-op uses no boons). With an empty person, it is identical to a solo Duel seat.</summary>
-    private static SeatPlan PlayerSeat(CoopPlayer player, ContentPack pack)
+    internal static SeatPlan PlayerSeat(CoopPlayer player, ContentPack pack)
     {
         var run = player.Run;
         return new SeatPlan(run.School, player.Person)

@@ -177,7 +177,7 @@ public sealed class RunStore
     }
 
     /// <summary>Null when the run makes sense, else why not (numbers out of range, an unknown school, a map place that does not exist).</summary>
-    private static string? Whole(Run r)
+    internal static string? Whole(Run r)
     {
         if (r.Version != Run.CurrentVersion) return "another version";
         if (r.Arc < 1 || r.Arc > Arcs.All.Count) return "its floor is not one of the five";

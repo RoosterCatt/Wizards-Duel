@@ -296,7 +296,7 @@ internal static class DuelSetup
                 if (seats[i].Character is { } id)
                 {
                     // A boss: as the card file has it, no dice rolled for it. A run's enemy (P1 note 3) caps its authored deck to the node level, its boss spells excepted.
-                    var def = pack.Characters.First(ch => ch.Id == id);
+                    var def = Careers.CareerFoes.Seated(pack, seats[i]);
                     var boss = CharacterOf(pack, def, seats[i].CardLevelCap, plan.BossCheats);
                     if (seats[i].ReshuffleWhenEmpty && boss.Cards is { } bossPiles) bossPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
                     Ease(boss, seats[i]);

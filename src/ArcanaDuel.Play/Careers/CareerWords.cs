@@ -1,0 +1,119 @@
+using ArcanaDuel.Content;
+using ArcanaDuel.Core;
+using ArcanaDuel.Play.Roguelike;
+
+namespace ArcanaDuel.Play.Careers;
+
+/// <summary>The words of career mode. Both versions show these.</summary>
+public static class CareerWords
+{
+    public const string Title = "Career", Lead = "One wizard that grows from level 1 to 180. Walk the islands, beat their bosses, clear five arcs. Alone or with up to three friends.";
+    public const string EmptySlot = "Empty", NewWizard = "Choose a school", DeleteQuestion = "Delete this wizard? It is gone for good.";
+    public const string WalkHelp = "Walk with the arrow keys or click where you want to go. Up and down take the side paths. Enter uses what is near.";
+    public const string HeldElsewhere = "This wizard is being played in another window.", NotSaved = "Your career could not be saved. You can go on, but a quit now may lose the last steps.";
+    public const string FromCopy = "The save of this wizard was damaged. The copy from just before it was opened instead.";
+    public const string LostWords = "You wake up in Inkwell Square, well again. You keep your level, gold and items.";
+    public const string HostOnly = "Only the wizard whose world this is can do that.";
+
+    /// <summary>The hidden characters who raise islands, one in each arc.</summary>
+    public static readonly IReadOnlyList<string> Hidden = new[] { "Old Candle-Stub", "Cork the Forgotten", "Crumb Under-the-Stove", "Nobody in Particular", "The Last Price Tag" };
+
+    public static string HiddenLead(int arc) => $"\"Shh. I can make a cleared place of these parts as strong as you are: stronger enemies, more XP and full chests. It stays cleared.\" {Hidden[arc - 1]} wants gold for it.";
+
+    private static readonly IReadOnlyDictionary<string, string> Trainers = new Dictionary<string, string>
+    {
+        ["fire"] = "Professor Burnt-Sleeve", ["ice"] = "Madame Chillblain", ["storm"] = "Captain Static", ["myth"] = "Doctor Tall-Tale", ["life"] = "Granny Rootwise", ["death"] = "Mister Mumblegrave", ["balance"] = "Judge Middling",
+    };
+    public static string Trainer(string school) => Trainers[school];
+    public static string TrainerLead(Career career, string school) => CareerSpells.IsOwn(career, school)
+        ? "Your own school: these spells cost no points. You learn them in order, each at its level."
+        : $"Another school: each spell costs {CareerSpells.OtherSchoolPoints} spell point. You learn them in order, each at its level.";
+    public const string LibraryLead = "Four shelves of no school. Each spell costs 1 spell point, and each shelf is learned in order.";
+    public static string ShelfName(string shelf) => char.ToUpperInvariant(shelf[0]) + shelf[1..];
+    public static string Points(int points) => points == 1 ? "1 spell point" : $"{points} spell points";
+
+    /// <summary>What stands on a card of a trainer.</summary>
+    public static string OnCard(Career career, ContentPack pack, string school, Spell spell)
+    {
+        if (CareerSpells.IsTrained(career, spell.Id)) return "Learned";
+        var next = CareerSpells.Next(career, pack, school)!;
+        if (spell.Level > career.Level) return $"From level {spell.Level}";
+        if (next.Spell.Id != spell.Id) return $"{next.Spell.Name} first";
+        return next.Points == 0 ? "Learn" : $"Learn: {next.Points} point";
+    }
+
+    public static string KindOf(CareerPlace place) => place.Kind switch
+    {
+        PlaceKind.Square => "Where everybody meets", PlaceKind.Arc => $"Arc {place.Stretch}", PlaceKind.Universal => place.Optional ? "Any school, optional" : "Any school",
+        _ => $"{char.ToUpperInvariant(place.School![0]) + place.School[1..]} island",
+    };
+
+    /// <summary>What the board says about a place.</summary>
+    public static string About(Career world, string place)
+    {
+        var at = CareerMap.For(place);
+        if (at.Kind == PlaceKind.Square) return "Trainers, library, bazaar, potions, decks and bets. You are well again when you come back.";
+        if (CareerRules.WhyNotEnter(world, place) is { } why) return why;
+        var state = world.StateOf(place);
+        if (at.Kind == PlaceKind.Arc) return $"Level {CareerLevels.BossLevel(at.Stretch)}. {(state.Cleared ? "Cleared." : $"Three rooms and a boss. Clearing it brings you to level {CareerLevels.EndLevel(at.Stretch)} and gives you one more bottle.")}";
+        string levels = state.Level == 0 ? "Its level is set when you first go there." : $"Level {state.Level} to {CareerLevels.EnemyLevel(state.Level, at.Stretch, CareerLevels.Limit(world), CareerLevels.Fights - 1)}.";
+        return state.Cleared ? levels + " Cleared." : levels;
+    }
+
+    /// <summary>What the thing near the wizard offers, for the line at the bottom. null = nothing to say.</summary>
+    public static string? Offer(Career world, Career mine, WalkSpot spot, FightSeatInfo? lead)
+    {
+        string place = world.At;
+        int stretch = CareerMap.For(place).Stretch;
+        switch (spot.Kind)
+        {
+            case SpotKind.Enemy:
+                return $"Fight {lead?.Name ?? "them"}, level {CareerDuels.LevelOf(world, place, CareerFightKind.Path, spot.Number)}";
+            case SpotKind.Chest:
+                return CareerRules.WhyNotChest(mine, world, place, spot.Number) ?? "Open the chest";
+            case SpotKind.Camp:
+                return CareerRules.WhyNotRest(world, mine.Level, place) ?? (IsWell(mine) ? "You are well. Nothing to rest from." : "Rest: health and mana are full again");
+            case SpotKind.Door:
+            {
+                if (world.StateOf(place).Rooms >= CareerLevels.DungeonRooms) return "The dungeon is cleared";
+                var (kind, number) = CareerWalk.FightOf(world, spot)!.Value;
+                return CareerRules.WhyNotFight(world, mine.Level, place, kind, number) ?? $"Room {number + 1} of {CareerLevels.DungeonRooms}: {RunWords.DungeonFightNames[number].ToLowerInvariant()}, level {CareerDuels.LevelOf(world, place, kind, number)}";
+            }
+            case SpotKind.Boss:
+                return CareerRules.WhyNotFight(world, mine.Level, place, CareerFightKind.Boss, 0) ?? $"Fight the boss, level {CareerDuels.LevelOf(world, place, CareerFightKind.Boss, 0)}";
+            case SpotKind.Exit: return "Back to Inkwell Square";
+            case SpotKind.Hidden: return mine.Found.Contains(stretch) ? $"Talk to {Hidden[stretch - 1]}" : "Somebody is hiding here";
+            case SpotKind.Board: return "Look at the map of the islands";
+            case SpotKind.Bazaar: return "Visit the bazaar";
+            case SpotKind.Potions: return "Fill your bottles";
+            case SpotKind.Decks: return "Change your deck";
+            case SpotKind.Bets: return "Duel for gold";
+            case SpotKind.Library: return "Read in the spell library";
+            default: return $"Learn from {Trainer(spot.School!)}";
+        }
+    }
+
+    public static bool IsWell(Career mine) => mine.Wizard.Health >= RunGear.MaxHealth(mine.Wizard) && mine.Wizard.Mana is null;
+
+    /// <summary>What a finished fight gave, line by line.</summary>
+    public static IReadOnlyList<string> Result(CareerResult r, CareerFight fight)
+    {
+        if (fight.Kind == CareerFightKind.Bet) return new[] { r.Won ? $"You won the bet: {r.Gold} gold." : r.Gold == 0 ? "You lost the bet." : $"You lost the bet: {-r.Gold} gold." };
+        if (!r.Won) return new[] { LostWords };
+        var lines = new List<string> { r.Xp > 0 ? $"{r.Xp:N0} XP and {r.Gold} gold." : $"{r.Gold} gold. They are too far below you for XP." };
+        if (r.Levels.Count > 0) lines.Add($"You are level {r.Levels[^1]} now.");
+        int points = r.Levels.Count(l => l % CareerSpells.LevelsPerPoint == 0);
+        if (points > 0) lines.Add($"You got {Points(points)}.");
+        if (r.Cleared)
+        {
+            var place = CareerMap.For(fight.Place);
+            lines.Add(r.Counts ? $"{place.Name} is cleared!" : $"{place.Name} is cleared in this world. In your own world it is still to be done.");
+            if (place.Kind == PlaceKind.Arc && r.Counts) lines.Add($"{RunWords.Bottles(r.Career.Wizard)}.");
+            if (r.Opened.Count > 0) lines.Add($"Open now: {CareerRules.And(r.Opened.Select(p => p.Name))}.");
+            if (r.Counts && fight.Place == CareerMap.ArcId(5)) lines.Add("You reached the back cover. The whole book is yours.");
+        }
+        return lines;
+    }
+
+    public static string BetLead(Career career) => $"A duel against a wizard within {CareerDuels.LevelsApart} levels of yours. Win and you get your bet on top, lose or flee and it is gone. You may bet up to {CareerDuels.MostBet(career)} gold.";
+}

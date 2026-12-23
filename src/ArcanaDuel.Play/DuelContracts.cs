@@ -124,6 +124,10 @@ public sealed record SeatPlan(string? School, string? Person = null, Difficulty 
     /// <summary>[user 2026-12-18] Gains a pip only every other round, from round 1 on (<see cref="Core.Combatant.SlowPips"/>): an enemy of a lone player's ambush. false = every round, as before.</summary>
     public bool SlowPips { get; init; }
 
+    /// <summary>[career mode] The level a <see cref="Character"/> is played at when it is not its own (<see cref="Careers.CareerFoes"/>: the numbers and the deck its kind has there). null (every older plan or replay) =
+    /// as the card file has it. A new field goes at the end: the plan travels.</summary>
+    public int? FoeLevel { get; init; }
+
     /// <summary>[user 2026-12-19] The mana this wizard starts the duel with, from 0 to its most (what earlier fights of a run left). null = all of it, as before (every other seat, every older plan or replay).
     /// A new field goes at the end: the plan travels.</summary>
     public int? StartMana { get; init; }
