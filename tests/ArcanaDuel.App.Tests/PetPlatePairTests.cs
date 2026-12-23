@@ -154,25 +154,33 @@ public sealed class PetPlatePairTests
         });
     }
 
-    [Fact]
-    public void A_click_on_the_band_goes_to_the_plate_behind_and_a_click_on_the_front_plate_to_its_own_seat()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_click_on_the_band_goes_to_the_plate_behind_and_a_click_on_the_front_plate_to_its_own_seat(bool newLook)
     {
         // RUN control: in WizardBadge.SetRole give the front plate a Transparent background too: it catches the click on the band and this fails.
-        Sta.Run(() =>
+        bool was = ArcanaDuel.Art.NewLook.On;
+        ArcanaDuel.Art.NewLook.On = newLook;
+        try
         {
-            var circle = Shown(ShotStates.Pets4v4(), 4, 1280, 720);
-            var (front, back) = (circle.PlateOf(Wizard)!, circle.PlateOf(Pet)!);
-            var (plate, b) = (Box(circle, front.Plate), Box(circle, back));
-            WizardBadge? At(Point p) => (VisualTreeHelper.HitTest(circle, p)?.VisualHit as DependencyObject) is { } hit ? Up(hit) : null;
-            static WizardBadge? Up(DependencyObject d)
+            Sta.Run(() =>
             {
-                for (var at = d; at is not null; at = VisualTreeHelper.GetParent(at)) if (at is WizardBadge badge) return badge;
-                return null;
-            }
-            var band = new Point(b.Left + b.Width * 0.45, (plate.Bottom + b.Bottom) / 2);
-            Assert.Same(back, At(band));
-            Assert.Same(front, At(new Point(plate.Left + plate.Width * 0.6, plate.Top + plate.Height * 0.4)));
-        });
+                var circle = Shown(ShotStates.Pets4v4(), 4, 1280, 720);
+                var (front, back) = (circle.PlateOf(Wizard)!, circle.PlateOf(Pet)!);
+                var (plate, b) = (Box(circle, front.Plate), Box(circle, back));
+                WizardBadge? At(Point p) => (VisualTreeHelper.HitTest(circle, p)?.VisualHit as DependencyObject) is { } hit ? Up(hit) : null;
+                static WizardBadge? Up(DependencyObject d)
+                {
+                    for (var at = d; at is not null; at = VisualTreeHelper.GetParent(at)) if (at is WizardBadge badge) return badge;
+                    return null;
+                }
+                var band = new Point(b.Left + b.Width * 0.45, (plate.Bottom + b.Bottom) / 2);
+                Assert.Same(back, At(band));
+                Assert.Same(front, At(new Point(plate.Left + plate.Width * 0.6, plate.Top + plate.Height * 0.4)));
+            });
+        }
+        finally { ArcanaDuel.Art.NewLook.On = was; }
     }
 
     [Theory]

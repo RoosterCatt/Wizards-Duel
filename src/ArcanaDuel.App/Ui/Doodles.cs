@@ -231,20 +231,22 @@ internal static class Doodles
     public const double SignReach = 21;
 
     private static readonly Dictionary<(string, bool), Drawing> Signs = new();
+    [ThreadStatic] private static Dictionary<(string, bool), Drawing>? _painted;       // a sign that is still being painted belongs to its thread
 
     /// <summary>A sign for the text of a card, round the point 0 0: a name of <see cref="ArcanaDuel.Play.CardSigns.Legend"/>, or a school.</summary>
     public static Drawing Sign(string name, bool dim)
     {
-        if (Signs.TryGetValue((name, dim), out var done)) return done;
         if (NewLook.On)
         {
+            if ((_painted ??= new()).TryGetValue((name, dim), out var kept)) return kept;
             var (entry, colour, scale) = CardLook.SignOf(name);
             var painted = new DrawingGroup { Transform = new ScaleTransform(scale, scale) };
             RenderOptions.SetBitmapScalingMode(painted, BitmapScalingMode.HighQuality);
             var here = Dispatcher.CurrentDispatcher;
             if (Store.Take(new PictureKey(entry, false, colour, 2.8, dim), made => here.BeginInvoke(() => painted.Children.Add(made))) is { } ready) painted.Children.Add(ready);
-            return Signs[(name, dim)] = painted;
+            return _painted[(name, dim)] = painted;
         }
+        if (Signs.TryGetValue((name, dim), out var done)) return done;
         var group = new DrawingGroup();
         using (var dc = group.Open())
         {

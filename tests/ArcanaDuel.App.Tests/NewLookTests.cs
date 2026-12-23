@@ -37,7 +37,7 @@ public class NewLookTests : IDisposable
     public void It_is_off_at_first_and_off_is_the_old_picture() => Sta.Run(() =>
     {
         Assert.False(NewLook.On);
-        Assert.False(new Settings().NewLook);
+        Assert.True(new Settings().NewLook);
         var old = Pixels(Doodles.For(Card, Fire));
         Assert.Equal(old, Pixels(Doodles.For(Card, Fire, wild: true)));     // wild means nothing to the old look
         (NewLook.On, NewLook.Wait) = (true, true);

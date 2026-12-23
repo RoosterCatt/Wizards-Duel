@@ -7,6 +7,7 @@
     <AssemblyName>WizardsDuelGL</AssemblyName>
     <RootNamespace>ArcanaDuel.Gl2D</RootNamespace>
     <!-- The name of the release is GameVersion (up to 5 numbers). <Version> is the build number: a .NET version holds 4 numbers, so it is the first four of GameVersion. -->
+    <ApplicationIcon>..\ArcanaDuel.App\Art\WizardsDuel.ico</ApplicationIcon>
     <GameVersion>0.8.4.4.1</GameVersion>
     <Version>0.8.4.4</Version>
     <InformationalVersion>$(GameVersion)</InformationalVersion>

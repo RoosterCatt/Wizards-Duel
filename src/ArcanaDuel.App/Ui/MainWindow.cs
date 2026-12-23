@@ -53,7 +53,7 @@ internal sealed partial class MainWindow : Window
         _habits = new HabitStore(Path.Combine(_folder, "players"));
         _replays = new ReplayBook(Path.Combine(_folder, "replays"));
         _settings = Settings.Load(_folder);
-        if (_settings.NewLook) ArcanaDuel.Art.NewLook.On = true;
+        if (!_settings.NewLook) ArcanaDuel.Art.NewLook.On = false;
         CardBrowser.BarsForAll();
         _lastChoices = _settings.LastChoices;
         _player = _settings.LastPlayer is { } name ? _players.Find(name) : null;

@@ -29,7 +29,7 @@ public static class Program
     {
         bool check = args.Contains("--check"), shot = args.Contains("--shot");
         // The new look, off until all of it is there. The commands that take pictures wait for every one.
-        ArcanaDuel.Art.NewLook.On = args.Contains("--new-look");
+        ArcanaDuel.Art.NewLook.On = !args.Contains("--old-look");
         ArcanaDuel.Art.NewLook.Wait = shot || args.Any(a => a is "--cardsheet" or "--gearsheet" or "--figuresheet" or "--chromesheet" or "--signsheet");
         try
         {

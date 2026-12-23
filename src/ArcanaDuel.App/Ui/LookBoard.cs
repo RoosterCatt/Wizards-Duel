@@ -29,8 +29,10 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IBoard
         return true;
     }
 
-    private static readonly Dictionary<(string, double), Lettering> Known = new();
-    private static readonly Dictionary<(string, string?, string?), Brush> Brushes = new();
+    [ThreadStatic] private static Dictionary<(string, double), Lettering>? _known;
+    private static Dictionary<(string, double), Lettering> Known => _known ??= new();
+    [ThreadStatic] private static Dictionary<(string, string?, string?), Brush>? _brushes;
+    private static Dictionary<(string, string?, string?), Brush> Brushes => _brushes ??= new();
 
     /// <summary>The same words at another size have the same shape, so they are cut once, 20 high.</summary>
     private const double Cut = 20;
@@ -56,7 +58,8 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IBoard
         dc.Pop();
     }
 
-    private static readonly Dictionary<string, Geometry> Shapes = new();
+    [ThreadStatic] private static Dictionary<string, Geometry>? _shapes;
+    private static Dictionary<string, Geometry> Shapes => _shapes ??= new();
 
     public void Shape(string path, string? fill, string? line = null, double width = 0)
     {
@@ -94,7 +97,8 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IBoard
         dc.DrawEllipse(brush, null, new Point(x, y), rx, ry);
     }
 
-    private static readonly Dictionary<(string, bool, string), FormattedText> Printed = new();
+    [ThreadStatic] private static Dictionary<(string, bool, string), FormattedText>? _printed;
+    private static Dictionary<(string, bool, string), FormattedText> Printed => _printed ??= new();
 
     /// <summary>Printed words, cut at one size and made larger or smaller: they keep their shape while something moves.</summary>
     private const double PrintSize = 20;

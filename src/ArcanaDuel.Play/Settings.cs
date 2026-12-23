@@ -120,8 +120,8 @@ public sealed record Settings
     /// <see cref="Roguelike.RunStore.MaxCopies"/> kept), so a lost pick can be looked at afterwards. Never changes the run or a roll.</summary>
     public bool KeepRunSaveCopyAtEveryRewardPick { get; init; }
 
-    /// <summary>Show the game in the new look (user 2026-12-23). Off until all of it is there; <c>--new-look</c> turns it on for one start. Only pictures, never a duel.</summary>
-    public bool NewLook { get; init; }
+    /// <summary>Show the game in the new look (user 2026-12-23), on since 0.8.5; <c>--old-look</c> turns it off for one start. Only pictures, never a duel.</summary>
+    public bool NewLook { get; init; } = true;
 
     /// <summary>Reads the settings in <paramref name="folder"/>. Never throws.</summary>
     public static Settings Load(string folder)

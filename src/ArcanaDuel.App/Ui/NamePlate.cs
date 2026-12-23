@@ -106,6 +106,9 @@ internal sealed class NamePlate : FrameworkElement
         InvalidateVisual();
     }
 
+    /// <summary>The paper edge and its shadow reach over the plate behind: a click there is a click on that one.</summary>
+    protected override HitTestResult? HitTestCore(PointHitTestParameters hit) => new Rect(RenderSize).Contains(hit.HitPoint) ? base.HitTestCore(hit) : null;
+
     protected override void OnRender(DrawingContext dc)
     {
         if (_who is not { } who || ActualWidth <= 0 || ActualHeight <= 0) return;
