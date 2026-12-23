@@ -64,6 +64,8 @@ internal sealed class BackpackPopup : Grid
     public event Action<Run>? RunChanged;
     /// <summary>The window's save of the run; false when it could not be written.</summary>
     public Func<bool>? Save { get; set; }
+    /// <summary>The board that leaves, where <see cref="Online"/> is said.</summary>
+    public string LeaveWords { get; init; } = "Leave the run";
     /// <summary>A run with others: what the Save tab says; it has one button, to leave.</summary>
     public string? Online { get => _online; init { _online = value; if (_tab is Tab.Save or Tab.Settings) Show(_tab); } }
     private readonly string? _online;
@@ -552,7 +554,7 @@ internal sealed class BackpackPopup : Grid
         if (Online is { } online)
         {
             stack.Children.Add(RunParts.Words(online, 16, PageParts.Quiet, 12));
-            stack.Children.Add(PageParts.Button("Leave the run", "BackpackLeaveRun", () => QuitWanted?.Invoke()).With(b => b.HorizontalAlignment = HorizontalAlignment.Left));
+            stack.Children.Add(PageParts.Button(LeaveWords, "BackpackLeaveRun", () => QuitWanted?.Invoke()).With(b => b.HorizontalAlignment = HorizontalAlignment.Left));
             return stack;
         }
         stack.Children.Add(RunParts.Words("The game saves after every step of the run. Save here to keep this exact moment; save and quit to come back from the modes page.", 16, PageParts.Quiet, 12));

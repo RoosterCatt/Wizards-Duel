@@ -1,0 +1,170 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+using ArcanaDuel.App.Logic.Career;
+using ArcanaDuel.App.Ui;
+using ArcanaDuel.Play;
+using ArcanaDuel.Play.Careers;
+using ArcanaDuel.Play.Roguelike;
+
+namespace ArcanaDuel.App.Tests;
+
+/// <summary>Career mode in the real window: slots, the world, its doors, a fight, and the way back in.</summary>
+public sealed class CareerScreenTests : IDisposable
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "wizardsduel-career-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
+
+    private static void Quiet(Action body) => Sta.Run(() =>
+    {
+        Sketch.Answer = _ => true;
+        try { body(); }
+        finally { Sketch.Answer = null; }
+    });
+
+    private MainWindow Open()
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        if (!File.Exists(Path.Combine(_root, Settings.FileName)))
+            new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(_root, "players")).SignIn("Tester", out _)!.Name }.Save(_root);
+        return new MainWindow(_root, title: true) { HostPort = 0, NewRunSeed = () => 11 };
+    }
+
+    private static void Press(FrameworkElement page, string id)
+    {
+        Sta.Layout(page, 1280, 720);
+        var button = Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+        Assert.True(button.IsEnabled, $"{id}: {button.ToolTip}");
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    private static CareerHome Home(MainWindow window)
+    {
+        Press((FrameworkElement)window.Content, "TitlePlay");
+        var modes = Assert.IsType<ModesPage>(window.Content);
+        modes.Select(GameModes.Career);
+        Press(modes, "ModesGo");
+        return Slots(window);
+    }
+
+    private static CareerHome Slots(MainWindow window) => Assert.IsType<CareerHome>(Assert.IsType<CareerView>(window.Content).Page);
+
+    private static CareerScreen World(MainWindow window)
+    {
+        var screen = Assert.IsType<CareerScreen>(window.Content);
+        Sta.Layout(screen, 1280, 720);
+        return screen;
+    }
+
+    private static CareerScreen Start(MainWindow window, string school)
+    {
+        CareerShots.After(Home(window), "New_1", "School_" + school, "NewStart");
+        return World(window);
+    }
+
+    [Fact]
+    public void ANewCareer_IsWrittenDown_AndGoesOnInItsSlot() => Quiet(() =>
+    {
+        var window = Open();
+        var world = Start(window, "storm");
+        Assert.Equal(("storm", 1, "square"), (world.World.Game.Mine.School, world.World.Game.Mine.Level, world.World.Game.Mine.At));
+        world.World.Game.Walker.Put(1400);
+        window.SaveAndClose();
+
+        var again = Open();
+        CareerShots.After(Home(again), "Continue_1");
+        Assert.Equal(("storm", 1400d), (World(again).World.Game.Mine.School, World(again).World.Game.Walker.X));
+        // CONTROL: the slot is held while it is played, so a second window is told so and stays on its slots.
+        var second = Open();
+        var home = Home(second);
+        CareerShots.After(home, "Continue_1");
+        Assert.Same(home, Slots(second));
+        Assert.Equal(CareerWords.HeldElsewhere, home.Note);
+        again.SaveAndClose();
+        second.SaveAndClose();
+    });
+
+    [Fact]
+    public void ALostFight_BringsYouBackToTheSquare() => Quiet(() =>
+    {
+        var window = Open();
+        var game = Start(window, "ice").World.Game;
+        Assert.Null(game.Travel("toaster-peak"));
+        var first = CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy);
+        Assert.Null(game.Fight(first));
+        var duel = Assert.IsType<DuelScreen>(window.Content);
+        Assert.Equal(CareerWords.FleeFight, duel.FleeWords);
+        Assert.Equal(("ice", 1), (window.Session!.View.Player.SchoolId, window.Session.View.Player.Level));
+        Sta.Layout(duel, 1280, 720);
+        Sta.Descendants(duel).OfType<CombatButton>().Single(b => b.Text == "Flee").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.True(Sta.Pump(() => window.Content is CareerScreen, Wait), "after the flight the world is shown");
+        Assert.Equal(("square", 0), (game.Mine.At, game.Mine.StateOf("toaster-peak").Beaten.Count()));
+        Assert.True(World(window).World.IsBusy);                  // the board that says so
+        window.SaveAndClose();
+    });
+
+    [Fact]
+    public void ClosingTheWindow_LosesABet_ButNotAnotherFight() => Quiet(() =>
+    {
+        var window = Open();
+        var game = Start(window, "fire").World.Game;
+        game.Change(game.Mine with { Wizard = game.Mine.Wizard with { Gold = 40 } });
+        Assert.Null(game.Bet(30, false));
+        Assert.Equal(CareerWords.FleeBet, Assert.IsType<DuelScreen>(window.Content).FleeWords);
+        window.SaveAndClose();
+        Assert.Equal(10, window.Careers.Load("Tester", 1).Career!.Wizard.Gold);
+
+        // CONTROL: an enemy of a place: as if it had not been fought.
+        var again = Open();
+        CareerShots.After(Home(again), "Continue_1");
+        game = World(again).World.Game;
+        Assert.Null(game.Travel("toaster-peak"));
+        Assert.Null(game.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
+        again.SaveAndClose();
+        var kept = again.Careers.Load("Tester", 1).Career!;
+        Assert.Equal((10, "toaster-peak"), (kept.Wizard.Gold, kept.At));
+    });
+
+    [Fact]
+    public void TheBazaar_SellsGearAndPotions_AndTheDeckEditorComesBack() => Quiet(() =>
+    {
+        var window = Open();
+        var world = Start(window, "life");
+        var game = world.World.Game;
+        int health = game.Mine.Wizard.Health;
+        game.Change(game.Mine with { Wizard = game.Mine.Wizard with { Gold = 500, Health = health - 100 } });
+        world.World.Use(CareerWalk.Spots("square").First(s => s.Kind == SpotKind.Bazaar));
+        var shop = Assert.IsType<RunEventPage>(window.Content);
+        Assert.Equal((500, health - 100), (shop.Run.Gold, shop.Run.Health));          // nobody gets well by coming in
+        Sta.Layout(shop, 1280, 720);
+        var words = Sta.Descendants(shop).OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).ToList();
+        Assert.DoesNotContain(words, w => w.EndsWith("Stash", StringComparison.Ordinal) || w.EndsWith("Tab-Cards", StringComparison.Ordinal));
+        shop.ChooseBazaarTab("Sell");
+        Sta.Layout(shop, 1280, 720);
+        Press(shop, "BazaarLeave");
+        world = World(window);
+        Assert.Equal(500, game.Mine.Wizard.Gold);
+
+        world.OpenBackpack(BackpackPopup.Tab.Gear);
+        Assert.True(world.World.Paused);
+        Sta.Layout(world, 1280, 720);
+        Press(world, "BackpackClose");
+        Assert.False(world.World.Paused);
+
+        world.World.Use(CareerWalk.Spots("square").First(s => s.Kind == SpotKind.Library));
+        CareerShots.After(world.World, "ToDeck");
+        var editor = Assert.IsType<DeckEditor>(window.Content);
+        Sta.Layout(editor, 1280, 720);
+        Press(editor, "Done");
+        Assert.IsType<CareerScreen>(window.Content);
+        window.SaveAndClose();
+    });
+}

@@ -92,6 +92,8 @@ public static class PageShots
         var store = new PlayerStore(temp);
         var player = store.SignIn("RoosterCat", out _)!;
         foreach (var duel in SamplePlayer().Duels) player = store.Add(player, duel, out _);
+        foreach (var (name, page) in ArcanaDuel.App.Logic.Career.CareerShots.Pages(System.IO.Path.Combine(temp, "career"))) yield return (name, new CareerView(page));
+        if (ShotStates.OnlyCareer) yield break;
         store.SignIn("Ben", out _);
 
         var decks = new DeckBook(pack, temp, player.Name);

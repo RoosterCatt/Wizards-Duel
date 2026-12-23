@@ -5,7 +5,7 @@ using ArcanaDuel.Render.Draw2D;
 namespace ArcanaDuel.Gl2D.Ui;
 
 /// <summary>The board of the new look on the GL screen, with its 0 0 at the top left corner of <paramref name="at"/>.</summary>
-internal sealed class LookBoard(DrawingContext dc, Rect at = default) : IBoard
+internal sealed class LookBoard(DrawingContext dc, Rect at = default) : IWideBoard
 {
     public bool Piece(string name, string colour, double x, double y, double scale = 1, in Placed how = default)
     {
@@ -13,10 +13,24 @@ internal sealed class LookBoard(DrawingContext dc, Rect at = default) : IBoard
         if (how.Turn != 0) m *= Matrix2D.RotateDegrees((float)how.Turn);
         dc.PushTransform(m * Matrix2D.Translate((float)(at.X + x), (float)(at.Y + y)));
         if (how.Lighter > 0) dc.PushOpacity(1 - how.Lighter);
-        bool drawn = PaintedArt.Draw(dc, name, colour, how.Dim);
+        bool drawn = PaintedArt.Draw(dc, name, colour, how.Dim, wear: how.Wear ?? "");
         if (how.Lighter > 0) dc.Pop();
         dc.Pop();
         return drawn;
+    }
+
+    public void Photo(Picture picture, double x, double y, double w, double h, double strength = 1)
+    {
+        if (strength < 1) dc.PushOpacity(strength);
+        dc.DrawImage(PaintedArt.TextureOf(dc, picture), new Rect(at.X + x, at.Y + y, w, h));
+        if (strength < 1) dc.Pop();
+    }
+
+    public void Clip(double x, double y, double w, double h)
+    {
+        dc.PushTransform(Matrix2D.Translate(0, 0));
+        dc.PushClip(new Rect(at.X + x, at.Y + y, Math.Max(0, w), Math.Max(0, h)));
+        faded.Push(true);        // two to take off
     }
 
     private static readonly Dictionary<(string, string?, string?), Brush> Fills = new();

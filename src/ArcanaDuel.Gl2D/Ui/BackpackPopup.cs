@@ -77,6 +77,9 @@ internal sealed class BackpackPopup : Border
     /// <summary>The router's save of the run; false when it could not be written.</summary>
     public Func<bool>? Save { get; set; }
     /// <summary>A run with others: what the Save tab says; it has one button, to leave.</summary>
+    /// <summary>The board that leaves, where <see cref="Online"/> is said.</summary>
+    public string LeaveWords { get; init; } = "Leave the run";
+
     public string? Online { get => _online; init { _online = value; if (_tab is Tab.Save or Tab.Settings) Show(_tab); } }
     private readonly string? _online;
 
@@ -671,7 +674,7 @@ internal sealed class BackpackPopup : Border
         if (Online is { } online)
         {
             stack.Children.Add(RunParts.Words(online, 16, PageParts.Quiet, 12));
-            LeaveRunButton = PageParts.Button("Leave the run", () => QuitWanted?.Invoke());
+            LeaveRunButton = PageParts.Button(LeaveWords, () => QuitWanted?.Invoke());
             LeaveRunButton.HorizontalAlignment = HorizontalAlignment.Left;
             stack.Children.Add(LeaveRunButton);
             return stack;

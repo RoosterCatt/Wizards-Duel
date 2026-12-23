@@ -13,6 +13,9 @@ internal static class ShotStates
     /// <summary>Only the pictures with a file name like this are drawn (<c>--shot &lt;folder&gt; --only page_19</c>); null = all of them.</summary>
     public static System.Text.RegularExpressions.Regex? Only { get; set; }
 
+    /// <summary>Only pictures of career mode are asked for, so nothing else has to be made.</summary>
+    public static bool OnlyCareer => Only?.ToString().StartsWith("career", StringComparison.Ordinal) == true;
+
     public static bool Wanted(string name) => Only is null || Only.IsMatch(name);
 
     public sealed record Shot(string Name, DuelView View, bool YourTurn, int? Selected,

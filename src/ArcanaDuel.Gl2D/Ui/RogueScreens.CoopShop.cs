@@ -49,7 +49,7 @@ internal static partial class RogueScreens
         bar.Children.Add(reroll);
         // The same places as alone. The one on show is only the page's own: it changes nothing in the run, so it does not travel.
         state.Tab.See(shop);
-        bar.Children.Add(BazaarParts.Tabs(state.Tab, stash: true, name =>
+        bar.Children.Add(BazaarParts.Tabs(state.Tab, stash: true, cards: true, name =>
         {
             if (!state.Tab.Choose(name)) return;
             state.Page?.Scroll.ScrollToVerticalOffset(0);

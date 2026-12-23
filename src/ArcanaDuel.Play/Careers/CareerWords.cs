@@ -9,10 +9,12 @@ public static class CareerWords
 {
     public const string Title = "Career", Lead = "One wizard that grows from level 1 to 180. Walk the islands, beat their bosses, clear five arcs. Alone or with up to three friends.";
     public const string EmptySlot = "Empty", NewWizard = "Choose a school", DeleteQuestion = "Delete this wizard? It is gone for good.";
-    public const string WalkHelp = "Walk with the arrow keys or click where you want to go. Up and down take the side paths. Enter uses what is near.";
+    public const string WalkHelp = "Walk with the arrow keys or A and D, or click where you want to go. Up and down take the side paths. Enter uses what is near.";
     public const string HeldElsewhere = "This wizard is being played in another window.", NotSaved = "Your career could not be saved. You can go on, but a quit now may lose the last steps.";
     public const string FromCopy = "The save of this wizard was damaged. The copy from just before it was opened instead.";
     public const string LostWords = "You wake up in Inkwell Square, well again. You keep your level, gold and items.";
+    public const string SaveLead = "Your career is written down after every step: every fight, every spell, every piece.", Leave = "Leave to the menu";
+    public const string FleeFight = "Flee this fight? You wake up in Inkwell Square, and the enemies of this place come back.", FleeBet = "Flee this duel? You lose your bet.";
     public const string HostOnly = "Only the wizard whose world this is can do that.";
 
     /// <summary>The hidden characters who raise islands, one in each arc.</summary>

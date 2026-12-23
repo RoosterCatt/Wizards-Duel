@@ -32,12 +32,23 @@ public interface IBoard
     void Pop();
 }
 
+/// <summary>A board that also shows the long pictures of career mode, and cuts off what goes past an edge.</summary>
+public interface IWideBoard : IBoard
+{
+    /// <summary>A picture of <see cref="WalkPictures"/> in this box. Nothing while it is not read yet.</summary>
+    void Photo(Picture picture, double x, double y, double w, double h, double strength = 1);
+
+    /// <summary>Until <see cref="Pop"/> nothing outside this box is drawn.</summary>
+    void Clip(double x, double y, double w, double h);
+}
+
 /// <summary>How a piece is put down.</summary>
 /// <param name="Dim">Less colour, for what cannot be used now.</param>
 /// <param name="Lighter">0 = as it is, 1 = not there.</param>
 /// <param name="Turn">Degrees.</param>
+/// <param name="Wear">The gear a wizard's figure has on, as in <see cref="PictureKey.Wear"/>.</param>
 /// <param name="Taller">0 = as it is; else its height against its width.</param>
-public readonly record struct Placed(bool Dim = false, double Lighter = 0, double Turn = 0, double Taller = 0, bool Flip = false);
+public readonly record struct Placed(bool Dim = false, double Lighter = 0, double Turn = 0, double Taller = 0, bool Flip = false, string Wear = "");
 
 /// <summary>The colours of words: one colour or a run from top to bottom, the dark edge and, on boards and titles, the paper edge round that.</summary>
 public readonly record struct Inked(string Top, string? Middle = null, string? Bottom = null, string Edge = "#2a0f08", string? Halo = null)

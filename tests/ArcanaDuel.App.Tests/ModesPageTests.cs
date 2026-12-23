@@ -139,7 +139,7 @@ public sealed class ModesPageTests : IDisposable
         Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text == "Bruised Battler");   // with the badge you wear
         Assert.Empty(Sta.Descendants(page).OfType<ChatView>());                                     // and no chat
         Assert.Null(page.LobbyChat);
-        Assert.Equal(new[] { "duel", "tournament", "bosses", "roguelike" }, page.ModeButtons.Select(m => m.Mode.Id));
+        Assert.Equal(new[] { "duel", "tournament", "bosses", "roguelike", "career" }, page.ModeButtons.Select(m => m.Mode.Id));
         Assert.Equal("Roguelike", page.ModeButtons[3].Mode.TitleIn(false));
 
         // CONTROL: the same page over a real lobby has the chat and a plate for everybody, so the checks above can tell.
@@ -637,10 +637,10 @@ public sealed class ModesPageTests : IDisposable
     [Fact]
     public void ModePreviews_AllDrawn() => Sta.Run(() =>
     {
-        Assert.Equal(4, GameModes.All.Count);
+        Assert.Equal(5, GameModes.All.Count);
         foreach (var mode in GameModes.All)
         {
-            Assert.True(Doodles.Has(mode.Preview), $"{mode.Id}: no doodle {mode.Preview} in doodles.txt");
+            Assert.True(Doodles.Has(mode.Preview) || ArcanaDuel.Art.ArtBook.Game.Has(mode.Preview), $"{mode.Id}: no doodle {mode.Preview} in doodles.txt");
             foreach (bool dim in new[] { false, true })
             {
                 Rect b = Doodles.For(mode.Preview, "#c8442a", dim).Bounds;
@@ -649,7 +649,7 @@ public sealed class ModesPageTests : IDisposable
                 Assert.True(b.Left >= -0.01 && b.Top >= -0.01 && b.Right <= Doodles.FrameWidth + 0.01 && b.Bottom <= Doodles.FrameHeight + 0.01, $"{mode.Preview}: {b}");
             }
         }
-        Assert.Equal(4, GameModes.All.Select(m => m.Preview).Distinct().Count());                    // one each, none shared
+        Assert.Equal(5, GameModes.All.Select(m => m.Preview).Distinct().Count());                    // one each, none shared
         Assert.False(Doodles.Has("mode.no-such-mode"));                                              // CONTROL: a mode with no drawing would be caught
     });
 }

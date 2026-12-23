@@ -158,7 +158,11 @@ public sealed class UiHost
                 }
                 break;
             case WindowEventKind.KeyUp:
-                if (e.Key == Key.Shift) ShiftHeld = false;
+                if (e.Key == Key.Shift) { ShiftHeld = false; break; }
+                {
+                    var args = new KeyEventArgs(e.Key);
+                    Bubble(focused, args, el => el.OnKeyUp(args));
+                }
                 break;
             case WindowEventKind.KeyDown:
                 if (e.Key == Key.Shift) { ShiftHeld = true; break; }

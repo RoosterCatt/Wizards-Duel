@@ -42,7 +42,7 @@ public enum WindowEventKind
 
 /// <summary>The keys the game asks about; every other key is <see cref="Other"/>.</summary>
 /// <remarks>Delete and Pause were added after the first ten (those keep their values). PageUp, PageDown, Home and End are not keys here yet (question AQ).</remarks>
-public enum Key { Other, Escape, Enter, Space, Backspace, Tab, Left, Right, Up, Down, Delete, Pause, Shift }
+public enum Key { Other, Escape, Enter, Space, Backspace, Tab, Left, Right, Up, Down, Delete, Pause, Shift, W, A, S, D }
 
 public enum MouseButton { None, Left, Middle, Right }
 

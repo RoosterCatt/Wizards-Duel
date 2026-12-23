@@ -35,6 +35,8 @@ public sealed partial class AppRouter
         RogueLobby, RogueBoard,
         /// <summary>What a wizard wears in duels (0.8.4.4), opened from the decks.</summary>
         GearSets,
+        /// <summary>The slots of career mode, and its world.</summary>
+        Careers, Career,
     }
 
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -150,6 +152,8 @@ public sealed partial class AppRouter
         RunOverPage => Route.RunOver,
         RogueLobbyScreen => Route.RogueLobby,
         RogueBoardPage => Route.RogueBoard,
+        CareerHomePage => Route.Careers,
+        CareerScreen => Route.Career,
         _ => Route.ComingSoon,          // only the ComingSoon board itself (nothing in the routing makes it any more) or a page this router does not know
     };
 
@@ -207,6 +211,8 @@ public sealed partial class AppRouter
     public void SaveAndClose(int? width = null, int? height = null)
     {
         CancelJoins();
+        careerBet?.Invoke();
+        CloseCareer();
         if (duel is { IsWatching: false } playing && ReferenceEquals(current, playing)) playing.FleeNow();      // leaving a duel by closing the window is fleeing it
         CloseLobby();
         Remember(settings with
@@ -330,6 +336,7 @@ public sealed partial class AppRouter
 
     private void ShowTitle()
     {
+        CloseCareer();
         var page = new TitleScreen(version);
         page.PlayWanted += () => { if (player is null) ShowSignIn(ShowModes, ShowTitle); else ShowModes(); };
         page.SchoolsWanted += () => ShowSchools(ShowTitle);
@@ -370,6 +377,7 @@ public sealed partial class AppRouter
     /// <summary>"Play": the modes page alone. Duel goes on to the duel setup, Tournament to the tournament setup, Boss fights to the list of boss fights; Back is the main screen.</summary>
     private void ShowModes()
     {
+        CloseCareer();
         DisposeSession();
         var self = new ModesPerson(player?.Name ?? "You", Palette.IsMainSchool(lastChoices.PlayerSchool) ? lastChoices.PlayerSchool : null,
             player is null ? null : Badges.Worn(player)?.Name, IsHost: false, IsMe: true);
@@ -385,6 +393,11 @@ public sealed partial class AppRouter
             {
                 if (player is null) ShowSignIn(ShowTournament, ShowModes);
                 else ShowTournament();
+            }
+            else if (mode.Id == GameModes.Career)
+            {
+                if (player is null) ShowSignIn(ShowCareers, ShowModes);
+                else ShowCareers();
             }
             else if (mode.Id == GameModes.Roguelike)
             {
@@ -731,6 +744,7 @@ public sealed partial class AppRouter
     internal void Fail(string message, Exception ex)
     {
         GlAppPaths.LogError(folder, message, ex);
+        CloseCareer();
         DisposeSession();
         CancelJoins();
         CloseLobby();

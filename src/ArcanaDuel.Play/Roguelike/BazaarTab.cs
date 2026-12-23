@@ -9,7 +9,7 @@ public sealed class BazaarTab
     /// <summary>The lists of cards: the name a board is known by and its words.</summary>
     public static IReadOnlyList<(string Name, string Label)> Lists { get; } = new[] { ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") };
 
-    public static IReadOnlyList<BazaarPlace> Places(bool stash) => Enum.GetValues<BazaarPlace>().Where(p => stash || p != BazaarPlace.Stash).ToArray();
+    public static IReadOnlyList<BazaarPlace> Places(bool stash, bool cards = true) => Enum.GetValues<BazaarPlace>().Where(p => (stash || p != BazaarPlace.Stash) && (cards || p != BazaarPlace.Cards)).ToArray();
 
     public BazaarPlace Place { get; private set; }
     public string List { get; private set; } = "School";

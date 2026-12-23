@@ -248,7 +248,7 @@ internal sealed partial class MainWindow
     private void ShowRunDeck() => ShowRunDeckFrom(() => ShowRunMap(BackpackPopup.Tab.Deck));
 
     /// <summary>The deck editor over the run's collection; <paramref name="back"/> shows the page it was opened from (the map's backpack, or the bazaar, U31) once it is closed.</summary>
-    private void ShowRunDeckFrom(Action back, ContentPack? deckPack = null)
+    private void ShowRunDeckFrom(Action back, ContentPack? deckPack = null, Func<Deck, IReadOnlyDictionary<string, int>>? pool = null)
     {
         var run = _run!;
         var rp = deckPack ?? RunPack;          // [F3/G7] a party run edits on the run's own pack (the host's pools), a solo run on RunPack
@@ -258,7 +258,7 @@ internal sealed partial class MainWindow
         // The worn gear: the deck piece sets the limits, the item cards of the pieces fill the bottom row, and a click on one switches that card out of the deck (or back in): the piece stays on (U11).
         var gear = new DeckGear(() => RunGear.Limits(_run!, rp), () => RunGear.ItemCardSources(_run!, rp), (piece, card) => _run = RunGear.SwitchItemCard(_run!, rp, piece, card),
             Clear: () => _run = Runs.ClearDeck(_run!, rp), IsOff: (piece, card) => RunGear.IsItemCardOff(_run!, piece, card));
-        var editor = new DeckEditor(rp, deck, run.Level, Runs.DeckPool(run, deck), made => _run = Runs.WithDeck(_run!, made), schoolLocked: true, gear: gear, newCards: run.NewCardIds);
+        var editor = new DeckEditor(rp, deck, run.Level, pool?.Invoke(deck) ?? Runs.DeckPool(run, deck), made => _run = Runs.WithDeck(_run!, made), schoolLocked: true, gear: gear, newCards: run.NewCardIds);
         editor.Closed += () => { _run = Runs.ClearNewCards(_run!); back(); };      // U37: the stars are for what was gained since the editor was last left, so leaving it clears them (saved with the run like every deck change)
         Content = editor;
     }

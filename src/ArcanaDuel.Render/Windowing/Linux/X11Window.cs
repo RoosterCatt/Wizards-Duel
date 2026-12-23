@@ -70,6 +70,7 @@ internal sealed unsafe class X11Window : IGameWindow
             fixed (byte* atom = Utf8("WM_DELETE_WINDOW")) _wmDeleteWindow = X11.XInternAtom(_display, atom, 0);
             nuint protocol = _wmDeleteWindow;
             X11.XSetWMProtocols(_display, _window, &protocol, 1);
+            X11.XkbSetDetectableAutoRepeat(_display, 1, null);       // walking with a key held down
             X11.XMapWindow(_display, _window);
 
             _context = CreateContext(config);
@@ -261,6 +262,7 @@ internal sealed unsafe class X11Window : IGameWindow
         X11.XK_Delete or X11.XK_KP_Delete => Key.Delete,
         X11.XK_Pause => Key.Pause,
         X11.XK_Shift_L or X11.XK_Shift_R => Key.Shift,
+        0x77 or 0x57 => Key.W, 0x61 or 0x41 => Key.A, 0x73 or 0x53 => Key.S, 0x64 or 0x44 => Key.D,      // the letters of walking, small and capital
         _ => Key.Other,
     };
 

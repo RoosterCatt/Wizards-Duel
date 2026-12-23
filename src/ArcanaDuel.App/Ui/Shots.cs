@@ -22,6 +22,7 @@ internal static class Shots
             Directory.CreateDirectory(folder);
             _ = Application.Current ?? new Application();
             CardBrowser.BarsForAll();
+            if (ShotStates.OnlyCareer) { Career(folder); return 0; }
 
             foreach (var shot in ShotStates.All())
             {
@@ -78,6 +79,7 @@ internal static class Shots
             }
 
             Pages(folder);
+            Career(folder);
 
             Console.WriteLine($"Wrote shots to {folder}");
             return 0;
@@ -91,6 +93,16 @@ internal static class Shots
     }
 
     /// <summary>The pages around the duel, with a made-up player and a real lobby on this computer.</summary>
+    /// <summary>Career mode, at each size a page of its own.</summary>
+    private static void Career(string folder)
+    {
+        string saves = Directory.CreateTempSubdirectory("career-shots").FullName;
+        foreach (var (w, h) in Sizes)
+            foreach (var (name, page) in Logic.Career.CareerShots.Pages(saves))
+                Save(new CareerView(page), w, h, Path.Combine(folder, $"{name}_{w}x{h}.png"));
+        Directory.Delete(saves, true);
+    }
+
     private static void Pages(string folder)
     {
         string temp = Path.Combine(Path.GetTempPath(), $"wizardsduel-shot-{Environment.ProcessId}");

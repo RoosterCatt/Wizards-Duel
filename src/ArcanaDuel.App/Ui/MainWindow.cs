@@ -168,6 +168,7 @@ internal sealed partial class MainWindow : Window
 
     private void ShowTitle()
     {
+        CloseCareer();
         var page = new TitleScreen(AppVersion);
         page.PlayWanted += () => { if (_player is null) ShowSignIn(ShowModes, ShowTitle); else ShowModes(); };
         page.SchoolsWanted += () => ShowSchools(ShowTitle);
@@ -208,6 +209,7 @@ internal sealed partial class MainWindow : Window
     /// boss fights; Back is the main screen.</summary>
     private void ShowModes()
     {
+        CloseCareer();
         DisposeSession();
         var self = new ModesPerson(_player?.Name ?? "You", Palette.IsMainSchool(_lastChoices.PlayerSchool) ? _lastChoices.PlayerSchool : null,
             _player is null ? null : Badges.Worn(_player)?.Name, IsHost: false, IsMe: true);
@@ -223,6 +225,11 @@ internal sealed partial class MainWindow : Window
             {
                 if (_player is null) ShowSignIn(ShowTournament, ShowModes);
                 else ShowTournament();
+            }
+            else if (mode.Id == GameModes.Career)
+            {
+                if (_player is null) ShowSignIn(ShowCareers, ShowModes);
+                else ShowCareers();
             }
             else if (mode.Id == GameModes.Roguelike)
             {
@@ -540,6 +547,7 @@ internal sealed partial class MainWindow : Window
 
     private void Fail(string message, Exception ex)
     {
+        CloseCareer();
         AppPaths.LogError(message, ex);
         _duel?.Stop();
         CloseLobby();
@@ -881,6 +889,8 @@ internal sealed partial class MainWindow : Window
     internal void SaveAndClose()
     {
         _joining?.Cancel();
+        _careerBet?.Invoke();
+        CloseCareer();
         _duel?.FleeNow();       // leaving a duel by closing the window is fleeing it
         CloseLobby();
         Remember(_settings with

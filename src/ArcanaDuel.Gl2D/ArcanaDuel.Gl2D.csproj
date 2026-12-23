@@ -34,6 +34,7 @@
     <Compile Include="..\ArcanaDuel.App\Logic\ArenaSigns.cs" Link="Logic\ArenaSigns.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\DuelLook.cs" Link="Logic\DuelLook.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\PageLook.cs" Link="Logic\PageLook.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\Career\*.cs" Link="Logic\Career\%(Filename).cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\BallMotion.cs" Link="Logic\BallMotion.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\CastViews.cs" Link="Logic\CastViews.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\CircleLayout.cs" Link="Logic\CircleLayout.cs" />

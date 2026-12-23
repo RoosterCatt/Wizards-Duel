@@ -121,6 +121,8 @@ internal static unsafe partial class X11
     [LibraryImport(Lib)] public static partial int XStoreName(nint display, nuint window, byte* name);
     [LibraryImport(Lib)] public static partial nuint XInternAtom(nint display, byte* name, int onlyIfExists);
     [LibraryImport(Lib)] public static partial int XSetWMProtocols(nint display, nuint window, nuint* protocols, int count);
+    /// <summary>A key held down then comes as presses only, as on Windows, not as releases and presses in turn.</summary>
+    [LibraryImport(Lib)] public static partial int XkbSetDetectableAutoRepeat(nint display, int detectable, int* supported);
     [LibraryImport(Lib)] public static partial int XPending(nint display);
     [LibraryImport(Lib)] public static partial int XNextEvent(nint display, XEvent* ev);
     [LibraryImport(Lib)] public static partial nuint XLookupKeysym(XEvent* keyEvent, int index);

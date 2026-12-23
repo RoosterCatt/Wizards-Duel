@@ -51,9 +51,10 @@ public static class CardArt
     /// <summary>The picture of a spell, in the 120 x 90 frame. <paramref name="dim"/> = less colour, for a card that cannot be paid for. A spell
     /// without its own picture gets a plain star in its school's colour.</summary>
     /// <param name="wild">The wild picture of the new look, for a damage card with more damage on it.</param>
+    /// <remarks>A drawing only the new look has (career mode) is painted in the old look too.</remarks>
     public static CardDrawing For(string spellId, string schoolColour, bool dim = false, bool wild = false)
     {
-        if (!PaintedArt.Has(spellId)) return Old(spellId, schoolColour, dim);
+        if (!PaintedArt.Has(spellId) && (Has(spellId) || !ArcanaDuel.Art.ArtBook.Game.Has(spellId))) return Old(spellId, schoolColour, dim);
         return new CardDrawing(dc =>
         {
             if (!PaintedArt.Draw(dc, spellId, schoolColour, dim, wild, fit: true)) Old(spellId, schoolColour, dim).Draw(dc);

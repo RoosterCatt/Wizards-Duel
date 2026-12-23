@@ -146,6 +146,7 @@ internal sealed unsafe class Win32Window : IGameWindow
         0x2E => Key.Delete,      // VK_DELETE
         0x13 => Key.Pause,       // VK_PAUSE
         0x10 => Key.Shift,       // VK_SHIFT, both
+        0x57 => Key.W, 0x41 => Key.A, 0x53 => Key.S, 0x44 => Key.D,      // the letters of walking
         _ => Key.Other,
     };
 

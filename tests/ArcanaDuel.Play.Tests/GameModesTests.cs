@@ -14,8 +14,8 @@ public sealed class GameModesTests
     public void Modes_Order()
     {
         var all = GameModes.All;
-        Assert.Equal(new[] { "duel", "tournament", "bosses", "roguelike" }, all.Select(m => m.Id));
-        Assert.Equal(new[] { "Duel", "Tournament", "Boss fights", "Roguelike" }, all.Select(m => m.Title));
+        Assert.Equal(new[] { "duel", "tournament", "bosses", "roguelike", "career" }, all.Select(m => m.Id));
+        Assert.Equal(new[] { "Duel", "Tournament", "Boss fights", "Roguelike", "Career" }, all.Select(m => m.Title));
 
         // control: sorted by title or by id is another order, so the check above is not an accident of sorting
         Assert.NotEqual(all.Select(m => m.Title), all.Select(m => m.Title).OrderBy(t => t, StringComparer.Ordinal));

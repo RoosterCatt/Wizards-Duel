@@ -22,6 +22,7 @@ public static class GameModes
     public const string Tournament = "tournament";
     public const string Bosses = "bosses";
     public const string Roguelike = "roguelike";
+    public const string Career = "career";
 
     /// <summary>Duel, Tournament, Boss fights, Roguelike, in that order.</summary>
     public static IReadOnlyList<GameMode> All { get; } = new GameMode[]
@@ -39,6 +40,9 @@ public static class GameModes
         new(Roguelike, "Roguelike",
             "Climb five floors, each a map of branching paths and a boss at the top.\nYour wizard keeps its level, cards and gold from fight to fight.\nAlone, racing others, or together. Only the host sees a saved co-op run, under Co-op.",
             "mode.roguelike", Solo: true, InLobby: true, ComingSoonInLobby: false),
+        new(Career, "Career",
+            "One wizard from level 1 to 180: islands to walk, trainers, five arcs.\nLearn spells, find gear and build your own deck.\nUp to seven wizards, alone or with three friends.",
+            "mode.career", Solo: true, InLobby: false, ComingSoonInLobby: true),
     };
 
     /// <summary>The mode with this id, or null.</summary>

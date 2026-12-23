@@ -112,8 +112,21 @@ internal sealed class RunEventPage : ScreenPage
 
     /// <param name="boon">[E9, competitive] The active boon: it scales the bazaar's spell prices, the campfire's rest and the fights this page seats (the same optional <see cref="Boon"/> the Play functions take). Null = solo, unchanged.</param>
     /// <param name="stash">[items 10 and 11] The bazaar has the gold stash: every run of the game, alone or [task 7.8] with others.</param>
-    public RunEventPage(RogueRun run, MapNode node, ContentPack pack, Boon? boon = null, bool stash = false)
+    public RunEventPage(RogueRun run, MapNode node, ContentPack pack, Boon? boon = null, bool stash = false) : this(run, node, pack, boon, stash, null) { }
+
+    /// <summary>The bazaar of career mode: gear, potions and selling gear. Spells come from the trainers, so it has none, and nobody gets well by coming in.</summary>
+    public RunEventPage(ArcanaDuel.Play.Careers.Career career, ContentPack pack, BazaarPlace place) : this(career.Wizard, ArcanaDuel.Play.Careers.CareerRules.BazaarNode(career), pack, null, false, career)
     {
+        _place.Choose(place.ToString());
+        ShowBazaar();
+    }
+
+    private readonly ArcanaDuel.Play.Careers.Career? _career;
+
+    private RunEventPage(RogueRun run, MapNode node, ContentPack pack, Boon? boon, bool stash, ArcanaDuel.Play.Careers.Career? career)
+    {
+        _career = career;
+        _rerolls = career?.Rerolls ?? 0;
         (_run, _node, _pack, _boon) = (run, node, pack, boon);
         (_hasStash, _stashedBefore) = (stash, run.Stashed);
         _heading = RunParts.KindName(node.Kind);
@@ -767,9 +780,12 @@ internal sealed class RunEventPage : ScreenPage
 
     private void Arrive()
     {
+        if (_career is not null) { _place.Choose(nameof(BazaarPlace.Gear)); _stock = Shelves(_rerolls); return; }
         _run = Bazaar.Arrive(_run);
-        _stock = Bazaar.Stock(_run, _node, _pack, 0, _boon);
+        _stock = Shelves(0);
     }
+
+    private BazaarStock Shelves(int rerolls) => _career is { } c ? ArcanaDuel.Play.Careers.CareerRules.Stock(c with { Wizard = _run, Rerolls = rerolls }, _pack) : Bazaar.Stock(_run, _node, _pack, rerolls, _boon);
 
     /// <summary>[user 2026-12-22] One empty bottle filled for gold.</summary>
     internal void FillBottle()
@@ -920,7 +936,7 @@ internal sealed class RunEventPage : ScreenPage
         if (deal.Ok)
         {
             _run = deal.Run;
-            _stock = Bazaar.Stock(_run, _node, _pack, ++_rerolls, _boon);
+            _stock = Shelves(++_rerolls);
         }
         ShowBazaar();
     }
@@ -1171,7 +1187,7 @@ internal sealed class RunEventPage : ScreenPage
             DockPanel.SetDock(tick, Dock.Right);
             tabs.Children.Add(tick);
         }
-        tabs.Children.Add(BazaarParts.Tabs(_place, _hasStash, ChooseBazaarTab, Keep));
+        tabs.Children.Add(BazaarParts.Tabs(_place, _hasStash, _career is null, ChooseBazaarTab, Keep));
         DockPanel.SetDock(tabs, Dock.Top);
         main.Children.Add(tabs);
         if (_place.Place == BazaarPlace.Cards)
@@ -1192,7 +1208,7 @@ internal sealed class RunEventPage : ScreenPage
         {
             BazaarPlace.Cards => SpellShelf(!_place.HasLists ? _stock.Spells : _place.List switch { "Universal" => _stock.UniversalSpells, "Other" => _stock.OtherSpells, _ => _stock.SchoolSpells }, buttons),
             BazaarPlace.Potions => BazaarParts.Potions(_run, FillBottle, Keep),
-            BazaarPlace.Sell => SellTabs(_run, _pack, _sellTab, ChooseSellTab, spell => Sell(spell.Id), piece => SellGear(piece.Id), piece => SellWorn(piece.Id), Keep),
+            BazaarPlace.Sell => SellTabs(_run, _pack, _sellTab, ChooseSellTab, spell => Sell(spell.Id), piece => SellGear(piece.Id), piece => SellWorn(piece.Id), Keep, onlyGear: _career is not null),
             BazaarPlace.Stash => StashPanel(_run, _stashedBefore, PutInStash, TakeBackStash, Keep),
             _ => GearShelf(buttons, rows),
         };
@@ -1209,12 +1225,12 @@ internal sealed class RunEventPage : ScreenPage
     }
 
     /// <summary>Task 7.1: the sell list with its four tabs, for the solo bazaar and the one with others; <paramref name="named"/> gets each board with its id. What stands in it comes from <see cref="SellList"/>.</summary>
-    internal static StackPanel SellTabs(RogueRun run, ContentPack pack, SellTab open, Action<SellTab> choose, Action<Spell> sell, Action<Gear> sellGear, Action<Gear> sellWorn, Action<string, ActionButton> named)
+    internal static StackPanel SellTabs(RogueRun run, ContentPack pack, SellTab open, Action<SellTab> choose, Action<Spell> sell, Action<Gear> sellGear, Action<Gear> sellWorn, Action<string, ActionButton> named, bool onlyGear = false)
     {
         var list = new StackPanel();
         list.Children.Add(PageParts.Text(SellList.Heading, 19, Palette.Paper, 4, bold: true));
         var tabs = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
-        foreach (var tab in SellList.Tabs)
+        foreach (var tab in SellList.Tabs.Where(t => !onlyGear || t == SellTab.Gear))
         {
             var button = PageParts.Button(SellList.TabText(run, pack, tab), () => choose(tab));
             (button.FontSize, button.Padding, button.Margin, button.Picked) = (15, new Thickness(9, 3, 9, 4), new Thickness(0, 0, 6, 6), tab == open);

@@ -115,6 +115,9 @@ public static class CareerDuels
     /// <summary>The most gold a wizard may bet: 50 and 5 for each level, and no more than it has.</summary>
     public static int MostBet(Career career) => Math.Min(career.Wizard.Gold, 50 + 5 * career.Level);
 
+    /// <summary>The own side won and nobody fled.</summary>
+    public static bool IsWon(DuelStep.DuelOver over) => over is { Winner: 0, Fled: false, Counts: true };
+
     /// <summary>A duel for gold against a computer wizard in gear like the player's, at most <see cref="LevelsApart"/> levels apart, medium or hard.</summary>
     public static CareerFight BetFight(Career career, int bet, bool hard, ContentPack pack)
     {

@@ -7,7 +7,7 @@ using ArcanaDuel.Art.Look;
 namespace ArcanaDuel.App.Ui;
 
 /// <summary>The board of the new look on a WPF element. An element that draws a piece which is not painted yet draws itself again when it is.</summary>
-internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IBoard
+internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IWideBoard
 {
     /// <summary>Pixels for one unit of the screen: pages and the duel are made larger to fill the window.</summary>
     private const double Dense = 2;
@@ -15,7 +15,7 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IBoard
     public bool Piece(string name, string colour, double x, double y, double scale = 1, in Placed how = default)
     {
         double pixels = Math.Clamp(Math.Pow(2, Math.Ceiling(Math.Log2(scale * Dense) * 2 - .05) / 2), .5, 8);
-        var made = Doodles.Piece(new PictureKey(name, false, ArtColours.Fresh(colour), pixels, how.Dim), owner is null ? null : owner.InvalidateVisual);
+        var made = Doodles.Piece(new PictureKey(name, false, ArtColours.Fresh(colour), pixels, how.Dim, how.Wear ?? ""), owner is null ? null : owner.InvalidateVisual);
         if (made is null) return false;
         var m = Matrix.Identity;
         m.Scale(how.Flip ? -scale : scale, how.Taller > 0 ? scale * how.Taller : scale);
@@ -27,6 +27,28 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IBoard
         if (how.Lighter > 0) dc.Pop();
         dc.Pop();
         return true;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Picture, System.Windows.Media.Imaging.BitmapSource> Photos = new();
+
+    public void Photo(Picture picture, double x, double y, double w, double h, double strength = 1)
+    {
+        var bitmap = Photos.GetValue(picture, p =>
+        {
+            var made = System.Windows.Media.Imaging.BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Bgr32, null, p.Pixels, p.Width * 4);
+            made.Freeze();
+            return made;
+        });
+        if (strength < 1) dc.PushOpacity(strength);
+        dc.DrawImage(bitmap, new Rect(x, y, w, h));
+        if (strength < 1) dc.Pop();
+    }
+
+    public void Clip(double x, double y, double w, double h)
+    {
+        dc.PushTransform(Transform.Identity);
+        dc.PushClip(new RectangleGeometry(new Rect(x, y, Math.Max(0, w), Math.Max(0, h))));
+        _faded.Push(true);       // two to take off
     }
 
     [ThreadStatic] private static Dictionary<(string, double), Lettering>? _known;

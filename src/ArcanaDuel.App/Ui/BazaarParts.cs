@@ -12,7 +12,7 @@ namespace ArcanaDuel.App.Ui;
 internal static class BazaarParts
 {
     /// <summary>The places in a row; under them, while the cards are open, their lists (a pool file only). Each board is <c>BazaarTab_&lt;name&gt;</c>.</summary>
-    public static StackPanel Tabs(BazaarTab tab, bool stash, Action<string> choose, bool narrow = false)
+    public static StackPanel Tabs(BazaarTab tab, bool stash, bool cards, Action<string> choose, bool narrow = false)
     {
         var rows = new StackPanel();
         StackPanel Row(IEnumerable<(string Name, string Label)> boards, double size)
@@ -29,7 +29,7 @@ internal static class BazaarParts
             rows.Children.Add(row);
             return row;
         }
-        Row(BazaarTab.Places(stash).Select(p => (p.ToString(), p.ToString())), 20);
+        Row(BazaarTab.Places(stash, cards).Select(p => (p.ToString(), p.ToString())), 20);
         if (tab.Place == BazaarPlace.Cards && tab.HasLists) Row(BazaarTab.Lists, 16);
         return rows;
     }

@@ -199,6 +199,7 @@ public class Element
     public virtual void OnMouseUp(MouseButtonEventArgs e) { }
     public virtual void OnMouseWheel(MouseWheelEventArgs e) { }
     public virtual void OnKeyDown(KeyEventArgs e) { }
+    public virtual void OnKeyUp(KeyEventArgs e) { }
     public virtual void OnTextInput(TextInputEventArgs e) { }
     public virtual void OnGotFocus() { }
     public virtual void OnLostFocus() { }

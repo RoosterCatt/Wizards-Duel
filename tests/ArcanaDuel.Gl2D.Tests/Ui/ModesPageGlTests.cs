@@ -200,7 +200,7 @@ public sealed class ModesPageGlTests : IDisposable
         Assert.NotNull(Find<TextBlock>(page, t => t.Text == "Bruised Battler"));                              // with the badge you wear
         Assert.Null(Find<ChatView>(page));                                                                    // and no chat
         Assert.Null(page.LobbyChat);
-        Assert.Equal(new[] { "duel", "tournament", "bosses", "roguelike" }, page.ModeButtons.Select(m => m.Mode.Id));
+        Assert.Equal(new[] { "duel", "tournament", "bosses", "roguelike", "career" }, page.ModeButtons.Select(m => m.Mode.Id));
         Assert.Equal("Roguelike", page.ModeButtons[3].Pick.Text);
 
         // CONTROL: the same page over a real lobby has the chat and a plate for everybody, so the checks above can tell.
@@ -621,9 +621,10 @@ public sealed class ModesPageGlTests : IDisposable
     [Fact]
     public void ModePreviews_AllDrawn()
     {
-        Assert.Equal(4, GameModes.All.Count);
+        Assert.Equal(5, GameModes.All.Count);
         foreach (var mode in GameModes.All)
         {
+            if (mode.Id == GameModes.Career) { Assert.True(ArcanaDuel.Art.ArtBook.Game.Has(mode.Preview)); continue; }      // drawn for the new look only
             Assert.True(CardArt.Has(mode.Preview), $"{mode.Id}: no doodle {mode.Preview} in doodles.txt");
             var parts = DoodleRender.Parts(mode.Preview, "#c8442a");
             Assert.NotEmpty(parts);
@@ -642,7 +643,7 @@ public sealed class ModesPageGlTests : IDisposable
             var rgba = Draw2DSurface.RenderRgba(240, 180, c => { picHost.Layout(240, 180); picHost.Render(c); });
             Assert.True(Colours(rgba) > 8, $"{mode.Preview} drew almost nothing");
         }
-        Assert.Equal(4, GameModes.All.Select(m => m.Preview).Distinct().Count());                            // one each, none shared
+        Assert.Equal(5, GameModes.All.Select(m => m.Preview).Distinct().Count());                            // one each, none shared
         Assert.False(CardArt.Has("mode.no-such-mode"));                                                      // CONTROL: a mode with no drawing would be caught
     }
 

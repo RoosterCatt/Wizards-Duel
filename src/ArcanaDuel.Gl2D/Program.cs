@@ -111,7 +111,7 @@ public static class Program
         if (Array.IndexOf(args, "--only") is >= 0 and var only && only + 1 < args.Length) ArcanaDuel.App.Ui.ShotStates.Only = new System.Text.RegularExpressions.Regex(args[only + 1]);
         try
         {
-            var files = DuelShots.Write(folder).Concat(PageShots.Write(folder)).ToList();
+            var files = (ArcanaDuel.App.Ui.ShotStates.OnlyCareer ? Array.Empty<string>() : DuelShots.Write(folder)).Concat(PageShots.Write(folder)).ToList();
             Console.WriteLine($"Wrote {files.Count} shots to {folder}");
             return 0;
         }

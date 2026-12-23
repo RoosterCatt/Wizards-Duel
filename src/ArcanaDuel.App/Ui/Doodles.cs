@@ -81,8 +81,9 @@ internal static class Doodles
     /// <summary>The picture of a spell. <paramref name="dim"/> = less colour, for a card that cannot be paid for. A spell
     /// without its own picture gets a plain star in its school's colour.</summary>
     /// <param name="wild">The wild picture of the new look, for a damage card with more damage on it.</param>
+    /// <remarks>A drawing only the new look has (career mode) is painted in the old look too.</remarks>
     public static Drawing For(string spellId, string schoolColour, bool dim = false, bool wild = false) =>
-        NewLook.On && ArtBook.Game.Has(spellId) ? Painted(new PictureKey(spellId, wild, ArtColours.Fresh(schoolColour), PaintedScale, dim), () => Old(spellId, schoolColour, dim)) : Old(spellId, schoolColour, dim);
+        (NewLook.On || !Has(spellId)) && ArtBook.Game.Has(spellId) ? Painted(new PictureKey(spellId, wild, ArtColours.Fresh(schoolColour), PaintedScale, dim), () => Old(spellId, schoolColour, dim)) : Old(spellId, schoolColour, dim);
 
     /// <summary>Whether a figure has a picture in the new look, and the new look is on.</summary>
     public static bool HasFigure(string name) => NewLook.On && ArtBook.Game.Has(name);
