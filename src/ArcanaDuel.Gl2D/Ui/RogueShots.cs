@@ -195,13 +195,12 @@ internal static class RogueShots
                 }
                 RogueLobbyScreen Lobby(Lobby of, int points, int stash, RunUpgrades take)
                 {
-                    of.SetUpgrades(take);
-                    var screen = new RogueLobbyScreen(of, () => addresses);
-                    screen.ShowPurse((points, stash));
-                    of.SetUpgrades(take);
-                    screen.Refresh();
-                    return screen;
+                    if (of == host) of.SetUpgrades(take);
+                    return new RogueLobbyScreen(of, () => addresses, purse: (points, stash));
                 }
+                // What a guest takes goes to the host and comes back in every later state. It is taken before the change the loops wait for, so nothing old is on its way when a guest's page is drawn.
+                friends[0].SetUpgrades(new RunUpgrades(true));
+                for (int i = 0; i < 300 && host.State.People.All(p => p.Take is null); i++) Thread.Sleep(10);
                 host.SetStartFloor(3);
                 for (int i = 0; i < 300 && !friends.All(f => f.State.StartFloor == 3 && f.State.People.Count == 8); i++) Thread.Sleep(10);
                 yield return ("rogue-lobby-floor-coop-host-all-bought", Lobby(host, 1235, 12500, new RunUpgrades(true, true, 300)));

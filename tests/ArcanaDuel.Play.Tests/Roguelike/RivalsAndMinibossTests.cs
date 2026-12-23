@@ -5,7 +5,7 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Tests.Roguelike;
 
 /// <summary>[user 2026-12-22, after the playtest] A miniboss fight has ONE miniboss whatever the party ("three mini bosses, one's level 43"), and the computer wizards of a PvP fight wear gear like the
-/// players': as many as the player across from them but at most four, of the same slots, level and kind, for their own school. Alone and with others.</summary>
+/// players': up to two pieces more or fewer than the player across from them (user 2026-12-23), of the same slots first, level and kind, for their own school. Alone and with others.</summary>
 public sealed class RivalsAndMinibossTests
 {
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -58,7 +58,7 @@ public sealed class RivalsAndMinibossTests
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
-    public void A_computer_wizard_in_PvP_wears_what_the_player_across_wears(int players)
+    public void A_computer_wizard_in_PvP_wears_about_what_the_player_across_wears(int players)
     {
         for (int seed = 1; seed <= 20; seed++)
         {
@@ -71,18 +71,40 @@ public sealed class RivalsAndMinibossTests
                 {
                     var mine = RunGear.Worn(party[i].Run, Pack);
                     var seat = fight.Plan.SideB[i];
-                    if (mine.Count == 0) { Assert.Null(seat.GearIds); continue; }                 // nothing against nothing
-                    var theirs = seat.GearIds!.Select(Pack.GearById).ToArray();
-                    Assert.Equal(Math.Min(4, mine.Count), theirs.Length);                         // as many, never a full set
+                    var theirs = (seat.GearIds ?? Array.Empty<string>()).Select(Pack.GearById).ToArray();
+                    Assert.InRange(theirs.Length, Math.Max(0, mine.Count - 2), Math.Min(8, mine.Count + 2));
                     Assert.Equal(theirs.Length, theirs.Select(g => g.Slot).Distinct().Count());
+                    int shared = theirs.Count(g => mine.Any(m => m.Slot == g.Slot));
+                    Assert.Equal(Math.Min(theirs.Length, mine.Count), shared);                    // the slots the player wears come first
                     foreach (var piece in theirs)
                     {
-                        int level = mine.Single(g => g.Slot == piece.Slot).Level;                 // only slots the player wears
+                        // Like the player's piece there; one in a slot the player leaves empty is like another piece of theirs, or of the player's level if there is none.
+                        int level = mine.FirstOrDefault(g => g.Slot == piece.Slot)?.Level ?? (mine.Count > 0 ? mine.Max(g => g.Level) : party[i].Run.Level);
                         Assert.True(RunGear.FitsSchool(piece, seat.School!), $"{name}: {piece.Id} is not for {seat.School}");
-                        Assert.True(piece.Level <= level && level - piece.Level <= 15, $"{name}: {piece.Id} of level {piece.Level} against one of {level}");
+                        Assert.True(piece.Level <= level && (level - piece.Level <= 15 || mine.All(g => g.Slot != piece.Slot)), $"{name}: {piece.Id} of level {piece.Level} against one of {level}");
                     }
                 }
         }
+    }
+
+    /// <summary>[user 2026-12-23] "If the player has all 8, they are likely to have 6 to 8. If the player only has 4 pieces, it can be anywhere from like 2 to 6": every number in the range comes up, about as often.</summary>
+    [Theory]
+    [InlineData(0, 0, 2)]
+    [InlineData(1, 0, 3)]
+    [InlineData(2, 0, 4)]
+    [InlineData(4, 2, 6)]
+    [InlineData(6, 4, 8)]
+    [InlineData(7, 5, 8)]
+    [InlineData(8, 6, 8)]
+    public void The_number_of_pieces_varies_round_the_players(int mine, int fewest, int most)
+    {
+        var worn = RunGear.Slots.Take(mine).Select(slot => Pack.Gear.Where(g => g.Slot == slot && RunGear.IsReal(g) && g.Level <= 30 && RunGear.FitsSchool(g, "ice")).MaxBy(g => g.Level)!.Id).ToArray();
+        const int Fights = 400;
+        var counts = Enumerable.Range(1, Fights).Select(s => RunDuels.Duel(RunOf("ice", 47, s, worn), Fx.Node(40, EventKind.PvPDuel, 6), Pack).Plan.SideB[0].GearIds?.Count ?? 0)
+            .GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(Enumerable.Range(fewest, most - fewest + 1), counts.Keys.Order());
+        int even = Fights / (most - fewest + 1);
+        Assert.All(counts.Values, n => Assert.InRange(n, even * 0.6, even * 1.4));
     }
 
     [Fact]
@@ -91,9 +113,10 @@ public sealed class RivalsAndMinibossTests
         var node = Fx.Node(40, EventKind.PvPDuel, 6);
         RunDuelPlan Fight(int seed, string[] worn) => RunDuels.Duel(RunOf("ice", 47, seed, worn), node, Pack);
         Assert.Equal(Fight(5, Worn).Plan.SideB[0].GearIds, Fight(5, Worn).Plan.SideB[0].GearIds);
-        Assert.True(Enumerable.Range(1, 12).Select(s => string.Join(",", Fight(s, Worn).Plan.SideB[0].GearIds!)).Distinct().Count() > 1);
+        Assert.True(Enumerable.Range(1, 12).Select(s => string.Join(",", Fight(s, Worn).Plan.SideB[0].GearIds ?? Array.Empty<string>())).Distinct().Count() > 1);
 
-        var (with, without) = (Fight(5, Worn).Plan, Fight(5, Array.Empty<string>()).Plan);
+        int seed = Enumerable.Range(1, 40).First(s => Fight(s, Worn).Plan.SideB[0].GearIds is { Count: > 0 } && Fight(s, Array.Empty<string>()).Plan.SideB[0].GearIds is null);
+        var (with, without) = (Fight(seed, Worn).Plan, Fight(seed, Array.Empty<string>()).Plan);
         Assert.Equal(without.Seed, with.Seed);
         Assert.Equal((without.SideB[0].School, without.SideB[0].Level, without.SideB[0].Deck!.Id), (with.SideB[0].School, with.SideB[0].Level, with.SideB[0].Deck!.Id));
 
@@ -114,7 +137,7 @@ public sealed class RivalsAndMinibossTests
                 var run = Runs.New(seed, "storm", floor, pack);
                 var mine = RunGear.Worn(run, pack);
                 var theirs = RunDuels.Duel(run, Fx.Node(run.Level, EventKind.PvPDuel, 6), pack).Plan.SideB[0].GearIds!.Select(pack.GearById).ToArray();
-                Assert.Equal(4, theirs.Length);
+                Assert.InRange(theirs.Length, 6, 8);
                 Assert.All(theirs, g =>
                 {
                     Assert.Equal((false, GearTier.Common), (g.SchoolOnly, g.Tier));

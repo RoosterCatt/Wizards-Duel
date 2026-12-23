@@ -224,37 +224,45 @@ public static class RunDuels
         return ambush with { Plan = ambush.Plan with { SideB = ambush.Plan.SideB.Select(seat => seat with { HealthPercent = Math.Min(percent, seat.HealthPercent), SlowPips = ease.SlowPips }).ToArray() } };
     }
 
-    /// <summary>[ours, measured 2026-12-23] The most pieces a computer wizard of a run's PvP fight wears ("not a full set"). Played by the computer on both sides in real runs, a player
-    /// in a full set wins about half of these fights with four, nearly none with eight and nine in ten without gear.</summary>
-    internal const int MostRivalPieces = 4;
+    /// <summary>[user 2026-12-23] How many pieces more or fewer than the player across from them a computer wizard of a run's PvP fight may wear: 6 to 8 against all eight, 2 to 6 against four.</summary>
+    internal const int RivalPiecesApart = 2;
 
-    /// <summary>[user 2026-12-22] The computer wizards of a PvP fight wear gear like the players': as many pieces as the player across from them, but never a full set (<see cref="MostRivalPieces"/>;
-    /// which of the player's slots, is drawn), each like the player's piece there (<see cref="LikePiece"/>). Who faces a player without gear wears none. Its own seeds (<c>rivalgear{i}</c>), so nothing else moves.</summary>
-    internal static RunDuelPlan Geared(RunDuelPlan fight, Run run, MapNode node, ContentPack pack, int most = MostRivalPieces)
+    /// <summary>[user 2026-12-22, 2026-12-23] The computer wizards of a PvP fight wear gear like the players'. How many pieces is drawn round the number the player across from them wears
+    /// (<see cref="RivalPiecesApart"/>, every number in the range as likely), the slots that player wears first. Each is like the player's piece there (<see cref="LikePiece"/>); one in a slot the player
+    /// leaves empty is like another piece of theirs, or a common one of the player's level if they wear none. Its own seeds (<c>rivalgear{i}</c>), so nothing else moves.</summary>
+    internal static RunDuelPlan Geared(RunDuelPlan fight, Run run, MapNode node, ContentPack pack)
     {
         var plan = fight.Plan;
         if (plan.Format == DuelFormat.PvE) return fight;
         SeatPlan Dressed(SeatPlan seat, int i)
         {
-            if (seat.School is not { } school || i >= plan.SideA.Count || plan.SideA[i].GearIds is not { Count: > 0 } worn) return seat;
+            if (seat.School is not { } school || i >= plan.SideA.Count) return seat;
+            var worn = (plan.SideA[i].GearIds ?? Array.Empty<string>()).Select(pack.GearById).ToArray();
             var dice = new SeededRandom(RunSeeds.For(run.Seed, run.Arc, node.Id, $"rivalgear{i}"));
-            var ids = worn.Select(pack.GearById).Select(mine => (Order: dice.NextDouble(), Piece: LikePiece(pack, school, mine, dice.NextDouble()))).ToArray()
-                .Where(p => p.Piece is not null).OrderBy(p => p.Order).Take(most).Select(p => p.Piece!)
-                .OrderBy(g => RunGear.Slots.TakeWhile(s => s != g.Slot).Count()).Select(g => g.Id).ToArray();
+            int fewest = Math.Max(0, worn.Length - RivalPiecesApart), most = Math.Min(RunGear.Slots.Count, worn.Length + RivalPiecesApart);
+            int pieces = fewest + (int)(dice.NextDouble() * (most - fewest + 1));
+            var ids = RunGear.Slots.Select((slot, at) =>
+                {
+                    double order = dice.NextDouble(), roll = dice.NextDouble(), other = dice.NextDouble();      // always three, so a slot never moves the rolls of the next
+                    var mine = worn.FirstOrDefault(g => g.Slot == slot);
+                    var like = mine ?? (worn.Length > 0 ? worn[(int)(other * worn.Length)] : null);
+                    return (At: at, Empty: mine is null, Order: order, Piece: LikePiece(pack, school, slot, like?.Level ?? plan.SideA[i].Level ?? run.Level, like?.SchoolOnly ?? false, like?.Tier ?? GearTier.Common, roll));
+                })
+                .Where(p => p.Piece is not null).OrderBy(p => p.Empty).ThenBy(p => p.Order).Take(pieces).OrderBy(p => p.At).Select(p => p.Piece!.Id).ToArray();
             return ids.Length > 0 ? seat with { GearIds = ids } : seat;
         }
         return fight with { Plan = plan with { SideB = plan.SideB.Select(Dressed).ToArray() } };
     }
 
-    /// <summary>A piece like this one for a wizard of <paramref name="school"/>: the same slot and level or the nearest below that the pools have, for one school or for every school and as rare as this one
+    /// <summary>A piece for this slot of a wizard of <paramref name="school"/>: of this level or the nearest below that the pools have, for one school or for every school and as rare as asked
     /// if there is such a piece. null = the pools have nothing for the slot. <paramref name="roll"/> (0 up to but not including 1) picks among them.</summary>
-    private static Gear? LikePiece(ContentPack pack, string school, Gear mine, double roll)
+    private static Gear? LikePiece(ContentPack pack, string school, string slot, int level, bool schoolOnly, GearTier tier, double roll)
     {
-        for (int at = mine.Level; at >= 1; at = at / Rewards.PackBand * Rewards.PackBand - 1)
+        for (int at = level; at >= 1; at = at / Rewards.PackBand * Rewards.PackBand - 1)
         {
-            var there = RunGear.Pool(pack, school, at).Where(g => g.Slot == mine.Slot && g.Level <= mine.Level).ToArray();
+            var there = RunGear.Pool(pack, school, at).Where(g => g.Slot == slot && g.Level <= level).ToArray();
             if (there.Length == 0) continue;
-            foreach (var alike in new Func<Gear, bool>[] { g => g.SchoolOnly == mine.SchoolOnly && g.Tier == mine.Tier, g => g.SchoolOnly == mine.SchoolOnly, _ => true })
+            foreach (var alike in new Func<Gear, bool>[] { g => g.SchoolOnly == schoolOnly && g.Tier == tier, g => g.SchoolOnly == schoolOnly, _ => true })
                 if (there.Where(alike).ToArray() is { Length: > 0 } some) return some[(int)(roll * some.Length)];
         }
         return null;

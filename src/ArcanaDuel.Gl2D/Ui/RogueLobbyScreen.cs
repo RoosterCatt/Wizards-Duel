@@ -37,7 +37,8 @@ public sealed class RogueLobbyScreen : LobbyPage
     private readonly TextBlock _playersHead = PageParts.Text("Wizards", 20, Palette.Paper, 6, bold: true);
     private readonly List<string> _names = new();
 
-    public RogueLobbyScreen(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses = null, Func<byte[]?>? poolBytes = null, RunStore? saves = null)
+    /// <summary><paramref name="purse"/>: what the player holds, for a picture (null = the lobby's own). Given here and not afterwards, the page never takes back upgrades it could not pay for a moment.</summary>
+    public RogueLobbyScreen(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses = null, Func<byte[]?>? poolBytes = null, RunStore? saves = null, (int Points, int StashGold)? purse = null)
     {
         _lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         _host = lobby as HostLobby;
@@ -47,7 +48,7 @@ public sealed class RogueLobbyScreen : LobbyPage
         _resume = PageParts.Button("Resume the saved run", ResumeRun);
         _resume.Visibility = Visibility.Collapsed;
         _go = _host is not null ? PageParts.Button("Start the run", Start, primary: true) : PageParts.Button("", () => { }, primary: true);
-        _purse = lobby.Purse?.Holds ?? (0, 0);
+        _purse = purse ?? lobby.Purse?.Holds ?? (0, 0);
         Build();
         Refresh();
     }

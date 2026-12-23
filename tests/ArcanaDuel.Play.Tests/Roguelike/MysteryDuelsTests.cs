@@ -159,10 +159,11 @@ public class MysteryDuelsTests
             // The enemy's deck holds nothing PvP bans.
             Assert.DoesNotContain(plan.SideB[0].Deck!.Cards.Concat(plan.SideB[0].Deck!.SideCards), c => banned.Contains(c.SpellId));
         }
-        var built = Build(RunDuels.ForMystery(Hero(), Qm(), Pack, new MysteryOutcome(MysteryKind.PvP) { WizardLevel = 33 }).Plan);
+        var alone = RunDuels.ForMystery(Hero(), Qm(), Pack, new MysteryOutcome(MysteryKind.PvP) { WizardLevel = 33 }).Plan;
+        var built = Build(alone);
         var enemy = built.State.TeamB[0];
         Assert.Equal(33, built.Seats.LevelOf(enemy));
-        Assert.Equal(WizardLevels.Exact(enemy.SchoolId, 33).Health, enemy.MaxHealth);
+        Assert.Equal(WizardLevels.Exact(enemy.SchoolId, 33).Health + (alone.SideB[0].GearIds ?? Array.Empty<string>()).Sum(id => Pack.GearById(id).MaxHealth), enemy.MaxHealth);     // and the few pieces it may wear (user 2026-12-23)
         Assert.Equal(60, built.Seats.LevelOf(built.State.TeamA[0]));
         // CONTROL: an ordinary PvP duel node of the same level gives its enemy the NODE's level, so the 33 above is the outcome's doing.
         var node = Fx.Node(90, EventKind.PvPDuel, 7);

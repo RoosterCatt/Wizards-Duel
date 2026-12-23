@@ -117,13 +117,13 @@ public class RunGearTests
         {
             Assert.True(worn.SequenceEqual(w.Plan.SideA[0].GearIds!), name);            // the player's seat wears it
             Assert.All(w.Plan.SideA.Skip(1), s => Assert.Null(s.GearIds));                // nobody else does,
-            Assert.All(w.Plan.SideB, s => Assert.Equal(w.Plan.Format == DuelFormat.PvE ? 0 : Math.Min(worn.Length, RunDuels.MostRivalPieces), s.GearIds?.Count ?? 0));     // but the wizard of a PvP fight: as many pieces (user 2026-12-22, RivalsAndMinibossTests)
+            Assert.All(w.Plan.SideB, s => Assert.InRange(s.GearIds?.Count ?? 0, w.Plan.Format == DuelFormat.PvE ? 0 : worn.Length - 2, w.Plan.Format == DuelFormat.PvE ? 0 : worn.Length + 2));     // but the wizard of a PvP fight: about as many (user 2026-12-23, RivalsAndMinibossTests)
             Assert.Null(b.Plan.SideA[0].GearIds);                                        // CONTROL: no gear worn, no ids
             Assert.Equal(b.Plan.Seed, w.Plan.Seed);                                      // and nothing else of the plan moves
             Assert.Equal(b.EnemyElite, w.EnemyElite);
             // The enemy seats are the same, deck and all. A deck is compared by its cards: the plain wizards of a PvP event get a level-capped COPY of the card file's deck (P1 note 2),
             // and a Deck record holds its card lists by reference, so two equal decks of that kind are not the same object.
-            Assert.Equal(b.Plan.SideB.Select(s => s with { Deck = null }), w.Plan.SideB.Select(s => s with { Deck = null, GearIds = null }));
+            Assert.Equal(b.Plan.SideB.Select(s => s with { Deck = null, GearIds = null }), w.Plan.SideB.Select(s => s with { Deck = null, GearIds = null }));
             Assert.Equal(b.Plan.SideB.Select(DeckKey), w.Plan.SideB.Select(DeckKey));
         }
     }
@@ -163,6 +163,8 @@ public class RunGearTests
         yield return ("floor 2", late, RunDuels.Duel(late, Fx.Node(97, EventKind.Duel, 8), Pack));
     }
 
+    private static RunDuelPlan Bare(RunDuelPlan duel) => duel with { Plan = duel.Plan with { SideB = duel.Plan.SideB.Select(s => s with { GearIds = null }).ToArray() } };
+
     [Fact]
     public void ARunDuelWithNoGear_RollsExactlyAsBefore()
     {
@@ -178,6 +180,7 @@ public class RunGearTests
         // 0.8.4.4 task 5.1 RE-PINNED ("floor 2" only): arc 2 now has its own enemies, so this level-97 node seats two of them instead of plain wizards. PROVEN by A/B below:
         // the same node with the pack without its enemies still gives the old "B r7"/"54915F71BED384B5".
         // 2026-12-22: the health help of small parties is taken off here (Full). Without it every number below is the old one, so nothing but the enemies' health moved them.
+        // 2026-12-23: the wizard of the "pvp" duel may wear up to two pieces against a player without gear (user). Taken off here (Bare), the number is the old one, so only its gear moved it.
         var late = Fx.RunOf("life", 97, health: 900, seed: 5, arc: 2);
         // 2026-12-22 RE-PINNED (this one only): a plain wizard here brings a minion, and minions now choose at the start of the round (user, DuelEngine.ResolvePvE). PROVEN by A/B: with that one
         // line off it is the old "B r7"/"54915F71BED384B5" again. The seven others have no minion and did not move.
@@ -193,7 +196,7 @@ public class RunGearTests
             ("regular", "B r4", "753FD02276BB542D"), ("dungeon elite", "B r2", "D54E75723DCF01C1"), ("team", "B r21", "91C6A45081F2BE21"),
             ("pvp", "B r2", "FFC7BD1924575ECB"), ("floor 2", "B r9", "B348138DA8484A2D"),
         };
-        var got = NoGearDuels().Select(d => (d.Name, Digest: Digest(d.Run, Full(d.Duel)))).ToArray();
+        var got = NoGearDuels().Select(d => (d.Name, Digest: Digest(d.Run, Bare(Full(d.Duel))))).ToArray();
         Assert.Equal(pinned.Select(p => p.Item1), got.Select(g => g.Name));
         Assert.Equal(pinned.Select(p => (p.Item2, p.Item3)), got.Select(g => g.Digest));
         // CONTROL: the digest sees a change (another seed of the same node is another duel).
