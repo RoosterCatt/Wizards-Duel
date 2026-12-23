@@ -271,7 +271,8 @@ public sealed class CareerFriendsTests : IDisposable
         await Until(() => ben.Fights + cy.Fights == 3, "one of them fights");
         var late = ben.Fights == 1 ? ben : cy;
         await Until(() => late.Said.Any(t => t.Contains("fighting them already")), "the other one hears why not");
-        await Until(() => late.Touch(8) is null && late.Fights == 2, "and fights somebody else meanwhile");
+        Assert.Null(late.Touch(8));
+        await Until(() => late.Fights == 2, "and fights somebody else meanwhile");
         (ben.Holds, cy.Holds) = (false, false);
         await Ends(2, ben, cy);
         await Until(() => host.Do(() => host.Game.World.StateOf(Fire).Beaten.Count) == 3, "all three fights counted");

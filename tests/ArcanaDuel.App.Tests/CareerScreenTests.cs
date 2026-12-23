@@ -183,6 +183,43 @@ public sealed class CareerScreenTests : IDisposable
     });
 
     [Fact]
+    public void TheHostCloses_WhileAGuestEditsTheirDeck_AndNoRunIsLeftBehind() => Quiet(() =>
+    {
+        var host = Open();
+        Start(host, "fire");
+        CareerShots.After(World(host).World, "Menu");
+        CareerShots.After(Slots(host), "Friends_1", "Invite_1");
+        var world = (HostCareer)host.Career!;
+        string root = _root;
+        _root = root + "-friend";
+        try
+        {
+            var friend = Open("Mira");
+            Start(friend, "ice");
+            CareerShots.After(World(friend).World, "Menu");
+            CareerShots.After(Slots(friend), "Friends_1", "Join_1");
+            var door = (OthersPage)friend.Content;
+            door.Address = $"127.0.0.1:{world.Port}";
+            Press(door, "Join");
+            Assert.True(Sta.Pump(() => friend.Career is GuestCareer, Wait), door.Problem);
+            World(friend).World.Use(CareerWalk.Spots("square").First(s => s.Kind == SpotKind.Library));
+            CareerShots.After(World(friend).World, "ToDeck");
+            Assert.IsType<DeckEditor>(friend.Content);
+            Assert.NotNull(friend.CurrentRun);                    // CONTROL: the editor works on it
+            host.SaveAndClose();
+            Assert.True(Sta.Pump(() => friend.Content is CareerView, Wait), "Mira is home");
+            Assert.Contains("closed their world", Slots(friend).Note);
+            Assert.Null(friend.CurrentRun);
+            friend.SaveAndClose();
+        }
+        finally
+        {
+            if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+            _root = root;
+        }
+    });
+
+    [Fact]
     public void AWrongAddress_SaysWhy_AndTheWayBackIsTheSlots() => Quiet(() =>
     {
         var window = Open();

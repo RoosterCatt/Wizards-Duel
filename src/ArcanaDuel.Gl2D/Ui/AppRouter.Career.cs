@@ -61,7 +61,11 @@ public sealed partial class AppRouter
         {
             guest.Left += ShowCareers;
             guest.FightBroken += () => ShowCareerWorld();
-            guest.Settled += (result, fight) => ShowCareerWorld().World.Finished(result, fight);
+            guest.Settled += (result, fight) =>
+            {
+                run = null;
+                ShowCareerWorld().World.Finished(result, fight);
+            };
         }
         ShowCareerWorld();
     }
@@ -121,6 +125,7 @@ public sealed partial class AppRouter
     private void CloseCareer()
     {
         (careerBet, careerPage) = (null, null);
+        if (career is not null) run = null;       // the deck editor may have been open: a career wizard is no roguelike run
         career?.Dispose();
         career = null;
     }

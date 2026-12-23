@@ -74,14 +74,17 @@ public static class PageShots
     public static IEnumerable<(string Name, byte[] Rgba)> Render(int width, int height)
     {
         string temp = Path.Combine(Path.GetTempPath(), $"wizardsduel-glshot-{Environment.ProcessId}");
+        bool waited = Art.NewLook.Wait;
         if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
         try
         {
+            Art.NewLook.Wait = true;            // the pages of career mode are always painted: no picture may be missing
             foreach (var (name, page) in Pages(temp, width, height).Where(p => ShotStates.Wanted($"{p.Name}_{width}x{height}")))
                 yield return (name, ChromeSheet.Render(page, width, height));
         }
         finally
         {
+            Art.NewLook.Wait = waited;
             if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
         }
     }

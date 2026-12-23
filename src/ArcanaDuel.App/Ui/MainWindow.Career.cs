@@ -60,7 +60,11 @@ internal sealed partial class MainWindow
         {
             guest.Left += ShowCareers;
             guest.FightBroken += () => ShowCareerWorld();
-            guest.Settled += (result, fight) => ShowCareerWorld().World.Finished(result, fight);
+            guest.Settled += (result, fight) =>
+            {
+                _run = null;
+                ShowCareerWorld().World.Finished(result, fight);
+            };
         }
         ShowCareerWorld();
         if (game is SoloCareer and not HostCareer) return;
@@ -106,6 +110,7 @@ internal sealed partial class MainWindow
     {
         (_careerBet, _careerPage) = (null, null);
         _careerClock?.Stop();
+        if (_career is not null) _run = null;       // the deck editor may have been open: a career wizard is no roguelike run
         _career?.Dispose();
         _career = null;
     }
