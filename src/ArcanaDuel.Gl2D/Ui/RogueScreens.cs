@@ -282,17 +282,20 @@ internal static partial class RogueScreens
     // ---- co-op pages ----
 
     /// <summary>A co-op page that only waits (the run is starting, a vote is in): the wizard on the left, the party on the right.</summary>
-    internal static RogueBoardPage CoopWait(RogueView view, int myId, string title, string lead, Action? back = null)
+    internal static RogueBoardPage CoopWait(RogueView view, int myId, string title, string lead, Action? back = null, Action? drink = null, ContentPack? pack = null)
     {
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        var bottles = drink is null ? null : RunParts.Potion(view.Me, pack, drink);
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view), bottles));
         Element right = Party(view, myId, 520);
         if (VoteBoard(view, myId) is { } votes) right = new StackPanel { Children = { votes, right } };      // [P1] my vote is in: who voted for which room, so far
-        if (back is null) return new RogueBoardPage(title, lead, left, right);
+        if (back is null) return new RogueBoardPage(title, lead, left, right, buttons: bottles is null ? null : new Dictionary<string, ActionButton> { ["Potion"] = bottles });
         // [F2/V4] A vote that is in can still be changed: Back returns to the map, and the new vote travels like the first.
         var go = PageParts.Button("Back", back);
         go.HorizontalAlignment = HorizontalAlignment.Left;
-        return new RogueBoardPage(title, lead, left, right, go, buttons: new Dictionary<string, ActionButton> { ["VoteBack"] = go });
+        var named = new Dictionary<string, ActionButton> { ["VoteBack"] = go };
+        if (bottles is not null) named["Potion"] = bottles;
+        return new RogueBoardPage(title, lead, left, right, go, buttons: named);
     }
 
     /// <summary>The end of a co-op run: cleared or fallen, with the party as it ended. The view of a fallen party is still that from before its last fight: nobody has any health left.</summary>
@@ -336,9 +339,10 @@ internal static partial class RogueScreens
         var fight = RunParts.Big(ready ? "Waiting for the party..." : "Fight", lobby.LeaveNode);
         fight.SetReason(ready ? $"You are ready. Still to come: {string.Join(", ", view.WaitingFor)}." : null);
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        var bottles = RunParts.Potion(view.Me, pack, lobby.DrinkPotion);
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view), bottles));
         left.Children.Add(Party(view, myId, 292).Above(14));
-        return new RogueBoardPage(title, lead, left, stack, fight, buttons: new Dictionary<string, ActionButton> { ["EventFight"] = fight });
+        return new RogueBoardPage(title, lead, left, stack, fight, buttons: new Dictionary<string, ActionButton> { ["EventFight"] = fight, ["Potion"] = bottles });
     }
 
     /// <summary>[task 7.9] The cards of a dungeon's prize, as in a solo run: the school spell, and the pack of the kind picked, which may change until "Take the prize" sends both.</summary>
@@ -511,7 +515,7 @@ internal static partial class RogueScreens
                 PrizeCards(view, prize, pack, state, redraw, stack, Key);          // under the gear, whose Take buttons all stay in view in the smallest window
                 break;
             case EventKind.Campfire:
-                lead = "You rest at the fire. Choose one: you cannot do both.";
+                lead = "You rest at the fire. Choose one of the three.";
                 CoopCampfire(view, lobby, pack, state, redraw, stack, Key);
                 break;
             default:
@@ -519,7 +523,7 @@ internal static partial class RogueScreens
                 break;
         }
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view), Key("Potion", RunParts.Potion(view.Me, pack, lobby.DrinkPotion))));
         var party = new Border { Margin = new Thickness(0, 14, 0, 0), Child = Party(view, myId, 292) };
         left.Children.Add(party);
         var leave = take;
@@ -559,7 +563,7 @@ internal static partial class RogueScreens
 /// </summary>
 internal sealed class CoopNodeState
 {
-    /// <summary>The key taken in each group of "take one" at this node (a gear id, a pack kind, "rest"/"strengthen").</summary>
+    /// <summary>The key taken in each group of "take one" at this node (a gear id, a pack kind, "rest"/"fill"/"strengthen").</summary>
     internal Dictionary<string, string> Chosen { get; } = new();
     /// <summary>The tab of the bazaar this screen shows ("Gear", "School", "Universal", "Other"): only what is drawn, it travels nowhere.</summary>
     internal string Tab { get; set; } = "Gear";
@@ -592,7 +596,7 @@ internal sealed class CoopNodeState
     internal void Remember(RogueView view)
     {
         void Mark(string group, string? key) { if (key is not null) Chosen[group] = key; }
-        Mark("campfire", view.Took.FirstOrDefault(t => t is "rest" or "strengthen"));
+        Mark("campfire", view.Took.FirstOrDefault(t => t is "rest" or "fill" or "strengthen"));
         Mark("pack", view.Took.FirstOrDefault(t => t.StartsWith("pack:", StringComparison.Ordinal))?[5..]);
         Mark("chest", view.Chest?.GearPicks.FirstOrDefault(view.Took.Contains));
         for (int i = 0; i < (view.DungeonPrize?.GearPicks.Count ?? 0); i++) Mark($"dungeon{i}", view.DungeonPrize!.GearPicks[i].FirstOrDefault(view.Took.Contains));

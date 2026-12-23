@@ -68,8 +68,8 @@ public sealed class RogueSession
     private readonly HashSet<int> _fledDungeon = new();                   // [task 7.9] who fled one of the dungeon's fights: no prize and no score for it, as in a solo run
     private readonly Dictionary<int, List<int>> _dungeonLevels = new();   // [F3/G11] playerId -> the levels each reached ACROSS the dungeon's three fights, accumulated so the prize offers one level-up card pick per level (solo carries them to the end). Reset per node (ClearNodeState).
 
-    /// <summary>One player's own bazaar session at a bazaar node: the shelves it sees now, how many times it has rerolled, and whether it has bought this visit's potion (so a buy/reroll reconstructs identically on every computer, and a bought potion does not reappear on reroll).</summary>
-    private sealed class BazaarState { public required BazaarStock Stock { get; set; } public int Rerolls { get; set; } public bool PotionBought { get; set; } public bool ManaPotionBought { get; set; } public int StashedBefore { get; init; } }
+    /// <summary>One player's own bazaar session at a bazaar node: the shelves it sees now, how many times it has rerolled (so a buy/reroll reconstructs identically on every computer).</summary>
+    private sealed class BazaarState { public required BazaarStock Stock { get; set; } public int Rerolls { get; set; } public int StashedBefore { get; init; } }
     private readonly Dictionary<int, string> _said = new();              // [task 7.8] playerId -> the words of their last deal here (RogueView.Said)
 
     /// <summary>Choosing a node / picking rewards, in a fight, or over.</summary>
@@ -190,8 +190,6 @@ public sealed class RogueSession
                 ? new FightAhead(FightPlan(), ahead, DungeonFightNumber, _dungeonFight < 0 ? Mystery.Roll(_party[0].Run, ahead with { Kind = EventKind.Mystery }) : null) : null,
             Shop = _shop.TryGetValue(myId, out var shop) ? shop.Stock : null,
             Rerolls = _shop.TryGetValue(myId, out var shopR) ? shopR.Rerolls : 0,            // [F3/G5] the reroll count the screen reads instead of guessing
-            PotionBought = _shop.TryGetValue(myId, out var shopP) && shopP.PotionBought,     // [F3/G3] true once this visit's potion was bought (the Shop's Potion is then null)
-            ManaPotionBought = _shop.TryGetValue(myId, out var shopM) && shopM.ManaPotionBought,
             Chest = _chest.TryGetValue(myId, out var chest) ? chest : null,
             Story = Phase == RoguePhase.AtNode && _atKind == EventKind.Mystery && _storySeed != 0 ? Stories.For(_storySeed) : null,
             StorySeed = _storySeed,
@@ -531,7 +529,7 @@ public sealed class RogueSession
     /// <item>[F3/G4] <c>buy:&lt;tab&gt;:&lt;index&gt;</c> (<see cref="BazaarBuy"/>, tab ∈ school/universal/other/flat): buy the EXACT offer at that position of the shelf tab (reference match, so a card on two tabs
     ///   at two prices charges the clicked one). <c>buy:&lt;spellId&gt;</c> still works as a defensive id fallback (first flat match).</item>
     /// <item>[F3/G2] <c>buygear:&lt;gearId&gt;</c> (<see cref="BazaarBuyGear"/>): buy a gear piece off the shelf to the bag.</item>
-    /// <item>[F3/G3] <c>buypotion</c> (<see cref="BazaarBuyPotion"/>): buy this visit's health potion (does not restock on reroll). <c>buymana</c> (<see cref="BazaarBuyManaPotion"/>): the mana potion, the same.</item>
+    /// <item>[user 2026-12-22] <c>fillbottle</c> (<see cref="PotionBuy"/>): fill one empty bottle of the purple potion for gold. <c>drink</c> (<see cref="PotionDrink"/>): drink one, anywhere between fights.</item>
     /// <item>[F3/G6, task 7.1] <c>sellspell:&lt;pile&gt;:&lt;spellId&gt;</c> (<see cref="BazaarSellSpell"/>, pile a <see cref="SellTab"/> name: Collection, Treasure or MainDeck) / <c>sellgear:&lt;gearId&gt;</c>
     ///   (<see cref="BazaarSellGear"/>, a piece of the bag) / <c>sellworn:&lt;gearId&gt;</c> (<see cref="BazaarSellWorn"/>, a worn piece) / <c>sellwear:&lt;gearId&gt;</c>
     ///   (<see cref="BazaarSellWear"/>, the same with the Equip tick on: the best piece of the bag takes its place): sold at a bazaar only, as solo sells it.</item>
@@ -539,7 +537,7 @@ public sealed class RogueSession
     /// </list>
     /// A pick the shelves/pack/state does not know, or one refused (too little gold, not on the shelves), changes nothing — exactly as the solo bazaar refuses it.
     /// </summary>
-    public const string BazaarBuy = "buy:", BazaarReroll = "reroll", BazaarBuyGear = "buygear:", BazaarBuyPotion = "buypotion", BazaarBuyManaPotion = "buymana",
+    public const string BazaarBuy = "buy:", BazaarReroll = "reroll", BazaarBuyGear = "buygear:", PotionBuy = "fillbottle", PotionDrink = "drink",
         BazaarSellSpell = "sellspell:", BazaarSellGear = "sellgear:", BazaarCombine = "combine:", BazaarSellWorn = "sellworn:", BazaarSellWear = "sellwear:";
 
     /// <summary>[task 7.8] What solo's bazaar has too: <c>weargear:&lt;gearId&gt;</c> buys a piece with the Equip tick on, <c>swapgear:&lt;gearId&gt;</c> buys it, puts it on and sells the piece it replaces
@@ -550,7 +548,7 @@ public sealed class RogueSession
     /// <summary>[F3/G9] Campfire Rest/Strengthen actions, carried (like <see cref="BazaarReroll"/>) on the per-player <see cref="RogueChoiceKind.Bazaar"/> action channel — no NetMessage schema change.
     /// The player chooses one at a campfire (mirroring solo's <c>RunEventPage.ShowCampfire</c>): <see cref="CampfireRest"/> heals, <see cref="CampfireStrengthen"/> gains two elites' XP (its
     /// level-ups offer their card picks). Gated to a campfire node, one choice per player; the chosen effect reconstructs identically on every computer.</summary>
-    public const string CampfireRest = "rest", CampfireStrengthen = "strengthen";
+    public const string CampfireRest = "rest", CampfireStrengthen = "strengthen", CampfireFill = "fill";
 
     /// <summary>[F2/V9] The gear-action prefix a <see cref="RogueChoiceKind.Gear"/> pick carries so the ONE kind covers the chest/dungeon reward take (a bare gear id → the bag), the backpack
     /// equip/unequip write-back ("equip:&lt;gearId&gt;" wears a bag piece, "unequip:&lt;gearId&gt;" takes a worn piece off into the bag), and [F3/G19] "takeon:&lt;gearId&gt;" which takes an OFFERED
@@ -845,13 +843,23 @@ public sealed class RogueSession
             }
             return;
         }
-        // [F3/G9] Campfire: the player chooses Rest OR Strengthen (mirrors solo RunEventPage.ShowCampfire). One choice per player; the chosen effect travels and reconstructs identically.
-        if (picked == CampfireRest || picked == CampfireStrengthen)
+        // [user 2026-12-22] The purple potion: anywhere between fights (a choice made in one waits for its end, see PickReward).
+        if (picked == PotionDrink)
         {
-            if (_atNode is not { } cf || _atKind != EventKind.Campfire || !_campfireChosen.Add(playerId)) return;
-            NoteTaken(playerId, picked == CampfireRest ? "rest" : "strengthen");
+            if (Phase == RoguePhase.Over || RunPotion.WhyNot(m.Run, _pack) is not null) return;
+            m.Run = RunPotion.Drink(m.Run, _pack);
+            _said[playerId] = RunWords.PotionDrunk(m.Run);
+            return;
+        }
+        // [F3/G9] Campfire: the player chooses Rest, Fill potion OR Strengthen (mirrors solo RunEventPage.ShowCampfire). One choice per player; the chosen effect travels and reconstructs identically.
+        if (picked is CampfireRest or CampfireStrengthen or CampfireFill)
+        {
+            if (_atNode is not { } cf || _atKind != EventKind.Campfire || picked == CampfireFill && RunPotion.WhyNotFill(m.Run) is not null || !_campfireChosen.Add(playerId)) return;
+            NoteTaken(playerId, picked);
             if (picked == CampfireRest)
                 m.Run = RunEvents.Rest(m.Run, cf).Run;                                // heal 60% of max (RunEvents.RestHeal), node finished
+            else if (picked == CampfireFill)
+                m.Run = RunPotion.FillAtFire(m.Run, cf).Run;
             else
             {
                 var step = RunEvents.Strengthen(m.Run, cf, Runs.EliteXp(cf.Level), PoolLevelUps);    // two elites' XP; levels reached offer card picks
@@ -883,25 +891,13 @@ public sealed class RogueSession
             if (!deal.Ok) return;
             m.Run = deal.Run;
             shop.Rerolls++;
-            shop.Stock = Bazaar.Stock(m.Run, node, _pack, shop.Rerolls, potionBought: shop.PotionBought, manaPotionBought: shop.ManaPotionBought);   // [F3/G3] a bought potion does not restock on reroll
+            shop.Stock = Bazaar.Stock(m.Run, node, _pack, shop.Rerolls);
         }
-        else if (picked == BazaarBuyPotion)
+        else if (picked == PotionBuy)
         {
-            var deal = Bazaar.BuyPotion(m.Run, shop.Stock);
-            Say(deal, RunWords.PotionDrunk);
-            if (!deal.Ok) return;
-            m.Run = deal.Run;
-            shop.PotionBought = true;
-            if (deal.Stock is { } left) shop.Stock = left;
-        }
-        else if (picked == BazaarBuyManaPotion)
-        {
-            var deal = Bazaar.BuyManaPotion(m.Run, shop.Stock);
-            Say(deal, RunWords.ManaPotionDrunk);
-            if (!deal.Ok) return;
-            m.Run = deal.Run;
-            shop.ManaPotionBought = true;
-            if (deal.Stock is { } left) shop.Stock = left;
+            var deal = RunPotion.Buy(m.Run);
+            Say(deal, RunWords.BottleFilled(deal.Run));
+            if (deal.Ok) m.Run = deal.Run;
         }
         else if (picked.StartsWith(BazaarBuyGear, StringComparison.Ordinal))
         {
@@ -1007,7 +1003,7 @@ public sealed class RogueSession
         if (deck is not { Id.Length: > 0, Cards: not null, SideCards: not null } || !DuelSetup.IsMainSchool(deck.School)
             || !string.Equals(deck.School, run.School, StringComparison.OrdinalIgnoreCase) || DeckRules.CleanName(deck.Name) is not { } name)
             return false;
-        // A deck over its room (a start deck of 64, a deck piece taken off) can still be made smaller: then every card of it is one the deck has already.
+        // A deck over its room (a deck piece taken off) can still be made smaller: then every card of it is one the deck has already.
         if (run.Deck is { } held && new[] { false, true }.All(t => DeckRules.Pile(deck, t).All(c => c is { SpellId: not null, Copies: >= 1 } && _pack.AnySpell(c.SpellId) is not null)
                 && DeckRules.Pile(deck, t).GroupBy(c => c.SpellId).All(c => c.Sum(x => (long)x.Copies) <= DeckRules.Copies(held, c.Key, t)))) return true;
         var limits = RunGear.Limits(run, _pack);
@@ -1093,6 +1089,12 @@ public sealed class RogueSession
     internal void GiveGoldForTest(int playerId, int gold)
     {
         if (_party.FirstOrDefault(m => m.Id == playerId) is { } m) m.Run = m.Run with { Gold = m.Run.Gold + gold };
+    }
+
+    /// <summary>TEST SEAM (internal): sets a player's health, so a test can prove a drink without losing it in a fight first. Changes nothing a run plays by.</summary>
+    internal void WoundForTest(int playerId, int health)
+    {
+        if (_party.FirstOrDefault(m => m.Id == playerId) is { } m) m.Run = m.Run with { Health = health };
     }
 
     /// <summary>TEST SEAM (internal): adds copies of a card to a player's collection, so a sell/combine test can prove a per-player deal without walking the fights to earn the copies. Changes nothing a run plays by.</summary>

@@ -477,7 +477,8 @@ internal sealed partial class MainWindow
         if (at >= offers.Count) { done(); return; }
         _mAgain = () => MultiRewards(offers, at, done);
         var pack = MultiPack;
-        var page = new RewardPickPage(offers[at], _mRun!.Level, _mRun, pack, Runs.DefaultDestination(_settings.AddWonCardsToDeck));
+        RewardPickPage? page = null;
+        page = new RewardPickPage(offers[at], _mRun!.Level, _mRun, pack, Runs.DefaultDestination(_settings.AddWonCardsToDeck), () => { _mRun = RunPotion.Drink(_mRun!, pack); page!.ShowRun(_mRun); });
         page.Taken += cards =>
         {
             _mRun = Runs.GainCards(_mRun!, cards, pack, page.Destination);
@@ -553,8 +554,8 @@ internal sealed partial class MainWindow
         var view = _mView!;
         if (view.Rewards.Count <= _mRewardIdx) return false;
         var offer = view.Rewards[_mRewardIdx];
-        if (_mRewardShown is not null && ReferenceEquals(_mRewardShown, offer) && Content is RewardPickPage) return true;
-        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, Runs.DefaultDestination(_settings.AddWonCardsToDeck));
+        if (_mRewardShown is not null && ReferenceEquals(_mRewardShown, offer) && Content is RewardPickPage shown) { shown.ShowRun(view.Me); return true; }
+        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, Runs.DefaultDestination(_settings.AddWonCardsToDeck), () => _lobby!.DrinkPotion());
         page.Taken += cards =>
         {
             SendCoopPick(offer, page, cards);
@@ -633,13 +634,13 @@ internal sealed partial class MainWindow
         if (ShowCoopReward(() => ShowCoopStep(options))) return;      // the road is not voted until every offer of the last node is taken (the start pack too)
         // [F2/V9] The backpack opens as in a solo run (deck, gear, stats), reading the wizard's own run; only the road is shared. Putting a piece on or taking it off travels through the lobby; the deck is read-only here.
         var map = new RunMapPage(view.Me, _settings.Speed, MultiPack, _settings.AddWonCardsToDeck, false, _settings.EquipNewGear, () => RogueScreens.Party(_mView!, MyId, 262),
-            new PartyBackpack(id => _lobby!.EquipGear(id), id => _lobby!.UnequipGear(id), id => _lobby!.SellGear(id), (was, now) => _lobby!.EditRun(was, now))) { Online = RunWords.OnlineSave(coop: true, _lobby is HostLobby) };
+            new PartyBackpack(id => _lobby!.EquipGear(id), id => _lobby!.UnequipGear(id), id => _lobby!.SellGear(id), (was, now) => _lobby!.EditRun(was, now), () => _lobby!.DrinkPotion())) { Online = RunWords.OnlineSave(coop: true, _lobby is HostLobby) };
         map.NodeChosen += node =>
         {
             if (Runs.WhyNoFight(_mView!.Me, node, MultiPack) is {} why) { Sketch.Ask(this, "Empty deck", why); return; }
             _lobby!.VotePath(node.Id);
             // [F2/V4] Back returns to the map, so the vote can be changed until the party's road is taken; the new vote travels the same way.
-            ShowMulti(() => RogueScreens.CoopWait(_mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to change your vote.", () => ShowCoopStep(options)));
+            ShowMulti(() => RogueScreens.CoopWait(_mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to change your vote.", () => ShowCoopStep(options), () => _lobby!.DrinkPotion(), MultiPack));
         };
         map.ShowVotes(view, MyId);          // [P1] a vote already in (a friend was quicker) is on the map at once
         map.Closed += LeaveMultiRun;

@@ -62,7 +62,7 @@ public static class Runs
     }
 
     /// <summary>[task 7.8] The most any run's deck may hold with these cards: what the biggest deck piece allows (a deck keeps its cards when the piece comes off), or the biggest start deck, which has 64 cards from
-    /// floor 3 on, more than any piece allows. Never less than a run from before <see cref="Run.GrowingDeck"/> may have.</summary>
+    /// floor 3 on. Never less than a run from before <see cref="Run.GrowingDeck"/> may have.</summary>
     public static DeckLimits MostInDeck(ContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
@@ -91,7 +91,7 @@ public static class Runs
         return run.Map.Nodes.Any(n => n.Kind == EventKind.Boss && run.Done.Contains(n.Id));
     }
 
-    /// <summary>[user 2026-12-18] The run at the start of the next floor, after its boss was beaten: the wizard keeps the level, experience, gold, cards, deck and gear, is healed to full and has all the mana, on the new floor's
+    /// <summary>[user 2026-12-18] The run at the start of the next floor, after its boss was beaten: the wizard keeps the level, experience, gold, cards, deck and gear, is healed to full, has all the mana and one more bottle (<see cref="RunPotion"/>), on the new floor's
     /// map (made from the run's seed, as a run started there would have it). The score and the stashed gold begin at 0 again: the cleared floor has paid them (<see cref="Players.RunRecord"/>). It rolls
     /// nothing of its own. null when the floor is not cleared, and after the last floor.</summary>
     public static Run? NextFloor(Run run)
@@ -103,6 +103,7 @@ public static class Runs
             Arc = arc.Number, Map = MapMaker.Make(run.Seed, arc), At = null, Done = Array.Empty<int>(), FightTries = new Dictionary<int, int>(),
             Health = WizardLevels.Exact(run.School, run.Level).Health + run.GearHealth, Mana = null, Score = new(), Stashed = 0, FloorsBefore = run.FloorsBefore + 1,
         };
+        next = RunPotion.WithOneMore(next);
         return run.PvPRooms ? RunContest.WithPvPRooms(next) : next;          // [task 7.2] a competitive run meets its PvP rounds on every floor
     }
 

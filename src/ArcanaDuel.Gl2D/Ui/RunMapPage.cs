@@ -187,9 +187,11 @@ internal sealed class RunMapPage : ScreenPage
         me.Children.Add(name);
         stack.Children.Add(me);
         stack.Children.Add(RunParts.Words($"Level {_run.Level}", 20, Sketch.Letters, 2));
-        stack.Children.Add(RunParts.Words($"Health {_run.Health} of {RunParts.MaxHealth(_run)}", 18, Palette.Paper, 2));
-        if (!_run.ManaOff) stack.Children.Add(RunParts.Words(RunParts.Mana(_run, _pack), 18, Palette.Paper, 2));
-        stack.Children.Add(RunParts.Words($"{_run.Gold} gold", 18, Palette.Paper, 2));
+        var lines = new StackPanel();
+        lines.Children.Add(RunParts.Words($"Health {_run.Health} of {RunParts.MaxHealth(_run)}", 18, Palette.Paper, 2));
+        if (!_run.ManaOff) lines.Children.Add(RunParts.Words(RunParts.Mana(_run, _pack), 18, Palette.Paper, 2));
+        lines.Children.Add(RunParts.Words($"{_run.Gold} gold", 18, Palette.Paper, 2));
+        stack.Children.Add(RunParts.Beside(lines, PotionButton = RunParts.Potion(_run, _pack, DrinkPotion)));
         stack.Children.Add(RunParts.Words($"{_run.Collection.Values.Sum()} cards in your collection", 16, PageParts.Quiet, 14));
 
         BackpackButton = PageParts.Button("Backpack", OpenBackpack, primary: true);
@@ -296,6 +298,17 @@ internal sealed class RunMapPage : ScreenPage
     {
         _side.Child = Side();
         OwnerHost?.InvalidateLayout();
+    }
+
+    internal ActionButton? PotionButton { get; private set; }
+
+    /// <summary>[user 2026-12-22] A click on the bottles. In a run with others it travels, and the newer run comes back (<see cref="SyncRun"/>).</summary>
+    internal void DrinkPotion()
+    {
+        if (_party?.Drink is { } travels) { travels(); return; }
+        SyncRun(RunPotion.Drink(_run, _pack ?? SampleContent.StarterPack));
+        ReloadSide();
+        RunChanged?.Invoke(_run);
     }
 
     internal bool BackpackOpen => _popup is not null;

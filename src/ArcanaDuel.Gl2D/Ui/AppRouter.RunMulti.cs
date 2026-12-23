@@ -461,7 +461,8 @@ public sealed partial class AppRouter
         if (at >= offers.Count) { done(); return; }
         mAgain = () => MultiRewards(offers, at, done);
         var pack = MultiPack;
-        var page = new RewardPickPage(offers[at], mRun!.Level, mRun, pack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        RewardPickPage? page = null;
+        page = new RewardPickPage(offers[at], mRun!.Level, mRun, pack, Runs.DefaultDestination(settings.AddWonCardsToDeck), () => { mRun = RunPotion.Drink(mRun!, pack); page!.ShowRun(mRun); });
         page.Taken += cards =>
         {
             mRun = Runs.GainCards(mRun!, cards, pack, page.Destination);
@@ -563,7 +564,7 @@ public sealed partial class AppRouter
     {
         var view = mView!;
         if (PendingCoopReward(view) is not { } offer) { mRewardPage = null; next(); return; }
-        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        var page = new RewardPickPage(offer, view.Me.Level, view.Me, MultiPack, Runs.DefaultDestination(settings.AddWonCardsToDeck), () => lobby!.DrinkPotion());
         page.Taken += cards =>
         {
             TakeCoopOffer(offer, page, cards);
@@ -595,7 +596,7 @@ public sealed partial class AppRouter
     {
         if (PendingCoopReward(mView!) is not null)
         {
-            if (mRewardPage is null || !ReferenceEquals(current, mRewardPage)) ShowCoopRewards(ShowCoopFloor);
+            if (mRewardPage is null || !ReferenceEquals(current, mRewardPage)) ShowCoopRewards(ShowCoopFloor); else mRewardPage.ShowRun(mView!.Me);
             return;
         }
         ShowMulti(CoopFloorPage);
@@ -617,7 +618,7 @@ public sealed partial class AppRouter
     {
         if (mView!.OpenChoice is null && PendingCoopReward(mView!) is not null)          // the room's own choice first, then the card picks of its levels, as in a solo run
         {
-            if (mRewardPage is null || !ReferenceEquals(current, mRewardPage)) ShowCoopRewards(() => ShowMulti(CoopNodePage));
+            if (mRewardPage is null || !ReferenceEquals(current, mRewardPage)) ShowCoopRewards(() => ShowMulti(CoopNodePage)); else mRewardPage.ShowRun(mView!.Me);
             return;
         }
         ShowMulti(CoopNodePage);
@@ -629,14 +630,14 @@ public sealed partial class AppRouter
     {
         var view = mView!;
         // [F2/V9] The backpack opens on the wizard of the view (deck, gear, stats) as in a solo run; only the road is shared. A piece put on or taken off travels (Lobby.EquipGear / UnequipGear) and applies on every computer.
-        var party = new BackpackPopup.Party(id => lobby!.EquipGear(id), id => lobby!.UnequipGear(id), id => lobby!.SellGear(id), (was, now) => lobby!.EditRun(was, now));
+        var party = new BackpackPopup.Party(id => lobby!.EquipGear(id), id => lobby!.UnequipGear(id), id => lobby!.SellGear(id), (was, now) => lobby!.EditRun(was, now), () => lobby!.DrinkPotion());
         var map = new RunMapPage(view.Me, settings.Speed, MultiPack, settings.AddWonCardsToDeck, false, settings.EquipNewGear, () => RogueScreens.Party(mView!, MyId, 262), party) { Online = RunWords.OnlineSave(coop: true, lobby is HostLobby) };
         map.NodeChosen += node =>
         {
             if (Runs.WhyNoFight(mView!.Me, node, MultiPack) is {} why) { Sketch.Ask(root, "Empty deck", why); return; }
             lobby!.VotePath(node.Id);
             // [F2/V4] Back returns to the map so the vote can change: the new vote travels like the first (Play keeps only a player's newest vote until the road is taken).
-            ShowMulti(() => RogueScreens.CoopWait(mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to pick another road.", back: () => ShowCoopStep(options)));
+            ShowMulti(() => RogueScreens.CoopWait(mView!, MyId, "Your vote is in", "Waiting for the rest of the party. The road with the most votes is taken. Press Back to pick another road.", back: () => ShowCoopStep(options), () => lobby!.DrinkPotion(), MultiPack));
         };
         map.ShowVotes(view, MyId);          // [P1] a vote already in (a friend was quicker) is on the map at once
         map.Closed += LeaveMultiRun;

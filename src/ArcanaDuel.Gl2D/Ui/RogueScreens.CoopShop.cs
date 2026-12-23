@@ -38,21 +38,11 @@ internal static partial class RogueScreens
         var me = view.Me;
         stack.Children.Add(RunParts.Words(view.Said, 17, PageParts.Quiet, 4));          // [task 7.8] what the last deal here was
         var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-        // [F3/G3] The potion: its price is the shelf's, it is gone once the view says it was bought (a reroll does not restock it).
-        if (shop.Potion is int potion && !view.PotionBought)
-        {
-            var drink = key("BuyPotion", PageParts.Button(RunWords.PotionButton(potion), lobby.BuyPotion));
-            drink.Margin = new Thickness(0, 0, 10, 6);
-            drink.SetReason(me.Gold >= potion ? null : $"The health potion costs {potion} gold.");
-            bar.Children.Add(drink);
-        }
-        if (shop.ManaPotion is int manaPotion && !view.ManaPotionBought)
-        {
-            var drinkMana = key("BuyManaPotion", PageParts.Button(RunWords.ManaPotionButton(manaPotion), lobby.BuyManaPotion));
-            drinkMana.Margin = new Thickness(0, 0, 10, 6);
-            drinkMana.SetReason(me.Gold >= manaPotion ? null : $"The mana potion costs {manaPotion} gold.");
-            bar.Children.Add(drinkMana);
-        }
+        // [user 2026-12-22] An empty bottle of the purple potion, filled for gold: as often as there are empty ones.
+        var fill = key("BazaarFill", PageParts.Button(RunWords.FillButton(RunPotion.FillPrice(me.Level)), lobby.FillBottle));
+        fill.Margin = new Thickness(0, 0, 10, 6);
+        fill.SetReason(RunWords.WhyNotBuy(me));
+        bar.Children.Add(fill);
         // [F3/G5] A reroll costs 20 gold more each time; the count is the view's own (Play counts the rerolls that really happened).
         int rerollPrice = Bazaar.RerollPrice(view.Rerolls);
         var reroll = key("RerollShelves", PageParts.Button($"Reroll the shelves ({rerollPrice} gold)", lobby.RerollShop));
@@ -243,7 +233,7 @@ internal static partial class RogueScreens
         return panel;
     }
 
-    /// <summary>[F3/G9] The campfire of a co-op node: Rest or Strengthen, one choice a visit (<see cref="Lobby.Campfire"/>), and the combine board. Nothing rests by itself.</summary>
+    /// <summary>[F3/G9] The campfire of a co-op node: Rest, Fill potion or Strengthen, one choice a visit (<see cref="Lobby.Campfire"/>, <see cref="Lobby.CampfireFill"/>), and the combine board. Nothing rests by itself.</summary>
     private static void CoopCampfire(RogueView view, Lobby lobby, ContentPack pack, CoopNodeState state, Action? redraw, StackPanel stack, Func<string, ActionButton, ActionButton> key)
     {
         var me = view.Me;
@@ -255,36 +245,44 @@ internal static partial class RogueScreens
             numbers = RunWords.RestGives(me, rest.Run, pack);
             reach = RunWords.StrengthenGives(me, node, RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn);
         }
-        ActionButton Choice(string id, string text, bool strengthen, bool primary)
+        ActionButton Choice(string id, string text, string name, Action choose, bool primary, string? whyNot = null)
         {
-            string name = strengthen ? "strengthen" : "rest";
             var b = key(id, RunParts.Big(chosen == name ? "Taken" : text, () =>
             {
                 state.Chosen["campfire"] = name;
-                lobby.Campfire(strengthen);
+                choose();
                 redraw?.Invoke();
             }, primary));
             b.Margin = new Thickness(0);
             b.HorizontalAlignment = HorizontalAlignment.Left;
-            b.SetReason(chosen is null ? null : chosen == name ? "You chose this one." : "You already chose at this fire.");
+            b.SetReason(chosen is null ? whyNot : chosen == name ? "You chose this one." : "You already chose at this fire.");
             return b;
         }
         Element Option(string name, string does, string figures, ActionButton button)
         {
             var inner = new StackPanel();
-            inner.Children.Add(PageParts.Text(name, 26, Palette.Paper, 6, bold: true));
-            inner.Children.Add(RunParts.Words(does, 19, Palette.Paper, 8));
-            inner.Children.Add(RunParts.Words(figures, 21, Palette.Gold, 12));
+            inner.Children.Add(PageParts.Text(name, 24, Palette.Paper, 4, bold: true));
+            inner.Children.Add(RunParts.Words(does, 17, Palette.Paper, 6));
+            inner.Children.Add(RunParts.Words(figures, 18, Palette.Gold, 8));
             inner.Children.Add(button);
             return new StickerBorder
             {
-                Child = inner, Padding = new Thickness(18, 14, 18, 16), Margin = new Thickness(0, 0, 14, 8), CornerRadius = new CornerRadius(12),
+                Child = inner, Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 10, 8), CornerRadius = new CornerRadius(12),
                 Background = GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = GlTheme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
             };
         }
-        var options = new WrapPanel();
-        options.Children.Add(Option("Rest", RunWords.RestLead(me), numbers, Choice("CampRest", "Rest", strengthen: false, primary: true)));
-        options.Children.Add(Option("Strengthen", RunWords.StrengthenLead, reach, Choice("CampStrengthen", "Strengthen", strengthen: true, primary: false)));
+        // Side by side, as alone: under each other the last one would lie below the edge of a small window.
+        var options = new Grid();
+        options.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        void Fire(Element board)
+        {
+            Grid.SetColumn(board, options.ColumnDefinitions.Count);
+            options.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
+            options.Children.Add(board);
+        }
+        Fire(Option("Rest", RunWords.RestLead(me), numbers, Choice("CampRest", "Rest", "rest", () => lobby.Campfire(false), primary: true)));
+        Fire(Option("Fill potion", RunWords.FillLead(me), chosen is null ? RunWords.FillGives(me) : "", Choice("CampFill", "Fill potion", "fill", lobby.CampfireFill, primary: false, RunPotion.WhyNotFill(me))));
+        Fire(Option("Strengthen", RunWords.StrengthenLead, reach, Choice("CampStrengthen", "Strengthen", "strengthen", () => lobby.Campfire(true), primary: false)));
         stack.Children.Add(options);
         stack.Children.Add(RunParts.Board(CombineBoard(view, lobby, pack, state, redraw, key), new Thickness(0, 6, 0, 0)));      // combining is free and does not use up the fire's choice
     }

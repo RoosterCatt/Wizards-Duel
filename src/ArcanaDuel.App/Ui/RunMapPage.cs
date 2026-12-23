@@ -186,9 +186,11 @@ internal sealed class RunMapPage : Grid
         me.Children.Add(PageParts.Text($"{Palette.SchoolName(_run.School)} wizard", 22, Palette.Paper, bold: true).With(t => t.VerticalAlignment = VerticalAlignment.Center));
         stack.Children.Add(me);
         stack.Children.Add(RunParts.Words($"Level {_run.Level}", 20, Sketch.Letters, 2));
-        stack.Children.Add(RunParts.Words($"Health {_run.Health} of {RunParts.MaxHealth(_run)}", 18, Palette.Paper, 2));
-        if (!_run.ManaOff) stack.Children.Add(RunParts.Words(RunParts.Mana(_run, _pack), 18, Palette.Paper, 2));
-        stack.Children.Add(RunParts.Words($"{_run.Gold} gold", 18, Palette.Paper, 2));
+        var lines = new StackPanel();
+        lines.Children.Add(RunParts.Words($"Health {_run.Health} of {RunParts.MaxHealth(_run)}", 18, Palette.Paper, 2));
+        if (!_run.ManaOff) lines.Children.Add(RunParts.Words(RunParts.Mana(_run, _pack), 18, Palette.Paper, 2));
+        lines.Children.Add(RunParts.Words($"{_run.Gold} gold", 18, Palette.Paper, 2));
+        stack.Children.Add(RunParts.Beside(lines, RunParts.Potion(_run, _pack, DrinkPotion)));
         stack.Children.Add(RunParts.Words($"{_run.Collection.Values.Sum()} cards in your collection", 16, PageParts.Quiet, 14));
 
         var pack = PageParts.Button("Backpack", "Backpack", OpenBackpack, primary: true);
@@ -268,6 +270,14 @@ internal sealed class RunMapPage : Grid
     {
         if (_popup is not null || !_next.Contains(nodeId)) return;
         NodeChosen?.Invoke(_run.Map.Nodes.First(n => n.Id == nodeId));
+    }
+
+    /// <summary>[user 2026-12-22] A click on the bottles. In a run with others it travels, and the newer run comes back (<see cref="ShowRun"/>).</summary>
+    internal void DrinkPotion()
+    {
+        if (_party?.Drink is { } travels) { travels(); return; }
+        ShowRun(RunPotion.Drink(_run, _pack ?? SampleContent.StarterPack));
+        RunChanged?.Invoke(_run);
     }
 
     internal bool BackpackOpen => _popup is not null;

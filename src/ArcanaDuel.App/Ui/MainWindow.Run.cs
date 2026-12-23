@@ -334,7 +334,8 @@ internal sealed partial class MainWindow
     private void ShowRewards(IReadOnlyList<RewardOffer> offers, int at)
     {
         if (at >= offers.Count) { FinishStep(); return; }
-        var page = new RewardPickPage(offers[at], _run!.Level, _run, RunPack, Runs.DefaultDestination(_settings.AddWonCardsToDeck));
+        RewardPickPage? page = null;
+        page = new RewardPickPage(offers[at], _run!.Level, _run, RunPack, Runs.DefaultDestination(_settings.AddWonCardsToDeck), () => { _run = RunPotion.Drink(_run!, RunPack); page!.ShowRun(_run); });
         page.Taken += cards =>
         {
             _run = Runs.GainCards(_run!, cards, RunPack, page.Destination);      // U36: the 3-way destination chosen on the page (starts as the "Add won cards to my deck" setting says)

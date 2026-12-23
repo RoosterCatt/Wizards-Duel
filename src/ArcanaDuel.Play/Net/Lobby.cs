@@ -527,10 +527,10 @@ public abstract class Lobby : IDisposable
     public void PutInStash(int gold) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarStash + gold.ToString(System.Globalization.CultureInfo.InvariantCulture));
     public void TakeBackStash() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarStashBack);
     public void BuyGear(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyGear + gearId);
-    /// <summary>[user 2026-12-22] Buy this visit's mana potion, the same way.</summary>
-    public void BuyManaPotion() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyManaPotion);
-    /// <summary>[F3/G3] Buy this visit's full-heal potion off the local player's bazaar shelf (does not restock on reroll).</summary>
-    public void BuyPotion() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyPotion);
+    /// <summary>[user 2026-12-22] The purple potion (<see cref="RunPotion"/>): drink a bottle between fights, have one filled at a bazaar, fill one at a campfire.</summary>
+    public void DrinkPotion() => PickReward(RogueChoiceKind.Bazaar, RogueSession.PotionDrink);
+    public void FillBottle() => PickReward(RogueChoiceKind.Bazaar, RogueSession.PotionBuy);
+    public void CampfireFill() => PickReward(RogueChoiceKind.Bazaar, RogueSession.CampfireFill);
     /// <summary>[F3/G6, task 7.1] Sell one copy of a spell of the local player out of the pile of the open tab (<see cref="SellTab.Collection"/>, Treasure or MainDeck; the screen asks first for the deck); at a bazaar only.</summary>
     public void SellSpell(string spellId, SellTab from) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + from + ":" + spellId);
     /// <summary>[Task 7.1] Sell a gear piece the local player wears: it comes off and is gone (the screen asks first); at a bazaar only. <paramref name="equip"/>: the best piece of the bag takes its place.</summary>

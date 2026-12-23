@@ -205,8 +205,37 @@ internal static class RunParts
         };
     }
 
+    /// <summary>[user 2026-12-22] The bottles of the purple potion as one button, full ones first: a click drinks one (<see cref="RunPotion"/>). Dark when a click would do nothing; under the mouse it says why.</summary>
+    public static ActionButton Potion(Run run, ContentPack? pack, Action drink, double width = 56)
+    {
+        var cards = pack ?? SampleContent.StarterPack;
+        var picture = new CardPicture { Width = width, Height = width * Doodles.FrameHeight / Doodles.FrameWidth };
+        picture.Set(Doodles.For($"rogue.potion.{run.FullBottles}of{run.Bottles}", Palette.SchoolColour(run.School)));
+        var b = new ActionButton("") { Content = picture, Padding = new Thickness(3, 0, 3, 0), Margin = new Thickness(0), IsEnabled = RunPotion.WhyNot(run, cards) is null, ToolTip = RunWords.PotionTip(run, cards) };
+        b.Picked = b.IsEnabled;
+        ToolTipService.SetShowOnDisabled(b, true);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(b, "Potion");
+        System.Windows.Automation.AutomationProperties.SetName(b, RunWords.PotionTip(run, cards));
+        b.Click += (_, _) => drink();
+        return b;
+    }
+
+    /// <summary>Health and mana with the bottles on their right; the block gets no higher for them.</summary>
+    public static UIElement Beside(UIElement lines, ActionButton? potion)
+    {
+        if (potion is null) return lines;
+        var both = new Grid();
+        both.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        both.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        both.Children.Add(lines);
+        Grid.SetColumn(potion, 1);
+        (potion.HorizontalAlignment, potion.VerticalAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Bottom);
+        both.Children.Add(potion);
+        return both;
+    }
+
     /// <summary>The wizard's standing as a block: level, a health bar, health, mana (<see cref="RunWords"/>) and gold.</summary>
-    public static StackPanel Wizard(Run run, double width, string mana)
+    public static StackPanel Wizard(Run run, double width, string mana, ActionButton? potion = null)
     {
         int max = MaxHealth(run);
         var stack = new StackPanel { Width = width, HorizontalAlignment = HorizontalAlignment.Center };
@@ -220,22 +249,24 @@ internal static class RunParts
             Width = Math.Max(0, (width - 3) * Math.Clamp(max <= 0 ? 0 : (double)run.Health / max, 0, 1)),
         });
         stack.Children.Add(bar);
-        stack.Children.Add(PageParts.Text($"Health {run.Health} of {max}", 19, Palette.Paper, 2));
-        if (mana.Length > 0) stack.Children.Add(PageParts.Text(mana, 19, Palette.Paper, 2));
-        stack.Children.Add(PageParts.Text($"{run.Gold} gold", 21, Palette.Gold, 0, bold: true));
+        var lines = new StackPanel();
+        lines.Children.Add(PageParts.Text($"Health {run.Health} of {max}", 19, Palette.Paper, 2));
+        if (mana.Length > 0) lines.Children.Add(PageParts.Text(mana, 19, Palette.Paper, 2));
+        lines.Children.Add(PageParts.Text($"{run.Gold} gold", 21, Palette.Gold, 0, bold: true));
+        stack.Children.Add(Beside(lines, potion));
         return stack;
     }
 
     /// <summary>The usual event board: the event's drawing large on the left with the wizard under it, and on the right the <paramref name="title"/>, a <paramref name="lead"/> line,
     /// the <paramref name="content"/> (in the middle) and the <paramref name="actions"/> (at the bottom).</summary>
-    public static Viewbox Standard(Run? run, ContentPack? pack, EventKind kind, string title, string? lead, UIElement content, UIElement? actions = null, string? school = null, bool dim = false, VerticalAlignment place = VerticalAlignment.Center)
+    public static Viewbox Standard(Run? run, ContentPack? pack, EventKind kind, string title, string? lead, UIElement content, UIElement? actions = null, string? school = null, bool dim = false, VerticalAlignment place = VerticalAlignment.Center, ActionButton? potion = null)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(390) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 28, 0) };
         left.Children.Add(Picture(kind, run?.School ?? school ?? "fire", 360, dim).With(p => { p.HorizontalAlignment = HorizontalAlignment.Center; p.Margin = new Thickness(0, 0, 0, 20); }));
-        if (run is not null) left.Children.Add(Wizard(run, 330, Mana(run, pack)));
+        if (run is not null) left.Children.Add(Wizard(run, 330, Mana(run, pack), potion));
         grid.Children.Add(left);
 
         var right = new Grid();

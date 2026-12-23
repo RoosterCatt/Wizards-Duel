@@ -103,30 +103,6 @@ public sealed class RunManaScreensGlTests
         Assert.Contains(Words(well), t => t.StartsWith("You are not hurt", StringComparison.Ordinal));
     });
 
-    [Fact]
-    public void The_mana_potion_can_be_bought_when_only_mana_is_missing_and_the_health_potion_stays() => Quiet(() =>
-    {
-        var run = Tired(7);
-        run = run with { Health = RunGear.MaxHealth(run) };
-        var page = new RunEventPage(run, At(EventKind.Bazaar, 50), Pack);
-        Lay(page);
-        Press(page, "BazaarManaPotion");
-        Assert.Null(page.Run.Mana);
-        Assert.Equal(run.Gold - Bazaar.ManaPotionPrice(run.Level), page.Run.Gold);
-        Lay(page);
-        Assert.Contains(RunWords.ManaPotionDrunk, Words(page));
-        Assert.False(page.Button("BazaarManaPotion") is not null, "one a visit");
-        Assert.True(page.Button("BazaarPotion") is not null, "the health potion is still there");
-        Press(page, "BazaarReroll");
-        Lay(page);
-        Assert.False(page.Button("BazaarManaPotion") is not null, "a reroll brings none back");
-        // CONTROL: too little gold and it is refused.
-        page = new RunEventPage(run with { Gold = Bazaar.ManaPotionPrice(run.Level) - 1 }, At(EventKind.Bazaar, 50), Pack);
-        Lay(page);
-        Press(page, "BazaarManaPotion");
-        Assert.Equal(7, page.Run.Mana);
-    });
-
     /// <summary>[user 2026-12-22] A run that started with "Mana" off says nothing of mana, anywhere.</summary>
     [Fact]
     public void A_run_without_mana_never_speaks_of_it() => Quiet(() =>

@@ -24,7 +24,7 @@ internal sealed class BackpackPopup : Border
 {
     /// <summary>[F2/V9] The backpack of a co-op party run: the run is the party's (read from <c>RogueView.Me</c>), so a change of the gear must TRAVEL (<c>Lobby.EquipGear</c> / <c>Lobby.UnequipGear</c>) to stay;
     /// these are called after a piece is put on or taken off here. So do a sale and "Clear".</summary>
-    internal sealed record Party(Action<string> Equip, Action<string> TakeOff, Action<string>? Sell = null, Action<RogueRun, RogueRun>? Clear = null);
+    internal sealed record Party(Action<string> Equip, Action<string> TakeOff, Action<string>? Sell = null, Action<RogueRun, RogueRun>? Clear = null, Action? Drink = null);
 
     public enum Tab { Gear, Stats, Deck, Settings, Save }
 

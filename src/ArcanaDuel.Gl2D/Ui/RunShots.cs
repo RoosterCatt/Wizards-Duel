@@ -39,7 +39,7 @@ internal static class RunShots
         var mid = fresh;
         for (int i = 0; i < 4; i++) mid = RunEvents.Finished(mid, Runs.NextNodes(mid)[0]);
         var cards = pack.Spells.Where(s => s.GoesInDecks && s.Level is >= 1 and <= 12 && s.SchoolId == "fire").Take(7).ToArray();
-        mid = Runs.WithCards(mid with { Level = 12, Health = WizardLevels.Exact("fire", 12).Health - 140, Mana = 21, Gold = 185 }, cards);
+        mid = Runs.WithCards(mid with { Level = 12, Health = WizardLevels.Exact("fire", 12).Health - 140, Mana = 21, Gold = 185, Bottles = 3, FullBottles = 2 }, cards);
 
         yield return ("run-start", new RunStartPage(2, "fire"));
         yield return ("run-start-new-player", new RunStartPage(0, null));
@@ -147,8 +147,8 @@ internal static class RunShots
         inDungeon.FightEnded(new StepResult(mid, RunOver: false, OffersReward: true));
         yield return ("run-event-dungeon-elite", inDungeon);
 
-        yield return ("run-reward-pick", new RewardPickPage(new RewardOffer(false, cards.Take(3).ToArray(), null), mid.Level, mid));
-        yield return ("run-reward-level", new RewardPickPage(new RewardOffer(false, cards.Skip(3).Take(3).ToArray(), 12), mid.Level, mid));
+        yield return ("run-reward-pick", new RewardPickPage(new RewardOffer(false, cards.Take(3).ToArray(), null), mid.Level, mid, drink: () => { }));
+        yield return ("run-reward-level", new RewardPickPage(new RewardOffer(false, cards.Skip(3).Take(3).ToArray(), 12), mid.Level, mid, drink: () => { }));
         yield return ("run-reward-pack", new RewardPickPage(new RewardOffer(true, cards.Take(5).ToArray(), null), mid.Level, mid));
         var (packRun, packOffer) = ShotStates.SurprisePack(pack);
         var kindPage = new RewardPickPage(packOffer, packRun.Level, packRun, pack);

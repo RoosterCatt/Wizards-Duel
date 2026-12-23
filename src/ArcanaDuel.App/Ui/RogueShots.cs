@@ -264,7 +264,7 @@ internal static class RogueShots
         var story = view with { NodeKind = EventKind.Mystery, Node = Room(EventKind.Mystery), Story = Stories.All[0], StorySeed = 1 };
         yield return ("story", story, pooled);
         yield return ("story-chosen", story with { Took = new[] { RogueView.StoryTook + "1" }, StoryTaken = new StoryResult(new StepResult(me, false, false), Stories.All[0].Choices[1].Result, Array.Empty<ArcanaDuel.Core.Spell>()) }, pooled);
-        yield return ("campfire", view with { Me = me with { Health = 300 }, NodeKind = EventKind.Campfire, Node = Room(EventKind.Campfire), Done = new[] { 1 } }, pooled);
+        yield return ("campfire", view with { Me = me with { Health = 300, Bottles = 4, FullBottles = 1 }, NodeKind = EventKind.Campfire, Node = Room(EventKind.Campfire), Done = new[] { 1 } }, pooled);
 
         CoopPlayer[] Side(int players) => new[] { "fire", "storm", "ice", "life" }.Take(players).Select(s => new CoopPlayer(Of(s), s)).ToArray();
         RogueView Before(int players, MapNode room, RunDuelPlan plan, int fight, MysteryOutcome? rolled) => view with

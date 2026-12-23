@@ -317,17 +317,20 @@ public sealed class CardPicture : Element
 
     public CardDrawing? Doodle => doodle;
 
-    public override void OnRender(DrawingContext dc)
+    public override void OnRender(DrawingContext dc) => Draw(dc, RenderBounds);
+
+    /// <summary>Draws it into <paramref name="room"/>: for something that carries a picture of its own.</summary>
+    internal void Draw(DrawingContext dc, Rect room)
     {
-        double w = RenderBounds.Width, h = RenderBounds.Height;
+        double w = room.Width, h = room.Height;
         if (doodle is null || w <= 0 || h <= 0) return;
         double s = Math.Min(w / CardArt.FrameWidth, h / CardArt.FrameHeight);
         dc.PushTransform(new Matrix2D((float)s, 0, 0, (float)s,
-            (float)(RenderBounds.X + (w - s * CardArt.FrameWidth) / 2), (float)(RenderBounds.Y + (h - s * CardArt.FrameHeight) / 2)));
+            (float)(room.X + (w - s * CardArt.FrameWidth) / 2), (float)(room.Y + (h - s * CardArt.FrameHeight) / 2)));
         doodle.Draw(dc);
         dc.Pop();
         double t = Math.Max(2, w * 0.045);
-        if (Rim is not null) dc.DrawRoundedRectangle(null, new Pen(Rim, t), new Rect(RenderBounds.X + t / 2, RenderBounds.Y + t / 2, w - t, h - t), w * 0.09, w * 0.09);
+        if (Rim is not null) dc.DrawRoundedRectangle(null, new Pen(Rim, t), new Rect(room.X + t / 2, room.Y + t / 2, w - t, h - t), w * 0.09, w * 0.09);
     }
 }
 

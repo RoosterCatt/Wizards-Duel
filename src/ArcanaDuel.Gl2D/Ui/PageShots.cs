@@ -203,10 +203,17 @@ public static class PageShots
         return new DraftPage(pack, work, 50, DuelFormat.PvPAlternating) { Now = () => start.AddMinutes(1) };
     }
 
-    /// <summary>Opens a lobby on the port of the game (<see cref="Lobby.DefaultPort"/>, which its pages do not show), so the pictures say the same everywhere; on another port when that one is taken. Only for this computer, or Windows asks about the firewall.</summary>
-    private static HostLobby OpenHost(ContentPack pack, DuelChoices choices) =>
-        HostLobby.Open(pack, "RoosterCat", choices, out _, Lobby.DefaultPort, onlyHere: true)
-        ?? HostLobby.Open(pack, "RoosterCat", choices, out string? why, port: 0) ?? throw new InvalidOperationException(why);
+    /// <summary>Opens a lobby on the port of the game (<see cref="Lobby.DefaultPort"/>, which its pages do not show), so the pictures say the same everywhere. Another program that takes these pictures at the same time holds it for a
+    /// moment: wait for it, and take another port only when it stays taken (the game itself is hosting). Only for this computer, or Windows asks about the firewall.</summary>
+    private static HostLobby OpenHost(ContentPack pack, DuelChoices choices)
+    {
+        for (int wait = 0; wait < 100; wait++)
+        {
+            if (HostLobby.Open(pack, "RoosterCat", choices, out _, Lobby.DefaultPort, onlyHere: true) is { } host) return host;
+            Thread.Sleep(200);
+        }
+        return HostLobby.Open(pack, "RoosterCat", choices, out string? why, port: 0) ?? throw new InvalidOperationException(why);
+    }
 
     /// <summary>The pages of the lobby of one duel: as the host (with Hamachi and without), and as a guest. A host and two guests on this computer.</summary>
     private static IEnumerable<(string Name, Element Page)> LobbyPages(ContentPack pack, DeckBook decks)

@@ -19,7 +19,7 @@ namespace ArcanaDuel.App.Ui;
 /// </summary>
 /// <summary>[F2/V9] The backpack of a PARTY run (co-op): each wizard's gear is their own and travels through the lobby, so a piece put on or taken off is SENT (<see cref="Wear"/>, <see cref="TakeOff"/> get the gear id) and applies
 /// on every computer; [F3/G7] the deck is edited here too (the window sends the edited deck) and cleared, and gear is sold, as in a solo run. The run on show is the one the lobby last told (<see cref="BackpackPopup.Refresh"/>).</summary>
-internal sealed record PartyBackpack(Action<string> Wear, Action<string> TakeOff, Action<string>? Sell = null, Action<Run, Run>? Clear = null);
+internal sealed record PartyBackpack(Action<string> Wear, Action<string> TakeOff, Action<string>? Sell = null, Action<Run, Run>? Clear = null, Action? Drink = null);
 
 internal sealed class BackpackPopup : Grid
 {

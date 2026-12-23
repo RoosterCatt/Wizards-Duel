@@ -21,7 +21,7 @@ public sealed record OpenChoice(RogueChoiceKind Kind, string Picked)
             RogueChoiceKind.Deck or RogueChoiceKind.ItemCards => "the change to your deck",
             RogueChoiceKind.SeenCards => null,
             RogueChoiceKind.Bazaar when Is(RogueSession.BazaarSellSpell, RogueSession.BazaarSellGear, RogueSession.BazaarSellWorn, RogueSession.BazaarSellWear) => Of("the sale"),
-            RogueChoiceKind.Bazaar when Is(RogueSession.BazaarBuyPotion, RogueSession.BazaarBuyManaPotion) => "the potion",
+            RogueChoiceKind.Bazaar when Is(RogueSession.PotionBuy, RogueSession.PotionDrink) => "the potion",
             RogueChoiceKind.Bazaar when Is(RogueSession.BazaarBuy, RogueSession.BazaarBuyGear, RogueSession.BazaarWearGear, RogueSession.BazaarSwapGear) => Of("the purchase"),
             RogueChoiceKind.Bazaar => "what you did last",
             RogueChoiceKind.Gear => thing is null ? "a change of gear" : $"the change of gear ({thing})",

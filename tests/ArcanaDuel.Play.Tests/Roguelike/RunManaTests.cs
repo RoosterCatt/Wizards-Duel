@@ -218,18 +218,6 @@ public sealed class RunManaTests : IDisposable
     }
 
     [Fact]
-    public void The_mana_potion_fills_it_also_for_a_wizard_who_is_not_hurt()
-    {
-        var run = Hero(mana: 3) with { Gold = 1000 };
-        run = run with { Health = RunGear.MaxHealth(run) };
-        var deal = Bazaar.BuyManaPotion(run, Bazaar.Stock(run, Fx.Node(10, EventKind.Bazaar), Pack));
-        Assert.True(deal.Ok);
-        Assert.Null(deal.Run.Mana);
-        var poor = run with { Gold = 0 };
-        Assert.Equal(3, Bazaar.BuyManaPotion(poor, Bazaar.Stock(poor, Fx.Node(10, EventKind.Bazaar), Pack)).Run.Mana);
-    }
-
-    [Fact]
     public void The_next_floor_begins_full()
     {
         var run = Runs.New(5, "fire", 1, Pack);
@@ -363,9 +351,6 @@ public sealed class RunManaTests : IDisposable
         Assert.Equal("You are not hurt: it changes nothing.", Says(Hero(mana: 34) with { Health = most }));
         Assert.Contains("all your mana", RunWords.RestLead(Hero()));
         Assert.Equal("Mana 3 of 34", RunWords.Mana(Hero(mana: 3), Pack));
-        Assert.Equal(("Health potion (70 gold)", "Mana potion (35 gold)"), (RunWords.PotionButton(70), RunWords.ManaPotionButton(35)));
-        Assert.Contains("health", RunWords.PotionDrunk);
-        Assert.Contains("mana", RunWords.ManaPotionDrunk);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play.Tests.Roguelike;
 
-/// <summary>[user 2026-12-22, plan "Mana"] A share of the mana comes back after every fight, a potion of its own, gear keeps the percent, and a run without mana. By hand, from the level chart: 34 at level 10,
+/// <summary>[user 2026-12-22, plan "Mana"] A share of the mana comes back after every fight, gear keeps the percent, and a run without mana. By hand, from the level chart: 34 at level 10,
 /// 36 at 11, 120 at 50.</summary>
 public sealed class ManaRulesTests : IDisposable
 {
@@ -95,60 +95,6 @@ public sealed class ManaRulesTests : IDisposable
         Assert.Equal((6, 10), (fled.RunOf(0).Mana!.Value, fled.RunOf(1).Mana!.Value));
     }
 
-    // ---- the potions ----
-
-    [Theory]
-    [InlineData(1, 42, 21)]
-    [InlineData(22, 84, 42)]
-    [InlineData(50, 140, 70)]
-    [InlineData(85, 210, 105)]
-    public void Two_potions_and_their_prices(int level, int health, int mana)
-    {
-        Assert.Equal((health, mana), (Bazaar.PotionPrice(level), Bazaar.ManaPotionPrice(level)));
-        var stock = Bazaar.Stock(Hero(level), Fx.Node(level, EventKind.Bazaar), Pack);
-        Assert.Equal((health, mana), (stock.Potion, stock.ManaPotion));
-    }
-
-    [Fact]
-    public void Each_potion_fills_its_own_and_is_one_a_visit()
-    {
-        var node = Fx.Node(10, EventKind.Bazaar);
-        var run = Hero(mana: 3);
-        var stock = Bazaar.Stock(run, node, Pack);
-
-        var healed = Bazaar.BuyPotion(run, stock);
-        Assert.Equal((RunGear.MaxHealth(run), 3, 5000 - 60), (healed.Run.Health, healed.Run.Mana, healed.Run.Gold));
-        Assert.Equal((null, 30), (healed.Stock!.Potion, healed.Stock.ManaPotion));
-
-        var filled = Bazaar.BuyManaPotion(run, stock);
-        Assert.Equal((200, null, 5000 - 30), (filled.Run.Health, filled.Run.Mana, filled.Run.Gold));
-        Assert.Equal((60, null), (filled.Stock!.Potion, filled.Stock.ManaPotion));
-
-        Assert.False(Bazaar.BuyManaPotion(filled.Run, filled.Stock).Ok);
-        var poor = Bazaar.BuyManaPotion(run with { Gold = 29 }, stock);
-        Assert.Equal((false, 3, 29), (poor.Ok, poor.Run.Mana, poor.Run.Gold));
-        Assert.Contains("30 gold", poor.Why);
-        // A reroll brings back neither.
-        var again = Bazaar.Stock(run, node, Pack, 1, potionBought: true, manaPotionBought: true);
-        Assert.Equal((null, null), (again.Potion, again.ManaPotion));
-        Assert.Equal((60, null), (Bazaar.Stock(run, node, Pack, 1, manaPotionBought: true).Potion, Bazaar.Stock(run, node, Pack, 1, manaPotionBought: true).ManaPotion));
-    }
-
-    [Fact]
-    public void The_same_in_a_coop_bazaar()
-    {
-        var s = RogueBazaar(Pack, manaOff: false);
-        var me = s.RunOf(0);
-        Assert.Equal((Bazaar.PotionPrice(me.Level), Bazaar.ManaPotionPrice(me.Level)), (s.ViewFor(0).Shop!.Potion, s.ViewFor(0).Shop!.ManaPotion));
-        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarBuyManaPotion);
-        Assert.Equal((null, me.Gold - Bazaar.ManaPotionPrice(me.Level), me.Health), (s.RunOf(0).Mana, s.RunOf(0).Gold, s.RunOf(0).Health));
-        Assert.Equal((true, false), (s.ViewFor(0).ManaPotionBought, s.ViewFor(0).PotionBought));
-        s.PickReward(0, RogueChoiceKind.Bazaar, RogueSession.BazaarReroll);
-        Assert.Null(s.ViewFor(0).Shop!.ManaPotion);
-        Assert.NotNull(s.ViewFor(0).Shop!.Potion);
-        Assert.Equal(1, s.RunOf(1).Mana);                    // CONTROL: the other one drank nothing
-    }
-
     private static RogueSession RogueBazaar(ContentPack pack, bool manaOff)
     {
         for (int seed = 1; ; seed++)
@@ -221,12 +167,9 @@ public sealed class ManaRulesTests : IDisposable
     }
 
     [Fact]
-    public void And_no_mana_potion_and_no_number()
+    public void And_no_number()
     {
         var run = Hero() with { ManaOff = true };
-        var stock = Bazaar.Stock(run, Fx.Node(10, EventKind.Bazaar), Pack);
-        Assert.Equal((60, null), (stock.Potion, stock.ManaPotion));
-        Assert.False(Bazaar.BuyManaPotion(run, stock).Ok);
         Assert.Equal((0, 0, 0), (RunGear.MaxMana(run, Pack), RunGear.ManaOf(run, Pack), RunStats.For(run, Pack).MaxMana));
         Assert.Equal("", RunWords.Mana(run, Pack));
         Assert.DoesNotContain("mana", RunWords.RestLead(run), StringComparison.OrdinalIgnoreCase);
@@ -236,7 +179,6 @@ public sealed class ManaRulesTests : IDisposable
 
         var s = RogueBazaar(Pack, manaOff: true);
         Assert.True(s.RunOf(1).ManaOff);
-        Assert.Null(s.ViewFor(0).Shop!.ManaPotion);
         Assert.Equal((0, ""), (s.ViewFor(0).MaxMana, RunWords.Mana(s.ViewFor(0))));
     }
 

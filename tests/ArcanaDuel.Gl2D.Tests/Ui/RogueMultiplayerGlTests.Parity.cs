@@ -151,36 +151,6 @@ public sealed partial class RogueMultiplayerGlTests
     }
 
     [Fact]
-    public void F3_G3_the_potion_button_shows_the_price_heals_once_and_is_gone_for_the_visit_even_after_a_reroll()
-    {
-        var (lobby, s, _) = CoopAt(EventKind.Bazaar, before: r => r with { Gold = 5000, Health = 1 });
-        var state = new CoopNodeState();
-        var page = Shown(out var ui, lobby, s, state);
-        int price = s.ViewFor(0).Shop!.Potion!.Value;
-        Assert.Equal($"Health potion ({price} gold)", page.Buttons["BuyPotion"].Text);
-        Assert.True(page.Buttons["BuyPotion"].IsEnabled);
-        Assert.True(s.RunOf(0).Health < RunGear.MaxHealth(s.RunOf(0)));
-        int gold = s.RunOf(0).Gold;
-        Press(ui, page, "BuyPotion");
-        Assert.Equal(RunGear.MaxHealth(s.RunOf(0)), s.RunOf(0).Health);
-        Assert.Equal(gold - price, s.RunOf(0).Gold);
-        Assert.True(s.ViewFor(0).PotionBought);
-        int mana = s.ViewFor(0).Shop!.ManaPotion!.Value, had = s.RunOf(0).Gold;
-        var other = PageOf(lobby, s, state);                                                    // the mana potion has its own button
-        Assert.Equal($"Mana potion ({mana} gold)", other.Buttons["BuyManaPotion"].Text);
-        Assert.DoesNotContain("BuyPotion", PageOf(lobby, s, state).Buttons.Keys);               // bought: the button is gone
-        Press(ui, PageOf(lobby, s, state), "RerollShelves");
-        Assert.DoesNotContain("BuyPotion", PageOf(lobby, s, state).Buttons.Keys);               // a reroll does not restock it
-        // CONTROL: a view that says the potion is not bought (and still carries its price) has the button; one that says it is bought hides it even when the shelf still holds a price.
-        var view = s.ViewFor(0);
-        Assert.Contains("BuyPotion", RogueScreens.CoopNode(view with { PotionBought = false, Shop = view.Shop! with { Potion = 40 } }, 0, lobby, lobby.RunCards, new CoopNodeState()).Buttons.Keys);
-        Assert.DoesNotContain("BuyPotion", RogueScreens.CoopNode(view with { PotionBought = true, Shop = view.Shop! with { Potion = 40 } }, 0, lobby, lobby.RunCards, new CoopNodeState()).Buttons.Keys);
-        // ...and too little gold shuts it with the reason.
-        var broke = RogueScreens.CoopNode(view with { PotionBought = false, Me = view.Me with { Gold = 0 }, Shop = view.Shop! with { Potion = 40 } }, 0, lobby, lobby.RunCards, new CoopNodeState());
-        Assert.False(broke.Buttons["BuyPotion"].IsEnabled);
-    }
-
-    [Fact]
     public void F3_G5_the_reroll_price_comes_from_the_views_count_and_Play_counts_the_real_rerolls_not_the_screen()
     {
         var (lobby, s, _) = CoopAt(EventKind.Bazaar, before: r => r with { Gold = 5000 });

@@ -22,14 +22,14 @@ public sealed partial class CoopF2ScreenTests
         RunPools.Apply(Pack with { Gear = Pack.Gear.ToArray() }, RunPools.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes))!);
 
     /// <summary>A co-op bazaar view on the embedded pool: the wizard at <paramref name="level"/> with <paramref name="gold"/>, the stock Play makes for it after <paramref name="rerolls"/> rerolls.</summary>
-    private static (RogueView View, ContentPack Pack, MapNode Node) PooledBazaar(int level, int gold, int rerolls = 0, bool potionBought = false)
+    private static (RogueView View, ContentPack Pack, MapNode Node) PooledBazaar(int level, int gold, int rerolls = 0)
     {
         var pack = PooledPack();
         var coop = RogueShots.CoopView();
         var me = coop.Me with { Level = level, Gold = gold };
         var node = Runs.NextNodes(me)[0] with { Level = level };
-        var stock = Bazaar.Stock(me, node, pack, rerolls, potionBought);
-        return (coop with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = stock, Rerolls = rerolls, PotionBought = potionBought }, pack, node);
+        var stock = Bazaar.Stock(me, node, pack, rerolls);
+        return (coop with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = stock, Rerolls = rerolls }, pack, node);
     }
 
     private static IEnumerable<string> Ids(DependencyObject page, string prefix) => All<ButtonBase>(page).Select(Id).Where(i => i.StartsWith(prefix, StringComparison.Ordinal));
@@ -109,33 +109,23 @@ public sealed partial class CoopF2ScreenTests
     // ---------------------------------------------------------------- G3 + G5: the potion and the reroll price
 
     [Fact]
-    public void G3_the_potion_button_is_priced_from_the_shelf_and_gone_once_bought_and_G5_the_reroll_price_is_the_views_count() => Sta.Run(() =>
+    public void G3_a_bottle_is_filled_for_gold_only_when_one_is_empty_and_G5_the_reroll_price_is_the_views_count() => Sta.Run(() =>
     {
         using var lobby = HostLobby.Alone(Pack, "Zed", new DuelChoices(), out _)!;
         var (view, pack, _) = PooledBazaar(6, 9000);
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(page, 1280, 720);
-        var potion = Btn(page, "BazaarPotion");
-        Assert.Equal($"Health potion ({view.Shop!.Potion} gold)", potion.Content);
-        Assert.True(potion.IsEnabled);
-        Assert.Equal($"Mana potion ({view.Shop!.ManaPotion} gold)", Btn(page, "BazaarManaPotion").Content);
-        // CONTROL: the potion bought (the view says so; Play also empties the shelf) shows no potion.
-        var (bought, _, _) = PooledBazaar(6, 9000, potionBought: true);
-        var gone = RogueScreens.CoopNode(bought, 0, lobby, pack, new CoopNodeState());
-        Sta.Layout(gone, 1280, 720);
-        Assert.False(Has(gone, "BazaarPotion"));
-        Assert.Null(bought.Shop!.Potion);
-        // CONTROL: the VIEW's PotionBought alone hides it (a shelf that still carried a price): the flag, not only the empty shelf, is read.
-        var flagged = RogueScreens.CoopNode(bought with { Shop = view.Shop }, 0, lobby, pack, new CoopNodeState());
-        Sta.Layout(flagged, 1280, 720);
-        Assert.False(Has(flagged, "BazaarPotion"));
-        Assert.True(Has(flagged, "BazaarManaPotion"));          // each has its own
-        // Too little gold: the potion is off and says its price.
-        var (poor, _, _) = PooledBazaar(6, 1);
-        var broke = RogueScreens.CoopNode(poor, 0, lobby, pack, new CoopNodeState());
+        // Every bottle is full: the button says so and is off.
+        Assert.Equal(RunWords.FillButton(RunPotion.FillPrice(6)), Btn(page, "BazaarFill").Content);
+        Assert.False(Btn(page, "BazaarFill").IsEnabled);
+        var empty = RogueScreens.CoopNode(view with { Me = view.Me with { FullBottles = 0 } }, 0, lobby, pack, new CoopNodeState());
+        Sta.Layout(empty, 1280, 720);
+        Assert.True(Btn(empty, "BazaarFill").IsEnabled);
+        // CONTROL: too little gold and it is off, with its price.
+        var broke = RogueScreens.CoopNode(view with { Me = view.Me with { FullBottles = 0, Gold = 1 } }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(broke, 1280, 720);
-        Assert.False(Btn(broke, "BazaarPotion").IsEnabled);
-        Assert.Contains($"{poor.Shop!.Potion}", (string)Btn(broke, "BazaarPotion").ToolTip);
+        Assert.False(Btn(broke, "BazaarFill").IsEnabled);
+        Assert.Contains($"{RunPotion.FillPrice(6)}", (string)Btn(broke, "BazaarFill").ToolTip);
 
         // G5: the reroll price is Bazaar.RerollPrice(view.Rerolls); the page's own clicks are not counted (a CoopNodeState that has "seen" nothing still prices from the view).
         var (third, _, _) = PooledBazaar(6, 9000, rerolls: 2);
@@ -279,7 +269,7 @@ public sealed partial class CoopF2ScreenTests
     // ---------------------------------------------------------------- G9: the campfire
 
     [Fact]
-    public void G9_the_campfire_offers_Rest_or_Strengthen_and_neither_is_automatic_and_a_choice_greys_both() => Sta.Run(() =>
+    public void G9_the_campfire_offers_Rest_Fill_potion_or_Strengthen_and_neither_is_automatic_and_a_choice_greys_both() => Sta.Run(() =>
     {
         using var lobby = HostLobby.Alone(Pack, "Zed", new DuelChoices(), out _)!;
         var coop = RogueShots.CoopView();
@@ -290,7 +280,7 @@ public sealed partial class CoopF2ScreenTests
         Assert.True(Btn(page, "CampRest").IsEnabled);
         Assert.True(Btn(page, "CampStrengthen").IsEnabled);
         Assert.DoesNotContain(Words(page), w => w.Contains("every wizard is mended", StringComparison.Ordinal));      // no auto rest any more
-        Assert.Contains(Words(page), w => w.Contains("Choose one: you cannot do both", StringComparison.Ordinal));
+        Assert.Contains(Words(page), w => w.Contains("Choose one of the three", StringComparison.Ordinal));
         Click(Btn(page, "CampRest"));
         Assert.False(Btn(page, "CampRest").IsEnabled);
         Assert.False(Btn(page, "CampStrengthen").IsEnabled);
@@ -586,18 +576,19 @@ public sealed partial class CoopF2ScreenTests
                 Assert.True(Sta.Pump(() => run0().Collection.GetValueOrDefault(pick.Spell.Id) > had, Wait), "the clicked tile's spell was bought");
                 Assert.Equal(gold - pick.Price, run0().Gold);
 
-                // G3: the potion: Play's price, then it is gone from the page.
+                // G3: the purple potion: a drink and a filled bottle reach both computers.
+                foreach (var w in new[] { host, guest }) w.Lobby!.RogueState!.WoundForTest(0, 1);
+                Press(host, "RerollShelves");
+                Assert.True(Sta.Pump(() => host.MultiView!.Me.Health == 1 && host.MultiView.Rerolls == 1, Wait), "the wound shows");
+                Page<RogueBoardPage>(host);
+                Press(host, "Potion");
+                Assert.True(Sta.Pump(() => run0().FullBottles == 0 && guest.Lobby!.RogueState!.RunOf(0).FullBottles == 0 && host.MultiView!.Me.FullBottles == 0, Wait), "the bottle was drunk on both");
+                Assert.Equal(RunGear.MaxHealth(run0()), guest.Lobby!.RogueState!.RunOf(0).Health);
                 gold = run0().Gold;
-                int potion = host.MultiView!.Shop!.Potion!.Value;
-                Press(host, "BazaarPotion");
-                Assert.True(Sta.Pump(() => host.MultiView!.PotionBought, Wait), "the potion was bought");
-                Assert.Equal(gold - potion, run0().Gold);
-                Assert.True(Sta.Pump(() => !PageHas(host, "BazaarPotion"), Wait), "the page no longer offers it");
-                gold = run0().Gold;
-                int mana = host.MultiView!.Shop!.ManaPotion!.Value;
-                Press(host, "BazaarManaPotion");
-                Assert.True(Sta.Pump(() => host.MultiView!.ManaPotionBought, Wait), "the mana potion was bought");
-                Assert.Equal(gold - mana, run0().Gold);
+                Page<RogueBoardPage>(host);
+                Press(host, "BazaarFill");
+                Assert.True(Sta.Pump(() => run0().FullBottles == 1 && guest.Lobby!.RogueState!.RunOf(0).FullBottles == 1, Wait), "the bottle was filled on both");
+                Assert.Equal(gold - RunPotion.FillPrice(run0().Level), run0().Gold);
 
                 // G6: sell a spare card (the five copies are free) and the piece just bought.
                 gold = run0().Gold;

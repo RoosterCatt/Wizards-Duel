@@ -917,7 +917,7 @@ public sealed class RunScreensGlTests : IDisposable
             Assert.Equal(MysteryKind.Story, page.Rolled!.Kind);
             // The story's own words and exactly its three choices, each on a board with the choice's own label; no way on before a choice is made.
             Assert.Contains(story.Intro, Words(page));
-            Assert.Equal(new[] { "StoryChoice_0", "StoryChoice_1", "StoryChoice_2" }, page.ButtonIds.Order());
+            Assert.Equal(new[] { "Potion", "StoryChoice_0", "StoryChoice_1", "StoryChoice_2" }, page.ButtonIds.Order());
             Assert.Equal(story.Choices.Select(c => c.Label), Enumerable.Range(0, 3).Select(i => page.Button($"StoryChoice_{i}")!.Text));
             Assert.Null(page.Button("EventContinue"));
 
@@ -941,7 +941,7 @@ public sealed class RunScreensGlTests : IDisposable
                     Frame(host);
                 }
                 Assert.Null(step);                                                         // the step ends with Continue, not with the click
-                Assert.Equal(new[] { "EventContinue" }, p.ButtonIds);
+                Assert.Equal(new[] { "EventContinue", "Potion" }, p.ButtonIds.Order());
                 Assert.Contains(p.StoryGave!.Words, Words(p));
                 Click(host, p.Button("EventContinue")!);
                 var r = step!.Run;

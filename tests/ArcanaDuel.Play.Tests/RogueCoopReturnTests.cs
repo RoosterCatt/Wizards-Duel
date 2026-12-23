@@ -199,7 +199,7 @@ public sealed class RogueCoopReturnTests : IDisposable
                     if (v.Chest!.GearPicks.Count > 0) l.TakeGear(v.Chest.GearPicks[0]);
                     if (v.Rewards.Count > 0) l.TakeChestCard(v.Rewards[0].Cards[0].Id, CardDestination.Collection);
                     break;
-                case EventKind.Bazaar: l.BuySpell("school", 0); l.RerollShop(); l.BuyPotion(); break;
+                case EventKind.Bazaar: l.BuySpell("school", 0); l.RerollShop(); l.FillBottle(); break;
                 case EventKind.Mystery: l.ChooseStory(0); break;
                 default: l.Campfire(strengthen: true); break;
             }

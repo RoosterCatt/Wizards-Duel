@@ -22,7 +22,8 @@ internal sealed class RewardPickPage : ScreenPage
 {
     private readonly RewardOffer _offer;
     private readonly int _level;
-    private readonly RogueRun? _run;
+    private RogueRun? _run;
+    private readonly Action? _drink;          // a click on the bottles beside the wizard; null = no bottles (the start of a run)
     private readonly ContentPack? _pack;
     private CardDestination _dest;
     private readonly Border _head = new();
@@ -41,11 +42,12 @@ internal sealed class RewardPickPage : ScreenPage
     /// <param name="run">The run, for the wizard shown beside the cards and the destination choice; without it only the drawing is shown.</param>
     /// <param name="pack">The content pack, for the destination choice's "why it stays" note; without it the choice is not shown.</param>
     /// <param name="startDest">The destination the choice starts at (U36: the "Add won cards to my deck" setting, via <see cref="Runs.DefaultDestination"/>).</param>
-    public RewardPickPage(RewardOffer offer, int level, RogueRun? run = null, ContentPack? pack = null, CardDestination startDest = CardDestination.MainDeck)
+    public RewardPickPage(RewardOffer offer, int level, RogueRun? run = null, ContentPack? pack = null, CardDestination startDest = CardDestination.MainDeck, Action? drink = null)
     {
         _offer = offer;
         _level = level;
         _run = run;
+        _drink = drink;
         _pack = pack;
         _dest = startDest;
         RunParts.Rows(Body, _head, _view);
@@ -83,6 +85,16 @@ internal sealed class RewardPickPage : ScreenPage
     {
         if (_offer.PackChoices is not { } choices) return;
         _chosen = choices.FirstOrDefault(o => o.Kind == kind);
+        Render();
+    }
+
+    internal ActionButton? PotionButton { get; private set; }
+
+    /// <summary>[user 2026-12-22] The run changed while the page is on (a bottle was drunk): the wizard beside the cards shows it.</summary>
+    internal void ShowRun(RogueRun run)
+    {
+        if (run == _run) return;
+        _run = run;
         Render();
     }
 
@@ -152,7 +164,7 @@ internal sealed class RewardPickPage : ScreenPage
 
         var eventKind = _offer.IsPack ? EventKind.Treasure : EventKind.Duel;
         _head.Child = RunParts.Head(title, null);
-        _view.Child = RunParts.Standard(_run, _pack, eventKind, title, lead, content, actions);
+        _view.Child = RunParts.Standard(_run, _pack, eventKind, title, lead, content, actions, potion: PotionButton = _run is { } now && _drink is { } drink ? RunParts.Potion(now, _pack, drink) : null);
     }
 
     /// <summary>[U26] The 3-way kind choice: Universal, the seven schools (a school of your choice), and the seeded "other" kind (Enchantment/Support, when the other is not a school).

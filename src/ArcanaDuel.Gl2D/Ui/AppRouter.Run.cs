@@ -355,7 +355,8 @@ public sealed partial class AppRouter
     private void ShowRewards(IReadOnlyList<RewardOffer> offers, int at)
     {
         if (at >= offers.Count) { FinishStep(); return; }
-        var page = new RewardPickPage(offers[at], run!.Level, run, RunPack, Runs.DefaultDestination(settings.AddWonCardsToDeck));
+        RewardPickPage? page = null;
+        page = new RewardPickPage(offers[at], run!.Level, run, RunPack, Runs.DefaultDestination(settings.AddWonCardsToDeck), () => { run = RunPotion.Drink(run!, RunPack); page!.ShowRun(run); });
         page.Taken += cards =>
         {
             run = Runs.GainCards(run!, cards, RunPack, page.Destination);      // U36: the 3-way destination chosen on the page (starts as the "Add won cards to my deck" setting says)

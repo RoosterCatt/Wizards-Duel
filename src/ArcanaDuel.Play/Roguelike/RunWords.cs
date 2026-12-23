@@ -129,9 +129,23 @@ public static class RunWords
         return parts.Count == 0 ? "The dungeon is cleared. There was nothing in it for you." : $"The dungeon is cleared. Your prize: {string.Join(", ", parts.SkipLast(1))}{(parts.Count > 1 ? " and " : "")}{parts[^1]}.";
     }
 
-    public static string PotionButton(int price) => $"Health potion ({price} gold)";
-    public static string ManaPotionButton(int price) => $"Mana potion ({price} gold)";
-    public const string PotionDrunk = "You drank the potion and are back to full health.", ManaPotionDrunk = "You drank the potion and are back to full mana.";
+    // ---- the purple potion ----
+
+    private static string Fills(Run run) => run.ManaOff ? "health" : "health and mana";
+    public static string Bottles(Run run) => run.Bottles == 1 ? run.FullBottles == 1 ? "1 full bottle" : "1 empty bottle" : $"{run.FullBottles} of {run.Bottles} bottles full";
+
+    /// <summary>What the bottles beside health and mana say under the mouse: what a click does, or why it does nothing.</summary>
+    public static string PotionTip(Run run, ContentPack pack) => $"Purple potion: {Bottles(run)}. {RunPotion.WhyNot(run, pack) ?? $"Click to drink one: it fills your {Fills(run)}."}";
+    public static string PotionDrunk(Run run) => $"You drank a bottle: your {Fills(run)} {(run.ManaOff ? "is" : "are")} full.";
+    public static string FillButton(int price) => $"Fill a bottle ({price} gold)";
+    public static string BottleFilled(Run run) => $"You filled a bottle: {Bottles(run)}.";
+
+    /// <summary>Why the bazaar's button is off, or null.</summary>
+    public static string? WhyNotBuy(Run run) => RunPotion.WhyNotFill(run) ?? (run.Gold >= RunPotion.FillPrice(run.Level) ? null : $"Filling a bottle costs {RunPotion.FillPrice(run.Level)} gold.");
+
+    /// <summary>The campfire's third choice.</summary>
+    public static string FillLead(Run run) => $"Fill one empty bottle with purple potion. Between fights it fills your {Fills(run)}.";
+    public static string FillGives(Run run) => RunPotion.WhyNotFill(run) ?? $"{Bottles(run with { FullBottles = run.FullBottles + 1 })}.".Replace("1 full bottle.", "Your bottle is full again.", StringComparison.Ordinal);
 
     // ---- what a deal at a bazaar was, alone or with others ----
 

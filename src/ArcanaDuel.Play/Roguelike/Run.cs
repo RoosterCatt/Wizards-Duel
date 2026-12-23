@@ -83,6 +83,10 @@ public sealed record Run(
     /// false = a save from before the rule, which keeps room for 60. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool GrowingDeck { get; init; }
 
+    /// <summary>[user 2026-12-22] The bottles of the purple potion, and how many of them are full (<see cref="RunPotion"/>). A save from before it has one full bottle. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public int Bottles { get; init; } = 1;
+    public int FullBottles { get; init; } = 1;
+
     /// <summary>[task 5.5] "Boss cheats" was off when the run started (<see cref="GameRules.BossCheats"/>; online the host's): its bosses do not cheat and it earns no badge, also on its
     /// later floors and after a save. A run keeps what it started with. false = cheats on, as every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool CheatsOff { get; init; }

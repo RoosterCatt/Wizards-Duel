@@ -330,7 +330,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var story = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Mystery, Story = Stories.All[0] }, 0, lobby, Pack);
         Assert.Contains("Story_0", story.Buttons.Keys);
         var fire = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Campfire, Node = node }, 0, lobby, Pack);
-        Assert.Equal(new[] { "CampRest", "CampStrengthen", "NodeLeave" }, fire.Buttons.Keys);          // [F3/G9] a campfire has its two choices, then Move on
+        Assert.Equal(new[] { "CampRest", "CampFill", "CampStrengthen", "Potion", "NodeLeave" }, fire.Buttons.Keys);          // [F3/G9] a campfire has its three choices, then the bottles and Move on
     }
 
     // ---------------------------------------------------------------- the boon in the solo pages

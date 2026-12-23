@@ -12549,6 +12549,71 @@ l 2.4 s M26 60 L94 60
 W 7 b M30 78 L90 64
 W 7 b M30 64 L90 78
 use flame 60 70 2.3 0
+== potion
+F #8b3fd0 M-6 -18 L6 -18 L6 -5 Q20 0 20 15 Q20 33 0 33 Q-20 33 -20 15 Q-20 0 -6 -5 Z
+f #6a24a8 M-17 20 Q0 28 17 20 Q13 30 0 30 Q-13 30 -17 20 Z
+f #c79bf2 M-15 14 Q-15 4 -8 1 Q-11 8 -10 18 Z
+. 6 11 2.6 #dcb8ff
+. 1 19 1.8 #dcb8ff
+F b M-7 -27 L7 -27 L6 -17 L-6 -17 Z
+== potion-empty
+F #3d565c M-6 -18 L6 -18 L6 -5 Q20 0 20 15 Q20 33 0 33 Q-20 33 -20 15 Q-20 0 -6 -5 Z
+f #6f8d94 M-15 14 Q-15 4 -8 1 Q-11 8 -10 18 Z
+F b M-7 -27 L7 -27 L6 -17 L-6 -17 Z
+== rogue.potion.0of1
+use potion-empty 60 42 1.25 0
+== rogue.potion.1of1
+use potion 60 42 1.25 0
+== rogue.potion.0of2
+use potion-empty 32 42 1.2 0
+use potion-empty 88 42 1.2 0
+== rogue.potion.1of2
+use potion 32 42 1.2 0
+use potion-empty 88 42 1.2 0
+== rogue.potion.2of2
+use potion 32 42 1.2 0
+use potion 88 42 1.2 0
+== rogue.potion.0of3
+use potion-empty 21 43 0.95 0
+use potion-empty 60 43 0.95 0
+use potion-empty 99 43 0.95 0
+== rogue.potion.1of3
+use potion 21 43 0.95 0
+use potion-empty 60 43 0.95 0
+use potion-empty 99 43 0.95 0
+== rogue.potion.2of3
+use potion 21 43 0.95 0
+use potion 60 43 0.95 0
+use potion-empty 99 43 0.95 0
+== rogue.potion.3of3
+use potion 21 43 0.95 0
+use potion 60 43 0.95 0
+use potion 99 43 0.95 0
+== rogue.potion.0of4
+use potion-empty 15 43 0.72 0
+use potion-empty 45 43 0.72 0
+use potion-empty 75 43 0.72 0
+use potion-empty 105 43 0.72 0
+== rogue.potion.1of4
+use potion 15 43 0.72 0
+use potion-empty 45 43 0.72 0
+use potion-empty 75 43 0.72 0
+use potion-empty 105 43 0.72 0
+== rogue.potion.2of4
+use potion 15 43 0.72 0
+use potion 45 43 0.72 0
+use potion-empty 75 43 0.72 0
+use potion-empty 105 43 0.72 0
+== rogue.potion.3of4
+use potion 15 43 0.72 0
+use potion 45 43 0.72 0
+use potion 75 43 0.72 0
+use potion-empty 105 43 0.72 0
+== rogue.potion.4of4
+use potion 15 43 0.72 0
+use potion 45 43 0.72 0
+use potion 75 43 0.72 0
+use potion 105 43 0.72 0
 == rogue.chest
 F b M24 42 L96 42 L96 76 L24 76 Z
 F o M24 42 Q24 14 60 14 Q96 14 96 42 Z

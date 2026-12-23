@@ -88,14 +88,14 @@ internal sealed class CoopNodeState
     /// <summary>[task 7.9] The kind of the dungeon prize's pack picked on the page: it may change until the prize is taken.</summary>
     internal string? PackKind { get; set; }
 
-    /// <summary>[F3/G9] The campfire choice this wizard sent ("rest" / "strengthen"), or null: Play takes one a campfire, so both buttons go off after it.</summary>
+    /// <summary>[F3/G9] The campfire choice this wizard sent ("rest" / "fill" / "strengthen"), or null: Play takes one a campfire, so both buttons go off after it.</summary>
     internal string? CampChoice { get; set; }
 
     /// <summary>[task 7.7] What this wizard had taken here before their line was lost.</summary>
     internal void Remember(RogueView view)
     {
         Taken.UnionWith(view.Took);
-        CampChoice = view.Took.FirstOrDefault(t => t is "rest" or "strengthen");
+        CampChoice = view.Took.FirstOrDefault(t => t is "rest" or "fill" or "strengthen");
     }
 }
 
@@ -385,10 +385,10 @@ internal static class RogueScreens
     // ---- co-op pages ----
 
     /// <summary>A co-op page that only waits (the run is starting, a vote is in): the wizard on the left, the party on the right. [F2/V4] <paramref name="back"/>, when given, is the Back button (a vote in can be changed).</summary>
-    internal static RogueBoardPage CoopWait(RogueView view, int myId, string title, string lead, Action? back = null)
+    internal static RogueBoardPage CoopWait(RogueView view, int myId, string title, string lead, Action? back = null, Action? drink = null, ContentPack? pack = null)
     {
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view), drink is null ? null : RunParts.Potion(view.Me, pack, drink)));
         UIElement right = Party(view, myId, 520);
         if (VoteBoard(view, myId) is { } votes) right = new StackPanel { Children = { votes, right } };      // [P1] my vote is in: who voted for which room, so far
         return new RogueBoardPage(title, lead, left, right, back: back);
@@ -541,14 +541,14 @@ internal static class RogueScreens
     private static StickerBorder FireOption(string name, string does, string? numbers, ActionButton button)
     {
         var stack = new StackPanel();
-        stack.Children.Add(PageParts.Text(name, 26, Palette.Paper, 6, bold: true));
-        stack.Children.Add(RunParts.Words(does, 19, Palette.Paper, 8));
-        if (numbers is not null) stack.Children.Add(RunParts.Words(numbers, 21, Palette.Gold, 12).With(t => t.FontWeight = FontWeights.Bold));
+        stack.Children.Add(PageParts.Text(name, 24, Palette.Paper, 4, bold: true));
+        stack.Children.Add(RunParts.Words(does, 17, Palette.Paper, 6));
+        if (numbers is not null) stack.Children.Add(RunParts.Words(numbers, 18, Palette.Gold, 8).With(t => t.FontWeight = FontWeights.Bold));
         button.HorizontalAlignment = HorizontalAlignment.Left;
         stack.Children.Add(button);
         return new StickerBorder
         {
-            Child = stack, Padding = new Thickness(18, 14, 18, 16), Margin = new Thickness(0, 0, 14, 8), CornerRadius = new CornerRadius(12),
+            Child = stack, Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 10, 8), CornerRadius = new CornerRadius(12),
             Background = Theme.Blend(Palette.FeltDeep, Palette.Felt, 0.9), BorderBrush = Theme.Brush(Sketch.RimDull), BorderThickness = new Thickness(2),
         };
     }
@@ -580,7 +580,7 @@ internal static class RogueScreens
         var fight = RunParts.Big(ready ? "Waiting for the party..." : "Fight", "EventFight", lobby.LeaveNode);
         fight.SetReason(ready ? $"You are ready. Still to come: {string.Join(", ", view.WaitingFor)}." : null);
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view), RunParts.Potion(view.Me, pack, lobby.DrinkPotion)));
         left.Children.Add(Party(view, myId, 292).With(p => p.Margin = new Thickness(0, 14, 0, 0)));
         return new RogueBoardPage(title, lead, left, stack, fight);
     }
@@ -759,22 +759,9 @@ internal static class RogueScreens
                     stack.Children.Add(PageParts.Text("Gear", 19, Palette.Paper, 0, bold: true).With(t => t.Margin = new Thickness(0, 6, 0, 0)));
                     stack.Children.Add(GearShelf());
                 }
-                // [F3/G3, G5] The potion (Play's price on the shelf, gone once bought) and the reroll, whose price is Play's for the count the VIEW carries (the page counts nothing).
+                // [F3/G5] A bottle of the purple potion filled for gold (as often as there are empty ones), and the reroll, whose price is Play's for the count the VIEW carries (the page counts nothing).
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-                if (shop.Potion is int potion && !view.PotionBought)
-                {
-                    var buyPotion = PageParts.Button(RunWords.PotionButton(potion), "BazaarPotion", () => lobby.BuyPotion());
-                    buyPotion.Margin = new Thickness(0, 0, 14, 0);
-                    buyPotion.SetReason(view.Me.Gold >= potion ? null : $"The health potion costs {potion} gold.");
-                    actions.Children.Add(buyPotion);
-                }
-                if (shop.ManaPotion is int manaPotion && !view.ManaPotionBought)
-                {
-                    var buyMana = PageParts.Button(RunWords.ManaPotionButton(manaPotion), "BazaarManaPotion", () => lobby.BuyManaPotion());
-                    buyMana.Margin = new Thickness(0, 0, 14, 0);
-                    buyMana.SetReason(view.Me.Gold >= manaPotion ? null : $"The mana potion costs {manaPotion} gold.");
-                    actions.Children.Add(buyMana);
-                }
+                actions.Children.Add(PageParts.Button(RunWords.FillButton(RunPotion.FillPrice(view.Me.Level)), "BazaarFill", () => lobby.FillBottle()).With(b => { b.Margin = new Thickness(0, 0, 14, 0); b.SetReason(RunWords.WhyNotBuy(view.Me)); }));
                 int rerollPrice = Bazaar.RerollPrice(view.Rerolls);
                 var reroll = PageParts.Button($"Reroll the shelves ({rerollPrice} gold)", "RerollShelves", () => lobby.RerollShop());
                 reroll.SetReason(view.Me.Gold >= rerollPrice ? null : $"A reroll costs {rerollPrice} gold and you have {view.Me.Gold}.");
@@ -849,29 +836,41 @@ internal static class RogueScreens
                 if (kind == EventKind.Campfire)
                 {
                     // [F3/G9] Solo's fire: Rest or Strengthen, one of them (Lobby.Campfire(false) / Campfire(true)); the party no longer rests by itself. Play tells what each would give.
-                    lead = "You rest at the fire. Choose one: you cannot do both.";
+                    lead = "You rest at the fire. Choose one of the three.";
                     var rested = RunEvents.Rest(view.Me, view.Node!).Run;
                     ActionButton restButton = RunParts.Big("Rest", "CampRest", () => { ui.CampChoice = "rest"; lobby.Campfire(false); foreach (var mark in marks) mark(); }).With(b => b.Margin = new Thickness(0));
                     ActionButton trainButton = RunParts.Big("Strengthen", "CampStrengthen", () => { ui.CampChoice = "strengthen"; lobby.Campfire(true); foreach (var mark in marks) mark(); }, primary: false).With(b => b.Margin = new Thickness(0));
+                    ActionButton fillButton = RunParts.Big("Fill potion", "CampFill", () => { ui.CampChoice = "fill"; lobby.CampfireFill(); foreach (var mark in marks) mark(); }, primary: false).With(b => b.Margin = new Thickness(0));
                     void MarkFire()
                     {
-                        string? why = ui.CampChoice is null ? null : "You chose at the fire: you cannot do both.";
+                        string? why = ui.CampChoice is null ? null : "You chose at the fire: one of the three is all it gives.";
                         restButton.SetReason(why);
+                        fillButton.SetReason(why ?? RunPotion.WhyNotFill(view.Me));
                         trainButton.SetReason(why);
                     }
                     marks.Add(MarkFire);
                     MarkFire();
-                    stack.Children.Add(FireOption("Rest", RunWords.RestLead(view.Me),
+                    // Side by side, as alone: under each other the last one would lie below the edge of a small window.
+                    var fires = new Grid();
+                    void Fire(StickerBorder board)
+                    {
+                        Grid.SetColumn(board, fires.ColumnDefinitions.Count);
+                        fires.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                        fires.Children.Add(board);
+                    }
+                    Fire(FireOption("Rest", RunWords.RestLead(view.Me),
                         RunWords.RestGives(view.Me, rested, pack), restButton));
+                    Fire(FireOption("Fill potion", RunWords.FillLead(view.Me), ui.CampChoice is null ? RunWords.FillGives(view.Me) : null, fillButton));
                     // Who has strengthened reads what that choice gave no more: the run is past it.
-                    stack.Children.Add(FireOption("Strengthen", RunWords.StrengthenLead, ui.CampChoice is null ? RunWords.StrengthenGives(view.Me, view.Node!, levelUps) : null, trainButton));
+                    Fire(FireOption("Strengthen", RunWords.StrengthenLead, ui.CampChoice is null ? RunWords.StrengthenGives(view.Me, view.Node!, levelUps) : null, trainButton));
+                    stack.Children.Add(fires);
                     stack.Children.Add(RunParts.Board(CombinePanel(view, pack, lobby, ui), new Thickness(0, 4, 0, 0)));
                 }
                 else lead = "Nothing here but the road on.";
                 break;
         }
         var left = new StackPanel();
-        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
+        left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view), RunParts.Potion(view.Me, pack, lobby.DrinkPotion)));
         var party = new Border { Margin = new Thickness(0, 14, 0, 0), Child = Party(view, myId, 292) };
         left.Children.Add(party);
         var leave = take ?? RunParts.Big(iAmDone ? "Waiting for the party..." : "Move on", "NodeLeave", lobby.LeaveNode);
