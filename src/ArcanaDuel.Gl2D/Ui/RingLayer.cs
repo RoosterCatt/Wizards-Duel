@@ -1,3 +1,4 @@
+using ArcanaDuel.Art.Look;
 using System.Linq;
 using ArcanaDuel.Art;
 using System;
@@ -41,7 +42,7 @@ public sealed class RingLayer : Element
         if (w <= 0 || h <= 0) return;
         if (NewLook.On)
         {
-            DuelLook.Ring(new LookBoard(dc, RenderBounds), w, h, "#1f7a6a", CircleLayout.IsWide(places.Side), CircleLayout.All(places.Side, places.A, places.B).Select(p =>
+            DuelLook.Ring(new LookBoard(dc, RenderBounds), w, h, (Ground.PlaceOf(Parent) ?? Places.Square).Felt, CircleLayout.IsWide(places.Side), CircleLayout.All(places.Side, places.A, places.B).Select(p =>
                 DuelLook.On(p.Spot, PlaceSign.Name(p.Seat.Team, p.Spot.Mark), PlaceSign.Colour(p.Seat.Team, p.Spot.Mark))), global is null);
         }
         else if (builtFor is not { } built || built.W != w || built.H != h || built.Places != places)

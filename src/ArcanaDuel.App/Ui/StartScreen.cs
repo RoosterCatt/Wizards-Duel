@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -82,6 +84,7 @@ internal sealed class StartScreen : Grid
         _level.Level = WizardLevels.Fit(last.Level);
         _level.Changed += _ => Refresh();
         Background = Sketch.Felt;
+        LookPage.StandIn(this, Places.Square, 118);
         Build(player);
         Refresh();
     }
@@ -303,7 +306,7 @@ internal sealed class StartScreen : Grid
                      (Difficulty.Hard, "Hard", "This wizard thinks ahead and reads how you play. Click again to leave it to the Opponent switch below."),
                  })
         {
-            var pick = new PickButton(text, minWidth: 40, tip: tip);
+            var pick = new PickButton(text, minWidth: 40, tip: tip) { Padding = new Thickness(2, 7, 2, 8), Margin = new Thickness(0, 0, 4, 0) };      // the column is narrow: with the usual room the words were cut off
             pick.Tapped += () =>
             {
                 var p = PickOf(_chosen);
@@ -471,6 +474,7 @@ internal sealed class StartScreen : Grid
         public DeckButton(string label = "Your deck", string id = "Decks")
         {
             _label = label;
+            if (NewLook.On) (_name.FontSize, _name.Margin) = (19, new Thickness(4, 5, 4, 5));
             Sketch.OnBoard(_name);
             _name.TextWrapping = TextWrapping.NoWrap;
             _name.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -488,6 +492,7 @@ internal sealed class StartScreen : Grid
             border.SetValue(Border.PaddingProperty, new Thickness(8, 3, 8, 6));
             border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
             Template = new ControlTemplate(typeof(DeckButton)) { VisualTree = border };
+            Ground.SetPaper(this, false);       // its words lie on the board, whatever is round it
             AutomationProperties.SetAutomationId(this, id);
         }
 
@@ -501,6 +506,7 @@ internal sealed class StartScreen : Grid
         {
             _name.Text = deck?.Name ?? none;
             _caption.Text = problem is null ? _label : $"{_label}, too few cards";
+            if (NewLook.On) _caption.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;      // the name alone, in cut letters
             _caption.Foreground = Theme.Brush(problem is null ? "#f6e2c0" : PageParts.Bad);
             ToolTip = tip ?? (deck is null ? "Click to look at your decks."
                 : $"{deck.Name}: {DeckPage.Size(deck)}. {(problem is null ? "" : problem + " ")}Click to pick another deck or to make your own.");
@@ -669,6 +675,12 @@ internal sealed class StartScreen : Grid
             Background = Theme.Blend(_colour, Palette.FeltDeep, _on ? 0.55 : 0.22);
             BorderBrush = _on ? Theme.Brush(Sketch.Rim) : Theme.Blend(_colour, Palette.FeltDeep, 0.7);
             BorderThickness = new Thickness(_on ? 3 : 1.4);
+            if (NewLook.On)
+            {
+                Exact = true;
+                Background = Theme.Brush(PageLook.Tile(_colour, _on));
+                BorderBrush = _on ? Theme.Brush(PaperLook.Gold) : null;
+            }
             _medallion.Background = Theme.Blend(_colour, "#0e2426", _on ? 0.62 : 0.36);
             _medallion.BorderBrush = Theme.Brush(_colour);
             _tick.Visibility = _on ? Visibility.Visible : Visibility.Collapsed;
@@ -756,7 +768,17 @@ internal sealed class SchoolMarkGlyph : FrameworkElement
         IsHitTestVisible = false;
     }
 
-    protected override void OnRender(DrawingContext dc) => Draw(dc, _id, _ink, new Rect(RenderSize));
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (!NewLook.On) { Draw(dc, _id, _ink, new Rect(RenderSize)); return; }
+        // The medal fills the round patch the mark lies on; the patch itself is not drawn then (Box).
+        double r = Math.Min(ActualWidth, ActualHeight) / 2;
+        if (Patch(this) is { } patch) r = patch.Width / 2;
+        DuelLook.Mark(new LookBoard(dc, this), _id, ActualWidth / 2, ActualHeight / 2, r * .94);
+    }
+
+    /// <summary>The round patch round a mark, or null.</summary>
+    private static Border? Patch(DependencyObject mark) => VisualTreeHelper.GetParent(mark) is Border b && Math.Abs(b.Width - b.Height) < 1 && b.CornerRadius.TopLeft >= b.Width * .4 ? b : null;
 
     /// <summary>Draws the mark of a school in the middle of <paramref name="place"/>.</summary>
     internal static void Draw(DrawingContext dc, string id, SolidColorBrush ink, Rect place)

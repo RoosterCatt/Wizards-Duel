@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +20,14 @@ namespace ArcanaDuel.App.Ui;
 internal sealed class CircleView : Canvas
 {
     private readonly RingLayer _ring = new();
+
+    /// <summary>Where the ring stands (new look only): its floor has the colour of the place.</summary>
+    internal void StandIn(Place place)
+    {
+        _ring.Felt = place.Felt;
+        _ring.InvalidateVisual();
+    }
+
     private readonly Canvas _floats = new();
     private readonly CastFxLayer _fx = new();
     private readonly System.Windows.Shapes.Path _pointer = new();

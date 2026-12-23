@@ -60,7 +60,7 @@ internal static class PageLook
 
     private static (BoxKind, string) Turned(string hex, bool onPaper)
     {
-        if (hex.Length == 9 && int.Parse(hex.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) < 0xf0) return (BoxKind.Plain, hex);
+        if (hex.Length == 9 && int.Parse(hex.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) < 0xd4) return (BoxKind.Plain, hex);
         string six = Six(hex);
         var (h, s, l) = Hsl(six);
         if (l > .62) return (BoxKind.Sheet, six);
@@ -90,6 +90,7 @@ internal static class PageLook
             return;
         }
         bool small = Math.Min(w, h) < 30;
+        if (colour.Length == 9) colour = "#" + colour[3..];
         PaperLook.Sheet(on, 1, 1, w - 2, h - 2, new SheetOf(colour, small ? 1.8 : lifted ? 3 : 2.2, (int)(w * 3 + h) % 97, Edge: edge, Lift: lifted ? 6 : small ? 0 : 2.5, Round: small ? 4 : 8));
     }
 
@@ -121,6 +122,9 @@ internal static class PageLook
         double v = Math.Sin(s * 127.1 + 311.7) * 43758.5453;
         return v - Math.Floor(v);
     }
+
+    /// <summary>The tile of a school: the chosen one in the school's colour, the others pale.</summary>
+    public static string Tile(string school, bool chosen) => chosen ? ArtColours.Fresh(school) : ArtColours.Mix(ArtColours.Fresh(school), "#ffffff", .36);
 
     /// <summary>How the words of a heading are filled: yellow, or in a colour when that says something.</summary>
     public static Inked Heading(string hex)

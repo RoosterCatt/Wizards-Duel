@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,6 +28,7 @@ public sealed class LogPanel : Border
         Padding = new Thickness(10, 8, 6, 8);
         var dock = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(header, Dock.Top);
+        if (NewLook.On) header.FontSize = 20;
         dock.Children.Add(header);
         dock.Children.Add(list);
         Child = dock;

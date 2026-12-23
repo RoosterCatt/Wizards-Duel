@@ -367,7 +367,7 @@ internal sealed class LetteredText : FrameworkElement
         string text = Text ?? "";
         var board = new LookBoard(dc, this);
         double size = FontSize * .74, wide = board.Wide(text, size);
-        size *= Math.Min(1.12, Letters.Width / Math.Max(1, wide));
+        size *= Math.Min(1.12, Math.Min(Letters.Width, ActualWidth + 4) / Math.Max(1, wide));
         board.Words(text, ActualWidth / 2, (ActualHeight - size) / 2, size, PageLook.OnButton(ReferenceEquals(Foreground, Theme.Brush(Sketch.Heading)), ReferenceEquals(Foreground, Theme.Brush(Sketch.LettersOver))));
     }
 }

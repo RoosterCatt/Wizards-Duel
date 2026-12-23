@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -84,6 +86,7 @@ public sealed class StartScreen : ScreenPage
         foreach (var p in last.Computers ?? Array.Empty<ComputerPick>()) picks[p.Seat] = p with { School = p.Seat == FirstOfThem ? null : p.School };
         level.Level = WizardLevels.Fit(last.Level);
         level.Changed += _ => Refresh();
+        if (NewLook.On) Background = new PlaceBrush(Places.Square, 118);
         Build(player);
         Refresh();
     }
@@ -317,7 +320,7 @@ public sealed class StartScreen : ScreenPage
                      (Difficulty.Hard, "Hard", "This wizard thinks ahead and reads how you play. Click again to leave it to the Opponent switch below."),
                  })
         {
-            var pick = new PickButton(text, minWidth: 40, tip: tip);
+            var pick = new PickButton(text, minWidth: 40, tip: tip) { Padding = new Thickness(2, 7, 2, 8), Margin = new Thickness(0, 0, 4, 0) };      // the column is narrow: with the usual room the words were cut off
             pick.Tapped += () =>
             {
                 var p = PickOf(chosen);

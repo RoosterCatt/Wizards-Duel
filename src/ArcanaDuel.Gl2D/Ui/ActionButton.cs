@@ -1,3 +1,6 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
@@ -90,6 +93,17 @@ public class ActionButton : Element
 
     private void DrawBoard(DrawingContext dc, Rect b)
     {
+        if (NewLook.On)
+        {
+            bool chosen = toggle && picked;
+            var on = new LookBoard(dc, b);
+            DuelLook.Button(on, "", b.Width - 1, b.Height - 2, PageLook.Button(picked, chosen), true, IsOver || chosen, IsPressed, 0);
+            if (text.Length == 0) return;
+            double size = FontSize * .74, wide = Math.Max(1, on.Wide(text, size));
+            size *= Math.Min(1.12, Math.Min(Letters.Width, b.Width - 12) / wide);
+            on.Words(text, (b.Width - 1) / 2, (b.Height - 2 - size) / 2 + (IsPressed ? 1.5 : 0), size, PageLook.OnButton(chosen, IsOver));
+            return;
+        }
         var r = new Rect(b.X + 3, b.Y + 3, Math.Max(0, b.Width - 7), Math.Max(0, b.Height - 8));       // the template's margin (3, 3, 4, 5)
         const double corner = 4;
         double t = primary ? 3 : 2.4;

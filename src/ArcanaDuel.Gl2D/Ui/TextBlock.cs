@@ -1,3 +1,6 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -117,6 +120,14 @@ public sealed class TextBlock : Element
     {
         var fonts = Fonts;
         double top = RenderBounds.Y;
+        bool paper = NewLook.On && Ground.IsPaper(Parent);
+        if (NewLook.On && IsHeading)
+        {
+            var board = new LookBoard(dc, RenderBounds);
+            double size = FontSize * .76, wide = Math.Max(1, board.Wide(Text, size)), k = Math.Min(1, Math.Max(RenderBounds.Width, lines[0].Sum(p => p.Width)) / wide), left = CentreLines ? (RenderBounds.Width - wide * k) / 2 : 0;
+            board.Words(Text, left, (lineHeight - size * k) / 2 - size * .04, size * k, PageLook.Heading(Foreground is SolidColorBrush f ? Ground.Hex(f.Color) : "#ffffff"), 0);
+            return;
+        }
         foreach (var line in lines)
         {
             double x = RenderBounds.X;
@@ -131,12 +142,20 @@ public sealed class TextBlock : Element
             {
                 var atlas = fonts.Atlas(piece.Bold, FontSize);
                 float baseline = (float)(top + atlas.Ascent);
-                atlas.Draw(dc.Canvas, piece.Text, (float)x, baseline, Solid(piece.Brush), kern: true);
+                atlas.Draw(dc.Canvas, piece.Text, (float)x, baseline, Solid(paper ? OnPaper(piece.Brush) : piece.Brush), kern: true);
                 x += piece.Width;
             }
             top += lineHeight;
         }
     }
+
+    private static Brush OnPaper(Brush brush) => brush is SolidColorBrush { Color: { A: > 0 } c } ? GlTheme.Brush(PageLook.OnPaper(Ground.Hex(c))) : brush;
+
+    /// <summary>New look: false for large bold words that are no heading.</summary>
+    internal bool MayBeCut { get; set; } = true;
+
+    /// <summary>Large bold words in one line are cut out of paper in the new look.</summary>
+    private bool IsHeading => MayBeCut && FontWeight == FontWeight.Bold && FontSize >= 18 && Inlines.Count == 0 && lines.Count == 1 && Text is { Length: > 0 and < 60 } t && (FontSize >= 20 || !char.IsAsciiDigit(t[0])) && ArcanaDuel.App.Logic.Letters.CanWrite(t);
 
     private static ColorF Solid(Brush brush)
     {

@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
@@ -318,9 +320,15 @@ public static class Sketch
 
         public override void Paint(DrawingContext dc, Rect area)
         {
-            dc.DrawRectangle(GlTheme.Felt, null, area);
+            if (!NewLook.On) dc.DrawRectangle(GlTheme.Felt, null, area);
             if (area.IsEmpty) return;
             dc.PushClip(area);
+            if (NewLook.On)
+            {
+                PageLook.DeskOf(new LookBoard(dc, area), area.Width, area.Height);
+                dc.Pop();
+                return;
+            }
             // The tile starts at the top left of the painted area and repeats; the doodle paths are kept objects, so each is cut out once however many tiles.
             for (double y = 0; y < area.Height; y += Size)
                 for (double x = 0; x < area.Width; x += Size)
@@ -353,9 +361,26 @@ public class StickerBorder : Border
     /// <summary>A thin dark line just inside the rim, as on the menu buttons of the picture.</summary>
     public bool InnerLine { get; set; }
 
+    protected override bool Lifted => Sticker;
+
+    /// <summary>The board of a button in the new look.</summary>
+    private bool DrawButton(DrawingContext dc)
+    {
+        bool bright = ReferenceEquals(Background, Sketch.Wood) || ReferenceEquals(Background, Sketch.WoodOver), over = ReferenceEquals(Background, Sketch.WoodOver) || ReferenceEquals(Background, Sketch.WoodDimOver);
+        if (!bright && !over && !ReferenceEquals(Background, Sketch.WoodDim)) return false;
+        bool chosen = this is PickButton { On: true };
+        DuelLook.Button(new LookBoard(dc, RenderBounds), "", RenderBounds.Width + 6, RenderBounds.Height + 6, PageLook.Button(bright, chosen), true, over || chosen, false, 0, -3, -3);
+        return true;
+    }
+
     public override void OnRender(DrawingContext dc)
     {
         var b = RenderBounds;
+        if (NewLook.On)
+        {
+            if (!DrawButton(dc)) base.OnRender(dc);
+            return;
+        }
         if (Sticker && b.Width > 4 && b.Height > 4)
         {
             double r = CornerRadius.TopLeft;
@@ -423,6 +448,7 @@ public sealed class ShadowedText : Element
     protected override Size ArrangeOverride(Size finalSize)
     {
         var b = RenderBounds;
+        shadow.Visibility = NewLook.On ? Visibility.Collapsed : Visibility.Visible;      // cut letters have an edge of their own
         shadow.Arrange(new Rect(b.X + dx, b.Y + dy, finalSize.Width, finalSize.Height));
         face.Arrange(new Rect(b.X, b.Y, finalSize.Width, finalSize.Height));
         return finalSize;

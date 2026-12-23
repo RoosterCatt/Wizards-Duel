@@ -1,4 +1,5 @@
 using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
@@ -24,6 +25,9 @@ internal sealed class RingLayer : FrameworkElement
 
     public RingLayer() => IsHitTestVisible = false;
 
+    /// <summary>The colour of the floor in the new look: every place has its own.</summary>
+    public string Felt { get; set; } = Places.Square.Felt;
+
     /// <summary>The picture of the global spell in force: it lies on the star in the middle. Null = the star's own face.</summary>
     public void SetGlobal(Drawing? picture)
     {
@@ -42,7 +46,7 @@ internal sealed class RingLayer : FrameworkElement
         double ry = CircleLayout.RadiusY * h;
         if (NewLook.On)
         {
-            DuelLook.Ring(new LookBoard(dc, this), w, h, "#1f7a6a", CircleLayout.IsWide(_places.Side), CircleLayout.All(_places.Side, _places.A, _places.B).Select(p =>
+            DuelLook.Ring(new LookBoard(dc, this), w, h, Felt, CircleLayout.IsWide(_places.Side), CircleLayout.All(_places.Side, _places.A, _places.B).Select(p =>
                 DuelLook.On(p.Spot, PlaceSign.Name(p.Seat.Team, p.Spot.Mark), PlaceSign.Colour(p.Seat.Team, p.Spot.Mark))), _global is null);
             if (_global is { Bounds.IsEmpty: false }) Global(dc, _global, c, rx, ry);
             return;

@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Media;
 
@@ -110,6 +112,20 @@ internal sealed class WizardFigure : FrameworkElement
 
         // The ground shadow stays put; the body moves for the pose.
         dc.DrawEllipse(Faded("#0a1a1b", 0.42), null, new Point(50, 155), _pose == Pose.Down ? 42 : 25, 5.5);
+
+        // Somebody whose school is not known yet: a pale wizard with a question mark.
+        if (NewLook.On && !Logic.Palette.IsMainSchool(_school) && Doodles.Figure("wizard.storm.stand", "#8a86a0", "", InvalidateVisual) is { } anybody)
+        {
+            dc.PushOpacity(0.4);
+            dc.DrawDrawing(anybody);
+            dc.Pop();
+            if (_facing == Facing.Toward) dc.PushTransform(new ScaleTransform(-1, 1, 50, 0));
+            new LookBoard(dc, this).Words("?", 50, 62, 44, Inked.Title);
+            if (_facing == Facing.Toward) dc.Pop();
+            dc.Pop();
+            dc.Pop();
+            return;
+        }
 
         // The new look: one painted picture for each school and pose, in the same frame, with the gear that is worn in its place.
         if (Painted($"wizard.{_school}.{_pose.ToString().ToLowerInvariant()}", string.Join('|', _wearing)) is { } painted)

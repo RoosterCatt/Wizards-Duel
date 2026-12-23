@@ -20,6 +20,9 @@ internal static class Ground
 
     public static bool IsPaper(DependencyObject o) => (bool)o.GetValue(IsPaperProperty);
 
+    /// <summary>For a control whose words lie on a board of its own.</summary>
+    public static void SetPaper(DependencyObject o, bool paper) => o.SetValue(IsPaperProperty, paper);
+
     /// <summary>The ink for words in <paramref name="brush"/> there.</summary>
     public static object Ink(DependencyObject o, object value) =>
         NewLook.On && IsPaper(o) && value is SolidColorBrush { Color: { A: > 0 } c } ? Theme.Brush(PageLook.OnPaper(c.ToString(System.Globalization.CultureInfo.InvariantCulture))) : value;
@@ -40,7 +43,7 @@ internal class Words : System.Windows.Controls.TextBlock, IOnGround
     private bool _cut;
 
     /// <summary>A heading is at least this large.</summary>
-    private const double HeadingFrom = 19;
+    private const double HeadingFrom = 18;
 
     public Words()
     {
@@ -59,7 +62,7 @@ internal class Words : System.Windows.Controls.TextBlock, IOnGround
         return _cut ? Brushes.Transparent : Ground.Ink(this, value);
     }
 
-    private bool IsHeading => MayBeCut && FontWeight == FontWeights.Bold && FontSize >= HeadingFrom && ReferenceEquals(FontFamily, Theme.Heading) && Text is { Length: > 0 and < 60 } t && !t.Contains('\n') && Letters.CanWrite(t);
+    private bool IsHeading => MayBeCut && FontWeight == FontWeights.Bold && FontSize >= HeadingFrom && ReferenceEquals(FontFamily, Theme.Heading) && Text is { Length: > 0 and < 60 } t && (FontSize >= 20 || !char.IsAsciiDigit(t[0])) && !t.Contains('\n') && Letters.CanWrite(t);
 
     private void Recut()
     {
@@ -67,7 +70,7 @@ internal class Words : System.Windows.Controls.TextBlock, IOnGround
         bool heading = IsHeading && ActualHeight > 0 && ActualHeight < FontSize * 1.9;      // one line
         if (heading)
         {
-            double size = FontSize * .72, high = ActualHeight;
+            double size = FontSize * .76, high = ActualHeight;
             var picture = new DrawingGroup();
             using (var dc = picture.Open())
             {
@@ -110,7 +113,7 @@ internal class Box : System.Windows.Controls.Border
     private void Lay()
     {
         if (!NewLook.On) return;
-        if (Under(Background) is { } paper) SetValue(Ground.IsPaperProperty, paper);
+        if ((_exact && Background is SolidColorBrush own ? PageLook.Between(Hex(own), "#ffffff") < 3.2 : Under(Background)) is { } paper) SetValue(Ground.IsPaperProperty, paper);
         else ClearValue(Ground.IsPaperProperty);
     }
 
@@ -125,6 +128,10 @@ internal class Box : System.Windows.Controls.Border
 
     private static string Hex(SolidColorBrush b) => b.Color.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>New look: the colour is used as it is, and words on it are light when it is dark.</summary>
+    public bool Exact { get => _exact; set { _exact = value; Lay(); } }
+    private bool _exact;
+
     /// <summary>The box lies on top of the page and has a shadow.</summary>
     protected virtual bool Lifted => false;
 
@@ -135,13 +142,73 @@ internal class Box : System.Windows.Controls.Border
 
     private bool Draw(DrawingContext dc)
     {
+        if (Child is SchoolMarkGlyph && CornerRadius.TopLeft >= ActualWidth * .4) return true;      // the medal is all of it
         bool light = ReferenceEquals(Background, Sketch.Sheet);
         if (!light && Background is not SolidColorBrush { Color.A: >= 16 }) return false;
         bool outside = VisualTreeHelper.GetParent(this) is { } up && Ground.IsPaper(up);
         var (kind, colour) = light ? (BoxKind.Sheet, PageLook.Pale) : PageLook.Box(Hex((SolidColorBrush)Background), outside);
+        if (_exact && Background is SolidColorBrush own) (kind, colour) = (BoxKind.Sheet, Hex(own));
         if (kind != BoxKind.Sheet) return false;
         string? edge = BorderThickness.Left > 0 && BorderBrush is SolidColorBrush { Color.A: > 60 } line ? PageLook.Edge(Hex(line)) : null;
         PageLook.Sheet(new LookBoard(dc, this), ActualWidth, ActualHeight, colour, edge, CornerRadius.TopLeft, Lifted);
         return true;
+    }
+}
+
+/// <summary>What the screens need to stand in one of our places, and small sheets for words that lay on the bare felt before.</summary>
+internal static class LookPage
+{
+    private static readonly Dictionary<string, Brush> Pictures = new();
+
+    /// <summary>The picture of a place, to fill a page whatever its size.</summary>
+    public static Brush Picture(Place place)
+    {
+        lock (Pictures)
+        {
+            if (Pictures.TryGetValue(place.Id, out var kept)) return kept;
+            var picture = new System.Windows.Media.Imaging.BitmapImage();
+            using (var file = place.Open())
+            {
+                picture.BeginInit();
+                picture.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                picture.StreamSource = file;
+                picture.EndInit();
+            }
+            picture.Freeze();
+            var brush = new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+            brush.Freeze();
+            if (Pictures.Count >= 3) Pictures.Clear();      // 8 MB each
+            return Pictures[place.Id] = brush;
+        }
+    }
+
+    /// <summary>A page that stands in a place: the picture, darker at the top where the words of its header lie.</summary>
+    public static void StandIn(System.Windows.Controls.Grid page, Place place, double header)
+    {
+        if (!NewLook.On) return;
+        page.Background = Picture(place);
+        var dark = new System.Windows.Shapes.Rectangle
+        {
+            Height = header, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false,
+            Fill = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(0xd0, 0x1c, 0x12, 0x30), 0), new(Color.FromArgb(0xb0, 0x1c, 0x12, 0x30), .7), new(Color.FromArgb(0, 0x1c, 0x12, 0x30), 1) }, 90),
+        };
+        System.Windows.Controls.Grid.SetRowSpan(dark, 9);
+        System.Windows.Controls.Grid.SetColumnSpan(dark, 9);
+        page.Children.Add(dark);
+    }
+
+    /// <summary>In the new look the part on a sheet of paper that is there as long as the part is; in the old look the part itself.</summary>
+    public static FrameworkElement OnSheet(FrameworkElement part, string colour, Thickness padding, bool lifted = false)
+    {
+        if (!NewLook.On) return part;
+        Box sheet = lifted ? new StickerBorder() : new Box();
+        sheet.Background = Theme.Brush(colour);
+        sheet.Padding = padding;
+        sheet.CornerRadius = new CornerRadius(8);
+        sheet.Child = part;
+        sheet.HorizontalAlignment = part.HorizontalAlignment is HorizontalAlignment.Stretch ? HorizontalAlignment.Left : part.HorizontalAlignment;
+        sheet.VerticalAlignment = part.VerticalAlignment;
+        sheet.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(UIElement.Visibility)) { Source = part });
+        return sheet;
     }
 }

@@ -28,6 +28,15 @@ internal static class DuelLook
     public static bool Medal(IBoard on, string school, double x, double y, double r, in Placed how = default) =>
         on.Piece("ui/medal/" + school, ArtColours.School(school) ?? "#8d7c84", x, y, r / 20, how);
 
+    /// <summary>A school as a medal; any school at all is a question mark.</summary>
+    public static bool Mark(IBoard on, string school, double x, double y, double r)
+    {
+        bool known = ArtColours.School(school) is not null;
+        bool drawn = known ? Medal(on, school, x, y, r) : on.Piece("ui/medal/random", "#6a5a86", x, y, r / 20);
+        if (drawn && !known) on.Words("?", x, y - r * .55, r * 1.1, Inked.Gold);
+        return drawn;
+    }
+
     // ---- the ring
 
     /// <summary>The sign of a place on the floor before it.</summary>

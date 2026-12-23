@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,7 +32,7 @@ public sealed class DuelScreen : ScreenPage
     private readonly StepAnimator _anim = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
-    private readonly TextBlock _roundText = PageParts.Label("", 16, Palette.Paper, bold: true);
+    private readonly TextBlock _roundText = PageParts.Label("", NewLook.On ? 22 : 16, Palette.Paper, bold: true);
     private readonly TextBlock _turnText = PageParts.Label("", 15, Palette.Gold, bold: true);
     private readonly TurnClock _turnClock = new() { Margin = new Thickness(0, 2, 0, 0) };
     private readonly FastSurge _surge = new();
@@ -238,9 +240,21 @@ public sealed class DuelScreen : ScreenPage
 
     // ---- begin, watch, stop ----
 
+    /// <summary>The place this duel is in. Only a picture: the duel does not know it.</summary>
+    internal Place? Place { get; private set; }
+
+    /// <summary>Goes to a place (new look only).</summary>
+    internal void StandIn(Place place)
+    {
+        if (!NewLook.On) return;
+        Place = place;
+        Background = new PlaceBrush(place);
+    }
+
     public void Begin(DuelSession session, PlaySpeed speed)
     {
         _session = session;
+        StandIn(Places.For(session.Seed));
         _heldPick = false;
         _refusedSeen = 0;
         _catchUp = session.IsReturn;        // back in a fight that went on: straight to where it is now
@@ -333,6 +347,7 @@ public sealed class DuelScreen : ScreenPage
         IReadOnlyCollection<Seat> targetable, string? info, IReadOnlyList<LogLine>? log, IReadOnlyList<Seat>? picked = null, bool held = false)
     {
         _session = null;
+        StandIn(Places.For(view.Wizards.Count * 31 + view.Round));
         _shotChoosing = yourTurn;
         _speed = speed;
         _anim.Speed = speed;
@@ -415,7 +430,7 @@ public sealed class DuelScreen : ScreenPage
         _flee.Click += DoFlee;
 
         var speedRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var speedWords = PageParts.Label("Speed:", 13, "#cfe0d8");
+        var speedWords = PageParts.Label(NewLook.On ? "" : "Speed:", 13, "#cfe0d8");
         speedWords.Margin = new Thickness(0, 0, 8, 0);
         speedWords.VerticalAlignment = VerticalAlignment.Center;
         speedRow.Children.Add(speedWords);
@@ -441,9 +456,10 @@ public sealed class DuelScreen : ScreenPage
         topBar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
         topBar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         speedRow.Margin = new Thickness(12, 0, 0, 0);
-        Grid.SetColumn(topLeft, 0);
+        var said = Slip.Of(topLeft, PaperLook.Paper, new Thickness(14, 5, 16, 6));
+        Grid.SetColumn(said, 0);
         Grid.SetColumn(speedRow, 1);
-        topBar.Children.Add(topLeft);
+        topBar.Children.Add(said);
         topBar.Children.Add(speedRow);
         Grid.SetRow(topBar, 0);
         Body.Children.Add(topBar);
@@ -490,7 +506,7 @@ public sealed class DuelScreen : ScreenPage
         DockPanel.SetDock(_buttons, Dock.Right);
         _info.VerticalAlignment = VerticalAlignment.Center;
         _infoRow.Children.Add(_buttons);
-        _infoRow.Children.Add(_info);
+        _infoRow.Children.Add(Slip.Of(_info, "#ffd768", new Thickness(16, 5, 18, 6)));
 
         var bottom = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         bottom.Children.Add(_infoRow);

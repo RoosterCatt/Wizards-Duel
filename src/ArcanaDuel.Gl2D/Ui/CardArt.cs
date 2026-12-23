@@ -368,7 +368,15 @@ public sealed class SchoolMarkGlyph : Element
         IsHitTestVisible = false;
     }
 
-    public override void OnRender(DrawingContext dc) => Draw(dc, id, ink, RenderBounds);
+    public override void OnRender(DrawingContext dc)
+    {
+        if (!NewLook.On) { Draw(dc, id, ink, RenderBounds); return; }
+        // The medal fills the round patch the mark lies on; the patch itself is not drawn then (Border).
+        var b = RenderBounds;
+        double r = Math.Min(b.Width, b.Height) / 2;
+        if (Parent is Border patch && Math.Abs(patch.Width - patch.Height) < 1 && patch.CornerRadius.TopLeft >= patch.Width * .4) r = patch.Width / 2;
+        DuelLook.Mark(new LookBoard(dc, b), id, b.Width / 2, b.Height / 2, r * .94);
+    }
 
     private static Geometry Geo(string path)
     {

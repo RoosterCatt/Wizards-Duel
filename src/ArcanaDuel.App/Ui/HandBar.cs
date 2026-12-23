@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -53,7 +55,14 @@ internal sealed class HandBar : StackPanel
         all.Children.Add(_row);
         var under = new Grid();
         under.Children.Add(actions);
-        under.Children.Add(_counts.With(c => c.Width = pile));
+        if (NewLook.On)
+            under.Children.Add(LookPage.OnSheet(_counts, PaperLook.Paper, new Thickness(8, 3, 8, 4)).With(s =>
+            {
+                s.HorizontalAlignment = HorizontalAlignment.Left;
+                s.Margin = new Thickness(_pile.Margin.Left, 8, 0, 0);
+                s.Width = _pile.Width;
+            }));
+        else under.Children.Add(_counts.With(c => c.Width = pile));
         all.Children.Add(under);
         Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = all });
     }

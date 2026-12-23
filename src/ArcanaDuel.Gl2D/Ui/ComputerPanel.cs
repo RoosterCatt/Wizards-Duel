@@ -76,7 +76,7 @@ internal sealed class ComputerPanel : Border
                          (Difficulty.Hard, "Hard", "This wizard thinks ahead and reads how you play. Click again to leave it to the lobby's Computer wizards setting."),
                      })
             {
-                var play = new PickButton(text, minWidth: 40, tip: tip);
+                var play = new PickButton(text, minWidth: 40, tip: tip) { Padding = new Thickness(2, 7, 2, 8), Margin = new Thickness(0, 0, 4, 0) };      // the column is narrow: with the usual room the words were cut off
                 play.Tapped += () => Set(pick with { Difficulty = pick.Difficulty == choice ? null : choice });
                 playPicks.Add((choice, play));
                 row.Add(play);

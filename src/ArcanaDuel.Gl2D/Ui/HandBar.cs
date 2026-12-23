@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -58,6 +60,7 @@ public sealed class HandBar : Element
             actions.Children.Add(button);
         }
         counts.Width = pileWidth;
+        if (NewLook.On) (counts.Width, counts.Margin) = (pile.Width, new Thickness(pile.Margin.Left, 8, 0, 0));
         var beneath = new Grid();
         beneath.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         beneath.Children.Add(actions);
@@ -231,13 +234,18 @@ public sealed class HandBar : Element
         protected override Size MeasureOverride(Size available)
         {
             double lh = OwnerHost?.Fonts.Atlas(true, Size).LineHeight ?? 21;
-            return new Size(0, 2 * lh);
+            return new Size(0, 2 * lh + (NewLook.On ? 7 : 0));
         }
 
         public override void OnRender(DrawingContext dc)
         {
             var atlas = dc.Fonts.Atlas(true, Size);
             double y = RenderBounds.Y;
+            if (NewLook.On && first.Length > 0)
+            {
+                PageLook.Sheet(new LookBoard(dc, RenderBounds), RenderBounds.Width, RenderBounds.Height, PaperLook.Paper, null, 8, true);
+                y += 3;
+            }
             foreach (string line in new[] { first, second })
             {
                 string text = line;
@@ -248,7 +256,7 @@ public sealed class HandBar : Element
                     w = atlas.Measure(text + "…", kern: true).Width;
                 }
                 if (text.Length < line.Length) text += "…";
-                dc.DrawText(text, true, Size, GlTheme.Paper, new Point(RenderBounds.X + Math.Max(0, (RenderBounds.Width - w) / 2), y));
+                dc.DrawText(text, true, Size, NewLook.On ? GlTheme.Brush(PaperLook.Ink) : GlTheme.Paper, new Point(RenderBounds.X + Math.Max(0, (RenderBounds.Width - w) / 2), y));
                 y += atlas.LineHeight;
             }
         }

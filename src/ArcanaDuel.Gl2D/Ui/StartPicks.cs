@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
@@ -69,6 +71,14 @@ public sealed class PickButton : Tappable
 
         public override void OnRender(DrawingContext dc)
         {
+            if (NewLook.On)
+            {
+                var on = new LookBoard(dc, RenderBounds);
+                double size = 18 * .74, wide = Math.Max(1, on.Wide(text, size));
+                size *= Math.Min(1.12, Math.Min(Letters.Width, (Parent?.RenderBounds.Width ?? 999) - 10) / wide);
+                on.Words(text, RenderBounds.Width / 2, (RenderBounds.Height - size) / 2, size, PageLook.OnButton(Parent is PickButton { On: true }, Parent is PickButton { IsMouseOver: true }));
+                return;
+            }
             var edge = GlTheme.Brush(Sketch.LetterEdge);
             Letters.Draw(dc, RenderBounds.X + 1.5, RenderBounds.Y + 1.5, Foreground, edge, 2.2);
         }
@@ -187,6 +197,7 @@ public sealed class SchoolTile : Tappable
         Background = GlTheme.Blend(colour, Palette.FeltDeep, on ? 0.55 : 0.22);
         BorderBrush = on ? GlTheme.Brush(Sketch.Rim) : GlTheme.Blend(colour, Palette.FeltDeep, 0.7);
         BorderThickness = new Thickness(on ? 3 : 1.4);
+        if (NewLook.On) (Exact, Background, BorderBrush) = (true, GlTheme.Brush(PageLook.Tile(colour, on)), on ? GlTheme.Brush(PaperLook.Gold) : null);
         medallion.Background = GlTheme.Blend(colour, "#0e2426", on ? 0.62 : 0.36);
         medallion.BorderBrush = GlTheme.Brush(colour);
         tick.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -220,7 +231,7 @@ public sealed class SchoolTile : Tappable
 public sealed class DeckButton : Tappable
 {
     private const int MostLetters = 18;      // the toolkit has no trimming: a long name is cut short with dots
-    private readonly ShadowedText name = Sketch.OnBoard("", 15);
+    private readonly ShadowedText name = Sketch.OnBoard("", NewLook.On ? 19 : 15);
     private readonly TextBlock caption = PageParts.Label("Your deck", 13, "#f6e2c0");
     private readonly string label;
 
@@ -257,6 +268,7 @@ public sealed class DeckButton : Tappable
         string words = deck?.Name ?? none;
         name.Text = words.Length > MostLetters ? words[..(MostLetters - 1)] + "\u2026" : words;
         caption.Text = problem is null ? label : $"{label}, too few cards";
+        if (NewLook.On) (caption.Visibility, name.Margin) = (problem is null ? Visibility.Collapsed : Visibility.Visible, new Thickness(4, 5, 4, 5));
         caption.Foreground = GlTheme.Brush(problem is null ? "#f6e2c0" : PageParts.Bad);
         ToolTip = tip ?? (deck is null ? "Click to look at your decks."
             : $"{deck.Name}: {Size(deck)}. {(problem is null ? "" : problem + " ")}Click to pick another deck or to make your own.");

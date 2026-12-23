@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.IO;
 using ArcanaDuel.Content;
@@ -658,6 +660,7 @@ public sealed partial class AppRouter
         duel?.Stop();                   // the session stays until the next page: the end screen may still save the replay
         var played = session;
         var end = EndScene.WithCircle(new EndScreen(over, lobby is not null, note, lobby?.State.Standing is not null, report));
+        if (duel?.Place is { } place) end.StandIn(place);
         end.SaveReplay += () => played is null ? "Not saved" : SaveReplay(played.Record(Replay.TitleOf(played.Plan), AppVersion));
         end.PlayAgain += () => { if (inBossFight) StartBoss(lastBoss); else StartDuel(lastChoices); };
         end.ChangeWizards += () => { if (inBossFight) ShowBosses(); else ShowStart(); };

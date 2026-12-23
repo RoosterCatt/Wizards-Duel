@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -41,6 +43,7 @@ internal sealed class LogPanel : Border
             Content = _lines,
         };
         _header.Margin = new Thickness(0, 0, 0, 6);
+        if (NewLook.On) _header.FontSize = 20;
         DockPanel.SetDock(_header, Dock.Top);
         DockPanel.SetDock(_tabs, Dock.Top);
         _body = _scroller;

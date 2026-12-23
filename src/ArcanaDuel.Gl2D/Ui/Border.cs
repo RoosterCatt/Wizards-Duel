@@ -1,3 +1,6 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -30,6 +33,27 @@ public class Border : Element
     public CornerRadius CornerRadius { get; set; }
     public Thickness Padding { get; set; }
 
+    /// <summary>New look: the colour is used as it is, and words on it are light when it is dark.</summary>
+    internal bool Exact { get; set; }
+
+    /// <summary>New look: the box lies on top of the page and has a shadow.</summary>
+    protected virtual bool Lifted => false;
+
+    /// <summary>A dark box of the old look as a sheet of paper. False = it is no sheet, it is drawn as ever.</summary>
+    private bool DrawSheet(DrawingContext dc)
+    {
+        var b = RenderBounds;
+        if (b.Width <= 4 || b.Height <= 4) return false;
+        if (Child is SchoolMarkGlyph && CornerRadius.TopLeft >= b.Width * .4) return true;      // the medal is all of it
+        bool light = ReferenceEquals(Background, Sketch.Sheet);
+        if (!light && Background is not SolidColorBrush { Color.A: >= 16 }) return false;
+        var (kind, colour) = light ? (BoxKind.Sheet, PageLook.Pale) : Exact ? (BoxKind.Sheet, Ground.Hex(((SolidColorBrush)Background!).Color)) : PageLook.Box(Ground.Hex(((SolidColorBrush)Background!).Color), Ground.IsPaper(Parent));
+        if (kind != BoxKind.Sheet) return false;
+        string? edge = BorderThickness.Left > 0 && BorderBrush is SolidColorBrush { Color.A: > 60 } line ? PageLook.Edge(Ground.Hex(line.Color)) : null;
+        PageLook.Sheet(new LookBoard(dc, b), b.Width, b.Height, colour, edge, CornerRadius.TopLeft, Lifted);
+        return true;
+    }
+
     private Thickness Inset => new(
         BorderThickness.Left + Padding.Left, BorderThickness.Top + Padding.Top,
         BorderThickness.Right + Padding.Right, BorderThickness.Bottom + Padding.Bottom);
@@ -56,6 +80,7 @@ public class Border : Element
 
     public override void OnRender(DrawingContext dc)
     {
+        if (NewLook.On && DrawSheet(dc)) return;
         double radius = CornerRadius.Max;
         if (Background is not null)
             dc.DrawRoundedRectangle(Background, null, RenderBounds, radius, radius);

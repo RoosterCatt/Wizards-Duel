@@ -47,6 +47,9 @@ internal static class PaintedArt
         return true;
     }
 
+    /// <summary>A picture that is not one of the drawings, on the graphics card.</summary>
+    internal static int TextureOf(DrawingContext dc, Picture picture) => OnCard.GetOrCreateValue(dc.Canvas).Texture(dc.Canvas, picture);
+
     /// <summary>The next size up: every step is 1.41 times the one before, so a picture is never blown up and never shrunk to less than 0.7.</summary>
     internal static double StepAbove(double scale) => Math.Clamp(Math.Pow(2, Math.Ceiling(Math.Log2(Math.Max(scale, 0.01)) * 2 - 0.05) / 2), 0.5, 8);
 

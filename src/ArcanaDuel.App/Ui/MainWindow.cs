@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -472,6 +474,7 @@ internal sealed partial class MainWindow : Window
     private void ShowEnd(DuelStep.DuelOver over, string? note, BattleReport? report = null)
     {
         var end = new EndScreen(over, _lobby is not null, note, _lobby?.State.Standing is not null, report);
+        if (_duel?.Place is { } place) end.StandIn(place);
         var session = _session;
         end.SaveReplay += () => session is null ? "Not saved" : SaveReplay(session.Record(Replay.TitleOf(session.Plan), AppVersion));
         end.PlayAgain += () => { if (_inBossFight) StartBoss(_lastBoss); else StartDuel(_lastChoices); };

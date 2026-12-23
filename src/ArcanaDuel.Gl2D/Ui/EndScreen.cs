@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,6 +35,12 @@ public sealed class EndScreen : Border
     /// <summary>The Menu button was pressed (WPF sends a command up to the window).</summary>
     public event Action? MenuRequested;
 
+    /// <summary>The place the duel was in (new look only). The ring looks it up.</summary>
+    internal void StandIn(Place place)
+    {
+        if (NewLook.On) Background = new PlaceBrush(place);
+    }
+
     /// <param name="fromLobby">The duel was played with people from a lobby.</param>
     /// <param name="note">One more line under the result.</param>
     /// <param name="tournament">It was a duel of a tournament.</param>
@@ -41,6 +49,7 @@ public sealed class EndScreen : Border
     {
         ArgumentNullException.ThrowIfNull(result);
         Background = Sketch.Felt;
+        StandIn(Places.Square);
         Focusable = true;                       // the router gives it the keys, so Enter can press the default board
         this.fromLobby = fromLobby;
         var root = new Grid();
@@ -69,7 +78,7 @@ public sealed class EndScreen : Border
             HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 4),
         };
         var text = new StackPanel();
-        text.Children.Add(Label(headline, 40, bold: true, Palette.Paper, center: true));
+        text.Children.Add(Label(headline, NewLook.On ? 74 : 40, bold: true, Palette.Paper, center: true));
         string after = $"after {result.Rounds} {(result.Rounds == 1 ? "round" : "rounds")}";
         var lines = new List<string>();
         foreach (string line in new[]
@@ -86,10 +95,14 @@ public sealed class EndScreen : Border
         {
             if (line.Length == 0) continue;
             lines.Add(line);
-            text.Children.Add(Label(line, 18, bold: false, Palette.Paper, center: true));
+            var said = Slip.Of(Label(line, 18, bold: false, Palette.Paper, center: true), "#ffd768", new Thickness(26, 3, 26, 5));
+            if (NewLook.On) said.Margin = new Thickness(0, 0, 0, 3);
+            text.Children.Add(said);
         }
         Lines = lines;
         plate.Child = text;
+        if (NewLook.On)     // big letters in the air, the rounds on a slip of paper under them
+            (plate.Background, plate.BorderThickness, plate.Padding, plate.Margin) = (null, new Thickness(0), new Thickness(40, 0, 40, 0), new Thickness(0, 6, 0, 0));
         Grid.SetRow(plate, 0);
         root.Children.Add(plate);
 
@@ -308,10 +321,10 @@ public sealed class EndScreen : Border
         var panel = new StickerBorder
         {
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 10, 0, 10),
-            Background = Sketch.Felt, BorderBrush = GlTheme.Brush(Sketch.Rim), BorderThickness = new Thickness(2.4), CornerRadius = new CornerRadius(12),
+            Background = NewLook.On ? GlTheme.Brush(PaperLook.Paper) : Sketch.Felt, BorderBrush = GlTheme.Brush(Sketch.Rim), BorderThickness = new Thickness(2.4), CornerRadius = new CornerRadius(12),
             Child = new PartScale(sp),
         };
-        return new Border { Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), Child = panel, Padding = new Thickness(20) };
+        return new Border { Background = new SolidColorBrush(Color.FromArgb((byte)(NewLook.On ? 70 : 150), 0, 0, 0)), Child = panel, Padding = new Thickness(20) };
     }
 
     /// <summary>One side's wizards, each with its school mark, name and whether it is still standing.</summary>

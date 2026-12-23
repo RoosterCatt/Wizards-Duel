@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -23,6 +25,14 @@ internal sealed class EndScreen : Grid
     /// <summary>Saves the duel as a replay; gives what to say on the button.</summary>
     public event Func<string>? SaveReplay;
 
+    /// <summary>The place the duel was in (new look only).</summary>
+    internal void StandIn(Place place)
+    {
+        if (!NewLook.On) return;
+        Background = LookPage.Picture(place);
+        _scene.StandIn(place);
+    }
+
     /// <param name="fromLobby">The duel was played with people from a lobby.</param>
     /// <param name="note">One more line under the result.</param>
     /// <param name="tournament">It was a duel of a tournament.</param>
@@ -31,6 +41,7 @@ internal sealed class EndScreen : Grid
     {
         ArgumentNullException.ThrowIfNull(result);
         Background = Sketch.Felt;
+        StandIn(Places.Square);
 
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -77,6 +88,18 @@ internal sealed class EndScreen : Grid
             text.Children.Add(label);
         }
         plate.Child = text;
+        if (NewLook.On)
+        {
+            // Big letters in the air, the rounds on a slip of paper under them.
+            (plate.Background, plate.BorderThickness, plate.Padding, plate.Margin) = (null, new Thickness(0), new Thickness(40, 0, 40, 0), new Thickness(0, 6, 0, 0));
+            banner.FontSize = 74;
+            foreach (var line in text.Children.OfType<TextBlock>().Skip(1).ToArray())
+            {
+                int at = text.Children.IndexOf(line);
+                text.Children.RemoveAt(at);
+                text.Children.Insert(at, LookPage.OnSheet(line, "#ffd768", new Thickness(26, 3, 26, 5)).With(s => s.Margin = new Thickness(0, 0, 0, 3)));
+            }
+        }
         SetRow(plate, 0);
         Children.Add(plate);
 
@@ -219,11 +242,11 @@ internal sealed class EndScreen : Grid
         var panel = new StickerBorder
         {
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 900, Margin = new Thickness(0, 10, 0, 10),
-            Background = Sketch.Felt, BorderBrush = Theme.Brush(Sketch.Rim), BorderThickness = new Thickness(2.4), CornerRadius = new CornerRadius(12),
+            Background = NewLook.On ? Theme.Brush(PaperLook.Paper) : Sketch.Felt, BorderBrush = Theme.Brush(Sketch.Rim), BorderThickness = new Thickness(2.4), CornerRadius = new CornerRadius(12),
         };
         panel.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = sp };
         System.Windows.Automation.AutomationProperties.SetAutomationId(panel, "BattleReport");
-        var dim = new Border { Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), Child = panel, Padding = new Thickness(20) };
+        var dim = new Border { Background = new SolidColorBrush(Color.FromArgb((byte)(NewLook.On ? 70 : 150), 0, 0, 0)), Child = panel, Padding = new Thickness(20) };
         return dim;
     }
 

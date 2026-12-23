@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -28,18 +30,18 @@ internal sealed class TitleScreen : Grid
         Focusable = true;
         ClipToBounds = true;
 
-        var ring = new CircleView { IsHitTestVisible = false, Opacity = 0.42 };
+        if (NewLook.On) Background = LookPage.Picture(Places.Square);
+        var ring = new CircleView { IsHitTestVisible = false, Opacity = NewLook.On ? 1 : 0.42 };
         ring.Show(Scene(), 4, Array.Empty<Seat>(), null);
         SceneBackdrop.HidePlates(ring);
         Children.Add(ring);
-        Children.Add(new Border { Background = new RadialGradientBrush(Color.FromArgb(0, 8, 24, 26), Color.FromArgb(200, 8, 24, 26)) { RadiusX = 0.75, RadiusY = 0.75 }, IsHitTestVisible = false });
+        if (!NewLook.On) Children.Add(new Border { Background = new RadialGradientBrush(Color.FromArgb(0, 8, 24, 26), Color.FromArgb(200, 8, 24, 26)) { RadiusX = 0.75, RadiusY = 0.75 }, IsHitTestVisible = false });
 
         var middle = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        middle.Children.Add(new TitleWords("WizardsDuel", 88) { HorizontalAlignment = HorizontalAlignment.Center });
+        middle.Children.Add(new TitleWords("WizardsDuel", NewLook.On ? 124 : 88) { HorizontalAlignment = HorizontalAlignment.Center });
         var tag = Theme.Label("Seven schools. One ring. Bring your best cards.", 20, Theme.Body, "#e9dcb8");
         tag.HorizontalAlignment = HorizontalAlignment.Center;
         tag.Margin = new Thickness(0, 10, 0, 22);
-        middle.Children.Add(tag);
 
         var schools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 30) };
         foreach (var school in Palette.SchoolOrder)
@@ -49,11 +51,24 @@ internal sealed class TitleScreen : Grid
             medal.ToolTip = Palette.SchoolName(school);
             schools.Children.Add(medal);
         }
-        middle.Children.Add(schools);
+        if (NewLook.On)
+        {
+            tag.Margin = new Thickness(0, 0, 0, 8);
+            schools.Margin = new Thickness(0);
+            var slip = LookPage.OnSheet(new StackPanel { Children = { tag, schools }, HorizontalAlignment = HorizontalAlignment.Center }, PaperLook.Paper, new Thickness(28, 9, 28, 12), lifted: true);
+            slip.Margin = new Thickness(0, 4, 0, 18);
+            middle.Children.Add(slip);
+        }
+        else
+        {
+            middle.Children.Add(tag);
+            middle.Children.Add(schools);
+        }
 
         var play = new ActionButton("Play", primary: true) { FontSize = 24, MinWidth = 220, IsDefault = true };
         play.Padding = new Thickness(30, 10, 30, 12);
         play.HorizontalAlignment = HorizontalAlignment.Center;
+        if (NewLook.On) (play.FontSize, play.MinWidth) = (40, 300);
         play.Click += (_, _) => PlayWanted?.Invoke();
         AutomationProperties.SetAutomationId(play, "TitlePlay");
         middle.Children.Add(play);
@@ -77,6 +92,7 @@ internal sealed class TitleScreen : Grid
         var press = Theme.Label("Press Enter to play", 16, Theme.Body, "#9fb8b0");
         press.HorizontalAlignment = HorizontalAlignment.Center;
         press.Margin = new Thickness(0, 26, 0, 0);
+        if (NewLook.On) press.Visibility = Visibility.Collapsed;       // the scene behind it is too lively for pale words
         press.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1.0, TimeSpan.FromSeconds(1.2)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
         middle.Children.Add(press);
         Children.Add(middle);
@@ -85,7 +101,8 @@ internal sealed class TitleScreen : Grid
         corner.HorizontalAlignment = HorizontalAlignment.Right;
         corner.VerticalAlignment = VerticalAlignment.Bottom;
         corner.Margin = new Thickness(0, 0, 14, 10);
-        Children.Add(corner);
+        Children.Add(LookPage.OnSheet(corner, PaperLook.Paper, new Thickness(10, 3, 10, 4)).With(c => c.Margin = NewLook.On ? new Thickness(0, 0, 10, 8) : c.Margin));
+        if (NewLook.On) corner.Margin = new Thickness(0);
 
         KeyDown += (_, e) =>
         {
@@ -127,6 +144,11 @@ internal sealed class TitleWords : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
+        if (NewLook.On)
+        {
+            new LookBoard(dc, this).Words("WizardsDuel", ActualWidth / 2, 8, Height - 16, Inked.Title);
+            return;
+        }
         var shadow = _words.Shape.Clone();
         shadow.Transform = new TranslateTransform(12, 14);
         dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), null, shadow);

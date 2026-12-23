@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -56,6 +58,8 @@ internal sealed class LobbyScreen : LobbyPage
             ? PageParts.Button("Start the duel", "StartDuel", Start, primary: true)
             : PageParts.Button("", "Ready", () => _lobby.SetReady(!_lobby.Me.Ready), primary: true);
         Background = Sketch.Felt;
+        LookPage.StandIn(this, Places.Of("storm"), 118);
+        _scene.StandIn(Places.Of("storm"));
         Build();
         Refresh();
         PageParts.LeaveOnEscape(this, Leave);

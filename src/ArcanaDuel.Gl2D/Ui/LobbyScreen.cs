@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,6 +73,7 @@ public sealed class LobbyScreen : LobbyPage
         _computer = new ComputerPanel(plays: true, _computerLayer);
         _go = PageParts.Button("", () => _goClick(), primary: true);
         if (_host is not null) _go.Text = "Start the duel";
+        if (NewLook.On) Background = new PlaceBrush(ArcanaDuel.Art.Places.Of("storm"), 118);
         Build();
         Refresh();
     }

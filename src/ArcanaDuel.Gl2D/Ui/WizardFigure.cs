@@ -1,3 +1,6 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -100,6 +103,7 @@ public sealed class WizardFigure : Element
             }
             DrawLayers(dc, painted ? layers.Skip(1).ToArray() : layers);     // the first is the figure, the rest the marks round it
         }
+        else if (NewLook.On && !Palette.IsMainSchool(School) && Anybody(dc)) { }
         else if (PaintedArt.Has(PoseName(Pose)) && DrawPainted(dc)) { }     // the new look
         else
         {
@@ -110,6 +114,19 @@ public sealed class WizardFigure : Element
 
         dc.Pop();
         dc.Pop();
+    }
+
+    /// <summary>Somebody whose school is not known yet: a pale wizard with a question mark.</summary>
+    private bool Anybody(DrawingContext dc)
+    {
+        dc.PushOpacity(0.4);
+        bool drawn = PaintedArt.Draw(dc, "wizard.storm.stand", "#8a86a0");
+        dc.Pop();
+        if (!drawn) return false;
+        if (Facing == Facing.Toward) dc.PushTransform(ScaleAbout(-1, 1, 50, 0));
+        new LookBoard(dc).Words("?", 50, 62, 44, Inked.Title);
+        if (Facing == Facing.Toward) dc.Pop();
+        return true;
     }
 
     private string PoseName(Pose pose) => $"wizard.{School}.{pose.ToString().ToLowerInvariant()}";
