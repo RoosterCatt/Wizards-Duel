@@ -73,11 +73,12 @@ public static class RunWords
 
     // ---- the page before a fight, with others (task 7.9) ----
 
-    /// <summary>An ambush, before the fight: "weaker" and "slow" are said only when it is so (<see cref="RunDuels.Eased"/> eases it for a player alone against three or more, as the pool file says).</summary>
+    /// <summary>An ambush, before the fight: "weaker" and "slow" are said only when it is so (<see cref="RunDuels.Eased"/> eases it for a player alone against three or more, as the pool file says).
+    /// The help every small party gets in every fight (<see cref="RunDuels.Helped"/>) is nothing unusual and is not said.</summary>
     public static string Ambush(DuelPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        bool weaker = plan.SideB.Any(s => s.HealthPercent < 100), slow = plan.SideB.Any(s => s.SlowPips);
+        bool weaker = plan.SideA.Count == 1 && plan.SideB.Count >= 3 && plan.SideB.Any(s => s.HealthPercent < 100), slow = plan.SideB.Any(s => s.SlowPips);
         return $"An ambush! {plan.SideB.Count} enemies leap out at you." + (weaker, slow) switch
         {
             (true, true) => " They are weaker than usual, and slow to gather pips.",

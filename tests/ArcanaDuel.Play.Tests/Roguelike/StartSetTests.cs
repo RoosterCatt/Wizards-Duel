@@ -98,10 +98,10 @@ public sealed class StartSetTests : IDisposable
     [Fact]
     public void The_plain_deck_of_row_50_holds_60_cards_5_copies_and_25_treasure()
     {
-        // N-q51 (user 2026-12-20, "make a deck piece that fits"). OURS: the numbers of the old plain deck of the card file, and 15 health, the least of the pool's universal decks.
+        // N-q51 (user 2026-12-20, "make a deck piece that fits"). OURS: the numbers of the old plain deck of the card file, and 15 health, the least of the pool's universal decks: 19 since the health of the gear climbs steadily (2026-12-22).
         var deck = Real.Gear.Single(g => g.Id == "custom.gear.universal-deck-d-l50");
         Assert.Equal(("deck", "universal", false, 50, GearTier.Common), (deck.Slot, deck.School, deck.SchoolOnly, deck.Level, deck.Tier));
-        Assert.Equal(((int?)60, (int?)5, (int?)25, 15), (deck.DeckSize, deck.MaxCopies, deck.Sideboard, deck.MaxHealth));
+        Assert.Equal(((int?)60, (int?)5, (int?)25, 19), (deck.DeckSize, deck.MaxCopies, deck.Sideboard, deck.MaxHealth));
         var old = Real.Gear.Single(g => g.Id == "gear.grand-plain-portfolio");
         Assert.Equal((old.DeckSize, old.MaxCopies, old.Sideboard), (deck.DeckSize, deck.MaxCopies, deck.Sideboard));
         Assert.Contains("custom.gear.universal-deck-d-l50", RunPools.Of(Real)!.GearRows("universal")[50]);      // in the universal row 50

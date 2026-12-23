@@ -430,7 +430,9 @@ public sealed class TakeBackMpTests
                 if (_pump is null) { _pump = new Thread(() => { foreach (var m in _out.GetConsumingEnumerable()) try { m(); } catch (Exception ex) { table.PumpError ??= ex; } }) { IsBackground = true }; _pump.Start(); }
             }
             public bool HostJudges => true;
-            public void Chose(SeatChoice c) => Send(() => { foreach (var (_, s) in Others) s.Feed(place, c); });
+            // Under the table's lock, as HostLobby passes it on under its Gate: without it a computer that got a round's lock first could send a discard of the next round
+            // past that lock to the others, and they were out of step (seen 2026-12-22, about one duel in 40 on a busy computer).
+            public void Chose(SeatChoice c) => Send(() => { lock (table._gate) foreach (var (_, s) in Others) s.Feed(place, c); });
             public void Tentative(int round, SeatChoice? c) => Send(() => table.OnTentative(place, round, c));
             public void Retract(int round) => Send(() => table.OnRetract(place, round));
             public void Round(int round, ulong print) => table.Prints[(place, round)] = print;

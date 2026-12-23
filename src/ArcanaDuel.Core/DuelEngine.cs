@@ -105,7 +105,9 @@ public enum DuelFormat
 /// used up. Fizzled: back into its deck. Anything else: it stays in the hand.</para>
 /// <para><b>Minions</b> (<see cref="Combatant.AsMinion"/>) come and go when a cast is over. One that came begins with the next round, has a
 /// turn at its place in the order, gains pips like a wizard, needs no controller and casts its list (<see cref="MinionPart"/>). Its rolls:
-/// which list, which spell, for whom (each only if there is a choice), then the cast. It chooses on its own turn in PvE as well.</para>
+/// which list, which spell, for whom (each only if there is a choice), then the cast. In PvE it chooses
+/// with everybody else (user, 2026-12-22): the minions roll for their choice first, in turn order, before any wizard plans. If its target is gone by its turn it passes and keeps its
+/// pips, as a wizard does. Alternating, everybody chooses on the own turn.</para>
 /// </summary>
 public sealed partial class DuelEngine
 {
@@ -280,6 +282,9 @@ public sealed partial class DuelEngine
         IReadOnlyDictionary<Combatant, IDuelController> controllers, Action<DuelEvent>? onEvent)
     {
         var planned = new Dictionary<Combatant, DuelAction>();
+        // The minions first and in turn order, never in the order of PlanFirst: that one differs from computer to computer, and these are the duel's own dice.
+        foreach (var c in order)
+            c.AsMinion?.Plan(duel, c, !c.IsDefeated && !c.StunnedNextAction && CanAct(duel, c) && !duel.IsResting(c), _rng);
         var inOrder = PlanFirst is { } first ? order.OrderBy(first).ToArray() : order;
         var toPlan = inOrder.Where(c => !c.IsDefeated && !c.StunnedNextAction && c.AsMinion is null && !duel.IsResting(c) && !IsOutOfCards(c)).ToArray();
         OnPlanning?.Invoke(toPlan);
@@ -370,12 +375,14 @@ public sealed partial class DuelEngine
     private void MinionTurn(DuelState duel, Combatant minion, Action<DuelEvent>? onEvent)
     {
         var part = minion.AsMinion!;
-        if (part.IsDone) { Remove(duel, minion, MinionExit.Done, onEvent); return; }
-        if (part.Choose(duel, minion, _rng) is not var (spell, target)) onEvent?.Invoke(new DuelEvent.Passed(minion, PassReason.ChoseTo));
+        if (part.Leaves) { Remove(duel, minion, MinionExit.Done, onEvent); return; }
+        var plan = part.TakePlan(duel, minion, _rng);
+        if (plan.Spell is not { } spell) onEvent?.Invoke(new DuelEvent.Passed(minion, PassReason.ChoseTo));
+        else if (duel.TargetsOf(minion, spell.Mode, plan.Target) is { Count: 0 }) onEvent?.Invoke(new DuelEvent.Passed(minion, PassReason.TargetUnavailable));
         else
         {
-            var result = _resolver.CastAt(duel, minion, spell, Confused(duel, minion, spell, duel.TargetsOf(minion, spell.Mode, target)));
-            if (result.Outcome != CastOutcome.Fizzled) part.HasCast(spell);
+            var result = _resolver.CastAt(duel, minion, spell, Confused(duel, minion, spell, duel.TargetsOf(minion, spell.Mode, plan.Target)));
+            if (result.Outcome is not (CastOutcome.Fizzled or CastOutcome.Rejected)) part.HasCast(spell);
             onEvent?.Invoke(new DuelEvent.SpellCast(null, result));
             TellTargets(duel, result, onEvent);
             SettleMinions(duel, onEvent);

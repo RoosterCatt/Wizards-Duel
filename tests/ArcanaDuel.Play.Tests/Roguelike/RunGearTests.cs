@@ -15,6 +15,8 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 public class RunGearTests
 {
     private static ContentPack Pack => SampleContent.StarterPack;
+    /// <summary>The same duel with the enemies at all of their health, as before the help for small parties (user 2026-12-22, SmallPartyHelpTests).</summary>
+    private static RunDuelPlan Full(RunDuelPlan duel) => duel with { Plan = duel.Plan with { SideB = duel.Plan.SideB.Select(s => s with { HealthPercent = 100 }).ToArray() } };
 
     private static Run RunOf(string school, int level, int seed = 77, int health = 400, int arc = 1, params string[] worn) =>
         Fx.RunOf(school, level, health: health, seed: seed, arc: arc) with { GearWorn = worn };
@@ -174,25 +176,28 @@ public class RunGearTests
         // (Spell.PvPLevel from card-lanes.json), which changes the PvP level filter in this level-20 duel. The other four duels did not move.
         // 0.8.4.4 task 5.1 RE-PINNED ("floor 2" only): arc 2 now has its own enemies, so this level-97 node seats two of them instead of plain wizards. PROVEN by A/B below:
         // the same node with the pack without its enemies still gives the old "B r7"/"54915F71BED384B5".
+        // 2026-12-22: the health help of small parties is taken off here (Full). Without it every number below is the old one, so nothing but the enemies' health moved them.
         var late = Fx.RunOf("life", 97, health: 900, seed: 5, arc: 2);
-        Assert.Equal(("B r7", "54915F71BED384B5"), Digest(late, RunDuels.Duel(late, Fx.Node(97, EventKind.Duel, 8), Fx.NoEnemyContent)));
+        // 2026-12-22 RE-PINNED (this one only): a plain wizard here brings a minion, and minions now choose at the start of the round (user, DuelEngine.ResolvePvE). PROVEN by A/B: with that one
+        // line off it is the old "B r7"/"54915F71BED384B5" again. The seven others have no minion and did not move.
+        Assert.Equal(("B r7", "4CDEF81DEAD68135"), Digest(late, Full(RunDuels.Duel(late, Fx.Node(97, EventKind.Duel, 8), Fx.NoEnemyContent))));
         // 2026-12-20 RE-PINNED ("regular" and "team"; ruling item 6): their node is level 40, now one of arc 1's last rows, where Tin-Foil Knight sits too. PROVEN by A/B: the same
         // nodes with the Knight unmarked still give the old "A r8"/"B293E61DCF3A766B" and "A r6"/"273EF7A776E2C333".
         var run43 = Fx.RunOf("fire", 43, health: 501, seed: 1);
         var unmarked = Pack with { Characters = Pack.Characters.Select(c => c.Id == "rogue.tin-foil-knight" ? c with { Roguelike = c.Roguelike! with { LastRows = false } } : c).ToList() };
-        Assert.Equal(("A r8", "B293E61DCF3A766B"), Digest(run43, RunDuels.Duel(run43, Fx.Node(40, EventKind.Duel, 5), unmarked)));
-        Assert.Equal(("A r6", "273EF7A776E2C333"), Digest(run43, RunDuels.ForMystery(run43, Fx.Node(40, EventKind.Mystery, 7), unmarked, new MysteryOutcome(MysteryKind.Team) { TeamSize = 3 })));
+        Assert.Equal(("A r8", "B293E61DCF3A766B"), Digest(run43, Full(RunDuels.Duel(run43, Fx.Node(40, EventKind.Duel, 5), unmarked))));
+        Assert.Equal(("A r6", "273EF7A776E2C333"), Digest(run43, Full(RunDuels.ForMystery(run43, Fx.Node(40, EventKind.Mystery, 7), unmarked, new MysteryOutcome(MysteryKind.Team) { TeamSize = 3 }))));
         var pinned = new[]
         {
             ("regular", "B r4", "753FD02276BB542D"), ("dungeon elite", "B r2", "D54E75723DCF01C1"), ("team", "B r21", "91C6A45081F2BE21"),
             ("pvp", "B r2", "FFC7BD1924575ECB"), ("floor 2", "B r9", "B348138DA8484A2D"),
         };
-        var got = NoGearDuels().Select(d => (d.Name, Digest: Digest(d.Run, d.Duel))).ToArray();
+        var got = NoGearDuels().Select(d => (d.Name, Digest: Digest(d.Run, Full(d.Duel)))).ToArray();
         Assert.Equal(pinned.Select(p => p.Item1), got.Select(g => g.Name));
         Assert.Equal(pinned.Select(p => (p.Item2, p.Item3)), got.Select(g => g.Digest));
         // CONTROL: the digest sees a change (another seed of the same node is another duel).
         var other = Fx.RunOf("fire", 43, health: 501, seed: 2);
-        Assert.NotEqual(got[0].Digest.Hash, Digest(other, RunDuels.Duel(other, Fx.Node(40, EventKind.Duel, 5), Pack)).Hash);
+        Assert.NotEqual(got[0].Digest.Hash, Digest(other, Full(RunDuels.Duel(other, Fx.Node(40, EventKind.Duel, 5), Pack))).Hash);
     }
 
     [Fact]

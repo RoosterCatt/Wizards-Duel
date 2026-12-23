@@ -303,9 +303,10 @@ public class RunEnemiesTests
         Assert.True(DuelSetup.HasCharacters(Pack, plan));
 
         var built = DuelSetup.Build(Pack, plan, new Seat(0, 0), _ => new GreedyAiController(Array.Empty<Spell>()));
+        // 8,000 and 2,400 of the card file, 47% less for one wizard of level 45 (user 2026-12-22, SmallPartyHelpTests).
         var (grimble, wife) = (built.State.TeamB[0], built.State.TeamB[1]);
-        Assert.Equal(("Grimble Drudge, Master of Slightly Dead Things", "death", 8000, 45), (grimble.Name, grimble.SchoolId, grimble.MaxHealth, built.Seats.LevelOf(grimble)));
-        Assert.Equal(("The Late Missus Drudge", "life", 2400), (wife.Name, wife.SchoolId, wife.MaxHealth));
+        Assert.Equal(("Grimble Drudge, Master of Slightly Dead Things", "death", 4240, 45), (grimble.Name, grimble.SchoolId, grimble.MaxHealth, built.Seats.LevelOf(grimble)));
+        Assert.Equal(("The Late Missus Drudge", "life", 1272), (wife.Name, wife.SchoolId, wife.MaxHealth));
         Assert.Equal(0.8, grimble.ResistFor("death"), 9);
         Assert.Equal(0.8, wife.ResistFor("life"), 9);
         Assert.True(grimble.StunImmune && !wife.StunImmune);

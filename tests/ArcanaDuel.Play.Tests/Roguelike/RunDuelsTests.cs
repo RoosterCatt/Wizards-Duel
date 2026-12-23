@@ -276,7 +276,7 @@ public class RunDuelsTests
         var me = built.State.TeamA[0];
         Assert.Equal(("fire", WizardLevels.Exact("fire", 60).Health, 777, 60), (me.SchoolId, me.MaxHealth, me.Health, built.Seats.LevelOf(me)));
         Assert.All(built.State.TeamB, e => Assert.Equal(60, built.Seats.LevelOf(e)));
-        Assert.All(built.State.TeamB, e => Assert.Equal(WizardLevels.Exact(e.SchoolId, 60).Health, e.MaxHealth));
+        Assert.All(built.State.TeamB, e => Assert.Equal((int)Math.Round(WizardLevels.Exact(e.SchoolId, 60).Health * 0.58m, MidpointRounding.AwayFromZero), e.MaxHealth));      // 42% less for one wizard of level 60 (SmallPartyHelp)
         Assert.All(built.State.TeamB, e => Assert.Equal(e.MaxHealth, e.Health));
     }
 }

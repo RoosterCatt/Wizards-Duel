@@ -105,7 +105,7 @@ public static class RunCoop
         var (sideB, elite) = RunDuels.EnemySeats(shared, node, pack, enemies, RunDuels.EliteChance, DuelFormat.PvE);
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level };
         // A scaled PvE fight keeps the solo Duel node's XP flag; it is not consulted for the per-player payout (SoloFightXp uses the solo plan), but is set so the plan is coherent.
-        return new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite) { ScalesXpToHistoricSeats = node.Kind is EventKind.Duel };
+        return RunDuels.Helped(new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite) { ScalesXpToHistoricSeats = node.Kind is EventKind.Duel }, shared.Arc, pack);
     }
 
     private static RunDuelPlan CoopBoss(Run shared, MapNode node, ContentPack pack, IReadOnlyList<string> bossIds, IReadOnlyList<SeatPlan> sideA, int partySize)
@@ -124,7 +124,7 @@ public static class RunCoop
             elite.AddRange(extraElite);
         }
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, BossCheats = !shared.CheatsOff };
-        return new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite.ToArray());
+        return RunDuels.Helped(new RunDuelPlan(RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), shared, node, ""), elite.ToArray()), shared.Arc, pack);
     }
 
     // ---- co-op seating of the PvPDuel node and the question-mark fights (W3-q2) ----
@@ -149,7 +149,7 @@ public static class RunCoop
         var plan = new DuelPlan(format, RunSeeds.For(shared.Seed, shared.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
         // A PvP (or off-level) opponent holds only cards up to the fight's level, exactly as the solo Against deals them; a PvE enemy is dealt as usual.
         var dealt = RunDuels.WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), shared, node, stage);
-        return new RunDuelPlan(dealt, elite) { ScalesXpToHistoricSeats = scalesXp };
+        return RunDuels.Helped(new RunDuelPlan(dealt, elite) { ScalesXpToHistoricSeats = scalesXp }, shared.Arc, pack);
     }
 
     /// <summary>

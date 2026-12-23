@@ -136,7 +136,7 @@ public sealed class RoguePoolTransferTests : IDisposable
         Assert.Null(host.StartRoguelike(bytes, seed: 777));
         await Until(() => host.RogueState is not null && ben.RogueState is not null, "both build a run session");
         static string[] Said(ContentPack p) => p.Gear.Select(g => $"{g.Id} {g.Tier} {g.Level} " + string.Join(", ", GearText.Stats(g).Select(s => $"{s.Label} {s.Text}").Concat(g.ItemCards.Select(c => c.ToString())))).ToArray();
-        Assert.Equal(876 + 1289 + 4775, ben.RogueState!.Pack.Gear.Count);
+        Assert.Equal(876 + 1289 + 4775 + 56, ben.RogueState!.Pack.Gear.Count);
         Assert.Equal(Said(host.RogueState!.Pack), Said(ben.RogueState.Pack));
         Assert.All(RoguePoolChunks.Make(1, bytes), c => Assert.True(c.ToLine().Length < Peer.MaxLine));
     }

@@ -23,7 +23,7 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 /// </summary>
 public sealed class PlayerLikeYardstickTests
 {
-    private static readonly ContentPack Pack = SampleContent.StarterPack;
+    private static readonly ContentPack Pack = Fx.NoSmallPartyHelp;     // what it measures are the enemies as they are, so the numbers stay comparable with the older ones
     private static readonly string[] Schools = { "fire", "ice", "storm", "myth", "life", "death", "balance" };
     private static readonly PlayerLike[] Types = { PlayerLike.BladeStacker, PlayerLike.ShieldReactive, PlayerLike.Aggro, PlayerLike.MixedNoisy, PlayerLike.Medium };
 

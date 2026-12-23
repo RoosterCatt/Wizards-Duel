@@ -9,7 +9,7 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 /// <summary>[user 2026-12-18] An ambush one player faces alone: three enemies have 60% of their health, four have 40%, and they gain a pip only every other round.</summary>
 public class AmbushEaseTests
 {
-    private static readonly ContentPack Pack = SampleContent.StarterPack;
+    private static readonly ContentPack Pack = Fx.NoSmallPartyHelp;
 
     private static Run Hero(int level = 20) => Runs.New(4242, "fire", 1, Pack) with { Level = level, Health = WizardLevels.Exact("fire", level).Health };
     private static MapNode Qm(int level = 20) => Fx.Node(level, EventKind.Mystery, 7);

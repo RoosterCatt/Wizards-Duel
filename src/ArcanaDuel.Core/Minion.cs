@@ -63,6 +63,9 @@ public enum MinionExit
     Sacrificed,
 }
 
+/// <summary>What a minion has chosen to do: a spell with who it is for, or no spell. <paramref name="Rests"/>: its list says rest, so the next turn brings the next step.</summary>
+internal sealed record MinionPlan(Spell? Spell, Combatant? Target, bool Rests = false);
+
 /// <summary>What a <see cref="Combatant"/> has when it is a minion.</summary>
 public sealed class MinionPart
 {
@@ -105,11 +108,13 @@ public sealed class MinionPart
     private int? _way;
     private int _step;
     private readonly HashSet<string> _cast = new();
+    private MinionPlan? _plan;
 
     internal void Lend(Combatant to, int turns, bool isOwnSide)
     {
         Borrower = isOwnSide ? null : to;
         BorrowedTurns = isOwnSide ? 0 : turns;
+        _plan = null;                  // it helps somebody else now: it chooses anew
     }
 
     internal void TurnOver()
@@ -124,17 +129,34 @@ public sealed class MinionPart
         _step = 0;
         _cast.Clear();
         CastsLeft = Kind.Casts;
+        _plan = null;
     }
 
     internal bool IsDone => _way is { } w && _step >= Kind.Ways[w].Count;
 
-    /// <summary>What it does on its turn: a spell with who it is for, or nothing.</summary>
-    internal (Spell Spell, Combatant? Target)? Choose(DuelState duel, Combatant self, IRandom rng)
+    /// <summary>PvE: it chooses while everybody chooses (user, 2026-12-22), and <see cref="TakePlan"/> brings it out on its turn. One that is done, or can not act now, chooses nothing, and
+    /// what it chose in an earlier round is forgotten.</summary>
+    internal void Plan(DuelState duel, Combatant self, bool can, IRandom rng) => _plan = can && !IsDone ? Choose(duel, self, rng) : null;
+
+    /// <summary>True when it has nothing left to do: it leaves. A rest it has chosen for this turn still counts.</summary>
+    internal bool Leaves => _plan is null && IsDone;
+
+    /// <summary>What it does on its turn: what it chose with the others, or a choice made now (PvP, or its plan fell away: <see cref="Lend"/>, <see cref="Restart"/>).</summary>
+    internal MinionPlan TakePlan(DuelState duel, Combatant self, IRandom rng)
+    {
+        var plan = _plan ?? Choose(duel, self, rng);
+        _plan = null;
+        if (plan.Rests) _step++;
+        return plan;
+    }
+
+    /// <summary>A spell with who it is for, or nothing.</summary>
+    private MinionPlan Choose(DuelState duel, Combatant self, IRandom rng)
     {
         int Roll(int of) => of < 2 ? 0 : Math.Min((int)(rng.NextDouble() * of), of - 1);
         _way ??= Roll(Kind.Ways.Count);
         var step = Kind.Ways[_way.Value][_step];
-        if (step.Spells.Count == 0) { _step++; return null; }
+        if (step.Spells.Count == 0) return new(null, null, Rests: true);
 
         bool onSelf = step.Aim == MinionAim.Self || Helps.IsDefeated;
         var can = new List<(Spell Spell, Combatant? Target)>();
@@ -150,12 +172,12 @@ public sealed class MinionPart
             };
             if (duel.TargetsOf(self, spell.Mode, target) is { Count: > 0 } on && DoesSomething(spell, on)) can.Add((spell, target));
         }
-        if (can.Count == 0) return null;
+        if (can.Count == 0) return new(null, null);
         var pick = can[step.Pick == MinionPick.First ? 0 : Roll(can.Count)];
         if (step.Aim == MinionAim.Either && pick.Target == Helps && pick.Spell.Mode == TargetMode.SelfOrAlly && Roll(2) == 1) pick.Target = self;
         // After the last roll, so the dice stay as they were.
         if (Borrower is null && duel.IsPeoples(Owner) && pick.Spell.Mode == TargetMode.SelfOrAlly && HealsOrShields(pick.Spell)) pick.Target = MostHurt(duel, self) ?? pick.Target;
-        return pick;
+        return new(pick.Spell, pick.Target);
     }
 
     private static bool HealsOrShields(Spell spell) => spell.Effects.Any(e => e is HealEffect or HotEffect or ShieldEffect or AbsorbEffect);

@@ -368,12 +368,12 @@ public class GearContentTests
         Assert.Equal((0, 6), Of("gear.grand-scale-cleaver"));
         Assert.Equal((0, 8), Of("gear.grand-frost-cleaver"));
         Assert.Equal((12, 0), Of("gear.grand-dewdrop-knuckle-ring"));
-        // The pool file came from that source: its 342 pieces up to level 50 and their sums are what they were.
+        // The pool file came from that source: no piece up to level 50 has the two mixed up. (Since the steady gear, user 2026-12-22, 385 of them have one: 342 before, sums 4,007 and 1,273.)
         using var doc = System.Text.Json.JsonDocument.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes));
         var pool = doc.RootElement.GetProperty("gear").GetProperty("custom").EnumerateArray().Where(g => g.GetProperty("level").GetInt32() <= 50).Select(g => g.GetProperty("modifiers")).ToArray();
         int Sum(string key) => pool.Sum(m => m.TryGetProperty(key, out var v) ? Hundredths(v.GetDouble()) : 0);
-        Assert.Equal(342, pool.Count(m => m.TryGetProperty("healingOut", out _) || m.TryGetProperty("healingIn", out _)));
-        Assert.Equal((4007, 1273), (Sum("healingOut"), Sum("healingIn")));
+        Assert.Equal(385, pool.Count(m => m.TryGetProperty("healingOut", out _) || m.TryGetProperty("healingIn", out _)));
+        Assert.Equal((1961, 1144), (Sum("healingOut"), Sum("healingIn")));
     }
 
     // ---------------------------------------------------------------- the kind ----------------------------------------------------------------
@@ -454,7 +454,7 @@ public class GearContentTests
         Assert.Empty(Old(pool, g => g.GetProperty("custom").EnumerateArray().Concat(g.GetProperty("edited").EnumerateArray())));
         using var file = System.Text.Json.JsonDocument.Parse(pool);
         var hat = file.RootElement.GetProperty("gear").GetProperty("custom").EnumerateArray().Single(g => g.GetProperty("id").GetString() == "custom.gear.fire-hat-c-l50").GetProperty("modifiers");
-        Assert.Equal(55, hat.GetProperty("critRating").GetInt32());
+        Assert.Equal(59, hat.GetProperty("critRating").GetInt32());
     }
 
     private static int Hundredths(double x) => (int)Math.Round(x * 100);

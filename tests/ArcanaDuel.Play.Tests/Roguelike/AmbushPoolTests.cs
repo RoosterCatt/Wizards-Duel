@@ -13,7 +13,7 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 public class AmbushPoolTests
 {
     private static string File(string ambush) =>
-        "{\"format\":\"wizardsduel-roguelike-pools\",\"version\":1,\"spells\":{\"universal\":{},\"pools\":{}},\"bazaar\":{\"universal\":{},\"pools\":{},\"prices\":{}},\"gear\":{\"pools\":{}}"
+        "{\"format\":\"wizardsduel-roguelike-pools\",\"version\":1,\"spells\":{\"universal\":{},\"pools\":{}},\"bazaar\":{\"universal\":{},\"pools\":{},\"prices\":{}},\"gear\":{\"pools\":{}}," + Fx.NoHelp
         + (ambush.Length == 0 ? "" : ",\"ambush\":" + ambush) + "}";
 
     private static ContentPack With(string ambush) => RunPools.Apply(SampleContent.StarterPack with { }, RunPools.Parse(File(ambush))!);
@@ -26,7 +26,7 @@ public class AmbushPoolTests
     [Fact]
     public void Without_the_section_every_plan_is_the_one_it_was()
     {
-        var plain = SampleContent.StarterPack;
+        var plain = Fx.NoSmallPartyHelp;
         foreach (string file in new[] { "", "{}", "[]", "null" })
         {
             var pack = With(file);
@@ -49,7 +49,7 @@ public class AmbushPoolTests
         Assert.Equal((1, true), Ease(Plan(With("{\"fourHealth\":1}"), 4)));
         for (int n = 3; n <= 4; n++)
         {
-            var (now, was) = (Plan(pack, n), Plan(SampleContent.StarterPack, n));
+            var (now, was) = (Plan(pack, n), Plan(Fx.NoSmallPartyHelp, n));
             Assert.Equal(was.Seed, now.Seed);
             Assert.Equal(was.SideB.Select(s => (s.Character, s.CardLevelCap)), now.SideB.Select(s => (s.Character, s.CardLevelCap)));
         }

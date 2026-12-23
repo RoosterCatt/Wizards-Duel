@@ -89,7 +89,7 @@ public static class RunDuels
         var sideB = seats.Select(id => new SeatPlan(pack.CharacterById(id).Build.SchoolId) { Character = id, CardLevelCap = node.Level, ReshuffleWhenEmpty = true }).ToList();     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
         var plan = new DuelPlan(DuelFormat.PvE, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel"), sideA, sideB) { Level = node.Level, BossCheats = !run.CheatsOff };
         // The boss is the first seat; every seat beside it is an elite.
-        return new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), run, node, ""), seats.Select((_, i) => i > 0).ToArray());
+        return Helped(new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false), run, node, ""), seats.Select((_, i) => i > 0).ToArray()), run.Arc, pack);
     }
 
     /// <summary>
@@ -135,7 +135,7 @@ public static class RunDuels
         var plan = new DuelPlan(format, RunSeeds.For(run.Seed, run.Arc, node.Id, "duel" + stage), sideA, sideB) { Level = level };
         // Random decks for the computers only (enemies, and teammates of a team duel): the player's seat has a person, and "no" keeps it as the run has it.
         // The plain wizards of a PvP event (a PvPDuel node, a question mark's PvP wizard) hold only cards up to the event's level (P1 note 2); PvE enemies are dealt as before.
-        return new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), run, node, stage), elite);
+        return Helped(new RunDuelPlan(WithTry(DuelSetup.DealRandomDecks(pack, plan, Array.Empty<Deck>(), _ => false, format == DuelFormat.PvPAlternating ? level : null), run, node, stage), elite), run.Arc, pack);
     }
 
     /// <summary>The computer teammates of a team duel, for a solo run and for a party (<see cref="RunCoop"/>).</summary>
@@ -220,7 +220,21 @@ public static class RunDuels
         if (ambush.Plan.SideA.Count != 1 || ambush.Plan.SideB.Count < 3) return ambush;
         var ease = RunPools.Of(pack)?.Ambush ?? AmbushEase.BuiltIn;
         int percent = AmbushHealthPercent(ambush.Plan.SideB.Count, ease);
-        return ambush with { Plan = ambush.Plan with { SideB = ambush.Plan.SideB.Select(seat => seat with { HealthPercent = percent, SlowPips = ease.SlowPips }).ToArray() } };
+        return ambush with { Plan = ambush.Plan with { SideB = ambush.Plan.SideB.Select(seat => seat with { HealthPercent = Math.Min(percent, seat.HealthPercent), SlowPips = ease.SlowPips }).ToArray() } };
+    }
+
+    /// <summary>[user 2026-12-22] The enemies of a PvE fight have less health when fewer than four wizards face them (computer teammates count: they fight too), as <see cref="SmallPartyHelp"/> or the
+    /// website's pool file says. An enemy with a base health of <see cref="SmallPartyHelp.FullHealthUpTo"/> or less keeps all of it. Nothing is rolled, and XP and gold go by the enemies, not by their
+    /// health. Every builder of a run's fight, solo and co-op, ends here; a fight between wizards (PvP) is left alone.</summary>
+    internal static RunDuelPlan Helped(RunDuelPlan fight, int floor, ContentPack pack)
+    {
+        var plan = fight.Plan;
+        if (plan.Format != DuelFormat.PvE) return fight;
+        var help = RunPools.Of(pack)?.SmallParty ?? SmallPartyHelp.BuiltIn;
+        int share = help.Share(plan.SideA.Count, plan.SideA.Max(s => s.Level ?? plan.Level), floor);
+        if (share >= 100) return fight;
+        bool Small(SeatPlan seat) => seat.Character is { } id && pack.CharacterById(id).Build.BaseMaxHealth <= help.FullHealthUpTo;
+        return fight with { Plan = plan with { SideB = plan.SideB.Select(seat => Small(seat) ? seat : seat with { HealthPercent = Math.Min(share, seat.HealthPercent) }).ToArray() } };
     }
 
     /// <summary>The duel of a question mark that turned into a fight (<paramref name="outcome"/> from <see cref="Mystery.Roll"/>), so a screen never seats anybody itself:

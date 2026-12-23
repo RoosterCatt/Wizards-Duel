@@ -64,6 +64,10 @@ public sealed class RunPools
     /// 1 to 100, is <see cref="AmbushEase.BuiltIn"/>'s value for that field.</summary>
     public AmbushEase Ambush { get; }
 
+    /// <summary>[user 2026-12-22] <c>smallParty</c> = <c>{"one":n,"two":n,"three":n,"goneAtLevel":n,"laterOne":n,"laterTwo":n,"laterThree":n,"fullHealthUpTo":n}</c>: how much less health enemies
+    /// have for fewer than four wizards. A missing object or sub-key, a percent out of 0 to 99, a level below 2 or a health below 0 is <see cref="SmallPartyHelp.BuiltIn"/>'s value for that field.</summary>
+    public SmallPartyHelp SmallParty { get; }
+
     /// <summary>[P3.1] One enemy's edit from the pool file's optional <c>enemies</c> section. Each field is null when the file leaves it out (or gives something unusable), and a null field
     /// keeps the card file's value. <see cref="Deck"/> holds the entries as written (copies above 0); spell ids are checked against the run pack when <see cref="Apply"/> merges them.</summary>
     public sealed record EnemyEdit(int? Health, int? BandFrom, int? BandTo, IReadOnlyList<DeckCard>? Deck);
@@ -78,7 +82,7 @@ public sealed class RunPools
         Dictionary<(string, int, string), int> prices, Dictionary<string, Dictionary<int, List<string>>> gearPools,
         IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors,
         IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells, LevelUps levelUps,
-        IReadOnlyDictionary<string, EnemyEdit> enemyEdits, AmbushEase ambush)
+        IReadOnlyDictionary<string, EnemyEdit> enemyEdits, AmbushEase ambush, SmallPartyHelp smallParty)
     {
         _spellPools = spellPools;
         _spellUniversal = spellUniversal;
@@ -99,6 +103,7 @@ public sealed class RunPools
         LevelUps = levelUps;
         EnemyEdits = enemyEdits;
         Ambush = ambush;
+        SmallParty = smallParty;
     }
 
     /// <summary>id -> the lowest lane it sits at in these lanes (a card sits in a pool once, but the min keeps it deterministic if it were listed twice).</summary>
@@ -346,7 +351,8 @@ public sealed class RunPools
                 Prices(Child(bazaar, "prices")), GearPools(Child(gear, "pools")),
                 GearList(gear, "edited"), GearList(gear, "custom"), Factors(Child(bazaar, "factors")),
                 SpellList(spells, "edited"), SpellList(spells, "custom"), ReadLevelUps(Child(root, "levelUps")),
-                ReadEnemyEdits(Child(root, "enemies")), ReadAmbush(Child(root, "ambush")));
+                ReadEnemyEdits(Child(root, "enemies")), ReadAmbush(Child(root, "ambush")),
+                ReadSmallParty(Child(root, "smallParty")));
         }
         catch { return null; }
     }
@@ -386,6 +392,17 @@ public sealed class RunPools
         int Health(string name, int builtIn) => ReadWhole(obj, name, builtIn) is >= 1 and <= 100 and var n ? n : builtIn;
         bool slow = obj.TryGetProperty("slowPips", out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : ease.SlowPips;
         return new(Health("threeHealth", ease.ThreeHealth), Health("fourHealth", ease.FourHealth), slow);
+    }
+
+    /// <summary>[user 2026-12-22] See <see cref="SmallParty"/>.</summary>
+    private static SmallPartyHelp ReadSmallParty(JsonElement? el)
+    {
+        var help = SmallPartyHelp.BuiltIn;
+        if (el is not { ValueKind: JsonValueKind.Object } obj) return help;
+        int Within(string name, int builtIn, int least, int most) => ReadWhole(obj, name, builtIn) is var n && n >= least && n <= most ? n : builtIn;
+        int Off(string name, int builtIn) => Within(name, builtIn, 0, 99);
+        return new(Off("one", help.One), Off("two", help.Two), Off("three", help.Three), Within("goneAtLevel", help.GoneAtLevel, 2, 1000),
+            Off("laterOne", help.LaterOne), Off("laterTwo", help.LaterTwo), Off("laterThree", help.LaterThree), Within("fullHealthUpTo", help.FullHealthUpTo, 0, int.MaxValue));
     }
 
     /// <summary>[P3.1] <c>enemies</c> -> character id to <see cref="EnemyEdit"/>. A non-object section or entry is skipped; a field that is not a whole number (or, for a deck card, has a

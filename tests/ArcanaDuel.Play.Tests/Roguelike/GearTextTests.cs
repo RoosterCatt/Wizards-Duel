@@ -105,7 +105,7 @@ public sealed class GearTextTests
             if (GearText.Stats(pieces[id]).Any(s => !Regex.IsMatch(s.Label, "^[A-Z][a-z]+( [a-z]+)*$"))) wrong.Add($"{id} has a raw name");
             if (GearText.Cards(pieces[id], pack).Any(c => c.Contains('.') || c.Contains('_'))) wrong.Add($"{id} has a raw card name: {string.Join("; ", GearText.Cards(pieces[id], pack))}");
         }
-        Assert.Equal(6064, seen);      // 6063 and the plain deck of row 50 (N-q51)
+        Assert.Equal(6120, seen);      // 6063, the plain deck of row 50 (N-q51) and the 56 of level 55 (2026-12-22)
         Assert.True(wrong.Count == 0, $"{wrong.Count}:\n{string.Join("\n", wrong.Take(25))}");
     }
 

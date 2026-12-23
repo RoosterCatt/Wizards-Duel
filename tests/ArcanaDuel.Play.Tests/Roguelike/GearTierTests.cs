@@ -55,10 +55,10 @@ public class GearTierTests
     // ---- where the kind comes from ----
 
     [Fact]
-    public void The_pool_has_740_common_and_549_uncommon_pieces_up_to_level_50_and_3264_and_1511_above()
+    public void The_pool_has_740_common_and_549_uncommon_pieces_up_to_level_50_and_3271_and_1560_above()
     {
         var pools = RunPools.Parse(Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes))!;
-        Assert.Equal((1289 + 4775, 740 + 3264, 549 + 1511), (pools.CustomGear.Count, Count(pools, GearTier.Common), Count(pools, GearTier.Uncommon)));     // +1 common up to 50: the plain deck of row 50 (N-q51)
+        Assert.Equal((1289 + 4831, 740 + 3271, 549 + 1560), (pools.CustomGear.Count, Count(pools, GearTier.Common), Count(pools, GearTier.Uncommon)));     // +1 common up to 50: the plain deck of row 50 (N-q51); above it 7 and 49 of level 55 (user 2026-12-22)
         Assert.Equal((740, 549), (pools.CustomGear.Count(g => g.Level <= 50 && g.Tier == GearTier.Common), pools.CustomGear.Count(g => g.Level <= 50 && g.Tier == GearTier.Uncommon)));
         Assert.All(SampleContent.StarterPack.Gear, g => Assert.Equal(GearTier.Common, g.Tier));
     }
@@ -67,17 +67,17 @@ public class GearTierTests
     public void A_pool_file_without_tiers_gets_the_same_kinds_and_a_tier_in_the_file_wins()
     {
         var old = PoolWith(_ => null);
-        Assert.Equal((4004, 2060), (Count(old, GearTier.Common), Count(old, GearTier.Uncommon)));
+        Assert.Equal((4011, 2109), (Count(old, GearTier.Common), Count(old, GearTier.Uncommon)));
         Assert.Equal(GearTier.Uncommon, old.CustomGear.Single(g => g.Id == "custom.gear.fire-hat-c-l50").Tier);
         Assert.Equal(GearTier.Common, old.CustomGear.Single(g => g.Id == "custom.gear.fire-hat-d-l50").Tier);
 
         var edited = PoolWith(id => id switch { "custom.gear.fire-hat-c-l50" => "common", "custom.gear.fire-hat-d-l50" => "rare", "custom.gear.fire-hat-r-l50" => "legendary", _ => null });
         Assert.Equal(GearTier.Common, edited.CustomGear.Single(g => g.Id == "custom.gear.fire-hat-c-l50").Tier);
-        Assert.Equal((4003, 2059, 1, 1), (Count(edited, GearTier.Common), Count(edited, GearTier.Uncommon), Count(edited, GearTier.Rare), Count(edited, GearTier.Legendary)));
+        Assert.Equal((4010, 2108, 1, 1), (Count(edited, GearTier.Common), Count(edited, GearTier.Uncommon), Count(edited, GearTier.Rare), Count(edited, GearTier.Legendary)));
 
         // A word we do not know is as good as none: the piece is kept.
         var odd = PoolWith(_ => "shiny");
-        Assert.Equal((4004, 2060), (Count(odd, GearTier.Common), Count(odd, GearTier.Uncommon)));
+        Assert.Equal((4011, 2109), (Count(odd, GearTier.Common), Count(odd, GearTier.Uncommon)));
     }
 
     // ---- the draw ----

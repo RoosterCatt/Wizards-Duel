@@ -488,4 +488,87 @@ public class MinionTests
         var borrow = new Spell("borrow", "borrow", "fire", 0, 1.0, TargetMode.EnemyMinion, [new BorrowEffect(2)]);
         Assert.Equal("foe", Helped(Step(Pane), [0.1, 0.5, 0.2], rolls: [0, 0, 0], poke: pal => Cast(borrow, pal)));
     }
+
+    // ---- against the computer a minion chooses with everybody else (user, 2026-12-22: "They should pick each round like anyone else does (similar to a computer)") ----
+
+    private static readonly Spell Thunk = new("thunk", "thunk", "myth", 0, 1.0, TargetMode.SingleEnemy, [new DamageEffect(50)]);
+
+    /// <summary>What the minion of the first wizard did, turn by turn: "name -120", "name +100" or why it passed.</summary>
+    private static string[] Did(List<DuelEvent> events)
+    {
+        var pal = events.OfType<DuelEvent.MinionCame>().First().Minion;
+        return events.Select(e => e switch
+        {
+            DuelEvent.SpellCast c when c.Result.Caster == pal => c.Result.Targets.Count == 0 ? c.Result.Outcome.ToString() : c.Result.Spell.Id + " on " + c.Result.Targets.Single().Target.Name,
+            DuelEvent.Passed p when p.Combatant == pal => p.Reason.ToString(),
+            DuelEvent.MinionLeft l when l.Minion == pal => "leaves: " + l.Reason,
+            _ => "",
+        }).Where(t => t.Length > 0).ToArray();
+    }
+
+    [Fact]
+    public void In_PvE_it_chooses_before_anybody_casts()
+    {
+        // Ann is hurt most when the round begins. Me heals her before the minion's turn: it chose her already, as a computer wizard would have.
+        var (me, ann, foe) = (Wizard("me"), Wizard("ann"), Wizard("foe"));
+        Put(me, new LoseHealthEffect(0.1));
+        Put(ann, new LoseHealthEffect(0.5));
+        var cure = new Spell("cure", "cure", "life", 0, 1.0, TargetMode.SelfOrAlly, [new HealEffect(5000)]);
+        var who = new Dictionary<Combatant, IDuelController> { [me] = new W3Kit.Old(Cast(Summon(Kind(Step(Mend)))), Cast(cure, ann)), [ann] = new W3Kit.Old(), [foe] = new W3Kit.Old() };
+        var events = W3Kit.Go(new DuelState([me, ann], [foe]) { PeopleTeams = [0] }, who, 2, DuelFormat.PvE, 0, Rolls(3));
+        Assert.Equal(["mend on ann"], Did(events));
+    }
+
+    [Fact]
+    public void In_PvE_a_target_that_fell_before_its_turn_costs_it_the_turn_and_nothing_else()
+    {
+        // Across from it (the second place) stands bob. Me defeats him first: no other enemy is hit in his place (Q26, as for a wizard), the pips stay and the spell comes next round.
+        var (me, foe, bob) = (Wizard("me"), Wizard("foe"), Wizard("bob", health: 100));
+        var events = Go([me], [foe, bob], new W3Kit.Old(Cast(Summon(Kind(Step(Bonk(45, 2))))), Cast(Bonk(500), bob)), 3, Rolls(3), format: DuelFormat.PvE);
+        Assert.Equal(["TargetUnavailable", "bonk on foe"], Did(events));
+        Assert.Equal(4955, foe.Health);
+        Assert.Equal(1, me.Minion?.Pips.Count ?? -1);          // 1 as it comes, 1 for each of its two rounds, 2 paid
+    }
+
+    [Fact]
+    public void In_PvE_its_dice_are_the_first_of_the_round()
+    {
+        // Round 1: the summoning. Round 2: which spell (0.9 = the second), then my cast (0, it hits), then its cast.
+        var (me, foe) = (Wizard("me"), Wizard("foe"));
+        var two = Step(Bonk(45), Thunk);
+        var events = Go([me], [foe], new W3Kit.Old(Cast(Summon(Kind(two))), Cast(Bonk(500, accuracy: 0.5), foe)), 2, [0, 0.9, 0, 0], format: DuelFormat.PvE);
+        Assert.Equal(["thunk on foe"], Did(events));
+        Assert.Equal(5000 - 500 - 50, foe.Health);
+    }
+
+    [Fact]
+    public void In_PvE_one_that_is_borrowed_or_starts_again_chooses_anew_on_its_turn()
+    {
+        // The other side goes first. Borrowed in round 2 before its turn: it hits its own wizard at once, as before.
+        var borrow = new Spell("borrow", "borrow", "fire", 0, 1.0, TargetMode.EnemyMinion, [new BorrowEffect(2)]);
+        var bonk = Step(Bonk());
+        var (me, foe) = (Wizard("me"), Wizard("foe"));
+        var events = Go([me], [foe], new W3Kit.Old(Cast(Summon(Kind(bonk, bonk, bonk, bonk)))), 4, Rolls(5),
+            new W3Kit.Play((_, _) => DuelAction.Pass, (_, _) => Cast(borrow, me.Minion)), DuelFormat.PvE, start: 1);
+        Assert.Equal(["bonk on me", "bonk on me", "bonk on foe"], Did(events));
+
+        // Its list begins again: round 3 brings the first spell and not the second one it had chosen.
+        var again = new Spell("again2", "again2", "myth", 0, 1.0, TargetMode.OwnMinion, [new RestartMinionEffect()]);
+        (me, foe) = (Wizard("me"), Wizard("foe"));
+        events = Go([me], [foe], new W3Kit.Old(Cast(Summon(Kind(bonk, Step(Thunk)))), DuelAction.Pass, Cast(again)), 3, Rolls(4), format: DuelFormat.PvE);
+        Assert.Equal(["bonk on foe", "bonk on foe"], Did(events));
+    }
+
+    [Fact]
+    public void In_PvE_it_rests_and_leaves_in_the_same_rounds_and_a_stun_takes_no_rest_away()
+    {
+        var (me, foe) = (Wizard("me"), Wizard("foe"));
+        var events = Go([me], [foe], new W3Kit.Old(Cast(Summon(Kind(Step(Bonk()), Rest)))), 4, Rolls(2), format: DuelFormat.PvE);
+        Assert.Equal(["bonk on foe", "ChoseTo", "leaves: Done"], Did(events));
+
+        (me, foe) = (Wizard("me"), Wizard("foe"));
+        events = Go([me], [foe], new W3Kit.Old(Cast(Summon(Kind(Rest, Step(Bonk()))))), 4, Rolls(3),
+            new W3Kit.Play((_, _) => DuelAction.Pass, (_, _) => Cast(W3Kit.Daze, me.Minion)), DuelFormat.PvE, start: 1);
+        Assert.Equal(["Stunned", "ChoseTo", "bonk on foe"], Did(events));
+    }
 }

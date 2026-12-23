@@ -158,13 +158,13 @@ public sealed class BackpackStatsTabTests
     [Fact]
     public void Stats_ARatingWithItsChance_FitsItsColumn() => Sta.Run(() =>
     {
-        // The game's own pool: hat critical rating 55, boots 50, wand fire 73, robe block rating 69. Fire: 178, so 534 / 584 x 0.5 = 46%; the others 105: 315 / 365 x 0.5 = 43%.
+        // The game's own pool: hat critical rating 59, boots 46, wand fire 74, robe block rating 134. Fire: 179, so 537 / 587 x 0.5 = 46%; the others 105: 315 / 365 x 0.5 = 43%.
         var pack = RunPools.Apply(Pack, RunPools.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes))!);
         var run = Runs.New(7, "fire", 2, pack) with { GearWorn = new[] { "custom.gear.fire-hat-c-l50", "custom.gear.fire-robe-c-l50", "custom.gear.fire-boots-c-l50", "custom.gear.fire-wand-c-l50" } };
         var popup = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Stats, pack);
         Sta.Layout(popup, 1280, 720);
-        Assert.Equal(("178 (46%)", "69"), (Shown(popup, "fire")[4], Shown(popup, "fire")[5]));
-        Assert.Equal(("105 (43%)", "69"), (Shown(popup, "ice")[4], Shown(popup, "ice")[5]));
+        Assert.Equal(("179 (46%)", "134"), (Shown(popup, "fire")[4], Shown(popup, "fire")[5]));
+        Assert.Equal(("105 (43%)", "134"), (Shown(popup, "ice")[4], Shown(popup, "ice")[5]));
         // The widest there will be is a rating of four figures: it stays inside its 88.
         foreach (string words in new[] { Shown(popup, "fire")[4], "1000 (100%)" })
         {

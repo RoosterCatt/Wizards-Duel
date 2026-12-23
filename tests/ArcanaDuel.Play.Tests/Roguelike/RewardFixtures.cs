@@ -8,6 +8,12 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 /// from this list and not read back from the code under test.</summary>
 internal static class Fx
 {
+    /// <summary>The card file without the health help of small parties (<see cref="SmallPartyHelp"/>), for tests of the ambush alone.</summary>
+    public static readonly ContentPack NoSmallPartyHelp = Unhelped(SampleContent.StarterPack);
+    public static ContentPack Unhelped(ContentPack pack) => RunPools.Apply(pack with { }, RunPools.Parse("{\"format\":\"wizardsduel-roguelike-pools\",\"version\":1,\"spells\":{\"universal\":{},\"pools\":{}},\"bazaar\":{\"universal\":{},\"pools\":{},\"prices\":{}},\"gear\":{\"pools\":{}}," + NoHelp + "}")!);
+    /// <summary>The part of a pool file that turns that help off.</summary>
+    public const string NoHelp = "\"smallParty\":{\"one\":0,\"two\":0,\"three\":0,\"laterOne\":0,\"laterTwo\":0,\"laterThree\":0}";
+
     public static Spell S(string id, string school, int? level, int pipCost = 1, int schoolPips = 0, int shadowPips = 0) =>
         new(id, id, school, pipCost, 1.0, new DamageEffect(10))
             { Level = level, SchoolPips = Enumerable.Repeat(school, schoolPips).ToArray(), ShadowPips = shadowPips };

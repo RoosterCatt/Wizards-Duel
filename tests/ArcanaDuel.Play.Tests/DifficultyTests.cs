@@ -177,8 +177,10 @@ public sealed class DifficultyTests
         new() { Seed = seed, SideSize = 1 + seed % 3, Format = seed % 2 == 0 ? DuelFormat.PvE : DuelFormat.PvPAlternating, Difficulty = difficulty };
 
     // The two values below were measured on the code BEFORE Task 2.1 (base 6de7d51, with EasyOpponent = false / true), then re-measured here.
-    private const string MediumBefore = "489B8872C89E1B86E874B6CB";
-    private const string EasyBefore = "57281384CBC5757FF8ACD198";
+    // 2026-12-22 RE-PINNED: minions in PvE choose at the start of the round now (user, DuelEngine.ResolvePvE). PROVEN by A/B: with that one line off both are the old
+    // 489B8872C89E1B86E874B6CB and 57281384CBC5757FF8ACD198 again.
+    private const string MediumBefore = "9DC29A22E2579BEAFA1792D0";
+    private const string EasyBefore = "A2949B0B29615F46D5B221DC";
 
     [Fact]
     public void Medium_plays_move_for_move_as_the_old_not_Easy_over_50_seeds()

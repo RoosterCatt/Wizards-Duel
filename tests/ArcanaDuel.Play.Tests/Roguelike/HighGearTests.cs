@@ -11,13 +11,15 @@ namespace ArcanaDuel.Play.Tests.Roguelike;
 /// <summary>
 /// 0.8.4.4, task 4.3: the 4,775 pieces of levels 55 to 180 in the default pool file, written by tools/make-high-gear.py. What is expected is read here from the picks themselves
 /// (docs/research/wizbuilder-scratch/wb_high_picks.json), in this file's own words, never from what the script made.
+/// Since 2026-12-22 the numbers of most pieces climb steadily with the level instead (user; tools/steady-gear, <see cref="SteadyGearTests"/>), and level 55 has 56 pieces of ours beside the picks:
+/// here stands what that left alone (names, places, kinds, item cards) and that the numbers are what a duel gets.
 /// </summary>
 [Collection(Alone.Name)]
 public class HighGearTests
 {
     private static readonly byte[] Bytes = SampleContent.DefaultRoguePoolBytes;
     private static readonly ContentPack Real = RunPools.FromBytes(Bytes)!.Value.RunPack;
-    private static readonly Gear[] High = Real.Gear.Where(g => g.Id.StartsWith("custom.gear.", StringComparison.Ordinal) && g.Level > 50).ToArray();
+    private static readonly Gear[] AllHigh = Real.Gear.Where(g => g.Id.StartsWith("custom.gear.", StringComparison.Ordinal) && g.Level > 50).ToArray();
     private static readonly Dictionary<string, Gear> ById = Real.Gear.ToDictionary(g => g.Id);
     private static readonly string[] Schools = { "fire", "ice", "storm", "myth", "life", "death", "balance" };
     private static readonly int[] Levels = Enumerable.Range(11, 26).Select(i => i * 5).ToArray();
@@ -26,6 +28,9 @@ public class HighGearTests
 
     /// <summary>The picks, by the id the piece has to have.</summary>
     private static readonly Dictionary<string, Pick> Picks = ReadPicks();
+    private static readonly Gear[] High = AllHigh.Where(g => Picks.ContainsKey(g.Id)).ToArray();
+    /// <summary>The pieces of level 55 the source has none for: the crowns ones of a school but the wand, and the plain decks.</summary>
+    private static readonly Gear[] Ours = AllHigh.Except(High).ToArray();
 
     private static string PathOf(params string[] parts)
     {
@@ -51,7 +56,6 @@ public class HighGearTests
         return found;
     }
 
-    private static double Own(Gear g, string school) => g.DamageBoost + g.DamageBySchool.GetValueOrDefault(school);
     private static int Percent(double fraction) => (int)Math.Round(fraction * 100);
     private static string SetOf(Gear g) => g.Id.Split('-')[2];
 
@@ -63,6 +67,8 @@ public class HighGearTests
         Assert.Equal(4775, Picks.Count);
         Assert.Equal(Picks.Keys.Order(StringComparer.Ordinal), High.Select(g => g.Id).Order(StringComparer.Ordinal));
         Assert.Equal(Levels, High.Select(g => g.Level).Distinct().Order());
+        Assert.Equal(56, Ours.Length);
+        Assert.All(Ours, g => Assert.True(g.Level == 55 && g.School != "universal" && g.ItemCards.Count == 0 && (SetOf(g) == "c" ? g.Slot != "wand" : g.Slot == "deck"), g.Id));
         Assert.All(High, g =>
         {
             string[] bits = g.Id["custom.gear.".Length..].Split('-');
@@ -100,12 +106,12 @@ public class HighGearTests
                     for (int i = 0; i < 3; i++)
                     {
                         string id = $"custom.gear.{pool}-{slot}-{"drc"[i]}-l{level}";
-                        Assert.Equal(Picks.ContainsKey(id) ? id : null, places[i]?.GetValue<string>());
+                        Assert.Equal(Picks.ContainsKey(id) || Ours.Any(g => g.Id == id) ? id : null, places[i]?.GetValue<string>());
                         if (places[i] is null) empty++; else filled++;
                     }
                 }
             }
-        Assert.Equal((4775, 4992 - 4775), (filled, empty));
+        Assert.Equal((4775 + 56, 4992 - 4775 - 56), (filled, empty));
     }
 
     // ---- the numbers ----
@@ -129,73 +135,16 @@ public class HighGearTests
     }
 
     [Fact]
-    public void Every_stat_is_the_one_of_the_pick_but_for_the_lifted_damage()
-    {
-        string[] leftOut = { "energy", "fishing_luck", "res_Q" };
-        Assert.All(High, g =>
-        {
-            Assert.Equal((0.0, 0.0, 0, 0), (g.CritChance, g.BlockChance, g.CritBySchool.Count, g.BlockBySchool.Count));         // ratings, no chances
-            var want = Picks[g.Id].Stats.Where(s => s.Value != 0 && !leftOut.Contains(s.Key)).ToDictionary(s => s.Key, s => s.Value);
-            if (want.Remove("res_all", out double all))          // resist has no "all schools" here: each of the seven gets it
-                foreach (char c in "FISMLDB") want[$"res_{c}"] = want.GetValueOrDefault($"res_{c}") + all;
-            var have = InTheirWords(g);
-            if (g.School != "universal" && SetOf(g) != "r")
-            {
-                string own = $"damage_{char.ToUpperInvariant(g.School[0])}";
-                Assert.True(have.GetValueOrDefault(own) >= want.GetValueOrDefault(own), g.Id);
-                have.Remove(own); want.Remove(own);
-            }
-            Assert.Equal(want.OrderBy(s => s.Key), have.OrderBy(s => s.Key));
-        });
-    }
-
-    [Fact]
     public void One_piece_of_each_kind_read_by_hand()
     {
-        // The fire hat of level 100: 24% fire and 13% myth damage, 4% fire and 3% myth pierce, 423 health, 6% fire accuracy, 132 fire critical, 56 block, 7% resist to all, one card.
+        // The fire hat of level 100. The pick: 13% myth damage, 4% fire and 3% myth pierce, 423 health, 6% fire accuracy, 132 fire critical, 56 block, 7% resist to all. Steady since 2026-12-22.
         var hat = ById["custom.gear.fire-hat-d-l100"];
-        Assert.Equal((423, 0.13, 0.04, 0.03, 0.06, 132.0, 56.0), (hat.MaxHealth, hat.DamageBySchool["myth"], hat.PierceBySchool["fire"], hat.PierceBySchool["myth"],
+        Assert.Equal((432, 0.10, 0.04, 0.02, 0.07, 111.0, 28.0), (hat.MaxHealth, hat.DamageBySchool["myth"], hat.PierceBySchool["fire"], hat.PierceBySchool["myth"],
             hat.AccuracyBySchool["fire"], hat.CritRatingBySchool["fire"], hat.BlockRating));
-        Assert.Equal(Schools.ToDictionary(s => s, _ => 0.07), hat.Resist);
-        // The fire deck of level 180: one pip, 168 health, 99 fire critical, 130 fire pip conversion, 65 archmastery.
+        Assert.Equal(Schools.ToDictionary(s => s, _ => 0.04), hat.Resist);
+        // The fire deck of level 180: three pips (one in the pick), 164 health (168), 95 fire critical (99), 110 fire pip conversion (130), 65 archmastery (65).
         var deck = ById["custom.gear.fire-deck-d-l180"];
-        Assert.Equal((1, 0, 168, 99.0, 130.0, 65.0), (deck.StartingPips, deck.StartingPowerPips, deck.MaxHealth, deck.CritRatingBySchool["fire"], deck.PipConversionBySchool["fire"], deck.Archmastery));
-    }
-
-    // ---- the damage of a whole set ----
-
-    public static TheoryData<string, string> Sets() { var t = new TheoryData<string, string>(); foreach (string s in Schools) { t.Add(s, "d"); t.Add(s, "c"); } return t; }
-
-    [Theory]
-    [MemberData(nameof(Sets))]
-    public void A_set_never_has_less_damage_than_the_one_of_level_50_and_exactly_that_where_the_real_one_has_less(string school, string set)
-    {
-        Gear? At(string slot, int level) => ById.GetValueOrDefault($"custom.gear.{school}-{slot}-{set}-l{level}");
-        double Real(Gear g) => (Picks[g.Id].Stats.GetValueOrDefault("damage_all") + Picks[g.Id].Stats.GetValueOrDefault($"damage_{char.ToUpperInvariant(school[0])}")) / 100;
-        int old = RunGear.Slots.Sum(slot => At(slot, 50) is { } g ? Percent(Own(g, school)) : 0);
-        Assert.True(old > 60);
-        int lifted = 0;
-        foreach (int level in Levels)
-        {
-            var worn = RunGear.Slots.Select(slot => At(slot, level)).OfType<Gear>().ToArray();
-            // [ours] An empty place counts as the piece of level 50: it is what a wizard would still wear.
-            int still = RunGear.Slots.Where(slot => At(slot, level) is null).Sum(slot => At(slot, 50) is { } g ? Percent(Own(g, school)) : 0);
-            int real = worn.Sum(g => Percent(Real(g))) + still;
-            Assert.Equal(Math.Max(real, old), worn.Sum(g => Percent(Own(g, school))) + still);
-
-            var lifts = worn.ToDictionary(g => g, g => Percent(Own(g, school)) - Percent(Real(g)));
-            if (worn.All(g => Real(g) == 0))
-            {
-                // [ours] No piece has damage of the school: only crowns sets at level 55, which are one wand. Life's gets the 17% of its wand of level 50; the others had none there either.
-                Assert.Equal(("c", 55, school == "life" ? 17 : 0), (set, level, lifts.Values.Single()));
-                continue;
-            }
-            Assert.All(lifts, l => Assert.True(l.Value >= 0 && (l.Value == 0 || Real(l.Key) > 0), l.Key.Id));                // only a piece that has damage of the school gets more
-            var shared = lifts.Where(l => Real(l.Key) > 0).Select(l => l.Value).ToArray();
-            Assert.InRange(shared.Max() - shared.Min(), 0, 1);                                                              // evenly
-            if (shared.Max() > 0) lifted++;
-        }
-        Assert.True(lifted > 0 || set == "c");          // the crowns sets of most schools have more than at level 50 everywhere
+        Assert.Equal((3, 0, 164, 95.0, 110.0, 65.0), (deck.StartingPips, deck.StartingPowerPips, deck.MaxHealth, deck.CritRatingBySchool["fire"], deck.PipConversionBySchool["fire"], deck.Archmastery));
     }
 
     // ---- the item cards ----
@@ -322,13 +271,12 @@ public class HighGearTests
             foreach (string id in ids) { var deal = RunGear.Equip(run, Real, id); Assert.True(deal.Ok, deal.Why); run = deal.Run; }
             Assert.Equal(ids, run.GearWorn);
 
-            double Sum(params string[] keys) => ids.Sum(id => keys.Sum(k => Picks[id].Stats.GetValueOrDefault(k)));
-            int old = RunGear.Slots.Sum(slot => ById.GetValueOrDefault($"custom.gear.{school}-{slot}-{set}-l50") is { } g ? Percent(Own(g, school)) : 0);
+            double Sum(params string[] keys) => ids.Sum(id => keys.Sum(k => InTheirWords(ById[id]).GetValueOrDefault(k)));
             var (bare, worn) = (Wizard(school, level, null), Wizard(school, level, ids));
             Assert.Equal(bareHealth + (int)Sum("hp"), RunGear.MaxHealth(run));
             Assert.Equal(bare.MaxHealth + (int)Sum("hp"), worn.MaxHealth);
             Assert.Equal(bare.MaxMana + (int)Sum("mana"), worn.MaxMana);
-            Assert.Equal(Math.Max(Sum("damage_all", $"damage_{s}"), old), Percent(worn.DamageBoost + worn.DamageBySchool.GetValueOrDefault(school) - bare.DamageBoost - bare.DamageBySchool.GetValueOrDefault(school)));
+            Assert.Equal(Sum("damage_all", $"damage_{s}"), Percent(worn.DamageBoost + worn.DamageBySchool.GetValueOrDefault(school) - bare.DamageBoost - bare.DamageBySchool.GetValueOrDefault(school)));
             Assert.Equal(Sum("crit_all", $"crit_{s}"), worn.CritRating + worn.CritRatingBySchool.GetValueOrDefault(school) - bare.CritRating, 6);
             Assert.Equal(Sum("block_all", $"block_{s}"), worn.BlockRating + worn.BlockRatingBySchool.GetValueOrDefault(school) - bare.BlockRating, 6);
 
@@ -349,7 +297,7 @@ public class HighGearTests
     {
         var runs = Schools.ToDictionary(s => s, s => RunAt(s, 180));
         int worn = 0;
-        foreach (var row in High.GroupBy(g => (g.School, g.Level, Set: SetOf(g))))          // the pieces of one set and level, together
+        foreach (var row in AllHigh.GroupBy(g => (g.School, g.Level, Set: SetOf(g))))          // the pieces of one set and level, together
         {
             string school = row.Key.School == "universal" ? "ice" : row.Key.School;
             var run = runs[school] with { Level = row.Key.Level, GearWorn = Array.Empty<string>(), GearHealth = 0, GearBag = row.Select(g => g.Id).ToArray() };
@@ -364,6 +312,6 @@ public class HighGearTests
             Assert.Equal(row.Sum(g => g.MaxHealth), run.GearHealth);
             Assert.Equal(Wizard(school, row.Key.Level, null).MaxHealth + run.GearHealth, Wizard(school, row.Key.Level, run.GearWorn).MaxHealth);
         }
-        Assert.Equal(4775, worn);
+        Assert.Equal(4775 + 56, worn);
     }
 }

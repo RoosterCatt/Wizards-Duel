@@ -75,7 +75,9 @@ public class MysteryDuelsTests
         foreach (var enemy in built.State.TeamB)
         {
             Assert.Equal(90, built.Seats.LevelOf(enemy));
-            Assert.Equal(WizardLevels.Exact(enemy.SchoolId, 90).Health, enemy.MaxHealth);
+            // Fewer than four wizards face enemies with less health (user 2026-12-22): at level 60 for the highest of the side, 21% less against two, 7% against three.
+            int share = size switch { 2 => 79, 3 => 93, _ => 100 };
+            Assert.Equal((int)Math.Round(WizardLevels.Exact(enemy.SchoolId, 90).Health * share / 100m, MidpointRounding.AwayFromZero), enemy.MaxHealth);
         }
         // CONTROL: the teammates' level (60) is not the node's (90), and the two levels give different health, so the check above can tell them apart.
         Assert.NotEqual(WizardLevels.Exact("storm", 60).Health, WizardLevels.Exact("storm", 90).Health);
