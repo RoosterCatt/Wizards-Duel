@@ -17,7 +17,13 @@ internal static class GearSheet
     private const int Columns = 24, FileW = 480, FileH = 360;
     private const double CellW = 100, CellH = 84, Margin = 12, PictureW = 90, PictureH = 68;
 
-    public static int Run(string folder) => Run(folder, GearPictures.SheetPieces());
+    /// <param name="few">0 = every piece, else about so many of them, spread over all slots and schools.</param>
+    public static int Run(string folder, int few = 0)
+    {
+        var all = GearPictures.SheetPieces();
+        int step = few <= 0 ? 1 : Math.Max(1, all.Count / few);
+        return Run(folder, all.Where((_, i) => i % step == 0).ToList());
+    }
 
     /// <summary>The same for the pieces given (a test draws a few).</summary>
     internal static int Run(string folder, IReadOnlyList<Gear> pieces)

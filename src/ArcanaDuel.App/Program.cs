@@ -29,7 +29,7 @@ internal static class Program
                 return Ui.FigureSheet.Run(figIndex + 1 < args.Length ? args[figIndex + 1] : Path.Combine(Environment.CurrentDirectory, "sheets"));
 
             if (Flag(args, "--gearsheet") is { } gearIndex)
-                return Ui.GearSheet.Run(gearIndex + 1 < args.Length ? args[gearIndex + 1] : Path.Combine(Environment.CurrentDirectory, "sheets"));
+                return Ui.GearSheet.Run(gearIndex + 1 < args.Length ? args[gearIndex + 1] : Path.Combine(Environment.CurrentDirectory, "sheets"), gearIndex + 2 < args.Length && int.TryParse(args[gearIndex + 2], out int few) ? few : 0);
 
             if (Flag(args, "--cardsheet") is { } cardIndex)
                 return Ui.CardSheet.Run(cardIndex + 1 < args.Length ? args[cardIndex + 1] : Path.Combine(Environment.CurrentDirectory, "sheets"),

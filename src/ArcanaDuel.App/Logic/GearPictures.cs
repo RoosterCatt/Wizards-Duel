@@ -75,6 +75,18 @@ internal static class GearPictures
         ["deck"] = new(54, 80, 0.9),
     };
 
+    /// <summary>The name of the painted picture of this look (<see cref="ArcanaDuel.Art.Look.Pieces.GearName"/>).</summary>
+    public static string PaintedName(GearLookParts look)
+    {
+        var at = LayoutOf(look);
+        var parts = new List<(string, string, double, double, double, double)> { (look.Base, look.BaseColour, 0, 0, 1, 0) };
+        void Add(string? part, string colour, Place to) { if (part is not null) parts.Add((part, colour, to.X, to.Y, to.Scale, to.Turn)); }
+        Add(look.Trim, look.TrimColour, at.Trim);
+        Add(look.Emblem, ArtColours.Fresh(Palette.SchoolColour(look.School)), at.Emblem);
+        Add(look.Gem, look.GemColour, at.Gem);
+        return ArcanaDuel.Art.Look.Pieces.GearName(parts);
+    }
+
     /// <summary>Where the small parts go on the silhouette of this look.</summary>
     public static Layout LayoutOf(GearLookParts parts)
     {

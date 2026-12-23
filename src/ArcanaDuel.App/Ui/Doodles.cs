@@ -189,7 +189,10 @@ internal static class Doodles
 
     /// <summary>[P4.2] The picture of a gear piece, in the 120 x 90 frame: its silhouette in its base tone, its trim, its school's emblem (always in the SCHOOL colour, so the school reads at tile
     /// size) and its gem, placed by <see cref="GearPictures"/> (shared with the GL screen, so the two compose a piece the same way).</summary>
-    public static Drawing GearFor(ArcanaDuel.Play.GearLookParts look)
+    public static Drawing GearFor(ArcanaDuel.Play.GearLookParts look) =>
+        NewLook.On ? Painted(new PictureKey(GearPictures.PaintedName(look), false, look.BaseColour, PaintedScale), () => OldGear(look)) : OldGear(look);
+
+    private static Drawing OldGear(ArcanaDuel.Play.GearLookParts look)
     {
         if (GearCache.TryGetValue(look, out var done)) return done;
         var at = GearPictures.LayoutOf(look);

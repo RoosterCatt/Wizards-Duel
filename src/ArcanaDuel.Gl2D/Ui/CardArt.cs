@@ -95,6 +95,16 @@ public static class CardArt
     /// <see cref="GearPictures"/>. The twin of the WPF <c>Doodles.GearFor</c>: the same placements (one shared file), the same draw order, the same fitting.</summary>
     public static CardDrawing GearFor(ArcanaDuel.Play.GearLookParts look)
     {
+        if (!NewLook.On) return OldGear(look);
+        string name = GearPictures.PaintedName(look);
+        return new CardDrawing(dc =>
+        {
+            if (!PaintedArt.Draw(dc, name, look.BaseColour, fit: true)) OldGear(look).Draw(dc);
+        });
+    }
+
+    private static CardDrawing OldGear(ArcanaDuel.Play.GearLookParts look)
+    {
         lock (GearCache)
         {
             if (GearCache.TryGetValue(look, out var done)) return done;

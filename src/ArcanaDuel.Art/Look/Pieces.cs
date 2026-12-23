@@ -44,6 +44,7 @@ public static partial class Pieces
             "ballfeet" => BallFeet(p),
             "ballface" => BallFace(p, (int)N(1), S(2) == "1"),
             "clock" => Clock(p),
+            "gear" => Gear(book, p, w),
             _ => throw new FormatException($"There is no piece '{name}'."),
         };
         return (p.Parts, shadow);
@@ -52,6 +53,21 @@ public static partial class Pieces
     private static Shadow Plain(PenBox p, Action<PenBox> draw)
     {
         draw(p);
+        return default;
+    }
+
+    /// <summary>The name of a gear piece put together from its parts, laid one on the other. The first is the piece itself.</summary>
+    public static string GearName(IEnumerable<(string Part, string Colour, double X, double Y, double Scale, double Turn)> parts) =>
+        "ui/gear" + string.Concat(parts.Select(q => P($"/{q.Part}/{q.Colour}/{q.X}/{q.Y}/{q.Scale}/{q.Turn}")));
+
+    private static Shadow Gear(ArtBook book, PenBox p, string[] w)
+    {
+        double N(int i) => double.Parse(w[i], NumberStyles.Float, CultureInfo.InvariantCulture);
+        for (int i = 1; i + 5 < w.Length; i += 6)
+        {
+            int at = i;
+            p.At(N(at + 2), N(at + 3), N(at + 4), N(at + 5), q => q.Use(book, w[at], 0, 0, 1, w[at + 1]));
+        }
         return default;
     }
 
