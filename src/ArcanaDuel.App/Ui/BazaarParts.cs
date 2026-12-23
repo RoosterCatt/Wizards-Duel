@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -20,6 +22,7 @@ internal static class BazaarParts
             {
                 var b = PageParts.Button(label, $"BazaarTab_{name}", () => choose(name));
                 (b.FontSize, b.Padding, b.Margin) = (size, new Thickness(14, 4, 14, 5), new Thickness(0, 0, 8, 0));
+                if (NewLook.On && size > 18) (b.TabColour, b.FontSize, b.Padding, b.Margin) = (PageLook.TabColour(label), 24, new Thickness(PageLook.TabFace + 6, 9, 18, 10), new Thickness(0, 0, 2, 0));
                 b.Picked = name == tab.Shown || name == tab.Place.ToString();
                 row.Children.Add(b);
             }

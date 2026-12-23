@@ -143,6 +143,26 @@ internal static class PageLook
     // ---- scroll bars: a faint groove and a bar of the colour of the buttons
     public const string Groove = "#382a1230", Grip = "#8a3a5e", GripOver = "#c03a4e";
 
+    /// <summary>The colour of a tab, by its words.</summary>
+    public static string TabColour(string words) => words switch
+    {
+        "Gear" or "Rules" => "#d8432a",
+        "Cards" or "Stats" or "Wizard stats" => "#3a8fcb",
+        "Potions" or "Deck" => "#7348c4",
+        "Sell" or "Settings" => "#3f9e49",
+        _ => "#d3a013",
+    };
+
+    /// <summary>How much room the face of a tab takes at its left.</summary>
+    public const double TabFace = 44;
+
+    // ---- the posters of the modes
+    /// <summary>The paper of the poster at this place of the list.</summary>
+    public static string Poster(int index) => (index % 4) switch { 0 => "#f8d9d2", 1 => "#fbeab4", 2 => "#ddd5f6", _ => "#d2ebdd" };
+
+    /// <summary>The line round the poster that is chosen.</summary>
+    public const string PosterChosen = "#e0452c";
+
     // ---- the map of a run
     /// <summary>The line of a road: its colour, its width and how long its dashes are.</summary>
     public static (string Colour, double Wide, double Dash) Road(bool taken, bool open) => taken ? ("#d8432a", 9, 18) : open ? ("#5a3416", 8, 16) : ("#a07a50", 5, 14);

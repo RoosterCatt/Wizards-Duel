@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -44,6 +46,7 @@ internal sealed class ChatView : DockPanel
         _box.CaretBrush = Theme.Brush(Palette.Paper);
         _box.BorderBrush = Theme.Brush("#4d8a86");
         _box.VerticalContentAlignment = VerticalAlignment.Center;
+        if (NewLook.On) (_box.Background, _box.Foreground, _box.CaretBrush, _box.BorderBrush) = (Theme.Brush(PageLook.Pale), Theme.Brush(PaperLook.Ink), Theme.Brush(PaperLook.Ink), Theme.Brush(PaperLook.Ink));
         _box.KeyDown += OnBoxKey;
         AutomationProperties.SetAutomationId(_box, $"Chat{channel}Box");
         _send.Padding = new Thickness(9, 3, 9, 4);

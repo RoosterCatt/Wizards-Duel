@@ -75,10 +75,10 @@ internal class Words : System.Windows.Controls.TextBlock, IOnGround
             using (var dc = picture.Open())
             {
                 var board = new LookBoard(dc, this);
-                double wide = board.Wide(Text, size), k = Math.Min(1, ActualWidth / Math.Max(1, wide));
+                double wide = board.Wide(Text, size), edge = Math.Min(4, size * .2), k = Math.Min(1, (ActualWidth - edge) / Math.Max(1, wide));      // the pale edge of the letters needs room: nothing is drawn outside a TextBlock
                 dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, high));
                 dc.PushClip(new RectangleGeometry(new Rect(-3, 0, ActualWidth + 6, high)));
-                double at = TextAlignment switch { TextAlignment.Center => ActualWidth / 2, TextAlignment.Right => ActualWidth, _ => 0 };
+                double at = TextAlignment switch { TextAlignment.Center => ActualWidth / 2, TextAlignment.Right => ActualWidth - edge, _ => edge };
                 board.Words(Text, at, (high - size * k) / 2 - size * .04, size * k, PageLook.Heading((_said as SolidColorBrush)?.Color.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "#ffffff"),
                     TextAlignment switch { TextAlignment.Center => .5, TextAlignment.Right => 1, _ => 0 });
                 dc.Pop();

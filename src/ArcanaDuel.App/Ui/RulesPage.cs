@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -393,7 +395,7 @@ internal sealed class RulesPage : Grid
             Margin = new Thickness(0, 0, 8, 0);
             VerticalAlignment = VerticalAlignment.Bottom;
             var inside = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            inside.Children.Add(new Viewbox { Child = icon, Height = 34, Margin = new Thickness(0, 0, 0, 3) });
+            if (!NewLook.On) inside.Children.Add(new Viewbox { Child = icon, Height = 34, Margin = new Thickness(0, 0, 0, 3) });
             _word = PageParts.Text(word, 16, Sketch.Letters, bold: true);
             _word.HorizontalAlignment = HorizontalAlignment.Center;
             Sketch.OnBoard(_word);
@@ -404,6 +406,7 @@ internal sealed class RulesPage : Grid
             AutomationProperties.SetName(this, word);
             MouseEnter += (_, _) => Restyle();
             MouseLeave += (_, _) => Restyle();
+            if (NewLook.On) (TabColour, _word.FontSize, _word.MayBeCut) = (PageLook.TabColour(word), 22, true);
             Restyle();
         }
 
@@ -415,6 +418,14 @@ internal sealed class RulesPage : Grid
 
         private void Restyle()
         {
+            if (NewLook.On)
+            {
+                var (board, _, _) = Sketch.Board(_on, IsMouseOver);
+                (Background, Width, Height, BorderThickness) = (board, double.NaN, _on ? 56 : 50, new Thickness(0));
+                Margin = new Thickness(0, 0, 4, _on ? -3 : 0);
+                Padding = new Thickness(PageLook.TabFace + 12, 0, 22, 0);
+                return;
+            }
             if (_on)
             {
                 // Taller, the colour of the bag, and over the bag's top line, so it is one piece with it.

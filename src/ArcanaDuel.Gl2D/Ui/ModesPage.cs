@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -76,7 +78,9 @@ public sealed class ModesPage : LobbyPage
         body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
         body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
 
-        Place(body, Box(Heading("Modes"), ModeList()), 0, 0);
+        var modes = Box(Heading("Modes"), NewLook.On ? new ScaleBox((natural, room) => FitUp(natural, room)) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Posters() } : ModeList());
+        if (NewLook.On && !InLobby) Grid.SetRowSpan(modes, 2);        // alone there is no chat under it
+        Place(body, modes, 0, 0);
         var fit = new ScaleBox(Fit) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         _platesFit = fit;
         Place(body, Box(_playersHeading, fit), 1, 0);
@@ -111,6 +115,10 @@ public sealed class ModesPage : LobbyPage
         if (!double.IsInfinity(room.Height) && natural.Height > room.Height) k = Math.Min(k, room.Height / natural.Height);
         return Math.Max(0.1, k);
     }
+
+    /// <summary>The same for the posters, which also grow with a large window.</summary>
+    private static double FitUp(Size natural, Size room) =>
+        double.IsInfinity(room.Width) || double.IsInfinity(room.Height) ? 1 : Math.Clamp(Math.Min(room.Width / natural.Width, room.Height / natural.Height), 0.1, 1.6);
 
     private static void Place(Grid grid, Element part, int column, int row)
     {
@@ -189,6 +197,22 @@ public sealed class ModesPage : LobbyPage
             list.Children.Add(pick);
         }
         return list;
+    }
+
+    /// <summary>New look: the modes as posters on the wall, two by two.</summary>
+    private Grid Posters()
+    {
+        var list = (StackPanel)ModeList();
+        var made = list.Children.OfType<PickButton>().ToArray();
+        list.Children.Clear();
+        for (int i = 0; i < made.Length; i++)
+        {
+            var picture = new CardPicture { Width = 208, Height = 156 };
+            picture.Set(CardArt.For(_picks[i].Mode.Preview, Palette.SchoolColour(_self?.School ?? Palette.SchoolOrder[0])));
+            made[i].AsPoster(picture, PageLook.Poster(i), 256);
+            made[i].Margin = new Thickness(10);
+        }
+        return AutoColumns(2, made);
     }
 
     /// <summary>The mode that is picked now (its id).</summary>

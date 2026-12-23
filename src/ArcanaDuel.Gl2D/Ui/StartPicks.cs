@@ -34,6 +34,17 @@ public sealed class PickButton : Tappable
         set => on = value;
     }
 
+    private string? poster;
+
+    /// <summary>New look: the button as a poster, a picture over its words on paper of its own colour.</summary>
+    internal void AsPoster(Element picture, string paper, double width)
+    {
+        poster = paper;
+        (Width, Padding, words.Size, words.Margin) = (width, new Thickness(12, 14, 12, 16), 28, new Thickness(0, 8, 0, 0));
+        Child = null;
+        Child = new StackPanel { Children = { picture, words } };
+    }
+
     /// <summary>What it says.</summary>
     public string Text
     {
@@ -43,6 +54,13 @@ public sealed class PickButton : Tappable
 
     public override void OnRender(DrawingContext dc)
     {
+        if (poster is { } paper)
+        {
+            (Exact, InnerLine, BorderThickness) = (true, false, new Thickness(3));
+            (Background, BorderBrush) = (GlTheme.Brush(paper), on ? GlTheme.Brush(PageLook.PosterChosen) : null);
+            base.OnRender(dc);
+            return;
+        }
         // A menu board: bright red when it is the one chosen, darker when not, brighter under the mouse; the chosen one's words in yellow, as "ON".
         var (wood, rim, letters) = Sketch.Board(on, IsMouseOver);
         (Background, BorderBrush, words.Foreground) = (wood, rim, on ? GlTheme.Brush(Sketch.Heading) : letters);
@@ -65,7 +83,12 @@ public sealed class PickButton : Tappable
         public string Text { get => text; set => text = value ?? ""; }
         public Brush Foreground { get; set; } = GlTheme.Brush(Sketch.Letters);
 
-        private Lettering Letters => Lettering.Of(text, 18 * 0.74, 1.15);
+        private bool OnPoster => Size > 20;
+
+        private Lettering Letters => Lettering.Of(text, Size * 0.74, 1.15);
+
+        /// <summary>The size of the words.</summary>
+        public double Size { get; set; } = 18;
 
         protected override Size MeasureOverride(Size available) => new(Letters.Width + 3, Letters.Height + 3);
 
@@ -74,9 +97,9 @@ public sealed class PickButton : Tappable
             if (NewLook.On)
             {
                 var on = new LookBoard(dc, RenderBounds);
-                double size = 18 * .74, wide = Math.Max(1, on.Wide(text, size));
-                size *= Math.Min(1.12, Math.Min(Letters.Width, (Parent?.RenderBounds.Width ?? 999) - 10) / wide);
-                on.Words(text, RenderBounds.Width / 2, (RenderBounds.Height - size) / 2, size, PageLook.OnButton(Parent is PickButton { On: true }, Parent is PickButton { IsMouseOver: true }));
+                double size = Size * .74, wide = Math.Max(1, on.Wide(text, size));
+                size *= Math.Min(1.12, Math.Min(Letters.Width, (OnPoster ? RenderBounds.Width + 10 : Parent?.RenderBounds.Width ?? 999) - 10) / wide);
+                on.Words(text, RenderBounds.Width / 2, (RenderBounds.Height - size) / 2, size, OnPoster ? Inked.Title : PageLook.OnButton(Parent is PickButton { On: true }, Parent is PickButton { IsMouseOver: true }));
                 return;
             }
             var edge = GlTheme.Brush(Sketch.LetterEdge);

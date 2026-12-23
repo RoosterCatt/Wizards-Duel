@@ -91,12 +91,22 @@ public class ActionButton : Element
         if (board) DrawBoard(dc, b); else DrawPlain(dc, b);
     }
 
+    /// <summary>New look: it is a tab of a page, in this colour.</summary>
+    internal string? TabColour { get; set; }
+
     private void DrawBoard(DrawingContext dc, Rect b)
     {
         if (NewLook.On)
         {
             bool chosen = toggle && picked;
             var on = new LookBoard(dc, b);
+            if (TabColour is { } tab)
+            {
+                DuelLook.Tab(on, b.Width, b.Height, tab, picked, IsOver);
+                double high = FontSize * .74;
+                on.Words(text, Padding.Left + (b.Width - Padding.Horizontal) / 2, (b.Height - high) / 2 + 1, high, DuelLook.OnTab(picked, IsOver));
+                return;
+            }
             DuelLook.Button(on, "", b.Width - 1, b.Height - 2, PageLook.Button(picked, chosen), true, IsOver || chosen, IsPressed, 0);
             if (text.Length == 0) return;
             double size = FontSize * .74, wide = Math.Max(1, on.Wide(text, size));

@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -79,6 +81,7 @@ internal sealed class BackpackPopup : Grid
         foreach (var (tab, text) in new[] { (Tab.Gear, "Gear"), (Tab.Stats, "Stats"), (Tab.Deck, "Deck"), (Tab.Settings, "Settings"), (Tab.Save, "Save") })
         {
             var pick = new StartScreen.PickButton(text, TabWidth, null);
+            if (NewLook.On) (pick.TabColour, pick.MinWidth, pick.Padding, pick.Margin) = (PageLook.TabColour(text), 0, new Thickness(PageLook.TabFace, 9, 12, 10), new Thickness(0, 0, 3, 0));
             AutomationProperties.SetAutomationId(pick, $"BackpackTab_{text}");
             var captured = tab;
             pick.Tapped += () => Show(captured);

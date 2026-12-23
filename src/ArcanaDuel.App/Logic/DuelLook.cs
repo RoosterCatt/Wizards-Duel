@@ -330,6 +330,43 @@ internal static class DuelLook
         return true;
     }
 
+    /// <summary>A tab of a page: a flap of coloured paper with a face. The one that is not open sleeps, the open one is awake and grins.</summary>
+    public static void Tab(IBoard on, double w, double h, string colour, bool open, bool over)
+    {
+        if (w < 12 || h < 12) return;
+        double top = open ? 1 : over ? 2 : 4, foot = h - 1, r = h * .28;
+        string flap = I($"M0 {foot} L4 {top + r} Q6 {top + 1} {r + 8} {top + 1} L{w - r - 8} {top} Q{w - 6} {top + 1} {w - 4} {top + r} L{w} {foot} Z");
+        string paint = open ? colour : ArtColours.Mix(colour, "#2a1230", over ? .92 : .8);
+        on.Push(3, 3);
+        on.Shape(flap, "#1a081c50");
+        on.Pop();
+        on.Shape(flap, null, ArtColours.Halo, 7);
+        on.Shape(flap, $"{ArtColours.Mix(paint, "#fff6c0", .76)}>{ArtColours.Mix(paint, "#3a1050", .84)}", ArtColours.WildInk, 2.6);
+        double k = h / 88;
+        on.Push(h * .1, top + h * .02, k);
+        if (open)
+        {
+            foreach (var (x, y, d) in new[] { (30.0, 36.0, 14.0), (60, 34, 11) })
+            {
+                PaperLook.Disc(on, x, y, d, "#fffdf4", ArtColours.WildInk, 3.4);
+                PaperLook.Disc(on, x + 2, y + 2, d * .52, "#3a8fcb", ArtColours.WildInk, 2.2);
+                PaperLook.Disc(on, x + 2, y + 2, d * .22, ArtColours.WildInk);
+            }
+            on.Shape("M14 18 L42 25 M50 25 L70 15", null, ArtColours.WildInk, 6);
+            on.Shape("M20 58 Q44 64 72 54 Q62 82 42 80 Q24 78 20 58 Z", "#6a0a2a", ArtColours.WildInk, 3.2);
+            on.Shape("M23 59 L29 69 L35 60 L41 71 L48 60 L55 69 L60 58 L65 65 L69 55 Q44 63 23 59 Z", "#fffdf4", ArtColours.WildInk, 1.6);
+        }
+        else
+        {
+            on.Shape("M18 36 Q31 48 44 36 M52 34 Q62 45 72 34", null, ArtColours.WildInk, 5);
+            on.Shape("M38 60 Q46 53 55 60", null, ArtColours.WildInk, 4.4);
+        }
+        on.Pop();
+    }
+
+    /// <summary>The words of a tab.</summary>
+    public static Inked OnTab(bool open, bool over) => open ? Inked.Gold : over ? new Inked("#ffffff", null, "#fff08a") : new Inked("#fff6e0");
+
     /// <summary>The button that brings the plate behind to the front: two arrow heads on a small gold disc.</summary>
     public static void Swap(IBoard on, double x, double y, double r, bool over)
     {

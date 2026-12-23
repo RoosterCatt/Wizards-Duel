@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -74,7 +76,9 @@ internal sealed class ModesPage : LobbyPage
         body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        Place(body, Box(Heading("Modes"), ModeList()), 0, 0);
+        var modes = Box(Heading("Modes"), NewLook.On ? new Viewbox { Stretch = Stretch.Uniform, MaxWidth = 2 * 276 * 1.6, VerticalAlignment = VerticalAlignment.Center, Child = Posters() } : ModeList());
+        if (NewLook.On && !InLobby) SetRowSpan(modes, 2);        // alone there is no chat under it
+        Place(body, modes, 0, 0);
         Place(body, Box(_playersHeading, new Viewbox
         {
             Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
@@ -176,6 +180,23 @@ internal sealed class ModesPage : LobbyPage
         return list;
     }
 
+    /// <summary>New look: the modes as posters on the wall, two by two.</summary>
+    private UniformGrid Posters()
+    {
+        var made = ((StackPanel)ModeList()).Children.OfType<StartScreen.PickButton>().ToArray();
+        var wall = new UniformGrid { Columns = 2 };
+        for (int i = 0; i < made.Length; i++)
+        {
+            ((Panel)VisualTreeHelper.GetParent(made[i])).Children.Remove(made[i]);
+            var picture = new CardPicture { Width = 208, Height = 156 };
+            picture.Set(Doodles.For(_picks[i].Mode.Preview, Palette.SchoolColour(_self?.School ?? Palette.SchoolOrder[0])));
+            made[i].AsPoster(picture, PageLook.Poster(i), 256);
+            made[i].Margin = new Thickness(10);
+            wall.Children.Add(made[i]);
+        }
+        return wall;
+    }
+
     /// <summary>The mode that is picked now (its id).</summary>
     internal string SelectedMode => _selected;
 
@@ -227,7 +248,7 @@ internal sealed class ModesPage : LobbyPage
         dock.Children.Add(_cornerTitle);
         var sheet = new StickerBorder
         {
-            Child = _picture, Background = Sketch.Sheet, BorderBrush = Theme.Brush(Sketch.ParchmentLine), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(8),
+            Child = NewLook.On ? new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _picture } : _picture, Background = Sketch.Sheet, BorderBrush = Theme.Brush(Sketch.ParchmentLine), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(8),
             Padding = new Thickness(6), Margin = new Thickness(0, 2, 16, 8), VerticalAlignment = VerticalAlignment.Top,
         };
         DockPanel.SetDock(sheet, Dock.Left);

@@ -455,6 +455,13 @@ public sealed class RulesPage : ScreenPage
 
         private void Restyle()
         {
+            if (NewLook.On)
+            {
+                Width = PageLook.TabFace + 34 + Lettering.Of(word, 17).Width;
+                (Height, BorderThickness, Padding) = (on ? 56 : 50, new Thickness(0), new Thickness(0));
+                Margin = new Thickness(0, 0, 4, on ? -3 : 0);
+                return;
+            }
             if (on)
             {
                 // Taller, the colour of the bag, and over the bag's top line, so it is one piece with it.
@@ -476,12 +483,8 @@ public sealed class RulesPage : ScreenPage
         private void DrawTab(DrawingContext dc, Rect b)
         {
             var board = new LookBoard(dc, b);
-            if (on) PageLook.Sheet(board, b.Width, b.Height, PaperLook.Paper, null, Radius, false);
-            else DuelLook.Button(board, "", b.Width - 1, b.Height - 2, PageLook.Button(false, false), true, IsMouseOver, false, 0);
-            picture.Measure(new Size(PictureSize, PictureSize));
-            picture.Arrange(new Rect(b.X + (b.Width - PictureSize) / 2, b.Y + 9, PictureSize, PictureSize));
-            picture.OnRender(dc);
-            board.Words(word, b.Width / 2, b.Height - 23, 14, on ? Inked.Title : PageLook.OnButton(false, IsMouseOver));
+            DuelLook.Tab(board, b.Width, b.Height, PageLook.TabColour(word), on, IsMouseOver);
+            board.Words(word, PageLook.TabFace + 12, (b.Height - 17) / 2 + 1, 17, DuelLook.OnTab(on, IsMouseOver), 0);
         }
 
         public override void OnRender(DrawingContext dc)

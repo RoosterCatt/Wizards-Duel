@@ -1,3 +1,6 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -61,6 +64,9 @@ internal class ActionButton : Button
             Paint();
         }
     }
+
+    /// <summary>New look: it is a tab of a page, in this colour.</summary>
+    internal string? TabColour { get; set; }
 
     private void Paint()
     {

@@ -541,6 +541,21 @@ internal sealed class StartScreen : Grid
             set { _on = value; Restyle(); }
         }
 
+        private string? _poster;
+
+        /// <summary>New look: the button as a poster, a picture over its words on paper of its own colour.</summary>
+        internal void AsPoster(FrameworkElement picture, string paper, double width)
+        {
+            _poster = paper;
+            (Width, Padding, _text.FontSize, _text.Margin) = (width, new Thickness(12, 14, 12, 16), 28, new Thickness(0, 8, 0, 0));
+            Child = null;
+            var stack = new StackPanel();
+            stack.Children.Add(picture);
+            stack.Children.Add(_text);
+            Child = stack;
+            Restyle();
+        }
+
         /// <summary>What it says.</summary>
         internal string Text
         {
@@ -550,6 +565,14 @@ internal sealed class StartScreen : Grid
 
         private void Restyle()
         {
+            if (_poster is { } paper)
+            {
+                (Exact, InnerLine, BorderThickness) = (true, false, new Thickness(3));
+                Background = Theme.Brush(paper);
+                BorderBrush = _on ? Theme.Brush(PageLook.PosterChosen) : null;
+                RenderTransform = _on || IsMouseOver ? new TranslateTransform(0, -5) : null;
+                return;
+            }
             // A menu button of Wizard101: bright red when it is the one chosen, darker when not (see Sketch).
             var (wood, rim, letters) = Sketch.Board(_on, IsMouseOver);
             (Background, BorderBrush, _text.Foreground) = (wood, rim, _on ? Theme.Brush(Sketch.Heading) : letters);     // the chosen one in yellow, as "ON"
