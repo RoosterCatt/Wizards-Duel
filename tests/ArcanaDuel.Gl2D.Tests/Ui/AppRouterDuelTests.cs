@@ -243,7 +243,7 @@ public class AppRouterDuelTests : IDisposable
         Assert.Contains(target, said);
 
         var duel = DuelShots.Names().ToArray();
-        Assert.Equal(25, duel.Length);                                        // 13 crafted states + the end screen + the three C3 pictures (report, held pick, speed vote — U32: the single held-pick picture, Take back only) + the three C5 ones (Myth minions, pets 4v4 and 8v8) + a run's fight of arc 2 and one of arc 5 (task 5.2) + the Moon Hamster with two wizards as creatures, him in a costume, the queen with a form (task 5.4)
+        Assert.Equal(27, duel.Length);                                        // 13 crafted states + the end screen + the three C3 pictures (report, held pick, speed vote — U32: the single held-pick picture, Take back only) + the three C5 ones (Myth minions, pets 4v4 and 8v8) + a run's fight of arc 2 and one of arc 5 (task 5.2) + the Moon Hamster with two wizards as creatures, him in a costume, the queen with a form (task 5.4)
         var names = duel.Concat(PageShots.Names).ToArray();                   // Phase D: --shot also writes the page states
         var expected = names.SelectMany(n => DuelShots.Sizes.Select(s => $"{n}_{s.W}x{s.H}.png")).Order().ToArray();
         var written = Directory.GetFiles(target).Select(Path.GetFileName).Order().ToArray();

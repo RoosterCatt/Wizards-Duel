@@ -563,7 +563,7 @@ internal sealed class DeckEditor : Grid
         AutomationProperties.SetAutomationId(tile, $"ItemCard_{spell.Id}");
         AutomationProperties.SetName(tile, $"{spell.FullName}, {copies} from {piece.Name}{(off ? ", out of the deck" : "")}");
         tile.MouseLeftButtonDown += (_, e) => { SwitchItem(piece.Id, spell.Id); e.Handled = true; };
-        CardBrowser.ShowCardOnHover(tile, spell, _level);
+        CardBrowser.ShowCardOnHover(tile, spell, _level, item: true);
         return tile;
     }
 

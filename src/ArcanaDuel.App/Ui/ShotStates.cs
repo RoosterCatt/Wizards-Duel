@@ -41,7 +41,7 @@ internal static class ShotStates
     public static IReadOnlyList<Shot> All()
     {
         return new[] { Fresh1v1(), Big3v3(), Big4v4(), GlobalAndCharms(), PrismsAndAbsorbs(), Choosing(), PickingSeveral(), Enchanting(), Fusing(), Minions(), Shadow(), HandShowcase(), Defeated(),
-            MythMinions(), Pets4v4(), Pets8v8(), RunFoes(), RunFoesArc5(), RunHamster(), RunHamster(costume: true), RunQueen() };
+            MythMinions(), Pets4v4(), Pets8v8(), RunFoes(), RunFoesArc5(), RunHamster(), RunHamster(costume: true), RunQueen(), TreasureAndItems() };
     }
 
     /// <summary>A run's fight in the second arc (task 5.2): the player and a friend against Nutcracker Crab and Icicle Bugle, a variant that wears the Honking Bugle's
@@ -418,6 +418,40 @@ internal static class ShotStates
         return new Shot("minions", View(wiz, hand, side: 4, round: 5, mainCount: 6), YourTurn: true, Selected: hand[3].Id, new[] { rival with { Position = 2 } },
             $"Choosing a target for {hand[3].Spell.Name}. Click a glowing minion.",
             new[] { LogLine.Plain("Round 5."), LogLine.Plain("Aric Emberkin brings Sir Toasts-a-Lot into the duel."), LogLine.Plain("Your turn.") });
+    }
+
+    /// <summary>Signs of treasure cards (gold, with their percent) beside ordinary ones, item cards in the hand, and two minions with the spell they cast next (user, playtest of 2026-12-22).</summary>
+    public static Shot TreasureAndItems()
+    {
+        static CombatantEffect Tc(CombatantEffect e) => e with { FromTreasure = true };
+        Seat me = new(0, 0), friend = new(0, 1), foe = new(1, 0);
+        var wiz = new[]
+        {
+            Wiz(0, 0, "Aric Emberkin", "fire", 1120, 1493, 3, 2, true, false, Tc(Fx(CombatantEffectKind.Blade, 0.40, schools: "fire")), Fx(CombatantEffectKind.Blade, 0.35, schools: "fire"),
+                Tc(Fx(CombatantEffectKind.Shield, -0.75, schools: "ice")), Fx(CombatantEffectKind.Shield, -0.7, schools: "ice"), Tc(Fx(CombatantEffectKind.Absorb, amount: 1250))),
+            Wiz(0, 1, "Caol Stonewing", "myth", 1320, 1500, 2, 1, false, false, Tc(Fx(CombatantEffectKind.Weakness, -0.30)) with { Protected = true }, Fx(CombatantEffectKind.Weakness, -0.25)),
+            MinionAt(new Seat(0, 2), "minion.sir-toast", me, 0.8, 4, pips: 3),
+            MinionAt(new Seat(0, 3), "minion.guard-4", friend, 1, 5, pips: 5),
+            Wiz(1, 0, "Bryn Frostvar", "ice", 1400, 2019, 2, 1, false, false, Tc(Fx(CombatantEffectKind.Trap, 0.35, schools: "fire")), Fx(CombatantEffectKind.Trap, 0.30, schools: "fire"),
+                Tc(Fx(CombatantEffectKind.Shield, -0.5)) with { Protected = true }),
+            Wiz(1, 1, "Fenn Grimmel", "death", 900, 1774, 1, 0, false, false, Tc(Fx(CombatantEffectKind.Weakness, -0.125, schools: "death"))),
+        };
+        static Spell Next(WizardView w) => w.Minion!.Kind.Ways.SelectMany(x => x).SelectMany(x => x.Spells).First();
+        var hand = Spells.Hand("fire.spark", "fire.spark", "star.too-much-coffee", "item.star.too-much-coffee", "life.evergreen-mantle", "sun.reading-glasses");
+        hand = hand.Select((c, i) => c with { CanPay = i != 4, IsItem = i is 1 or 3 or 4 }).ToArray();
+        return new Shot("treasure-signs-and-item-cards", View(wiz, hand, side: 4, round: 4) with { Plans = new[] { new PlanView(wiz[2].Seat, Next(wiz[2]), new[] { foe }), new PlanView(wiz[3].Seat, Next(wiz[3]), new[] { new Seat(1, 1) }) } },
+            YourTurn: true, Selected: hand[2].Id, new[] { me }, $"Ready to cast {hand[2].Spell.Name} on yourself. You can also click your own wizard.", new[] { LogLine.Plain("Round 4."), LogLine.Plain("Your turn.") });
+    }
+
+    /// <summary>A duel with a friend of level 60 in full gear, and the numbers a click on their name shows.</summary>
+    public static (DuelView View, WizardView Friend, Play.Roguelike.RunStats Stats) FriendStats()
+    {
+        var pack = ArcanaDuel.Content.SampleContent.StarterPack;
+        var worn = pack.Gear.Where(g => g.Level <= 60 && g.School is "" or "storm").GroupBy(g => g.Slot).Select(g => g.OrderByDescending(p => p.Level).ThenBy(p => p.Id, StringComparer.Ordinal).First().Id).ToArray();
+        SeatPlan Foe(string school) => new(school, Difficulty: Difficulty.Easy);
+        using var session = DuelSession.Start(pack, new Play.Roguelike.RunDuelPlan(new DuelPlan(DuelFormat.PvE, 3, new[] { new SeatPlan("fire", "Aric Emberkin"), new SeatPlan("storm", "Dara Galecrest", Difficulty: Difficulty.Easy) { Level = 60, GearIds = worn } },
+            new[] { Foe("life"), Foe("ice") }) { Level = 60 }, new[] { false, false }));
+        return (session.View, session.View.Wizards.First(w => w.Seat == new Seat(0, 1)), session.StatsOf(new Seat(0, 1))!);
     }
 
     private static WizardView MinionAt(Seat seat, string id, Seat owner, double health, int casts, int number = 0, bool arriving = false, int pips = 0)

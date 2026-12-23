@@ -21,6 +21,9 @@ public static class Palette
     public const string Drain = "#7a1f4a";
     public const string OneCopy = "#7a4a00";
 
+    /// <summary>The one plain colour of every item card, whatever its school (user, 2026-12-22): no school has it, nor the gold of a treasure card.</summary>
+    public const string ItemCard = "#a83a78";
+
     public const string Neutral = "#6b7a7f";
 
     private static readonly Dictionary<string, string> SchoolColours = new(StringComparer.OrdinalIgnoreCase)

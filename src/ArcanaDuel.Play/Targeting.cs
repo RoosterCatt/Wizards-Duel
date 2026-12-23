@@ -12,6 +12,9 @@ public sealed record TargetOptions(bool NeedsChoice, IReadOnlyList<Seat> Choices
     /// <summary>More than one of <see cref="Choices"/> may be picked.</summary>
     public bool Several { get; init; }
 
+    /// <summary>The places a click casts the card on: its <see cref="Choices"/>, or your own wizard for a card without a choice that works on you (user, 2026-12-22: no need for the Cast button).</summary>
+    public IReadOnlyList<Seat> Clickable { get; init; } = Array.Empty<Seat>();
+
     /// <summary>The one picked stands for its whole team of four: a spell on all enemies against two teams of four (boss-4v8.md rule 5).</summary>
     public bool WholeTeam { get; init; }
 }
@@ -31,6 +34,12 @@ public static class Targeting
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(spell);
         var me = caster ?? view.Player.Seat;
+        var options = Reach(view, spell, me);
+        return options with { Clickable = options.NeedsChoice ? options.Choices : !spell.IsEnchant && options.Affected.Contains(me) ? new[] { me } : Array.Empty<Seat>() };
+    }
+
+    private static TargetOptions Reach(DuelView view, Spell spell, Seat me)
+    {
 
         IReadOnlyList<Seat> Pick(Func<WizardView, bool> where) =>
             view.Wizards.Where(where).OrderBy(w => w.Seat.Team).ThenBy(w => w.Seat.Position).Select(w => w.Seat).ToArray();

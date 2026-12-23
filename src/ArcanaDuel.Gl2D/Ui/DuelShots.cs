@@ -33,7 +33,7 @@ public static class DuelShots
     /// <summary>The 0.8.4.1 C3 pictures that are no crafted <see cref="ShotStates"/>: the end screen with the battle report (item 10a), the held
     /// pick with Take back and NO Confirm (items 12, 12a / U32: a team battle has no Confirm step — the host locks the side), and the speed-vote
     /// prompt (item 9a).</summary>
-    public static readonly IReadOnlyList<string> C3Names = new[] { "end-screen-report", "duel-take-back", "duel-speed-vote" };
+    public static readonly IReadOnlyList<string> C3Names = new[] { "end-screen-report", "duel-take-back", "duel-speed-vote", "duel-friend-stats" };
 
     /// <summary>Draws every picture at every size into <paramref name="folder"/> (made if it is missing); returns the files written. A test may pass fewer sizes.</summary>
     public static IReadOnlyList<string> Write(string folder, IReadOnlyList<(int W, int H)>? sizes = null)
@@ -48,11 +48,13 @@ public static class DuelShots
         }
         var (reportOver, report) = PlayForReport();
         var heldView = PlayToHeld();
+        var friend = ShotStates.FriendStats();
         foreach (var (w, h) in sizes ?? Sizes)
         {
             files.Add(Save(Render(EndWithReport(reportOver, report), w, h), w, h, Path.Combine(folder, $"end-screen-report_{w}x{h}.png")));
             files.Add(Save(Render(Held(heldView), w, h), w, h, Path.Combine(folder, $"duel-take-back_{w}x{h}.png")));
             files.Add(Save(Render(SpeedVote(heldView), w, h), w, h, Path.Combine(folder, $"duel-speed-vote_{w}x{h}.png")));
+            files.Add(Save(Render(FriendStats(friend), w, h), w, h, Path.Combine(folder, $"duel-friend-stats_{w}x{h}.png")));
         }
         return files;
     }
@@ -75,6 +77,15 @@ public static class DuelShots
         var screen = new DuelScreen();
         screen.ShowSnapshot(view, PlaySpeed.Normal, yourTurn: false, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null);
         screen.AskSpeed("Mira Stormscale", PlaySpeed.Fast);
+        return screen;
+    }
+
+    /// <summary>The numbers of a friend over the duel, as a click on their name shows them.</summary>
+    internal static DuelScreen FriendStats((DuelView View, WizardView Friend, ArcanaDuel.Play.Roguelike.RunStats Stats) friend)
+    {
+        var screen = new DuelScreen();
+        screen.ShowSnapshot(friend.View, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null);
+        screen.ShowStats(friend.Friend, friend.Stats);
         return screen;
     }
 

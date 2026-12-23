@@ -82,7 +82,12 @@ public sealed record RunStats(
 
         var wizard = DuelSetup.Build(pack, plan, new Seat(0, 0),
             _ => new GreedyAiController(Array.Empty<Spell>())).State.TeamA[0];
+        return Read(wizard);
+    }
 
+    /// <summary>The numbers of a wizard that has just been built for a duel (<see cref="DuelSession.StatsOf"/>): nothing of the fight is in them yet.</summary>
+    internal static RunStats Read(Combatant wizard)
+    {
         var schools = DuelSetup.Schools
             .Select(s => new RunSchoolStat(
                 s,

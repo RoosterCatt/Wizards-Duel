@@ -664,7 +664,7 @@ public sealed class DeckEditor : ScreenPage
             Child = line, Background = GlTheme.FeltDeep, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 8, 6), Opacity = off ? 0.45 : 1,
         };
         _itemTiles[spell.Id] = tile;
-        CardBrowser.ShowCardOnHover(tile, spell, _level);
+        CardBrowser.ShowCardOnHover(tile, spell, _level, item: true);
         return tile;
     }
 

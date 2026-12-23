@@ -22,8 +22,14 @@ public enum SignFrame { Blade, BrokenBlade, Coin, Shield, Spikes, Bubble, Prism,
 /// <param name="Schools">What colours it has. Empty = any school.</param>
 public sealed record ArenaSign(SignRing Ring, SignFrame Frame, string? Sign, IReadOnlyList<string> Schools, bool IsGood, bool IsProtected)
 {
+    /// <summary>It came from a treasure card: a gold border instead of the white one, and its <see cref="Number"/> on it (user, 2026-12-22).</summary>
+    public bool IsTreasure { get; init; }
+
+    /// <summary>What stands on the sign: "30%", what an absorb still takes, or "".</summary>
+    public string Number { get; init; } = "";
+
     /// <summary>Two signs with the same key look the same.</summary>
-    public string Look => $"{Frame}|{Sign}|{string.Join('/', Schools)}|{IsGood}|{IsProtected}";
+    public string Look => $"{Frame}|{Sign}|{string.Join('/', Schools)}|{IsGood}|{IsProtected}|{IsTreasure}|{Number}";
 
     /// <summary>Two signs with the same key are the same thing, so one of them going is that one going.</summary>
     public string Key { get; init; } = "";
@@ -60,6 +66,8 @@ public static class ArenaSigns
         ArenaSign Make(SignRing ring, SignFrame frame, string? sign = null, bool? good = null, IReadOnlyList<string>? schools = null) =>
             new(ring, frame, sign, schools ?? e.Schools ?? Array.Empty<string>(), good ?? e.IsHelpful, e.Protected)
             {
+                IsTreasure = e.FromTreasure,
+                Number = !e.FromTreasure ? "" : e.Kind == CombatantEffectKind.Absorb ? FormattableString.Invariant($"{e.Amount}") : e.Percent != 0 ? FormattableString.Invariant($"{Math.Round(Math.Abs(e.Percent) * 100, 1, MidpointRounding.AwayFromZero):0.#}%") : "",
                 Key = FormattableString.Invariant($"{e.Kind}|{e.Percent}|{string.Join('/', e.Schools ?? Array.Empty<string>())}|{e.Stat}|{e.To}|{e.SpellId}|{e.FromTreasure}|{e.Protected}|{e.What}|{e.ByOther}"),
             };
         return e.Kind switch

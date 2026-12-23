@@ -217,6 +217,8 @@ public sealed class DuelSession : IDisposable
         _startingSide = ViewTeam(_startingTeam ?? 0);
         _turnOrder = _state.TeamA.Concat(_state.TeamB).Select(_seats.SeatOf).ToArray();
         _view = _lastSnapshot = Snapshot(null);
+        // Read before the engine starts: afterwards only its own thread may look at a wizard.
+        _stats = _state.TeamA.Concat(_state.TeamB).Where(c => c.AsMinion is null && _seats.SeatOf(c).Team == 0).ToDictionary(_seats.SeatOf, Roguelike.RunStats.Read);
 
         _thread = new Thread(EngineLoop) { IsBackground = true, Name = "ArcanaDuel engine" };
     }
@@ -523,6 +525,10 @@ public sealed class DuelSession : IDisposable
         if (_treasureDice.TryGetValue(wizard, out var dice)) return dice;
         return _treasureDice[wizard] = TreasureDiceFor(_plan.Seed, _seats.Turn(_seats.SeatOf(wizard)));
     }
+
+    /// <summary>The numbers of a wizard of the own side as it came into the duel (level, health, damage, resist and so on), or null: the other side and minions show none.</summary>
+    public Roguelike.RunStats? StatsOf(Seat seat) => _stats.GetValueOrDefault(seat);
+    private readonly Dictionary<Seat, Roguelike.RunStats> _stats;
 
     /// <summary>Seconds the person here has to choose; 0 = no limit.</summary>
     public int TurnSeconds => _plan.TurnSeconds;
@@ -1432,12 +1438,22 @@ public sealed class DuelSession : IDisposable
         return new DuelView(_round, _startingSide, _format, _turnOrder, actingSeat, wizards, hand, main, sideCount)
         {
             Fusions = fusions,
-            Plans = _plans.Values.ToArray(),
+            Plans = _plans.Values.Concat(MinionPlans()).ToArray(),
             Global = _state.Global is { } g ? _pack.Spells.FirstOrDefault(s => s.Id == g.SpellId) : null,
             FastPvP = _state.FastPvP,
             FastBoost = _state.FastPvP ? DuelState.FastBoostAt(_round) : 0.0,
         };
     }
+
+    /// <summary>What the minions that work for the own side have chosen for this round (user, 2026-12-22, playtest: "show what minions are about to cast"). Read off the minions each time, so one
+    /// that falls away (stunned, borrowed, starts again) is gone at once.</summary>
+    private IEnumerable<PlanView> MinionPlans() =>
+        from c in _state.TeamA.Concat(_state.TeamB)
+        where c is { IsDefeated: false, AsMinion.Chosen: not null }
+        let seat = _seats.SeatOf(c)
+        where (c.AsMinion!.BorrowedTurns > 0 ? 1 - seat.Team : seat.Team) == 0
+        let chosen = c.AsMinion!.Chosen!.Value
+        select new PlanView(seat, chosen.Spell, chosen.Target is { } t ? new[] { _seats.SeatOf(t) } : Array.Empty<Seat>());
 
     /// <summary>The engine-side controller for a place that a person plays, here or at another computer. Defers to the owning session.</summary>
     private sealed class PersonSeat(Func<DuelSession> session, Seat place) : IDuelController

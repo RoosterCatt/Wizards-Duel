@@ -571,4 +571,22 @@ public class MinionTests
             new W3Kit.Play((_, _) => DuelAction.Pass, (_, _) => Cast(W3Kit.Daze, me.Minion)), DuelFormat.PvE, start: 1);
         Assert.Equal(["Stunned", "ChoseTo", "bonk on foe"], Did(events));
     }
+
+    [Fact]
+    public void In_PvE_everybody_can_see_what_it_has_chosen_until_its_turn_is_over()
+    {
+        // The screens show it on the plate of the own side (user, 2026-12-23). Asked when my cast lands, before its own turn, and again when its turn is over.
+        var (me, foe) = (Wizard("me"), Wizard("foe"));
+        var seen = new List<string>();
+        void Look(DuelEvent e)
+        {
+            if (me.Minion?.AsMinion is not { } pal || e is not (DuelEvent.SpellCast or DuelEvent.Passed)) return;
+            seen.Add(pal.Chosen is { } c ? $"{c.Spell.Id} on {c.Target?.Name}" : "nothing");
+        }
+        Go([me], [foe], new W3Kit.Old(Cast(Summon(Kind(Step(Bonk()), Step(Bonk()))))), 3, Rolls(3),
+            new W3Kit.Play((_, _) => DuelAction.Pass, (_, _) => DuelAction.Pass, (_, _) => Cast(W3Kit.Daze, me.Minion)), DuelFormat.PvE, start: 1, watch: Look);
+        // Round 1 it comes. Round 2: the foe passes, I pass, it casts. Round 3: the foe stuns it, I pass, and its lost turn (the last line) has taken the choice away.
+        Assert.Equal(["bonk on foe", "bonk on foe", "nothing", "bonk on foe", "bonk on foe", "nothing"], seen);
+        Assert.Null(me.Minion!.AsMinion!.Chosen);
+    }
 }

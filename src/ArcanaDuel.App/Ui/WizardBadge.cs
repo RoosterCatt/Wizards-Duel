@@ -165,6 +165,7 @@ internal sealed class WizardBadge : StackPanel
         }
         string who = $"{w.Name}, {w.Title}{(w.IsDefeated ? ", defeated" : w.PipWords.Length > 0 ? ": " + w.PipWords : w.Minion is null ? ": no pips" : "")}";
         ToolTip = NameTip.For(w, w.Work ?? who);
+        if (w.HasStats) Cursor = System.Windows.Input.Cursors.Hand;
         // No chips under the plate (user, 2026-12-07): blades, shields and the rest show only in the hover (NameTip) and as signs round the wizard.
         _effects.Children.Clear();
         _effects.Visibility = Visibility.Collapsed;

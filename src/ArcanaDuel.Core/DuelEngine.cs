@@ -444,6 +444,7 @@ public sealed partial class DuelEngine
     private static void SkipStunnedTurn(Combatant actor, Action<DuelEvent>? onEvent)
     {
         actor.LoseStunnedRound();
+        actor.AsMinion?.Forget();
         onEvent?.Invoke(new DuelEvent.Passed(actor, PassReason.Stunned));
     }
 

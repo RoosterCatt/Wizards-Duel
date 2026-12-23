@@ -49,6 +49,21 @@ public sealed record WizardChrome(
     /// <summary>The spell this wizard of the own side chose and has not cast, and the places it is aimed at (item 14b). Null = none.</summary>
     public ChosenCard? Chosen { get; init; }
 
+    /// <summary>A click on its plate shows all its numbers (<see cref="DuelSession.StatsOf"/>): the wizards of the own side.</summary>
+    public bool HasStats { get; init; }
+
+    /// <summary>What the hover of the plate says besides who it is and what is on it: the spell a minion casts next, and that the name can be clicked.</summary>
+    public IReadOnlyList<string> TipLines
+    {
+        get
+        {
+            var lines = new List<string>(2);
+            if (Minion is not null && Chosen is { } next) lines.Add($"Casts next: {next.Spell.Name}");
+            if (HasStats) lines.Add("Click the name for all stats.");
+            return lines;
+        }
+    }
+
     /// <summary>What it is besides a name and a school, when it is a minion.</summary>
     public MinionView? Minion { get; init; }
 
@@ -142,6 +157,9 @@ public sealed record CardFace(
 
     /// <summary>The other one is in the hand too.</summary>
     public bool FusesNow { get; init; }
+
+    /// <summary>A piece of gear brings it into the deck: it has <see cref="Palette.ItemCard"/> instead of the colour of its school, and takes no enchant.</summary>
+    public bool IsItem { get; init; }
 
     /// <summary>In this duel it cannot be cast, only fused.</summary>
     public bool OnlyForFusing { get; init; }
@@ -264,7 +282,7 @@ public static class DisplayModels
             Standard: spell.AllowedInPvE, Advanced: spell.AllowedInPvP, AdvancedLevel: spell.PvPLevel, SpellId: spell.PictureKey,
             TooHigh: DeckRules.IsAbove(spell, level))
         {
-            SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, TooLittleMana = card.TooLittleMana, FastPierce = card.FastPierce,
+            SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, IsItem = card.IsItem || spell.ItemOnly, TooLittleMana = card.TooLittleMana, FastPierce = card.FastPierce,
             Level = spell.Level, Letter = spell.Letter, MadeOf = info.MadeOf, MakerHex = spell.GoesInDecks ? null : Palette.SchoolColour(spell.Fusion!.School),
             Minions = spell.Summons.Distinct().ToArray(),
         };

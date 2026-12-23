@@ -58,6 +58,10 @@ internal sealed class CircleView : Canvas
     private (string Title, IReadOnlyList<string> Lines)? _previewContent;
 
     public event Action<Seat>? SeatClicked;
+    /// <summary>A plate was clicked. Where nobody asks for it, that is a click on the place (<see cref="SeatClicked"/>).</summary>
+    public event Action<Seat>? PlateClicked;
+    /// <summary>Whose plate opens a page with all their numbers when it is clicked; null = nobody's.</summary>
+    public Func<Seat, bool>? HasStats { get; set; }
     /// <summary>The Spells button of a minion's plate.</summary>
     public event Action<MinionKind>? MinionSpellsWanted;
 
@@ -116,7 +120,7 @@ internal sealed class CircleView : Canvas
         // item 12a(a): a remote teammate's arrived-but-not-yet-planned pick is overlaid on top of the formal plans; a seat already in Plans wins.
         var plans = extraPlans is not { Count: > 0 } ? view.Plans
             : view.Plans.Concat(extraPlans.Where(e => view.Plans.All(p => p.Seat != e.Seat))).ToArray();
-        _chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, _sideSize, plans, view.Player.Seat.Team)).ToArray();
+        _chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, _sideSize, plans, view.Player.Seat.Team) with { HasStats = HasStats?.Invoke(w.Seat) ?? false }).ToArray();
         _level = view.Player.Level;
         RebuildChildren();
         Reposition();
@@ -224,7 +228,7 @@ internal sealed class CircleView : Canvas
             if (!_plates.ContainsKey(chrome.Seat))
             {
                 var plate = new WizardBadge();
-                plate.Clicked += s => SeatClicked?.Invoke(s);
+                plate.Clicked += s => (PlateClicked ?? SeatClicked)?.Invoke(s);
                 plate.MinionSpellsWanted += k => MinionSpellsWanted?.Invoke(k);
                 _plates[chrome.Seat] = plate;
             }

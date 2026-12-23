@@ -9,7 +9,7 @@ namespace ArcanaDuel.App.Ui;
 internal static class SignArt
 {
     public const double Reach = 36;
-    private const string ProtectedEdge = "#7fe6ff", BadEdge = "#8f2415";
+    private const string ProtectedEdge = "#7fe6ff", TreasureEdge = "#ffc629", BadEdge = "#8f2415";
     private static readonly Dictionary<string, ImageSource> Cache = new();
 
     /// <summary>The picture of a sign; it is a square that goes <see cref="Reach"/> to each side of the middle.</summary>
@@ -44,6 +44,12 @@ internal static class SignArt
 
     private static void Draw(DrawingContext dc, ArenaSign sign)
     {
+        Medal(dc, sign);
+        if (sign.Number.Length > 0) Number(dc, sign.Number);
+    }
+
+    private static void Medal(DrawingContext dc, ArenaSign sign)
+    {
         var shape = sign.Frame switch
         {
             SignFrame.Shield => Shield, SignFrame.Spikes => Spikes, SignFrame.Flame => Flame, SignFrame.Prism => Prism, _ => Coin,
@@ -51,7 +57,9 @@ internal static class SignArt
         bool charm = sign.Frame is SignFrame.Blade or SignFrame.BrokenBlade or SignFrame.Coin;
         string ink = DoodlePart.Ink;
 
-        dc.DrawGeometry(null, DoodlePart.RoundPen(sign.IsProtected ? ProtectedEdge : DoodlePart.Halo, sign.IsProtected ? 11 : 7.5), shape);
+        if (sign.IsProtected) dc.DrawGeometry(null, DoodlePart.RoundPen(ProtectedEdge, 11), shape);
+        if (sign.IsTreasure) dc.DrawGeometry(null, DoodlePart.RoundPen(TreasureEdge, sign.IsProtected ? 7 : 9), shape);          // gold instead of white; inside the blue of a protected one
+        else if (!sign.IsProtected) dc.DrawGeometry(null, DoodlePart.RoundPen(DoodlePart.Halo, 7.5), shape);
         if (sign.Frame == SignFrame.Bubble)
         {
             dc.DrawGeometry(Theme.Brush("#8ecbe8"), DoodlePart.RoundPen(ink, 2.6), shape);
@@ -94,6 +102,16 @@ internal static class SignArt
             dc.Pop();
             dc.Pop();
         }
+    }
+
+    /// <summary>The number of a treasure sign on a dark board at its foot: as large as the medal lets it be, for it is small on the screen.</summary>
+    private static void Number(DrawingContext dc, string number)
+    {
+        const double cap = 16, high = 22, middle = 23;
+        var text = new Lettering(number, cap, 1.15);
+        double wide = Math.Min(2 * Reach - 2, text.Width + 12);
+        dc.DrawRoundedRectangle(Theme.Brush("#2a1b10"), DoodlePart.RoundPen(TreasureEdge, 2), new Rect(-wide / 2, middle - high / 2, wide, high), 9, 9);
+        text.Draw(dc, -Math.Min(text.Width, wide - 8) / 2, middle - cap / 2, Theme.Brush("#fff3cf"), mostWide: wide - 8);
     }
 
     private static void Steel(DrawingContext dc, Geometry shape)

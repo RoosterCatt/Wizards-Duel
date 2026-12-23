@@ -110,6 +110,10 @@ public sealed class MinionPart
     private readonly HashSet<string> _cast = new();
     private MinionPlan? _plan;
 
+    /// <summary>The spell it has chosen for this round and who it is for, until its turn is over: for the screens of its own side. Null when it rests, has nothing to cast, or chooses only
+    /// on its turn (PvP).</summary>
+    public (Spell Spell, Combatant? Target)? Chosen => _plan is { Spell: { } spell } p ? (spell, p.Target) : null;
+
     internal void Lend(Combatant to, int turns, bool isOwnSide)
     {
         Borrower = isOwnSide ? null : to;
@@ -137,6 +141,9 @@ public sealed class MinionPart
     /// <summary>PvE: it chooses while everybody chooses (user, 2026-12-22), and <see cref="TakePlan"/> brings it out on its turn. One that is done, or can not act now, chooses nothing, and
     /// what it chose in an earlier round is forgotten.</summary>
     internal void Plan(DuelState duel, Combatant self, bool can, IRandom rng) => _plan = can && !IsDone ? Choose(duel, self, rng) : null;
+
+    /// <summary>It was stunned: what it chose for this round does not come. The next round it chooses again, so no dice change.</summary>
+    internal void Forget() => _plan = null;
 
     /// <summary>True when it has nothing left to do: it leaves. A rest it has chosen for this turn still counts.</summary>
     internal bool Leaves => _plan is null && IsDone;

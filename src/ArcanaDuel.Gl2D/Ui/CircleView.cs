@@ -93,6 +93,12 @@ public sealed class CircleView : Element
 
     public event Action<Seat>? SeatClicked;
 
+    /// <summary>A plate was clicked. Where nobody asks for it, that is a click on the place (<see cref="SeatClicked"/>).</summary>
+    public event Action<Seat>? PlateClicked;
+
+    /// <summary>Whose plate opens a page with all their numbers when it is clicked; null = nobody's.</summary>
+    public Func<Seat, bool>? HasStats { get; set; }
+
     /// <summary>The Spells button of a minion's plate.</summary>
     public event Action<MinionKind>? MinionSpellsWanted;
 
@@ -191,7 +197,7 @@ public sealed class CircleView : Element
         ring.SetGlobal(view.Global is { } g ? CardArt.For(g.PictureKey, Palette.SchoolColour(g.SchoolId)) : null);
         var plans = extraPlans is not { Count: > 0 } ? view.Plans
             : view.Plans.Concat(extraPlans.Where(e => view.Plans.All(p => p.Seat != e.Seat))).ToArray();
-        chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, this.sideSize, plans, view.Player.Seat.Team)).ToArray();
+        chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, this.sideSize, plans, view.Player.Seat.Team) with { HasStats = HasStats?.Invoke(w.Seat) ?? false }).ToArray();
         level = view.Player.Level;
         RebuildChildren();
         Reposition();
@@ -456,7 +462,7 @@ public sealed class CircleView : Element
             if (!plates.ContainsKey(seat))
             {
                 var plate = new WizardBadge { Plate = new NamePlate(), ChosenView = ChosenFor };
-                plate.Clicked += s => SeatClicked?.Invoke(s);
+                plate.Clicked += s => (PlateClicked ?? SeatClicked)?.Invoke(s);
                 plate.MinionSpellsWanted += k => MinionSpellsWanted?.Invoke(k);
                 plates[seat] = plate;
                 boxes[seat] = new PartScale(plate, PartScale.Fixed(1));

@@ -190,15 +190,16 @@ internal sealed class CardControl : Border
         ArgumentNullException.ThrowIfNull(face);
         (CardId, Selected, Fits) = (face.Id, selected, fits);
         bool dim = !face.CanPay;
-        string school = Tone(face.ColourHex, dim);
+        bool item = face.IsItem && !face.IsTreasure;           // one plain colour for all of them (user, 2026-12-22)
+        string school = Tone(item ? Palette.ItemCard : face.ColourHex, dim);
         string frame = school;      // a treasure card keeps its school and gets a gold border (user, 2026-12-05: Myth ones looked like the rest)
         string paper = Tone("#e0cfa4", dim);
         string ink = dim ? "#454849" : "#2a1b10";
         string number = dim ? "#d9d6b0" : CardStuff.Number;
 
-        Background = face.MakerHex is { } maker && !face.IsTreasure ? CardStuff.PaintedTwo(frame, Tone(maker, dim)) : CardStuff.Painted(frame);
+        Background = item ? Theme.Brush(frame) : face.MakerHex is { } maker && !face.IsTreasure ? CardStuff.PaintedTwo(frame, Tone(maker, dim)) : CardStuff.Painted(frame);
         BorderBrush = selected ? Theme.Brush("#fff07a") : fits ? Theme.Brush("#6dff8f") : face.IsTreasure ? TreasureGold(dim) : Theme.Blend(frame, CardStuff.Shade, 0.72);
-        _header.Background = CardStuff.Painted(Mix(school, CardStuff.Shade, 0.86));
+        _header.Background = item ? Theme.Brush(Mix(school, CardStuff.Shade, 0.86)) : CardStuff.Painted(Mix(school, CardStuff.Shade, 0.86));
         _art.BorderBrush = _words.BorderBrush = face.IsTreasure ? TreasureGold(dim) : Theme.Blend(frame, CardStuff.Shade, 0.42);
         IsTreasureFrame = face.IsTreasure;
 
@@ -247,9 +248,9 @@ internal sealed class CardControl : Border
         _words.Background = CardStuff.Parchment(paper);
         _noMana.Visibility = face.TooLittleMana && !face.OnlyForFusing ? Visibility.Visible : Visibility.Collapsed;
         Banner = face.IsTreasure ? "Treasure" : face.EnchantName is not null ? "Enchanted"
-            : face.Fuses.Count > 0 ? face.FusesNow ? "Can fuse" : face.OnlyForFusing ? "Only to fuse" : "Fuses later" : face.OnlyForFusing ? "Only to fuse" : face.MakerHex is not null ? face.Versions > 1 ? $"Fusion, {face.Versions} versions" : "Fusion" : face.Versions > 1 ? $"{face.Versions} versions" : null;
+            : face.Fuses.Count > 0 ? face.FusesNow ? "Can fuse" : face.OnlyForFusing ? "Only to fuse" : "Fuses later" : face.OnlyForFusing ? "Only to fuse" : face.MakerHex is not null ? face.Versions > 1 ? $"Fusion, {face.Versions} versions" : "Fusion" : face.Versions > 1 ? $"{face.Versions} versions" : face.IsItem ? "Item card" : null;
         _bannerText.Text = Banner ?? "";
-        _banner.Background = face.IsTreasure ? Theme.Gold : Theme.Brush(Banner switch { "Can fuse" => "#6dff8f", "Fuses later" or "Only to fuse" => "#ffe27a", _ when face.MakerHex is not null => "#f0d9ff", _ when face.Versions > 1 => "#cfe3ff", _ => Tone("#9fe3c4", dim) });
+        _banner.Background = face.IsTreasure ? Theme.Gold : Theme.Brush(Banner switch { "Can fuse" => "#6dff8f", "Fuses later" or "Only to fuse" => "#ffe27a", _ when face.MakerHex is not null => "#f0d9ff", _ when face.Versions > 1 => "#cfe3ff", "Item card" => Tone("#ffd9ec", dim), _ => Tone("#9fe3c4", dim) });
         _banner.Visibility = Banner is null ? Visibility.Collapsed : Visibility.Visible;
         FastPierce = face.FastPierce > 0 ? $"+{Math.Round(face.FastPierce * 100)}%" : null;
         _fastPierceText.Text = FastPierce is null ? "" : FastPierce + " {pierce}";
@@ -270,9 +271,10 @@ internal sealed class CardControl : Border
 
         string note = face.OnlyForFusing ? "\nPvP does not allow it. It is here only to be fused and cannot be cast." : face.CanPay ? "" : $"\nNot enough {(face.TooLittleMana ? "mana" : "pips")} to cast this card (you can still discard it).";
         string enchant = face.EnchantName is null ? "" : $"\nWith {face.EnchantName} on it.";
+        string itemNote = face.IsItem ? "\nAn item card: your gear brings it. It can not be enchanted." : "";
         string fastNote = face.FastPierce > 0 ? $"\nFast PvP: +{Math.Round(face.FastPierce * 100)}% pierce when it is cast." : "";
         string fuses = string.Concat(face.Fuses.Select(f => "\n" + f)) + (face.MadeOf is null ? "" : $"\n{face.MadeOf}.");
-        ToolTip = $"{face.Kind}{enchant}\n{string.Join('\n', face.Lines)}\n\n{(face.SchoolPips.Count > 0 ? char.ToUpperInvariant(face.CostWords[0]) + face.CostWords[1..] + ". " : "")}{face.Accuracy}. {face.Where}{(face.TooHigh ? ", so too high for this wizard" : "")}.{fuses}{fastNote}{note}";
+        ToolTip = $"{face.Kind}{enchant}{itemNote}\n{string.Join('\n', face.Lines)}\n\n{(face.SchoolPips.Count > 0 ? char.ToUpperInvariant(face.CostWords[0]) + face.CostWords[1..] + ". " : "")}{face.Accuracy}. {face.Where}{(face.TooHigh ? ", so too high for this wizard" : "")}.{fuses}{fastNote}{note}";
     }
 
     /// <summary>The border of a treasure card: gold like metal, dark at its ends so it stands apart from a yellow Myth frame.</summary>

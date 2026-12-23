@@ -18,6 +18,7 @@ internal static class NameTip
         all.Children.Add(Text(w.Name, 17, bold: true, Theme.Heading));
         all.Children.Add(Text(who.StartsWith(w.Name + ", ", StringComparison.Ordinal) ? who[(w.Name.Length + 2)..] : who, 13, bold: false, Theme.Body, Faint));
         foreach (string weak in w.Weaknesses) all.Children.Add(Text(weak, 14, bold: true, Theme.Body, top: 4));
+        foreach (string line in w.TipLines) all.Children.Add(Text(line, 14, bold: true, Theme.Body, top: 4));
         var groups = DisplayModels.Grouped(w.Effects);
         if (groups.Count == 0) all.Children.Add(Text("Nothing on them.", 13, bold: false, Theme.Body, Faint, top: 6));
         Section(all, "Helping them", groups.Where(g => g.Chip.IsBuff && !g.Chip.IsDebuff));

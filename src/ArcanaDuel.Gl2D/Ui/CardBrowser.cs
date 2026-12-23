@@ -219,13 +219,13 @@ public sealed class CardBrowser : Border
     }
 
     /// <summary>Shows the whole card while the mouse rests on <paramref name="element"/>. The card is only made when it is needed.</summary>
-    internal static void ShowCardOnHover(Element element, Spell spell, int level)
+    internal static void ShowCardOnHover(Element element, Spell spell, int level, bool item = false)
     {
         ArgumentNullException.ThrowIfNull(element);
         element.ToolTip = new HoverTip(250, () =>
         {
             var card = new CardControl();
-            card.Update(DisplayModels.Face(new CardView(0, spell, false, true), level), selected: false);
+            card.Update(DisplayModels.Face(new CardView(0, spell, false, true) { IsItem = item }, level), selected: false);
             return card;
         }, HoverTip.Side.Left, () => HoverTip.OnScreen(element));
     }

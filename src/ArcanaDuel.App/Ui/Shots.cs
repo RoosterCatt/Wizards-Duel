@@ -64,6 +64,18 @@ internal static class Shots
                 Save(duel, w, h, Path.Combine(folder, $"duel-speed-vote_{w}x{h}.png"));
             }
 
+            // The numbers of a friend, as a click on their name shows them (user, playtest of 2026-12-22).
+            var (friendView, friend, friendStats) = ShotStates.FriendStats();
+            foreach (var (w, h) in Sizes)
+            {
+                var duel = new DuelScreen();
+                duel.ShowSnapshot(friendView, PlaySpeed.Normal, yourTurn: true, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null);
+                duel.Measure(new Size(w, h));            // it makes the page as high as the screen allows, so the screen needs its size first
+                duel.Arrange(new Rect(0, 0, w, h));
+                duel.ShowStats(friend, friendStats);
+                Save(duel, w, h, Path.Combine(folder, $"duel-friend-stats_{w}x{h}.png"));
+            }
+
             Pages(folder);
 
             Console.WriteLine($"Wrote shots to {folder}");

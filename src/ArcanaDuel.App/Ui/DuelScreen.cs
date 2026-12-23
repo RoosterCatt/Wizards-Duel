@@ -398,6 +398,8 @@ internal sealed class DuelScreen : Grid
         Children.Add(centre);
 
         _circle.SeatClicked += OnSeatClicked;
+        _circle.PlateClicked += OnPlateClicked;
+        _circle.HasStats = seat => _session?.StatsOf(seat) is not null;
         _circle.MinionSpellsWanted += ShowMinionSpells;
 
         // Bottom: info + hand + buttons.
@@ -442,7 +444,7 @@ internal sealed class DuelScreen : Grid
         SetRowSpan(_pauseCover, 2);
         Children.Add(_pauseCover);
 
-        _minionCover.MouseLeftButtonDown += (_, e) => { CloseMinionSpells(); e.Handled = true; };
+        _minionCover.MouseLeftButtonDown += (_, e) => { CloseCover(); e.Handled = true; };
         SetRowSpan(_minionCover, 3);
         Children.Add(_minionCover);
 
@@ -554,7 +556,7 @@ internal sealed class DuelScreen : Grid
     {
         if (PreviewKey(session.LivePreviews) == _previewsShown) return;
         IReadOnlyCollection<Seat> targetable = Array.Empty<Seat>();
-        if (_selectedCard is { } id && session.View.Hand.FirstOrDefault(c => c.Id == id) is { } card && Targeting.For(session.View, card) is { NeedsChoice: true } options) targetable = options.Choices;
+        if (_selectedCard is { } id && session.View.Hand.FirstOrDefault(c => c.Id == id) is { } card && !card.Spell.IsEnchant) targetable = Targeting.For(session.View, card).Clickable;
         ShowRing(session.View, targetable);
     }
 
@@ -863,7 +865,7 @@ internal sealed class DuelScreen : Grid
         if (_selectedCard is { } id && view.Hand.FirstOrDefault(c => c.Id == id) is { } card)
         {
             var options = Targeting.For(view, card);
-            if (options.NeedsChoice) targetable = options.Choices;
+            targetable = options.Clickable;
         }
         RenderState(view, targetable);
 
@@ -906,7 +908,7 @@ internal sealed class DuelScreen : Grid
                 _cancel.Visibility = Visibility.Visible;
                 _cast.Text = "Cast";
                 _cast.SetReason(why.Length > 0 ? why : null);
-                _info.Text = why.Length > 0 ? $"{face.Title}: {why}" : $"Ready to cast {face.Title} {LowerKind(face.Kind)}{(OrFuse(view, sel) is { Length: > 0 } fuse ? ". You can also click" + fuse[4..] : "")}.";
+                _info.Text = why.Length > 0 ? $"{face.Title}: {why}" : $"Ready to cast {face.Title} {LowerKind(face.Kind)}{(OrFuse(view, sel) is { Length: > 0 } fuse ? ". You can also click" + fuse[4..] : "")}.{(options.Clickable.Count > 0 ? " You can also click your own wizard." : "")}";
             }
             // It can be fused even when it cannot be cast.
             if (why.Length > 0 && session.IsChoosing && OrFuse(view, sel) is { Length: > 0 } instead) _info.Text = $"{face.Title}: {why}. You can click{instead[4..]}.";
@@ -961,11 +963,33 @@ internal sealed class DuelScreen : Grid
 
     // ---- input ----
 
-    internal bool MinionSpellsShown => _minionCover.Visibility == Visibility.Visible;
+    internal bool MinionSpellsShown => _minionCover.Visibility == Visibility.Visible && !_coverIsStats;
+
+    /// <summary>The numbers of a wizard of the own side stand over the duel.</summary>
+    internal bool StatsShown => _minionCover.Visibility == Visibility.Visible && _coverIsStats;
+    private bool _coverIsStats;
 
     internal void ShowMinionSpells(MinionKind kind)
     {
-        if (MinionSpells.Panel(new[] { kind }, _session?.View.Player.Level ?? WizardLevels.Default) is not { } panel) return;
+        if (MinionSpells.Panel(new[] { kind }, _session?.View.Player.Level ?? WizardLevels.Default) is { } panel) Cover(panel, stats: false);
+    }
+
+    /// <summary>All numbers of a wizard of the own side, as it came into the duel, over the screen until the next click.</summary>
+    internal void ShowStats(WizardView who, Play.Roguelike.RunStats stats)
+    {
+        var all = new StackPanel { Width = 640 };
+        all.Children.Add(Theme.Label(who.Name, 24, Theme.Heading, Palette.Paper, bold: true));
+        all.Children.Add(Theme.Label($"{Palette.SchoolName(who.OwnSchoolId ?? who.SchoolId)} wizard, level {stats.Level}", 15, Theme.Body, Palette.Paper, bold: false).With(t => t.Margin = new Thickness(0, 0, 0, 10)));
+        all.Children.Add(BackpackPopup.StatsPanel(stats));
+        Cover(new Border
+        {
+            Child = all, Background = Theme.Felt, BorderBrush = Theme.Brush("#3a6e6f"), BorderThickness = new Thickness(1.6), CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 12, 18, 14),
+        }, stats: true);
+    }
+
+    private void Cover(FrameworkElement panel, bool stats)
+    {
+        _coverIsStats = stats;
         panel.HorizontalAlignment = HorizontalAlignment.Center;
         panel.VerticalAlignment = VerticalAlignment.Center;
         var all = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -976,7 +1000,7 @@ internal sealed class DuelScreen : Grid
         _minionCover.Visibility = Visibility.Visible;
     }
 
-    private void CloseMinionSpells()
+    internal void CloseCover()
     {
         _minionCover.Visibility = Visibility.Collapsed;
         _minionCover.Child = null;
@@ -987,7 +1011,7 @@ internal sealed class DuelScreen : Grid
     {
         if (_session is null) return;
         if (e.OriginalSource is TextBox) return;            // typing in a chat: no key of the duel
-        if (MinionSpellsShown && e.Key == Key.Escape) { CloseMinionSpells(); e.Handled = true; return; }
+        if (_minionCover.Visibility == Visibility.Visible && e.Key == Key.Escape) { CloseCover(); e.Handled = true; return; }
         if (e.Key == Key.Pause && _session.CanPause) { TogglePause(); e.Handled = true; return; }
         if (Paused)
         {
@@ -1109,8 +1133,8 @@ internal sealed class DuelScreen : Grid
         var card = view.Hand.FirstOrDefault(c => c.Id == id);
         if (card is null) return;
         var options = Targeting.For(view, card);
-        if (!options.NeedsChoice || !options.Choices.Contains(seat)) return;
-        if (PicksSeveral(options))
+        if (!options.Clickable.Contains(seat)) return;
+        if (options.NeedsChoice && PicksSeveral(options))
         {
             bool off = _picked.Remove(seat);
             if (!off) _picked.Add(seat);
@@ -1119,7 +1143,15 @@ internal sealed class DuelScreen : Grid
             return;
         }
 
-        OnPicked(_session.Cast(id, seat), "That cannot be done.");
+        OnPicked(_session.Cast(id, options.NeedsChoice ? seat : null), "That cannot be done.");
+    }
+
+    /// <summary>A click on a plate: a picked card goes there when it can, else a wizard of the own side shows all its numbers (user, 2026-12-22, playtest: "click a friend's name to see their stats").</summary>
+    private void OnPlateClicked(Seat seat)
+    {
+        bool aims = _session is { IsChoosing: true } s && !_heldPick && _selectedCard is { } id && s.View.Hand.FirstOrDefault(c => c.Id == id) is { } card && Targeting.For(s.View, card).Clickable.Contains(seat);
+        if (!aims && _session?.StatsOf(seat) is { } stats) ShowStats(_session.View.Wizards.First(w => w.Seat == seat), stats);
+        else OnSeatClicked(seat);
     }
 
     /// <summary>The Cast button: a card that needs no target, or one on the enemies that were picked for it.</summary>

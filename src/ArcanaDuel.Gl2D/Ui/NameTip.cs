@@ -30,6 +30,11 @@ public static class NameTip
             all.Children.Add(Text(weak, 14, bold: true, Ink, top: 4));
             plain.Add(weak);
         }
+        foreach (string extra in w.TipLines)
+        {
+            all.Children.Add(Text(extra, 14, bold: true, Ink, top: 4));
+            plain.Add(extra);
+        }
         var groups = DisplayModels.Grouped(w.Effects);
         if (groups.Count == 0) all.Children.Add(Text("Nothing on them.", 13, bold: false, Faint, top: 6));
         Section(all, plain, "Helping them", groups.Where(g => g.Chip.IsBuff && !g.Chip.IsDebuff));

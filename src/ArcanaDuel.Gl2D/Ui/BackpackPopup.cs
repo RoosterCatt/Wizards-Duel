@@ -479,21 +479,21 @@ internal sealed class BackpackPopup : Border
         _statsSummary.Clear();
         _statsTable.Clear();
         var stats = RunStats.For(_run, _pack);
-        var stack = new StackPanel();
-
-        var summary = Summary(stats);
-        _statsSummary.AddRange(summary);
-        stack.Children.Add(StatsLine(summary));
+        _statsSummary.AddRange(Summary(stats));
         StatsExtras = stats.Extras;
-        if (StatsExtras.Count > 0) stack.Children.Add(StatsLine(StatsExtras));
+        _statsTable.AddRange(stats.Schools.Select(Cells));
+        return StatsPanel(stats);
+    }
+
+    /// <summary>All numbers of a wizard: the lead ones, the extras and the table of the schools (the Stats tab, and a click on a friend's name in a duel).</summary>
+    internal static StackPanel StatsPanel(RunStats stats)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(StatsLine(Summary(stats)));
+        if (stats.Extras.Count > 0) stack.Children.Add(StatsLine(stats.Extras));
 
         stack.Children.Add(StatsRow(StatsColumns, header: true));
-        foreach (var school in stats.Schools)
-        {
-            var cells = Cells(school);
-            _statsTable.Add(cells);
-            stack.Children.Add(StatsRow(cells, header: false));
-        }
+        foreach (var school in stats.Schools) stack.Children.Add(StatsRow(Cells(school), header: false));
         return stack;
     }
 

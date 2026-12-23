@@ -209,7 +209,7 @@ internal sealed class CardBrowser : Grid
     }
 
     /// <summary>Shows the whole card while the mouse rests on <paramref name="element"/>. The card is only made when it is needed.</summary>
-    internal static void ShowCardOnHover(FrameworkElement element, Spell spell, int level)
+    internal static void ShowCardOnHover(FrameworkElement element, Spell spell, int level, bool item = false)
     {
         var tip = new ToolTip { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), HasDropShadow = false };
         element.ToolTip = tip;
@@ -219,7 +219,7 @@ internal sealed class CardBrowser : Grid
         {
             if (tip.Content is not null) return;
             var card = new CardControl();
-            card.Update(DisplayModels.Face(new CardView(0, spell, false, true), level), selected: false);
+            card.Update(DisplayModels.Face(new CardView(0, spell, false, true) { IsItem = item }, level), selected: false);
             tip.Content = card;
         };
     }
