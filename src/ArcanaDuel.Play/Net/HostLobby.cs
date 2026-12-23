@@ -1834,6 +1834,8 @@ public sealed class HostLobby : Lobby
             if (!_guests.TryGetValue(from, out var guest) || guest.SaidHello) return;
             if (hello.Stamp != GameStamp.Value)
                 why = "The host has another version of WizardsDuel. Both of you need the same one.";
+            else if (hello.Career is not null)
+                why = $"{Now.People[0].Name} has a lobby open, not a career world. Join it with \"Play with others\".";
             else if (PlayerName.Clean(hello.Name, out why) is { } name)
             {
                 if (Now.People.Count + _places.Keys.Count(id => Now.People.All(p => p.Id != id)) >= MaxPeople)          // [task 7.7] who may come back has room

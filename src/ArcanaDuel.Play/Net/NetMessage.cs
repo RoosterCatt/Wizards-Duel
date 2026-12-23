@@ -59,6 +59,17 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(RogueReturn), "roguereturn")]
 [JsonDerivedType(typeof(Away), "away")]
 [JsonDerivedType(typeof(BackIn), "backin")]
+[JsonDerivedType(typeof(CareerWelcome), "careerwelcome")]
+[JsonDerivedType(typeof(CareerMine), "careermine")]
+[JsonDerivedType(typeof(CareerWalks), "careerwalks")]
+[JsonDerivedType(typeof(CareerGo), "careergo")]
+[JsonDerivedType(typeof(CareerTouch), "careertouch")]
+[JsonDerivedType(typeof(CareerNo), "careerno")]
+[JsonDerivedType(typeof(CareerWorldIs), "careerworld")]
+[JsonDerivedType(typeof(CareerPeople), "careerpeople")]
+[JsonDerivedType(typeof(CareerStart), "careerstart")]
+[JsonDerivedType(typeof(CareerDone), "careerdone")]
+[JsonDerivedType(typeof(CareerSettled), "careersettled")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -69,7 +80,30 @@ internal abstract record NetMessage
         public string? Place { get; init; }
         /// <summary>[task 7.8] The highest floor they may start a run on.</summary>
         public int Reached { get; init; } = 1;
+        /// <summary>Somebody who goes to a friend's career world, with the wizard they bring. Null in a lobby.</summary>
+        public CareerVisitor? Career { get; init; }
     }
+
+    // ---- a career world with friends (Careers/HostCareer, GuestCareer). The host's computer keeps the world; everybody keeps their own wizard. ----
+    /// <summary>Host to guest: you are in. <paramref name="Secret"/> gives the place back after the line was lost. The card pools came before it in <paramref name="Chunks"/> chunks, or the guest's own are the same (0).</summary>
+    public sealed record CareerWelcome(int You, string Secret, string Host, Careers.Career World, string At, string? Hash, int Chunks, bool Back) : NetMessage;
+    /// <summary>Guest to host: my wizard as it is now.</summary>
+    public sealed record CareerMine(Roguelike.Run Wizard) : NetMessage;
+    /// <summary>Guest to host: where I stand, only to be shown, and whether something lies over my world so that no fight should pull me in.</summary>
+    public sealed record CareerWalks(double X, int? Branch, double Depth, bool LooksLeft, bool Walks, bool Busy) : NetMessage;
+    public sealed record CareerGo(string Place) : NetMessage;
+    /// <summary>Guest to host: I touched these enemies.</summary>
+    public sealed record CareerTouch(Careers.CareerFightKind Kind, int Number) : NetMessage;
+    /// <summary>Host to guest: that did not work. <paramref name="At"/>: where they are.</summary>
+    public sealed record CareerNo(string Why, string At) : NetMessage;
+    public sealed record CareerWorldIs(Careers.Career World) : NetMessage;
+    public sealed record CareerPeople(IReadOnlyList<Careers.CareerFriend> People) : NetMessage;
+    /// <summary>Host to guest: a fight you are in. <paramref name="Past"/>: you are back in it, and this happened so far.</summary>
+    public sealed record CareerStart(int Duel, Careers.CareerFight Fight, Seat You, IReadOnlyList<NetMessage>? Past = null) : NetMessage;
+    /// <summary>Guest to host: my fight is over. <paramref name="Counts"/>: false when they fled or it broke off, so it says nothing about the others.</summary>
+    public sealed record CareerDone(int Duel, bool Won, bool Counts) : NetMessage;
+    /// <summary>Host to a guest who came back after the fight: how the others ended it.</summary>
+    public sealed record CareerSettled(int Duel, bool Won) : NetMessage;
 
     /// <param name="Back">[task 7.7] The host gave the place back: the run follows (<see cref="RogueReturn"/>).</param>
     public sealed record Welcome(int You, LobbyState Lobby, bool Back = false) : NetMessage;
@@ -344,6 +378,9 @@ internal abstract record NetMessage
         catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException) { return null; }
     }
 }
+
+/// <summary>The wizard somebody brings into a friend's career world, and the card pools they have (<see cref="Roguelike.RunPools.FromBytes"/>).</summary>
+internal sealed record CareerVisitor(Roguelike.Run Wizard, string? Look, string? Pools);
 
 /// <summary>Which kind of choice a <see cref="NetMessage.RogueChoice"/> carries (0.8.4.3, E9). New ones only at the end: the value travels.</summary>
 public enum RogueChoiceKind

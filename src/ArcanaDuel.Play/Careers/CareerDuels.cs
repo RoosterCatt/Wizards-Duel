@@ -77,7 +77,7 @@ public static class CareerDuels
         var node = new MapNode(id, 2, 0, kind == CareerFightKind.Boss ? EventKind.Boss : EventKind.Duel, level, Array.Empty<int>());
         if (at.Kind == PlaceKind.Arc)
         {
-            var there = party.Select(p => p with { Run = p.Run with { Seed = run.Seed, Arc = run.Arc, FightTries = run.FightTries, CheatsOff = run.CheatsOff } }).ToArray();
+            var there = party.Select(p => p with { Run = p.Run with { Seed = run.Seed, Arc = run.Arc, FightTries = run.FightTries, CheatsOff = run.CheatsOff, ManaOff = run.ManaOff } }).ToArray();
             var arc = kind == CareerFightKind.Boss ? RunCoop.CoopDuel(there, node, pack) : RunCoop.CoopDungeonFight(there, node, pack, number);
             int alone = kind == CareerFightKind.Boss ? RunEnemies.BossSeats(Arcs.For(at.Stretch), 1).Count : number == 2 ? 1 : RunDuels.EnemyCount(run, node);
             return new CareerFight(kind, place, number, level, Fresh(arc, world), alone, false);

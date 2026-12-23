@@ -5,7 +5,11 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Careers;
 
 /// <summary>Somebody else in the same world, as the screen shows them.</summary>
-public sealed record CareerFriend(int Id, string Name, string School, int Level, string At, double X, int? Branch, double Depth, bool LooksLeft, bool Walks, bool InFight, IReadOnlyList<string> Wearing);
+public sealed record CareerFriend(int Id, string Name, string School, int Level, string At, double X, int? Branch, double Depth, bool LooksLeft, bool Walks, bool InFight, IReadOnlyList<string> Wearing)
+{
+    /// <summary>Their line was lost, and their place is kept for a while.</summary>
+    public bool IsAway { get; init; }
+}
 
 /// <summary>One career while it is played: the world, the own wizard in it, where it walks, and what it does there. Alone (<see cref="SoloCareer"/>) world and wizard are the same career; with friends the world is the
 /// host's. The screens show it and pass on keys and clicks.</summary>
@@ -20,6 +24,8 @@ public abstract class CareerGame
     }
 
     public ContentPack Pack { get; }
+    /// <summary>The cards and creatures of the world: the host's.</summary>
+    public virtual ContentPack WorldPack => Pack;
     /// <summary>The own career: the wizard, and what is cleared at home.</summary>
     public Career Mine { get; protected set; }
     /// <summary>The world as the own wizard stands in it: its <see cref="Career.At"/> is where this wizard is.</summary>
@@ -31,7 +37,18 @@ public abstract class CareerGame
 
     /// <summary>A fight starts; the window plays it and gives back <see cref="Ended"/>.</summary>
     public event Action<CareerFight>? FightWanted;
-    protected void WantFight(CareerFight fight) => FightWanted?.Invoke(fight);
+    protected void WantFight(CareerFight fight, DuelSession? session = null)
+    {
+        Session = session;
+        FightWanted?.Invoke(fight);
+    }
+    /// <summary>The duel of the fight that was wanted last, when others are in it too; null = the window starts it itself.</summary>
+    public DuelSession? Session { get; private set; }
+
+    /// <summary>Something lies over the world here (a page, a question), so no friend's fight pulls this wizard in.</summary>
+    public bool Busy { get; set; }
+    /// <summary>Takes what came from the others. The window calls it often, whatever it shows; every event comes out of it.</summary>
+    public virtual void Pump() { }
 
     /// <summary>What is told to the player once: a career that could not be saved.</summary>
     public string? Trouble { get; set; }
@@ -56,13 +73,13 @@ public abstract class CareerGame
     {
         if (spot.Kind == SpotKind.Boss && Place.Boss is { } boss)
         {
-            var who = Pack.CharacterById(boss);
+            var who = WorldPack.CharacterById(boss);
             return new FightSeatInfo(who.Build.SchoolId, CareerDuels.LevelOf(World, Place.Id, CareerFightKind.Boss, 0), who.Build.Name, boss, RoguelikeKind.Boss, false, who.Roguelike?.Looks);
         }
         if (spot.Kind == SpotKind.Boss)
         {
             string id = RunEnemies.BossSeats(Arcs.For(Place.Stretch), 1)[0];
-            var who = Pack.CharacterById(id);
+            var who = WorldPack.CharacterById(id);
             return new FightSeatInfo(who.Build.SchoolId, CareerLevels.BossLevel(Place.Stretch), who.Build.Name, id, RoguelikeKind.Boss, false, who.Roguelike?.Looks);
         }
         if (spot.Kind != SpotKind.Enemy) return null;
@@ -70,7 +87,7 @@ public abstract class CareerGame
         var key = (World.At, state.Visit, state.Level, spot.Number);
         if (_leads.TryGetValue(key, out var known)) return known;
         if (_leads.Count > 60) _leads.Clear();
-        return _leads[key] = CareerDuels.Lead(World, World.At, spot.Number, Pack);
+        return _leads[key] = CareerDuels.Lead(World, World.At, spot.Number, WorldPack);
     }
 
     /// <summary>Drinks a bottle between fights. Gives what to say.</summary>
@@ -95,41 +112,41 @@ public abstract class CareerGame
     }
 }
 
-/// <summary>A career played alone: every step is written down at once.</summary>
-public sealed class SoloCareer : CareerGame, IDisposable
+/// <summary>A career of a slot: its wizard is written down after every step.</summary>
+public abstract class SlotCareer : CareerGame, IDisposable
 {
     private readonly CareerStore _store;
-    private readonly string _player;
-    private readonly int _slot;
     private readonly IDisposable _held;
-    private CareerFight? _fight;
 
-    private SoloCareer(CareerStore store, string player, int slot, Career career, ContentPack pack, IDisposable held) : base(career, pack) =>
-        (_store, _player, _slot, _held) = (store, player, slot, held);
+    /// <summary>A slot that was opened: what the window needs to play it.</summary>
+    protected internal sealed record Opened(CareerStore Store, string Player, int Slot, Career Career, IDisposable Held, bool IsFresh, bool FromCopy);
 
-    /// <summary>Opens a slot, or says why not: it is broken, or played in another window.</summary>
-    public static (SoloCareer? Game, string? WhyNot) Open(CareerStore store, string player, int slot, ContentPack pack, Career? fresh = null)
+    private protected SlotCareer(Opened slot, ContentPack pack) : base(slot.Career, pack)
+    {
+        (_store, _held, Player, Slot) = (slot.Store, slot.Held, slot.Player, slot.Slot);
+        if (slot.FromCopy) Trouble = CareerWords.FromCopy;
+    }
+
+    public string Player { get; }
+    public int Slot { get; }
+
+    /// <summary>The fight that is on, until its end is told.</summary>
+    protected CareerFight? Fighting { get; set; }
+    public bool InFight => Fighting is not null;
+
+    /// <summary>Takes a slot, or says why not: it is broken, or played in another window.</summary>
+    private protected static (Opened? Slot, string? WhyNot) Take(CareerStore store, string player, int slot, Career? fresh = null)
     {
         if (store.Hold(player, slot) is not { } held) return (null, CareerWords.HeldElsewhere);
         var there = store.Load(player, slot);
-        if ((fresh ?? there.Career) is not { } career)
-        {
-            held.Dispose();
-            return (null, there.Problem ?? "This slot is empty.");
-        }
-        var game = new SoloCareer(store, player, slot, career, pack, held);
-        if (fresh is not null) game.Save();
-        else if (there.FromCopy) game.Trouble = CareerWords.FromCopy;
-        return (game, null);
+        if ((fresh ?? there.Career) is { } career) return (new Opened(store, player, slot, career, held, fresh is not null, fresh is null && there.FromCopy), null);
+        held.Dispose();
+        return (null, there.Problem ?? "This slot is empty.");
     }
 
-    public int Slot => _slot;
-    public override Career World => Mine;
-    public override bool OwnsWorld => true;
-
-    private void Save()
+    private protected void Save()
     {
-        if (!_store.Save(_player, _slot, Mine)) Trouble = CareerWords.NotSaved;
+        if (!_store.Save(Player, Slot, Mine)) Trouble = CareerWords.NotSaved;
     }
 
     public override void Change(Career mine)
@@ -137,6 +154,48 @@ public sealed class SoloCareer : CareerGame, IDisposable
         Mine = mine;
         Keep();
     }
+
+    public override string? Bet(int gold, bool hard) => InFight ? "" : gold < 1 || gold > CareerDuels.MostBet(Mine) ? "You do not have that much to bet." : Begin(() => CareerDuels.BetFight(Mine, gold, hard, Pack));
+
+    /// <summary>The dice of this fight are used up and written down before it begins, so closing the game does not bring the same one back.</summary>
+    private protected string? Begin(Func<CareerFight> make)
+    {
+        if (Runs.DeckIsEmpty(Mine.Wizard, Pack)) return Runs.EmptyDeckWhy;
+        var fight = make();
+        Mine = CareerRules.Started(Mine);
+        Fighting = fight;
+        Keep();
+        WantFight(fight);
+        return null;
+    }
+
+    /// <summary>The fight is over here: won, or lost or fled. <paramref name="counts"/>: false when it was fled or broke off, so friends who are still in it may end it otherwise.</summary>
+    public abstract CareerResult Ended(bool won, int? healthLeft, int? manaLeft, bool counts = true);
+
+    /// <summary>Where the wizard stands when it comes back to the square: at the bets after a bet, else at the bell.</summary>
+    private protected static double Home(CareerFight fight) => fight.Kind == CareerFightKind.Bet ? 2360 : 520;
+
+    public virtual void Dispose()
+    {
+        Keep();
+        _held.Dispose();
+    }
+}
+
+/// <summary>A career played in its own world.</summary>
+public class SoloCareer : SlotCareer
+{
+    private protected SoloCareer(Opened slot, ContentPack pack) : base(slot, pack)
+    {
+        if (slot.IsFresh) Save();
+    }
+
+    /// <summary>Opens a slot, or says why not: it is broken, or played in another window.</summary>
+    public static (SoloCareer? Game, string? WhyNot) Open(CareerStore store, string player, int slot, ContentPack pack, Career? fresh = null) =>
+        Take(store, player, slot, fresh) is var (opened, why) && opened is not null ? (new SoloCareer(opened, pack), null) : (null, why);
+
+    public override Career World => Mine;
+    public override bool OwnsWorld => true;
 
     public override void Keep()
     {
@@ -147,11 +206,14 @@ public sealed class SoloCareer : CareerGame, IDisposable
     public override string? Travel(string place)
     {
         if (CareerRules.WhyNotEnter(Mine, place) is { } why) return why;
-        Mine = CareerRules.Enter(Mine, place);
+        Mine = Enter(place);
         Walker.Put(place == CareerMap.Square ? 520 : 0);
         Keep();
         return null;
     }
+
+    /// <summary>The world after its owner went to a place.</summary>
+    private protected virtual Career Enter(string place) => CareerRules.Enter(Mine, place);
 
     public override WalkSpot? Step(double seconds, int right, int down)
     {
@@ -164,39 +226,18 @@ public sealed class SoloCareer : CareerGame, IDisposable
     {
         if (CareerWalk.FightOf(Mine, spot) is not var (kind, number)) return "Nobody is there.";
         if (CareerRules.WhyNotFight(Mine, Mine.Level, Mine.At, kind, number) is { } why) return why;
-        return Begin(() => CareerDuels.Fight(Mine, new[] { new CoopPlayer(Mine.Wizard, _player) }, Mine.At, kind, number, Pack));
+        return Begin(() => CareerDuels.Fight(Mine, new[] { new CoopPlayer(Mine.Wizard, Player) }, Mine.At, kind, number, Pack));
     }
 
-    public override string? Bet(int gold, bool hard) => gold < 1 || gold > CareerDuels.MostBet(Mine) ? "You do not have that much to bet." : Begin(() => CareerDuels.BetFight(Mine, gold, hard, Pack));
-
-    /// <summary>The dice of this fight are used up and written down before it begins, so closing the game does not bring the same one back.</summary>
-    private string? Begin(Func<CareerFight> make)
+    public override CareerResult Ended(bool won, int? healthLeft, int? manaLeft, bool counts = true)
     {
-        if (Runs.DeckIsEmpty(Mine.Wizard, Pack)) return Runs.EmptyDeckWhy;
-        var fight = make();
-        Mine = CareerRules.Started(Mine);
-        Keep();
-        _fight = fight;
-        WantFight(fight);
-        return null;
-    }
-
-    /// <summary>The fight is over: won, or lost or fled.</summary>
-    public CareerResult Ended(bool won, int? healthLeft, int? manaLeft)
-    {
-        var fight = _fight ?? throw new InvalidOperationException("There is no fight.");
-        _fight = null;
+        var fight = Fighting ?? throw new InvalidOperationException("There is no fight.");
+        Fighting = null;
         if (won && fight.Kind != CareerFightKind.Bet) Mine = CareerRules.Beat(Mine, fight);
         var result = CareerRules.After(Mine, fight, won, healthLeft, manaLeft, Pack);
         Mine = result.Career;
-        if (Mine.At == CareerMap.Square) Walker.Put(fight.Kind == CareerFightKind.Bet ? 2360 : 520);
+        if (Mine.At == CareerMap.Square) Walker.Put(Home(fight));
         Keep();
         return result with { Career = Mine };
-    }
-
-    public void Dispose()
-    {
-        Keep();
-        _held.Dispose();
     }
 }
