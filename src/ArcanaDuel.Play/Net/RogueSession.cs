@@ -1007,6 +1007,9 @@ public sealed class RogueSession
         if (deck is not { Id.Length: > 0, Cards: not null, SideCards: not null } || !DuelSetup.IsMainSchool(deck.School)
             || !string.Equals(deck.School, run.School, StringComparison.OrdinalIgnoreCase) || DeckRules.CleanName(deck.Name) is not { } name)
             return false;
+        // A deck over its room (a start deck of 64, a deck piece taken off) can still be made smaller: then every card of it is one the deck has already.
+        if (run.Deck is { } held && new[] { false, true }.All(t => DeckRules.Pile(deck, t).All(c => c is { SpellId: not null, Copies: >= 1 } && _pack.AnySpell(c.SpellId) is not null)
+                && DeckRules.Pile(deck, t).GroupBy(c => c.SpellId).All(c => c.Sum(x => (long)x.Copies) <= DeckRules.Copies(held, c.Key, t)))) return true;
         var limits = RunGear.Limits(run, _pack);
         var test = DeckRules.New(deck.Id, name, deck.School);
         foreach (bool treasure in new[] { false, true })

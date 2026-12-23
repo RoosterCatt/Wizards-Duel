@@ -408,12 +408,12 @@ public class GearContentTests
     [Fact]
     public void A_deck_piece_carries_the_four_deck_numbers()
     {
-        // The fire deck of level 5: size 18, copies 3, school copies 6, sideboard 7; the level 10 fire deck of the other kind has no school-copies line.
+        // The fire deck of level 5: size 32, copies 3, school copies 6, sideboard 11 (user 2026-12-22, tools/deck-room.py); the level 10 fire deck of the other kind has no school-copies line.
         var five = Pack.GearById("gear.scuffed-cinder-deck");
         Assert.Equal(("deck", "fire", 5), (five.Slot, five.School, five.Level));
-        Assert.Equal((18, 3, 6, 7), (five.DeckSize, five.MaxCopies, five.MaxSchoolCopies, five.Sideboard));
+        Assert.Equal((32, 3, 6, 11), (five.DeckSize, five.MaxCopies, five.MaxSchoolCopies, five.Sideboard));
         var ten = Pack.GearById("gear.patched-cinder-binder");
-        Assert.Equal((20, 3, (int?)null, 8), (ten.DeckSize, ten.MaxCopies, ten.MaxSchoolCopies, ten.Sideboard));
+        Assert.Equal((34, 3, (int?)null, 12), (ten.DeckSize, ten.MaxCopies, ten.MaxSchoolCopies, ten.Sideboard));
         var decks = Made.Where(g => g.Slot == "deck").ToList();
         Assert.Equal(137, decks.Count);
         Assert.All(decks, g => Assert.True(g.DeckSize is not null && g.MaxCopies is not null && g.Sideboard is not null, g.Id));
@@ -479,10 +479,10 @@ public class GearContentTests
         // The arrow was read backwards (N-q34): 12 of the 15 lines read as incoming (147 - 20) and one unread one (12) are outgoing; the 18 read as outgoing, the other 9 unread ones and 3 read as incoming (20) are incoming.
         Assert.Equal((13, 139), (m.Count(g => g.HealingOut != 0), m.Sum(g => Hundredths(g.HealingOut))));
         Assert.Equal((30, 237), (m.Count(g => g.HealingIn != 0), m.Sum(g => Hundredths(g.HealingIn))));
-        Assert.Equal((137, 5452), (m.Count(g => g.DeckSize is not null), m.Sum(g => g.DeckSize ?? 0)));
+        Assert.Equal((137, 6273), (m.Count(g => g.DeckSize is not null), m.Sum(g => g.DeckSize ?? 0)));
         Assert.Equal((137, 497), (m.Count(g => g.MaxCopies is not null), m.Sum(g => g.MaxCopies ?? 0)));
         Assert.Equal((115, 655), (m.Count(g => g.MaxSchoolCopies is not null), m.Sum(g => g.MaxSchoolCopies ?? 0)));
-        Assert.Equal((137, 2088), (m.Count(g => g.Sideboard is not null), m.Sum(g => g.Sideboard ?? 0)));
+        Assert.Equal((137, 2469), (m.Count(g => g.Sideboard is not null), m.Sum(g => g.Sideboard ?? 0)));
         // The flat fields the data never fills stay empty on every generated piece.
         Assert.All(m, g => Assert.Equal(0.0, g.AccuracyBonus + g.CritChance + g.BlockChance + g.Pierce + g.CritRating + g.BlockRating));
     }

@@ -38,7 +38,7 @@ public static class Runs
             Health: WizardLevels.Exact(school!, arc.StartLevel).Health + gearHealth, Gold: StartGold,
             Collection: new Dictionary<string, int>(), Deck: pack is null ? null : StartDeck(pack, school!, arc.StartLevel),
             GearWorn: gear, GearBag: Array.Empty<string>(),
-            Map: MapMaker.Make(seed, arc), At: null, Done: Array.Empty<int>(), Version: Run.CurrentVersion) { GearHealth = gearHealth, GearFound = gear };
+            Map: MapMaker.Make(seed, arc), At: null, Done: Array.Empty<int>(), Version: Run.CurrentVersion) { GearHealth = gearHealth, GearFound = gear, GrowingDeck = true };
     }
 
     /// <summary>[V11] A solo run's school picked deterministically from the run <paramref name="seed"/> alone: one of the seven main schools (<see cref="DuelSetup.Schools"/>),
@@ -62,7 +62,7 @@ public static class Runs
     }
 
     /// <summary>[task 7.8] The most any run's deck may hold with these cards: what the biggest deck piece allows (a deck keeps its cards when the piece comes off), or the biggest start deck, which has 64 cards from
-    /// floor 3 on, more than any piece allows.</summary>
+    /// floor 3 on, more than any piece allows. Never less than a run from before <see cref="Run.GrowingDeck"/> may have.</summary>
     public static DeckLimits MostInDeck(ContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
@@ -70,7 +70,7 @@ public static class Runs
         var most = RunGear.DeckLimitsOf(pack.Gear);
         return most with
         {
-            Cards = starts.Select(d => DeckRules.Count(d, false)).Append(most.Cards).Max(), Treasure = starts.Select(d => DeckRules.Count(d, true)).Append(most.Treasure).Max(),
+            Cards = starts.Select(d => DeckRules.Count(d, false)).Append(most.Cards).Append(DeckRules.MaxCards).Max(), Treasure = starts.Select(d => DeckRules.Count(d, true)).Append(most.Treasure).Append(DeckRules.MaxTreasure).Max(),
         };
     }
 

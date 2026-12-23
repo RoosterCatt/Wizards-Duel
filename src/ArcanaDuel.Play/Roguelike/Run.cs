@@ -79,6 +79,10 @@ public sealed record Run(
     /// started with. false = every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool ManaOff { get; init; }
 
+    /// <summary>[user 2026-12-22, plan "Decks"] The deck starts with room for 30 cards and grows with the worn deck piece (<see cref="RunGear.Limits"/>). Every new run has it (<see cref="Runs.New"/>);
+    /// false = a save from before the rule, which keeps room for 60. Not part of the save <see cref="CurrentVersion"/>.</summary>
+    public bool GrowingDeck { get; init; }
+
     /// <summary>[task 5.5] "Boss cheats" was off when the run started (<see cref="GameRules.BossCheats"/>; online the host's): its bosses do not cheat and it earns no badge, also on its
     /// later floors and after a save. A run keeps what it started with. false = cheats on, as every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool CheatsOff { get; init; }

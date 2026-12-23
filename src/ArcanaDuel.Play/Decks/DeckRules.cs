@@ -4,7 +4,7 @@ using ArcanaDuel.Core;
 namespace ArcanaDuel.Play;
 
 /// <summary>What a deck may hold: the cards of the main deck, copies of one card, copies of one card of the deck's own school, and the treasure cards.
-/// <see cref="Standard"/> is what <see cref="DeckRules"/> has always allowed; the worn deck piece of a run sets others (<c>RunGear.DeckLimitsOf</c>, C7).
+/// <see cref="Standard"/> is what <see cref="DeckRules"/> has always allowed; a run starts with less room and its worn deck piece sets others (<c>RunGear.DeckLimitsOf</c>, C7).
 /// Item cards of worn gear are never counted against any of them.</summary>
 public sealed record DeckLimits(int Cards, int Copies, int SchoolCopies, int Treasure)
 {

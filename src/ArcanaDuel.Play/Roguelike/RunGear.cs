@@ -421,19 +421,40 @@ public static class RunGear
         return run with { Mana = then >= most ? null : then };
     }
 
-    /// <summary>The limits of the run's deck editor: today's caps unless a deck piece is worn, then <see cref="DeckLimitsOf"/>.</summary>
-    public static DeckLimits Limits(Run run, ContentPack pack) => DeckLimitsOf(Worn(run, pack));
+    /// <summary>[user 2026-12-22, plan "Decks"] The room for cards and treasure cards a deck piece of a level gives; level 0 is no piece at all. The levels between two steps lie on the line between them (OURS), and
+    /// from the last step on it stays. More than the 60 and 25 of a duel deck from level 51 on (user 2026-12-22: 100 and 50 at level 180).</summary>
+    private static readonly (int Level, int Cards, int Treasure)[] RoomSteps = { (0, 30, 10), (5, 32, 11), (15, 36, 13), (25, 42, 16), (35, 50, 20), (45, DeckRules.MaxCards, DeckRules.MaxTreasure),
+        (50, DeckRules.MaxCards, DeckRules.MaxTreasure), (180, 100, 50) };
 
-    /// <summary>[ours, DR] What the worn DECK-slot gear sets: for each of the four limits the highest number any worn deck piece gives; a limit no deck piece says
-    /// anything about stays today's (<see cref="DeckLimits.Standard"/>). No deck piece worn = exactly <see cref="DeckLimits.Standard"/>. A piece that gives copies
+    internal static (int Cards, int Treasure) RoomAt(int level)
+    {
+        var from = RoomSteps.Last(s => s.Level <= Math.Max(level, 0));
+        if (RoomSteps.FirstOrDefault(s => s.Level > level) is not { Level: > 0 } to) return (from.Cards, from.Treasure);
+        return (Between(from.Cards, to.Cards), Between(from.Treasure, to.Treasure));
+
+        int Between(int a, int b) => a + (2 * (b - a) * (level - from.Level) + (to.Level - from.Level)) / (2 * (to.Level - from.Level));          // half up
+    }
+
+    /// <summary>What a deck piece holds: its own numbers (the card file, or set on the website), else those of its level.</summary>
+    internal static (int Cards, int Treasure) RoomOf(Gear deck) => RoomAt(deck.Level) is var room ? (deck.DeckSize ?? room.Cards, deck.Sideboard ?? room.Treasure) : default;
+
+    /// <summary>The limits of the run's deck editor (<see cref="DeckLimitsOf"/>). A run from before <see cref="Run.GrowingDeck"/> keeps room for 60 cards and 25 treasure cards.</summary>
+    public static DeckLimits Limits(Run run, ContentPack pack)
+    {
+        var limits = DeckLimitsOf(Worn(run, pack));
+        return run.GrowingDeck ? limits : limits with { Cards = Math.Max(limits.Cards, DeckLimits.Standard.Cards), Treasure = Math.Max(limits.Treasure, DeckLimits.Standard.Treasure) };
+    }
+
+    /// <summary>[ours, DR] What the worn DECK-slot gear sets: for each of the four limits the highest number any worn deck piece gives. The cards and treasure cards are those of the piece
+    /// (<see cref="RoomOf"/>), without one those a run starts with; copies no piece says anything about stay today's (<see cref="DeckLimits.Standard"/>). A piece that gives copies
     /// but no school copies never leaves the school limit below the copies.</summary>
     public static DeckLimits DeckLimitsOf(IEnumerable<Gear> worn)
     {
         var decks = worn.Where(g => g.Slot == "deck").ToArray();
         int Best(Func<Gear, int?> read, int fallback) => decks.Select(read).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(fallback).Max();
-        var std = DeckLimits.Standard;
+        var (std, start) = (DeckLimits.Standard, RoomAt(0));
         int copies = Best(g => g.MaxCopies, std.Copies);
-        return new DeckLimits(Best(g => g.DeckSize, std.Cards), copies, Math.Max(Best(g => g.MaxSchoolCopies, std.SchoolCopies), copies), Best(g => g.Sideboard, std.Treasure));
+        return new DeckLimits(Best(g => RoomOf(g).Cards, start.Cards), copies, Math.Max(Best(g => g.MaxSchoolCopies, std.SchoolCopies), copies), Best(g => RoomOf(g).Treasure, start.Treasure));
     }
 
     // ---- the small rules of having gear: the bag, wearing, selling ----

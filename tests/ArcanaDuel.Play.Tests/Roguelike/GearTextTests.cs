@@ -92,7 +92,10 @@ public sealed class GearTextTests
                 var names = ids.Select(i => pack.Spell(i).FullName).ToArray();
                 expected.AddRange(names.Select((n, i) => n + (Array.IndexOf(names, n) < i ? " (another version)" : "") + (pieces[id].ItemCards[i].Copies is var copies and > 1 ? $" x{copies}" : "")));       // the copies of a wand follow its level, not the file
             }
-            // A deck piece's limits are said on their own line (the plain deck of row 50, N-q51).
+            // A deck piece's limits are said on their own line: its own numbers (the plain deck of row 50, N-q51), else 60 and 25, those of every level from 45 on, or fewer below (DeckRoomTests).
+            if (pieces[id].Slot == "deck")
+                foreach (var (field, room) in new[] { ("deckSize", RunGear.RoomOf(pieces[id]).Cards), ("sideboard", RunGear.RoomOf(pieces[id]).Treasure) })
+                    if (!stats.ContainsKey(field)) stats[field] = JsonDocument.Parse(room.ToString(CultureInfo.InvariantCulture)).RootElement;
             var deck = new[] { ("deckSize", "{0} cards"), ("maxCopies", "{0} of one card"), ("maxSchoolCopies", "{0} of one card of its school"), ("sideboard", "{0} treasure cards") }
                 .Where(d => stats.ContainsKey(d.Item1)).Select(d => string.Format(CultureInfo.InvariantCulture, d.Item2, stats[d.Item1].GetInt32())).ToArray();
             foreach (string field in new[] { "deckSize", "maxCopies", "maxSchoolCopies", "sideboard" }) stats.Remove(field);

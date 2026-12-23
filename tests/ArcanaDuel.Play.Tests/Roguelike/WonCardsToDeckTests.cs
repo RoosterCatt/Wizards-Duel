@@ -17,7 +17,7 @@ public class WonCardsToDeckTests : IDisposable
 
     public void Dispose() { try { Directory.Delete(_folder, true); } catch (IOException) { } }
 
-    private const string SmallDeckPiece = "gear.scuffed-cinder-deck";      // fire, level 5: deck size 18, 3 copies, 6 school copies, 7 treasure
+    private const string SmallDeckPiece = "gear.scuffed-cinder-deck";      // fire, level 5: deck size 32, 3 copies, 6 school copies, 11 treasure
 
     private static Run Fire(int level = 5, params string[] worn) =>
         Runs.New(5, "fire", 1, Pack) with { Level = level, GearWorn = worn };
@@ -116,28 +116,28 @@ public class WonCardsToDeckTests : IDisposable
     [Fact]
     public void ADeckAtItsSize_TakesNoMoreCards_StandardAndWithAWornDeckPiece()
     {
-        // No deck piece worn: today's 60.
+        // No deck piece worn: the 30 a run starts with (user 2026-12-22).
         var run = Fire();
         var card = Fresh(run);
-        var sixty = run with { Deck = FilledTo(run, DeckRules.MaxCards, except: card) };
-        Assert.Equal(60, DeckRules.Count(sixty.Deck!, false));
-        var refused = Runs.GainCards(sixty, new[] { card }, Pack, true);
-        Assert.Equal((60, 1), (DeckRules.Count(refused.Deck!, false), refused.Collection[card.Id]));
-        var room = run with { Deck = FilledTo(run, 59, except: card) };                          // CONTROL: one card less in the deck and it fits
-        Assert.Equal(60, DeckRules.Count(Runs.GainCards(room, new[] { card }, Pack, true).Deck!, false));
+        var thirty = run with { Deck = FilledTo(run, 30, except: card) };
+        Assert.Equal(30, DeckRules.Count(thirty.Deck!, false));
+        var refused = Runs.GainCards(thirty, new[] { card }, Pack, true);
+        Assert.Equal((30, 1), (DeckRules.Count(refused.Deck!, false), refused.Collection[card.Id]));
+        var room = run with { Deck = FilledTo(run, 29, except: card) };                          // CONTROL: one card less in the deck and it fits
+        Assert.Equal(30, DeckRules.Count(Runs.GainCards(room, new[] { card }, Pack, true).Deck!, false));
 
-        // A deck piece worn sets the limits of the run's deck editor, so it sets them here too: this one holds 18 cards.
+        // A deck piece worn sets the limits of the run's deck editor, so it sets them here too: this one holds 32 cards.
         var worn = Fire(5, SmallDeckPiece);
         var limits = RunGear.Limits(worn, Pack);
-        Assert.Equal((18, 3, 6), (limits.Cards, limits.Copies, limits.SchoolCopies));
-        var wornFull = worn with { Deck = FilledTo(worn, 18, except: card) };
-        Assert.Equal(18, DeckRules.Count(wornFull.Deck!, false));
-        Assert.Equal(18, DeckRules.Count(Runs.GainCards(wornFull, new[] { card }, Pack, true).Deck!, false));         // 18 of 18: refused
-        var wornRoom = worn with { Deck = FilledTo(worn, 17, except: card) };
-        Assert.Equal(18, DeckRules.Count(Runs.GainCards(wornRoom, new[] { card }, Pack, true).Deck!, false));         // 17 of 18: in
-        // CONTROL: the same 18 cards with the piece off the wizard: the standard 60 has room, so the card goes in (the limit is the worn piece's).
-        var bare = wornFull with { GearWorn = Array.Empty<string>() };
-        Assert.Equal(19, DeckRules.Count(Runs.GainCards(bare, new[] { card }, Pack, true).Deck!, false));
+        Assert.Equal((32, 3, 6), (limits.Cards, limits.Copies, limits.SchoolCopies));
+        var wornFull = worn with { Deck = FilledTo(worn, 32, except: card) };
+        Assert.Equal(32, DeckRules.Count(wornFull.Deck!, false));
+        Assert.Equal(32, DeckRules.Count(Runs.GainCards(wornFull, new[] { card }, Pack, true).Deck!, false));         // 32 of 32: refused
+        var wornRoom = worn with { Deck = FilledTo(worn, 31, except: card) };
+        Assert.Equal(32, DeckRules.Count(Runs.GainCards(wornRoom, new[] { card }, Pack, true).Deck!, false));         // 31 of 32: in
+        // CONTROL: the same 32 cards in a run from before the rule: its 60 has room, so the card goes in.
+        var old = wornFull with { GearWorn = Array.Empty<string>(), GrowingDeck = false };
+        Assert.Equal(33, DeckRules.Count(Runs.GainCards(old, new[] { card }, Pack, true).Deck!, false));
     }
 
     [Fact]

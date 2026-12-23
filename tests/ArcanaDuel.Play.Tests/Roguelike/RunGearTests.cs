@@ -662,28 +662,28 @@ public class RunGearTests
     // ---- the worn deck piece sets the deck editor's limits ----
 
     [Fact]
-    public void NoDeckPieceWorn_TheLimitsAreToday()
+    public void NoDeckPieceWorn_TheLimitsAreTheStart_AndTodayInAnOldRun()
     {
         var std = DeckLimits.Standard;
         Assert.Equal((60, 4, 6, 25), (std.Cards, std.Copies, std.SchoolCopies, std.Treasure));
-        Assert.Equal(std, RunGear.DeckLimitsOf(Array.Empty<Gear>()));
+        Assert.Equal(new DeckLimits(30, 4, 6, 10), RunGear.DeckLimitsOf(Array.Empty<Gear>()));      // user 2026-12-22; an old run (RunOf has no GrowingDeck) keeps today's
         Assert.Equal(std, RunGear.Limits(RunOf("fire", 50), Pack));
         // A worn piece of another slot says nothing about the deck.
         Assert.Equal(std, RunGear.Limits(RunOf("fire", 50, worn: "gear.grand-plain-helm"), Pack));
     }
 
     [Fact]
-    public void ADeckPieceSetsTheLimits_HighestWornWins_AMissingLimitStaysToday()
+    public void ADeckPieceSetsTheLimits_HighestWornWins_AMissingCopyLimitStaysToday()
     {
         // gear.grand-plain-portfolio: 60 cards, 5 copies, 25 treasure, no school copies (so today's 6).
         Assert.Equal(new DeckLimits(60, 5, 6, 25), RunGear.Limits(RunOf("fire", 50, worn: "gear.grand-plain-portfolio"), Pack));
         // gear.prized-cinder-tin (fire, level 45): 60 cards, 4 copies, 7 school copies, 25 treasure: school copies RAISED from 6.
         Assert.Equal(new DeckLimits(60, 4, 7, 25), RunGear.Limits(RunOf("fire", 50, worn: "gear.prized-cinder-tin"), Pack));
-        // gear.scuffed-plain-deck (level 5): 18 cards, 3 copies, 7 treasure: a small piece sets small limits (school copies unsaid: today's 6, never under the copies).
-        Assert.Equal(new DeckLimits(18, 3, 6, 7), RunGear.Limits(RunOf("fire", 50, worn: "gear.scuffed-plain-deck"), Pack));
-        // Highest wins: gilded-wayfarer-portfolio (50/4/_/20) with heirloom-plain-stack (50/5/_/20) gives 50 cards, 5 copies, 20 treasure.
+        // gear.scuffed-plain-deck (level 5): 32 cards, 3 copies, 11 treasure: a small piece sets small limits (school copies unsaid: today's 6, never under the copies).
+        Assert.Equal(new DeckLimits(32, 3, 6, 11), RunGear.Limits(RunOf("fire", 50, worn: "gear.scuffed-plain-deck") with { GrowingDeck = true }, Pack));
+        // Highest wins: gilded-wayfarer-portfolio (level 30: 46/4/_/18) with heirloom-plain-stack (level 40: 55/5/_/23) gives 55 cards, 5 copies, 23 treasure.
         var two = RunGear.DeckLimitsOf(new[] { Pack.GearById("gear.gilded-wayfarer-portfolio"), Pack.GearById("gear.heirloom-plain-stack") });
-        Assert.Equal(new DeckLimits(50, 5, 6, 20), two);
+        Assert.Equal(new DeckLimits(55, 5, 6, 23), two);
     }
 
     [Fact]
@@ -703,11 +703,12 @@ public class RunGearTests
         Assert.NotNull(DeckRules.WhyNotAdd(deck, ice, false, seven));        // CONTROL: and the tin nothing about the others
         Assert.Equal(5, DeckRules.Copies(DeckRules.Add(deck, ice, false, five), ice.Id, false));
         Assert.Equal(4, DeckRules.Copies(DeckRules.Add(deck, ice, false), ice.Id, false));        // no limits given = today's
-        // The size and the treasure limit: the small piece closes the deck at 18 cards and 7 treasure cards.
+        // The size and the treasure limit: the small piece closes the deck at 32 cards and 11 treasure cards.
         var small = RunGear.DeckLimitsOf(new[] { Pack.GearById("gear.scuffed-plain-deck") });
-        var full = new Deck("test.deck", "test", "fire", new[] { new DeckCard(fire.Id, 6), new DeckCard(ice.Id, 3), new DeckCard(Pack.Spells.First(s => s.SchoolId == "storm" && s.GoesInDecks && s.MaxCopies is null).Id, 3), new DeckCard(Pack.Spells.First(s => s.SchoolId == "death" && s.GoesInDecks && s.MaxCopies is null).Id, 3), new DeckCard(Pack.Spells.First(s => s.SchoolId == "life" && s.GoesInDecks && s.MaxCopies is null).Id, 3) });
-        Assert.Equal(18, DeckRules.Count(full, false));
-        Assert.Equal("The deck is full with 18 cards.", DeckRules.WhyNotAdd(full, Pack.Spells.First(s => s.SchoolId == "myth" && s.GoesInDecks && s.MaxCopies is null), false, small));
+        var others = Pack.Spells.Where(s => s.SchoolId is not ("fire" or "myth") && s.GoesInDecks && s.MaxCopies is null && s.VersionOf is null).Take(9).ToArray();      // 6 + 8 x 3 + 2 = 32
+        var full = new Deck("test.deck", "test", "fire", others.Select((s, i) => new DeckCard(s.Id, i < 8 ? 3 : 2)).Prepend(new DeckCard(fire.Id, 6)).ToArray());
+        Assert.Equal(32, DeckRules.Count(full, false));
+        Assert.Equal("The deck is full with 32 cards.", DeckRules.WhyNotAdd(full, Pack.Spells.First(s => s.SchoolId == "myth" && s.GoesInDecks && s.MaxCopies is null), false, small));
         Assert.Null(DeckRules.WhyNotAdd(full, Pack.Spells.First(s => s.SchoolId == "myth" && s.GoesInDecks && s.MaxCopies is null), false));      // CONTROL: today it still fits
     }
 

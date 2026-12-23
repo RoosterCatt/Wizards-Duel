@@ -120,16 +120,18 @@ public static class GearText
     /// <summary>Where a stat stands in a listing: by kind (<see cref="Stats"/>'s order), the all-school one before the per-school ones.</summary>
     private static int Rank(string key) => Array.IndexOf(Kinds, key.Split('.')[0]);
 
-    /// <summary>What a deck piece lets the editor hold, as a line ("Deck: 60 cards, 4 of one card, 6 of one card of its school, 25 treasure cards"), or null for a piece that says nothing.</summary>
+    /// <summary>What a deck piece lets the editor hold, as a line ("Deck: 60 cards, 4 of one card, 6 of one card of its school, 25 treasure cards"), or null for a piece of another slot.</summary>
     public static string? DeckLine(Gear gear)
     {
         ArgumentNullException.ThrowIfNull(gear);
         var bits = new List<string>();
-        if (gear.DeckSize is { } cards) bits.Add($"{cards} cards");
+        if (gear.Slot != "deck") return null;
+        var (cards, side) = RunGear.RoomOf(gear);
+        bits.Add($"{cards} cards");
         if (gear.MaxCopies is { } copies) bits.Add($"{copies} of one card");
         if (gear.MaxSchoolCopies is { } school) bits.Add($"{school} of one card of its school");
-        if (gear.Sideboard is { } side) bits.Add($"{side} treasure cards");
-        return bits.Count == 0 ? null : "Deck holds " + string.Join(", ", bits);
+        bits.Add($"{side} treasure cards");
+        return "Deck holds " + string.Join(", ", bits);
     }
 
     /// <summary>The item cards a piece brings, as words: "Fire Cat x2", with the letter of a version ("Jury Duty B"). [ours] Item cards made from two versions of one spell have the same name
