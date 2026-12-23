@@ -37,7 +37,7 @@ internal static unsafe partial class X11
     // Key symbols.
     public const nuint XK_Escape = 0xff1b, XK_Return = 0xff0d, XK_KP_Enter = 0xff8d, XK_space = 0x20,
         XK_BackSpace = 0xff08, XK_Tab = 0xff09, XK_Left = 0xff51, XK_Up = 0xff52, XK_Right = 0xff53, XK_Down = 0xff54,
-        XK_Delete = 0xffff, XK_KP_Delete = 0xff9f, XK_Pause = 0xff13;
+        XK_Delete = 0xffff, XK_KP_Delete = 0xff9f, XK_Pause = 0xff13, XK_Shift_L = 0xffe1, XK_Shift_R = 0xffe2;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct XVisualInfo
@@ -86,6 +86,7 @@ internal static unsafe partial class X11
         [FieldOffset(56)] public nint clientData0;      // XClientMessageEvent.data.l[0]
         [FieldOffset(64)] public int x;                 // XKeyEvent / XButtonEvent / XMotionEvent .x
         [FieldOffset(68)] public int y;
+        [FieldOffset(80)] public uint state;            // XKeyEvent / XButtonEvent / XMotionEvent .state (bit 0 = Shift)
         [FieldOffset(84)] public uint button;           // XButtonEvent.button (XKeyEvent.keycode is here too)
     }
 

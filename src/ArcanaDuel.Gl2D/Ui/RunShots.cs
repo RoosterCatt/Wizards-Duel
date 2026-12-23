@@ -81,6 +81,7 @@ internal static class RunShots
             {
                 yield return ("run-gear-figures", GearFigures());
                 yield return ("run-gear-kinds", GearKinds(pack));
+                yield return ("run-gear-compare", GearCompare(pack));
                 var deck = geared.Deck ?? DeckRules.Ready(pack, "fire", DuelFormat.PvE, geared.Level).First();
                 yield return ("run-deck-editor-gear", new DeckEditor(pack, deck, geared.Level, Runs.DeckPool(geared, deck), _ => { }, schoolLocked: true,
                     gear: new DeckGear(() => RunGear.Limits(geared, pack), () => RunGear.ItemCardSources(geared, pack), (_, _) => { })));
@@ -95,6 +96,12 @@ internal static class RunShots
         yield return ("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
         MapNode AtLevel50(EventKind kind) => At(kind) with { Level = geared.Level };       // the gear run's own level, so its pieces are level 50 ones
         yield return ("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack, stash: true));
+        foreach (var place in new[] { "Cards", "Potions", "Stash" })
+        {
+            var shop = new RunEventPage(mid, At(EventKind.Bazaar), pack, stash: true);
+            shop.ChooseBazaarTab(place);
+            yield return ($"run-event-bazaar-{place.ToLowerInvariant()}", shop);
+        }
         // Task 7.1: the four tabs of the sell list, a card in all three piles, and a tab with nothing in it.
         var sells = RogueShots.Selling(geared, pack);
         foreach (var tab in SellList.Tabs)
@@ -169,6 +176,24 @@ internal static class RunShots
 
     /// <summary>This run with its floor's boss beaten.</summary>
     private static ArcanaDuel.Play.Roguelike.Run Cleared(ArcanaDuel.Play.Roguelike.Run run) => run with { Level = 58, Score = new PlayerScore(Fights: 14, Bosses: 1), Done = run.Map.Nodes.Select(n => n.Id).ToArray() };
+
+    /// <summary>A deck and a hat as their popups show them: resting on the piece, and with Shift held beside the worn one.</summary>
+    private static Element GearCompare(ContentPack pack)
+    {
+        var all = new StackPanel { Background = Sketch.Felt };
+        foreach (var (piece, worn) in new[] { ("custom.gear.fire-hat-c-l50", "gear.grand-cinder-helm"), ("custom.gear.fire-deck-d-l50", "custom.gear.fire-deck-d-l30") })
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 10, 0, 0) };
+            foreach (bool shift in new[] { false, true })
+            {
+                var card = RunParts.GearTipCard(pack.GearById(piece), pack, 340, pack.GearById(worn), shift);
+                (card.Margin, card.VerticalAlignment) = (new Thickness(0, 0, 60, 0), VerticalAlignment.Top);
+                row.Children.Add(card);
+            }
+            all.Children.Add(row);
+        }
+        return all;
+    }
 
     /// <summary>The four kinds of gear beside each other: the tile with a button, the popup and the picture of one piece. Nothing is rare or legendary yet, so those two are made up here.</summary>
     private static Element GearKinds(ContentPack pack)

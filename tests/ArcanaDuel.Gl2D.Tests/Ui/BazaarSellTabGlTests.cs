@@ -2,6 +2,7 @@ using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Gl2D.Ui;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
@@ -72,6 +73,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             var (run, spell) = ThreePiles(Pack);
             var (main, _, _) = Piles(run, spell.Id);
             var page = new RunEventPage(run, BazaarTabsGlTests.At(50), Pack);
+            page.ChooseBazaarTab("Sell");
             var host = new UiHost(Fonts) { Root = page };
             Frame(host);
             Assert.Equal(SellList.Tabs.Select(t => SellList.TabText(page.Run, Pack, t)), SellList.Tabs.Select(t => page.Button($"BazaarSellTab_{t}")!.Text));
@@ -113,28 +115,41 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
         public void A_sale_keeps_the_place_in_a_long_list() => Go(() =>
         {
             var (run, _) = ThreePiles(Pack);
-            var more = Pack.Spells.Where(s => s.Level is not null && s.GoesInDecks && s.VersionOf is null && !s.HasVersions).Take(60).ToDictionary(s => s.Id, _ => 5);
+            var more = Pack.Spells.Where(s => s.Level is not null && s.GoesInDecks && s.VersionOf is null && !s.HasVersions).Take(250).ToDictionary(s => s.Id, _ => 5);
             var page = new RunEventPage(run with { Collection = more }, BazaarTabsGlTests.At(50), Pack);
             var host = new UiHost(Fonts) { Root = page };
             page.ChooseSellTab(SellTab.Collection);
             Frame(host);
-            var before = page.SellScroll!;
+            var before = page.PlaceScroll!;
             before.ScrollToVerticalOffset(700);
             Frame(host);
             Assert.Equal(700, before.VerticalOffset);
             page.Sell(more.Keys.Last());
             Frame(host);
-            Assert.NotSame(before, page.SellScroll);
-            Assert.Equal(700, page.SellScroll!.VerticalOffset);
+            Assert.NotSame(before, page.PlaceScroll);
+            Assert.Equal(700, page.PlaceScroll!.VerticalOffset);
             page.ChooseSellTab(SellTab.Treasure);                                                // a short tab: the place becomes its end, never past it
             Frame(host);
-            Assert.InRange(page.SellScroll!.VerticalOffset, 0, 400);
+            Assert.InRange(page.PlaceScroll!.VerticalOffset, 0, 400);
         });
     }
 
     /// <summary>The same list in the bazaar of a run with others, over a real lobby.</summary>
     public sealed partial class RogueMultiplayerGlTests
     {
+        /// <summary>The page's own memory at this bazaar with a place open.</summary>
+        private static CoopNodeState AtPlace(RogueSession s, string place, SellTab sell = SellTab.Gear)
+        {
+            var state = new CoopNodeState();
+            state.Observe(s.ViewFor(0));
+            state.Tab.Choose(place);
+            state.SellTab = sell;
+            return state;
+        }
+
+        /// <summary>A collection long enough to scroll.</summary>
+        private static RogueRun ManyCards(RogueRun run) => run with { Collection = Pack.Spells.Where(s => s.Level is not null && s.GoesInDecks && s.VersionOf is null && !s.HasVersions).Take(120).ToDictionary(s => s.Id, _ => 5) };
+
         [Fact]
         public void The_party_bazaar_sells_from_the_open_tab_and_a_question_stays_when_the_page_is_drawn_again()
         {
@@ -143,7 +158,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             var deck = s.RunOf(0).Deck!;
             var spell = pack.Spell(deck.Cards.First(c => c.Copies >= 2 && pack.Spell(c.SpellId).Level is not null).SpellId);
             int Main() => DeckRules.Copies(s.RunOf(0).Deck!, spell.Id, false);
-            var state = new CoopNodeState();
+            var state = AtPlace(s, "Sell");
             RogueBoardPage page = null!;
             UiHost ui = null!;
             void Draw() => page = Shown(out ui, lobby, s, state, redraw: Draw);
@@ -170,7 +185,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
 
             Press(ui, page, $"BazaarSell_{spell.Id}");
             Frame(ui, TallW, TallH);
-            Click(ui, All<ActionButton>(page).Single(b => b.Text == "Sell"));
+            Click(ui, All<ActionButton>(page).Single(b => b.Text == "Sell" && b != page.Buttons["BazaarTab_Sell"]));
             Assert.Equal((main - 1, gold + price), (Main(), s.RunOf(0).Gold));
             Draw();
             Assert.Equal(SellTab.MainDeck, state.SellTab);                                       // the tab stays open
@@ -180,8 +195,8 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
         [Fact]
         public void The_party_bazaar_keeps_its_place_when_it_is_drawn_again()
         {
-            var (lobby, s, _) = CoopAt(EventKind.Bazaar);
-            var state = new CoopNodeState();
+            var (lobby, s, _) = CoopAt(EventKind.Bazaar, before: ManyCards);
+            var state = AtPlace(s, "Sell", SellTab.Collection);
             var page = PageOf(lobby, s, state);
             var ui = Mount(page);
             page.Scroll.ScrollToVerticalOffset(300);
@@ -191,7 +206,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             Mount(next);
             Assert.NotSame(page, next);
             Assert.Equal(300, next.Scroll.VerticalOffset);
-            var fresh = PageOf(lobby, s, new CoopNodeState());                                    // CONTROL: another stop on the road starts at the top
+            var fresh = PageOf(lobby, s, AtPlace(s, "Sell", SellTab.Collection));                                    // CONTROL: another stop on the road starts at the top
             Mount(fresh);
             Assert.Equal(0, fresh.Scroll.VerticalOffset);
         }

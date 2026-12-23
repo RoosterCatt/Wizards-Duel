@@ -28,7 +28,7 @@ public sealed partial class RogueMultiplayerGlTests
             }
         Assert.True(Pump(() => host.Current is RunMapPage && guest.Current is RunMapPage, host, guest));
         foreach (var r in new[] { host, guest })
-            foreach (int id in new[] { 0, 1 }) SetRun(r, id, run => run with { Gold = 500 });
+            foreach (int id in new[] { 0, 1 }) SetRun(r, id, run => ManyCards(run) with { Gold = 500 });
         foreach (var r in new[] { host, guest }) r.Lobby!.VotePath(bazaar);
         static bool There(AppRouter r) => r.Current is RogueBoardPage { Title: "Bazaar" };
         Assert.True(Pump(() => There(host) && There(guest), host, guest), $"{host.CurrentRoute} / {guest.CurrentRoute}");
@@ -40,6 +40,9 @@ public sealed partial class RogueMultiplayerGlTests
     {
         var (host, guest) = BothAtTheBazaar();
         int Gold(int id) => host.MultiView!.Party.Single(m => m.Id == id).Gold;
+        host.Host.Layout(W, H);
+        OpenPlace(host, "Sell");
+        ClickElement(host, ((RogueBoardPage)host.Current).Buttons["BazaarSellTab_Collection"]);
         host.Host.Layout(W, H);
         var page = (RogueBoardPage)host.Current;
         page.Scroll.ScrollToVerticalOffset(5);
@@ -68,7 +71,7 @@ public sealed partial class RogueMultiplayerGlTests
     public void A_friends_deal_does_not_throw_a_player_out_of_the_deck_editor()
     {
         var (host, guest) = BothAtTheBazaar();
-        ClickElement(host, ((RogueBoardPage)host.Current).Buttons["BazaarEditDeck"]);
+        ClickElement(host, OpenPlace(host, "Cards").Buttons["BazaarEditDeck"]);
         var editor = Assert.IsType<DeckEditor>(host.Current);
         int friend = guest.Lobby!.MyId, had = guest.MultiView!.Me.Gold;
         guest.Lobby.RerollShop();

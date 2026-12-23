@@ -85,11 +85,12 @@ internal static class RunParts
 
     /// <summary>A piece of gear as a small board: its name, slot, level and school, its stats (at most <paramref name="lines"/> lines, then "and N more"), the deck line and item
     /// cards of the piece, and <paramref name="button"/> under them when there is one (Buy, Take). The words come from <see cref="GearText"/>. The twin of the WPF <c>RunParts.GearTile</c>.</summary>
-    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1, bool tip = false)
+    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1, bool tip = false, Gear? against = null, string? caption = null)
     {
         var stack = new StackPanel();
         // [P4.2] The picture stands beside the name. The tiles of the bazaar and of a dungeon's prize (one or two lines, a button) have no height to spare, and a narrower name wraps to another line: their picture stands beside the button.
         bool compact = lines <= 2 && button is not null;
+        if (caption is not null) stack.Children.Add(PageParts.Text(caption, 14 * text, Palette.Gold, 3, bold: true));
         var name = PageParts.Text(tip ? GearTipLayout.TipName(piece.Name) : piece.Name, 16 * text, Palette.Paper, 1, bold: true);
         name.TextWrapping = TextWrapping.Wrap;
         if (compact) stack.Children.Add(name);
@@ -103,12 +104,13 @@ internal static class RunParts
         }
         string school = piece.SchoolOnly ? $"{Palette.SchoolName(piece.School)} only" : "any school";
         stack.Children.Add(PageParts.Text($"{(tip ? GearText.KindAndSlot(piece) : GearText.SlotName(piece.Slot))}, level {piece.Level}, {school}", 13 * text, PageParts.Quiet, 3));
-        var rows = GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").ToList();
-        if (GearText.DeckLine(piece) is { } deck) rows.Add(deck);
-        rows.AddRange(GearText.Cards(piece, pack).Select(c => $"Item card: {c}"));
-        foreach (string row in rows.Take(lines))
+        var rows = against is null ? GearText.Stats(piece).Select(s => ($"{s.Label} {s.Text}", Palette.Paper)).ToList()
+            : GearText.Against(against, piece).Select(l => (l.Text, l.Way > 0 ? PageParts.Good : l.Way < 0 ? PageParts.Bad : Palette.Paper)).ToList();
+        if ((against is null || piece.Slot != "deck") && GearText.DeckLine(piece) is { } deck) rows.Add((deck, Palette.Paper));
+        rows.AddRange(GearText.Cards(piece, pack).Select(c => ($"Item card: {c}", Palette.Paper)));
+        foreach (var (row, colour) in rows.Take(lines))
         {
-            var line = PageParts.Text(row, 13 * text, Palette.Paper, 1);
+            var line = PageParts.Text(row, 13 * text, colour, 1);
             line.TextWrapping = TextWrapping.Wrap;
             stack.Children.Add(line);
         }
@@ -138,12 +140,42 @@ internal static class RunParts
     /// <summary>[U1] Shows all of a piece's words (every stat, the deck line, every item card: the tile cuts them at a few lines) while the mouse rests on <paramref name="on"/>. The words are
     /// the same <see cref="GearTile"/> lines, with no button; the tip is only made when it is wanted. The twin of the WPF <c>RunParts.GearTip</c>.
     /// <para>[item 5] It stands beside the item (<see cref="HoverTip.Side.Beside"/>), so it is never over the pointer, and it is cut to the screen's height with "and N more" when it is made
-    /// (<see cref="GearTipCard"/>); a long name ends in an ellipsis. A piece that fits says every word.</para></summary>
-    public static void GearTip(Element on, Gear piece, ContentPack pack) =>
-        on.ToolTip = new HoverTip(250, () => GearTipCard(piece, pack, on.OwnerHost?.Root is { } root ? GearTipLayout.MaxHeight(root.RenderBounds.Height) : double.PositiveInfinity), HoverTip.Side.Beside, () => HoverTip.OnScreen(on));
+    /// (<see cref="GearTipCard"/>); a long name ends in an ellipsis. A piece that fits says every word.</para>
+    /// <para>[user, playtest of 0.8.4.4] With <paramref name="worn"/> (<see cref="RunGear.WornFor"/>) the tip shows both pieces side by side for as long as Shift is held.</para></summary>
+    public static void GearTip(Element on, Gear piece, ContentPack pack, Gear? worn = null)
+    {
+        bool Shifted() => on.OwnerHost?.ShiftHeld == true;
+        on.ToolTip = new HoverTip(250, () => GearTipCard(piece, pack, on.OwnerHost?.Root is { } root ? GearTipLayout.MaxHeight(root.RenderBounds.Height) : double.PositiveInfinity, worn, Shifted()),
+            HoverTip.Side.Beside, () => HoverTip.OnScreen(on), worn is null ? null : Shifted);
+    }
+
+    /// <summary>The piece and the worn one side by side: what is better in green, what is worse in red. Both are cut at the same line when the screen is too low.</summary>
+    private static StackPanel GearPairCard(Gear piece, Gear worn, ContentPack pack, double maxHeight)
+    {
+        for (int lines = Math.Max(GearText.Against(worn, piece).Count + GearText.Cards(piece, pack).Count, GearTipLayout.RowCount(worn, pack)) + 1; ; lines--)
+        {
+            var both = new StackPanel { Orientation = Orientation.Horizontal };
+            both.Children.Add(GearTile(piece, pack, null, lines, width: 250, tip: true, against: worn, caption: GearText.ThisOne));
+            both.Children.Add(GearTile(worn, pack, null, lines, width: 250, tip: true, caption: GearText.YouWear));
+            if (lines <= 0 || double.IsInfinity(maxHeight)) return both;
+            both.Measure(new Size(10000, 10000));
+            if (both.DesiredSize.Height <= maxHeight) return both;
+        }
+    }
 
     /// <summary>[item 5] The tip's board: every line of the piece, or as many as fit <paramref name="maxHeight"/> (the rest as "and N more"). The twin of the WPF <c>RunParts.GearTipCard</c>.</summary>
-    internal static StickerBorder GearTipCard(Gear piece, ContentPack pack, double maxHeight)
+    internal static Element GearTipCard(Gear piece, ContentPack pack, double maxHeight, Gear? worn = null, bool shifted = false)
+    {
+        if (worn is null) return GearOneCard(piece, pack, maxHeight);
+        if (shifted) return GearPairCard(piece, worn, pack, maxHeight);
+        var card = GearOneCard(piece, pack, maxHeight - 19 * PageParts.TextScale);
+        var hint = PageParts.Text(GearText.HoldShift, 13, Palette.Gold, 0);
+        hint.Margin = new Thickness(0, 3, 0, 0);
+        ((StackPanel)card.Child!).Children.Add(hint);
+        return card;
+    }
+
+    private static StickerBorder GearOneCard(Gear piece, ContentPack pack, double maxHeight)
     {
         int rows = GearTipLayout.RowCount(piece, pack);
         // The cards the piece gives, drawn under its words where there is room for them (playtest of 0.8.4.4: a name alone says nothing). The words come first.

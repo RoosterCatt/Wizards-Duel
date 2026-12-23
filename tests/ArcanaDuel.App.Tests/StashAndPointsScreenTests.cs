@@ -229,6 +229,7 @@ public sealed class StashAndPointsScreenTests : IDisposable
         var node = new MapNode(40, 5, 2, EventKind.Bazaar, 12, Array.Empty<int>());
         var run = Runs.New(7, "fire", 1, Pack) with { Gold = 70, Stashed = 40 };
         var page = new RunEventPage(run, node, Pack, stash: true);
+        page.ChooseBazaarTab("Stash");
         Sta.Layout(page, 1280, 720);
         Button(page, "StashPut_50").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Equal((20, 90), (page.Run.Gold, page.Run.Stashed));
@@ -246,7 +247,7 @@ public sealed class StashAndPointsScreenTests : IDisposable
 
         var online = new RunEventPage(run, node, Pack);
         Sta.Layout(online, 1280, 720);
-        Assert.DoesNotContain(Sta.Descendants(online).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b).StartsWith("Stash", StringComparison.Ordinal));
+        Assert.DoesNotContain(Sta.Descendants(online).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b).StartsWith("Stash", StringComparison.Ordinal) || AutomationProperties.GetAutomationId(b) == "BazaarTab_Stash");
     });
 
     [Fact]

@@ -187,7 +187,7 @@ public sealed class RunEventPagesGlTests
     });
 
     [Fact]
-    public void ABazaarPage_ShowsTwoRowsOfFourPiecesOfGearBesideTheSpells_AndFillsTheWindow() => Quiet(() =>
+    public void ABazaarPage_ShowsTwoRowsOfFourPiecesOfGear_AndItsSpellsInTheirOwnPlace() => Quiet(() =>
     {
         // E4b (re-pinned from "the six pieces of gear"): the bazaar sells two rows of Bazaar.GearRowSlots (4) pieces, so 8 with no pool file (the discount list is empty without file rows).
         var run = Runs.New(7, "fire", 2, Pack) with { Gold = 900 };
@@ -200,10 +200,8 @@ public sealed class RunEventPagesGlTests
         Assert.Equal(2 * Bazaar.GearRowSlots, page.GearTiles.Count);                     // the gear is on the page, not only the cards
         Assert.Equal(page.Stock.GearRow1, page.GearRows["Row1"]);                        // one row on top ...
         Assert.Equal(page.Stock.GearRow2, page.GearRows["Row2"]);                        // ... and one under it
-        Assert.Equal(Bazaar.SpellSlots, All<CardControl>(page).Count);
+        Assert.Empty(All<CardControl>(page));                                            // the cards have a place of their own
         foreach (string id in page.Stock.Gear) Assert.True(page.GearTiles.ContainsKey(id));
-        Assert.Contains("Spells", Words(page));
-        Assert.Contains("Gear", Words(page));
         // CONTROL: a bought piece leaves the shelf and the page (one tile fewer; no tab was ever shown).
         string bought = page.Stock.GearRow1[0];
         int copies = page.Stock.Gear.Count(g => g == bought);
@@ -211,6 +209,10 @@ public sealed class RunEventPagesGlTests
         Mount(page);
         Assert.Equal(2 * Bazaar.GearRowSlots - 1, page.GearRows.Values.Sum(r => r.Count));
         Assert.Equal(copies - 1, page.GearRows.Values.Sum(r => r.Count(g => g == bought)));
+        page.ChooseBazaarTab("Cards");
+        Mount(page);
+        Assert.Equal(Bazaar.SpellSlots, All<CardControl>(page).Count);
+        Assert.Empty(page.GearTiles);
     });
 
     [Fact]

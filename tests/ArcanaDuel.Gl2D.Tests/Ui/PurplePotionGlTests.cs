@@ -210,6 +210,7 @@ public sealed class PurplePotionGlTests
     {
         var run = Hurt() with { Bottles = 2, FullBottles = 0 };
         var page = new RunEventPage(run, At(EventKind.Bazaar), Pack);
+        page.ChooseBazaarTab("Potions");
         Lay(page);
         var shelves = page.Stock;
         Press(page, "BazaarFill");
@@ -224,6 +225,7 @@ public sealed class PurplePotionGlTests
         Assert.Equal(1, page.Run.FullBottles);
         // CONTROL: too little gold and it is refused.
         page = new RunEventPage(run with { Gold = RunPotion.FillPrice(12) - 1 }, At(EventKind.Bazaar), Pack);
+        page.ChooseBazaarTab("Potions");
         Lay(page);
         Press(page, "BazaarFill");
         Assert.Equal(0, page.Run.FullBottles);

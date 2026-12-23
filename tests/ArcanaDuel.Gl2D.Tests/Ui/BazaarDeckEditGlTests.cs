@@ -152,6 +152,8 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         Assert.NotNull(page.Button($"BazaarSell_{card.Id}"));                                   // N-bazaar item 3: a card that is only in the deck IS listed now (its Sell asks first)
 
         // The deck is reachable from the bazaar: the Edit deck board opens the deck editor, over the page's own run (its gold after arriving, not the saved run's).
+        page.ChooseBazaarTab("Cards");
+        router.Host.Layout(1280, 720);
         ClickId(router, page, "BazaarEditDeck");
         var editor = Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
         Assert.Equal(page.Run.Gold, router.CurrentRun!.Gold);
@@ -199,6 +201,8 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         int gold = page.Run.Gold;
         Assert.Equal(before - offer.Price, gold);
         var shelves = page.Stock;                                                               // what is left on the shelves after the buy
+        page.ChooseBazaarTab("Cards");
+        router.Host.Layout(1280, 720);
         ClickId(router, page, "BazaarEditDeck");
         Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
         Assert.Equal(gold, router.CurrentRun!.Gold);                                            // the editor works on the page's run: the buy is not lost
@@ -226,6 +230,7 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         page.DeckEditWanted += () => asked++;
         page.ChooseSellTab(SellTab.MainDeck);
         Assert.Null(page.Button($"BazaarSell_{card.Id}"));                                      // CONTROL: the last card of the deck, not for sale
+        page.ChooseBazaarTab("Cards");
         Press(page, "BazaarEditDeck");
         Assert.Equal(1, asked);                                                                 // the board asks the router; it does not change the run itself
         Assert.Equal(1, DeckRules.Copies(page.Run.Deck!, card.Id, false));
@@ -276,6 +281,8 @@ public sealed class BazaarDeckEditGlTests : IDisposable
         page.ChooseSellTab(SellTab.MainDeck);
         Assert.NotNull(page.Button($"BazaarSell_{id}"));                                        // N-bazaar item 3: a start card in the deck IS listed now (its Sell asks first)
 
+        page.ChooseBazaarTab("Cards");
+        router.Host.Layout(1280, 720);
         ClickId(router, page, "BazaarEditDeck");
         var editor = Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
         editor.RightClick(Pack.Spell(id));

@@ -27,7 +27,7 @@ internal sealed class RogueBoardPage : ScreenPage
     /// <summary>What draws the party list of this page again from a newer view; null = the page has none that can change by itself.</summary>
     internal Action<RogueView>? ShowParty { get; init; }
 
-    public RogueBoardPage(string title, string lead, Element left, Element right, Element? actions = null, Action? escape = null, IReadOnlyDictionary<string, ActionButton>? buttons = null)
+    public RogueBoardPage(string title, string lead, Element left, Element right, Element? actions = null, Action? escape = null, IReadOnlyDictionary<string, ActionButton>? buttons = null, Element? top = null)
     {
         (Title, Lead, Buttons, _escape) = (title, lead, buttons ?? new Dictionary<string, ActionButton>(), escape);
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -44,6 +44,7 @@ internal sealed class RogueBoardPage : ScreenPage
         words.Children.Add(RunParts.Words(lead, 18, PageParts.Quiet, 10));
         DockPanel.SetDock(words, Dock.Top);
         dock.Children.Add(words);
+        if (top is not null) words.Children.Add(top);          // what stays in sight while the board is scrolled
         if (actions is not null)
         {
             DockPanel.SetDock(actions, Dock.Bottom);
@@ -309,9 +310,6 @@ internal static partial class RogueScreens
         return new RogueBoardPage(view.Cleared ? "Floor cleared" : "The run is over", RunBankText.EndTogether(view), left, Party(view, myId, 520), go, escape: back, buttons: new Dictionary<string, ActionButton> { ["CoopOverBack"] = go });
     }
 
-    /// <summary>[F2/V5, F3/G2] The tabs of a co-op bazaar whose stock came from a pool file: the id suffix of each and its words (the Gear tab first, then the spell tabs, as the solo bazaar).</summary>
-    internal static readonly (string Name, string Label)[] CoopBazaarTabs = { ("Gear", "Gear"), ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") };
-
     /// <summary>[task 7.9] The page before a fight of a question mark or a dungeon: who waits, who stands beside you and what a dungeon gives, as in a solo run. The fight begins when everybody pressed Fight.</summary>
     internal static RogueBoardPage CoopFight(RogueView view, int myId, Lobby lobby, ContentPack pack)
     {
@@ -399,6 +397,7 @@ internal static partial class RogueScreens
         bool iAmDone = view.Done.Contains(myId);
         ActionButton? take = null;            // [task 7.9] a dungeon's "Take the prize", in the place of Move on until it is taken
         Action? afterTake = null;
+        Element? top = null;                  // the bazaar's boards, which do not scroll away
         var levelUps = RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn;
         ActionButton Key(string key, ActionButton button) => keys[key] = button;
 
@@ -447,7 +446,7 @@ internal static partial class RogueScreens
                 var piece = pack.Gear.FirstOrDefault(g => g.Id == id);
                 if (piece is null) { row.Children.Add(take); continue; }
                 var tile = RunParts.GearTile(piece, pack, take, lines: lines, width: width);
-                RunParts.GearTip(tile, piece, pack);
+                RunParts.GearTip(tile, piece, pack, RunGear.WornFor(view.Me, pack, piece));
                 row.Children.Add(tile);
             }
             stack.Children.Add(row);
@@ -458,7 +457,7 @@ internal static partial class RogueScreens
         {
             case EventKind.Bazaar when view.Shop is { } shop:
                 lead = $"Shop on your own gold ({view.Me.Gold}). Each wizard has their own shelves.";
-                CoopBazaar(view, shop, lobby, pack, state, redraw, editDeck, stack, Key, Equip, Tick);
+                top = CoopBazaar(view, shop, lobby, pack, state, redraw, editDeck, stack, Key, Equip, Tick);
                 break;
             case EventKind.Treasure when view.Chest is { } chest:
                 string gains = $"You gain {RunEvents.ChestXp(view.Node!.Level)} XP.{RunWords.ChestReach(chest.Step, levelUps)}";
@@ -545,7 +544,7 @@ internal static partial class RogueScreens
             missing.Visibility = missing.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         SayMissing(view);
-        var page = new RogueBoardPage(title, lead, left, stack, foot, buttons: keys)
+        var page = new RogueBoardPage(title, lead, left, stack, foot, buttons: keys, top: top)
         {
             ShowParty = newer => { party.Child = Party(newer, myId, 292); SayMissing(newer); },
         };
@@ -566,7 +565,7 @@ internal sealed class CoopNodeState
     /// <summary>The key taken in each group of "take one" at this node (a gear id, a pack kind, "rest"/"fill"/"strengthen").</summary>
     internal Dictionary<string, string> Chosen { get; } = new();
     /// <summary>The tab of the bazaar this screen shows ("Gear", "School", "Universal", "Other"): only what is drawn, it travels nowhere.</summary>
-    internal string Tab { get; set; } = "Gear";
+    internal BazaarTab Tab { get; private set; } = new();
     /// <summary>[F3/G19] This node's Equip tick; null = not touched, so it follows the "Equip new gear" setting the router passes the page.</summary>
     internal bool? Equip { get; set; }
     /// <summary>[F3/G8] Where the next combined upgrade goes; null = <see cref="CardsTo"/>.</summary>
@@ -605,7 +604,7 @@ internal sealed class CoopNodeState
     private void Reset()
     {
         Chosen.Clear();
-        Tab = "Gear";
+        Tab = new BazaarTab();
         Equip = null;
         CombineDest = null;
         (SellTab, Page, Question) = (SellTab.Gear, null, null);

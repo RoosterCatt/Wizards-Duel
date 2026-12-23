@@ -42,7 +42,7 @@ public enum WindowEventKind
 
 /// <summary>The keys the game asks about; every other key is <see cref="Other"/>.</summary>
 /// <remarks>Delete and Pause were added after the first ten (those keep their values). PageUp, PageDown, Home and End are not keys here yet (question AQ).</remarks>
-public enum Key { Other, Escape, Enter, Space, Backspace, Tab, Left, Right, Up, Down, Delete, Pause }
+public enum Key { Other, Escape, Enter, Space, Backspace, Tab, Left, Right, Up, Down, Delete, Pause, Shift }
 
 public enum MouseButton { None, Left, Middle, Right }
 
@@ -53,11 +53,11 @@ public enum MouseButton { None, Left, Middle, Right }
 /// <para><see cref="Char"/> is the typed UTF-16 code unit of a <see cref="WindowEventKind.TextInput"/> (never a control
 /// character: nothing below U+0020, no U+007F; a letter outside the BMP arrives as two events, high then low surrogate).
 /// <see cref="Wheel"/> is the notches of a <see cref="WindowEventKind.MouseWheel"/>: positive up (away from the player),
-/// negative down.</para>
+/// negative down. <see cref="Shift"/> is whether Shift is held at a <see cref="WindowEventKind.MouseMove"/>.</para>
 /// </summary>
 public readonly record struct WindowEvent(
     WindowEventKind Kind, int X = 0, int Y = 0, Key Key = Key.Other, MouseButton Button = MouseButton.None,
-    char Char = '\0', int Wheel = 0);
+    char Char = '\0', int Wheel = 0, bool Shift = false);
 
 /// <summary>Opens the window of this system.</summary>
 public static class GameWindow

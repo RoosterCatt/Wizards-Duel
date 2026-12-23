@@ -42,6 +42,7 @@ public class X11LayoutTests
         Assert.Equal(56, (int)Marshal.OffsetOf<X11.XEvent>(nameof(X11.XEvent.clientData0)));      // XClientMessageEvent.data.l[0]
         Assert.Equal(64, (int)Marshal.OffsetOf<X11.XEvent>(nameof(X11.XEvent.x)));                // XButtonEvent.x
         Assert.Equal(68, (int)Marshal.OffsetOf<X11.XEvent>(nameof(X11.XEvent.y)));
+        Assert.Equal(80, (int)Marshal.OffsetOf<X11.XEvent>(nameof(X11.XEvent.state)));            // XMotionEvent.state
         Assert.Equal(84, (int)Marshal.OffsetOf<X11.XEvent>(nameof(X11.XEvent.button)));           // XButtonEvent.button
     }
 

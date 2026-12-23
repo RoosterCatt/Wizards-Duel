@@ -388,13 +388,14 @@ public sealed partial class CoopF2ScreenTests : IDisposable
                 Assert.True(Sta.Pump(() => OnPage(host, "Bazaar") && OnPage(guest, "Bazaar"), Wait), "both windows are at the bazaar");
                 foreach (var w in new[] { host, guest })
                 {
+                    Press(w, "BazaarTab_Cards");
                     var page = Page<RogueBoardPage>(w);
                     var shop = w.MultiView!.Shop!;
                     // V8: every shelf card is drawn as the card (the same card the solo bazaar shows), and its Buy button is named for its spell.
                     var titles = All<CardControl>(page).Select(c => c.Title).ToArray();
-                    Assert.Equal(shop.Spells.Count, titles.Length);
-                    Assert.All(shop.Spells, o => Assert.Contains(o.Spell.Name, titles));
-                    Assert.Contains($"Buy_{shop.Spells[0].Spell.Id}", BuyIds(page));
+                    Assert.Equal(shop.SchoolSpells.Count, titles.Length);          // the list that opens first
+                    Assert.All(shop.SchoolSpells, o => Assert.Contains(o.Spell.Name, titles));
+                    Assert.Contains($"Buy_{shop.SchoolSpells[0].Spell.Id}", BuyIds(page));
                 }
 
                 var before = BuyIds(Page<RogueBoardPage>(host)).ToArray();
@@ -405,7 +406,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
                 Assert.True(Sta.Pump(() => !BuyIds(Page<RogueBoardPage>(host)).SequenceEqual(before), Wait), "the page shows new shelves");
                 Assert.Equal(goldBefore - Bazaar.RerollPrice(0), host.MultiView!.Me.Gold);
                 var after = Page<RogueBoardPage>(host);
-                Assert.All(host.MultiView!.Shop!.Spells, o => Assert.Contains($"Buy_{o.Spell.Id}", BuyIds(after)));      // the new page is the new stock, not the old one
+                Assert.All(host.MultiView!.Shop!.SchoolSpells, o => Assert.Contains($"Buy_{o.Spell.Id}", BuyIds(after)));      // the new page is the new stock, not the old one
                 // The guest's own shelves are its own: the host's reroll did not touch them (CONTROL: only the one who rerolled gets new shelves).
                 Assert.Equal(before.Length, BuyIds(Page<RogueBoardPage>(guest)).Count());
                 Assert.Equal(guestGold, guest.MultiView!.Me.Gold);
@@ -462,30 +463,31 @@ public sealed partial class CoopF2ScreenTests : IDisposable
         var ui = new CoopNodeState();
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(page, 1280, 720);
-        Assert.Equal(new[] { "BazaarTab_Gear", "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, All<ButtonBase>(page).Select(Id).Where(i => i.StartsWith("BazaarTab_", StringComparison.Ordinal)));
-        // The school tab is first; each tab shows exactly its own list's cards and hides the others.
+        Click(Btn(page, "BazaarTab_Cards"));
+        Sta.Layout(page, 1280, 720);
+        Assert.Equal(new[] { "Gear", "Cards", "Potions", "Sell", "Stash", "School", "Universal", "Other" }.Select(t => "BazaarTab_" + t), All<ButtonBase>(page).Select(Id).Where(i => i.StartsWith("BazaarTab_", StringComparison.Ordinal)));
+        // Each list shows exactly its own cards, and only itself.
         var lists = new Dictionary<string, IReadOnlyList<BazaarOffer>> { ["School"] = stock.SchoolSpells, ["Universal"] = stock.UniversalSpells, ["Other"] = stock.OtherSpells };
         foreach (var (name, offers) in lists)
         {
             Click(Btn(page, $"BazaarTab_{name}"));
             Sta.Layout(page, 1280, 720);
-            foreach (var (other, otherOffers) in lists)
-            {
-                var shelf = All<WrapPanel>(page).Single(w => Id(w) == $"BazaarShelf_{other}");
-                Assert.Equal(other == name ? Visibility.Visible : Visibility.Collapsed, shelf.Visibility);
-                Assert.Equal(otherOffers.Select(o => o.Spell.Name), All<CardControl>(shelf).Select(c => c.Title));
-            }
-            Assert.Equal(name, ui.Tab);
+            var shelf = All<WrapPanel>(page).Single(w => Id(w).StartsWith("BazaarShelf_", StringComparison.Ordinal));
+            Assert.Equal($"BazaarShelf_{name}", Id(shelf));
+            Assert.Equal(offers.Select(o => o.Spell.Name), All<CardControl>(shelf).Select(c => c.Title));
+            Assert.Equal(name, ui.Tab.Shown);
         }
         // The tab survives the page being built again, and the reroll button prices from the count the VIEW carries (F3/G5).
         var again = RogueScreens.CoopNode(view with { Rerolls = 1 }, 0, lobby, pack, ui);
         Sta.Layout(again, 1280, 720);
-        Assert.Equal(Visibility.Visible, All<WrapPanel>(again).Single(w => Id(w) == "BazaarShelf_Other").Visibility);
+        Assert.Single(All<WrapPanel>(again), w => Id(w) == "BazaarShelf_Other");
         Assert.Contains($"({Bazaar.RerollPrice(1)} gold)", (string)Btn(again, "RerollShelves").Content);
-        // CONTROL: a stock with no tab lists (no pool) is the one flat list, with no tab buttons.
+        // CONTROL: a stock without lists (no pool) is the one flat list, with no boards for lists.
         var flat = RogueScreens.CoopNode(view with { Shop = Bazaar.Stock(me, node, Pack) }, 0, lobby, Pack);
         Sta.Layout(flat, 1280, 720);
-        Assert.DoesNotContain(All<ButtonBase>(flat).Select(Id), i => i.StartsWith("BazaarTab_", StringComparison.Ordinal));
+        Click(Btn(flat, "BazaarTab_Cards"));
+        Sta.Layout(flat, 1280, 720);
+        Assert.False(Has(flat, "BazaarTab_School"));
         Assert.Single(All<WrapPanel>(flat), w => Id(w) == "BazaarShelf_Flat");
     });
 

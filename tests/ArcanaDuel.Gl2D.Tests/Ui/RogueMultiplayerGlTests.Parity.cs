@@ -120,8 +120,8 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.Equal(5, stock.GearOffers.Count);
         Assert.Contains(Words(page), w => w == "Discount");
         Assert.Contains(Words(page), w => w.StartsWith("Was ", StringComparison.Ordinal));
-        Assert.Equal("Gear", state.Tab);                                                         // the Gear tab is the first one, as in the solo bazaar
-        Assert.Equal(new[] { "BazaarTab_Gear", "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }, KeysWith(page, "BazaarTab_"));
+        Assert.Equal("Gear", state.Tab.Shown);                                                         // the Gear tab is the first one, as in the solo bazaar
+        Assert.Equal(new[] { "BazaarTab_Gear", "BazaarTab_Cards", "BazaarTab_Potions", "BazaarTab_Sell", "BazaarTab_Stash" }, KeysWith(page, "BazaarTab_"));
         Assert.Equal(stock.GearOffers.Select(o => $"BuyGear_{o.Id}"), KeysWith(page, "BuyGear_"));
         Assert.DoesNotContain(Words(page), w => w.Contains("not bought", StringComparison.OrdinalIgnoreCase));    // the old note is gone
         Assert.Empty(KeysWith(page, "Buy_"));                                                    // the Gear tab holds no spell
@@ -191,7 +191,7 @@ public sealed partial class RogueMultiplayerGlTests
         SetStock(s, real with { SchoolSpells = new[] { cheap }, UniversalSpells = new[] { dear }, OtherSpells = Array.Empty<BazaarOffer>(), Spells = new[] { cheap, dear } });
         var state = new CoopNodeState();
         state.Observe(s.ViewFor(0));
-        state.Tab = "Universal";
+        state.Tab.Choose("Universal");
         var page = Shown(out var ui, lobby, s, state);
         Assert.Equal(new[] { "Buy_universal_0" }, KeysWith(page, "Buy_"));
         Assert.Equal("Buy 30", page.Buttons["Buy_universal_0"].Text);
@@ -203,7 +203,7 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.Empty(left.UniversalSpells);
         Assert.Single(left.SchoolSpells);                                                         // the other tab's entry is still on its shelf
         // CONTROL: the school tab's board buys the school entry at ITS price.
-        state.Tab = "School";
+        state.Tab.Choose("School");
         var school = Shown(out var schoolUi, lobby, s, state);
         Assert.Equal(new[] { "Buy_school_0" }, KeysWith(school, "Buy_"));
         gold = s.RunOf(0).Gold;
@@ -217,9 +217,9 @@ public sealed partial class RogueMultiplayerGlTests
         var (lobby, s, _) = CoopAt(EventKind.Bazaar, pool: false, before: r => r with { Gold = 5000 });
         var stock = s.ViewFor(0).Shop!;
         Assert.Empty(stock.SchoolSpells);
-        var page = Shown(out var ui, lobby, s, new CoopNodeState());
+        var page = Shown(out var ui, lobby, s, AtPlace(s, "Cards"));
         Assert.Equal(stock.Spells.Select((_, i) => $"Buy_flat_{i}"), KeysWith(page, "Buy_"));
-        Assert.DoesNotContain("BazaarTab_Gear", page.Buttons.Keys);                               // no tabs: the gear is a shelf under the spells
+        Assert.DoesNotContain("BazaarTab_School", page.Buttons.Keys);                             // one list of cards
         int last = stock.Spells.Count - 1;
         int gold = s.RunOf(0).Gold;
         Press(ui, page, $"Buy_flat_{last}");
@@ -237,9 +237,7 @@ public sealed partial class RogueMultiplayerGlTests
         var spell = pack.Spells.First(x => x.Level is not null && x.VersionOf is null && x.GoesInDecks && x.SchoolId == "fire");
         var piece = pack.Gear.First(g => RunGear.IsReal(g));
         SetRunOn(lobby, 0, r => r with { Collection = new Dictionary<string, int>(r.Collection) { [spell.Id] = 2 }, GearBag = r.GearBag.Append(piece.Id).ToArray() });
-        var state = new CoopNodeState();
-        PageOf(lobby, s, state);
-        state.SellTab = SellTab.Collection;
+        var state = AtPlace(s, "Sell", SellTab.Collection);
         var page = Shown(out var ui, lobby, s, state);
         var run = s.RunOf(0);
         Assert.Equal($"Sell {Bazaar.SpellSellPrice(run, pack, spell)}", page.Buttons[$"BazaarSell_{spell.Id}"].Text);
@@ -269,7 +267,7 @@ public sealed partial class RogueMultiplayerGlTests
         var (lobby, s, _) = CoopAt(EventKind.Bazaar, before: r => r with { Gold = 100 });
         var hats = lobby.RunCards.Gear.Where(g => g.Slot == "hat" && RunGear.CanWear(s.RunOf(0) with { Level = 50 }, g)).Take(2).ToArray();
         SetRunOn(lobby, 0, r => r with { Level = 50, GearWorn = new[] { hats[0].Id }, GearBag = new[] { hats[1].Id } });
-        var page = Shown(out var ui, lobby, s, new CoopNodeState { SellTab = SellTab.Gear }, equipDefault: equip);
+        var page = Shown(out var ui, lobby, s, AtPlace(s, "Sell"), equipDefault: equip);
         Sketch.Answer = _ => true;
         try { Press(ui, page, $"BazaarSellWorn_{hats[0].Id}"); }
         finally { Sketch.Answer = null; }
@@ -284,7 +282,7 @@ public sealed partial class RogueMultiplayerGlTests
     {
         var (lobby, s, _) = CoopAt(EventKind.Bazaar);
         int asked = 0;
-        var page = Shown(out var ui, lobby, s, new CoopNodeState(), edit: () => asked++);
+        var page = Shown(out var ui, lobby, s, AtPlace(s, "Cards"), edit: () => asked++);
         Assert.Equal("Edit deck", page.Buttons["BazaarEditDeck"].Text);
         Assert.True(page.Buttons["BazaarEditDeck"].IsEnabled);
         Press(ui, page, "BazaarEditDeck");
@@ -307,7 +305,7 @@ public sealed partial class RogueMultiplayerGlTests
         var (lobby, s, _) = CoopAt(kind, before: r => r with { Gold = 100 });
         var pack = lobby.RunCards;
         var a = CombinableBase(pack);
-        var state = new CoopNodeState();
+        var state = AtPlace(s, "Cards");
         var none = PageOf(lobby, s, state);
         Assert.Empty(KeysWith(none, "Combine_"));                                                 // CONTROL (first): no copies, no lines and no destination buttons ...
         Assert.Empty(KeysWith(none, "CombineDest_"));
@@ -348,7 +346,7 @@ public sealed partial class RogueMultiplayerGlTests
         var (lobby, s, _) = CoopAt(EventKind.Bazaar);
         var a = CombinableBase(lobby.RunCards);
         SetRunOn(lobby, 0, r => r with { Collection = new Dictionary<string, int>(r.Collection) { [a.Id] = 3 } });
-        var state = new CoopNodeState();
+        var state = AtPlace(s, "Cards");
         int redraws = 0;
         var page = Shown(out var ui, lobby, s, state, redraw: () => redraws++);
         Press(ui, page, "CombineDest_Treasure");
@@ -498,7 +496,7 @@ public sealed partial class RogueMultiplayerGlTests
     {
         var (seed, fight, node) = SeedWinningTo(EventKind.Bazaar);
         var host = CoopAloneAtNode(seed, fight, node, withPool: true);
-        var page = (RogueBoardPage)host.Current;
+        var page = OpenPlace(host, "Cards");
         var session = StateOf(host.Lobby!);
         // CONTROL (first): open the editor and leave it untouched: no deck choice is sent, Play's deck is the very same object.
         var deck0 = session.RunOf(0).Deck;
@@ -582,7 +580,7 @@ public sealed partial class RogueMultiplayerGlTests
             state.Observe(view);
             var page = RogueScreens.CoopNode(view, 0, lobby, pack, state);
             Mount(page, TallW, TallH);
-            Assert.Equal("Gear", state.Tab);
+            Assert.Equal("Gear", state.Tab.Shown);
             var shown = KeysWith(page, "BuyGear_").Select(k => k.Substring("BuyGear_".Length)).ToArray();
             Assert.Equal(stock.GearOffers.Select(o => o.Id).Distinct(), shown);
             Assert.All(stock.GearRow1, id => Assert.Contains(id, rows[rowLevel]));                 // every top-row piece is authored at the row level

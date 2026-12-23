@@ -263,7 +263,7 @@ internal sealed class BackpackPopup : Grid
         row.MouseEnter += (_, _) => Preview(piece);
         row.MouseLeave += (_, _) => Preview(_selected is { } s && _run.GearBag.Contains(s) ? _pack.GearById(s) : null);
         row.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource is not ActionButton) { Select(piece.Id); e.Handled = true; } };
-        RunParts.GearTip(row, piece, _pack);                                           // U1: all its stats while the mouse rests on the row
+        RunParts.GearTip(row, piece, _pack, RunGear.WornFor(_run, _pack, piece));      // U1: all its stats while the mouse rests on the row
         return row;
     }
 
@@ -301,7 +301,7 @@ internal sealed class BackpackPopup : Grid
             _compare.Children.Add(PageParts.Text(sameSlot is null ? $"Nothing is worn in the {piece.Slot} slot." : $"Against {sameSlot.Name}:", 15, PageParts.Quiet, 2));
             var changes = GearText.Compare(sameSlot, piece);
             foreach (var c in changes)
-                _compare.Children.Add(StatLine($"{c.Label}  {c.BeforeText} to {c.AfterText}  ({c.Text})", c.Better ? "#8fd06a" : PageParts.Bad));
+                _compare.Children.Add(StatLine($"{c.Label}  {c.BeforeText} to {c.AfterText}  ({c.Text})", c.Better ? PageParts.Good : PageParts.Bad));
             if (changes.Count == 0) _compare.Children.Add(StatLine("No difference in the stats.", PageParts.Quiet));
         }
         if (GearText.DeckLine(piece) is { } deck) _compare.Children.Add(StatLine(deck, Palette.Paper));

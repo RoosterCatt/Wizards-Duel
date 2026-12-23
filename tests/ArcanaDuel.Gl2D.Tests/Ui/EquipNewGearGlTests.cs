@@ -299,8 +299,9 @@ public sealed class EquipNewGearGlTests : IDisposable
         Assert.True(Settings.Load(at).AddWonCardsToDeck);                                           // and the neighbouring switch was not touched
 
         Enter(router, EventKind.Bazaar);                                                            // a level 1 chest holds no gear, so the bazaar shows the tick
-        router.Host.Layout(W, H);
         var shop = Assert.IsType<RunEventPage>(router.Current);
+        shop.ChooseBazaarTab("Gear");
+        router.Host.Layout(W, H);
         Assert.False(shop.EquipNewGear);
         Assert.False(shop.EquipBox!.IsOn);
 
@@ -318,8 +319,9 @@ public sealed class EquipNewGearGlTests : IDisposable
         var router = Router("on", equip: true);
         ToMap(router);
         Enter(router, EventKind.Bazaar);
-        router.Host.Layout(W, H);
         var shop = Assert.IsType<RunEventPage>(router.Current);
+        shop.ChooseBazaarTab("Gear");
+        router.Host.Layout(W, H);
         Assert.True(shop.EquipNewGear);
         Assert.True(shop.EquipBox!.IsOn);
     }

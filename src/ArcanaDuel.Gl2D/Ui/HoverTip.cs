@@ -27,13 +27,17 @@ internal sealed class HoverTip : Element
     private readonly Side side;
     private readonly Func<Rect?>? anchor;
     private Element? inner;
+    private readonly Func<bool>? look;
+    private bool looked;
     private long since = -1, last;
 
     /// <param name="delayMs">How long the mouse rests before it shows (the host's own half second counts).</param>
     /// <param name="make">Builds the content, once, when it is first to be shown.</param>
     /// <param name="anchor">What it stands beside, in screen coordinates; null: where the host puts a tip.</param>
-    public HoverTip(int delayMs, Func<Element?> make, Side side, Func<Rect?>? anchor)
+    /// <param name="look">What the content depends on while it shows (Shift held or not): it is built again when this changes.</param>
+    public HoverTip(int delayMs, Func<Element?> make, Side side, Func<Rect?>? anchor, Func<bool>? look = null)
     {
+        this.look = look;
         (delay, this.make, this.side, this.anchor) = (delayMs, make ?? throw new ArgumentNullException(nameof(make)), side, anchor);
         IsHitTestVisible = false;
     }
@@ -53,8 +57,14 @@ internal sealed class HoverTip : Element
         last = now;
         IsReady = now - since >= Math.Max(0, delay - HostDelay);
         if (!IsReady) return Size.Empty;
+        if (inner is not null && look is not null && look() != looked)
+        {
+            RemoveChild(inner);
+            inner = null;
+        }
         if (inner is null)
         {
+            looked = look?.Invoke() ?? false;
             inner = make();
             if (inner is null) { IsReady = false; return Size.Empty; }
             AddChild(inner);

@@ -68,7 +68,7 @@ public sealed class GearPictureScreenTests
         var expected = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(colour);
         System.Windows.Media.Color Of(System.Windows.Media.Brush? brush) => Assert.IsType<System.Windows.Media.SolidColorBrush>(brush).Color;
         var tile = RunParts.GearTile(piece, Pack, null);
-        var tip = RunParts.GearTipCard(piece, Pack, double.PositiveInfinity);
+        var tip = (StickerBorder)RunParts.GearTipCard(piece, Pack, double.PositiveInfinity);
         foreach (var board in new[] { tile, tip })
         {
             Sta.Layout(board, 400, 700);
@@ -123,6 +123,8 @@ public sealed class GearPictureScreenTests
             Assert.Equal(AutomationProperties.GetAutomationId(tile)["Gear_".Length..], IdOf(Assert.Single(PicturesOf(tile))));
 
         // The sell line of the piece in the bag has its picture too (the line is the parent of its Sell button).
+        page.ChooseBazaarTab("Sell");
+        Sta.Layout(page, 1280, 720);
         var line = (DependencyObject)Btn(page, $"BazaarSellGear_{owned}").Parent;
         Assert.Equal(owned, IdOf(Assert.Single(PicturesOf(line))));
     });

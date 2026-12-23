@@ -628,6 +628,7 @@ public sealed class RunScreensTests : IDisposable
     {
         var run = RunAt(12, gold: 1000);
         var page = new RunEventPage(run, EventNode(EventKind.Bazaar), Pack);
+        page.ChooseBazaarTab("Cards");
         Sta.Layout(page, 1280, 720);
         int max = WizardLevels.Exact("fire", 12).Health;
         Assert.Equal(Math.Min(max, run.Health + (int)Math.Round(max * 0.2m, MidpointRounding.AwayFromZero)), page.Run.Health);   // 20% back on arrival
@@ -670,6 +671,7 @@ public sealed class RunScreensTests : IDisposable
     {
         var run = RunAt(12, gold: 0);
         var page = new RunEventPage(run, EventNode(EventKind.Bazaar), Pack);
+        page.ChooseBazaarTab("Cards");
         Sta.Layout(page, 1280, 720);
         page.Buy(0);
         Sta.Layout(page, 1280, 720);

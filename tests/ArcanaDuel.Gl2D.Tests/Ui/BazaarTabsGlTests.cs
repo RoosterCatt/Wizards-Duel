@@ -101,16 +101,22 @@ public sealed class BazaarTabsGlTests
         var page = new RunEventPage(Rich(pack), At(), pack);
         Mount(page);
         Assert.True(page.HasTabs);
-        foreach (var id in new[] { "BazaarTab_Gear", "BazaarTab_School", "BazaarTab_Universal", "BazaarTab_Other" }) Assert.NotNull(page.Button(id));
-        Assert.Equal(new[] { "Gear", "Your school", "Universal", "Other schools" }, RunEventPage.BazaarTabs.Select(t => t.Label));
         Assert.Equal("Gear", page.BazaarTabShown);
+        Assert.Null(page.Button("BazaarTab_School"));                                       // the lists belong to the cards
         Assert.Empty(All<CardControl>(page));                                               // the Gear tab holds no spell card
         Assert.NotEmpty(page.GearRows["Row1"]);                                             // ... it holds the gear
-        // CONTROL: the same page without a file has no tab at all, so the check can tell the two apart.
+        Press(page, "BazaarTab_Cards");
+        Mount(page);
+        foreach (var (name, label) in new[] { ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") }) Assert.Equal(label, page.Button($"BazaarTab_{name}")!.Text);
+        Assert.Equal("School", page.BazaarTabShown);
+        // CONTROL: the same page without a file has one list of cards, so the check can tell the two apart.
         var plain = new RunEventPage(Runs.New(7, "fire", 2, Pack) with { Gold = 900 }, At(50), Pack);
         Mount(plain);
         Assert.False(plain.HasTabs);
-        Assert.DoesNotContain(plain.ButtonIds, i => i.StartsWith("BazaarTab_", StringComparison.Ordinal));
+        Press(plain, "BazaarTab_Cards");
+        Mount(plain);
+        Assert.Null(plain.Button("BazaarTab_School"));
+        Assert.Equal(plain.Stock.Spells.Select(o => $"Buy {o.Price}"), BuyBoards(plain).Select(b => b.Text));
     });
 
     [Fact]
@@ -167,6 +173,8 @@ public sealed class BazaarTabsGlTests
         Assert.Equal(school.Length, stock.SchoolSpells.Count);
         Assert.Equal(universal.Length, stock.UniversalSpells.Count);
         Assert.Equal(other.Length, stock.OtherSpells.Count);
+        Press(page, "BazaarTab_Cards");
+        Mount(page);
         foreach (var (tab, offers) in new[] { ("School", stock.SchoolSpells), ("Universal", stock.UniversalSpells), ("Other", stock.OtherSpells) })
         {
             Press(page, $"BazaarTab_{tab}");
@@ -209,12 +217,14 @@ public sealed class BazaarTabsGlTests
             foreach (var s in GearText.Stats(piece)) Assert.Contains($"{s.Label} {s.Text}", said);            // EVERY stat, not the first line
             Assert.DoesNotContain(said, w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));
             // CONTROL: the tile itself is cut, so the tooltip is what shows the rest.
-            if (GearRows(piece, pack) > 1) { cut = true; Assert.Contains(Words(tile), w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal)); }
+            int shown = page.Stock.GearDiscount.Any(d => d.Id == piece.Id) ? 1 : 4;
+            if (GearRows(piece, pack) > shown) { cut = true; Assert.Contains(Words(tile), w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal)); }
         }
         Assert.True(cut, "no piece with more words than a tile shows: the control did not run");
         // The sell-your-gear list too: buy a piece, and its line in "Sell your gear" has the same tooltip.
         string bought = page.Stock.GearRow1[0];
         page.BuyGear(bought);
+        page.ChooseBazaarTab("Sell");
         host = Mount(page);
         var line = page.Button($"BazaarSellGear_{bought}")!.Parent!;
         Assert.Contains(pack.GearById(bought).Name, Words(TipContent(line, host)));

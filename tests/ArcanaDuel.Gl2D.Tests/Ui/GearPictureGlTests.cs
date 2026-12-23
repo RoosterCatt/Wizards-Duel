@@ -95,7 +95,7 @@ public sealed class GearPictureGlTests
         var piece = OnePerSlot().First(g => g.Slot == "hat") with { Tier = tier };
         var tile = RunParts.GearTile(piece, Pack, null);
         var tip = RunParts.GearTipCard(piece, Pack, double.PositiveInfinity);
-        foreach (var board in new[] { tile, tip })
+        foreach (var board in new[] { tile, Assert.IsType<StickerBorder>(tip) })
         {
             Mount(board);
             Assert.Equal(GlTheme.Brush(colour), board.BorderBrush);
@@ -149,6 +149,10 @@ public sealed class GearPictureGlTests
         var page = new RunEventPage(Runs.New(7, "fire", 2, pack) with { Gold = 5000, GearBag = new[] { owned } }, BazaarTabsGlTests.At(), pack);
         Mount(page);
         foreach (var (id, tile) in page.GearTiles) Assert.True(HasPictureOf(tile, pack.GearById(id)), id);
+        page.ChooseBazaarTab("Sell");
+        page0.ChooseBazaarTab("Sell");
+        Mount(page);
+        Mount(page0);
         // The sell line of the piece in the bag: its picture is on the page, once (it is on no tile, and the control page has none).
         Assert.Equal(1, All<CardPicture>(page).Count(p => ReferenceEquals(p.Doodle, CardArt.GearFor(GearPictures.PartsOf(pack.GearById(owned))))));
         Assert.Equal(0, All<CardPicture>(page0).Count(p => ReferenceEquals(p.Doodle, CardArt.GearFor(GearPictures.PartsOf(pack.GearById(owned))))));

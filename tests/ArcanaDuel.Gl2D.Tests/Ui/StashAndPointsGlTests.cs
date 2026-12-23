@@ -250,6 +250,7 @@ public sealed class StashAndPointsGlTests : IDisposable
         var node = new MapNode(40, 5, 2, EventKind.Bazaar, 12, Array.Empty<int>());
         var run = Runs.New(7, "fire", 1, Pack) with { Gold = 70, Stashed = 40 };
         var page = new RunEventPage(run, node, Pack, stash: true);
+        page.ChooseBazaarTab("Stash");
         Assert.False(page.Button("StashBack")!.IsEnabled);
         page.PutInStash(50);
         Assert.Equal((20, 90), (page.Run.Gold, page.Run.Stashed));
@@ -262,7 +263,7 @@ public sealed class StashAndPointsGlTests : IDisposable
         page.Finished += s => step = s;
         page.LeaveBazaar();
         Assert.Equal((40, 70), (step!.Run.Gold, step.Run.Stashed));
-        Assert.DoesNotContain(new RunEventPage(run, node, Pack).ButtonIds, id => id.StartsWith("Stash", StringComparison.Ordinal));
+        Assert.DoesNotContain(new RunEventPage(run, node, Pack).ButtonIds, id => id.StartsWith("Stash", StringComparison.Ordinal) || id == "BazaarTab_Stash");
     }
 
     [Fact]

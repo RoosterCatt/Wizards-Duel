@@ -264,6 +264,9 @@ public static class RunGear
         return Pieces(pack, run.GearWorn);
     }
 
+    /// <summary>The worn piece <paramref name="piece"/> is compared with: the one in its slot. None when the slot is empty or it is that piece itself.</summary>
+    public static Gear? WornFor(Run run, ContentPack pack, Gear piece) => Worn(run, pack).FirstOrDefault(g => g.Slot == piece.Slot && g.Id != piece.Id);
+
     /// <summary>The pieces in the bag that the pack knows, in order. One of the player's own pieces that they took off the website stays in the save, but is nowhere shown or sold.</summary>
     public static IReadOnlyList<Gear> Bag(Run run, ContentPack pack)
     {

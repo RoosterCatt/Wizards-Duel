@@ -28,7 +28,7 @@ internal sealed class StartGearPage : ScreenPage
             take.Padding = new Thickness(20, 4, 20, 5);
             _takes.Add(take);
             var tile = RunParts.GearTile(piece, pack, take, lines: 9, width: 240, text: 1.2);
-            RunParts.GearTip(tile, piece, pack);
+            RunParts.GearTip(tile, piece, pack, RunGear.WornFor(run, pack, piece));
             tiles.Children.Add(tile);
         }
         RunParts.Rows(Body, RunParts.Head(RunBankText.GearName, null),

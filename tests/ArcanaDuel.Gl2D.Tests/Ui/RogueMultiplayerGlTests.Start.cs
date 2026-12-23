@@ -96,6 +96,7 @@ public sealed partial class RogueMultiplayerGlTests
         typeof(AppRouter).GetMethod("MultiEnterNode", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .Invoke(guest, new object[] { Mine().Map.Nodes.First(n => n.Row == 1) with { Kind = EventKind.Bazaar } });
         var bazaar = Assert.IsType<RunEventPage>(guest.Current);
+        bazaar.ChooseBazaarTab("Stash");
         guest.Host.Layout(W, H);
         ClickElement(guest, bazaar.Button("StashPut_50")!);
         bazaar.LeaveBazaar();
@@ -155,7 +156,7 @@ public sealed partial class RogueMultiplayerGlTests
     public void A_party_bazaar_has_the_stash_the_line_of_the_last_deal_and_a_card_goes_where_the_setting_says()
     {
         var (lobby, s, _) = CoopAt(EventKind.Bazaar, before: r => r with { Gold = 5000 });
-        var state = new CoopNodeState();
+        var state = AtPlace(s, "Stash");
         RogueBoardPage Page(out UiHost ui, bool addWon)
         {
             var view = s.ViewFor(0);
@@ -176,7 +177,7 @@ public sealed partial class RogueMultiplayerGlTests
 
         foreach (bool deck in new[] { true, false })
         {
-            state.Tab = "School";
+            state.Tab.Choose("School");
             var offers = s.ViewFor(0).Shop!.SchoolSpells;
             int at = Enumerable.Range(0, offers.Count).First(i => MainCopies(s.RunOf(0), offers[i].Spell.Id) == 0);
             var card = offers[at].Spell;

@@ -501,6 +501,7 @@ public sealed class RunGearScreensGlTests
         Assert.Equal($"You bought {piece.Name}.", page.Note);
 
         // It is for sale again in the "Sell your gear" list, for 30% of its price: 14 of 46, 18 of 59.
+        page.ChooseBazaarTab("Sell");
         Assert.NotNull(page.Button($"BazaarSellGear_{id}"));
         page.SellGear(id);
         Assert.Equal(1000 - price + (int)Math.Round(price * 0.3m, MidpointRounding.AwayFromZero), page.Run.Gold);

@@ -282,6 +282,7 @@ public sealed class EquipNewGearWindowTests : IDisposable
         Assert.True(Settings.Load(_root).AddWonCardsToDeck);                                        // and the neighbouring switch was not touched
 
         Enter(window, EventKind.Bazaar);                                                            // the gear page the window builds now starts unticked (a level 1 chest holds no gear, so the bazaar shows the tick)
+        Page<RunEventPage>(window).ChooseBazaarTab("Gear");
         var shop = Page<RunEventPage>(window);
         Assert.False(shop.EquipNewGear);
         Assert.False(Sta.Descendants(shop).OfType<CheckBox>().Single(b => AutomationProperties.GetAutomationId(b) == "EquipGear").IsChecked);
@@ -308,6 +309,7 @@ public sealed class EquipNewGearWindowTests : IDisposable
         var window = Open(equip: true);
         ToMap(window);
         Enter(window, EventKind.Bazaar);
+        Page<RunEventPage>(window).ChooseBazaarTab("Gear");
         var shop = Page<RunEventPage>(window);
         Assert.True(shop.EquipNewGear);
         Assert.True(Sta.Descendants(shop).OfType<CheckBox>().Single(b => AutomationProperties.GetAutomationId(b) == "EquipGear").IsChecked);

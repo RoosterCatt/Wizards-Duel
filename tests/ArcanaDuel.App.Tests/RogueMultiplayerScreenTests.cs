@@ -232,7 +232,8 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         using var lobby = HostLobby.Alone(Pack, "Zed", new DuelChoices(), out _)!;
         var node = Runs.NextNodes(coop.Me)[0];
         var rich = coop.Me with { Gold = 400 };
-        var shop = RogueScreens.CoopNode(coop with { Me = rich, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(rich, node, Pack) }, 0, lobby, Pack);
+        CoopNodeState Cards() { var ui = new CoopNodeState(); ui.Tab.Choose("Cards"); return ui; }
+        var shop = RogueScreens.CoopNode(coop with { Me = rich, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(rich, node, Pack) }, 0, lobby, Pack, Cards());
         Sta.Layout(shop, 1280, 720);
         var buys = All<ButtonBase>(shop).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(buys);
@@ -241,7 +242,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         Assert.Equal("Everybody has to press Move on. Still missing: you, Ben and Cleo.", All<TextBlock>(shop).Single(t => Id(t) == "NodeWait").Text);
         // CONTROL: with no gold nothing can be bought, and a wizard who has pressed Move on waits.
         var poor = coop.Me with { Gold = 0 };
-        var broke = RogueScreens.CoopNode(coop with { Me = poor, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(poor, node, Pack), Done = new[] { 0 } }, 0, lobby, Pack);
+        var broke = RogueScreens.CoopNode(coop with { Me = poor, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(poor, node, Pack), Done = new[] { 0 } }, 0, lobby, Pack, Cards());
         Sta.Layout(broke, 1280, 720);
         Assert.All(All<ButtonBase>(broke).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)), b => Assert.False(b.IsEnabled));
         Assert.False(All<ButtonBase>(broke).Single(b => Id(b) == "NodeLeave").IsEnabled);

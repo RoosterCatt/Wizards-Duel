@@ -8,7 +8,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 public static class PageParts
 {
     public const string Quiet = "#cfe0d8";
-    public const string Bad = "#ffb7a6";
+    public const string Bad = "#ffb7a6", Good = "#8fd06a";
 
     /// <summary>The words of the menu pages a little larger (WPF <c>Theme.TextScale</c>). Only pages use it, never the duel or the cards.</summary>
     public const double TextScale = 1.12;

@@ -48,6 +48,9 @@ public sealed class UiHost
 
     public Element? FocusedElement => focused;
 
+    /// <summary>Whether Shift is held: from its key, and from every move of the mouse (a Shift let go over another window is noticed then).</summary>
+    public bool ShiftHeld { get; private set; }
+
     /// <summary>Ask for a fresh Measure/Arrange before the next render (used after a scroll or a tree change).</summary>
     public void InvalidateLayout() => layoutDirty = true;
 
@@ -119,6 +122,7 @@ public sealed class UiHost
                 break;
             case WindowEventKind.MouseMove:
                 mouse = new Point(e.X, e.Y);
+                ShiftHeld = e.Shift;
                 UpdateOver();
                 {
                     var target = captured ?? HitAt(mouse);
@@ -153,7 +157,11 @@ public sealed class UiHost
                     Bubble(target, args, el => el.OnMouseWheel(args));
                 }
                 break;
+            case WindowEventKind.KeyUp:
+                if (e.Key == Key.Shift) ShiftHeld = false;
+                break;
             case WindowEventKind.KeyDown:
+                if (e.Key == Key.Shift) { ShiftHeld = true; break; }
                 {
                     var args = new KeyEventArgs(e.Key);
                     Bubble(focused, args, el => el.OnKeyDown(args));

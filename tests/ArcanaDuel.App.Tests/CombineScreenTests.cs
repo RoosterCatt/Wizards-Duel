@@ -47,6 +47,14 @@ public sealed class CombineScreenTests
     private static void Press(FrameworkElement page, string id) =>
         Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
+    /// <summary>A bazaar with its cards on show, where the combine board is, or a campfire.</summary>
+    private static RunEventPage Open(Run run, MapNode node)
+    {
+        var page = new RunEventPage(run, node, Pack);
+        if (node.Kind == EventKind.Bazaar) page.ChooseBazaarTab("Cards");
+        return page;
+    }
+
     private static int Owned(Run r, string id) => r.Collection.GetValueOrDefault(id);
 
     [Fact]
@@ -64,7 +72,7 @@ public sealed class CombineScreenTests
     [InlineData(EventKind.Campfire)]
     public void TheCombineLines_AreOnThePage_ForAnAWithThreeCopies_OneForEachVersionThePackHas(EventKind kind) => Quiet(() =>
     {
-        var page = new RunEventPage(Owner(A, 3), At(kind), Pack);
+        var page = Open(Owner(A, 3), At(kind));
         Sta.Layout(page, 1280, 720);
         var ids = Ids(page).ToArray();
         Assert.Contains($"Combine_{B}", ids);
@@ -82,7 +90,7 @@ public sealed class CombineScreenTests
     {
         foreach (var run in new[] { Owner(A, 2), Owner(B, 3), Owner(C, 9), Owner(A, 0) with { Collection = new Dictionary<string, int>() } })
         {
-            var page = new RunEventPage(run, At(kind), Pack);
+            var page = Open(run, At(kind));
             Sta.Layout(page, 1280, 720);
             Assert.Empty(Ids(page));                                              // no line, no destination button: nothing to combine
             var words = Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
@@ -91,7 +99,7 @@ public sealed class CombineScreenTests
             Assert.Contains(NoCopiesLine, words);                                 // ... and says why it is empty
         }
         // CONTROL: the third copy of the A brings the lines back on the very same page kind, and the "no copies" line goes.
-        var yes = new RunEventPage(Owner(A, 3), At(kind), Pack);
+        var yes = Open(Owner(A, 3), At(kind));
         Sta.Layout(yes, 1280, 720);
         Assert.NotEmpty(Ids(yes));
         var yesWords = Sta.Descendants(yes).OfType<TextBlock>().Select(t => t.Text).ToArray();
@@ -104,7 +112,7 @@ public sealed class CombineScreenTests
     [InlineData(EventKind.Campfire)]
     public void EveryCombineLine_ShowsTheResultingUpgradeCardOnHover_AsTheSellRowsDo(EventKind kind) => Quiet(() =>
     {
-        var page = new RunEventPage(Owner(A, 3), At(kind), Pack);
+        var page = Open(Owner(A, 3), At(kind));
         Sta.Layout(page, 1280, 720);
         var letters = new List<string?>();
         foreach (var id in new[] { B, C })
@@ -127,7 +135,7 @@ public sealed class CombineScreenTests
     public void ABazaarCombine_UsesUpThreeAndGivesTheChosenUpgrade_FreeAndOnTheRunTheNodeEndsWith() => Quiet(() =>
     {
         var run = Owner(A, 4);                                                    // one more than needed stays
-        var page = new RunEventPage(run, At(EventKind.Bazaar), Pack);
+        var page = Open(run, At(EventKind.Bazaar));
         Sta.Layout(page, 1280, 720);
         Press(page, "CombineDest_Collection");
         Sta.Layout(page, 1280, 720);
@@ -171,7 +179,7 @@ public sealed class CombineScreenTests
     [Fact]
     public void TheDestinationButtons_SendTheUpgradeToTheTreasurePile() => Quiet(() =>
     {
-        var page = new RunEventPage(Owner(A, 3), At(EventKind.Bazaar), Pack);
+        var page = Open(Owner(A, 3), At(EventKind.Bazaar));
         Sta.Layout(page, 1280, 720);
         Press(page, "CombineDest_Treasure");
         Assert.Equal(CardDestination.Treasure, page.CombineDestination);

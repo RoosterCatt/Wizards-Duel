@@ -12,7 +12,7 @@ namespace ArcanaDuel.App.Ui;
 internal static class PageParts
 {
     public const string Quiet = "#cfe0d8";
-    public const string Bad = "#ffb7a6";
+    public const string Bad = "#ffb7a6", Good = "#8fd06a";
 
     /// <summary>A box to type one line in, with a hint while it is empty.</summary>
     public static (Border Box, TextBox Input) Field(string hint, double width, int maxLength, string automationId)

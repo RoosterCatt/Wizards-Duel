@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
@@ -67,11 +68,12 @@ internal static class RunParts
 
     /// <summary>A piece of gear as a small board: its name, slot, level and school, its stats (at most <paramref name="lines"/> lines, then "and N more"), the deck line and item
     /// cards of the piece, and <paramref name="button"/> under them when there is one (Buy, Take). The words come from <see cref="GearText"/>.</summary>
-    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1, bool tip = false)
+    public static StickerBorder GearTile(Gear piece, ContentPack pack, ActionButton? button, int lines = 5, double width = 214, double text = 1, bool tip = false, Gear? against = null, string? caption = null)
     {
         var stack = new StackPanel();
         // [P4.2] The picture stands beside the name. The tiles of the bazaar and of a dungeon's prize (one or two lines, a button) have no height to spare, and a narrower name wraps to another line: their picture stands beside the button.
         bool compact = lines <= 2 && button is not null;
+        if (caption is not null) stack.Children.Add(PageParts.Text(caption, 14 * text, Palette.Gold, 3, bold: true));
         var name = PageParts.Text(tip ? GearTipLayout.TipName(piece.Name) : piece.Name, 16 * text, Palette.Paper, 1, bold: true).With(t => t.TextWrapping = TextWrapping.Wrap);
         if (compact) stack.Children.Add(name);
         else
@@ -84,10 +86,11 @@ internal static class RunParts
         }
         string school = piece.SchoolOnly ? $"{Palette.SchoolName(piece.School)} only" : "any school";
         stack.Children.Add(PageParts.Text($"{(tip ? GearText.KindAndSlot(piece) : GearText.SlotName(piece.Slot))}, level {piece.Level}, {school}", 13 * text, PageParts.Quiet, 3));
-        var rows = GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").ToList();
-        if (GearText.DeckLine(piece) is { } deck) rows.Add(deck);
-        rows.AddRange(GearText.Cards(piece, pack).Select(c => $"Item card: {c}"));
-        foreach (string row in rows.Take(lines)) stack.Children.Add(PageParts.Text(row, 13 * text, Palette.Paper, 1).With(t => t.TextWrapping = TextWrapping.Wrap));
+        var rows = against is null ? GearText.Stats(piece).Select(s => ($"{s.Label} {s.Text}", Palette.Paper)).ToList()
+            : GearText.Against(against, piece).Select(l => (l.Text, l.Way > 0 ? PageParts.Good : l.Way < 0 ? PageParts.Bad : Palette.Paper)).ToList();
+        if ((against is null || piece.Slot != "deck") && GearText.DeckLine(piece) is { } deck) rows.Add((deck, Palette.Paper));
+        rows.AddRange(GearText.Cards(piece, pack).Select(c => ($"Item card: {c}", Palette.Paper)));
+        foreach (var (row, colour) in rows.Take(lines)) stack.Children.Add(PageParts.Text(row, 13 * text, colour, 1).With(t => t.TextWrapping = TextWrapping.Wrap));
         if (rows.Count > lines) stack.Children.Add(PageParts.Text($"and {rows.Count - lines} more", 12 * text, PageParts.Quiet, 1));
         if (button is not null)
         {
@@ -114,24 +117,73 @@ internal static class RunParts
     /// <summary>[U1] Shows all of a piece's words (every stat, the deck line, every item card: the tile cuts them at a few lines) while the mouse rests on <paramref name="on"/>. The words are
     /// the same <see cref="GearTile"/> lines, with no button. Its automation id is <c>GearTip_&lt;id&gt;</c>, so it is never taken for the tile on the page.
     /// <para>[item 5] The tip stands beside the item (on the right, else on the left: <see cref="GearTipLayout.Place"/>), so it is never over the pointer, and when it opens it is cut to the screen's
-    /// height with "and N more" (<see cref="FitGearTip"/>) and a long name ends in an ellipsis. A piece that fits (every one of the starter pack on a window of the game's size) says every word.</para></summary>
-    public static void GearTip(FrameworkElement on, Gear piece, ContentPack pack)
+    /// height with "and N more" (<see cref="FitGearTip"/>) and a long name ends in an ellipsis. A piece that fits (every one of the starter pack on a window of the game's size) says every word.</para>
+    /// <para>[user, playtest of 0.8.4.4] With <paramref name="worn"/> (<see cref="RunGear.WornFor"/>) the tip shows both pieces side by side for as long as Shift is held.</para></summary>
+    public static void GearTip(FrameworkElement on, Gear piece, ContentPack pack, Gear? worn = null)
     {
         var tip = new ToolTip
         {
-            Content = GearTipCard(piece, pack, double.PositiveInfinity), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), HasDropShadow = false,
+            Content = GearTipCard(piece, pack, double.PositiveInfinity, worn), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), HasDropShadow = false,
             Placement = System.Windows.Controls.Primitives.PlacementMode.Custom,
             CustomPopupPlacementCallback = (popup, target, _) => GearTipPlacement(on, popup, target),
         };
         on.ToolTip = tip;
-        on.ToolTipOpening += (_, _) => FitGearTip(on, tip, piece, pack);
+        on.ToolTipOpening += (_, _) => FitGearTip(on, tip, piece, pack, worn);
         ToolTipService.SetInitialShowDelay(on, 250);
         ToolTipService.SetShowDuration(on, int.MaxValue);
         ToolTipService.SetPlacement(on, System.Windows.Controls.Primitives.PlacementMode.Custom);
+        if (worn is null) return;
+        Window? listens = null;
+        void Shift(object sender, KeyEventArgs e) { if (tip.IsOpen && !e.IsRepeat && e.Key is (Key.LeftShift or Key.RightShift)) FitGearTip(on, tip, piece, pack, worn); }
+        tip.Opened += (_, _) =>
+        {
+            if ((listens = Window.GetWindow(on)) is null) return;
+            listens.PreviewKeyDown += Shift;
+            listens.PreviewKeyUp += Shift;
+        };
+        tip.Closed += (_, _) =>
+        {
+            if (listens is null) return;
+            listens.PreviewKeyDown -= Shift;
+            listens.PreviewKeyUp -= Shift;
+            listens = null;
+        };
+    }
+
+    /// <summary>Whether Shift is held, for a test; null = the keyboard.</summary>
+    internal static Func<bool>? ShiftDown { get; set; }
+
+    private static bool Shifted => ShiftDown?.Invoke() ?? (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+    /// <summary>The piece and the worn one side by side: what is better in green, what is worse in red. Both are cut at the same line when the screen is too low.</summary>
+    private static StackPanel GearPairCard(Gear piece, Gear worn, ContentPack pack, double maxHeight)
+    {
+        for (int lines = Math.Max(GearText.Against(worn, piece).Count + GearText.Cards(piece, pack).Count, GearTipLayout.RowCount(worn, pack)) + 1; ; lines--)
+        {
+            var both = new StackPanel { Orientation = Orientation.Horizontal };
+            var mine = GearTile(worn, pack, null, lines, width: 250, tip: true, caption: GearText.YouWear);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(mine, $"GearTipWorn_{worn.Id}");
+            var other = GearTile(piece, pack, null, lines, width: 250, tip: true, against: worn, caption: GearText.ThisOne);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(other, $"GearTip_{piece.Id}");
+            both.Children.Add(other);
+            both.Children.Add(mine);
+            if (lines <= 0 || double.IsInfinity(maxHeight)) return both;
+            both.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (both.DesiredSize.Height <= maxHeight) return both;
+        }
     }
 
     /// <summary>[item 5] The tip's board: every line of the piece, or as many as fit <paramref name="maxHeight"/> (the rest as "and N more"). The name is <see cref="GearTipLayout.TipName"/>.</summary>
-    internal static StickerBorder GearTipCard(Gear piece, ContentPack pack, double maxHeight)
+    internal static FrameworkElement GearTipCard(Gear piece, ContentPack pack, double maxHeight, Gear? worn = null)
+    {
+        if (worn is null) return GearOneCard(piece, pack, maxHeight);
+        if (Shifted) return GearPairCard(piece, worn, pack, maxHeight);
+        var card = GearOneCard(piece, pack, maxHeight - 19 * Theme.TextScale);
+        ((StackPanel)card.Child).Children.Add(PageParts.Text(GearText.HoldShift, 13, Palette.Gold, 0).With(t => t.Margin = new Thickness(0, 3, 0, 0)));
+        return card;
+    }
+
+    private static StickerBorder GearOneCard(Gear piece, ContentPack pack, double maxHeight)
     {
         int rows = GearTipLayout.RowCount(piece, pack);
         // The cards the piece gives, drawn under its words where there is room for them (playtest of 0.8.4.4: a name alone says nothing). The words come first.
@@ -160,8 +212,8 @@ internal static class RunParts
     }
 
     /// <summary>[item 5] What the tip says when it opens: the piece cut (with "and N more") to the room the window and screen leave.</summary>
-    internal static void FitGearTip(FrameworkElement on, ToolTip tip, Gear piece, ContentPack pack) =>
-        tip.Content = GearTipCard(piece, pack, GearTipLayout.MaxHeight(GearTipBounds(on).Height));
+    internal static void FitGearTip(FrameworkElement on, ToolTip tip, Gear piece, ContentPack pack, Gear? worn = null) =>
+        tip.Content = GearTipCard(piece, pack, GearTipLayout.MaxHeight(GearTipBounds(on).Height), worn);
 
     /// <summary>[item 5] The room a tip may use, in the screen's device-independent units: the window <paramref name="on"/> is in, cut to the screen (the whole screen when it is in no window).</summary>
     internal static Rect GearTipBounds(FrameworkElement on)

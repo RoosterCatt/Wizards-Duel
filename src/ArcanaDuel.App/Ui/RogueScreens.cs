@@ -25,7 +25,7 @@ internal sealed class RogueBoardPage : Grid
     /// <summary>What draws the party list of this page again from a newer view; null = the page has none that can change by itself.</summary>
     internal Action<RogueView>? ShowParty { get; init; }
 
-    public RogueBoardPage(string title, string lead, UIElement left, UIElement right, UIElement? actions = null, Action? escape = null, Action? back = null)
+    public RogueBoardPage(string title, string lead, UIElement left, UIElement right, UIElement? actions = null, Action? escape = null, Action? back = null, UIElement? top = null)
     {
         (Title, Lead) = (title, lead);
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -41,6 +41,7 @@ internal sealed class RogueBoardPage : Grid
         words.Children.Add(RunParts.Words(lead, 18, PageParts.Quiet, 10));
         DockPanel.SetDock(words, Dock.Top);
         dock.Children.Add(words);
+        if (top is not null) words.Children.Add(top);          // what stays in sight while the board is scrolled
         if (actions is not null)
         {
             DockPanel.SetDock(actions, Dock.Bottom);
@@ -61,8 +62,8 @@ internal sealed class CoopNodeState
 {
     internal HashSet<string> Taken { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>[F2/V5, F3/G2] The tab of the bazaar on show ("Gear", "School", "Universal" or "Other"): the page's own choice, kept across its redraws, never sent. Solo's bazaar opens on Gear too.</summary>
-    internal string Tab { get; set; } = "Gear";
+    /// <summary>The place of the bazaar on show: the page's own choice, kept across its redraws, never sent.</summary>
+    internal BazaarTab Tab { get; } = new();
 
     /// <summary>[F3/G19] The page's Equip tick as the wizard touched it (null = not touched, so it follows <see cref="EquipDefault"/>). On: a take of a chest or dungeon piece is sent as <see cref="Lobby.TakeGearEquipped"/>, off: <see cref="Lobby.TakeGear"/>.</summary>
     internal bool? EquipTouched { get; set; }
@@ -506,19 +507,10 @@ internal static class RogueScreens
         return panel;
     }
 
-    /// <summary>[F3/G6, G7, G8] The sell side of a bazaar, as solo's right-hand board: Edit deck (the window opens the deck editor and sends the edited deck), the four tabs of the sell list
-    /// (<see cref="RunEventPage.SellTabs"/>, task 7.1; every sale is a call on the lobby; the bazaar is the only place a party run sells gear, ruling F-q15), and the combine board.</summary>
-    private static StackPanel SellPanel(RogueView view, ContentPack pack, Lobby lobby, CoopNodeState ui, Action? editDeck)
+    /// <summary>[F3/G6] The sell list of a bazaar (<see cref="RunEventPage.SellTabs"/>, task 7.1): every sale is a call on the lobby.</summary>
+    private static ContentControl SellPanel(RogueView view, ContentPack pack, Lobby lobby, CoopNodeState ui)
     {
         var run = view.Me;
-        var sell = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-        sell.Children.Add(RunEventPage.StashPanel(run, view.StashedBefore, lobby.PutInStash, lobby.TakeBackStash));
-        var edit = PageParts.Button("Edit deck", "BazaarEditDeck", () => editDeck?.Invoke());
-        edit.FontSize = 15;
-        edit.Padding = new Thickness(10, 3, 10, 4);
-        edit.HorizontalAlignment = HorizontalAlignment.Left;
-        sell.Children.Add(edit);
-        sell.Children.Add(RunParts.Words("Selling a card that is in your deck takes it out of the deck.", 14, PageParts.Quiet, 6));
         var tabs = new ContentControl { Focusable = false };
         bool Yes(string question) => Sketch.Ask(Window.GetWindow(tabs), "Sell", question, "Sell", "Keep it");
         void Draw() => tabs.Content = RunEventPage.SellTabs(run, pack, ui.SellTab, tab => { ui.SellTab = tab; Draw(); },
@@ -530,11 +522,7 @@ internal static class RogueScreens
             piece => lobby.SellGear(piece.Id),
             piece => { if (Yes(SellList.WornQuestion(piece))) lobby.SellWorn(piece.Id, ui.Equip); });
         Draw();
-        sell.Children.Add(tabs);
-        var combine = CombinePanel(view, pack, lobby, ui);
-        combine.Margin = new Thickness(0, 10, 0, 0);
-        sell.Children.Add(combine);
-        return sell;
+        return tabs;
     }
 
     /// <summary>One choice of the fire as a board (solo's own look): its name, what it does in words and, when Play can say it, the numbers, and its button under them.</summary>
@@ -640,14 +628,14 @@ internal static class RogueScreens
         string lead;
         bool iAmDone = view.Done.Contains(myId);
         ActionButton? take = null;            // [task 7.9] a dungeon's "Take the prize", in the place of Move on until it is taken
+        UIElement? top = null;                // the bazaar's boards, which do not scroll away
+        RogueBoardPage? page = null;
         var levelUps = RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn;
         switch (kind)
         {
             case EventKind.Bazaar when view.Shop is { } shop:
                 lead = $"Shop on your own gold ({view.Me.Gold}). Each wizard has their own shelves.";
-                stack.Children.Add(RunParts.Words(view.Said, 17, PageParts.Quiet, 4).With(t => AutomationProperties.SetAutomationId(t, "BazaarNote")));          // [task 7.8] what the last deal here was
-                // [F2/V5] With the host's pool the stock comes as three spell lists (the wizard's school, Universal, other schools), shown as tabs as the solo bazaar shows them; with none it is one list.
-                // [F3/G2] The Gear tab is the first of them, as in solo. The tab on show is only the page's own (it changes nothing in the run, so it does not travel); every tab is built and the others are hidden, so a switch needs no redraw.
+                // The same places as alone (BazaarTab). The one on show is only the page's own: it changes nothing in the run, so it does not travel.
                 // [F3/G4] A spell tile's Buy is wired to its OWN tab and place in the list (Lobby.BuySpell(tab, index)), so a card on two tabs at two prices charges the one clicked; the same words are its HelpText.
                 ActionButton BuyCard(BazaarOffer offer, string tab, int index, out StackPanel column)
                 {
@@ -685,7 +673,7 @@ internal static class RogueScreens
                     buy.Padding = new Thickness(14, 3, 14, 4);
                     buy.SetReason(view.Me.Gold >= price ? null : $"It costs {price} gold.");
                     var tile = RunParts.GearTile(piece, pack, buy, lines: 1, width: width);
-                    RunParts.GearTip(tile, piece, pack);
+                    RunParts.GearTip(tile, piece, pack, RunGear.WornFor(view.Me, pack, piece));
                     if (was is not int full) return tile;
                     var column = new StackPanel { Width = width + 8 };
                     column.Children.Add(tile);
@@ -703,7 +691,7 @@ internal static class RogueScreens
                         if (ids.Count == 0) continue;
                         var row = new WrapPanel();
                         AutomationProperties.SetAutomationId(row, name);
-                        foreach (var id in ids) row.Children.Add(GearOffer(id, PriceOf(id), 205));
+                        foreach (var id in ids) row.Children.Add(GearOffer(id, PriceOf(id), 196));
                         gear.Children.Add(row);
                     }
                     if (shop.GearDiscount.Count > 0)
@@ -711,63 +699,50 @@ internal static class RogueScreens
                         gear.Children.Add(PageParts.Text("Discount", 17, Palette.Paper, 0, bold: true).With(t => { t.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(t, "BazaarDiscountHead"); }));
                         var sale = new WrapPanel();
                         AutomationProperties.SetAutomationId(sale, "BazaarGearDiscount");
-                        foreach (var one in shop.GearDiscount) sale.Children.Add(GearOffer(one.Id, one.Price, 170, RunGear.Price(pack.GearById(one.Id))));
+                        foreach (var one in shop.GearDiscount) sale.Children.Add(GearOffer(one.Id, one.Price, 196, RunGear.Price(pack.GearById(one.Id))));
                         gear.Children.Add(sale);
                     }
                     if (shop.GearOffers.Count == 0) gear.Children.Add(PageParts.Text("No gear on the shelves.", 16, PageParts.Quiet, 0));
                     return gear;
                 }
-                if (shop.SchoolSpells.Count + shop.UniversalSpells.Count + shop.OtherSpells.Count > 0)
+                ui.Tab.See(shop);
+                var boards = new ContentControl { Focusable = false };
+                void Fill()
                 {
-                    var tabsOn = new (string Name, string Label, UIElement Shelf)[]
+                    boards.Content = BazaarParts.Tabs(ui.Tab, stash: true, name => { if (ui.Tab.Choose(name)) { page?.Scroll.ScrollToTop(); Fill(); } });
+                    stack.Children.Clear();
+                    switch (ui.Tab.Place)
                     {
-                        ("Gear", "Gear", GearShelf()),
-                        ("School", "Your school", Shelf(shop.SchoolSpells, "School", "school")),
-                        ("Universal", "Universal", Shelf(shop.UniversalSpells, "Universal", "universal")),
-                        ("Other", "Other schools", Shelf(shop.OtherSpells, "Other", "other")),
-                    };
-                    var tabRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-                    var tabs = new List<ActionButton>();
-                    void Show(string name)
-                    {
-                        ui.Tab = name;
-                        for (int i = 0; i < tabsOn.Length; i++)
-                        {
-                            tabsOn[i].Shelf.Visibility = tabsOn[i].Name == name ? Visibility.Visible : Visibility.Collapsed;
-                            tabs[i].Picked = tabsOn[i].Name == name;
-                        }
+                        case BazaarPlace.Cards:
+                            stack.Children.Add(!ui.Tab.HasLists ? Shelf(shop.Spells, "Flat", "flat") : ui.Tab.List switch
+                            {
+                                "Universal" => Shelf(shop.UniversalSpells, "Universal", "universal"),
+                                "Other" => Shelf(shop.OtherSpells, "Other", "other"),
+                                _ => Shelf(shop.SchoolSpells, "School", "school"),
+                            });
+                            stack.Children.Add(PageParts.Button("Edit deck", "BazaarEditDeck", () => editDeck?.Invoke()).With(b => { b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 10, 0, 0); }));
+                            stack.Children.Add(CombinePanel(view, pack, lobby, ui).With(c => c.Margin = new Thickness(0, 10, 0, 0)));
+                            break;
+                        case BazaarPlace.Potions: stack.Children.Add(BazaarParts.Potions(view.Me, lobby.FillBottle)); break;
+                        case BazaarPlace.Sell: stack.Children.Add(SellPanel(view, pack, lobby, ui)); break;
+                        case BazaarPlace.Stash: stack.Children.Add(RunEventPage.StashPanel(view.Me, view.StashedBefore, lobby.PutInStash, lobby.TakeBackStash)); break;
+                        default: stack.Children.Add(GearShelf()); break;
                     }
-                    foreach (var l in tabsOn)
-                    {
-                        string name = l.Name;
-                        var tab = PageParts.Button(l.Label, $"BazaarTab_{name}", () => Show(name));
-                        tab.FontSize = 17;
-                        tab.Padding = new Thickness(14, 4, 14, 5);
-                        tab.Margin = new Thickness(0, 0, 8, 0);
-                        tabs.Add(tab);
-                        tabRow.Children.Add(tab);
-                    }
-                    stack.Children.Add(tabRow);
-                    foreach (var l in tabsOn) stack.Children.Add(l.Shelf);
-                    Show(tabsOn.Any(t => t.Name == ui.Tab) ? ui.Tab : "Gear");
                 }
-                else
-                {
-                    // No pool: today's single spell list, then the gear under it (as solo's flat page).
-                    stack.Children.Add(PageParts.Text("Spells", 19, Palette.Paper, 0, bold: true));
-                    stack.Children.Add(Shelf(shop.Spells, "Flat", "flat"));
-                    stack.Children.Add(PageParts.Text("Gear", 19, Palette.Paper, 0, bold: true).With(t => t.Margin = new Thickness(0, 6, 0, 0)));
-                    stack.Children.Add(GearShelf());
-                }
-                // [F3/G5] A bottle of the purple potion filled for gold (as often as there are empty ones), and the reroll, whose price is Play's for the count the VIEW carries (the page counts nothing).
-                var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-                actions.Children.Add(PageParts.Button(RunWords.FillButton(RunPotion.FillPrice(view.Me.Level)), "BazaarFill", () => lobby.FillBottle()).With(b => { b.Margin = new Thickness(0, 0, 14, 0); b.SetReason(RunWords.WhyNotBuy(view.Me)); }));
+                Fill();
+                // [F3/G5] The reroll, whose price is Play's for the count the VIEW carries (the page counts nothing).
                 int rerollPrice = Bazaar.RerollPrice(view.Rerolls);
                 var reroll = PageParts.Button($"Reroll the shelves ({rerollPrice} gold)", "RerollShelves", () => lobby.RerollShop());
                 reroll.SetReason(view.Me.Gold >= rerollPrice ? null : $"A reroll costs {rerollPrice} gold and you have {view.Me.Gold}.");
-                actions.Children.Add(reroll);
-                stack.Children.Add(actions);
-                stack.Children.Add(SellPanel(view, pack, lobby, ui, editDeck));
+                reroll.VerticalAlignment = VerticalAlignment.Top;
+                DockPanel.SetDock(reroll, Dock.Right);
+                var line = new DockPanel();
+                line.Children.Add(reroll);
+                line.Children.Add(boards);
+                var over = new StackPanel();
+                over.Children.Add(RunParts.Words(view.Said, 17, PageParts.Quiet, 4).With(t => AutomationProperties.SetAutomationId(t, "BazaarNote")));          // [task 7.8] what the last deal here was
+                over.Children.Add(line);
+                top = over;
                 break;
             case EventKind.Treasure when view.Chest is { } chest:
                 string gains = $"You gain {RunEvents.ChestXp(view.Node!.Level)} XP.{RunWords.ChestReach(chest.Step, levelUps)}";
@@ -777,7 +752,7 @@ internal static class RogueScreens
                 {
                     var piece = pack.GearById(id);
                     var tile = RunParts.GearTile(piece, pack, TakeButton(id, chest.GearPicks, ui, lobby, marks), lines: 5, width: 215);
-                    RunParts.GearTip(tile, piece, pack);                       // [F2/V8] every stat while the mouse rests on the tile, as the solo chest does
+                    RunParts.GearTip(tile, piece, pack, RunGear.WornFor(view.Me, pack, piece));                       // [F2/V8] every stat while the mouse rests on the tile, as the solo chest does
                     tiles.Children.Add(tile);
                 }
                 if (chest.GearPicks.Count > 0) stack.Children.Add(EquipBox(ui));
@@ -819,7 +794,7 @@ internal static class RogueScreens
                     {
                         var piece = pack.GearById(id);
                         var tile = RunParts.GearTile(piece, pack, TakeButton(id, list, ui, lobby, marks), lines: 2, width: 215);
-                        RunParts.GearTip(tile, piece, pack);
+                        RunParts.GearTip(tile, piece, pack, RunGear.WornFor(view.Me, pack, piece));
                         row.Children.Add(tile);
                     }
                     stack.Children.Add(row);
@@ -887,7 +862,7 @@ internal static class RogueScreens
             missing.Visibility = missing.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         SayMissing(view);
-        var page = new RogueBoardPage(title, lead, left, stack, foot)
+        page = new RogueBoardPage(title, lead, left, stack, foot, top: top)
         {
             ShowParty = newer => { party.Child = Party(newer, myId, 292); SayMissing(newer); },
         };

@@ -128,6 +128,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         Assert.Contains($"{card.Name} x1", Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text));       // N-bazaar item 3: a card that is only in the deck IS listed now, with how many are in the deck
 
         // The deck is reachable from the bazaar: the Edit deck button opens the deck editor, over the page's own run (its gold after arriving, not the saved run's).
+        page.ChooseBazaarTab("Cards");
         Click(page, "BazaarEditDeck");
         var editor = Page<DeckEditor>(window);
         Assert.Equal(page.Run.Gold, window.CurrentRun!.Gold);
@@ -176,6 +177,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         int gold = page.Run.Gold;
         Assert.Equal(before - offer.Price, gold);
         var shelves = page.Stock;                                                               // what is left on the shelves after the buy
+        page.ChooseBazaarTab("Cards");
         Click(page, "BazaarEditDeck");
         var editor = Page<DeckEditor>(window);
         Assert.Equal(gold, window.CurrentRun!.Gold);                                            // the editor works on the page's run: the buy is not lost
@@ -204,6 +206,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         page.ChooseSellTab(SellTab.MainDeck);
         Sta.Layout(page, 1280, 720);
         Assert.False(Has(page, $"BazaarSell_{card.Id}"));                                       // CONTROL: the last card of the deck, not for sale
+        page.ChooseBazaarTab("Cards");
         Click(page, "BazaarEditDeck");
         Assert.Equal(1, asked);                                                                 // the button asks the window; it does not change the run itself
         Assert.Equal(1, DeckRules.Copies(page.Run.Deck!, card.Id, false));
@@ -255,6 +258,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         Sta.Layout(page, 1280, 720);
         Assert.True(Has(page, $"BazaarSell_{id}"));                                             // N-bazaar item 3: a start card in the deck IS listed now (asks before it is sold out of the deck)
 
+        page.ChooseBazaarTab("Cards");
         Click(page, "BazaarEditDeck");
         var editor = Page<DeckEditor>(window);
         TapCard(editor, id, MouseButton.Right);

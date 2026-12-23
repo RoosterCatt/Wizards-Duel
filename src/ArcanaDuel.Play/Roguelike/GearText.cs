@@ -26,12 +26,18 @@ public sealed record GearChange(string Label, double Before, double After, bool 
     public string AfterText => GearText.Plain(After, Percent);
 }
 
+/// <summary>One line of the comparison with the worn piece: its words and the way it goes (1 better, -1 worse, 0 the same).</summary>
+public sealed record GearLine(string Text, int Way);
+
 /// <summary>
 /// The words of gear for the screens of both games (C7, W4): a piece's stats as lines, and what changes when a piece replaces the one worn in its slot. It decides nothing
 /// and adds no number: every value is one the piece holds, a percent only shown as a whole percent.
 /// </summary>
 public static class GearText
 {
+    /// <summary>What a tip says of the comparison with the worn piece.</summary>
+    public const string HoldShift = "Hold Shift to compare it with what you wear", YouWear = "You wear", ThisOne = "This one";
+
     /// <summary>"Hat", "Wand": the slot as a word.</summary>
     public static string SlotName(string slot) => string.IsNullOrEmpty(slot) ? slot : char.ToUpperInvariant(slot[0]) + slot[1..];
 
@@ -100,6 +106,26 @@ public static class GearText
     public static IReadOnlyList<GearChange> Compare(Gear? worn, Gear piece)
     {
         ArgumentNullException.ThrowIfNull(piece);
+        return Changes(worn, piece).Where(c => c.Delta != 0).ToArray();
+    }
+
+    /// <summary>[user, playtest of 0.8.4.4: Shift] The lines of <paramref name="piece"/> beside the worn one: every stat either has, with what it changes; for a deck piece also what it holds.</summary>
+    public static IReadOnlyList<GearLine> Against(Gear worn, Gear piece)
+    {
+        ArgumentNullException.ThrowIfNull(worn);
+        ArgumentNullException.ThrowIfNull(piece);
+        GearLine Line(GearChange c, string now) => new($"{c.Label} {now}{(c.Delta == 0 ? "" : $" ({c.Text})")}", Math.Sign(c.Delta));
+        var lines = Changes(worn, piece).Select(c => Line(c, c.After == 0 ? "none" : Signed(c.After, c.Percent))).ToList();
+        if (piece.Slot != "deck") return lines;
+        var (before, after) = (RunGear.DeckLimitsOf(new[] { worn }), RunGear.DeckLimitsOf(new[] { piece }));
+        foreach (var (label, b, a) in new[] { ("Cards in the deck", before.Cards, after.Cards), ("Copies of one card", before.Copies, after.Copies),
+                     ("Copies of a card of its school", before.SchoolCopies, after.SchoolCopies), ("Treasure cards", before.Treasure, after.Treasure) })
+            lines.Add(Line(new GearChange(label, b, a, false), Plain(a, false)));
+        return lines;
+    }
+
+    private static List<GearChange> Changes(Gear? worn, Gear piece)
+    {
         var before = (worn is null ? Array.Empty<GearStat>() : Stats(worn)).ToDictionary(s => s.Key);
         var after = Stats(piece).ToDictionary(s => s.Key);
         var keys = after.Keys.Concat(before.Keys).Distinct().OrderBy(Rank).ThenBy(k => k, StringComparer.Ordinal).ToArray();
@@ -108,8 +134,7 @@ public static class GearText
         {
             var (b, a) = (before.GetValueOrDefault(key), after.GetValueOrDefault(key));
             var shape = a ?? b!;
-            var change = new GearChange(shape.Label, b?.Value ?? 0, a?.Value ?? 0, shape.Percent);
-            if (change.Delta != 0) changes.Add(change);
+            changes.Add(new GearChange(shape.Label, b?.Value ?? 0, a?.Value ?? 0, shape.Percent));
         }
         return changes;
     }

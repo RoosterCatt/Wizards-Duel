@@ -219,7 +219,7 @@ internal sealed unsafe class X11Window : IGameWindow
                         ev.x, ev.y, Button: button));
                     break;
                 case X11.MotionNotify:
-                    into.Add(new WindowEvent(WindowEventKind.MouseMove, ev.x, ev.y));
+                    into.Add(new WindowEvent(WindowEventKind.MouseMove, ev.x, ev.y, Shift: (ev.state & 1) != 0));
                     break;
             }
         }
@@ -260,6 +260,7 @@ internal sealed unsafe class X11Window : IGameWindow
         X11.XK_Down => Key.Down,
         X11.XK_Delete or X11.XK_KP_Delete => Key.Delete,
         X11.XK_Pause => Key.Pause,
+        X11.XK_Shift_L or X11.XK_Shift_R => Key.Shift,
         _ => Key.Other,
     };
 

@@ -61,6 +61,7 @@ internal static class RunShots
         page("run-map-backpack-gear-hat", new RunMapPage(geared, PlaySpeed.Normal, pack).With(m => { m.OpenBackpack(BackpackPopup.Tab.Gear); m.Popup!.Select(bag[0].Id); }));
         page("run-gear-figures", GearFigures());
         page("run-gear-kinds", GearKinds(pack));
+        page("run-gear-compare", GearCompare(pack));
         var deck = geared.Deck ?? DeckRules.Ready(pack, "fire", DuelFormat.PvE, geared.Level).First();
         page("run-deck-editor-gear", new DeckEditor(pack, deck, geared.Level, Runs.DeckPool(geared, deck), _ => { }, schoolLocked: true,
             gear: new DeckGear(() => RunGear.Limits(geared, pack), () => RunGear.ItemCardSources(geared, pack), (_, _) => { })));
@@ -76,6 +77,7 @@ internal static class RunShots
         page("run-event-chest", new RunEventPage(mid, At(EventKind.Treasure), pack));
         MapNode AtLevel50(EventKind kind) => At(kind) with { Level = geared.Level };       // the gear run's own level, so its pieces are level 50 ones
         page("run-event-bazaar-gear", new RunEventPage(geared, AtLevel50(EventKind.Bazaar), pack, stash: true));
+        foreach (var place in new[] { "Cards", "Potions", "Stash" }) page($"run-event-bazaar-{place.ToLowerInvariant()}", new RunEventPage(mid, At(EventKind.Bazaar), pack, stash: true).With(p => p.ChooseBazaarTab(place)));
         // Task 7.1: the four tabs of the sell list, a card in all three piles, and a tab with nothing in it.
         var sells = RogueShots.Selling(geared, pack);
         foreach (var tab in SellList.Tabs) page($"run-event-bazaar-sell-{tab.ToString().ToLowerInvariant()}", new RunEventPage(sells, AtLevel50(EventKind.Bazaar), pack).With(p => p.ChooseSellTab(tab)));
@@ -160,6 +162,26 @@ internal static class RunShots
         }
         return row;
     }
+
+    /// <summary>A deck and a hat as their popups show them: resting on the piece, and with Shift held beside the worn one.</summary>
+    private static FrameworkElement GearCompare(ContentPack pack)
+    {
+        var all = new System.Windows.Controls.StackPanel { Background = Sketch.Felt };
+        foreach (var (piece, worn) in ComparedGear)
+        {
+            var row = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(20, 10, 0, 0) };
+            foreach (bool shift in new[] { false, true })
+            {
+                RunParts.ShiftDown = () => shift;
+                try { row.Children.Add(RunParts.GearTipCard(pack.GearById(piece), pack, 340, pack.GearById(worn)).With(c => (c.Margin, c.VerticalAlignment) = (new Thickness(0, 0, 60, 0), VerticalAlignment.Top))); }
+                finally { RunParts.ShiftDown = null; }
+            }
+            all.Children.Add(row);
+        }
+        return all;
+    }
+
+    internal static readonly (string Piece, string Worn)[] ComparedGear = { ("custom.gear.fire-hat-c-l50", "gear.grand-cinder-helm"), ("custom.gear.fire-deck-d-l50", "custom.gear.fire-deck-d-l30") };
 
     /// <summary>Every school's wizard in the hat, robe, boots and wand of its own school's gear, and one in the plain universal set, in a row (the looks of the gear data).</summary>
     private static FrameworkElement GearFigures()

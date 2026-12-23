@@ -31,29 +31,31 @@ internal static partial class RogueScreens
         return head;
     }
 
-    /// <summary>The bazaar of a co-op node: the bar of boards (potion, reroll, Edit deck), the tabs and shelves, then the sell and combine board.</summary>
-    private static void CoopBazaar(RogueView view, BazaarStock shop, Lobby lobby, ContentPack pack, CoopNodeState state, Action? redraw, Action? editDeck, StackPanel stack,
+    /// <summary>The bazaar of a co-op node: the place on show in <paramref name="stack"/>, and as its result what stays in sight above it (the last deal, the boards of the places, the reroll).</summary>
+    private static Element CoopBazaar(RogueView view, BazaarStock shop, Lobby lobby, ContentPack pack, CoopNodeState state, Action? redraw, Action? editDeck, StackPanel stack,
         Func<string, ActionButton, ActionButton> key, Func<bool> equip, Func<Element> tick)
     {
         var me = view.Me;
-        stack.Children.Add(RunParts.Words(view.Said, 17, PageParts.Quiet, 4));          // [task 7.8] what the last deal here was
-        var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-        // [user 2026-12-22] An empty bottle of the purple potion, filled for gold: as often as there are empty ones.
-        var fill = key("BazaarFill", PageParts.Button(RunWords.FillButton(RunPotion.FillPrice(me.Level)), lobby.FillBottle));
-        fill.Margin = new Thickness(0, 0, 10, 6);
-        fill.SetReason(RunWords.WhyNotBuy(me));
-        bar.Children.Add(fill);
+        void Keep(string id, ActionButton b) => key(id, b);
+        var top = new StackPanel();
+        top.Children.Add(RunParts.Words(view.Said, 17, PageParts.Quiet, 4));          // [task 7.8] what the last deal here was
         // [F3/G5] A reroll costs 20 gold more each time; the count is the view's own (Play counts the rerolls that really happened).
         int rerollPrice = Bazaar.RerollPrice(view.Rerolls);
         var reroll = key("RerollShelves", PageParts.Button($"Reroll the shelves ({rerollPrice} gold)", lobby.RerollShop));
-        reroll.Margin = new Thickness(0, 0, 10, 6);
         reroll.SetReason(me.Gold < rerollPrice ? $"A reroll costs {rerollPrice} gold and you have {me.Gold}." : null);
+        reroll.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(reroll, Dock.Right);
+        var bar = new DockPanel();
         bar.Children.Add(reroll);
-        // [F3/G7] The deck editor of the solo run, over this wizard's deck; the router sends the edited deck through Lobby.EditDeck when it is closed.
-        var edit = key("BazaarEditDeck", PageParts.Button("Edit deck", () => editDeck?.Invoke()));
-        edit.Margin = new Thickness(0, 0, 0, 6);
-        bar.Children.Add(edit);
-        stack.Children.Add(bar);
+        // The same places as alone. The one on show is only the page's own: it changes nothing in the run, so it does not travel.
+        state.Tab.See(shop);
+        bar.Children.Add(BazaarParts.Tabs(state.Tab, stash: true, name =>
+        {
+            if (!state.Tab.Choose(name)) return;
+            state.Page?.Scroll.ScrollToVerticalOffset(0);
+            redraw?.Invoke();
+        }, Keep));
+        top.Children.Add(bar);
 
         void Ask(string title, string question, string yes, Action<bool> answered)
         {
@@ -69,52 +71,40 @@ internal static partial class RogueScreens
             else lobby.BuyGearEquipped(id, sellOld: false);
         }
 
-        if (shop.SchoolSpells.Count + shop.UniversalSpells.Count + shop.OtherSpells.Count > 0)
+        switch (state.Tab.Place)
         {
-            // [F2/V5] A pool file made the stock: the shelves are tabs as in the solo bazaar. The tab is only what this screen shows (CoopNodeState.Tab); a reroll keeps it.
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            foreach (var (name, label) in CoopBazaarTabs)
-            {
-                string tabName = name;
-                var tab = key($"BazaarTab_{name}", PageParts.Button(label, () => { state.Tab = tabName; redraw?.Invoke(); }));
-                (tab.FontSize, tab.Padding, tab.Margin, tab.Picked) = (17, new Thickness(14, 4, 14, 5), new Thickness(0, 0, 8, 0), name == state.Tab);
-                tabs.Children.Add(tab);
-            }
-            stack.Children.Add(tabs);
-            switch (state.Tab)
-            {
-                case "School": stack.Children.Add(SpellShelf(me, shop.SchoolSpells, "school", lobby, state, key, 0.65)); break;
-                case "Universal": stack.Children.Add(SpellShelf(me, shop.UniversalSpells, "universal", lobby, state, key, 0.65)); break;
-                case "Other": stack.Children.Add(SpellShelf(me, shop.OtherSpells, "other", lobby, state, key, 0.65)); break;
-                default: stack.Children.Add(GearShelf(me, shop, Buy, pack, tick(), key)); break;
-            }
+            case BazaarPlace.Cards:
+                stack.Children.Add(!state.Tab.HasLists ? SpellShelf(me, shop.Spells, "flat", lobby, state, key, 0.65) : state.Tab.List switch
+                {
+                    "Universal" => SpellShelf(me, shop.UniversalSpells, "universal", lobby, state, key, 0.65),
+                    "Other" => SpellShelf(me, shop.OtherSpells, "other", lobby, state, key, 0.65),
+                    _ => SpellShelf(me, shop.SchoolSpells, "school", lobby, state, key, 0.65),
+                });
+                // [F3/G7] The deck editor of the solo run, over this wizard's deck; the router sends the edited deck through Lobby.EditDeck when it is closed.
+                var edit = key("BazaarEditDeck", PageParts.Button("Edit deck", () => editDeck?.Invoke()));
+                (edit.HorizontalAlignment, edit.Margin) = (HorizontalAlignment.Left, new Thickness(0, 10, 0, 0));
+                stack.Children.Add(edit);
+                var combine = CombineBoard(view, lobby, pack, state, redraw, key);
+                combine.Margin = new Thickness(0, 10, 0, 0);
+                stack.Children.Add(combine);
+                break;
+            case BazaarPlace.Potions: stack.Children.Add(BazaarParts.Potions(me, lobby.FillBottle, Keep)); break;
+            case BazaarPlace.Sell:
+                // [F3/G6] Cards are sold here and only here.
+                stack.Children.Add(RunEventPage.SellTabs(me, pack, state.SellTab, tab => { state.SellTab = tab; redraw?.Invoke(); },
+                    spell =>
+                    {
+                        var from = state.SellTab;
+                        if (SellList.AsksFirst(from)) Sale(SellList.Question(me, pack, spell), () => lobby.SellSpell(spell.Id, from));
+                        else lobby.SellSpell(spell.Id, from);
+                    },
+                    piece => lobby.SellGear(piece.Id),
+                    piece => Sale(SellList.WornQuestion(piece), () => lobby.SellWorn(piece.Id, equip())), Keep));
+                break;
+            case BazaarPlace.Stash: stack.Children.Add(RunEventPage.StashPanel(me, view.StashedBefore, lobby.PutInStash, lobby.TakeBackStash, Keep)); break;
+            default: stack.Children.Add(GearShelf(me, shop, Buy, pack, tick(), key)); break;
         }
-        else
-        {
-            // No pool file: today's single flat spell list, then the gear (two rows), as the solo bazaar's.
-            stack.Children.Add(CoopHead("Spells"));
-            stack.Children.Add(SpellShelf(me, shop.Spells, "flat", lobby, state, key, 0.65));
-            stack.Children.Add(CoopHead("Gear", top: 6));
-            stack.Children.Add(GearShelf(me, shop, Buy, pack, tick(), key));
-        }
-
-        // [F3/G6, G8] Selling and combining happen here and only here (ruling F-q15: the party backpack does not sell gear).
-        var sell = new StackPanel();
-        sell.Children.Add(RunEventPage.StashPanel(me, view.StashedBefore, lobby.PutInStash, lobby.TakeBackStash, (id, button) => key(id, button)));
-        sell.Children.Add(RunEventPage.SellTabs(me, pack, state.SellTab, tab => { state.SellTab = tab; redraw?.Invoke(); },
-            spell =>
-            {
-                var from = state.SellTab;
-                if (SellList.AsksFirst(from)) Sale(SellList.Question(me, pack, spell), () => lobby.SellSpell(spell.Id, from));
-                else lobby.SellSpell(spell.Id, from);
-            },
-            piece => lobby.SellGear(piece.Id),
-            piece => Sale(SellList.WornQuestion(piece), () => lobby.SellWorn(piece.Id, equip())), (id, button) => key(id, button)));
-        var combine = CombineBoard(view, lobby, pack, state, redraw, key);
-        combine.Margin = new Thickness(0, 8, 0, 0);
-        sell.Children.Add(combine);
-        var board = RunParts.Board(sell, new Thickness(0, 10, 0, 0));
-        stack.Children.Add(board);
+        return top;
     }
 
     /// <summary>Task 7.1: puts the open question of a deal over the page on show. A page drawn again (a friend bought something) asks it again, so it does not vanish unanswered.</summary>
@@ -154,8 +144,8 @@ internal static partial class RogueScreens
         var piece = pack.GearById(id);
         var buy = Small(key($"BuyGear_{id}", PageParts.Button($"Buy {price}", () => buyIt(id))));
         buy.SetReason(me.Gold >= price ? null : $"It costs {price} gold.");
-        var tile = RunParts.GearTile(piece, pack, buy, lines: 1, width: 205);
-        RunParts.GearTip(tile, piece, pack);
+        var tile = RunParts.GearTile(piece, pack, buy, lines: 1, width: 196);
+        RunParts.GearTip(tile, piece, pack, RunGear.WornFor(me, pack, piece));
         if (was is not int full) return tile;
         var column = new StackPanel();
         column.Children.Add(tile);

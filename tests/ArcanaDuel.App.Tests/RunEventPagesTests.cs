@@ -184,7 +184,7 @@ public sealed class RunEventPagesTests
     });
 
     [Fact]
-    public void ABazaarPage_ShowsTwoRowsOfFourPiecesOfGearBesideTheSpells_AndFillsTheWindow() => Quiet(() =>
+    public void ABazaarPage_ShowsTwoRowsOfFourPiecesOfGear_AndItsSpellsInTheirOwnPlace() => Quiet(() =>
     {
         // E4b (re-pinned from "the six pieces of gear"): the bazaar sells two rows of Bazaar.GearRowSlots (4) pieces, so 8 with no pool file (the discount list is empty without file rows).
         var run = Runs.New(7, "fire", 2, Pack) with { Gold = 900 };
@@ -197,10 +197,8 @@ public sealed class RunEventPagesTests
         Assert.Equal(2 * Bazaar.GearRowSlots, Tiles(page, "Gear_").Length);              // the gear is on the page, not only the cards
         Assert.Equal(Bazaar.GearRowSlots, RowTiles(page, "BazaarGearRow1").Length);       // one row on top ...
         Assert.Equal(Bazaar.GearRowSlots, RowTiles(page, "BazaarGearRow2").Length);       // ... and one under it
-        Assert.Equal(Bazaar.SpellSlots, Sta.Descendants(page).OfType<CardControl>().Count());
+        Assert.Empty(Sta.Descendants(page).OfType<CardControl>());                       // the cards have a place of their own
         foreach (string id in page.Stock.GearRow1) Assert.Contains(id, RowTiles(page, "BazaarGearRow1").Select(t => AutomationProperties.GetAutomationId(t)).Select(i => i["Gear_".Length..]));
-        Assert.Contains("Spells", Words(page));
-        Assert.Contains("Gear", Words(page));
         // CONTROL: a bought piece leaves the shelf and the page (one tile fewer; no tab was ever shown).
         string bought = page.Stock.GearRow1[0];
         int copies = page.Stock.Gear.Count(g => g == bought);
@@ -208,6 +206,10 @@ public sealed class RunEventPagesTests
         Sta.Layout(page, 1280, 720);
         Assert.Equal(2 * Bazaar.GearRowSlots - 1, Tiles(page, "Gear_").Length);
         Assert.Equal(copies - 1, Tiles(page, $"Gear_{bought}").Length);
+        page.ChooseBazaarTab("Cards");
+        Sta.Layout(page, 1280, 720);
+        Assert.Equal(Bazaar.SpellSlots, Sta.Descendants(page).OfType<CardControl>().Count());
+        Assert.Empty(Tiles(page, "Gear_"));
     });
 
     [Fact]

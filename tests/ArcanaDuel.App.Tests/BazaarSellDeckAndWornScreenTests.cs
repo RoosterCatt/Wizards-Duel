@@ -40,9 +40,10 @@ public sealed class BazaarSellDeckAndWornScreenTests
     private static void Click(FrameworkElement page, string id) { Sta.Layout(page, 1280, 720); Btn(page, id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
     private static IEnumerable<string> Words(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text);
 
-    private static RunEventPage Page(Run run, int level = 50)
+    private static RunEventPage Page(Run run, int level = 50, string place = "Sell")
     {
         var page = new RunEventPage(run, BazaarTabsScreenTests.At(level), Pack);
+        page.ChooseBazaarTab(place);
         Sta.Layout(page, 1280, 720);
         return page;
     }
@@ -203,7 +204,7 @@ public sealed class BazaarSellDeckAndWornScreenTests
         int price = stock.GearOffers.FirstOrDefault(o => o.Id == id)?.Price ?? RunGear.Price(Pack.GearById(id));
 
         // Yes: bought, worn, the old piece sold (its gold comes back), and the bag holds no leftover.
-        var page = Page(run);
+        var page = Page(run, place: "Gear");
         var asked = Answering(yes: true);
         Click(page, $"BazaarBuyGear_{id}");
         Assert.Equal(new[] { ask.Question }, asked);                                           // "You wear X. Sell it for N gold and wear Y?"
@@ -215,7 +216,7 @@ public sealed class BazaarSellDeckAndWornScreenTests
         Assert.DoesNotContain(id, page.Stock.Gear);                                            // off the shelves
 
         // No: today's buy. The new piece is worn and the old one goes to the bag; no gold back.
-        var pageNo = Page(run);
+        var pageNo = Page(run, place: "Gear");
         asked = Answering(yes: false);
         Click(pageNo, $"BazaarBuyGear_{id}");
         Assert.Single(asked);
@@ -225,7 +226,7 @@ public sealed class BazaarSellDeckAndWornScreenTests
         Assert.Equal(run.GearBag.Count + 1, pageNo.Run.GearBag.Count);
 
         // CONTROL: with the Equip tick off the buy replaces nothing, so no question is asked and the piece goes to the bag.
-        var pageOff = Page(run);
+        var pageOff = Page(run, place: "Gear");
         pageOff.EquipNewGear = false;
         asked = Answering(yes: true);
         Click(pageOff, $"BazaarBuyGear_{id}");

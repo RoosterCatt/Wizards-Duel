@@ -25,7 +25,7 @@ internal sealed class StartGearPage : Grid
             take.FontSize = 17;
             take.Padding = new Thickness(20, 4, 20, 5);
             var tile = RunParts.GearTile(piece, pack, take, lines: 9, width: 240, text: 1.2);
-            RunParts.GearTip(tile, piece, pack);
+            RunParts.GearTip(tile, piece, pack, RunGear.WornFor(run, pack, piece));
             tiles.Children.Add(tile);
         }
         RunParts.Rows(this, RunParts.Head(RunBankText.GearName, null),

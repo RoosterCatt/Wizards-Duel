@@ -267,16 +267,17 @@ internal static class RogueShots
         var deep = Runs.New(7, "fire", 2, pooled) with { Level = 25, Gold = 900 };
         var deepNode = new MapNode(40, 5, 2, EventKind.Bazaar, 25, Array.Empty<int>());
         var shopView = coop with { Me = deep, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(deep, deepNode, pooled) };
-        // Task 7.1: the sell list of the party bazaar, a tab at a time (the board stands scrolled down to it)
+        CoopNodeState Open(string place, SellTab tab = SellTab.Gear) { var ui = new CoopNodeState { SellTab = tab }; ui.Tab.Choose(place); return ui; }
+        foreach (var place in new[] { "Cards", "Potions", "Stash" })
+            yield return ($"rogue-coop-node-bazaar-{place.ToLowerInvariant()}", RogueScreens.CoopNode(shopView, 0, lobby, pooled, Open(place)));
+        // Task 7.1: the sell list of the party bazaar, a tab at a time
         var selling = Selling(geared with { Gold = 400 }, pack);
         foreach (var tab in SellList.Tabs)
         {
-            var open = RogueScreens.CoopNode(coop with { Me = selling, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(selling, node, pack) }, 0, lobby, pack, new CoopNodeState { SellTab = tab });
-            open.Scroll.ScrollToVerticalOffset(9999);
+            var open = RogueScreens.CoopNode(coop with { Me = selling, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(selling, node, pack) }, 0, lobby, pack, Open("Sell", tab));
             yield return ($"rogue-coop-node-bazaar-sell-{tab.ToString().ToLowerInvariant()}", open);
         }
         yield return ("rogue-coop-node-bazaar-gear", RogueScreens.CoopNode(shopView, 0, lobby, pooled));
-        yield return ("rogue-coop-node-bazaar-spells", RogueScreens.CoopNode(shopView, 0, lobby, pooled, new CoopNodeState { Tab = "Other" }));
         foreach (var (name, view, cards) in Rooms(coop, pooled))
             yield return ($"rogue-coop-{(view.Ahead is null ? "node-" : "")}{name}", view.Ahead is null ? RogueScreens.CoopNode(view, 0, lobby, cards, Remembered(view)) : RogueScreens.CoopFight(view, 0, lobby, cards));
         foreach (bool party in new[] { true, false })

@@ -222,7 +222,7 @@ public sealed class GearHoverScreenTests
         var piece = Pack.Gear.First(g => g.ItemCards.Count == 2);
         static (StickerBorder Tip, CardControl[] Cards) Of(Gear g, double most)
         {
-            var tip = RunParts.GearTipCard(g, Pack, most);
+            var tip = (StickerBorder)RunParts.GearTipCard(g, Pack, most);
             Sta.Layout(tip, 300, 900);
             return (tip, Sta.Descendants(tip).OfType<CardControl>().ToArray());
         }

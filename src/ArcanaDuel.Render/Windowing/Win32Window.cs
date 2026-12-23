@@ -109,7 +109,7 @@ internal sealed unsafe class Win32Window : IGameWindow
                 _pending.Add(new WindowEvent(WindowEventKind.MouseWheel, point.x, point.y, Wheel: WheelNotches(wParam)));
                 return 0;
             case Win32.WM_MOUSEMOVE:
-                _pending.Add(new WindowEvent(WindowEventKind.MouseMove, lo, hi));
+                _pending.Add(new WindowEvent(WindowEventKind.MouseMove, lo, hi, Shift: (wParam & 0x4) != 0));
                 return 0;
             case Win32.WM_LBUTTONDOWN: _pending.Add(new WindowEvent(WindowEventKind.MouseDown, lo, hi, Button: MouseButton.Left)); return 0;
             case Win32.WM_LBUTTONUP: _pending.Add(new WindowEvent(WindowEventKind.MouseUp, lo, hi, Button: MouseButton.Left)); return 0;
@@ -145,6 +145,7 @@ internal sealed unsafe class Win32Window : IGameWindow
         0x28 => Key.Down,
         0x2E => Key.Delete,      // VK_DELETE
         0x13 => Key.Pause,       // VK_PAUSE
+        0x10 => Key.Shift,       // VK_SHIFT, both
         _ => Key.Other,
     };
 

@@ -62,6 +62,14 @@ public sealed class CombineGlTests
 
     private static void Press(RunEventPage page, string id) => page.Button(id)!.OnKeyDown(new KeyEventArgs(Key.Enter));
 
+    /// <summary>A bazaar with its cards on show, where the combine board is, or a campfire.</summary>
+    private static RunEventPage Open(RogueRun run, MapNode node)
+    {
+        var page = new RunEventPage(run, node, Pack);
+        if (node.Kind == EventKind.Bazaar) page.ChooseBazaarTab("Cards");
+        return page;
+    }
+
     private static int Owned(RogueRun r, string id) => r.Collection.GetValueOrDefault(id);
 
     [Fact]
@@ -79,7 +87,7 @@ public sealed class CombineGlTests
     [InlineData(EventKind.Campfire)]
     public void TheCombineLines_AreOnThePage_ForAnAWithThreeCopies_OneForEachVersionThePackHas(EventKind kind) => Quiet(() =>
     {
-        var page = new RunEventPage(Owner(A, 3), At(kind), Pack);
+        var page = Open(Owner(A, 3), At(kind));
         Mount(page);
         var ids = Ids(page);
         Assert.Contains($"Combine_{B}", ids);
@@ -97,7 +105,7 @@ public sealed class CombineGlTests
     {
         foreach (var run in new[] { Owner(A, 2), Owner(B, 3), Owner(C, 9), Owner(A, 0) with { Collection = new Dictionary<string, int>() } })
         {
-            var page = new RunEventPage(run, At(kind), Pack);
+            var page = Open(run, At(kind));
             Mount(page);
             Assert.Empty(Ids(page));                                              // no line, no destination button: nothing to combine
             var words = Words(page);
@@ -106,7 +114,7 @@ public sealed class CombineGlTests
             Assert.Contains(NoCopiesLine, words);                                 // ... and says why it is empty
         }
         // CONTROL: the third copy of the A brings the lines back on the very same page kind, and the "no copies" line goes.
-        var yes = new RunEventPage(Owner(A, 3), At(kind), Pack);
+        var yes = Open(Owner(A, 3), At(kind));
         Mount(yes);
         Assert.NotEmpty(Ids(yes));
         Assert.Contains(ExplainLine, Words(yes));
@@ -118,7 +126,7 @@ public sealed class CombineGlTests
     [InlineData(EventKind.Campfire)]
     public void EveryCombineLine_ShowsTheResultingUpgradeCardOnHover_AsTheSellRowsDo(EventKind kind) => Quiet(() =>
     {
-        var page = new RunEventPage(Owner(A, 3), At(kind), Pack);
+        var page = Open(Owner(A, 3), At(kind));
         var host = Mount(page);
         var letters = new List<string?>();
         foreach (var id in new[] { B, C })
@@ -141,7 +149,7 @@ public sealed class CombineGlTests
     public void ABazaarCombine_UsesUpThreeAndGivesTheChosenUpgrade_FreeAndOnTheRunTheNodeEndsWith() => Quiet(() =>
     {
         var run = Owner(A, 4);                                                    // one more than needed stays
-        var page = new RunEventPage(run, At(EventKind.Bazaar), Pack);
+        var page = Open(run, At(EventKind.Bazaar));
         Mount(page);
         Press(page, "CombineDest_Collection");
         Mount(page);
@@ -185,7 +193,7 @@ public sealed class CombineGlTests
     [Fact]
     public void TheDestinationButtons_SendTheUpgradeToTheTreasurePile() => Quiet(() =>
     {
-        var page = new RunEventPage(Owner(A, 3), At(EventKind.Bazaar), Pack);
+        var page = Open(Owner(A, 3), At(EventKind.Bazaar));
         Mount(page);
         Press(page, "CombineDest_Treasure");
         Assert.Equal(CardDestination.Treasure, page.CombineDestination);

@@ -55,9 +55,10 @@ public sealed class BazaarSellDeckAndWornGlTests
 
     private static void Press(RunEventPage page, string id) => page.Button(id)!.OnKeyDown(new KeyEventArgs(Key.Enter));
 
-    private static RunEventPage Page(RogueRun run, int level = 50)
+    private static RunEventPage Page(RogueRun run, int level = 50, string place = "Sell")
     {
         var page = new RunEventPage(run, BazaarTabsGlTests.At(level), Pack);
+        page.ChooseBazaarTab(place);
         Mount(page);
         return page;
     }
@@ -214,7 +215,7 @@ public sealed class BazaarSellDeckAndWornGlTests
         var ask = Bazaar.WouldReplace(run, stock, Pack, id, equip: true)!;
         int price = stock.GearOffers.FirstOrDefault(o => o.Id == id)?.Price ?? RunGear.Price(Pack.GearById(id));
 
-        var page = Page(run);
+        var page = Page(run, place: "Gear");
         var asked = Answering(yes: true);
         Press(page, $"BazaarBuyGear_{id}");
         Assert.Equal(new[] { ask.Question }, asked);
@@ -225,7 +226,7 @@ public sealed class BazaarSellDeckAndWornGlTests
         Assert.Equal(run.GearBag.Count, page.Run.GearBag.Count);
         Assert.DoesNotContain(id, page.Stock.Gear);
 
-        var pageNo = Page(run);
+        var pageNo = Page(run, place: "Gear");
         asked = Answering(yes: false);
         Press(pageNo, $"BazaarBuyGear_{id}");
         Assert.Single(asked);
@@ -234,7 +235,7 @@ public sealed class BazaarSellDeckAndWornGlTests
         Assert.Contains(ask.Old.Id, pageNo.Run.GearBag);                                        // CONTROL: this is what the Yes path sells
         Assert.Equal(run.GearBag.Count + 1, pageNo.Run.GearBag.Count);
 
-        var pageOff = Page(run);
+        var pageOff = Page(run, place: "Gear");
         pageOff.EquipNewGear = false;
         asked = Answering(yes: true);
         Press(pageOff, $"BazaarBuyGear_{id}");

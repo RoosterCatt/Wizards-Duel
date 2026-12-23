@@ -99,6 +99,7 @@ public sealed partial class RogueMultiplayerScreenTests
             typeof(MainWindow).GetMethod("MultiEnterNode", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .Invoke(guest, new object[] { mine.Map.Nodes.First(n => n.Row == 1) with { Kind = EventKind.Bazaar } });
             int gold = mine.Gold;
+            Press(guest, "BazaarTab_Stash");
             Press(guest, "StashPut_50");
             Page<RunEventPage>(guest).Leave();
             Assert.True(Sta.Pump(() => guest.Content is RunMapPage, Wait), guest.Content.GetType().Name);
