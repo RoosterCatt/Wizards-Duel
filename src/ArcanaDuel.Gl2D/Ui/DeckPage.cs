@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -158,17 +160,19 @@ public sealed class DeckPage : ScreenPage
         var board = Sketch.Board(on, false);
         var words = new StackPanel();
         // With the larger text, as many rows as before fit at 720.
-        var name = new ShadowedText(deck.Name, 16 * PageParts.TextScale, true, GlTheme.Brush(on ? Sketch.Letters : Sketch.LettersDim), GlTheme.Brush(Sketch.LetterEdge), 1.6, 290);
-        words.Children.Add(new Trimmed(name, deck.Name, 16 * PageParts.TextScale, true, text => name.Text = text));
+        var name = new ShadowedText(deck.Name, NameSize, true, GlTheme.Brush(on ? Sketch.Letters : Sketch.LettersDim), GlTheme.Brush(Sketch.LetterEdge), 1.6, 290);
+        words.Children.Add(new Trimmed(name, deck.Name, NameSize, true, text => name.Text = text));
         words.Children.Add(PageParts.Text(Size(deck), 12.5, on ? "#fff6d0" : "#d9cfa8"));
         var row = new DeckRow
         {
             Deck = deck, Child = words, Background = board.Wood, BorderBrush = board.Rim,
-            BorderThickness = new Thickness(on ? 3 : 2.4), CornerRadius = new CornerRadius(5), Padding = new Thickness(14, 5, 14, 7), Margin = new Thickness(0, 0, 0, 7),
+            BorderThickness = new Thickness(on ? 3 : 2.4), CornerRadius = new CornerRadius(5), Padding = NewLook.On ? new Thickness(18, 7, 14, 9) : new Thickness(14, 5, 14, 7), Margin = new Thickness(0, 0, 0, 7),
         };
         row.Tapped += () => { _book.Choose(deck); Show(); };
         return row;
     }
+
+    private static double NameSize => NewLook.On ? 20 : 16 * PageParts.TextScale;
 
     /// <summary>One deck of the list: a board that is clicked (or chosen with the keys) to pick the deck.</summary>
     internal sealed class DeckRow : Tappable

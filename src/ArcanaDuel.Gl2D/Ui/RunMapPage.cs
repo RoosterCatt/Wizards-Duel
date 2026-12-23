@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -87,6 +89,11 @@ internal sealed class RunMapPage : ScreenPage
         // Where the view goes on opening: the place the player stands on (the start: under row 1), a little road behind it at the bottom, the road ahead above.
         int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
         _view = new MapView(_mapCanvas = DrawMap(), CanvasWidth, CanvasHeight, CentreOf(hereRow, 0).Y + FollowBelow) { Margin = new Thickness(8, 4, 8, 4) };
+        if (NewLook.On)      // the map is drawn on a sheet of paper
+        {
+            body.Children.Add(new Border { Background = GlTheme.Brush(PaperLook.Paper), CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 4, 8, 4), IsHitTestVisible = false });
+            _view.Margin = new Thickness(16, 12, 14, 12);
+        }
         body.Children.Add(_view);
         var side = _side = ScaleBox.DownOnly();
         side.Child = Side();
@@ -125,6 +132,12 @@ internal sealed class RunMapPage : ScreenPage
                 var to = byId[id];
                 bool taken = done.Contains(from.Id) && done.Contains(to.Id);
                 bool open = !taken && ((_run.At is null && from.Row == 0) || _run.At == from.Id) && _next.Contains(to.Id);
+                if (NewLook.On)
+                {
+                    var (colour, wide, dash) = PageLook.Road(taken, open);
+                    roads.Add(Centre(from), Centre(to), new Pen(GlTheme.Brush(colour), wide, LineCap.Flat, LineJoin.Round), dash);
+                    continue;
+                }
                 var pen = new Pen(taken ? GlTheme.Brush(Sketch.Rim) : open ? GlTheme.Brush(Sketch.Edge) : faint, taken || open ? 8 : 5, LineCap.Round, LineJoin.Round);
                 roads.Add(Centre(from), Centre(to), pen);
             }
@@ -141,22 +154,31 @@ internal sealed class RunMapPage : ScreenPage
             canvas.Children.Add(element);
             _nodes.Add(new MapNodeView(node, element, clickable));
         }
+        if (NewLook.On && _run.Map.Nodes.FirstOrDefault(n => n.Id == _run.At) is { } stands)      // the wizard beside the place they are at
+        {
+            var me = new WizardFigure { Width = 78, Height = 125 };
+            me.Set(_run.School, Palette.SchoolColour(_run.School), Facing.Away, Pose.Stand);
+            Canvas.SetLeft(me, Centre(stands).X - NodeSize / 2 - 62);
+            Canvas.SetTop(me, Centre(stands).Y + NodeSize / 2 - 122);
+            canvas.Children.Add(me);
+        }
         return canvas;
     }
 
     private Tappable Node(MapNode node, double size, bool clickable, bool done, bool here)
     {
         var inner = new Grid();
-        var picture = RunParts.Picture(node.Kind, _run.School, size * 0.56, dim: !clickable);
+        var picture = RunParts.Picture(node.Kind, _run.School, size * (NewLook.On ? 0.64 : 0.56), dim: NewLook.On ? done : !clickable);
         (picture.HorizontalAlignment, picture.VerticalAlignment, picture.Margin) = (HorizontalAlignment.Center, VerticalAlignment.Top, new Thickness(0, size * 0.03, 0, 0));
         inner.Children.Add(picture);
         // The level sits inside the circle, under the drawing, so no two nodes of a column touch.
-        var level = PageParts.Label($"Lv {node.Level}", size * 0.22, clickable ? Sketch.Letters : Sketch.LettersDim, bold: true);
+        var level = PageParts.Label($"Lv {node.Level}", size * 0.22, clickable || NewLook.On ? Sketch.Letters : Sketch.LettersDim, bold: true);
         (level.HorizontalAlignment, level.VerticalAlignment, level.Margin, level.IsHitTestVisible) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, new Thickness(0, 0, 0, size * 0.06), false);
+        if (NewLook.On) (level.MayBeCut, level.Foreground) = (false, GlTheme.Paper);
         inner.Children.Add(level);
         if (done) inner.Children.Add(new DoneMark(size * 0.34));
         // Its colours are set here, not when it is drawn, so a click can find it before the first frame.
-        return new Place
+        var place = new Place
         {
             Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Child = inner, BorderThickness = new Thickness(clickable ? 5 : 3),
             Background = clickable ? GlTheme.Brush("#3c7a7b") : GlTheme.Blend(Palette.FeltDeep, Palette.Felt, 0.7),
@@ -164,6 +186,15 @@ internal sealed class RunMapPage : ScreenPage
             ToolTip = $"{RunParts.KindName(node.Kind)}, level {node.Level}{(done ? " (done)" : "")}",
             Enter = () => Enter(node.Id),
         };
+        if (!NewLook.On) return place;
+        (place.Exact, place.Background, place.BorderBrush, place.Opacity, place.CornerRadius) = (true, GlTheme.Brush(PageLook.Spot(clickable, done)), null, 1, new CornerRadius(size * .24));
+        if (clickable)
+        {
+            var mark = PageParts.Label("!", size * .46, "#d8432a", bold: true);
+            (mark.HorizontalAlignment, mark.VerticalAlignment, mark.Margin, mark.IsHitTestVisible) = (HorizontalAlignment.Right, VerticalAlignment.Top, new Thickness(0, -size * .1, size * .04, 0), false);
+            inner.Children.Add(mark);
+        }
+        return place;
     }
 
     private bool _pictures;          // [task 7.9] a run with others: the list of the room pictures is open, in the place of the board of the others
@@ -355,7 +386,8 @@ internal sealed class RunMapPage : ScreenPage
     private sealed class MapView : Element
     {
         private const double BarWidth = 14, WheelStep = 80;            // [ours]: a notch of the wheel is a little over half a row
-        private static readonly SolidColorBrush Track = GlTheme.Brush("#5a3a16"), Thumb = GlTheme.Brush("#9c8248");
+        private static SolidColorBrush Track => GlTheme.Brush(NewLook.On ? PageLook.Groove : "#5a3a16");
+        private static SolidColorBrush Thumb => GlTheme.Brush(NewLook.On ? PageLook.Grip : "#9c8248");
         private readonly Canvas canvas;
         private readonly Size natural;
         private double? followBottom;
@@ -500,16 +532,22 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>The roads between the places, drawn under them.</summary>
     private sealed class Roads : Element
     {
-        private readonly List<(Point From, Point To, Pen Pen)> _lines = new();
+        private readonly List<(Point From, Point To, Pen Pen, double Dash)> _lines = new();
 
         public Roads() => IsHitTestVisible = false;
 
-        public void Add(Point from, Point to, Pen pen) => _lines.Add((from, to, pen));
+        public void Add(Point from, Point to, Pen pen, double dash = 0) => _lines.Add((from, to, pen, dash));
 
         public override void OnRender(DrawingContext dc)
         {
             var b = RenderBounds;
-            foreach (var (from, to, pen) in _lines) dc.DrawLine(pen, new Point(b.X + from.X, b.Y + from.Y), new Point(b.X + to.X, b.Y + to.Y));
+            foreach (var (from, to, pen, dash) in _lines)
+            {
+                Point At(double t) => new(b.X + from.X + (to.X - from.X) * t, b.Y + from.Y + (to.Y - from.Y) * t);
+                double all = Math.Sqrt(Math.Pow(to.X - from.X, 2) + Math.Pow(to.Y - from.Y, 2));
+                if (dash <= 0) dc.DrawLine(pen, At(0), At(1));
+                else for (double at = 0; at < all; at += dash * 1.8) dc.DrawLine(pen, At(at / all), At(Math.Min(1, (at + dash) / all)));
+            }
         }
     }
 }

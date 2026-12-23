@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -470,6 +472,18 @@ public sealed class RulesPage : ScreenPage
             }
         }
 
+        /// <summary>The tab of the new look: a sheet of paper that joins the page, the others the boards of buttons.</summary>
+        private void DrawTab(DrawingContext dc, Rect b)
+        {
+            var board = new LookBoard(dc, b);
+            if (on) PageLook.Sheet(board, b.Width, b.Height, PaperLook.Paper, null, Radius, false);
+            else DuelLook.Button(board, "", b.Width - 1, b.Height - 2, PageLook.Button(false, false), true, IsMouseOver, false, 0);
+            picture.Measure(new Size(PictureSize, PictureSize));
+            picture.Arrange(new Rect(b.X + (b.Width - PictureSize) / 2, b.Y + 9, PictureSize, PictureSize));
+            picture.OnRender(dc);
+            board.Words(word, b.Width / 2, b.Height - 23, 14, on ? Inked.Title : PageLook.OnButton(false, IsMouseOver));
+        }
+
         public override void OnRender(DrawingContext dc)
         {
             var b = RenderBounds;
@@ -479,6 +493,7 @@ public sealed class RulesPage : ScreenPage
             if (on) (fill, rim, letters) = (Inside, GlTheme.Brush(Sketch.Rim), GlTheme.Brush(Sketch.Heading));
             else (fill, rim, letters) = Sketch.Board(false, IsMouseOver);
             double t = BorderThickness.Top;
+            if (NewLook.On) { DrawTab(dc, b); return; }
 
             // Rounded at the top only: a rounded box taller than the tab, cut off at the tab's foot, so it has no bottom edge and no bottom line.
             dc.PushClip(b);

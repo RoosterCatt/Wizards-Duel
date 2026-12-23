@@ -21,6 +21,7 @@ internal static class Shots
         {
             Directory.CreateDirectory(folder);
             _ = Application.Current ?? new Application();
+            CardBrowser.BarsForAll();
 
             foreach (var shot in ShotStates.All())
             {

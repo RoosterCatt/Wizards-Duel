@@ -91,7 +91,7 @@ internal static class PageLook
         }
         bool small = Math.Min(w, h) < 30;
         if (colour.Length == 9) colour = "#" + colour[3..];
-        PaperLook.Sheet(on, 1, 1, w - 2, h - 2, new SheetOf(colour, small ? 1.8 : lifted ? 3 : 2.2, (int)(w * 3 + h) % 97, Edge: edge, Lift: lifted ? 6 : small ? 0 : 2.5, Round: small ? 4 : 8));
+        PaperLook.Sheet(on, 1, 1, w - 2, h - 2, new SheetOf(colour, small ? 1.8 : lifted ? 3 : 2.2, (int)(w * 3 + h) % 97, Edge: edge, Lift: lifted ? 6 : small ? 0 : 2.5, Round: small ? 4 : Math.Max(8, round > 12 ? round : 0)));
     }
 
     /// <summary>The desk under a page.</summary>
@@ -139,6 +139,16 @@ internal static class PageLook
 
     /// <summary>The colour of a button: one to press, one that is not chosen, the chosen one.</summary>
     public static string Button(bool bright, bool chosen) => chosen ? "#d8432a" : bright ? PaperLook.Red : PaperLook.Purple;
+
+    // ---- scroll bars: a faint groove and a bar of the colour of the buttons
+    public const string Groove = "#382a1230", Grip = "#8a3a5e", GripOver = "#c03a4e";
+
+    // ---- the map of a run
+    /// <summary>The line of a road: its colour, its width and how long its dashes are.</summary>
+    public static (string Colour, double Wide, double Dash) Road(bool taken, bool open) => taken ? ("#d8432a", 9, 18) : open ? ("#5a3416", 8, 16) : ("#a07a50", 5, 14);
+
+    /// <summary>The sheet of a place on the map.</summary>
+    public static string Spot(bool open, bool done) => done ? "#cfc49c" : open ? "#ffe06a" : "#fffdf6";
 
     // ---- colours
 

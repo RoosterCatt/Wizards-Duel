@@ -257,7 +257,8 @@ public sealed class LogPanel : Border
     private sealed class LogList : Element
     {
         private const double BarWidth = 12, WheelStep = 48;
-        private static readonly SolidColorBrush Track = GlTheme.Brush("#5a3a16"), Thumb = GlTheme.Brush("#9c8248");
+        private static SolidColorBrush Track => GlTheme.Brush(NewLook.On ? PageLook.Groove : "#5a3a16");
+        private static SolidColorBrush Thumb => GlTheme.Brush(NewLook.On ? PageLook.Grip : "#9c8248");
         private readonly List<LogLineView> lines = new();
         private double viewportW, viewportH, contentH;
         private bool toEnd = true, dragging;

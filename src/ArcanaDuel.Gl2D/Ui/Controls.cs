@@ -1,3 +1,6 @@
+using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
@@ -88,8 +91,8 @@ public sealed class ScrollViewer : Element
     }
 
     public double BarWidth { get; set; } = 12;
-    public Brush TrackBrush { get; set; } = SolidColorBrush.Hex("#5a3a16");
-    public Brush ThumbBrush { get; set; } = SolidColorBrush.Hex("#9c8248");
+    public Brush TrackBrush { get; set; } = GlTheme.Brush(NewLook.On ? PageLook.Groove : "#5a3a16");
+    public Brush ThumbBrush { get; set; } = GlTheme.Brush(NewLook.On ? PageLook.Grip : "#9c8248");
     public double WheelStep { get; set; } = 48;
 
     private double viewportH, contentH, viewportW;

@@ -29,7 +29,7 @@ internal sealed class LookBoard(DrawingContext dc, Rect at = default) : IBoard
         var all = Lettering.Of(text, 20);
         double k = size / 20;
         dc.PushTransform(Matrix2D.Scale((float)k, (float)k) * Matrix2D.Translate((float)(at.X + x - all.Width * k * align), (float)(at.Y + y)));
-        if (ink.Halo is { } halo) all.Draw(dc, 0, .2, GlTheme.Brush(halo), GlTheme.Brush(halo), 6.4);
+        if (ink.Halo is { } halo) all.Draw(dc, 0, .2, GlTheme.Brush(halo), GlTheme.Brush(halo), 12.8);
         all.Draw(dc, .7, 1.5, GlTheme.Brush(ink.Edge), GlTheme.Brush(ink.Edge), 2.4);
         all.Draw(dc, 0, 0, Fill(ink), GlTheme.Brush(ink.Edge), 3);
         dc.Pop();

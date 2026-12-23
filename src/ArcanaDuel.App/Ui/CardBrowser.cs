@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -583,7 +585,7 @@ internal sealed class CardBrowser : Grid
     }
 
     /// <summary>A flat scroll bar in the house colours: no arrows, a rounded thumb on a dark track.</summary>
-    internal static Style BarStyle() => (Style)XamlReader.Parse("""
+    internal static Style BarStyle() => (Style)XamlReader.Parse(InLook("""
         <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                TargetType="ScrollBar">
           <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
@@ -603,5 +605,14 @@ internal sealed class CardBrowser : Grid
             </Border>
           </ControlTemplate></Setter.Value></Setter>
         </Style>
-        """);
+        """));
+
+    private static string InLook(string style) => !NewLook.On ? style
+        : style.Replace("#163a3c", PageLook.Groove, StringComparison.Ordinal).Replace("#5b8f8d", PageLook.Grip, StringComparison.Ordinal).Replace("#86b3af", PageLook.GripOver, StringComparison.Ordinal);
+
+    /// <summary>New look: every scroll bar of the game is drawn like that, also those that were Windows' own.</summary>
+    internal static void BarsForAll()
+    {
+        if (NewLook.On && Application.Current is { } app) app.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = BarStyle();
+    }
 }

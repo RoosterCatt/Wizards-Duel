@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -85,6 +87,11 @@ internal sealed class RunMapPage : Grid
         _canvas = DrawMap();
         var fit = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _canvas, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
         _scroll = new MapScroll() { Content = fit, VerticalScrollBarVisibility = ScrollBarVisibility.Visible, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(8, 4, 8, 4) };
+        if (NewLook.On)      // the map is drawn on a sheet of paper
+        {
+            body.Children.Add(new Border { Background = Theme.Brush(PaperLook.Paper), CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 4, 8, 4), IsHitTestVisible = false });
+            _scroll.Margin = new Thickness(16, 12, 14, 12);
+        }
         body.Children.Add(_scroll);
         // Where the view goes on opening: the place the player stands on (the start: under row 1), a little road behind it at the bottom, the road ahead above.
         int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
@@ -119,6 +126,12 @@ internal sealed class RunMapPage : Grid
                 bool taken = done.Contains(from.Id) && done.Contains(to.Id);
                 bool open = !taken && ((_run.At is null && from.Row == 0) || _run.At == from.Id) && _next.Contains(to.Id);
                 var (a, b) = (Centre(from), Centre(to));
+                if (NewLook.On)
+                {
+                    var (colour, wide, dash) = PageLook.Road(taken, open);
+                    canvas.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, StrokeThickness = wide, Stroke = Theme.Brush(colour), StrokeDashArray = new DoubleCollection { dash / wide, dash * .8 / wide } });
+                    continue;
+                }
                 canvas.Children.Add(new Line
                 {
                     X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, StrokeThickness = taken || open ? 8 : 5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
@@ -137,17 +150,25 @@ internal sealed class RunMapPage : Grid
             canvas.Children.Add(element);
             _nodes.Add(new MapNodeView(node, element, clickable));
         }
+        if (NewLook.On && _run.Map.Nodes.FirstOrDefault(n => n.Id == _run.At) is { } stands)      // the wizard beside the place they are at
+        {
+            var me = new WizardFigure { Width = 78, Height = 125 };
+            me.Set(_run.School, Palette.SchoolColour(_run.School), Facing.Away, Pose.Stand);
+            Canvas.SetLeft(me, Centre(stands).X - NodeSize / 2 - 62);
+            Canvas.SetTop(me, Centre(stands).Y + NodeSize / 2 - 122);
+            canvas.Children.Add(me);
+        }
         return canvas;
     }
 
     private FrameworkElement Node(MapNode node, double size, bool clickable, bool done, bool here)
     {
         var inner = new Grid();
-        inner.Children.Add(RunParts.Picture(node.Kind, _run.School, size * 0.56, dim: !clickable).With(p => { p.HorizontalAlignment = HorizontalAlignment.Center; p.VerticalAlignment = VerticalAlignment.Top; p.Margin = new Thickness(0, size * 0.03, 0, 0); }));
+        inner.Children.Add(RunParts.Picture(node.Kind, _run.School, size * (NewLook.On ? 0.64 : 0.56), dim: NewLook.On ? done : !clickable).With(p => { p.HorizontalAlignment = HorizontalAlignment.Center; p.VerticalAlignment = VerticalAlignment.Top; p.Margin = new Thickness(0, size * 0.03, 0, 0); }));
         // The level sits inside the circle, under the drawing, so no two nodes of a column touch.
         inner.Children.Add(new TextBlock
         {
-            Text = $"Lv {node.Level}", FontFamily = Theme.Body, FontSize = size * 0.22, FontWeight = FontWeights.Bold, Foreground = Theme.Brush(clickable ? Sketch.Letters : Sketch.LettersDim),
+            Text = $"Lv {node.Level}", FontFamily = Theme.Body, FontSize = size * 0.22, FontWeight = FontWeights.Bold, Foreground = Theme.Brush(NewLook.On ? Palette.Paper : clickable ? Sketch.Letters : Sketch.LettersDim),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, size * 0.06), IsHitTestVisible = false,
         });
         if (done)
@@ -163,6 +184,11 @@ internal sealed class RunMapPage : Grid
             BorderBrush = Theme.Brush(here ? Sketch.Edge : clickable ? Sketch.RimOver : "#3a6e6f"), Opacity = done ? 0.7 : clickable || here ? 1 : 0.85,
             Cursor = clickable ? Cursors.Hand : Cursors.Arrow,
         };
+        if (NewLook.On)
+        {
+            (holder.Exact, holder.Background, holder.BorderBrush, holder.Opacity, holder.CornerRadius) = (true, Theme.Brush(PageLook.Spot(clickable, done)), null, 1, new CornerRadius(size * .24));
+            if (clickable) inner.Children.Add(new TextBlock { Text = "!", FontFamily = Theme.Heading, FontSize = size * .46, FontWeight = FontWeights.Bold, Foreground = Theme.Brush("#d8432a"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -size * .1, size * .04, 0), IsHitTestVisible = false });
+        }
         holder.ToolTip = $"{RunParts.KindName(node.Kind)}, level {node.Level}{(done ? " (done)" : clickable ? "" : "")}";
         AutomationProperties.SetAutomationId(holder, $"MapNode_{node.Id}");
         AutomationProperties.SetName(holder, $"{RunParts.KindName(node.Kind)} level {node.Level}{(clickable ? ", open" : "")}");

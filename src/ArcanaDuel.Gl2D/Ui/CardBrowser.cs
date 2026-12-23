@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -774,7 +776,9 @@ public sealed class CardBrowser : Border
     private sealed class Bar : Element
     {
         private const double MinThumb = 40;
-        private static readonly Brush Track = GlTheme.Brush("#163a3c"), Thumb = GlTheme.Brush("#5b8f8d"), ThumbOver = GlTheme.Brush("#86b3af");
+        private static Brush Track => GlTheme.Brush(NewLook.On ? PageLook.Groove : "#163a3c");
+        private static Brush Thumb => GlTheme.Brush(NewLook.On ? PageLook.Grip : "#5b8f8d");
+        private static Brush ThumbOver => GlTheme.Brush(NewLook.On ? PageLook.GripOver : "#86b3af");
         private double _value, _max;
         private bool _dragging, _overThumb;
         private double _dragFrom, _dragValue;
