@@ -215,8 +215,9 @@ public class AppRouterDuelTests : IDisposable
         var old = Console.Out;
         var text = new StringWriter();
         Console.SetOut(text);
+        var look = (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait);
         try { return (Program.Main(args), text.ToString()); }
-        finally { Console.SetOut(old); }
+        finally { Console.SetOut(old); (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = look; }
     }
 
     [Fact]
@@ -237,7 +238,7 @@ public class AppRouterDuelTests : IDisposable
     public void Shot_writes_every_duel_state_and_the_end_screen_at_the_three_sizes()
     {
         string target = Path.Combine(folder, "shots");
-        var (exit, said) = Run("--shot", target);
+        var (exit, said) = Run("--shot", target, "--old-look");      // every page three times: the new look has to paint them all and takes minutes
         output.WriteLine(said);
         Assert.Equal(0, exit);
         Assert.Contains(target, said);
@@ -267,8 +268,9 @@ public class AppRouterDuelTests : IDisposable
         var old = Console.Error;
         var text = new StringWriter();
         Console.SetError(text);
+        var look = (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait);
         try { Assert.Equal(64, Program.Main(new[] { "--shot" })); }
-        finally { Console.SetError(old); }
+        finally { Console.SetError(old); (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = look; }
         Assert.Contains("Usage: WizardsDuelGL --shot <folder>", text.ToString());
     }
 
