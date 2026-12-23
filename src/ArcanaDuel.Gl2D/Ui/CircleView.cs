@@ -291,7 +291,7 @@ public sealed class CircleView : Element
             Colour = colour,
             Shape = shape,
             SettleIcon = later ? IconKind.Waiting : SettleIconFor(spell),
-            Doodle = CardArt.For(spell.PictureKey, colour, dim: fizzled),
+            Doodle = CardArt.For(spell.PictureKey, colour, dim: fizzled, wild: DisplayModels.IsWild(spell)),
             Stun = stun,
             Crit = crit,
             Blocked = blocked,

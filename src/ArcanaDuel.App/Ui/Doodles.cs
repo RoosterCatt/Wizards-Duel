@@ -2,7 +2,10 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 
 namespace ArcanaDuel.App.Ui;
 
@@ -76,7 +79,68 @@ internal static class Doodles
 
     /// <summary>The picture of a spell. <paramref name="dim"/> = less colour, for a card that cannot be paid for. A spell
     /// without its own picture gets a plain star in its school's colour.</summary>
-    public static Drawing For(string spellId, string schoolColour, bool dim = false)
+    /// <param name="wild">The wild picture of the new look, for a damage card with more damage on it.</param>
+    public static Drawing For(string spellId, string schoolColour, bool dim = false, bool wild = false) =>
+        NewLook.On && ArtBook.Game.Has(spellId) ? Painted(new PictureKey(spellId, wild, ArtColours.Fresh(schoolColour), PaintedScale, dim), () => Old(spellId, schoolColour, dim)) : Old(spellId, schoolColour, dim);
+
+    /// <summary>Whether a figure has a picture in the new look, and the new look is on.</summary>
+    public static bool HasFigure(string name) => NewLook.On && ArtBook.Game.Has(name);
+
+    /// <summary>A figure of the new look with its feet where its drawing puts them, never made smaller. Null while it is painted: <paramref name="ready"/> is then called on this thread.</summary>
+    public static Drawing? Figure(string name, string schoolColour, string wear, Action? ready)
+    {
+        var here = Dispatcher.CurrentDispatcher;
+        if (Store.Take(new PictureKey(name, false, ArtColours.Fresh(schoolColour), PaintedScale, Wear: wear), ready is null ? null : _ => here.BeginInvoke(ready)) is not { } made) return null;
+        var group = new DrawingGroup();
+        RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.HighQuality);
+        group.Children.Add(made);
+        group.Freeze();
+        return group;
+    }
+
+    /// <summary>Pixels for one unit of the frame: enough for a card shown large.</summary>
+    private const double PaintedScale = 4;
+
+    /// <summary>The painted pictures of the new look, up to about two hundred cards.</summary>
+    private static readonly PictureStore<ImageDrawing> Store = new(ArtBook.Game, Bitmap, 144L << 20);
+
+    private static ImageDrawing Bitmap(Picture p)
+    {
+        var bitmap = BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Pixels, p.Width * 4);
+        bitmap.Freeze();
+        var (x, y, w, h) = p.Place;
+        var drawing = new ImageDrawing(bitmap, new Rect(x, y, w, h));
+        drawing.Freeze();
+        return drawing;
+    }
+
+    /// <summary>The painted picture. While it is painted the old one stands there, and the same drawing changes by itself when it is ready.</summary>
+    private static Drawing Painted(PictureKey key, Func<Drawing> old)
+    {
+        var group = new DrawingGroup();
+        RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.HighQuality);
+        var here = Dispatcher.CurrentDispatcher;
+        if (Store.Take(key, made => here.BeginInvoke(() => Fill(group, made))) is { } done)
+        {
+            Fill(group, done);
+            group.Freeze();
+        }
+        else group.Children.Add(old());
+        return group;
+    }
+
+    private static void Fill(DrawingGroup group, ImageDrawing made)
+    {
+        var all = new DrawingCollection();
+        all.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, FrameWidth, FrameHeight))));   // keeps the frame's size
+        var b = Rect.Union(made.Rect, new Rect(0, 0, FrameWidth, FrameHeight));
+        double k = Math.Min(1, Math.Min(FrameWidth / b.Width, FrameHeight / b.Height));
+        if (k < 1) group.Transform = new MatrixTransform(k, 0, 0, k, (FrameWidth - k * b.Width) / 2 - k * b.X, (FrameHeight - k * b.Height) / 2 - k * b.Y);
+        all.Add(made);
+        group.Children = all;
+    }
+
+    private static Drawing Old(string spellId, string schoolColour, bool dim)
     {
         var key = (spellId, schoolColour, dim);
         if (Cache.TryGetValue(key, out var done)) return done;

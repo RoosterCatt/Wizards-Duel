@@ -14,6 +14,10 @@ internal static class Program
     {
         try
         {
+            // The new look, off until all of it is there. The commands that take pictures wait for every one.
+            ArcanaDuel.Art.NewLook.On = args.Contains("--new-look");
+            ArcanaDuel.Art.NewLook.Wait = args.Any(a => a is "--shot" or "--cardsheet" or "--figuresheet" or "--gearsheet" or "--contactsheets");
+
             if (Flag(args, "--shot") is { } shotIndex)
             {
                 string folder = shotIndex + 1 < args.Length ? args[shotIndex + 1] : Path.Combine(Environment.CurrentDirectory, "shots");

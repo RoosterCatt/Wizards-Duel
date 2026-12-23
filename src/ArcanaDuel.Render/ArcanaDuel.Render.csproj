@@ -12,4 +12,9 @@
     <InternalsVisibleTo Include="ArcanaDuel.Render.Tests" />
   </ItemGroup>
 
+  <!-- Paths, the drawing of shapes and the plain types of Draw2D live in Art, which the Windows version uses too (without OpenGL). -->
+  <ItemGroup>
+    <ProjectReference Include="..\ArcanaDuel.Art\ArcanaDuel.Art.csproj" />
+  </ItemGroup>
+
 </Project>

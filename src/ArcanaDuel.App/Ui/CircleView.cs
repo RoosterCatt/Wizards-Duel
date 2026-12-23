@@ -698,7 +698,7 @@ internal sealed class CircleView : Canvas
             Colour = colour,
             Shape = shape,
             SettleIcon = later ? IconKind.Waiting : SettleIconFor(spell),
-            Doodle = Doodles.For(spell.PictureKey, colour, dim: fizzled),
+            Doodle = Doodles.For(spell.PictureKey, colour, dim: fizzled, wild: DisplayModels.IsWild(spell)),
             Stun = stun,
             Crit = crit,
             Blocked = blocked,

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The painter of the new look, for both versions: reads the drawings and paints them into pixels. No rules of the game, no window, no OpenGL, no packages.
+       Not part of the stamp of cross-play (GameStamp: Core, Content, Play). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- MatrixMath is shared with the canvas of Render. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArcanaDuel.Render" />
+    <InternalsVisibleTo Include="ArcanaDuel.Render.Tests" />
+    <InternalsVisibleTo Include="ArcanaDuel.Art.Tests" />
+  </ItemGroup>
+
+  <!-- The two files of drawings: the old ones (never changed, the middle look of the cards) and the new ones (written by docs/new-look-art/merge.py, never by hand). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\ArcanaDuel.App\Art\doodles.txt" Link="Art\doodles.txt" LogicalName="art.doodles.txt" />
+    <EmbeddedResource Include="..\ArcanaDuel.App\Art\wilder.txt" Link="Art\wilder.txt" LogicalName="art.wilder.txt" />
+  </ItemGroup>
+
+</Project>

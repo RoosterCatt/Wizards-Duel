@@ -134,6 +134,9 @@ public sealed record CardFace(
     /// <summary>The name of the card that was put on it, or null.</summary>
     public string? EnchantName { get; init; }
 
+    /// <summary>A damage card with a card on it that adds damage: in the new look it is drawn wild (user 2026-12-23).</summary>
+    public bool Wild { get; init; }
+
     /// <summary>The pips for it are there, the mana is not (<see cref="CardView.TooLittleMana"/>).</summary>
     public bool TooLittleMana { get; init; }
 
@@ -269,6 +272,9 @@ public static class DisplayModels
         };
     }
 
+    /// <summary>Whether a spell wears the wild look: a card that adds damage is on it (such a card only fits one that does damage).</summary>
+    public static bool IsWild(Spell spell) => spell.Enchant is { Damage: > 0 };
+
     /// <param name="level">The level of the wizard it is for: a card that PvP allows only to higher ones is marked.</param>
     public static CardFace Face(CardView card, int level)
     {
@@ -284,7 +290,7 @@ public static class DisplayModels
         {
             SchoolPips = info.SchoolPips.Concat(Enumerable.Repeat(Shadow, info.ShadowPips)).ToArray(), CostWords = info.CostWords, Signs = CardSigns.Lines(spell), EnchantName = card.EnchantName, OnlyForFusing = card.OnlyForFusing, IsItem = card.IsItem || spell.ItemOnly, TooLittleMana = card.TooLittleMana, FastPierce = card.FastPierce,
             Level = spell.Level, Letter = spell.Letter, MadeOf = info.MadeOf, MakerHex = spell.GoesInDecks ? null : Palette.SchoolColour(spell.Fusion!.School),
-            Minions = spell.Summons.Distinct().ToArray(),
+            Minions = spell.Summons.Distinct().ToArray(), Wild = IsWild(spell),
         };
     }
 

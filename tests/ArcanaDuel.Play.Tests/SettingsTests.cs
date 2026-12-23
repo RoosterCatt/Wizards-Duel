@@ -50,7 +50,7 @@ public sealed class SettingsTests : IDisposable
             WindowHeight = 1080,
             Volume = 0.25, MusicVolume = 0.8,
             LastPlayer = "RoosterCat",
-            LastAddress = "25.1.2.3",
+            LastAddress = "25.1.2.3", NewLook = true,
             LastChoices = new DuelChoices
             {
                 PlayerSchool = "storm", OpponentSchool = null, Format = DuelFormat.PvPAlternating, SideSize = 3, Seed = 42, Difficulty = Difficulty.Easy, Level = 120,

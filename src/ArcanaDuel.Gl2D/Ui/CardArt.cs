@@ -48,7 +48,17 @@ public static class CardArt
 
     /// <summary>The picture of a spell, in the 120 x 90 frame. <paramref name="dim"/> = less colour, for a card that cannot be paid for. A spell
     /// without its own picture gets a plain star in its school's colour.</summary>
-    public static CardDrawing For(string spellId, string schoolColour, bool dim = false)
+    /// <param name="wild">The wild picture of the new look, for a damage card with more damage on it.</param>
+    public static CardDrawing For(string spellId, string schoolColour, bool dim = false, bool wild = false)
+    {
+        if (!PaintedArt.Has(spellId)) return Old(spellId, schoolColour, dim);
+        return new CardDrawing(dc =>
+        {
+            if (!PaintedArt.Draw(dc, spellId, schoolColour, dim, wild, fit: true)) Old(spellId, schoolColour, dim).Draw(dc);
+        });
+    }
+
+    private static CardDrawing Old(string spellId, string schoolColour, bool dim)
     {
         var key = (spellId, schoolColour, dim);
         lock (Cache)

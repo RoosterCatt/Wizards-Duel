@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ArcanaDuel.Render\ArcanaDuel.Render.csproj" />
+    <ProjectReference Include="..\ArcanaDuel.Art\ArcanaDuel.Art.csproj" />
     <!-- The duel's shared code (Core, Content and Play come as they are): the linked Logic files use its types (IconKind, DuelView, Spell ...). -->
     <ProjectReference Include="..\ArcanaDuel.Play\ArcanaDuel.Play.csproj" />
   </ItemGroup>

@@ -90,8 +90,17 @@ public sealed class WizardFigure : Element
         if (Minion is { } kind)
         {
             dc.DrawEllipse(Shadow, null, new Point(50, 155), 34, 5.5);
-            DrawLayers(dc, MinionCache.GetOrAdd((kind, ColourHex, Pose, IsShape), k => BuildMinion(k.Id, k.Colour, k.Pose, k.IsShape)));
+            var layers = MinionCache.GetOrAdd((kind, ColourHex, Pose, IsShape), k => BuildMinion(k.Id, k.Colour, k.Pose, k.IsShape));
+            bool painted = false;
+            if (PaintedArt.Has(kind))
+            {
+                dc.PushTransform(MinionPlace(Pose, IsShape));
+                painted = PaintedArt.Draw(dc, kind, ColourHex);
+                dc.Pop();
+            }
+            DrawLayers(dc, painted ? layers.Skip(1).ToArray() : layers);     // the first is the figure, the rest the marks round it
         }
+        else if (PaintedArt.Has(PoseName(Pose)) && DrawPainted(dc)) { }     // the new look
         else
         {
             // The ground shadow stays put; the body moves for the pose.
@@ -101,6 +110,38 @@ public sealed class WizardFigure : Element
 
         dc.Pop();
         dc.Pop();
+    }
+
+    private string PoseName(Pose pose) => $"wizard.{School}.{pose.ToString().ToLowerInvariant()}";
+
+    private Pose lastPainted;
+
+    /// <summary>The wizard of the new look, in the same frame. While a new pose is painted the last one stands there; the other poses are asked for with the first, so that is rare.</summary>
+    private bool DrawPainted(DrawingContext dc)
+    {
+        foreach (var pose in Enum.GetValues<Pose>())
+            if (pose != Pose) PaintedArt.Ask(new ArcanaDuel.Art.PictureKey(PoseName(pose), false, ArcanaDuel.Art.ArtColours.Fresh(ColourHex), PaintedArt.StepAbove(dc.Scale()), Wear: worn));
+        if (PaintedArt.Draw(dc, PoseName(Pose), ColourHex, wear: worn)) { lastPainted = Pose; return true; }
+        return PaintedArt.Draw(dc, PoseName(lastPainted), ColourHex, wear: worn);
+    }
+
+    /// <summary>How a minion stands: from its frame (feet at 60 80) into the figure's.</summary>
+    private static Matrix2D MinionPlace(Pose pose, bool isShape, Matrix2D? first = null)
+    {
+        const double ground = 80, middle = 60;
+        double size = isShape ? 1.62 : 1.14;
+        var steps = new List<Matrix2D>();
+        if (first is { } before) steps.Add(before);
+        steps.Add(Move(-middle, -ground));
+        steps.Add(Matrix2D.Scale((float)size, (float)size));
+        switch (pose)
+        {
+            case Pose.Cast: steps.Add(Matrix2D.RotateDegrees(7)); steps.Add(Move(0, -12)); break;
+            case Pose.Hit: steps.Add(Matrix2D.RotateDegrees(-14)); steps.Add(Move(-4, 0)); break;
+            case Pose.Down: steps.Add(Matrix2D.RotateDegrees(180)); steps.Add(Move(0, -88 * size / 1.14)); break;
+        }
+        steps.Add(Move(50, 154));
+        return Mul(steps.ToArray());
     }
 
     private static void DrawLayers(DrawingContext dc, IReadOnlyList<Layer> layers)
@@ -179,23 +220,8 @@ public sealed class WizardFigure : Element
     /// <summary>Its feet stand where a wizard's do (the ground of a doodle is at 80 of 90). It hops for a spell, rocks from a blow and ends up upside down.</summary>
     private static IReadOnlyList<Layer> BuildMinion(string id, string colour, Pose pose, bool isShape)
     {
-        const double ground = 80, middle = 60;
-        double size = isShape ? 1.62 : 1.14;
-
         var parts = DoodleParts(id, colour);
-        var steps = new List<Matrix2D>();
-        if (Fit(parts) is { } fit) steps.Add(fit);
-        steps.Add(Move(-middle, -ground));
-        steps.Add(Matrix2D.Scale((float)size, (float)size));
-        switch (pose)
-        {
-            case Pose.Cast: steps.Add(Matrix2D.RotateDegrees(7)); steps.Add(Move(0, -12)); break;
-            case Pose.Hit: steps.Add(Matrix2D.RotateDegrees(-14)); steps.Add(Move(-4, 0)); break;
-            case Pose.Down: steps.Add(Matrix2D.RotateDegrees(180)); steps.Add(Move(0, -88 * size / 1.14)); break;
-        }
-        steps.Add(Move(50, 154));
-
-        var layers = new List<Layer> { new(Mul(steps.ToArray()), parts) };
+        var layers = new List<Layer> { new(MinionPlace(pose, isShape, Fit(parts)), parts) };
         string[] marks = pose switch
         {
             _ when isShape => Array.Empty<string>(),       // it fills the place where they would be

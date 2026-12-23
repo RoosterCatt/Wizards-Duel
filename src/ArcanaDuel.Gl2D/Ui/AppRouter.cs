@@ -89,6 +89,7 @@ public sealed partial class AppRouter
         habits = new HabitStore(Path.Combine(this.folder, "players"));
         replays = new ReplayBook(Path.Combine(this.folder, "replays"));
         settings = Settings.Load(this.folder);
+        if (settings.NewLook) ArcanaDuel.Art.NewLook.On = true;
         lastChoices = settings.LastChoices;
         player = settings.LastPlayer is { } name ? players.Find(name) : null;
         OpenDecks();

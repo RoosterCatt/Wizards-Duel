@@ -120,6 +120,9 @@ public sealed record Settings
     /// <see cref="Roguelike.RunStore.MaxCopies"/> kept), so a lost pick can be looked at afterwards. Never changes the run or a roll.</summary>
     public bool KeepRunSaveCopyAtEveryRewardPick { get; init; }
 
+    /// <summary>Show the game in the new look (user 2026-12-23). Off until all of it is there; <c>--new-look</c> turns it on for one start. Only pictures, never a duel.</summary>
+    public bool NewLook { get; init; }
+
     /// <summary>Reads the settings in <paramref name="folder"/>. Never throws.</summary>
     public static Settings Load(string folder)
     {
@@ -171,6 +174,7 @@ public sealed record Settings
             ["lastCardPlace"] = LastCardPlace?.ToString(),
             ["equipNewGear"] = EquipNewGear,
             ["keepRunSaveCopyAtEveryRewardPick"] = KeepRunSaveCopyAtEveryRewardPick,
+            ["newLook"] = NewLook,
             ["rules"] = new JsonObject
             {
                 ["pveSeconds"] = Rules.PvESeconds, ["pvpSeconds"] = Rules.PvPSeconds, ["fastPvp"] = Rules.FastPvP,
@@ -306,6 +310,7 @@ public sealed record Settings
             WarnOnDraftDone = Bool(root, "warnOnDraftDone") ?? defaults.WarnOnDraftDone,
             AddWonCardsToDeck = Bool(root, "addWonCardsToDeck") ?? defaults.AddWonCardsToDeck,
             LastCardPlace = Str(root, "lastCardPlace") is { } place && !int.TryParse(place, out _) && Enum.TryParse(place, ignoreCase: true, out Roguelike.CardDestination pile) ? pile : null,
+            NewLook = Bool(root, "newLook") ?? defaults.NewLook,
             EquipNewGear = Bool(root, "equipNewGear") ?? defaults.EquipNewGear,
             KeepRunSaveCopyAtEveryRewardPick = Bool(root, "keepRunSaveCopyAtEveryRewardPick") ?? defaults.KeepRunSaveCopyAtEveryRewardPick,
         };

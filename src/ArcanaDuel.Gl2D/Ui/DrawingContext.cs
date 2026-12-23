@@ -626,7 +626,7 @@ public sealed class DrawingContext
     private static byte ToByte(float v) => (byte)(Math.Clamp(v, 0f, 1f) * 255f + 0.5f);
 
     /// <summary>The device-pixels-per-unit of the current transform (for rasterising masks at the right resolution).</summary>
-    private float Scale() => MathF.Sqrt(MathF.Abs(device.Determinant));
+    public float Scale() => MathF.Sqrt(MathF.Abs(device.Determinant));
 
     private static ColorF SolidOf(Brush brush)
     {

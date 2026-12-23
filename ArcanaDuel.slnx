@@ -3,12 +3,14 @@
     <Project Path="src/ArcanaDuel.Core/ArcanaDuel.Core.csproj" />
     <Project Path="src/ArcanaDuel.Content/ArcanaDuel.Content.csproj" />
     <Project Path="src/ArcanaDuel.Play/ArcanaDuel.Play.csproj" />
+    <Project Path="src/ArcanaDuel.Art/ArcanaDuel.Art.csproj" />
     <Project Path="src/ArcanaDuel.App/ArcanaDuel.App.csproj" />
     <Project Path="src/ArcanaDuel.Render/ArcanaDuel.Render.csproj" />
     <Project Path="src/ArcanaDuel.Gl2D/ArcanaDuel.Gl2D.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ArcanaDuel.Tests/ArcanaDuel.Tests.csproj" />
+    <Project Path="tests/ArcanaDuel.Art.Tests/ArcanaDuel.Art.Tests.csproj" />
     <Project Path="tests/ArcanaDuel.App.Tests/ArcanaDuel.App.Tests.csproj" />
     <Project Path="tests/ArcanaDuel.Play.Tests/ArcanaDuel.Play.Tests.csproj" />
     <Project Path="tests/ArcanaDuel.Render.Tests/ArcanaDuel.Render.Tests.csproj" />

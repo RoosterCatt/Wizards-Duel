@@ -285,7 +285,7 @@ public sealed class CardControl : MaterialBorder
 
         string artPaper = Mix(Tone("#d6c08c", dim), schoolColour, 0.90);
         art.Fill = CardStuff.Swirl(artPaper, Mix(artPaper, "#6b4a1e", 0.84));
-        picture.Set(CardArt.For(face.SpellId, face.ColourHex, dim));
+        picture.Set(CardArt.For(face.SpellId, face.ColourHex, dim, face.Wild));
 
         cost.Paint(CardSignKind.Pips, GlTheme.Brush(CardStuff.StoneDark));
         cost.Say(face.Cost, dim ? CannotPay : CardStuff.Number);

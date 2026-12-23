@@ -75,6 +75,22 @@ internal sealed class WizardFigure : FrameworkElement
         InvalidateVisual();
     }
 
+    private Drawing? _shown;
+    private string _shownFor = "";
+
+    /// <summary>The figure in the new look, or null for the old one. While a new pose is painted the last one stands there; a wizard's other poses are asked for with the first.</summary>
+    private Drawing? Painted(string name, string wear)
+    {
+        if (!Doodles.HasFigure(name)) return null;
+        string who = $"{(Minion is null ? _school : name)}|{_colour}|{wear}";
+        if (who != _shownFor) (_shown, _shownFor) = (null, who);
+        if (Doodles.Figure(name, _colour, wear, InvalidateVisual) is { } made) _shown = made;
+        if (Minion is null)
+            foreach (var pose in Enum.GetValues<Pose>())
+                if (pose != _pose) Doodles.Figure($"wizard.{_school}.{pose.ToString().ToLowerInvariant()}", _colour, wear, null);
+        return _shown;
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
@@ -86,7 +102,7 @@ internal sealed class WizardFigure : FrameworkElement
 
         if (Minion is { } kind)
         {
-            DrawMinion(dc, Doodles.For(kind, _colour));
+            DrawMinion(dc, Painted(kind, "") ?? Doodles.For(kind, _colour));
             dc.Pop();
             dc.Pop();
             return;
@@ -94,6 +110,15 @@ internal sealed class WizardFigure : FrameworkElement
 
         // The ground shadow stays put; the body moves for the pose.
         dc.DrawEllipse(Faded("#0a1a1b", 0.42), null, new Point(50, 155), _pose == Pose.Down ? 42 : 25, 5.5);
+
+        // The new look: one painted picture for each school and pose, in the same frame, with the gear that is worn in its place.
+        if (Painted($"wizard.{_school}.{_pose.ToString().ToLowerInvariant()}", string.Join('|', _wearing)) is { } painted)
+        {
+            dc.DrawDrawing(painted);
+            dc.Pop();
+            dc.Pop();
+            return;
+        }
 
         switch (_pose)
         {

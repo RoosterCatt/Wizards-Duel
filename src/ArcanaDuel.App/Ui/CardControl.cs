@@ -209,7 +209,7 @@ internal sealed class CardControl : Border
 
         string artPaper = Mix(Tone("#d6c08c", dim), school, 0.90);
         _art.Background = CardStuff.Swirl(artPaper, Mix(artPaper, "#6b4a1e", 0.84));
-        _picture.Set(Doodles.For(face.SpellId, face.ColourHex, dim));
+        _picture.Set(Doodles.For(face.SpellId, face.ColourHex, dim, face.Wild));
 
         _cost.Paint(CardSignKind.Pips, Theme.Brush(CardStuff.StoneDark));
         _cost.Say(face.Cost, dim ? CannotPay : CardStuff.Number);

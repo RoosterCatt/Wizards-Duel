@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ArcanaDuel.Play\ArcanaDuel.Play.csproj" />
+    <ProjectReference Include="..\ArcanaDuel.Art\ArcanaDuel.Art.csproj" />
   </ItemGroup>
 
 </Project>
