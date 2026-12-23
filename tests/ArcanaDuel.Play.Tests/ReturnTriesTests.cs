@@ -31,7 +31,7 @@ public class ReturnTriesTests
     [Fact]
     public void The_words_say_what_happens_meanwhile_and_an_over_run_is_not_tried_again()
     {
-        Assert.Contains("The computer plays your wizard", Tries(coop: true).Lead);
+        Assert.EndsWith("In a fight the others wait for you for up to a minute. Then the computer plays your wizard until you are back.", Tries(coop: true).Lead);
         var tries = Tries();
         Assert.Contains("Your own run waits for you", tries.Lead);
         Assert.Equal("The game tries again in 1 s.", tries.Status(T0));

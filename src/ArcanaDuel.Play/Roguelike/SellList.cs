@@ -53,6 +53,10 @@ public static class SellList
 
     public static string WornQuestion(Gear piece) => $"Take off {piece.Name} and sell it for {Bazaar.GearSellPrice(RunGear.Price(piece))} gold?";
 
+    /// <summary>What a sale of a worn piece did (<see cref="Bazaar.SellWorn"/>): the gold, and the piece that took its place, which is the last one put on.</summary>
+    public static string WornSold(Run was, Run now, ContentPack pack, string gearId) =>
+        $"You sold {pack.GearById(gearId).Name} for {now.Gold - was.Gold} gold{(now.GearWorn.Count == was.GearWorn.Count ? $" and put on {pack.GearById(now.GearWorn[^1]).Name}" : "")}.";
+
     /// <summary>Sells one copy out of the pile of the tab, at the price of <see cref="Bazaar"/>. Refused as there, and when no copy lies in that pile.</summary>
     public static Deal Sell(Run run, ContentPack pack, Spell spell, SellTab tab) => tab switch
     {

@@ -419,4 +419,73 @@ public class MinionTests
             Assert.All(events.OfType<DuelEvent.SpellCast>().Where(c => c.Result.Caster == me && c.Result.Spell.Id == "hit2"), c => Assert.Equal(foe, c.Result.Targets[0].Target));
         }
     }
+
+    // ---- the minions of people help whoever is hurt most (user, 2026-12-22) ----
+
+    private static readonly Spell Mend = new("mend", "mend", "life", 0, 1.0, TargetMode.SelfOrAlly, [new HealEffect(100)]);
+    private static readonly Spell Pane = new("pane", "pane", "ice", 0, 1.0, TargetMode.SelfOrAlly, [new ShieldEffect(0.5)]);
+    private static readonly Spell Bubble = new("bubble", "bubble", "ice", 0, 1.0, TargetMode.SelfOrAlly, [new AbsorbEffect(100)]);
+    private static readonly Spell Knife = new("knife", "knife", "myth", 0, 1.0, TargetMode.SelfOrAlly, [new BladeEffect(0.2)]);
+
+    /// <summary>Who the minion of "me" casts on in round 2. <paramref name="lost"/>: the share of health me, ann and bob have lost. <paramref name="poke"/>: what the foe does to the minion
+    /// first. Every roll is used up, the same ones with and without a person on the side.</summary>
+    private static string Helped(MinionStep step, double[] lost, bool people = true, double[]? rolls = null, Func<Combatant, DuelAction>? poke = null, int peopleTeam = 0)
+    {
+        var side = new[] { Wizard("me"), Wizard("ann"), Wizard("bob") };
+        for (int i = 0; i < side.Length; i++) if (lost[i] > 0) Put(side[i], new LoseHealthEffect(lost[i]));
+        var foe = Wizard("foe");
+        var who = side.Skip(1).ToDictionary(c => c, _ => (IDuelController)new W3Kit.Old());
+        who[side[0]] = new W3Kit.Old(Cast(Summon(Kind(step))));
+        who[foe] = poke is null ? new W3Kit.Old() : new W3Kit.Play((_, _) => DuelAction.Pass, (_, _) => poke(side[0].Minion!));
+        var state = new DuelState(side, [foe]) { PeopleTeams = people ? [peopleTeam] : [] };
+        var events = W3Kit.Go(state, who, 2, DuelFormat.PvPAlternating, 0, rolls ?? [0, 0]);
+        return events.OfType<DuelEvent.SpellCast>().Last(c => c.Result.Caster.AsMinion is not null).Result.Targets.Single().Target.Name;
+    }
+
+    [Fact]
+    public void A_minion_of_people_heals_and_shields_the_teammate_who_is_hurt_most()
+    {
+        foreach (var spell in new[] { Mend, Pane, Bubble })
+        {
+            Assert.Equal("ann", Helped(Step(spell), [0.1, 0.5, 0.2]));
+            Assert.Equal("bob", Helped(Step(spell), [0.0, 0.0, 0.2]));
+            Assert.Equal("ann", Helped(Step(spell), [0.0, 0.3, 0.3]));                    // a tie: the first by place
+            Assert.Equal("bob", Helped(Step(spell), [0.0, 1.0, 0.2]));                    // ann is down: the living only
+            Assert.Equal("me", Helped(Step(spell), [0.0, 0.0, 0.0]));                     // nobody is hurt: its wizard, as ever
+        }
+    }
+
+    [Fact]
+    public void CONTROL_without_people_on_its_side_a_minion_looks_at_its_wizard_and_itself_only()
+    {
+        foreach (var spell in new[] { Mend, Pane, Bubble })
+        {
+            Assert.Equal("me", Helped(Step(spell), [0.1, 0.5, 0.2], people: false));
+            Assert.Equal("me", Helped(Step(spell), [0.1, 0.5, 0.2], peopleTeam: 1));      // the person is on the other side
+        }
+        Assert.Equal("me", Helped(Step(Knife), [0.1, 0.5, 0.2]));                         // no heal and no shield: its wizard, person or not
+    }
+
+    [Fact]
+    public void The_dice_stay_as_they_were_for_a_step_on_either_of_the_two()
+    {
+        // Summon's accuracy, one of the two (shield on its wizard only), the shield's accuracy.
+        var either = Step(Pane) with { Aim = MinionAim.Either };
+        Assert.Equal("Pal", Helped(either, [0.1, 0.5, 0.2], people: false, rolls: [0, 0.9, 0]));
+        Assert.Equal("ann", Helped(either, [0.1, 0.5, 0.2], rolls: [0, 0.9, 0]));
+        Assert.Equal("ann", Helped(either, [0.1, 0.5, 0.2], rolls: [0, 0.1, 0]));
+        Assert.Equal("Pal", Helped(either, [0.0, 0.0, 0.0], rolls: [0, 0.9, 0]));
+    }
+
+    [Fact]
+    public void A_hurt_wizard_goes_before_a_hurt_minion_and_a_lent_minion_plays_as_before()
+    {
+        DuelAction Poke(Combatant pal) => Cast(Bonk(200), pal);                            // Pal has 282: 82 left
+        Assert.Equal("bob", Helped(Step(Mend), [0.0, 0.0, 0.1], rolls: [0, 0, 0], poke: Poke));
+        Assert.Equal("Pal", Helped(Step(Mend), [0.0, 0.0, 0.1], people: false, rolls: [0, 0, 0], poke: Poke));
+        Assert.Equal("Pal", Helped(Step(Pane), [0.0, 0.0, 0.0], rolls: [0, 0, 0], poke: Poke));      // no wizard is hurt: the minion
+
+        var borrow = new Spell("borrow", "borrow", "fire", 0, 1.0, TargetMode.EnemyMinion, [new BorrowEffect(2)]);
+        Assert.Equal("foe", Helped(Step(Pane), [0.1, 0.5, 0.2], rolls: [0, 0, 0], poke: pal => Cast(borrow, pal)));
+    }
 }

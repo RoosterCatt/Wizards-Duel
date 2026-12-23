@@ -2,7 +2,11 @@ namespace ArcanaDuel.Play.Roguelike;
 
 /// <summary>[task 7.2] What the page of a cleared floor says in a run with others: its words, who is waited for (null = nobody yet), whether this player went on already (then the page has
 /// no "Continue" any more), and the name of the board that stops.</summary>
-public sealed record FloorWithOthers(string Lead, string? Wait, bool Ready, string Stop);
+public sealed record FloorWithOthers(string Lead, string? Wait, bool Ready, string Stop)
+{
+    /// <summary>What <see cref="Stop"/> does and where the saved run is found afterwards; null where stopping saves nothing.</summary>
+    public string? SaveHint { get; init; }
+}
 
 /// <summary>The words of the points, the upgrades and the stash, the same in both games.</summary>
 public static class RunBankText
@@ -52,7 +56,12 @@ public static class RunBankText
 
     /// <summary>The page of a cleared floor in a co-op run, for the player at this computer.</summary>
     public static FloorWithOthers Together(Net.RogueView view, int myId, Run next) =>
-        new(ClearedTogether(view.Me, next), FloorWait(view, myId), view.Done.Contains(myId), StopHere);
+        new(ClearedTogether(view.Me, next), FloorWait(view, myId), view.Done.Contains(myId), StopHere)
+        {
+            SaveHint = myId == 0        // the host is place 0 of the lobby
+                ? $"\"{StopHere}\" stops the run for everybody. You can continue it later: only you see the saved run, under Co-op."
+                : $"\"{StopHere}\" takes only you out of the run. The host can continue the saved run later: only the host sees it, under Co-op.",
+        };
 
     /// <summary>The page of a cleared floor in a competitive run.</summary>
     public static FloorWithOthers Alone(Run run, Run next) => new(ClearedAlone(run, next), null, false, StopAlone);
@@ -60,21 +69,28 @@ public static class RunBankText
     private static string ClearedTogether(Run run, Run next) =>
         $"The boss of floor {run.Arc} is down and the run is saved on the host's computer. The party goes on to floor {next.Arc} when everybody has pressed Continue. {YouKeep(next)}";
 
-    /// <summary>Who is waited for on that page; null when there is nothing to say yet.</summary>
-    public static string? FloorWait(Net.RogueView view, int myId)
+    /// <summary>The line of that page: everybody has to press Continue, and who has not; null when all have.</summary>
+    public static string? FloorWait(Net.RogueView view, int myId) => StillMissing(view, myId, "Continue");
+
+    /// <summary>The same under a room of a co-op run, for its "Move on".</summary>
+    public static string? MoveOnWait(Net.RogueView view, int myId) => StillMissing(view, myId, "Move on");
+
+    private static string? StillMissing(Net.RogueView view, int myId, string button)
     {
         ArgumentNullException.ThrowIfNull(view);
-        if (view.Done.Contains(myId)) return view.WaitingFor.Count == 0 ? null : $"Waiting for {Names(view.WaitingFor)}.";
-        var ready = view.Party.Where(m => !m.Left && view.Done.Contains(m.Id)).Select(m => m.Name).ToArray();
-        return ready.Length == 0 ? null : $"{Names(ready)} {(ready.Length == 1 ? "is" : "are")} ready and waiting.";
+        var missing = view.Party.Where(m => !m.Left && !view.Done.Contains(m.Id)).Select(m => m.Id == myId ? "you" : m.Name).ToArray();
+        return missing.Length == 0 ? null : $"Everybody has to press {button}. Still missing: {Names(missing)}.";
     }
 
     private static string Names(IReadOnlyList<string> names) => names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 
     /// <summary>The question of "Stop and save" in a co-op run: the host's lobby closes with the host, a guest leaves alone.</summary>
     public static string StopTogether(bool host) => host
-        ? "Stop here? You are the host, so the lobby closes and the run stops for everybody. It is saved on this computer: open a lobby with the same players later and press \"Resume the saved run\"."
-        : "Stop here? You leave the run and the lobby. The others can go on without you, and the computer then plays your wizard. The run is saved on the host's computer: join the host again and it can be resumed.";
+        ? "Stop here? You are the host, so the lobby closes and the run stops for everybody. It is saved on this computer, and only you see it, under Co-op: open a lobby with the same players later and press \"Resume the saved run\"."
+        : "Stop here? You leave the run and the lobby. The others can go on without you, and the computer then plays your wizard. The run is saved on the host's computer, and only the host sees it, under Co-op: join the host again and it can be resumed.";
+
+    /// <summary>On the page where the host picks how the run is played, seen by everybody.</summary>
+    public const string SavedRunIs = "A saved run is shown only to the host, under Co-op.";
 
     // Everybody goes on when they like: the next PvP round waits for all.
     private static string ClearedAlone(Run run, Run next) =>

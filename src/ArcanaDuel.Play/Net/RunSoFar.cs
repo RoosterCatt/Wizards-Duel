@@ -12,15 +12,18 @@ internal sealed record RunSoFar(int Run, int Seed, RoguelikeMode Mode, bool Chea
     public IReadOnlyList<NetMessage.RogueSave>? Saves { get; init; }
     public IReadOnlyList<NetMessage>? Past { get; init; }
     public ContestSoFar? Contest { get; init; }
+    /// <summary>[2026-12-22] The co-op fight that is on and that they are still in.</summary>
+    public FightSoFar? Fight { get; init; }
     /// <summary>[task 7.8] The floor all start on. A resumed run stands where its save stands.</summary>
     public int Floor { get; init; } = 1;
 
     private IReadOnlyDictionary<int, RunUpgrades> Takes => Players.Where(p => p.Take is not null).ToDictionary(p => p.Id, p => p.Take!);
     private IReadOnlyList<(int, string, string?)> Roster => Players.Select(p => (p.Id, p.Name, p.School)).ToArray();
+    private IReadOnlyDictionary<int, (string?, IReadOnlyDictionary<string, string>?)> Worn => Players.ToDictionary(p => p.Id, p => (p.Badge, p.Looks));
 
     public RogueSession Coop(ContentPack pack)
     {
-        var session = RogueSession.StartCoop(Run, Seed, pack, Roster, hostId: 0, CheatsOff, Floor, Takes);
+        var session = RogueSession.StartCoop(Run, Seed, pack, Roster, hostId: 0, CheatsOff, Floor, Takes, Worn);
         if (Saves is { Count: > 0 }) session.RestoreRuns(Saves.ToDictionary(s => s.Player, s => s.Run));
         foreach (var said in Past ?? Array.Empty<NetMessage>()) session.Redo(said);
         return session;
@@ -28,7 +31,7 @@ internal sealed record RunSoFar(int Run, int Seed, RoguelikeMode Mode, bool Chea
 
     public ContestSession Competitive(ContentPack pack)
     {
-        var session = ContestSession.StartContest(Run, Seed, pack, Roster, hostId: 0, CheatsOff, Floor, Takes);
+        var session = ContestSession.StartContest(Run, Seed, pack, Roster, hostId: 0, CheatsOff, Floor, Takes, Worn);
         if (Saves is { Count: > 0 }) session.RestoreRuns(Saves.ToDictionary(s => s.Player, s => s.Run));
         if (Contest is { } now) session.Take(now);
         return session;
@@ -42,11 +45,17 @@ internal sealed record RunSoFar(int Run, int Seed, RoguelikeMode Mode, bool Chea
             : Mode == RoguelikeMode.Competitive && Contest is { Members: not null } c && Enum.IsDefined(c.Phase) && c.Members.Select(m => m?.Id).SequenceEqual(Players.Select(p => (int?)p.Id)));
 }
 
+/// <summary>[2026-12-22] A co-op fight from its start to now, for the computer of somebody who comes back into it: their place, and everything the people in it did (choices, locks, who went and who came back).</summary>
+internal sealed record FightSoFar(int Duel, DuelPlan Plan, Seat You, IReadOnlyList<NetMessage> Past);
+
 /// <summary>Somebody who started the run, as they were then.</summary>
 internal sealed record RunPlayer(int Id, string Name, string? School)
 {
     /// <summary>[task 7.8] What they bought for this run.</summary>
     public RunUpgrades? Take { get; init; }
+    /// <summary>The badge they wear and their plate trims by school, for the eye only.</summary>
+    public string? Badge { get; init; }
+    public IReadOnlyDictionary<string, string>? Looks { get; init; }
 }
 
 /// <summary>[task 7.7] Everything a <see cref="ContestSession"/> holds, for the line. Boons go by their id, a pairing as pairs.</summary>

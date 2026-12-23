@@ -116,7 +116,7 @@ public sealed class RunManaScreensTests
         Assert.Contains("Mana 3 of 40", Words(me));
     });
 
-    /// <summary>The blue number is on the plates of the own side and nowhere else, whole, after the health and clear of what follows: 8 a side with pets, the longest numbers included (15234 health, 290 mana).
+    /// <summary>The blue numbers, now / most ("47/60"), are on the plates of the own side and nowhere else, whole, after the health and clear of what follows: 8 a side with pets, the longest numbers included (15234 health, 290 mana).
     /// An ordinary wizard's numbers keep 90% of their size or more, the longest ones get smaller together, to 75% at the least.</summary>
     [Theory]
     [InlineData(1280, 720)]
@@ -130,11 +130,12 @@ public sealed class RunManaScreensTests
             foreach (var wizard in shot.View.Wizards)
             {
                 var plate = badges.Single(b => b.Seat == wizard.Seat).Plate;
-                string want = wizard.Seat.Team == shot.View.Player.Seat.Team && wizard.Minion is null ? wizard.Mana!.Value.ToString() : "";
+                string want = wizard.Seat.Team == shot.View.Player.Seat.Team && wizard.Minion is null ? $"{wizard.Mana}/{wizard.MaxMana}" : "";      // now / most (playtest of 0.8.4.4)
                 Assert.Equal(want, plate.ManaText);
                 if (want.Length == 0) { Assert.Equal(default, plate.LineSpots); continue; }
                 var (healthEnd, from, end, next) = plate.LineSpots;
-                Assert.True(healthEnd < from && from < end && end <= next + 0.01, $"{shot.Name} {w}x{h} {wizard.Name}: {plate.LineSpots}");
+                // Beside the health while both fit there at 90%, else on a line of its own under it (now / most is longer than the one number was).
+                Assert.True((plate.ManaBelow ? from < healthEnd : healthEnd < from) && from < end && end <= next + 0.01, $"{shot.Name} {w}x{h} {wizard.Name}: {plate.LineSpots}");
                 Assert.True(plate.Squeeze >= (wizard.Health > 9999 ? 0.75 : 0.9), $"{shot.Name} {w}x{h} {wizard.Name}: drawn at {plate.Squeeze:P0}");
             }
         }
@@ -158,7 +159,7 @@ public sealed class RunManaScreensTests
             Lay(circle);
             var plate = circle.PlateOf(new Seat(0, 0))!.Plate;
             Assert.True(plate.Sliver);
-            Assert.Equal("120", plate.ManaText);
+            Assert.Equal("120/120", plate.ManaText);      // the band itself draws what is left, as for the health: there is no room for the most of both and the pips
             var (healthEnd, from, end, next) = plate.LineSpots;
             Assert.True(healthEnd < from && from < end && end < next, plate.LineSpots.ToString());
             Assert.True(plate.Squeeze >= 0.9, $"{side} a side: drawn at {plate.Squeeze:P0}");

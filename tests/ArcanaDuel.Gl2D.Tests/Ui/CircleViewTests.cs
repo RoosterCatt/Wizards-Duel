@@ -546,6 +546,46 @@ public class CircleViewTests
         Assert.Empty(s.Circle.FloatingNow);
     }
 
+    /// <summary>The twin of the WPF <c>ClearerMessagesTests</c>: a boss's words stay as long as told, wrap, stay inside the circle and do not cover each other.</summary>
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1024, 600)]
+    public void A_bosss_words_stay_wrap_and_do_not_cover_each_other(int w, int h)
+    {
+        const string words = "I turn a page: a small trap of one school on each of you. When 3 of that school hang anywhere, I read out its big spell instead.";
+        var s = new Scene(w, h).Show(OneVOne(), 1);
+        var rival = new Seat(1, 0);
+        for (int i = 0; i < 3; i++) s.Circle.Float(rival, words, "#c8452b", 18, linger: true, lasts: 8000);
+        var img = s.Draw();
+        if (Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") is { Length: > 0 } folder)
+            ArcanaDuel.Render.Png.PngWriter.WriteFile(System.IO.Path.Combine(folder, $"gl-messages_{w}x{h}.png"), img, w, h);
+        var boxes = s.Circle.FloatingNow.Select(f => f.Box!.Value).ToArray();
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            Assert.True(boxes[i].Width <= 450, $"wrapped: {boxes[i].Width:0} wide");
+            Assert.True(boxes[i].X >= 0 && boxes[i].Right <= w && boxes[i].Y >= 0 && boxes[i].Bottom <= h, $"inside the circle: {boxes[i]}");
+            for (int j = i + 1; j < boxes.Length; j++)
+                Assert.True(boxes[i].Right <= boxes[j].X || boxes[j].Right <= boxes[i].X || boxes[i].Bottom <= boxes[j].Y || boxes[j].Bottom <= boxes[i].Y, $"{boxes[i]} and {boxes[j]}");
+        }
+        s.Circle.Tick(7999);
+        Assert.Equal(3, s.Circle.FloatingNow.Count);
+        s.Circle.Tick(2);
+        Assert.Empty(s.Circle.FloatingNow);
+    }
+
+    [Fact]
+    public void The_duel_screen_gives_a_bosss_words_and_its_cheat_tag_their_time()
+    {
+        var view = OneVOne();
+        var screen = new DuelScreen();
+        screen.ShowSnapshot(view, PlaySpeed.Fast, false, null, Array.Empty<Seat>(), null, null);
+        var host = new UiHost { Root = screen };
+        host.Layout(1280, 720);
+        screen.TestStep(new DuelStep.BossSays(new Seat(1, 0), "Here it comes.") { Before = view, After = view });
+        var said = Assert.Single(screen.Circle.FloatingNow);
+        Assert.Equal(StepTiming.MessageTime("Here it comes.", PlaySpeed.Fast).TotalMilliseconds, said.Lasts);
+    }
+
     [Fact]
     public void The_minus_sign_of_a_number_is_in_the_font()
     {

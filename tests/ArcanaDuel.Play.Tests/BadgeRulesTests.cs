@@ -4,14 +4,14 @@ using ArcanaDuel.Core;
 namespace ArcanaDuel.Play.Tests;
 
 /// <summary>Update 0.8.4.1, items 4 and 4a (user): badges come only from duels against Hard computers and people, the ones earned before stay;
-/// damage and healing badges over all duels up to 1 million with a common, uncommon and rare trim; a badge for an enemy hit brought to 0.
+/// damage and healing badges for one hit and one heal (user, 2026-12-22) up to 1 million with a common, uncommon and rare trim; a badge for an enemy hit brought to 0.
 /// Each test names its control.</summary>
 public sealed class BadgeRulesTests
 {
-    /// <summary>A duel of this version (badge rules 1) or of an older one (0).</summary>
+    /// <summary>A duel of this version (badge rules 1) or of an older one (0). Its biggest hit and heal; the whole duel did four times as much, which earns nothing.</summary>
     private static DuelRecord Duel(OpponentKind against, DuelResult result = DuelResult.Won, int rules = 1, string school = "fire",
         int damage = 0, int healing = 0) =>
-        new() { School = school, Result = result, SideSize = 1, Opponent = against, BadgeRules = rules, DamageDealt = damage, Healing = healing, DamageTaken = 50 };
+        new() { School = school, Result = result, SideSize = 1, Opponent = against, BadgeRules = rules, DamageDealt = 4 * damage, BiggestHit = damage, Healing = 4 * healing, BiggestHeal = healing, DamageTaken = 50 };
 
     private static Player With(params DuelRecord[] duels) => new("RoosterCat", DateTime.UtcNow, duels);
 
@@ -70,7 +70,7 @@ public sealed class BadgeRulesTests
     [Fact]
     public void Damage_and_healing_count_up_to_a_million_with_a_common_uncommon_and_rare_trim()
     {
-        // The best duel counts (0.8.4.2): 6,000 and 10,000 damage against Hard and people make 10,000 as the best, not 16,000. A Gentle duel of 900,000 does not count.
+        // The biggest hit counts: 6,000 and 10,000 damage against Hard and people make 10,000 as the best, not 16,000. A Gentle duel of 900,000 does not count.
         var p = With(Duel(OpponentKind.Hard, damage: 6_000), Duel(OpponentKind.People, damage: 10_000), Duel(OpponentKind.Gentle, damage: 900_000),
             Duel(OpponentKind.Hard, DuelResult.Lost, healing: 1_000_000));
         var ids = Earned(p);
@@ -89,8 +89,8 @@ public sealed class BadgeRulesTests
         Assert.Contains("look.heal.rare", looks);
         Assert.Equal(new[] { "common", "uncommon", "rare" },
             new[] { "look.heal.common", "look.heal.uncommon", "look.heal.rare" }.Select(id => Badges.FindLook(id)!.Rarity));
-        Assert.Equal("Do 1,000,000 damage in one duel.", Badges.Find("damage.1000000")!.How);
-        Assert.Equal("Heal 1,000,000 in one duel.", Badges.Find("heal.1000000")!.How);
+        Assert.Equal("Do 1,000,000 damage to one wizard in one hit.", Badges.Find("damage.1000000")!.How);
+        Assert.Equal("Heal one wizard for 1,000,000 in one cast.", Badges.Find("heal.1000000")!.How);
     }
 
     [Fact]
@@ -128,14 +128,55 @@ public sealed class BadgeRulesTests
         tally.Add(Cast(enemy, damaging, 0, Hit(me)));                       // brought to 0: counts
         tally.Add(Cast(enemy, damaging, 0, Hit(me, damage: 120)));          // hurt: does not
         tally.Add(Cast(enemy, other, 0, Hit(me)));                          // not a damage spell: does not
-        tally.Add(Cast(me, other, 300, Hit(me, healing: 700)));             // heals 700 (the caster's 300 is less)
+        tally.Add(Cast(me, other, 300, Hit(me, healing: 700)));             // heals itself 700 + 300 = 1,000 with one cast
         tally.Add(Cast(me, other, 900));                                    // heals its caster 900
         tally.Add(new DuelStep.DuelOver(0, 4, false) { Before = view, After = view });
 
         var d = tally.Finished!;
         Assert.Equal(1, d.ZeroHits);                                        // control: removing the ZeroHits line in DuelTally fails here
-        Assert.Equal(900, d.BiggestHeal);
+        Assert.Equal(1_000, d.BiggestHeal);
         Assert.Equal(1, d.BadgeRules);
         Assert.Equal(120, d.DamageTaken);
+    }
+
+    [Fact]
+    public void The_biggest_heal_is_what_one_wizard_got_of_one_cast_past_full_health_too_and_the_healing_done_stays_what_was_missing()
+    {
+        var pack = SampleContent.StarterPack;
+        using var s = DuelSession.Start(pack, new DuelChoices { Seed = 3, SideSize = 2 });
+        var view = s.View;
+        Seat me = view.Player.Seat, friend = new(me.Team, 1), enemy = new(1 - me.Team, 0);
+        var spell = pack.Spells.First(sp => sp.IsDamaging);
+        CastHit Hit(Seat target, int damage = 0, int healing = 0, int drained = 0) =>
+            new(target, damage, healing, drained, false, false, false, false, false, Array.Empty<CombatantEffect>(), Array.Empty<CombatantEffect>());
+        DuelRecord Of(params (int CasterHealing, Dictionary<Seat, int> Over, CastHit[] Hits)[] casts)
+        {
+            var tally = new DuelTally(s.Plan, s.Own);
+            foreach (var c in casts) tally.Add(new DuelStep.Cast(me, spell, false, CastOutcome.Resolved, c.Hits, c.CasterHealing) { Before = view, After = view, Overheal = c.Over });
+            tally.Add(new DuelStep.DuelOver(0, 4, false) { Before = view, After = view });
+            return tally.Finished!;
+        }
+
+        // A drain of 6,000,000 at full health: a heal of 3,000,000 of which nothing was missing.
+        var drain = Of((0, new() { [me] = 3_000_000 }, [Hit(enemy, damage: 6_000_000)]));
+        Assert.Equal((3_000_000, 0, 6_000_000), (drain.BiggestHeal, drain.Healing, drain.BiggestHit));
+        // 400 and 300 over for a friend, 500 for the caster: the friend got the most. Two casts are not added up, nor are two wizards.
+        var heal = Of((500, new() { [friend] = 300 }, [Hit(friend, healing: 400)]), (0, new(), [Hit(friend, healing: 600)]));
+        Assert.Equal((700, 1_500), (heal.BiggestHeal, heal.Healing));
+        // CONTROL: nothing over.
+        Assert.Equal((500, 900), Of((500, new(), [Hit(friend, healing: 400)])) is var d ? (d.BiggestHeal, d.Healing) : default);
+    }
+
+    [Fact]
+    public void A_badge_that_is_no_longer_earned_is_simply_not_worn()
+    {
+        // Earned by the 12,000 of a whole duel under the old rule; the best single hit and heal were 900.
+        var p = With(Duel(OpponentKind.Hard, damage: 12_000, healing: 12_000) with { BiggestHit = 900, BiggestHeal = 900 })
+            with { Badge = "damage.10000", Looks = new Dictionary<string, string> { ["fire"] = "look.damage.common" } };
+        Assert.Null(Badges.Worn(p));
+        Assert.Null(Badges.WornLook(p, "fire"));
+        Assert.DoesNotContain(Earned(p), id => id.StartsWith("damage.", StringComparison.Ordinal) || id.StartsWith("heal.", StringComparison.Ordinal));
+        // CONTROL: with a hit of 10,000 it is.
+        Assert.Equal("damage.10000", Badges.Worn(p with { Duels = new[] { p.Duels[0] with { BiggestHit = 10_000 } } })?.Id);
     }
 }

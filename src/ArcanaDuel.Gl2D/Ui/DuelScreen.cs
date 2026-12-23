@@ -53,6 +53,7 @@ public sealed class DuelScreen : ScreenPage
     private readonly CombatButton _takeBack = new("Take back", 38);
     private bool _heldPick;                // item 12 / U32: a pick is held only for the host's lock (multiplayer PvE host-judge); single-player never holds
     private int _refusedSeen;              // item 12: take-backs the host has refused and the screen has already reported
+    private string? _awayShown;            // the fight waits for somebody whose line was lost
     private bool _catchUp;                 // item 9: fast-forward the backlog to the live edge once, at watch start
     private readonly CombatButton _flee = new("Flee");
     private readonly ActionButton _logToggle = new("Hide log");
@@ -242,7 +243,8 @@ public sealed class DuelScreen : ScreenPage
         _session = session;
         _heldPick = false;
         _refusedSeen = 0;
-        _catchUp = false;
+        _catchUp = session.IsReturn;        // back in a fight that went on: straight to where it is now
+        _awayShown = null;
         _previewsShown = "";
         SetShown(_takeBack, false);
         SetShown(_speedPrompt, false);
@@ -575,6 +577,12 @@ public sealed class DuelScreen : ScreenPage
         // false) while this screen may still be animating the resolution. Clear the held chrome the moment the session lets go.
         if (_heldPick && !session.HasHeldPick) ClearHeld();
 
+        if (session.AwayText != _awayShown)         // it counts down, also over a cast that is still shown
+        {
+            _awayShown = session.AwayText;
+            UpdateTopBar(session.View);
+        }
+
         if (_catchUp) { CatchUp(session); return; }
 
         if (_activeStep is not null)
@@ -645,7 +653,7 @@ public sealed class DuelScreen : ScreenPage
             if (session.TryTake() is not { } step)
             {
                 // No step right now. The live edge is when the engine waits for a choice, or has stopped. Otherwise it is still resolving the backlog on its thread.
-                if (!session.IsRunning || session.WaitingFor is not null) EndCatchUp();
+                if (!session.IsRunning || session.IsLive) EndCatchUp();
                 return;
             }
             BeginStep(step);                                      // may finish an opening step by itself; the loop top handles the rest
@@ -750,10 +758,11 @@ public sealed class DuelScreen : ScreenPage
                 _circle.Float(p.Maker, p.Turn switch { PactTurn.Fed => "Pact: fed", PactTurn.Grew => "Pact: grows", _ => "Pact: over" }, Palette.SchoolColour("shadow"), 18);
                 break;
             case DuelStep.BossSays b when _speed != PlaySpeed.Instant:
-                _circle.Float(b.Seat, b.Words, Palette.SchoolColour(BossSchool(step, b.Seat)), 18, linger: true);
+                _circle.Float(b.Seat, b.Words, Palette.SchoolColour(BossSchool(step, b.Seat)), 18, linger: true, lasts: StepTiming.MessageTime(b.Words, _speed).TotalMilliseconds);
                 break;
             case DuelStep.SpellChanged ch when _speed != PlaySpeed.Instant:
-                _circle.Float(ch.Boss, ch.ToBoss ? "Mine now!" : "Cheat!", Palette.SchoolColour(BossSchool(step, ch.Boss)), 20);
+                string tag = ch.ToBoss ? "Mine now!" : "Cheat!";
+                _circle.Float(ch.Boss, tag, Palette.SchoolColour(BossSchool(step, ch.Boss)), 20, linger: true, lasts: StepTiming.MessageTime(tag, _speed).TotalMilliseconds);
                 break;
             case DuelStep.ShapeEnded s when _speed != PlaySpeed.Instant:
                 _circle.Float(s.Seat, "Back to normal", Palette.Muted, 18);
@@ -812,7 +821,7 @@ public sealed class DuelScreen : ScreenPage
             : _waitingFor is { } person ? $"{SeatName(view, person)} is choosing"
             : view.Acting is { } a ? (a.Team == 0 && a == view.Player.Seat ? "Your turn"
                 : $"{SeatName(view, a)}'s turn") : "...";
-        PageParts.Say(_turnText, Choosing ? "" : whose);       // the big words over the duel say it then
+        PageParts.Say(_turnText, _awayShown ?? (Choosing ? "" : whose));       // the big words over the duel say it then
         if (_session is null) ShowClock(Choosing ? "Your turn" : "", Choosing ? 23 : 0, Choosing ? 30 : 0);     // a picture shows the clock as it looks
         PageParts.Say(_globalText, view.Global is { } g
             ? $"For everyone: {string.Join(", ", ModifierText.Phrases(g.Effects.Concat(g.CasterEffects).OfType<GlobalEffect>().SelectMany(e => e.Modifiers).ToArray()))}"
@@ -926,6 +935,7 @@ public sealed class DuelScreen : ScreenPage
     internal (string Words, int Seconds) TurnClockShown => (_turnClock.Visibility == Visibility.Visible ? _turnClock.Words : "", _turnClock.SecondsLeft);
     internal HealthBall Ball => _ball;
     internal CircleView Circle => _circle;
+    internal void TestStep(DuelStep step) => ApplyVisuals(step);
     internal HandBar Hand => _hand;
     internal bool CastShown => _cast.Visibility == Visibility.Visible;
     internal bool CancelShown => _cancel.Visibility == Visibility.Visible;
@@ -1364,9 +1374,6 @@ public sealed class DuelScreen : ScreenPage
         if (_session is null || !_session.IsChoosing) return;
         OnPicked(_session.Pass(), "You cannot pass now.");
     }
-
-    /// <summary>The looks of the gear the player's wizard wears in a run's fight (C7); drawn on its figure. Set before <see cref="Begin"/>.</summary>
-    internal IReadOnlyList<string>? PlayerGear { get => _circle.PlayerGear; set => _circle.PlayerGear = value; }
 
     /// <summary>What the Flee question says when this duel is a fight of a roguelike run (a flee there keeps your wounds and counts as no loss); null = the plain words.</summary>
     internal string? FleeWords { get; set; }

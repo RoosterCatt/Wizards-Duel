@@ -131,8 +131,8 @@ public sealed class RogueCoopFloorTests : IDisposable
         all[1].NextFloor();
         await Until(() => all.All(l => l.RogueState!.ViewFor(0).Done.Count == 2), "two are ready on every computer");
         Assert.All(all, l => Assert.Equal(RoguePhase.FloorCleared, l.RogueState!.Phase));              // the third has not pressed
-        Assert.Equal("Waiting for Cy.", RunBankText.FloorWait(all[0].RogueState!.ViewFor(0), 0));
-        Assert.Equal("Hosty and Ben are ready and waiting.", RunBankText.FloorWait(all[2].RogueState!.ViewFor(all[2].MyId), all[2].MyId));
+        Assert.Equal("Everybody has to press Continue. Still missing: Cy.", RunBankText.FloorWait(all[0].RogueState!.ViewFor(0), 0));
+        Assert.Equal("Everybody has to press Continue. Still missing: you.", RunBankText.FloorWait(all[2].RogueState!.ViewFor(all[2].MyId), all[2].MyId));
 
         all[2].NextFloor();
         await Same(all, RoguePhase.Choosing, "floor 2");
@@ -299,5 +299,30 @@ public sealed class RogueCoopFloorTests : IDisposable
     {
         Assert.Equal(new NetMessage.RogueLeft(7, 3), NetMessage.Parse(new NetMessage.RogueLeft(7, 3).ToLine().AsSpan()[..^1]));
         Assert.Equal(RogueChoiceKind.NextFloor, Assert.IsType<NetMessage.RogueChoice>(NetMessage.Parse(new NetMessage.RogueChoice(7, 0, RogueChoiceKind.NextFloor, "").ToLine())).Kind);
+    }
+
+    /// <summary>Playtest of 0.8.4.4: "Continue" and "Move on" say that everybody has to press it and who is missing, "Stop and save" says what it does, and the saved
+    /// run is said to be the host's, under Co-op, where people look for it.</summary>
+    [Fact]
+    public void The_texts_say_who_is_missing_what_stop_and_save_does_and_who_sees_the_saved_run()
+    {
+        var view = RogueSession.StartCoop(1, 4242, SampleContent.StarterPack, new[] { (0, "RoosterCat", (string?)"fire"), (1, "Ben", "storm"), (2, "Cleo", "ice") }, 0).ViewFor(0);
+        Assert.Equal("Everybody has to press Continue. Still missing: you, Ben and Cleo.", RunBankText.FloorWait(view, 0));
+        var one = view with { Done = new[] { 0, 2 } };
+        Assert.Equal("Everybody has to press Continue. Still missing: Ben.", RunBankText.FloorWait(one, 0));
+        Assert.Equal("Everybody has to press Continue. Still missing: you.", RunBankText.FloorWait(one, 1));
+        Assert.Equal("Everybody has to press Move on. Still missing: Ben.", RunBankText.MoveOnWait(one, 0));
+        var all = view with { Done = new[] { 0, 1, 2 } };
+        Assert.Null(RunBankText.FloorWait(all, 0));
+        Assert.Null(RunBankText.MoveOnWait(all, 0));
+
+        var next = Runs.New(4711, "fire", 2);
+        Assert.Equal("\"Stop and save\" stops the run for everybody. You can continue it later: only you see the saved run, under Co-op.", RunBankText.Together(view, 0, next).SaveHint);
+        Assert.Equal("\"Stop and save\" takes only you out of the run. The host can continue the saved run later: only the host sees it, under Co-op.", RunBankText.Together(view, 1, next).SaveHint);
+        Assert.Null(RunBankText.Alone(next, next).SaveHint);                                     // CONTROL: a competitive run is not saved
+        Assert.Contains("only you see it, under Co-op", RunBankText.StopTogether(host: true));
+        Assert.Contains("only the host sees it, under Co-op", RunBankText.StopTogether(host: false));
+        Assert.Contains("Only the host sees a saved co-op run, under Co-op.", GameModes.All.Single(m => m.Title == "Roguelike").About);
+        Assert.Equal("A saved run is shown only to the host, under Co-op.", RunBankText.SavedRunIs);
     }
 }

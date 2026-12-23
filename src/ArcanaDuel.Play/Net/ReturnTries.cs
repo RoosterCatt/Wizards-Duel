@@ -4,13 +4,16 @@ namespace ArcanaDuel.Play.Net;
 public sealed class ReturnTries
 {
     private readonly bool _coop;
+    private readonly string _notSent;
     private int _tried;
     private DateTime _began;
     private DateTime? _next;
     private string? _why;
 
-    public ReturnTries(KeptPlace place, bool coop, DateTime now)
+    /// <param name="notSent">What the host had not answered when the line went (<see cref="OpenChoice.List"/>).</param>
+    public ReturnTries(KeptPlace place, bool coop, DateTime now, string notSent = "")
     {
+        _notSent = notSent;
         Place = place ?? throw new ArgumentNullException(nameof(place));
         _coop = coop;
         _next = now + KeptPlace.Waits[0];
@@ -38,7 +41,8 @@ public sealed class ReturnTries
     public string Title => IsOver ? "The run is over" : "The line was lost";
 
     public string Lead => IsOver ? _why ?? "" : $"Your place in the run with {Place.Host} is kept, with your cards, gear, gold and score. "
-        + (_coop ? "The computer plays your wizard until you are back." : "Your own run waits for you. PvP rounds that start now go on without you.");
+        + (_coop ? "In a fight the others wait for you for up to a minute. Then the computer plays your wizard until you are back." : "Your own run waits for you. PvP rounds that start now go on without you.")
+        + (_notSent.Length == 0 ? "" : $" Perhaps lost: {_notSent}. When you are back, the game sends your deck again and tells you about the rest.");
 
     public string Status(DateTime now) => IsOver ? ""
         : IsTrying ? "Trying to come back..."
@@ -50,8 +54,10 @@ public sealed class ReturnTries
     public static string Button(KeptPlace place) => $"Go back to your run with {place.Host}";
     public const string Kept = "The line was lost, or you left. Your place is still there.";
     public const string Gone = "Your place in that run is gone, because it is over or was started again. You joined the lobby as a new guest.";
+    /// <summary>After the return: what the player has to do again.</summary>
+    public static string DoAgain(string list) => $"The host never heard of {list}. Do it again if you still want it.";
     public const string BackTitle = "You are back";
     public const string BackLead = "Your wizard is yours again.";
-    public const string BackInFight = "The party is in a fight. The computer plays your wizard to its end, and then you take over.";
+    public const string BackInFight = "You left the fight your party is in. You go on with them when it is over.";
     public const string Ended = "Your run had ended, so you watch the others.";
 }

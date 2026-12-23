@@ -18,7 +18,7 @@ public sealed record BadgeHistory(IReadOnlyList<DuelRecord> Duels, IReadOnlyList
 /// <summary>A title a player earns and wears under their name, one at a time (user, 2026-12-05, items 15 and 15a). As in Wizard101 a badge is a
 /// title for something done: their duel badges come for tournament wins (1 and 10) and for a duel rank that climbs
 /// (https://wiki.wizard101central.com/wiki/Basic:Badges, read 2026-12-05 from a search extract). Ours copy that shape with our own names:
-/// a rank for wins, tournament wins, a streak for each school, the most damage and the most healing in one duel, and a few feats, and (0.8.4.2) a
+/// a rank for wins, tournament wins, a streak for each school, the biggest hit and the biggest heal, and a few feats, and (0.8.4.2) a
 /// badge for each Roguelike floor cleared and for a whole run, and one for each full set of school gear worn. Everything is worked out from what
 /// a player has (their duels, tournaments, floors cleared and sets worn), so nothing is stored but the badge worn.</summary>
 /// <param name="School">The school it is for, or null for any.</param>
@@ -55,8 +55,8 @@ public static class Badges
 
     public static readonly int[] StreakSteps = { 5, 25, 100 };
 
-    /// <summary>The steps of the damage and the healing badges: the most done in ONE duel, the best of the duels that count (user, 0.8.4.1, item 4a;
-    /// 0.8.4.2: the best duel counts, not the total of all). The third, fifth and seventh unlock a common, an uncommon and a rare trim.</summary>
+    /// <summary>The steps of the damage and the healing badges: the biggest single number, the most ONE wizard took or was healed by one cast, in the duels that
+    /// count (user, 2026-12-22; before that the most in one duel). The third, fifth and seventh unlock a common, an uncommon and a rare trim.</summary>
     public static readonly int[] TotalSteps = { 1_000, 3_000, 10_000, 50_000, 100_000, 500_000, 1_000_000 };
 
     private static readonly string[] DamageNames = { "Bruiser", "Brawler", "Wrecking Ball", "Siege Engine", "Avalanche", "Cataclysm", "World Breaker" };
@@ -146,15 +146,15 @@ public static class Badges
         return best;
     }
 
-    /// <summary>The most damage the player's wizards did in ONE duel, of the duels that count now (0 for none): the number the damage badges climb with.</summary>
+    /// <summary>The most damage the player's wizards did to one wizard with ONE cast, in the duels that count now (0 for none): the number the damage badges climb with.</summary>
     public static long DamageDone(Player player) => MostDamage(Counting(player));
 
-    /// <summary>The most healing the player's wizards did in ONE duel, of the duels that count now (0 for none): the number the healing badges climb with.</summary>
+    /// <summary>The most the player's wizards healed one wizard with ONE cast, in the duels that count now (0 for none): the number the healing badges climb with.</summary>
     public static long HealingDone(Player player) => MostHealing(Counting(player));
 
-    private static long MostDamage(BadgeHistory h) => h.Duels.Select(d => (long)d.DamageDealt).DefaultIfEmpty(0).Max();
+    private static long MostDamage(BadgeHistory h) => h.Duels.Select(d => (long)d.BiggestHit).DefaultIfEmpty(0).Max();
 
-    private static long MostHealing(BadgeHistory h) => h.Duels.Select(d => (long)d.Healing).DefaultIfEmpty(0).Max();
+    private static long MostHealing(BadgeHistory h) => h.Duels.Select(d => (long)d.BiggestHeal).DefaultIfEmpty(0).Max();
 
     private static int Wins(BadgeHistory h) => h.Duels.Count(d => d.Result == DuelResult.Won);
 
@@ -214,16 +214,16 @@ public static class Badges
                     h => BestStreak(h, school) >= step, i == StreakSteps.Length - 1 ? $"look.{school}" : null));
             }
 
-        // Damage and healing: the most in one duel of the duels that count, healing as much as damage (user, 0.8.4.1, item 4a; 0.8.4.2: best single duel).
+        // Damage and healing: the biggest hit and heal of the duels that count, healing as much as damage (user, 0.8.4.1, item 4a; 2026-12-22: one hit, not one duel).
         for (int i = 0; i < TotalSteps.Length; i++)
         {
             long step = TotalSteps[i];
             string? rarity = TrimAt.GetValueOrDefault(i);
             string? damageTrim = rarity is null ? null : $"look.damage.{rarity}";
             string? healTrim = rarity is null ? null : $"look.heal.{rarity}";
-            all.Add(new($"damage.{step}", DamageNames[i], $"Do {Number(step)} damage in one duel.", null,
+            all.Add(new($"damage.{step}", DamageNames[i], $"Do {Number(step)} damage to one wizard in one hit.", null,
                 h => MostDamage(h) >= step, damageTrim));
-            all.Add(new($"heal.{step}", HealingNames[i], $"Heal {Number(step)} in one duel.", null,
+            all.Add(new($"heal.{step}", HealingNames[i], $"Heal one wizard for {Number(step)} in one cast.", null,
                 h => MostHealing(h) >= step, healTrim));
         }
 

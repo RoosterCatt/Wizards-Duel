@@ -174,6 +174,26 @@ public sealed class BazaarSellDeckAndWornGlTests
         Assert.NotNull(page.Button($"BazaarSellWorn_{worn[1].Id}"));
     });
 
+    /// <summary>[user 2026-12-22] With "Equip new gear" on, the best piece of the bag takes the place of the one that is sold, and the page says so.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SellingWhatYouWear_PutsOnTheBestOfTheBag_WhenEquipIsOn(bool equip) => Run(() =>
+    {
+        var run = Fresh();
+        var worn = RunGear.Worn(run, Pack)[0];
+        var next = Pack.Gear.First(g => g.Slot == worn.Slot && g.Id != worn.Id && RunGear.CanWear(run, g));
+        var page = Page(run with { GearBag = new[] { next.Id } });
+        page.EquipNewGear = equip;
+        Mount(page);
+        Answering(yes: true);
+        Press(page, $"BazaarSellWorn_{worn.Id}");
+        Assert.DoesNotContain(worn.Id, page.Run.GearWorn);
+        Assert.Equal(equip, page.Run.GearWorn.Contains(next.Id));
+        Assert.Equal(!equip, page.Run.GearBag.Contains(next.Id));
+        Assert.Contains($"You sold {worn.Name} for {Bazaar.GearSellPrice(RunGear.Price(worn))} gold{(equip ? $" and put on {next.Name}" : "")}.", page.Note);
+    });
+
     private static (RogueRun Run, string Piece) ARunWhereABuyReplaces()
     {
         for (int seed = 1; seed < 80; seed++)

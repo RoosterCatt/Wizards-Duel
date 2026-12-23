@@ -109,6 +109,7 @@ public sealed class RogueLobbyScreen : LobbyPage
         how.Children.Add(picks);
         how.Children.Add(_about);
         how.Children.Add(_limit);
+        how.Children.Add(PageParts.Text(RunBankText.SavedRunIs, 14, PageParts.Quiet, 0).Above(6));      // in either mode: it was looked for under Competitive
         if (_host is null) how.Children.Add(PageParts.Text("The host chooses how it is played and the floor.", 14, PageParts.Quiet, 0).Above(8));
 
         how.Children.Add(PageParts.Text(RunBankText.FloorTitle, 18, Sketch.Letters, 4, bold: true).Above(10));

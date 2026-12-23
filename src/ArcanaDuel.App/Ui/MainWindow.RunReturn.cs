@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
     private int _mRound = -1;       // competitive: the PvP round this player waits at
 
     /// <summary>What was on this screen when the line went. It is lost when the game closes; the place itself is in the player's folder.</summary>
-    private sealed record Away(KeptPlace Place, bool Coop, OwnRun? Own, Action? Again);
+    private sealed record Away(KeptPlace Place, bool Coop, OwnRun? Own, Action? Again, LostChoices? Lost = null, string NotSent = "");
     private Away? _away;
 
     private PlaceStore Places => new(_folder);
@@ -24,7 +24,7 @@ internal sealed partial class MainWindow
     private void LoseLine(KeptPlace place)
     {
         if (_mView is { } view)
-            _away = view.Mode == RoguelikeMode.Coop || _mRun is null ? new Away(place, view.Mode == RoguelikeMode.Coop, null, null)
+            _away = view.Mode == RoguelikeMode.Coop || _mRun is null ? new Away(place, view.Mode == RoguelikeMode.Coop, null, null, (_lobby as GuestLobby)?.Lost, OpenChoice.List((_lobby as GuestLobby)?.Lost?.Open ?? Array.Empty<OpenChoice>(), MultiPack))
                 : new Away(place, false, new OwnRun(_mBefore ?? _mRun, _mScore, _mAtGate, _mOver), _mAgain);
         else if (_away?.Place.Secret != place.Secret) _away = new Away(place, false, null, null);
         _run = null;            // the deck editor borrows it
@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
 
     private void ShowLineLost(Away away)
     {
-        var tries = new ReturnTries(away.Place, away.Coop, DateTime.UtcNow);
+        var tries = new ReturnTries(away.Place, away.Coop, DateTime.UtcNow, away.NotSent);
         var page = new LineLostPage(tries);
         page.ComeBackWanted += async () =>
         {
@@ -69,6 +69,8 @@ internal sealed partial class MainWindow
         ResetMultiRun();
         TakeView(view);
         if (view.Mode == RoguelikeMode.Competitive) { ComeBackAlone(view, away); return; }
+        if (away?.Lost is { } lost && _lobby is GuestLobby guest && OpenChoice.List(guest.TakeUp(lost), MultiPack) is { Length: > 0 } again)
+            (_notice, _noticeUntil) = (ReturnTries.DoAgain(again), DateTime.UtcNow.AddSeconds(12));
         _mNodeUi.Remember(view);
         RecordRunBadges();
         ShowMulti(() => RogueScreens.CoopWait(_mView!, MyId, ReturnTries.BackTitle, _mView!.Phase == RoguePhase.Fighting ? ReturnTries.BackInFight : ReturnTries.BackLead));

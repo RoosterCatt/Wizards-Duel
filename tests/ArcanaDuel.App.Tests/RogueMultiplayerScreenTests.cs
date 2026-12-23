@@ -238,6 +238,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         Assert.NotEmpty(buys);
         Assert.All(buys, b => Assert.True(b.IsEnabled));                                       // 400 gold buys any shelf card
         Assert.Equal("Move on", All<ButtonBase>(shop).Single(b => Id(b) == "NodeLeave").Content);
+        Assert.Equal("Everybody has to press Move on. Still missing: you, Ben and Cleo.", All<TextBlock>(shop).Single(t => Id(t) == "NodeWait").Text);
         // CONTROL: with no gold nothing can be bought, and a wizard who has pressed Move on waits.
         var poor = coop.Me with { Gold = 0 };
         var broke = RogueScreens.CoopNode(coop with { Me = poor, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(poor, node, Pack), Done = new[] { 0 } }, 0, lobby, Pack);
@@ -660,7 +661,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                 Assert.True(Sta.Pump(() => host.Content is RunOverPage && guest.Content is RunOverPage, Wait), "both windows show the cleared floor");
                 Page<RunOverPage>(host);
                 Page<RunOverPage>(guest);
-                Assert.Null(WaitLine(host));
+                Assert.Equal("Everybody has to press Continue. Still missing: you and Ben.", WaitLine(host));      // said before anybody has pressed (2026-12-22)
                 Assert.Equal(1, host.Player!.RogueFloorsCleared);
                 Assert.All(new[] { host, guest }, w => Assert.Contains("You earned 40 points (score 8 x 5). You now have 40.", Words((FrameworkElement)w.Content)));      // [task 7.6] in the words of a solo run
 
@@ -668,8 +669,10 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                 Assert.True(Sta.Pump(() => host.MultiView!.Done.Count == 1 && guest.MultiView!.Done.Count == 1 && host.Content is RunOverPage, Wait));
                 Page<RunOverPage>(host);
                 Page<RunOverPage>(guest);
-                Assert.Equal("Waiting for Ben.", WaitLine(host));
-                Assert.Equal("RoosterCat is ready and waiting.", WaitLine(guest));
+                Assert.Equal("Everybody has to press Continue. Still missing: Ben.", WaitLine(host));
+                Assert.Equal("Everybody has to press Continue. Still missing: you.", WaitLine(guest));
+                Assert.Contains(Words((FrameworkElement)host.Content), t => t.Contains("\"Stop and save\" stops the run for everybody."));
+                Assert.Contains(Words((FrameworkElement)guest.Content), t => t.Contains("The host can continue the saved run later: only the host sees it, under Co-op."));
                 Assert.DoesNotContain(All<ButtonBase>(host), b => Id(b) == "RunOverContinue");          // pressed once is enough
 
                 Sketch.Answer = text => { asked.Add(text); return false; };

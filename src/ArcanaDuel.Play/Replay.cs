@@ -8,7 +8,11 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play;
 
 /// <summary>One thing a person did in a duel: a choice, or leaving it.</summary>
-public sealed record ReplayMove(Seat Place, SeatChoice? Choice = null, bool Gone = false, bool Fled = false);
+public sealed record ReplayMove(Seat Place, SeatChoice? Choice = null, bool Gone = false, bool Fled = false)
+{
+    /// <summary>They were gone and are back, and choose again from this round on.</summary>
+    public int? BackFrom { get; init; }
+}
 
 /// <summary>A saved duel (user, 2026-12-05): its plan and every choice of every person, in the order each of them made them. Computer wizards
 /// need nothing: they choose the same from the same plan. Played back as a duel that is watched, so it goes exactly as it went, as long as
@@ -105,7 +109,7 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
         // [task 7.8] A fight of a run has the deck of the run: from floor 3 on it starts with more cards than a deck of the player may have.
         var most = Runs.MostInDeck(own);
         if (!plan.SideA.Concat(plan.SideB).All(s => s.Deck is null || DeckRules.IsFine(pack, s.Deck) || DeckRules.IsFine(own, s.Deck, most))) return false;
-        return r.Moves.All(m => m is not null && (m.Gone || m.Choice is not null));
+        return r.Moves.All(m => m is not null && (m.Gone || m.Choice is not null || m.BackFrom is > 0));
     }
 
     /// <summary>Starts the duel and feeds it every move: it then goes on by itself, at the pace the screen takes its steps.</summary>
@@ -113,12 +117,16 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
     {
         var session = DuelSession.Watch(PackOf(pack, this), Plan, ViewFrom);
         var people = Plan.People.ToHashSet();
-        foreach (var move in Moves)
+        session.Exclusive(() =>         // all at once: it must know that somebody comes back before it plays on without them
         {
-            if (!people.Contains(move.Place)) continue;
-            if (move.Gone) session.FeedGone(move.Place, move.Fled);
-            else session.Feed(move.Place, move.Choice!);
-        }
+            foreach (var move in Moves)
+            {
+                if (!people.Contains(move.Place)) continue;
+                if (move.BackFrom is { } round) session.FeedBack(move.Place, round);
+                else if (move.Gone) session.FeedGone(move.Place, move.Fled);
+                else session.Feed(move.Place, move.Choice!);
+            }
+        });
         return session;
     }
 }

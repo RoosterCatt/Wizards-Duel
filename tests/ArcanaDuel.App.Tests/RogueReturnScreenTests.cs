@@ -23,6 +23,8 @@ public sealed partial class RogueMultiplayerScreenTests
         return Page<LineLostPage>(w);
     }
 
+    private static DuelSession SessionOf(DuelScreen screen) => (DuelSession)typeof(DuelScreen).GetField("_session", Hidden)!.GetValue(screen)!;
+
     /// <summary>What the clock of the page does on a real window.</summary>
     private static bool BackByItself(MainWindow w) => Sta.Pump(() => { (w.Content as LineLostPage)?.Look(); return w.InMultiRun; }, Wait);
 
@@ -43,6 +45,80 @@ public sealed partial class RogueMultiplayerScreenTests
         return (host, guest);
     }
 
+    /// <summary>[2026-12-22] Two real games in one co-op run, the way two players lost their cards: the guest clears the deck in the deck editor, the host with the button of the backpack. The cards of the start are
+    /// in the collection afterwards, in both games, and stay there when the deck is built and cleared again.</summary>
+    [Fact]
+    public void A_deck_cleared_online_keeps_its_cards_in_both_games() => Sta.Run(() =>
+    {
+        var (host, guest) = RunBegun(RoguelikeMode.Coop);
+        Sketch.Answer = _ => true;
+        try
+        {
+            Run RunIn(MainWindow w, int player) => w.Lobby!.RogueState!.RunOf(player);
+            void Clear(MainWindow w, bool inTheEditor)
+            {
+                int me = w.Lobby!.MyId;
+                var before = RunIn(w, me);
+                var had = before.Deck!.Cards.Concat(before.Deck.SideCards).GroupBy(c => c.SpellId).ToDictionary(g => g.Key, g => g.Sum(c => c.Copies));
+                Assert.NotEmpty(had);
+                Assert.Contains(had, c => before.Collection.GetValueOrDefault(c.Key) < c.Value);            // CONTROL: without the fix these are gone
+                Page<RunMapPage>(w).OpenBackpack(BackpackPopup.Tab.Deck);
+                if (inTheEditor)
+                {
+                    Press(w, "BackpackEditDeck");
+                    Press(w, "ClearDeck");
+                    Press(w, "Done");
+                }
+                else Press(w, "BackpackClearDeck");
+                foreach (var game in new[] { host, guest })
+                {
+                    Assert.True(Sta.Pump(() => RunIn(game, me).Deck!.Cards.Count == 0, Wait), "the deck is empty in both games");
+                    Assert.All(had, c => Assert.True(RunIn(game, me).Collection.GetValueOrDefault(c.Key) >= c.Value, $"{c.Key}: {RunIn(game, me).Collection.GetValueOrDefault(c.Key)} of {c.Value}"));
+                }
+                // The deck goes together again and is cleared once more: no card more and none less.
+                var kept = RunIn(w, me).Collection.OrderBy(c => c.Key).ToArray();
+                w.Lobby.EditDeck(before.Deck);
+                Assert.True(Sta.Pump(() => new[] { host, guest }.All(g => RunIn(g, me).Deck!.Cards.Count == before.Deck.Cards.Count), Wait), "the same deck can be built again");
+                w.Lobby.EditDeck(DeckRules.Clear(before.Deck));
+                Assert.True(Sta.Pump(() => new[] { host, guest }.All(g => RunIn(g, me).Deck!.Cards.Count == 0), Wait));
+                foreach (var game in new[] { host, guest }) Assert.Equal(kept, RunIn(game, me).Collection.OrderBy(c => c.Key));
+            }
+            Clear(guest, inTheEditor: true);
+            Clear(host, inTheEditor: false);
+        }
+        finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
+    });
+
+    /// <summary>[2026-12-22] The host does not answer: the page says so and takes no clicks. The line goes: the page of a lost line names what may be lost, and after the return the player hears what they have to do again.</summary>
+    [Fact]
+    public void What_the_host_did_not_answer_locks_the_page_and_is_not_lost_without_a_word() => Sta.Run(() =>
+    {
+        var (host, guest) = RunBegun(RoguelikeMode.Coop);
+        try
+        {
+            var open = (OpenChoices)typeof(GuestLobby).GetField("_open", Hidden)!.GetValue(guest.Lobby)!;
+            var gear = guest.MultiPack.Gear[0];
+            var sale = new OpenChoice(RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + gear.Id);
+            Assert.True(open.Add(sale));
+            Assert.Null(guest.Banner);                                                  // CONTROL: a moment is nothing to speak of
+            Assert.True(Sta.Pump(() => guest.Banner is not null, Wait));
+            Assert.Equal("Not sent yet: the host does not answer. Wait a moment.", guest.Banner);
+            Assert.False(((FrameworkElement)guest.Content).IsEnabled);
+            Assert.Null(host.Banner);
+            open.Take(sale);
+            Assert.True(Sta.Pump(() => guest.Banner is null && ((FrameworkElement)guest.Content).IsEnabled, Wait), "all is well again");
+
+            Assert.True(open.Add(sale));
+            var lost = CutTheLine(guest);
+            Assert.Contains($"Perhaps lost: the sale of {gear.Name}.", lost.Words);
+            Assert.True(BackByItself(guest));
+            Assert.True(Sta.Pump(() => guest.Banner is not null, Wait));
+            Assert.Equal($"The host never heard of the sale of {gear.Name}. Do it again if you still want it.", guest.Banner);
+            Assert.True(((FrameworkElement)guest.Content).IsEnabled);
+        }
+        finally { guest.SaveAndClose(); host.SaveAndClose(); }
+    });
+
     [Fact]
     public void A_lost_line_in_a_coop_run_says_so_and_the_game_comes_back_by_itself_onto_the_map() => Sta.Run(() =>
     {
@@ -52,7 +128,7 @@ public sealed partial class RogueMultiplayerScreenTests
             int id = guest.Lobby!.Me.Id;
             var lost = CutTheLine(guest);
             Assert.StartsWith("The line was lost|Your place in the run with RoosterCat is kept", lost.Words);
-            Assert.Contains("The computer plays your wizard until you are back.", lost.Words);
+            Assert.Contains("In a fight the others wait for you for up to a minute. Then the computer plays your wizard until you are back.", lost.Words);
             Assert.True(Sta.Pump(() => host.Lobby!.RogueState!.IsLeft(id), Wait));
             Assert.True(BackByItself(guest), "back without a press");
             Assert.True(Sta.Pump(() => guest.Content is RunMapPage, Wait), $"on the map: {guest.Content.GetType().Name}");
@@ -67,7 +143,19 @@ public sealed partial class RogueMultiplayerScreenTests
             Tap(Page<RunMapPage>(guest).Nodes.First(n => n.Node.Id == room).Element);
             Assert.True(Sta.Pump(() => host.Content is DuelScreen && guest.Content is DuelScreen { IsWatching: false }, Wait), "the party's fight");
 
-            // Lost again, in the fight: back, he watches the rest of it.
+            // Lost again, in the fight: the host sees that it waits for him, and he is back in the same fight with his own hand.
+            var first = (DuelScreen)guest.Content;
+            CutTheLine(guest);
+            Assert.True(Sta.Pump(() => Words(host.Content is DuelScreen d ? d : first).Any(t => t.StartsWith("Ben lost the line. The fight waits: ")), Wait), "the host sees it");
+            Assert.True(BackByItself(guest));
+            Assert.True(Sta.Pump(() => guest.Content is DuelScreen { IsWatching: false } again && again != first, Wait), $"in the fight again: {guest.Content.GetType().Name}");
+            var fight = SessionOf((DuelScreen)guest.Content);
+            Assert.True(Sta.Pump(() => fight.IsChoosing && !((DuelScreen)guest.Content).CatchingUp, Wait), "he chooses");
+            Assert.True(Sta.Pump(() => !Words((DuelScreen)host.Content).Any(t => t.Contains("lost the line")), Wait), "nobody waits any more");
+
+            // He flees it, and the line is lost once more: now he can only watch.
+            guest.Lobby!.RogueDone(new DuelStep.DuelOver(1, 1, Fled: true) { Before = fight.View, After = fight.View });
+            Assert.True(Sta.Pump(() => host.Lobby!.State.People.Any(p => p.Id == id && !p.InDuel), Wait), "the host heard it");
             CutTheLine(guest);
             Assert.True(BackByItself(guest));
             Assert.True(Sta.Pump(() => guest.Content is DuelScreen { IsWatching: true }, Wait), $"he watches: {guest.Content.GetType().Name}");

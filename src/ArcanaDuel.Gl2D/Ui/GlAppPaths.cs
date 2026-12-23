@@ -20,6 +20,9 @@ public static class GlAppPaths
 
     public static string ErrorLog => Path.Combine(Folder, "error.log");
 
+    /// <summary>Why a line to other players was lost (<see cref="ArcanaDuel.Play.Net.NetLog"/>).</summary>
+    public static string ConnectionLog => Path.Combine(Folder, "connection-log.txt");
+
     /// <summary>Appends a crash to the log beside the settings. Never throws.</summary>
     public static void LogError(string context, Exception ex) => LogError(Folder, context, ex);
 

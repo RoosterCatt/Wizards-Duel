@@ -34,6 +34,7 @@ public sealed partial class AppRouter
     private RunMapPage? mMap;               // the map on the screen, to redraw its side when the lobby tells news
     private Func<ScreenPage>? mBuild;       // the board on the screen (not the map), to build it again from a newer view
     private ScreenPage? mShown;
+    private RogueView? mRoomView;           // co-op: the view the page of the room was last built from; null = another page or a fight came since
     private bool mInDuel;                   // the duel on the screen is a shared co-op fight or a PvP duel of a run with others
     private bool mBoonChanging;             // [F2/V4] competitive: the player pressed Back on the boon page to change a choice already made
     private CoopNodeState mNode = new();    // [F2] co-op: what the player did at the node they are at (a gear taken, the tab shown), so a page drawn again keeps it
@@ -51,7 +52,7 @@ public sealed partial class AppRouter
     private void ResetMultiRun()
     {
         (mView, mRun, mScore, mAtGate, mGateSeen, mOver, mRewardIdx, mMap, mBuild, mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
-        (mBoonChanging, mNode, mReopenBackpack, mRewardSet, mRewardPage) = (false, new CoopNodeState(), null, null, null);
+        (mBoonChanging, mNode, mReopenBackpack, mRewardSet, mRewardPage, mRoomView) = (false, new CoopNodeState(), null, null, null, null);
         (mBefore, mAgain, mRound, mGearTaken) = (null, null, -1, false);
     }
 
@@ -132,6 +133,7 @@ public sealed partial class AppRouter
         mMap = null;
         if (build != mBuild) mStandings = false;
         mBuild = build;
+        mRoomView = null;
         mShown = build();
         Show(mShown);
     }
@@ -142,7 +144,7 @@ public sealed partial class AppRouter
         if (mOver) { WatchOn(); return; }
         if (view.Mode == RoguelikeMode.Coop)
         {
-            if (view.Phase == RoguePhase.AtNode) ShowCoopNode();
+            if (view.Phase == RoguePhase.AtNode) { if (!OnlyOthersChanged()) ShowCoopNode(); }
             else if (view.Phase == RoguePhase.BeforeFight) ShowMulti(CoopFightPage);
             else if (view.Phase == RoguePhase.FloorCleared) ShowCoopFloor();
             else RefreshMulti();
@@ -150,6 +152,15 @@ public sealed partial class AppRouter
         }
         if (view.Contest == ContestPhase.Dueling && InRound && !mInDuel) { mAtGate = mGateSeen = true; ShowMulti(() => RogueScreens.Wait(mView!, MyId, "The PvP round", "The duels of the round are on. Your own comes next.")); return; }
         if (!RoundIsOver()) RefreshMulti();
+    }
+
+    /// <summary>At a room of a co-op run: only a friend did something (a deal, Move on). The page this player is on stays, with its open popup and where it is scrolled to (or the deck editor over it), and only the party
+    /// list is drawn again.</summary>
+    private bool OnlyOthersChanged()
+    {
+        if (mRoomView is not { } built || !mView!.IsSameRoomFor(MyId, built)) return false;
+        if (ReferenceEquals(current, mShown)) (mShown as RogueBoardPage)?.ShowParty?.Invoke(mView!);
+        return true;
     }
 
     /// <summary>The round this player was in is over and its boons are on: back to the run. [task 7.7] Somebody who came back may be at the next round already, so its number says so and not an empty gate.</summary>
@@ -172,7 +183,7 @@ public sealed partial class AppRouter
     private bool mStandings;        // competitive: the standings are the page on show
 
     /// <summary>[F3] The page of the non-fight node a co-op party is at, built from the newest view. Edit deck opens the solo deck editor over this wizard's deck; the edited deck goes through <see cref="Lobby.EditDeck"/>.</summary>
-    private ScreenPage CoopNodePage() => RogueScreens.CoopNode(mView!, MyId, lobby!, MultiPack, mNode, RefreshMulti, () => CoopEditDeck(() => ShowMulti(CoopNodePage)), settings.EquipNewGear, settings.AddWonCardsToDeck);
+    private ScreenPage CoopNodePage() => RogueScreens.CoopNode(mRoomView = mView!, MyId, lobby!, MultiPack, mNode, RefreshMulti, () => CoopEditDeck(() => ShowMulti(CoopNodePage)), settings.EquipNewGear, settings.AddWonCardsToDeck);
 
     /// <summary>[F3/G7] The deck editor of the solo run over the co-op wizard's deck (on the lobby's pack). When it is closed a changed deck travels as one choice (<see cref="Lobby.EditDeck"/>; Play refuses an illegal one)
     /// and <paramref name="back"/> shows the page it came from; the screen's own copy of the run is thrown away, so what the page shows next is what Play holds.</summary>
@@ -291,10 +302,10 @@ public sealed partial class AppRouter
     private void ShowRogueDuel(DuelSession started)
     {
         mInDuel = true;
+        mRoomView = null;
         session = started;
         var screen = duel = new DuelScreen { FleeWords = mView is { Mode: RoguelikeMode.Coop } ? RunEvents.PartyFleeWords : "Leave this fight? It counts as lost for you." };
         if (DuelClock is { } clock) screen.Clock = clock;
-        if (mView?.Me is { } me) screen.PlayerGear = RunGear.Worn(me, MultiPack).Select(g => g.Look).ToArray();
         bool ended = false;
         screen.Ended += over =>
         {

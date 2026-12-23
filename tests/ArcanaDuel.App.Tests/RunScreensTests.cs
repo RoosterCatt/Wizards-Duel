@@ -154,6 +154,22 @@ public sealed class RunScreensTests : IDisposable
         Assert.NotNull(duel);
     });
 
+    /// <summary>Playtest of 0.8.4.4, bug 5: the badge and the plate trim are on the wizard in a fight of a run, as in an ordinary duel.</summary>
+    [Fact]
+    public void Run_AFightShowsTheBadgeAndThePlateTrimOfThePlayer() => Quiet(() =>
+    {
+        var store = new PlayerStore(Path.Combine(_root, "here", "players"));
+        var player = store.SetRogueFloors(store.SignIn("Tester", out _)!, 5, out _);
+        store.Dress(player, "rogue.run", new Dictionary<string, string> { ["ice"] = "look.run" }, out _);
+        var window = Open();
+        var map = NewRun(window);
+        EnterNode(map, First(window.CurrentRun!));
+        Page<DuelScreen>(window);
+        var wizards = window.Session!.View.Wizards;
+        Assert.Equal(("Run Conqueror", "look.run"), (window.Session.View.Player.Badge, window.Session.View.Player.Look));
+        Assert.All(wizards.Where(w => !w.IsPlayer), w => Assert.Null(w.Badge));                  // CONTROL
+    });
+
     [Fact]
     public void Map_OnlyNextNodesClickable() => Quiet(() =>
     {

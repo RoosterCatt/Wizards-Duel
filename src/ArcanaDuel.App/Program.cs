@@ -43,6 +43,7 @@ internal static class Program
                 return Autoplay(autoIndex + 1 < args.Length ? args[autoIndex + 1] : null);
 
             Sound.Sounds.TurnOn();
+            ArcanaDuel.Play.Net.NetLog.Shared.TurnOn(AppPaths.ConnectionLog, $"Wizard's Duel {AppVersions.Of(typeof(Program).Assembly)}, Windows");
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             Ui.Sketch.Install(app.Resources);
             var window = new MainWindow(title: true);

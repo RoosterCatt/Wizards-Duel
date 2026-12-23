@@ -269,4 +269,36 @@ public class CardTests
             finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
         });
     }
+
+    /// <summary>A card that can not be cast for want of mana says so on itself, not only in the hover text (playtest of 0.8.4.4). Other reasons stay as they are.</summary>
+    [Fact]
+    public void A_card_that_lacks_only_mana_says_so_on_the_card()
+    {
+        Sta.Run(() =>
+        {
+            var spell = Pack.First(s => s.IsDamaging);
+            CardControl Of(CardView view)
+            {
+                var card = new CardControl();
+                card.Update(DisplayModels.Face(view, 50), false);
+                card.Measure(new Size(CardControl.CardWidth, CardControl.CardHeight));
+                card.Arrange(new Rect(0, 0, CardControl.CardWidth, CardControl.CardHeight));
+                card.UpdateLayout();
+                return card;
+            }
+            var card = Of(new CardView(1, spell, false, false) { TooLittleMana = true });
+            var words = Texts(card).Single(t => t.Text == WhyNot.NotEnoughMana);
+            Assert.True(words.IsVisible || words.ActualWidth > 0, "drawn");
+            var box = Box(card, words);
+            Assert.True(box.Left >= 8 && box.Right <= CardControl.CardWidth - 8, $"inside the card, {box}");
+            foreach (var sign in Sta.Descendants(card).OfType<CardSign>().Where(s => s.Visibility == Visibility.Visible))
+                Assert.False(box.IntersectsWith(Box(card, sign)), $"{box} covers the {sign.Kind} sign");
+            // CONTROLS: pips missing, a card that can be cast, and a card that is only for fusing say nothing of mana.
+            foreach (var view in new[] { new CardView(1, spell, false, false), new CardView(1, spell, false, true), new CardView(1, spell, false, false) { TooLittleMana = true, OnlyForFusing = true } })
+                Assert.DoesNotContain(Texts(Of(view)), t => t.Text == WhyNot.NotEnoughMana && ((FrameworkElement)t.Parent).Visibility == Visibility.Visible);
+            // A card that was short of mana and then is not loses the words.
+            card.Update(DisplayModels.Face(new CardView(1, spell, false, true), 50), false);
+            Assert.DoesNotContain(Texts(card), t => t.Text == WhyNot.NotEnoughMana && ((FrameworkElement)t.Parent).Visibility == Visibility.Visible);
+        });
+    }
 }

@@ -52,7 +52,6 @@ internal sealed class CircleView : Canvas
         set { if (Math.Abs(value - _wideInset) < 0.5) return; _wideInset = Math.Max(0, value); Reposition(); }
     }
     private int _level = WizardLevels.Default;
-    private Seat? _playerSeat;
     private IReadOnlyCollection<Seat> _targetable = Array.Empty<Seat>();
     private IReadOnlyCollection<Seat> _picked = Array.Empty<Seat>();
     private Seat? _acting;
@@ -119,7 +118,6 @@ internal sealed class CircleView : Canvas
             : view.Plans.Concat(extraPlans.Where(e => view.Plans.All(p => p.Seat != e.Seat))).ToArray();
         _chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, _sideSize, plans, view.Player.Seat.Team)).ToArray();
         _level = view.Player.Level;
-        _playerSeat = view.Player.Seat;
         RebuildChildren();
         Reposition();
     }
@@ -131,9 +129,6 @@ internal sealed class CircleView : Canvas
         if (_figures.TryGetValue(seat, out var fig) && _chromes.FirstOrDefault(c => c.Seat == seat) is { } ch)
             fig.Set(ch.SchoolId, ch.ColourHex, FacingOf(seat), PoseOf(ch), ch.Picture, ch.IsFigure);
     }
-
-    /// <summary>The looks of the gear the player's wizard wears (a run's fight, C7), drawn on its figure. Null = none (every other duel).</summary>
-    public IReadOnlyList<string>? PlayerGear { get; set; }
 
     public void SetPreview(string title, IReadOnlyList<string> lines)
     {
@@ -275,7 +270,7 @@ internal sealed class CircleView : Canvas
         {
             var fig = _figures[chrome.Seat];
             fig.Set(chrome.SchoolId, chrome.ColourHex, FacingOf(chrome.Seat), PoseOf(chrome), chrome.Picture, chrome.IsFigure);
-            fig.Wearing = chrome.Seat == _playerSeat ? PlayerGear : null;       // the gear of a run is worn by the player's wizard only
+            fig.Wearing = chrome.Wearing;
             fig.Opacity = chrome.Minion is { Arriving: true } ? 0.6 : 1;      // not really there before the next round
             var signs = _signs[chrome.Seat];
             signs.Set(chrome.Look, AtOnce, small: chrome is { Minion: not null, Shape: null });
@@ -603,7 +598,8 @@ internal sealed class CircleView : Canvas
 
     /// <summary>A number or a word rising and fading over a place (damage in its school colour, heal in green).</summary>
     /// <param name="linger">Rises slower and stays about two seconds: the number of a cast that is over.</param>
-    public void Float(Seat seat, string text, string colourHex, double size = 30, bool linger = false)
+    /// <param name="lasts">Above 0: words to be read (a boss's), which stay that many milliseconds, wrap, stay inside the circle and go under the ones still there.</param>
+    public void Float(Seat seat, string text, string colourHex, double size = 30, bool linger = false, double lasts = 0)
     {
         if (!_discRects.TryGetValue(seat, out var r)) return;
         double cx = r.X + r.Width / 2, cy = r.Y - r.Height * 0.2;
@@ -615,18 +611,29 @@ internal sealed class CircleView : Canvas
             BorderBrush = Theme.Brush(colourHex), BorderThickness = new Thickness(1.4),
             CornerRadius = new CornerRadius(7), Padding = new Thickness(9, 1, 9, 3), Child = tb,
         };
-        _floats.Children.Add(holder);
+        if (lasts > 0) (tb.TextWrapping, tb.TextAlignment, tb.MaxWidth) = (TextWrapping.Wrap, TextAlignment.Center, Math.Clamp(ActualWidth - 30, 100, 420));
         holder.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        SetLeft(holder, cx - holder.DesiredSize.Width / 2);
+        double left = cx - holder.DesiredSize.Width / 2;
+        if (lasts > 0)
+        {
+            var taken = _floats.Children.OfType<Border>().Select(b => b.Tag).OfType<Message>().Select(m => (m.Box.X, m.Box.Y, m.Box.Width, m.Box.Height)).ToArray();
+            (left, cy) = MessagePlace.Of(left, cy, holder.DesiredSize.Width, holder.DesiredSize.Height, ActualWidth, ActualHeight, taken);
+            holder.Tag = new Message(new Rect(left, cy, holder.DesiredSize.Width, holder.DesiredSize.Height), lasts);
+        }
+        _floats.Children.Add(holder);
+        SetLeft(holder, left);
         SetTop(holder, cy);
 
         double rise = linger ? 2100 : 1100;
-        var up = new DoubleAnimation(cy, cy - (linger ? 70 : 52), TimeSpan.FromMilliseconds(rise));
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(linger ? 900 : 1100)) { BeginTime = TimeSpan.FromMilliseconds(linger ? 1300 : 300) };
+        var up = new DoubleAnimation(cy, cy - (lasts > 0 ? 0 : linger ? 70 : 52), TimeSpan.FromMilliseconds(rise));      // words to be read stand still
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(linger ? 900 : 1100)) { BeginTime = TimeSpan.FromMilliseconds(lasts > 0 ? lasts - 900 : linger ? 1300 : 300) };
         fade.Completed += (_, _) => _floats.Children.Remove(holder);
         holder.BeginAnimation(TopProperty, up);
         holder.BeginAnimation(OpacityProperty, fade);
     }
+
+    /// <summary>Words to be read over a place: where they came to stand and how long they stay; on the <c>Tag</c> of their box.</summary>
+    internal sealed record Message(Rect Box, double Lasts);
 
     // ---- cast animation ----
 

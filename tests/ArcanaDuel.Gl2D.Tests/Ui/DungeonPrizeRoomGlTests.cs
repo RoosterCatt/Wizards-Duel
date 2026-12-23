@@ -93,6 +93,9 @@ public sealed class DungeonPrizeRoomGlTests
                 var view = RogueShots.CoopView() with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Dungeon, DungeonPrize = RunEvents.DungeonRewards(me, Node(level), Pack) };
                 var page = RogueScreens.CoopNode(view, 0, lobby, Pack);
                 Show(new UiHost(Fonts) { Root = page }, seed == 1 && school == "fire" ? $"dungeon-coop-l{level}" : null);
+                // "Take the prize" stands where Move on comes later: nobody is told to press a button that is not there.
+                Assert.Contains("TakePrize", page.Buttons.Keys);
+                Assert.DoesNotContain(All(page).OfType<TextBlock>(), t => t.Text.Contains("press Move on", StringComparison.Ordinal));
                 var take = page.Buttons.Where(b => b.Key.StartsWith("Gear_", StringComparison.Ordinal)).Select(b => HoverTip.OnScreen(b.Value)).ToArray();
                 Assert.Equal(6, take.Length);
                 double end = HoverTip.OnScreen(All(page).OfType<ScrollViewer>().Last()).Bottom;

@@ -172,6 +172,7 @@ public sealed partial class AppRouter
     /// <summary>Routes one window event to the page. A key with nothing in focus goes to the page (so Esc and Enter always work).</summary>
     public void Dispatch(WindowEvent e)
     {
+        if (IsLockedOut(e)) return;
         if (e.Kind == WindowEventKind.Resized && e.X > 0 && e.Y > 0) (windowWidth, windowHeight) = (e.X, e.Y);
         if (e.Kind == WindowEventKind.KeyDown && Host.FocusedElement is null && current is not null) Host.SetFocus(current);
         else if (e.Kind == WindowEventKind.KeyDown && Host.FocusedElement is null && ending is not null) Host.SetFocus(ending);       // Enter: the default board of the end screen
@@ -190,6 +191,7 @@ public sealed partial class AppRouter
         if (lobbyWait < PumpEvery) return;
         lobbyWait = 0;
         TakeLobbyEvents();
+        SyncBanner();
     }
 
     public void Render(Canvas2D canvas)
@@ -1061,5 +1063,6 @@ public sealed partial class AppRouter
         lobbyScreen = null;
         lobbyClosed = null;
         lineLost = false;
+        SyncBanner();
     }
 }

@@ -54,7 +54,6 @@ public sealed class CircleView : Element
     private Rect ringBox;
     private double wideInset;
     private int level = WizardLevels.Default;
-    private Seat? playerSeat;
     private IReadOnlyCollection<Seat> targetable = Array.Empty<Seat>();
     private IReadOnlyCollection<Seat> picked = Array.Empty<Seat>();
     private Seat? acting;
@@ -64,7 +63,15 @@ public sealed class CircleView : Element
     private double castT;
 
     /// <summary>The number or word that rises over a place; <see cref="Age"/> is the milliseconds since it came.</summary>
-    internal sealed record FloatItem(double X, double Y, string Text, string Colour, double Size, bool Linger) { public double Age { get; set; } }
+    internal sealed record FloatItem(double X, double Y, string Text, string Colour, double Size, bool Linger)
+    {
+        public double Age { get; set; }
+        /// <summary>Above 0: words to be read (a boss's), which stay that many milliseconds, stand still, wrap and go under or over the ones still there.</summary>
+        public double Lasts { get; init; }
+        /// <summary>Where such words stand and their lines: worked out when they are first drawn.</summary>
+        public Rect? Box { get; set; }
+        public IReadOnlyList<string> Lines { get; set; } = Array.Empty<string>();
+    }
 
     public CircleView()
     {
@@ -107,7 +114,7 @@ public sealed class CircleView : Element
         {
             var f = floating[i];
             f.Age += ms;
-            if (f.Age >= (f.Linger ? 2200 : 1400)) floating.RemoveAt(i);
+            if (f.Age >= (f.Lasts > 0 ? f.Lasts : f.Linger ? 2200 : 1400)) floating.RemoveAt(i);
         }
     }
 
@@ -186,13 +193,9 @@ public sealed class CircleView : Element
             : view.Plans.Concat(extraPlans.Where(e => view.Plans.All(p => p.Seat != e.Seat))).ToArray();
         chromes = view.Wizards.Select(w => DisplayModels.Chrome(w, this.sideSize, plans, view.Player.Seat.Team)).ToArray();
         level = view.Player.Level;
-        playerSeat = view.Player.Seat;
         RebuildChildren();
         Reposition();
     }
-
-    /// <summary>The looks of the gear the player's wizard wears (a run's fight, C7), drawn on its figure. Null = none (every other duel).</summary>
-    public IReadOnlyList<string>? PlayerGear { get; set; }
 
     /// <summary>Overrides a wizard's pose (for a cast). Pass null to clear back to stand/down.</summary>
     public void SetPose(Seat seat, Pose? pose)
@@ -224,10 +227,11 @@ public sealed class CircleView : Element
 
     /// <summary>A number or a word rising and fading over a place (damage in its school colour, heal in green). It stands where the place is now: nothing is shown before the circle has been laid out.</summary>
     /// <param name="linger">Rises slower and stays about two seconds: the number of a cast that is over.</param>
-    public void Float(Seat seat, string text, string colourHex, double size = 30, bool linger = false)
+    /// <param name="lasts">Above 0: see <see cref="FloatItem.Lasts"/>.</param>
+    public void Float(Seat seat, string text, string colourHex, double size = 30, bool linger = false, double lasts = 0)
     {
         if (!discRects.TryGetValue(seat, out var r)) return;
-        floating.Add(new FloatItem(r.X + r.Width / 2, r.Y - r.Height * 0.2, text, colourHex, size, linger));
+        floating.Add(new FloatItem(r.X + r.Width / 2, r.Y - r.Height * 0.2, text, colourHex, size, linger) { Lasts = lasts });
     }
 
     public void ClearFloats() => floating.Clear();
@@ -466,7 +470,7 @@ public sealed class CircleView : Element
         {
             var fig = figures[chrome.Seat];
             fig.Set(chrome.SchoolId, chrome.ColourHex, FacingOf(chrome.Seat), PoseOf(chrome), chrome.Picture, chrome.IsFigure);
-            fig.Wearing = chrome.Seat == playerSeat ? PlayerGear : null;       // the gear of a run is worn by the player's wizard only
+            fig.Wearing = chrome.Wearing;
             fig.Opacity = chrome.Minion is { Arriving: true } ? 0.6 : 1;      // not really there before the next round
             signs[chrome.Seat].Set(chrome.Look, AtOnce, small: chrome is { Minion: not null, Shape: null });
         }

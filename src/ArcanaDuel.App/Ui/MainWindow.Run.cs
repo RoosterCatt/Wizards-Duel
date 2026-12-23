@@ -291,14 +291,14 @@ internal sealed partial class MainWindow
         pack ??= RunPack;       // [E9] a run with others plays on the lobby's cards (the same on every computer); a solo run on RunPack. boon: the competitive run's active boon (null = solo, unchanged).
         DisposeSession();
         DuelSession session;
-        try { session = DuelSession.Start(pack, plan); }
+        try { session = DuelSession.Start(pack, RunDuels.Dressed(plan, _player)); }
         catch (Exception ex)
         {
             Fail("Could not start the fight.", ex);
             return;
         }
         _session = session;
-        var duel = _duel = new DuelScreen { FleeWords = RunEvents.FleeWords(node), PlayerGear = RunGear.Worn(run(), pack).Select(g => g.Look).ToArray() };
+        var duel = _duel = new DuelScreen { FleeWords = RunEvents.FleeWords(node) };
         DuelStep.DuelOver? seen = null;
         bool ended = false;
         void End(DuelStep.DuelOver over)

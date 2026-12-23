@@ -17,7 +17,7 @@ public sealed partial class AppRouter
     private int mRound = -1;       // competitive: the PvP round this player waits at
 
     /// <summary>What was on this screen when the line went. It is lost when the game closes; the place itself is in the player's folder.</summary>
-    private sealed record Away(KeptPlace Place, bool Coop, OwnRun? Own, Action? Again);
+    private sealed record Away(KeptPlace Place, bool Coop, OwnRun? Own, Action? Again, LostChoices? Lost = null, string NotSent = "");
     private Away? wasAway;
 
     private PlaceStore Places => new(folder);
@@ -26,7 +26,7 @@ public sealed partial class AppRouter
     private void LoseLine(KeptPlace place)
     {
         if (mView is { } view)
-            wasAway = view.Mode == RoguelikeMode.Coop || mRun is null ? new Away(place, view.Mode == RoguelikeMode.Coop, null, null)
+            wasAway = view.Mode == RoguelikeMode.Coop || mRun is null ? new Away(place, view.Mode == RoguelikeMode.Coop, null, null, (lobby as GuestLobby)?.Lost, OpenChoice.List((lobby as GuestLobby)?.Lost?.Open ?? Array.Empty<OpenChoice>(), MultiPack))
                 : new Away(place, false, new OwnRun(mBefore ?? mRun, mScore, mAtGate, mOver), mAgain);
         else if (wasAway?.Place.Secret != place.Secret) wasAway = new Away(place, false, null, null);
         run = null;            // the deck editor borrows it
@@ -38,7 +38,7 @@ public sealed partial class AppRouter
 
     private void ShowLineLost(Away away)
     {
-        var tries = new ReturnTries(away.Place, away.Coop, DateTime.UtcNow);
+        var tries = new ReturnTries(away.Place, away.Coop, DateTime.UtcNow, away.NotSent);
         var page = new LineLostPage(tries);
         page.ComeBackWanted += () =>
         {
@@ -71,6 +71,8 @@ public sealed partial class AppRouter
         ResetMultiRun();
         mView = view;
         if (view.Mode == RoguelikeMode.Competitive) { ComeBackAlone(view, away); return; }
+        if (away?.Lost is { } lost && lobby is GuestLobby guest && OpenChoice.List(guest.TakeUp(lost), MultiPack) is { Length: > 0 } again)
+            (notice, noticeUntil) = (ReturnTries.DoAgain(again), DateTime.UtcNow.AddSeconds(12));
         mNode.Observe(view);
         mNode.Remember(view);
         RecordRunBadges();

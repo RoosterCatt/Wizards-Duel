@@ -69,7 +69,7 @@ internal sealed partial class MainWindow : Window
         Sketch.Install(Resources);          // parchment tooltips everywhere in the window
 
         _lobbyClock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
-        _lobbyClock.Tick += (_, _) => TakeLobbyEvents();
+        _lobbyClock.Tick += (_, _) => { TakeLobbyEvents(); SyncBanner(); };
 
         CommandBindings.Add(new CommandBinding(PageParts.Menu, (_, _) => GoToMenu(), (_, e) => e.CanExecute = Content is not TitleScreen));
 
@@ -868,6 +868,7 @@ internal sealed partial class MainWindow : Window
         _lobbyScreen = null;
         _lobbyClosed = null;
         _lineLost = false;
+        SyncBanner();
     }
 
     // ---- the end ----

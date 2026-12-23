@@ -39,6 +39,7 @@ public sealed record DuelRecord
     public int Rounds { get; init; }
     public int DamageDealt { get; init; }
     public int DamageTaken { get; init; }
+    /// <summary>Health that was really given back. What goes past full health is only in <see cref="BiggestHeal"/>.</summary>
     public int Healing { get; init; }
     /// <summary>The most damage one cast did to one wizard.</summary>
     public int BiggestHit { get; init; }
@@ -52,7 +53,7 @@ public sealed record DuelRecord
     public int Criticals { get; init; }
     /// <summary>How often each spell landed, by spell id.</summary>
     public IReadOnlyDictionary<string, int> Spells { get; init; } = new Dictionary<string, int>();
-    /// <summary>The most one spell of the player's wizard healed one wizard (its caster included).</summary>
+    /// <summary>The most one spell of the player's wizard healed one wizard (its caster included), also past full health since 2026-12-22.</summary>
     public int BiggestHeal { get; init; }
     /// <summary>Enemy hits on the player's wizard that its shields, wards and resist brought to 0.</summary>
     public int ZeroHits { get; init; }
@@ -133,7 +134,9 @@ public sealed class DuelTally
         _spells[c.Spell.Id] = _spells.GetValueOrDefault(c.Spell.Id) + 1;
         var hits = c.Hits.Where(h => h.Target.Team != me.Team).ToList();
         int best = hits.Select(h => h.Damage).DefaultIfEmpty(0).Max();
-        int heal = Math.Max(c.Hits.Select(h => h.Healing).DefaultIfEmpty(0).Max(), c.CasterHealing);
+        // All of it counts, also what went past full health (user, 2026-12-22); the caster has what was cast on it and what the spell gave it besides.
+        int Got(Seat who) => c.Hits.Where(h => h.Target == who).Sum(h => h.Healing) + (who == me ? c.CasterHealing : 0) + c.Overheal.GetValueOrDefault(who);
+        int heal = c.Hits.Select(h => h.Target).Append(me).Max(Got);
         _sum = _sum with
         {
             Casts = _sum.Casts + 1,

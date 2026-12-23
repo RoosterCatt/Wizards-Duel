@@ -13,7 +13,7 @@ using ArcanaDuel.Play;
 namespace ArcanaDuel.App.Tests;
 
 /// <summary>Update 0.8.4.2, C8 W3: the badges page has a Roguelike section and a Gear sets section (earned tiles with a Wear board, locked ones without), the badge and the
-/// Delver's edge trim of a run show on a name plate with no change to the plate, and the damage and healing headings say "best duel". The page is laid out, never shown in a
+/// Delver's edge trim of a run show on a name plate with no change to the plate, and the damage and healing headings say "biggest hit" and "biggest heal". The page is laid out, never shown in a
 /// window. Each test has its CONTROL: the same page for a player who has none of it.</summary>
 public sealed class BadgeSectionsTests
 {

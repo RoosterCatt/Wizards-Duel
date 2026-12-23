@@ -795,18 +795,17 @@ internal sealed class RunEventPage : ScreenPage
         ShowBazaar();
     }
 
-    /// <summary>N-bazaar item 4a: sells a WORN piece (<see cref="Bazaar.SellWorn"/>: it comes off, nothing is left in the bag) after asking first (answered later, in the callback).</summary>
+    /// <summary>N-bazaar item 4a: sells a WORN piece (<see cref="Bazaar.SellWorn"/>: it comes off, nothing is left in the bag; with the Equip tick on the best piece of the bag takes its place) after asking first (answered later, in the callback).</summary>
     internal void SellWorn(string gearId)
     {
-        var deal = Bazaar.SellWorn(_run, _pack, gearId);
+        var deal = Bazaar.SellWorn(_run, _pack, gearId, Equip);
         if (!deal.Ok) { _note = deal.Why ?? ""; ShowBazaar(); return; }
         var piece = _pack.GearById(gearId);
-        int price = Bazaar.GearSellPrice(RunGear.Price(piece));
         Sketch.Ask(Over, "Sell", SellList.WornQuestion(piece), "Sell", "Keep it", answered: yes =>
         {
             if (!yes) return;
+            _note = SellList.WornSold(_run, deal.Run, _pack, gearId);
             _run = deal.Run;
-            _note = $"You sold {piece.Name} for {price} gold.";
             ShowBazaar();
         });
     }

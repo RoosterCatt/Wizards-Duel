@@ -134,6 +134,19 @@ internal static class RunParts
     internal static StickerBorder GearTipCard(Gear piece, ContentPack pack, double maxHeight)
     {
         int rows = GearTipLayout.RowCount(piece, pack);
+        // The cards the piece gives, drawn under its words where there is room for them (playtest of 0.8.4.4: a name alone says nothing). The words come first.
+        if (piece.ItemCards.Count > 0)
+        {
+            var with = GearTile(piece, pack, null, lines: rows, width: 300, tip: true);
+            var shown = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            foreach (var given in piece.ItemCards) shown.Children.Add(Card(pack.Spell(given.SpellId), piece.Level, 0.55));
+            ((StackPanel)with.Child).Children.Add(shown);
+            with.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (double.IsInfinity(maxHeight) || with.DesiredSize.Height <= maxHeight) {
+                System.Windows.Automation.AutomationProperties.SetAutomationId(with, $"GearTip_{piece.Id}");
+                return with;
+            }
+        }
         StickerBorder card;
         for (int lines = rows; ; lines--)
         {

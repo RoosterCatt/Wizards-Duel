@@ -16,15 +16,23 @@ internal sealed class NetDuel : IDuelLink
     public Seat Own { get; }
     public DuelSession Session { get; }
 
+    private readonly Action<int, IReadOnlyList<Seat>>? _sitsOut;
+
     /// <param name="send">Queues a message for everybody else in the duel. Must not wait or take a lock.</param>
-    public NetDuel(ContentPack pack, int id, DuelPlan plan, Seat own, Action<NetMessage> send, bool locksCome = true)
+    /// <param name="inStep">A co-op fight: somebody whose line was lost can come back into it.</param>
+    /// <param name="past">What happened in it before it began here, in its order.</param>
+    /// <param name="isReturn">The person here was in it before, so the past has their own choices too.</param>
+    /// <param name="sitsOut">At the host: hears which of the others do not choose in a round.</param>
+    public NetDuel(ContentPack pack, int id, DuelPlan plan, Seat own, Action<NetMessage> send, bool locksCome = true, bool inStep = false, IReadOnlyList<NetMessage>? past = null, bool isReturn = false,
+        Action<int, IReadOnlyList<Seat>>? sitsOut = null)
     {
+        _sitsOut = sitsOut;
         LocksCome = locksCome;
         Id = id;
         Plan = plan;
         Own = own;
         _send = send;
-        Session = DuelSession.Start(pack, plan, own, this);
+        Session = DuelSession.Start(pack, plan, own, this, inStep, past is null ? null : session => { foreach (var m in past) Lobby.FeedWatched(session, m); }, isReturn);
     }
 
     // ---- out ----
@@ -36,6 +44,8 @@ internal sealed class NetDuel : IDuelLink
     public bool LocksCome { get; private set; }
     public void Tentative(int round, SeatChoice? choice) => _send(new NetMessage.Tentative(Id, Own, round, choice));
     public void Retract(int round) => _send(new NetMessage.Retract(Id, Own, round));
+
+    public void SitsOut(int round, IReadOnlyList<Seat> places) => _sitsOut?.Invoke(round, places);
 
     public void Round(int round, ulong fingerprint)
     {
@@ -58,6 +68,8 @@ internal sealed class NetDuel : IDuelLink
         {
             case NetMessage.Choice c when c.What is not null: Session.Feed(c.Place, c.What); break;
             case NetMessage.Gone g: Session.FeedGone(g.Place, g.Fled); break;
+            case NetMessage.Away a: Session.NoteAway(a.Place, a.Seconds); break;
+            case NetMessage.BackIn b: Session.FeedBack(b.Place, b.Round); break;
             case NetMessage.Disagree: Session.StopOutOfStep(); break;
             case NetMessage.Tentative t: Session.FeedTentative(t.Place, t.What); break;     // a teammate's tentative pick, for the preview
             case NetMessage.Retract r: Session.RetractTentative(r.Place); break;

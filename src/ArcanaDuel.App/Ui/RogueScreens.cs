@@ -22,6 +22,9 @@ internal sealed class RogueBoardPage : Grid
     /// <summary>[Task 7.1] The scrolled part of the right-hand board.</summary>
     internal ScrollViewer Scroll { get; }
 
+    /// <summary>What draws the party list of this page again from a newer view; null = the page has none that can change by itself.</summary>
+    internal Action<RogueView>? ShowParty { get; init; }
+
     public RogueBoardPage(string title, string lead, UIElement left, UIElement right, UIElement? actions = null, Action? escape = null, Action? back = null)
     {
         (Title, Lead) = (title, lead);
@@ -525,7 +528,7 @@ internal static class RogueScreens
                 if (!SellList.AsksFirst(from) || Yes(SellList.Question(run, pack, spell))) lobby.SellSpell(spell.Id, from);
             },
             piece => lobby.SellGear(piece.Id),
-            piece => { if (Yes(SellList.WornQuestion(piece))) lobby.SellWorn(piece.Id); });
+            piece => { if (Yes(SellList.WornQuestion(piece))) lobby.SellWorn(piece.Id, ui.Equip); });
         Draw();
         sell.Children.Add(tabs);
         var combine = CombinePanel(view, pack, lobby, ui);
@@ -862,10 +865,26 @@ internal static class RogueScreens
         }
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
-        left.Children.Add(Party(view, myId, 292).With(p => p.Margin = new Thickness(0, 14, 0, 0)));
+        var party = new Border { Margin = new Thickness(0, 14, 0, 0), Child = Party(view, myId, 292) };
+        left.Children.Add(party);
         var leave = take ?? RunParts.Big(iAmDone ? "Waiting for the party..." : "Move on", "NodeLeave", lobby.LeaveNode);
         if (take is null) leave.SetReason(iAmDone ? "You are ready. The party goes on when everyone is." : view.OpenChoice);          // [task 7.9] as in a solo run nobody walks past a choice
-        var page = new RogueBoardPage(title, lead, left, stack, leave);
+        // Beside the button, not over it: a full prize room has no line of height to give away.
+        var missing = RunParts.Words("", 16, Palette.Gold, 0).With(t => { t.Margin = new Thickness(14, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(t, "NodeWait"); });
+        var foot = new DockPanel();
+        DockPanel.SetDock(leave, Dock.Left);
+        foot.Children.Add(leave);
+        foot.Children.Add(missing);
+        void SayMissing(RogueView now)
+        {
+            missing.Text = take is null ? RunBankText.MoveOnWait(now, myId) ?? "" : "";          // the prize is taken first
+            missing.Visibility = missing.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        SayMissing(view);
+        var page = new RogueBoardPage(title, lead, left, stack, foot)
+        {
+            ShowParty = newer => { party.Child = Party(newer, myId, 292); SayMissing(newer); },
+        };
         RunEventPage.KeepPlace(page.Scroll, ui.ScrolledTo, at => ui.ScrolledTo = at);
         return page;
     }

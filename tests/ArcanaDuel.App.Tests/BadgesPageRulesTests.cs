@@ -15,8 +15,8 @@ public sealed class BadgesPageRulesTests
         {
             var duels = new[]
             {
-                new DuelRecord { School = "fire", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Hard, BadgeRules = 1, DamageDealt = 12_345, Healing = 2_500 },
-                new DuelRecord { School = "fire", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Gentle, BadgeRules = 1, DamageDealt = 500_000 },
+                new DuelRecord { School = "fire", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Hard, BadgeRules = 1, DamageDealt = 90_000, BiggestHit = 12_345, Healing = 80_000, BiggestHeal = 2_500 },
+                new DuelRecord { School = "fire", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Gentle, BadgeRules = 1, DamageDealt = 500_000, BiggestHit = 500_000 },
             };
             var page = new BadgesPage(new Player("RoosterCat", DateTime.UtcNow, duels), (p, b, l) => p);
             page.Measure(new System.Windows.Size(1600, 900));          // the scroller's content joins the tree once laid out
@@ -25,8 +25,8 @@ public sealed class BadgesPageRulesTests
             var texts = Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
 
             Assert.Contains(BadgesPage.BadgeRulesText, texts);
-            Assert.Contains("Damage (best duel: 12,345)", texts);        // the Gentle duel's 500,000 does not count
-            Assert.Contains("Healing (best duel: 2,500)", texts);
+            Assert.Contains("Damage (biggest hit: 12,345)", texts);        // the Gentle duel's 500,000 does not count
+            Assert.Contains("Healing (biggest heal: 2,500)", texts);
             Assert.Contains("Unlocks the ember edge, a common trim, for every school.", texts);
             Assert.Contains("Unlocks the inferno edge, a rare trim, for every school.", texts);
             Assert.Contains("Unlocks the blaze edge, an uncommon trim, for every school.", texts);

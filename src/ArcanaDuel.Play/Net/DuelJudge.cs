@@ -21,6 +21,7 @@ internal sealed class DuelJudge
     }
 
     private readonly Dictionary<Seat, int> _team = new();                 // the person seats still in the duel, and their side
+    private readonly Dictionary<Seat, int> _from = new();                 // who came back: the first round they choose in
     private readonly Dictionary<int, int> _lockedThrough = new();         // the highest round each side has locked (default 0)
     private readonly Dictionary<Seat, (int Round, SeatChoice? What)> _pending = new();   // each person's tentative/skip of the round being gathered
 
@@ -34,7 +35,7 @@ internal sealed class DuelJudge
     public Verdict Tentative(Seat seat, int round, SeatChoice? what)
     {
         if (!_team.TryGetValue(seat, out int team)) return Verdict.Nothing;    // not a person of this duel, or already gone
-        if (round <= Locked(team)) return Verdict.Nothing;                      // stale: that round is already locked
+        if (round <= Locked(team) || round < _from.GetValueOrDefault(seat)) return Verdict.Nothing;      // stale: that round is already locked, or the computer plays it for somebody who came back
         _pending[seat] = (round, what);
         return Complete(team, round);
     }
@@ -56,14 +57,27 @@ internal sealed class DuelJudge
         return _team.Values.Contains(team) ? Complete(team, Locked(team) + 1) : Verdict.Nothing;
     }
 
+    /// <summary>Somebody who left the duel is back. Gives the first round they choose in: the one after the round being gathered now, which some computer may already have planned with the computer in their place (no
+    /// computer is further: each waits for the lock of a round before it plans the next one). Null when they were never given up, so they are waited for as before.</summary>
+    public int? Returned(Seat seat)
+    {
+        if (_team.ContainsKey(seat)) return null;
+        _team[seat] = seat.Team;
+        return _from[seat] = Locked(seat.Team) + 2;
+    }
+
+    /// <summary>What somebody held for this round counts no more: they are back at the start of their turn. True when there was something.</summary>
+    public bool Forget(Seat seat) => _pending.Remove(seat);
+
     private int Locked(int team) => _lockedThrough.GetValueOrDefault(team);
 
-    /// <summary>Locks a side when every person still on it holds a pick for the round being gathered.</summary>
+    /// <summary>Locks a side when every person still on it holds a pick for the round being gathered. Nobody chooses in it when those who are left come back only after it.</summary>
     private Verdict Complete(int team, int round)
     {
         if (round != Locked(team) + 1) return Verdict.Nothing;                   // not the round we are gathering now
         var mine = _team.Where(p => p.Value == team).Select(p => p.Key).ToArray();
         if (mine.Length == 0) return Verdict.Nothing;
+        mine = mine.Where(s => _from.GetValueOrDefault(s) <= round).ToArray();
         if (!mine.All(s => _pending.TryGetValue(s, out var p) && p.Round == round)) return Verdict.Nothing;
 
         var picks = mine.Where(s => _pending[s].What is not null)

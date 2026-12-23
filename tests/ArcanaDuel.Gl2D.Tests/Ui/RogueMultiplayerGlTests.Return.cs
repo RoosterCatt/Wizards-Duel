@@ -1,5 +1,6 @@
 using ArcanaDuel.Core;
 using ArcanaDuel.Gl2D.Ui;
+using ArcanaDuel.Render.Windowing;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
@@ -33,6 +34,46 @@ public sealed partial class RogueMultiplayerGlTests
         return (host, guest);
     }
 
+    private sealed class Glass : Element
+    {
+        public int Presses { get; private set; }
+        public override void OnMouseDown(MouseButtonEventArgs e) => Presses++;
+    }
+
+    /// <summary>[2026-12-22] The host does not answer: the page says so and takes no clicks. The line goes: the page of a lost line names what may be lost, and after the return the player hears what they have to do again.</summary>
+    [Fact]
+    public void What_the_host_did_not_answer_locks_the_page_and_is_not_lost_without_a_word()
+    {
+        var (host, guest) = RunBegun(RoguelikeMode.Coop);
+        var open = (OpenChoices)typeof(GuestLobby).GetField("_open", Inside)!.GetValue(guest.Lobby)!;
+        var gear = guest.MultiPack.Gear[0];
+        var sale = new OpenChoice(RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + gear.Id);
+        var glass = new Glass();                                                        // over the page: it counts the presses that come through
+        guest.Root.Children.Add(glass);
+        guest.Host.Layout(1280, 720);
+        void Click() => guest.Dispatch(new WindowEvent(WindowEventKind.MouseDown, 640, 400, Button: MouseButton.Left));
+        Click();
+        Assert.Equal(1, glass.Presses);                                                 // CONTROL
+        Assert.True(open.Add(sale));
+        Assert.Null(guest.Banner);                                                      // CONTROL: a moment is nothing to speak of
+        Assert.True(Pump(() => guest.Banner is not null, host, guest));
+        Assert.Equal("Not sent yet: the host does not answer. Wait a moment.", guest.Banner);
+        Click();
+        Assert.Equal(1, glass.Presses);
+        Assert.Null(host.Banner);
+        open.Take(sale);
+        Assert.True(Pump(() => guest.Banner is null, host, guest), "all is well again");
+        Click();
+        Assert.Equal(2, glass.Presses);
+
+        Assert.True(open.Add(sale));
+        var lost = CutTheLine(guest, host);
+        Assert.Contains($"Perhaps lost: the sale of {gear.Name}.", lost.Words);
+        Assert.True(Pump(() => guest.InMultiRun, host, guest));
+        Assert.True(Pump(() => guest.Banner is not null, host, guest));
+        Assert.Equal($"The host never heard of the sale of {gear.Name}. Do it again if you still want it.", guest.Banner);
+    }
+
     [Fact]
     public void A_lost_line_in_a_coop_run_says_so_and_the_game_comes_back_by_itself_onto_the_map()
     {
@@ -40,7 +81,7 @@ public sealed partial class RogueMultiplayerGlTests
         int id = guest.Lobby!.Me.Id;
         var lost = CutTheLine(guest, host);
         Assert.StartsWith("The line was lost|Your place in the run with RoosterCat is kept", lost.Words);
-        Assert.Contains("The computer plays your wizard until you are back.", lost.Words);
+        Assert.Contains("In a fight the others wait for you for up to a minute. Then the computer plays your wizard until you are back.", lost.Words);
         Assert.True(Pump(() => StateOf(host.Lobby!).IsLeft(id), host, guest));
         Assert.True(Pump(() => guest.InMultiRun, host, guest), "back without a press");
         Assert.True(Pump(() => guest.Current is RunMapPage, host, guest), $"on the map: {guest.CurrentRoute}");
@@ -55,7 +96,19 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.IsType<RunMapPage>(guest.Current).Nodes.First(n => n.Node.Id == room).Element.Tap();
         Assert.True(Pump(() => host.Current is DuelScreen && guest.Current is DuelScreen { IsWatching: false }, host, guest), "the party's fight");
 
-        // Lost again, in the fight: back, he watches the rest of it.
+        // Lost again, in the fight: the host sees that it waits for him, and he is back in the same fight with his own hand.
+        var first = guest.Current;
+        CutTheLine(guest, host);
+        Assert.True(Pump(() => Words(host.Current!).Any(t => t.StartsWith("Ben lost the line. The fight waits: ")), host, guest), "the host sees it");
+        Assert.True(Pump(() => guest.InMultiRun, host, guest));
+        Assert.True(Pump(() => guest.Current is DuelScreen { IsWatching: false } again && again != first, host, guest), $"in the fight again: {guest.CurrentRoute}");
+        var fight = (DuelSession)typeof(DuelScreen).GetField("_session", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(guest.Current)!;
+        Assert.True(Pump(() => fight.IsChoosing && guest.Current is DuelScreen { CatchingUp: false }, host, guest), "he chooses");
+        Assert.True(Pump(() => !Words(host.Current!).Any(t => t.Contains("lost the line")), host, guest), "nobody waits any more");
+
+        // He flees it, and the line is lost once more: now he can only watch.
+        guest.Lobby!.RogueDone(new DuelStep.DuelOver(1, 1, Fled: true) { Before = fight.View, After = fight.View });
+        Assert.True(Pump(() => host.Lobby!.State.People.Any(p => p.Id == id && !p.InDuel), host, guest), "the host heard it");
         CutTheLine(guest, host);
         Assert.True(Pump(() => guest.InMultiRun, host, guest));
         Assert.True(Pump(() => guest.Current is DuelScreen { IsWatching: true }, host, guest), $"he watches: {guest.CurrentRoute}");

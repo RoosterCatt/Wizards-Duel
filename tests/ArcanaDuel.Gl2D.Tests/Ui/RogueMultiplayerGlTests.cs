@@ -313,6 +313,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Assert.NotEmpty(buys);
         Assert.All(buys, b => Assert.True(b.Value.IsEnabled));                                 // 400 gold buys any shelf card
         Assert.Equal("Move on", shop.Buttons["NodeLeave"].Text);
+        Assert.Contains("Everybody has to press Move on. Still missing: you, Ben and Cleo.", Words(shop));
         Assert.True(shop.Buttons["NodeLeave"].IsEnabled);
         // CONTROL: with no gold nothing can be bought, and a wizard who has pressed Move on waits.
         var poor = coop.Me with { Gold = 0 };
@@ -1405,13 +1406,15 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Assert.True(Pump(() => host.Current is RunMapPage && guest.Current is RunMapPage, host, guest));
         foreach (var r in new[] { host, guest }) BeatTheBoss(r.Lobby!, 1);
         Assert.True(Pump(() => host.Current is RunOverPage && guest.Current is RunOverPage, host, guest), "both show the cleared floor");
-        Assert.Null(((RunOverPage)host.Current).WaitLine);
+        Assert.Equal("Everybody has to press Continue. Still missing: you and Ben.", ((RunOverPage)host.Current).WaitLine!.Text);      // said before anybody has pressed (2026-12-22)
         Assert.All(new[] { host, guest }, r => Assert.Equal("You earned 40 points (score 8 x 5). You now have 40.", ((RunOverPage)r.Current).BankLines.Single()));      // [task 7.6] in the words of a solo run
 
         ClickButton(host, "Continue to floor 2");
-        Assert.True(Pump(() => host.Current is RunOverPage { WaitLine: not null } && guest.Current is RunOverPage { WaitLine: not null }, host, guest));
-        Assert.Equal("Waiting for Ben.", ((RunOverPage)host.Current).WaitLine!.Text);
-        Assert.Equal("RoosterCat is ready and waiting.", ((RunOverPage)guest.Current).WaitLine!.Text);
+        Assert.True(Pump(() => host.Current is RunOverPage { ContinueButton: null } && guest.Current is RunOverPage { WaitLine.Text: "Everybody has to press Continue. Still missing: you." }, host, guest));
+        Assert.Equal("Everybody has to press Continue. Still missing: Ben.", ((RunOverPage)host.Current).WaitLine!.Text);
+        Assert.Equal("Everybody has to press Continue. Still missing: you.", ((RunOverPage)guest.Current).WaitLine!.Text);
+        Assert.StartsWith("\"Stop and save\" stops the run for everybody.", ((RunOverPage)host.Current).SaveLine!.Text);
+        Assert.EndsWith("only the host sees it, under Co-op.", ((RunOverPage)guest.Current).SaveLine!.Text);
         Assert.Null(((RunOverPage)host.Current).ContinueButton);                               // pressed once is enough
 
         ClickButton(guest, "Continue to floor 2");

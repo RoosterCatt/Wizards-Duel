@@ -174,6 +174,7 @@ internal sealed class DuelScreen : Grid
         _session = session;
         _heldPick = false;
         _refusedSeen = 0;
+        _catchUp = session.IsReturn;        // back in a fight that went on: straight to where it is now
         _previewsShown = "";
         _speed = speed;
         _anim.Speed = speed;
@@ -204,7 +205,9 @@ internal sealed class DuelScreen : Grid
     public void Stop() => _timer.Stop();
 
     private string? _watching;
+    private string? _awayShown;             // the fight waits for somebody whose line was lost
     private bool _catchUp;                  // item 9: fast-forward the backlog to the live edge once, at watch start
+    internal bool CatchingUp => _catchUp;
     private ActionButton? _stopWatching;
 
     /// <summary>A duel of others, only to watch (user, 2026-12-05, item 12): no hand, no buttons but one to stop watching.</summary>
@@ -497,6 +500,12 @@ internal sealed class DuelScreen : Grid
             _takeBack.Visibility = Visibility.Collapsed;
         }
 
+        if (session.AwayText != _awayShown)         // it counts down, also over a cast that is still shown
+        {
+            _awayShown = session.AwayText;
+            UpdateTopBar(session.View);
+        }
+
         if (_catchUp) { CatchUp(session); return; }
 
         if (_activeStep is not null)
@@ -573,7 +582,7 @@ internal sealed class DuelScreen : Grid
             {
                 // No step right now. The live edge is when the engine is waiting for a choice, or has stopped. Otherwise it is still
                 // resolving the backlog on its thread: leave the catch-up on and drain more on the next tick.
-                if (!session.IsRunning || session.WaitingFor is not null) _catchUp = false;
+                if (!session.IsRunning || session.IsLive) _catchUp = false;
                 return;
             }
             BeginStep(step);                                      // may auto-finish an opening step; the loop top handles the rest
@@ -664,10 +673,11 @@ internal sealed class DuelScreen : Grid
                 _circle.Float(p.Maker, p.Turn switch { PactTurn.Fed => "Pact: fed", PactTurn.Grew => "Pact: grows", _ => "Pact: over" }, Palette.SchoolColour("shadow"), 18);
                 break;
             case DuelStep.BossSays b when _speed != PlaySpeed.Instant:
-                _circle.Float(b.Seat, b.Words, Palette.SchoolColour(BossSchool(step, b.Seat)), 18, linger: true);
+                _circle.Float(b.Seat, b.Words, Palette.SchoolColour(BossSchool(step, b.Seat)), 18, linger: true, lasts: StepTiming.MessageTime(b.Words, _speed).TotalMilliseconds);
                 break;
             case DuelStep.SpellChanged ch when _speed != PlaySpeed.Instant:
-                _circle.Float(ch.Boss, ch.ToBoss ? "Mine now!" : "Cheat!", Palette.SchoolColour(BossSchool(step, ch.Boss)), 20);
+                string tag = ch.ToBoss ? "Mine now!" : "Cheat!";
+                _circle.Float(ch.Boss, tag, Palette.SchoolColour(BossSchool(step, ch.Boss)), 20, linger: true, lasts: StepTiming.MessageTime(tag, _speed).TotalMilliseconds);
                 break;
             case DuelStep.ShapeEnded s when _speed != PlaySpeed.Instant:
                 _circle.Float(s.Seat, "Back to normal", Palette.Muted, 18);
@@ -719,7 +729,7 @@ internal sealed class DuelScreen : Grid
             : _waitingFor is { } person ? $"{SeatName(view, person)} is choosing"
             : view.Acting is { } a ? (a.Team == 0 && a == view.Player.Seat ? "Your turn"
                 : $"{SeatName(view, a)}'s turn") : "...";
-        _turnText.Text = Choosing ? "" : whose;       // the big words over the duel say it then
+        _turnText.Text = _awayShown ?? (Choosing ? "" : whose);       // the big words over the duel say it then
         if (_session is null) _turnClock.Show(Choosing ? "Your turn" : "", Choosing ? 23 : 0, Choosing ? 30 : 0);     // a picture shows the clock as it looks
         _globalText.Text = view.Global is { } g
             ? $"For everyone: {string.Join(", ", ModifierText.Phrases(g.Effects.Concat(g.CasterEffects).OfType<GlobalEffect>().SelectMany(e => e.Modifiers).ToArray()))}"
@@ -825,8 +835,6 @@ internal sealed class DuelScreen : Grid
     internal HealthBall Ball => _ball;
     internal CircleView Circle => _circle;
 
-    /// <summary>The looks of the gear the player's wizard wears in a run's fight (C7); drawn on its figure. Set before <see cref="Begin"/>.</summary>
-    internal IReadOnlyList<string>? PlayerGear { get => _circle.PlayerGear; set => _circle.PlayerGear = value; }
     internal HandBar Hand => _hand;
     internal bool CastShown => _cast.Visibility == Visibility.Visible;
     internal bool CancelShown => _cancel.Visibility == Visibility.Visible;
@@ -840,6 +848,7 @@ internal sealed class DuelScreen : Grid
     internal void TestPickSpeed(PlaySpeed speed) => PickSpeed(speed);
     internal void TestSpeedYes() => DoSpeedAnswer(true);
     internal void TestSpeedNo() => DoSpeedAnswer(false);
+    internal void TestStep(DuelStep step) => ApplyVisuals(step);
     internal bool SpeedPromptShown => _speedPrompt.Visibility == Visibility.Visible;
     internal bool SpeedYesShown => _speedYes.Visibility == Visibility.Visible;
     internal string SpeedPromptText => _speedPromptText.Text;

@@ -356,6 +356,7 @@ internal static class DuelSetup
         {
             FastPvP = plan.FastPvP && plan.Format != DuelFormat.PvE,
             SplitTeam = plan.SplitTeam, PetPlaces = plan.PetPlaces,
+            PeopleTeams = new[] { 0, 1 }.Where(t => (t == 0 ? plan.SideA : plan.SideB).Any(s => s.Person is not null)).ToArray(),
         };
         var seats = new SeatMap(state, levels, plan, own);
         // null = the engine rolls the starting side from its own (seeded) RNG.

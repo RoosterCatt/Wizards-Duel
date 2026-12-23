@@ -259,6 +259,19 @@ public sealed class MinionPlayTests
         Assert.Equal(["Poke: +15% to the next hit they take", "Hot Doorknob: +20% to the next Fire hit they take"], MinionText.OwnSpells(Pack, Kind("minion.sir-toast")));
     }
 
+    [Fact]
+    public void The_plan_says_on_which_sides_people_play_whoever_looks_at_it()
+    {
+        IReadOnlyList<int> Sides(SeatPlan[] a, SeatPlan[] b, Seat own) =>
+            DuelSetup.Build(Pack, new DuelPlan(DuelFormat.PvPAlternating, 3, a, b), own, _ => new GreedyAiController(Pack.Spells)).State.PeopleTeams;
+        SeatPlan computer = new("ice"), person = new("fire", "You");
+        Assert.Equal([0], Sides([person, computer], [computer, computer], Me));
+        Assert.Equal([1], Sides([computer], [computer, person], new Seat(1, 1)));
+        Assert.Equal([0, 1], Sides([person], [new("ice", "Ben")], Me));
+        Assert.Equal([0, 1], Sides([person], [new("ice", "Ben")], Rival));
+        Assert.Empty(Sides([computer], [computer], Me));
+    }
+
     // ---- what counts ----
 
     [Fact]

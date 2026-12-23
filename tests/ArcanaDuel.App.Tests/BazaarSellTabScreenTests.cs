@@ -151,8 +151,8 @@ namespace ArcanaDuel.App.Tests
                 Assert.Equal((gold + price, gold + price), (Mine(host).Gold, Mine(guest).Gold));
                 page = Page<RogueBoardPage>(host);
                 Sta.Layout(page, 1280, 720);
-                Assert.True(((ActionButton)Btn(page, "BazaarSellTab_MainDeck")).Picked);          // the same tab, in the same place (a line may be gone from the end)
-                Assert.InRange(page.Scroll.VerticalOffset, at - 60, at);
+                Assert.True(((ActionButton)Btn(page, "BazaarSellTab_MainDeck")).Picked);          // the same tab, in the same place, or at the end when the page is shorter now (three copies to combine are only two)
+                Assert.Equal(Math.Min(at, page.Scroll.ScrollableHeight), page.Scroll.VerticalOffset, 1.0);
             }
             finally { Sketch.Answer = null; Finish(guest, host); }
         });

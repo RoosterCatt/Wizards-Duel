@@ -186,6 +186,47 @@ public class BazaarSellDeckAndWornTests
         Assert.Equal(new[] { "hat.a" }, bagSold.Run.GearWorn);                                             // the worn piece is untouched
     }
 
+    // ---- the best piece of the bag for the slot takes its place (user, 2026-12-22) ----
+
+    private static readonly Gear HatTen = new("hat.ten", "Tin Hat") { Slot = "hat", Level = 10, MaxHealth = 40, Tier = GearTier.Rare };
+    private static readonly Gear HatTen2 = new("hat.ten2", "Tan Hat") { Slot = "hat", Level = 10, MaxHealth = 60, Tier = GearTier.Rare };
+    private static readonly Gear HatHigh = new("hat.high", "High Hat") { Slot = "hat", Level = 60, MaxHealth = 90 };                              // the wizard is level 50
+    private static readonly Gear HatIce = new("hat.ice", "Ice Hat") { Slot = "hat", Level = 40, MaxHealth = 80, School = "ice", SchoolOnly = true };      // the wizard is storm
+    private static readonly ContentPack Hats = Pack with { Gear = Pack.Gear.Concat(new[] { HatTen, HatTen2, HatHigh, HatIce }).ToArray() };
+
+    [Fact]
+    public void SellWorn_WithEquipOn_WearsTheBestPieceOfTheBagForTheSlot()
+    {
+        Run Sold(bool equip, params string[] bag)
+        {
+            var deal = Bazaar.SellWorn(Wearing(new[] { "hat.b", "boots.a" }, bag), Hats, "hat.b", equip);
+            Assert.True(deal.Ok);
+            Assert.Equal(5 + 25, deal.Run.Gold);                                                           // paid for the sold one only
+            return deal.Run;
+        }
+        // The highest level the wizard can wear: not level 60, not the ice one. Then the better kind, then the first in the bag.
+        var run = Sold(true, "hat.low", "hat.high", "hat.a", "hat.ice", "hat.ten", "hat.ten2", "boots.a");
+        Assert.Equal(new[] { "boots.a", "hat.ten" }, run.GearWorn);
+        Assert.Equal(new[] { "hat.low", "hat.high", "hat.a", "hat.ice", "hat.ten2", "boots.a" }, run.GearBag);      // the sold one is not in it
+        Assert.Equal((20 + 40, 100 - 50 + 40), (run.GearHealth, run.Health));
+        Assert.Equal(new[] { "boots.a", "hat.a" }, Sold(true, "hat.low", "hat.a").GearWorn);
+        Assert.Equal(new[] { "boots.a", "hat.b" }, Sold(true, "hat.b").GearWorn);                          // a second one of the same
+        Assert.Empty(Sold(true, "hat.b").GearBag);
+
+        // CONTROL: nothing that fits, or the setting off, and the slot stays empty.
+        Assert.Equal(new[] { "boots.a" }, Sold(true, "hat.high", "hat.ice", "boots.a").GearWorn);
+        Assert.Equal(new[] { "boots.a" }, Sold(false, "hat.a").GearWorn);
+        Assert.Equal(new[] { "hat.a" }, Sold(false, "hat.a").GearBag);
+    }
+
+    [Fact]
+    public void SellWorn_WithEquipOn_IsOneChangeOfGear_SoItHealsNobody()
+    {
+        // 20 health left, 50 off and 30 on: 1 at the least, not 1 + 30.
+        var run = Wearing(new[] { "hat.b" }, new[] { "hat.a" }) with { Health = 20 };
+        Assert.Equal(1, Bazaar.SellWorn(run, Pack, "hat.b", equip: true).Run.Health);
+    }
+
     // ============================================================ BuyGearReplacing ============================================================
 
     private static BazaarStock Shelves() => new(Array.Empty<BazaarOffer>(), new[] { "hat.b", "hat.low", "boots.a" });

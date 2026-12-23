@@ -60,7 +60,7 @@ public sealed class SharedDuelTests
     }
 
     /// <summary>A step as everybody must see it: with places instead of one's own view, and nothing about a hand.</summary>
-    private static string Neutral(DuelStep step, int ownTeam)
+    internal static string Neutral(DuelStep step, int ownTeam)
     {
         int T(int team) => ownTeam == 0 ? team : 1 - team;
         string S(Seat s) => $"{T(s.Team)}.{s.Position}";
@@ -73,6 +73,7 @@ public sealed class SharedDuelTests
             DuelStep.DuelOver o => $"{(o.Winner is { } w ? T(w) : -1)} {o.Rounds} {o.Ending}",
             DuelStep.Passed p => $"{S(p.Seat)} {p.Reason}",
             DuelStep.PersonLeft p => S(p.Seat),
+            DuelStep.PersonBack p => S(p.Seat),
             _ => "",
         };
         return $"{step.GetType().Name} {what} | {wizards}";

@@ -312,14 +312,14 @@ public sealed partial class AppRouter
         pack ??= RunPack;       // [E9] a run with others plays on the lobby's cards (the same on every computer); a solo run on RunPack. boon: the competitive run's active boon (null = solo, unchanged).
         DisposeSession();
         DuelSession started;
-        try { started = DuelSession.Start(pack, plan); }
+        try { started = DuelSession.Start(pack, RunDuels.Dressed(plan, player)); }
         catch (Exception ex)
         {
             Fail("Could not start the fight.", ex);
             return;
         }
         session = started;
-        var screen = duel = new DuelScreen { FleeWords = RunEvents.FleeWords(node), PlayerGear = RunGear.Worn(current(), pack).Select(g => g.Look).ToArray() };
+        var screen = duel = new DuelScreen { FleeWords = RunEvents.FleeWords(node) };
         if (DuelClock is { } clock) screen.Clock = clock;
         DuelStep.DuelOver? seen = null;
         bool ended = false;

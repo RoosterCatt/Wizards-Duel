@@ -267,7 +267,7 @@ public sealed class RogueCoopReturnTests : IDisposable
         for (int i = 0; i < 3; i++) await Step(all);
     }
 
-    /// <summary>During a fight: he sees it from its start as somebody who watches, the result of the others is also his, and he has his seat in the next fight.</summary>
+    /// <summary>During a fight: he has his seat in it again (what happens in the fight itself: <see cref="RogueFightReturnTests"/>), its result is also his, and he has his seat in the next fight.</summary>
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
@@ -281,17 +281,18 @@ public sealed class RogueCoopReturnTests : IDisposable
         var rest = all.Where(l => l != all[1]).ToArray();
         await Lost(all[1], rest);
         all[1] = await Back(all[0], all[1]);
-        await Until(() => Events(all[1]).OfType<LobbyEvent.Watching>().Any(), "he sees the fight");
-        Assert.Contains("Ben", Events(all[1]).OfType<LobbyEvent.Watching>().Single().Session.Plan.SideA.Select(s => s.Person));
+        await Until(() => Fights(all[1]) == 1, "he is in the fight");
+        Assert.Equal("Ben", Events(all[1]).OfType<LobbyEvent.RogueFightStarting>().Single() is var f ? f.Plan.At(f.Own).Person : null);
+        Assert.Empty(Events(all[1]).OfType<LobbyEvent.Watching>());
         await Same(all, "in the fight", RoguePhase.Fighting);
         if (players == 3)          // a quick friend is done first and picks at once: that waits everywhere for the result of the fight
         {
             all[2].RogueDone(Won);
             all[2].TakeReward(all[2].RogueState!.ViewFor(all[2].MyId).Rewards[0].Cards[0].Id, CardDestination.Collection);
             await Task.Delay(50);
-            await Fight(new[] { all[0] }, had);
+            await Fight(new[] { all[0], all[1] }, had);
         }
-        else await Fight(rest, had);
+        else await Fight(all, had);
         await Same(all, "after the fight", RoguePhase.Choosing);
         Assert.NotEmpty(all[1].RogueState!.ViewFor(all[1].MyId).Rewards);
         for (int i = 0; i < 4; i++) await Step(all);
@@ -316,6 +317,7 @@ public sealed class RogueCoopReturnTests : IDisposable
             }, "the host may choose");
         }
         await MyTurn();
+        ((HostLobby)all[0]).FightWaits = TimeSpan.FromMilliseconds(100);
         await Lost(all[1], all[0]);
         await Task.Delay(300);
         await MyTurn();
@@ -328,7 +330,7 @@ public sealed class RogueCoopReturnTests : IDisposable
         Assert.Equal(1, Moves());
     }
 
-    /// <summary>In a dungeon: he comes back in the first or the second of its three fights and stands in the next one.</summary>
+    /// <summary>In a dungeon: he comes back in the first or the second of its three fights, and stands in it and in the ones after it.</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -348,9 +350,9 @@ public sealed class RogueCoopReturnTests : IDisposable
         all[1] = await Back(all[0], all[1]);
         await Same(all, "in the dungeon", RoguePhase.Fighting);
         Assert.Equal(fight, all[1].RogueState!.DungeonFightNumber);
-        await Fight(rest, had);
+        await Fight(all, had);
         while (all[0].RogueState!.Phase is RoguePhase.Fighting or RoguePhase.BeforeFight) await Fight(all, had);
-        Assert.Equal(3 - fight, Fights(all[1]));
+        Assert.Equal(4 - fight, Fights(all[1]));
         await Same(all, "the prize", RoguePhase.AtNode);
         await Leave(all);
         for (int i = 0; i < 2; i++) await Step(all);
@@ -458,6 +460,74 @@ public sealed class RogueCoopReturnTests : IDisposable
 
     private static KeptPlace With(KeptPlace place, string secret, string? address = null) =>
         new() { Address = address ?? place.Address, Run = place.Run, Secret = secret, Player = place.Player, Host = place.Host, SinceUtc = DateTime.UtcNow };
+
+    /// <summary>Ben's deck with one card less, and a sale: two things he does while the line is dead.</summary>
+    private static Deck EditAndSell(Lobby ben)
+    {
+        var deck = ben.RogueState!.RunOf(ben.MyId).Deck!;
+        deck = deck with { Cards = deck.Cards.Skip(1).ToArray() };
+        ben.EditDeck(deck);
+        ben.SellGear("gear.nobody-has");
+        return deck;
+    }
+
+    private static string[] MainOf(Lobby l, int player) => l.RogueState!.RunOf(player).Deck!.Cards.Select(c => $"{c.SpellId} {c.Copies}").Order(StringComparer.Ordinal).ToArray();
+
+    /// <summary>[2026-12-22] The line is dead and nobody hung up yet. The game says so, takes nothing more, and after the return the change of the deck goes out again; the sale does not, and Ben is told.</summary>
+    [Fact]
+    public async Task What_was_done_on_a_dead_line_is_not_lost_without_a_word()
+    {
+        SilentLine? line = null;
+        var all = await Start(2, s => First(s, EventKind.Campfire), (host, _) => { _open.Add(line = new SilentLine(host.Port)); return line.Port; });
+        var ben = (GuestLobby)all[1];
+        int id = ben.MyId;
+        var kept = ben.Kept!;
+        ben.SellGear("gear.first");
+        await Until(() => ben.Lost!.Answered == 1 && ben.Lost.Open.Count == 0, "CONTROL: the host answers");
+        Assert.Null(ben.NotSentYet);
+
+        line!.GoSilent();
+        var deck = EditAndSell(ben);
+        Assert.Null(ben.NotSentYet);                                    // a moment is nothing to speak of
+        await Until(() => ben.NotSentYet is not null, "it says that it is not sent yet", 4);
+        ben.SellGear("gear.later");
+        ben.EquipGear("gear.later");
+        Assert.Equal(2, ben.Lost!.Open.Count);                          // the clicks after that are not taken
+
+        ReturnParts.Cut(ben);
+        await Until(() => Events(ben).OfType<LobbyEvent.Closed>().Any(), "the line is lost");
+        Assert.Null(ben.NotSentYet);                                    // the page of a lost line says the rest
+        var lost = ben.Lost!;
+        all[1] = await Back(all[0], ben, With(kept, kept.Secret, $"127.0.0.1:{((HostLobby)all[0]).Port}"));
+        Assert.NotEqual(MainOf(all[0], id).Length, deck.Cards.Count);    // CONTROL: the host never heard of it
+        Assert.Equal(new[] { new OpenChoice(RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + "gear.nobody-has") }, ((GuestLobby)all[1]).TakeUp(lost));
+        await Until(() => all.All(l => MainOf(l, id).SequenceEqual(deck.Cards.Select(c => $"{c.SpellId} {c.Copies}").Order(StringComparer.Ordinal))), "the deck is changed on both computers");
+        await Same(all, "after the return");
+        await Step(all);
+    }
+
+    /// <summary>[2026-12-22] The host heard it all and only the answer was lost: nothing is done twice and nothing is said.</summary>
+    [Fact]
+    public async Task What_the_host_did_hear_is_not_sent_again()
+    {
+        SilentLine? line = null;
+        var all = await Start(2, s => First(s, EventKind.Campfire), (host, _) => { _open.Add(line = new SilentLine(host.Port)); return line.Port; });
+        var ben = (GuestLobby)all[1];
+        int id = ben.MyId;
+        var kept = ben.Kept!;
+        line!.HostGoesSilent();
+        var deck = EditAndSell(ben);
+        await Until(() => MainOf(all[0], id).Length == deck.Cards.Count, "the host heard it");
+        await Task.Delay(100);
+        ReturnParts.Cut(ben);
+        var lost = ben.Lost!;
+        Assert.Equal(2, lost.Open.Count);
+        all[1] = await Back(all[0], ben, With(kept, kept.Secret, $"127.0.0.1:{((HostLobby)all[0]).Port}"));
+        Assert.Empty(((GuestLobby)all[1]).TakeUp(lost));
+        Assert.Empty(((GuestLobby)all[1]).Lost!.Open);
+        await Same(all, "after the return");
+        await Step(all);
+    }
 
     /// <summary>The host still thinks that the old line lives (it fell silent and nobody hung up): the right secret closes it and takes over at once. Nobody's secret goes to anybody else.</summary>
     [Fact]

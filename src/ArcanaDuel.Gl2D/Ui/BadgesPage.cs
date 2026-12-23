@@ -96,8 +96,8 @@ public sealed class BadgesPage : ScreenPage
         Section("Tournaments", Badges.All.Where(b => b.Id.StartsWith("tournament.", StringComparison.Ordinal)), earned, worn);
         foreach (var school in Palette.SchoolOrder)
             Section($"{Palette.SchoolName(school)} streaks (best so far: {Badges.BestStreak(player, school)} in a row)", Badges.All.Where(b => b.School == school), earned, worn, school);
-        Section($"Damage (best duel: {Badges.DamageDone(player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("damage.", StringComparison.Ordinal)), earned, worn);
-        Section($"Healing (best duel: {Badges.HealingDone(player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("heal.", StringComparison.Ordinal)), earned, worn);
+        Section($"Damage (biggest hit: {Badges.DamageDone(player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("damage.", StringComparison.Ordinal)), earned, worn);
+        Section($"Healing (biggest heal: {Badges.HealingDone(player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("heal.", StringComparison.Ordinal)), earned, worn);
         Section("Feats", Badges.All.Where(b => b.Id.StartsWith("feat.", StringComparison.Ordinal)), earned, worn);
         Section("Roguelike", Badges.All.Where(b => b.Id.StartsWith("rogue.", StringComparison.Ordinal)), earned, worn);
         Section("Gear sets", Badges.All.Where(b => b.Id.StartsWith("gear.", StringComparison.Ordinal)), earned, worn);
@@ -106,7 +106,7 @@ public sealed class BadgesPage : ScreenPage
     }
 
     /// <summary>Which duels count (user, 0.8.4.1, item 4).</summary>
-    internal const string BadgeRulesText = "Only duels against Hard computers and against people count. Badges you earned before update 0.8.4.1 stay yours.";
+    internal const string BadgeRulesText = "Only duels against Hard computers and against people count. Badges you earned before update 0.8.4.1 stay yours, except those for damage and healing: they go by one hit now.";
 
     /// <summary>What a badge's trim is, with how rare it is when it has a rarity.</summary>
     internal static string UnlocksText(PlateLook look) =>

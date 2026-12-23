@@ -22,13 +22,16 @@ internal sealed class NamePlate : FrameworkElement
     private const double BandLeft = 12;
     /// <summary>Between the health and the mana.</summary>
     private const double ManaGap = 7;
+    /// <summary>Health and mana share a line while both keep this much of their size. Else the mana has a line of its own, in smaller letters (<see cref="ManaSmall"/> high), <see cref="ManaPitch"/>
+    /// under the health, which moves up by <see cref="ManaLift"/> to leave the pips free: the plate is no taller for it (16 taller plates would push the ring and the figures together).</summary>
+    private const double SharedLine = 0.9, ManaPitch = 15, ManaLift = 4, ManaSmall = 10.5;
 
     private WizardChrome? _who;
-    private Lettering? _name, _health, _mana, _note, _bandHealth, _bandMana, _bandNote;
+    private Lettering? _name, _health, _mana, _manaSmall, _note, _bandHealth, _bandMana, _bandNote;
     /// <summary>A name that is too long for one line (U13): its lines, each cut at <see cref="PlateName.Wrapped"/>, and how much taller than <see cref="FullHeight"/> the plate is for them.</summary>
     private Lettering[]? _nameLines;
     private IReadOnlyList<string> _wrapped = Array.Empty<string>();
-    private double _extra;
+    private double _extra, _nameExtra;
     private bool _acting, _targetable, _picked;
 
     /// <summary>This is the plate behind its partner's: only the band under the front plate shows. A minion's band holds its health, "Spells left" and its
@@ -57,6 +60,8 @@ internal sealed class NamePlate : FrameworkElement
     internal double Squeeze { get; private set; } = 1;
     /// <summary>Test seam: how far apart the pips of the band are.</summary>
     internal double PipGap { get; private set; }
+    /// <summary>Test seam: the mana stands on its own line under the health, for want of room beside it.</summary>
+    internal bool ManaBelow { get; private set; }
     /// <summary>What stands where the pips of a wizard are: what a minion has left to do.</summary>
     internal string NoteText { get; private set; } = "";
     internal IReadOnlyList<PipMark> Pips => _who?.Pips ?? Array.Empty<PipMark>();
@@ -75,7 +80,7 @@ internal sealed class NamePlate : FrameworkElement
             _nameLines = wrapped.Count > 1 ? wrapped.Select(l => new Lettering(l, PlateName.Wrapped, 0.9)).ToArray() : null;
             _wrapped = wrapped;
         }
-        _extra = PlateName.Extra(wrapped.Count);
+        _nameExtra = PlateName.Extra(wrapped.Count);
         if (who.HealthText != HealthText || who.ManaText != ManaText || _health is null)
         {
             _health = new Lettering(HealthText = who.HealthText, 14, 0.82);
@@ -84,7 +89,8 @@ internal sealed class NamePlate : FrameworkElement
         if (who.ManaText != ManaText || _mana is null)
         {
             _mana = new Lettering(ManaText = who.ManaText, 14, 0.82);
-            _bandMana = new Lettering(ManaText, 11.5, 0.85);
+            _manaSmall = new Lettering(ManaText, ManaSmall, 0.85);
+            _bandMana = new Lettering(ManaText.Split('/')[0], 11.5, 0.85);      // the same for the mana: what is left
         }
         if (note != NoteText || _note is null)
         {
@@ -92,6 +98,9 @@ internal sealed class NamePlate : FrameworkElement
             _bandNote = new Lettering(NoteText, 9.5, 0.85);
         }
         (_who, _acting, _targetable, _picked, Sliver) = (who, acting, targetable, picked, sliver);
+        double shared = NoteText.Length > 0 ? Math.Max(30, nameRoom - Math.Min(_note.Width, nameRoom * 0.52) - 18) : nameRoom;      // as the line is laid in OnRender
+        ManaBelow = !sliver && ManaText.Length > 0 && shared - ManaGap < SharedLine * (_health!.Width + _mana!.Width);
+        _extra = PlateName.Taller(wrapped.Count, pipsOnTop: who.Seat.Team != 0);
         Height = (sliver ? SliverHeight : FullHeight + _extra) * size;
         InvalidateVisual();
     }
@@ -135,20 +144,24 @@ internal sealed class NamePlate : FrameworkElement
         else _name!.Draw(dc, TextLeft, textMiddle - 17.5 + up, Ink, null, room);
         // What a minion has left to do sits at the end of the health line, so its pips keep the whole edge (user, 2026-12-05: pips and "spells left" both).
         double noteWide = NoteText.Length > 0 ? Math.Min(_note!.Width, room * 0.52) + 12 : 0;
-        double line = noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room, manaWide = ManaText.Length > 0 ? _mana!.Width : 0;
-        // Too long for the plate: both numbers get smaller alike.
-        if (manaWide > 0) manaWide *= Math.Min(1, (line - ManaGap) / (_health!.Width + manaWide));
-        double healthLine = manaWide > 0 ? line - manaWide - ManaGap : line, manaFrom = TextLeft + Math.Min(_health!.Width, healthLine) + ManaGap;
-        _health.Draw(dc, TextLeft, textMiddle + 3.5 + up + _extra, Red, RedEdge, healthLine);
+        var mana = ManaBelow ? _manaSmall : _mana;
+        double line = noteWide > 0 ? Math.Max(30, room - noteWide - 6) : room, manaWide = ManaText.Length > 0 ? mana!.Width : 0;
+        // Too long for the plate: both numbers get smaller alike. A mana that has its own line starts where the health does.
+        bool shares = manaWide > 0 && !ManaBelow;
+        if (shares) manaWide *= Math.Min(1, (line - ManaGap) / (_health!.Width + manaWide));
+        else manaWide = Math.Min(manaWide, room);
+        double healthLine = shares ? line - manaWide - ManaGap : line, manaFrom = shares ? TextLeft + Math.Min(_health!.Width, healthLine) + ManaGap : TextLeft;
+        double healthAt = textMiddle + 3.5 + up + _nameExtra - (ManaBelow ? ManaLift : 0);
+        _health!.Draw(dc, TextLeft, healthAt, Red, RedEdge, healthLine);
         if (manaWide > 0)
         {
-            _mana!.Draw(dc, manaFrom, textMiddle + 3.5 + up + _extra, Blue, BlueEdge, manaWide);
-            LineSpots = (manaFrom - ManaGap, manaFrom, manaFrom + manaWide, noteWide > 0 ? w - 4 - 6 - noteWide : w - 4);
-            Squeeze = Math.Min(Math.Min(_health.Width, healthLine) / _health.Width, manaWide / _mana!.Width);
+            mana!.Draw(dc, manaFrom, healthAt + (ManaBelow ? ManaPitch : 0), Blue, BlueEdge, manaWide);
+            LineSpots = (TextLeft + Math.Min(_health.Width, healthLine), manaFrom, manaFrom + manaWide, noteWide > 0 && !ManaBelow ? w - 4 - 6 - noteWide : w - 4);
+            Squeeze = Math.Min(Math.Min(_health.Width, healthLine) / _health.Width, manaWide / mana.Width);
         }
         if (noteWide > 0)
         {
-            double from = w - 4 - 6 - noteWide, at = textMiddle + 2 + up + _extra;
+            double from = w - 4 - 6 - noteWide, at = textMiddle + 2 + up + _nameExtra;
             dc.DrawRoundedRectangle(Theme.Brush("#4a2d16"), new Pen(Theme.Brush("#e9cf97"), 1.2), new Rect(from, at, noteWide, 17), 4, 4);
             _note!.Draw(dc, from + 6, at + 3.4, Theme.Brush("#ffe9b0"), null, noteWide - 12);
         }

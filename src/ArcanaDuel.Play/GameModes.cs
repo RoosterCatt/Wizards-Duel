@@ -37,7 +37,7 @@ public static class GameModes
             "mode.bosses", Solo: true, InLobby: true, ComingSoonInLobby: false),
         // Startable alone since C5 (the run screens); in a lobby since E9 (0.8.4.3): the host picks competitive or co-op (LobbyState.Roguelike).
         new(Roguelike, "Roguelike",
-            "Climb five floors, each a map of branching paths and a boss at the top.\nYour wizard keeps its level, cards and gold from fight to fight.\nAlone, racing others, or together.",
+            "Climb five floors, each a map of branching paths and a boss at the top.\nYour wizard keeps its level, cards and gold from fight to fight.\nAlone, racing others, or together. Only the host sees a saved co-op run, under Co-op.",
             "mode.roguelike", Solo: true, InLobby: true, ComingSoonInLobby: false),
     };
 

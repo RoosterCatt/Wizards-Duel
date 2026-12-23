@@ -64,6 +64,9 @@ public sealed record CastResult(
     /// <summary>Health the caster got from the spell itself: drains plus heals in <see cref="Spell.CasterEffects"/>.</summary>
     public int CasterHealing { get; init; }
 
+    /// <summary>What the heals and drains of the cast gave past full health, by who got it: it changed nobody's health and is in none of the numbers above.</summary>
+    public IReadOnlyDictionary<Combatant, int> Overheal { get; init; } = new Dictionary<Combatant, int>();
+
     /// <summary>The caster's pip conversion gave one plain pip back.</summary>
     public bool PipReturned { get; init; }
 }
@@ -217,7 +220,7 @@ public sealed class TurnResolver
         }
 
         return new CastResult(CastOutcome.Resolved, spell, caster, perTarget,
-            $"{caster.Name} casts {spell.Name} on {perTarget.Count} target(s).") { CasterHealing = casterHealing };
+            $"{caster.Name} casts {spell.Name} on {perTarget.Count} target(s).") { CasterHealing = casterHealing, Overheal = cast.Overheal };
     }
 
     /// <summary>One cast that landed. <paramref name="Healing"/>: what its heals are multiplied by.</summary>
@@ -246,6 +249,9 @@ public sealed class TurnResolver
 
         /// <summary>Health that trades gave the caster.</summary>
         public int CasterHealing { get; set; }
+
+        /// <summary>Healing past full health, by who got it.</summary>
+        public Dictionary<Combatant, int> Overheal { get; } = new();
     }
 
     /// <summary>Settles what the card leaves to chance, one roll for each such effect in card order: which of several hits it is, and
@@ -428,7 +434,7 @@ public sealed class TurnResolver
                             int dealt = Strike(struck, struck.Meet(amount * Charms(school).Factor * outgoing * Critical(struck).CritFactor,
                                 pierce + Charms(school).Pierce, Turned(Charms(school).School), pastAbsorbs: de.DrainPercent > 0.0));
                             if (de.DrainPercent > 0.0)
-                                so.Drained += Healed(caster, (int)Math.Round(dealt * de.DrainPercent, MidpointRounding.AwayFromZero));
+                                so.Drained += Healed(caster, (int)Math.Round(dealt * de.DrainPercent, MidpointRounding.AwayFromZero), cast);
                             break;
                         }
                         // DoT per-tick base baked at cast (matching charms x caster aura x global), carried
@@ -544,7 +550,7 @@ public sealed class TurnResolver
         {
             case HealEffect he:
                 double amount = he.Amount * healing * IncomingHealing(duel, target, "") * target.MeetHeal();
-                return (Healed(target, (int)Math.Round(amount, MidpointRounding.AwayFromZero)), false);
+                return (Healed(target, (int)Math.Round(amount, MidpointRounding.AwayFromZero), cast), false);
             case BladeEffect be: target.AddCharm(+be.With((int)target.Standing.Count(Thing.HelpfulCharm)), Schools(be.Schools), sourceId); break;
             case WeaknessEffect we: target.AddCharm(-we.For(cast.On ?? target), Schools(we.SchoolsFor(cast.On ?? target)), sourceId); break;
             case CharmEffect ce: target.AddCharm(ce.Percent, Schools(ce.Schools), sourceId, ce.Stat); break;
@@ -579,7 +585,7 @@ public sealed class TurnResolver
             case ActivateEffect now:
                 int got = 0;
                 for (int n = 0; n < now.Count && target.TakeOverTime(heal: true) is { } rest; n++)
-                    got += Healed(target, (int)Math.Round(rest.Left * now.Percent * IncomingHealing(duel, target, "") * target.MeetHeal(), MidpointRounding.AwayFromZero));
+                    got += Healed(target, (int)Math.Round(rest.Left * now.Percent * IncomingHealing(duel, target, "") * target.MeetHeal(), MidpointRounding.AwayFromZero), cast);
                 return (got, false);
             case PushEffect { School: { } turned } push:
                 foreach (var ward in caster.TakeWards(helpful: false, push.Count)) target.AddWard(Combatant.For(ward, turned, sourceId));
@@ -676,12 +682,14 @@ public sealed class TurnResolver
             }
     }
 
-    /// <summary>Heals and returns how much health that really gave.</summary>
-    private static int Healed(Combatant target, int amount)
+    /// <summary>Heals and returns how much health that really gave. What went past full health is written down with the cast.</summary>
+    private static int Healed(Combatant target, int amount, Casting cast)
     {
         int before = target.Health;
         target.Heal(amount);
-        return target.Health - before;
+        int gave = target.Health - before;
+        if (amount > gave) cast.Overheal[target] = cast.Overheal.GetValueOrDefault(target) + amount - gave;
+        return gave;
     }
 
     /// <summary>Resolves a damage effect's amount: fixed (no roll) or the shared range roll mapped

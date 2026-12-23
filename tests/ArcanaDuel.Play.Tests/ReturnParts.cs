@@ -77,7 +77,7 @@ internal sealed class SilentLine : IDisposable
     private readonly TcpListener _door = new(IPAddress.Loopback, 0);
     private readonly List<TcpClient> _ends = new();
     private readonly MemoryStream _fromHost = new();
-    private volatile bool _silent;
+    private volatile bool _silent, _deaf;
     public int Port { get; }
 
     public SilentLine(int hostPort)
@@ -97,6 +97,9 @@ internal sealed class SilentLine : IDisposable
 
     public void GoSilent() => _silent = true;
 
+    /// <summary>What the guest says still comes to the host, and nothing comes back.</summary>
+    public void HostGoesSilent() => _deaf = true;
+
     public string FromHost { get { lock (_fromHost) return Encoding.UTF8.GetString(_fromHost.ToArray()); } }
 
     private async Task Pass(TcpClient from, TcpClient to, bool keep)
@@ -108,7 +111,7 @@ internal sealed class SilentLine : IDisposable
             {
                 int got = await from.GetStream().ReadAsync(buffer);
                 if (got == 0) break;
-                if (_silent) continue;
+                if (_silent || _deaf && keep) continue;
                 if (keep) lock (_fromHost) _fromHost.Write(buffer, 0, got);
                 await to.GetStream().WriteAsync(buffer.AsMemory(0, got));
             }

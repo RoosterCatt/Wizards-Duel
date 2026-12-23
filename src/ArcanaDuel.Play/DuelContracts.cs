@@ -261,6 +261,9 @@ public sealed record WizardView(
     /// <summary>A run's enemy that wears the drawing of another (a variant, <c>roguelike.looks</c>): that character's id. Null for anybody else.</summary>
     public string? Looks { get; init; }
 
+    /// <summary>The looks of the gear this wizard wears (<see cref="SeatPlan.GearIds"/>, each <see cref="Gear.Look"/>), for its figure. Empty for a minion, a character of the card file and who wears none.</summary>
+    public IReadOnlyList<string> Wearing { get; init; } = Array.Empty<string>();
+
     /// <summary>What a run keeps after a fight (<see cref="Roguelike.Run.Mana"/>): the mana left, or null when none is missing (and for whoever needs none).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public int? ManaLeft => Mana < MaxMana ? Mana : null;
@@ -428,6 +431,9 @@ public abstract record DuelStep
         /// <summary>It was cast and paid for a turn ago and happens now.</summary>
         public bool Arrives { get; init; }
 
+        /// <summary>Healing past full health, by who got it. It is in no other number of the cast (Core <c>CastResult.Overheal</c>).</summary>
+        public IReadOnlyDictionary<Seat, int> Overheal { get; init; } = new Dictionary<Seat, int>();
+
         /// <summary>A boss cheated it: cast by itself out of its turn, for nothing (boss-4v8.md part C).</summary>
         public bool IsCheat { get; init; }
 
@@ -458,6 +464,8 @@ public abstract record DuelStep
     public sealed record MinionLeft(Seat Seat, MinionExit Reason) : DuelStep;
     /// <summary>The person who played this wizard went away; the computer plays it from now on.</summary>
     public sealed record PersonLeft(Seat Seat) : DuelStep;
+    /// <summary>[2026-12-22] They are back and play this wizard themselves again.</summary>
+    public sealed record PersonBack(Seat Seat) : DuelStep;
     /// <summary>The player has to choose now.</summary>
     public sealed record ChoosePrompt : DuelStep;
     /// <summary>A wizard of the player's own side chose a spell; it is in <see cref="DuelView.Plans"/> of the after view until it is cast.</summary>

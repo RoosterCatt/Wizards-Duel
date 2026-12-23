@@ -455,6 +455,11 @@ public static class RunGear
         return inSlot.Length == 0 || gear.Level >= inSlot.Max(w => w.Level);
     }
 
+    /// <summary>The best piece of the bag for a slot that the wizard can wear (<see cref="CanWear"/>), or null: the highest level, as <see cref="WearsOnGain"/> compares, then the better kind
+    /// (<see cref="Gear.Tier"/>), then the first in the bag.</summary>
+    public static Gear? BestInBag(Run run, ContentPack pack, string slot) =>
+        Bag(run, pack).Where(g => g.Slot == slot && CanWear(run, g)).OrderByDescending(g => g.Level).ThenByDescending(g => g.Tier).FirstOrDefault();
+
     /// <summary>Wear a piece of the bag: the piece worn in the same slot goes back into the bag. Refused: it is not in the bag; the wizard may not wear it.</summary>
     public static Bazaar.Deal Equip(Run run, ContentPack pack, string gearId)
     {

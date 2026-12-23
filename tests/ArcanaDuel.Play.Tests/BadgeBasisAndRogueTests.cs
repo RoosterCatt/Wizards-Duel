@@ -8,7 +8,7 @@ using ArcanaDuel.Play.Tests.Roguelike;
 namespace ArcanaDuel.Play.Tests;
 
 /// <summary>
-/// Update 0.8.4.2, C9b (play-layer badge logic, no screens): (2.1) the damage and healing badges climb with the MOST done in ONE duel, not the total of all;
+/// Update 0.8.4.2, C9b (play-layer badge logic, no screens): (2.1) the damage and healing badges climb with the biggest single hit and heal (user, 2026-12-22), not the total of a duel or of all;
 /// (2.2) a badge for each Roguelike arc cleared and for a whole run, from the floors a player has cleared (kept in the player's file, outside the run save);
 /// (2.3) a badge for each full set of school gear worn (rule for 50, 100, 150 and 180; only 50 has data), kept in the player's file the same way.
 /// Each test names its control. The tests that save files run in their own temp folder and must be run from Bash (own %LOCALAPPDATA%).
@@ -20,17 +20,18 @@ public sealed class BadgeBasisAndRogueTests : IDisposable
 
     private static ContentPack Pack => SampleContent.StarterPack;
 
+    /// <summary>A duel with this biggest hit and heal; the whole duel did four times as much.</summary>
     private static DuelRecord Duel(OpponentKind against = OpponentKind.Hard, int rules = 1, int damage = 0, int healing = 0, DuelResult result = DuelResult.Won) =>
-        new() { School = "fire", Result = result, SideSize = 1, Opponent = against, BadgeRules = rules, DamageDealt = damage, Healing = healing, DamageTaken = 50 };
+        new() { School = "fire", Result = result, SideSize = 1, Opponent = against, BadgeRules = rules, DamageDealt = 4 * damage, BiggestHit = damage, Healing = 4 * healing, BiggestHeal = healing, DamageTaken = 50 };
 
     private static Player With(params DuelRecord[] duels) => new("RoosterCat", DateTime.UtcNow, duels);
 
     private static string[] Earned(Player p) => Badges.EarnedBy(p).Select(b => b.Id).ToArray();
 
-    // ---- 2.1 the most in ONE duel ----
+    // ---- 2.1 the biggest hit and heal ----
 
     [Fact]
-    public void One_big_duel_earns_the_damage_and_healing_steps_it_reaches()
+    public void One_big_hit_and_heal_earn_the_damage_and_healing_steps_they_reach()
     {
         var p = With(Duel(damage: 10_000, healing: 3_000));
         var ids = Earned(p);
@@ -43,22 +44,22 @@ public sealed class BadgeBasisAndRogueTests : IDisposable
     }
 
     [Fact]
-    public void CONTROL_a_total_over_a_step_does_not_earn_it_when_no_single_duel_does()
+    public void CONTROL_a_whole_duel_over_a_step_does_not_earn_it_when_no_single_hit_does()
     {
-        // Four duels of 3,000 damage and 3,000 healing each: 12,000 in all (the old rule added them and gave the 10,000 step), but 3,000 at best.
-        var p = With(Enumerable.Repeat(Duel(damage: 3_000, healing: 3_000), 4).ToArray());
+        // Four hits and four heals of 3,000 in one duel: 12,000 in all (the old rule took the whole duel and gave the 10,000 step), but 3,000 at best.
+        var p = With(Duel(damage: 3_000, healing: 3_000));
         var ids = Earned(p);
         Assert.Equal(3_000, Badges.DamageDone(p));
         Assert.Equal(3_000, Badges.HealingDone(p));
-        Assert.Equal(12_000, p.Duels.Sum(d => d.DamageDealt));          // the total really does cross the step
+        Assert.Equal((12_000, 12_000), (p.Duels[0].DamageDealt, p.Duels[0].Healing));      // the duel really does cross the step
         Assert.Contains("damage.3000", ids);
-        Assert.DoesNotContain("damage.10000", ids);                     // control: fails on the old Sum code
+        Assert.DoesNotContain("damage.10000", ids);                     // control: fails when the duel counts
         Assert.Contains("heal.3000", ids);
         Assert.DoesNotContain("heal.10000", ids);
     }
 
     [Fact]
-    public void The_best_duel_counts_whichever_place_it_has_and_no_duels_is_zero_not_a_crash()
+    public void The_biggest_hit_counts_whichever_place_it_has_and_no_duels_is_zero_not_a_crash()
     {
         Assert.Equal(7_000, Badges.DamageDone(With(Duel(damage: 1_000), Duel(damage: 7_000), Duel(damage: 2_000))));
         Assert.Equal(7_000, Badges.DamageDone(With(Duel(damage: 7_000), Duel(damage: 1_000))));
@@ -72,7 +73,7 @@ public sealed class BadgeBasisAndRogueTests : IDisposable
     [Fact]
     public void The_duels_from_before_the_update_use_the_same_basis()
     {
-        // Old duels (rules 0) against Gentle computers still earn what they did, on the same basis: one of 10,000 earns the step...
+        // Old duels (rules 0) against Gentle computers still earn what they did, on the same basis: a hit of 10,000 earns the step...
         Assert.Contains("damage.10000", Earned(With(Duel(OpponentKind.Gentle, rules: 0, damage: 10_000))));
         // ...and four of 3,000 do not, though together they pass it (control: the same four old duels would earn it on a total).
         var four = With(Enumerable.Repeat(Duel(OpponentKind.Gentle, rules: 0, damage: 3_000, healing: 3_000), 4).ToArray());
@@ -82,7 +83,7 @@ public sealed class BadgeBasisAndRogueTests : IDisposable
     }
 
     [Fact]
-    public void The_steps_names_and_trims_did_not_change_only_the_words_say_one_duel()
+    public void The_steps_names_and_trims_did_not_change_only_the_words_say_one_hit_and_one_cast()
     {
         Assert.Equal(new[] { 1_000, 3_000, 10_000, 50_000, 100_000, 500_000, 1_000_000 }, Badges.TotalSteps);
         Assert.Equal(new[] { "Bruiser", "Brawler", "Wrecking Ball", "Siege Engine", "Avalanche", "Cataclysm", "World Breaker" },
@@ -93,8 +94,8 @@ public sealed class BadgeBasisAndRogueTests : IDisposable
             Badges.TotalSteps.Select(s => Badges.Find($"damage.{s}")!.Look));
         Assert.Equal(new string?[] { null, null, "look.heal.common", null, "look.heal.uncommon", null, "look.heal.rare" },
             Badges.TotalSteps.Select(s => Badges.Find($"heal.{s}")!.Look));
-        Assert.Equal("Do 10,000 damage in one duel.", Badges.Find("damage.10000")!.How);
-        Assert.Equal("Heal 10,000 in one duel.", Badges.Find("heal.10000")!.How);
+        Assert.Equal("Do 10,000 damage to one wizard in one hit.", Badges.Find("damage.10000")!.How);
+        Assert.Equal("Heal one wizard for 10,000 in one cast.", Badges.Find("heal.10000")!.How);
     }
 
     // ---- 2.2 the Roguelike ----

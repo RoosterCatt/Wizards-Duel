@@ -358,14 +358,16 @@ public sealed partial class RogueCoopFleeTests : IDisposable
         Assert.True(all[fleer].RogueState!.Fell);
     }
 
-    /// <summary>The host fled, and then the line of the last one who fought is lost: nobody is in the fight any more, so the party fled it. He comes back and goes on with them.</summary>
+    /// <summary>The host fled, and then the line of the last one who fought is lost: the fight waits for him a while, then nobody is in it any more, so the party fled it. He comes back and goes on with them.</summary>
     [Fact]
     public async Task The_last_one_in_the_fight_is_lost()
     {
         var all = await InAFight(2, s => Strong(s, EventKind.Duel));
         all[0].RogueDone(await Play(all[0], 1, 1));
         Assert.Equal(RoguePhase.Fighting, all[0].RogueState!.Phase);
+        ((HostLobby)all[0]).FightWaits = TimeSpan.FromMilliseconds(300);
         await Lost(all[1], all[0]);
+        Assert.Equal(RoguePhase.Fighting, all[0].RogueState!.Phase);
         await Until(() => all[0].RogueState!.Phase == RoguePhase.Choosing, "the fight is over");
         all[1] = await Back(all[0], all[1]);
         await Same(all, "he is back", RoguePhase.Choosing);
@@ -449,5 +451,25 @@ public sealed partial class RogueCoopFleeTests : IDisposable
         await Lost(all[1], all[0], all[2]);
         all[1] = await Back(all[0], all[1]);
         await Same(all, "after a return", RoguePhase.Choosing);
+    }
+
+    /// <summary>[user 2026-12-22] A worn piece is sold and the best one of the bag takes its place. "Equip new gear" is a setting of one computer, so what it says travels with the sale.</summary>
+    [Fact]
+    public async Task Selling_a_worn_piece_puts_on_the_best_of_the_bag_on_every_computer()
+    {
+        var hats = Pack.Gear.Where(g => RunGear.IsReal(g) && g.Slot == "hat" && RunGear.FitsSchool(g, "ice") && g.Level <= 50).OrderBy(g => g.Level).ToArray();
+        var (low, mid, worn) = (hats[0], hats.First(g => g.Level > hats[0].Level), hats[^1]);
+        var all = await Start(3, s => First(s, EventKind.Duel) with { Level = 50, GearWorn = new[] { worn.Id }, GearBag = new[] { low.Id, mid.Id } });
+        Run Ben(Lobby l) => l.RogueState!.RunOf(1);
+        int gold = Ben(all[0]).Gold;
+        all[1].SellWorn(worn.Id, equip: true);
+        await Until(() => all.All(l => Ben(l).Gold > gold), "sold on all three");
+        Assert.All(all, l => Assert.Equal((mid.Id, low.Id), (Ben(l).GearWorn.Single(), Ben(l).GearBag.Single())));
+        Assert.Equal($"You sold {worn.Name} for {Bazaar.GearSellPrice(RunGear.Price(worn))} gold and put on {mid.Name}.", all[1].RogueState!.ViewFor(1).Said);
+        // CONTROL: with the setting off the slot stays empty, everywhere.
+        all[1].SellWorn(mid.Id);
+        await Until(() => all.All(l => Ben(l).GearWorn.Count == 0), "off on all three");
+        Assert.All(all, l => Assert.Equal(low.Id, Ben(l).GearBag.Single()));
+        await Same(all, "after both sales", RoguePhase.Choosing);
     }
 }

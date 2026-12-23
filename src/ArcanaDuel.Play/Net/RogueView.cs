@@ -139,6 +139,14 @@ public sealed record RogueView(
     /// <summary>[task 7.2] The names of the players the party still waits for at a node or a cleared floor: everybody in the run who has not finished it.</summary>
     public IReadOnlyList<string> WaitingFor => Party.Where(m => !m.Left && !Done.Contains(m.Id)).Select(m => m.Name).ToArray();
 
+    /// <summary>Whether the room looks the same to player <paramref name="myId"/> as in <paramref name="before"/>: their own run, shelves, offers and choices are untouched, so only something of the others changed
+    /// (<see cref="Party"/>, who is done). A screen then keeps the page of the room, with what is open on it, and draws only the party again.</summary>
+    public bool IsSameRoomFor(int myId, RogueView before) =>
+        Phase == before.Phase && NodeKind == before.NodeKind && Node == before.Node && StorySeed == before.StorySeed && Me == before.Me && Mana == before.Mana && MaxMana == before.MaxMana
+        && ReferenceEquals(Rewards, before.Rewards) && RewardsTaken == before.RewardsTaken && Took.SequenceEqual(before.Took)
+        && Shop == before.Shop && Rerolls == before.Rerolls && PotionBought == before.PotionBought && StashedBefore == before.StashedBefore && Said == before.Said
+        && Chest == before.Chest && StoryTaken == before.StoryTaken && DungeonPrize == before.DungeonPrize && Done.Contains(myId) == before.Done.Contains(myId);
+
     /// <summary>[P1] Who voted for which room while the party is choosing the next one: lobby id to node id, ordered by lobby id. The host relays every accepted vote to every guest
     /// (<c>NetMessage.RogueVoteSeen</c>), so every computer shows the same markers; a changed vote replaces the old one, and the votes are gone once the road is taken. Empty outside
     /// <see cref="RoguePhase.Choosing"/> and in a competitive view. Display only: the host resolves the road from its own vote table, never from this.</summary>

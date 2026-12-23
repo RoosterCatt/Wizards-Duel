@@ -61,6 +61,8 @@ public sealed class ContestSession
         public required int Id { get; init; }
         public required string Person { get; init; }
         public required Run Run { get; set; }
+        public string? Badge { get; init; }
+        public string? Look { get; init; }          // the plate trim for the school of their run
         public PlayerScore Score { get; set; } = new();
         public Boon? Boon { get; set; }             // the active boon applied in this player's PvE until the next PvP round, or null
         public bool Left { get; set; }              // they are away (left, or their line was lost): says nothing about their run
@@ -84,8 +86,10 @@ public sealed class ContestSession
     /// run is built from the ONE shared seed on <paramref name="floor"/> with what they bought (<paramref name="takes"/>, <see cref="RunBank.Fresh"/>), so everyone walks the SAME map, with the PvP rooms of a competitive run (<see cref="RunContest.WithPvPRooms"/>). Both host and guests call this with the same roster.
     /// </summary>
     /// <param name="cheatsOff">[task 5.5] The host's "Boss cheats" was off: every player's run has <see cref="Run.CheatsOff"/>.</param>
+    /// <param name="worn">The badge and the plate trims by school of each player (<see cref="LobbyPerson.Badge"/>, <see cref="LobbyPerson.Looks"/>), from the shared lobby: their seats in the fights show them.</param>
     public static ContestSession StartContest(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0, bool cheatsOff = false,
-        int floor = 1, IReadOnlyDictionary<int, RunUpgrades>? takes = null)
+        int floor = 1, IReadOnlyDictionary<int, RunUpgrades>? takes = null,
+        IReadOnlyDictionary<int, (string? Badge, IReadOnlyDictionary<string, string>? Looks)>? worn = null)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(roster);
@@ -96,7 +100,7 @@ public sealed class ContestSession
         foreach (var (id, person, school) in roster)
         {
             string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
-            session._party.Add(new Member { Id = id, Person = person ?? "", Run = RunContest.WithPvPRooms(RunBank.Fresh(seed, sch, floor, pack, cheatsOff, takes?.GetValueOrDefault(id))) });
+            session._party.Add(new Member { Id = id, Person = person ?? "", Run = RunContest.WithPvPRooms(RunBank.Fresh(seed, sch, floor, pack, cheatsOff, takes?.GetValueOrDefault(id))), Badge = worn?.GetValueOrDefault(id).Badge, Look = worn?.GetValueOrDefault(id).Looks?.GetValueOrDefault(sch) });
         }
         return session;
     }
@@ -340,6 +344,7 @@ public sealed class ContestSession
             Level = m.Run.Level,
             GearIds = RunGear.WornIds(m.Run, _pack),
             ItemCardsOff = RunGear.ItemsOff(m.Run),
+            Badge = m.Badge, Look = m.Look,
         };
 
     /// <summary>A stable key for a 1v1 pair (order-independent), so the duel seed is the same whichever side asks for the plan.</summary>

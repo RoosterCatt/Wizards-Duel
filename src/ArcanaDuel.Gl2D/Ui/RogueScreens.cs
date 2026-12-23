@@ -24,6 +24,9 @@ internal sealed class RogueBoardPage : ScreenPage
     /// <summary>[Task 7.1] The scrolled part of the right-hand board.</summary>
     internal ScrollViewer Scroll { get; }
 
+    /// <summary>What draws the party list of this page again from a newer view; null = the page has none that can change by itself.</summary>
+    internal Action<RogueView>? ShowParty { get; init; }
+
     public RogueBoardPage(string title, string lead, Element left, Element right, Element? actions = null, Action? escape = null, IReadOnlyDictionary<string, ActionButton>? buttons = null)
     {
         (Title, Lead, Buttons, _escape) = (title, lead, buttons ?? new Dictionary<string, ActionButton>(), escape);
@@ -517,8 +520,7 @@ internal static partial class RogueScreens
         }
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
-        var party = Party(view, myId, 292);
-        party.Margin = new Thickness(0, 14, 0, 0);
+        var party = new Border { Margin = new Thickness(0, 14, 0, 0), Child = Party(view, myId, 292) };
         left.Children.Add(party);
         var leave = take;
         if (leave is null)
@@ -526,7 +528,23 @@ internal static partial class RogueScreens
             leave = Key("NodeLeave", RunParts.Big(iAmDone ? "Waiting for the party..." : "Move on", lobby.LeaveNode));
             leave.SetReason(iAmDone ? "You are ready. The party goes on when everyone is." : view.OpenChoice);          // [task 7.9] as in a solo run nobody walks past a choice
         }
-        var page = new RogueBoardPage(title, lead, left, stack, leave, buttons: keys);
+        // Beside the button, not over it: a full prize room has no line of height to give away.
+        var missing = RunParts.Words("", 16, Palette.Gold, 0);
+        (missing.Margin, missing.VerticalAlignment) = (new Thickness(14, 0, 0, 0), VerticalAlignment.Center);
+        var foot = new DockPanel();
+        DockPanel.SetDock(leave, Dock.Left);
+        foot.Children.Add(leave);
+        foot.Children.Add(missing);
+        void SayMissing(RogueView now)
+        {
+            missing.Text = take is null ? RunBankText.MoveOnWait(now, myId) ?? "" : "";          // the prize is taken first
+            missing.Visibility = missing.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        SayMissing(view);
+        var page = new RogueBoardPage(title, lead, left, stack, foot, buttons: keys)
+        {
+            ShowParty = newer => { party.Child = Party(newer, myId, 292); SayMissing(newer); },
+        };
         page.Scroll.ScrollToVerticalOffset(state.Page?.Scroll.VerticalOffset ?? 0);
         state.Page = page;
         AskAgain(state);

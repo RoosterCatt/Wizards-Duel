@@ -202,7 +202,7 @@ public sealed class BossCheatPlayTests
     [Fact]
     public void A_duel_with_cheats_off_earns_no_badge_and_the_same_duel_with_cheats_on_does()
     {
-        var won = new DuelRecord { School = "fire", Result = DuelResult.Won, SideSize = 4, Opponent = OpponentKind.Hard, BadgeRules = 1, DamageDealt = 50_000, BiggestHit = 3_000, Knockouts = 8 };
+        var won = new DuelRecord { School = "fire", Result = DuelResult.Won, SideSize = 4, Opponent = OpponentKind.Hard, BadgeRules = 1, DamageDealt = 50_000, BiggestHit = 50_000, Knockouts = 8 };
         var off = new Player("RoosterCat", DateTime.UtcNow, new[] { won with { BossCheatsOff = true } });
         Assert.Empty(Badges.EarnedBy(off));
         Assert.Empty(Badges.Counting(off).Duels);

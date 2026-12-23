@@ -209,6 +209,13 @@ public sealed class DuelState
     /// minion. Then a wizard's minion goes there, and a Myth wizard has it beside its three on the free places of the circle.</summary>
     public bool PetPlaces { get; init; }
 
+    /// <summary>The sides (0, 1) a person plays on, from the plan of the duel, so it is the same on every computer. The minions of such a side, a computer
+    /// teammate's too, heal and shield whoever is hurt most (<see cref="MinionPart"/>, user 2026-12-22). None = every minion looks at itself and its wizard only.</summary>
+    public IReadOnlyList<int> PeopleTeams { get; init; } = Array.Empty<int>();
+
+    /// <summary>True for whoever stands on a side with a person.</summary>
+    internal bool IsPeoples(Combatant c) => PeopleTeams.Contains(ReferenceEquals(Standing(c), _a) ? 0 : 1);
+
     /// <summary>The pet place of the wizard on this place: below 0, so it is never one of the places of the circle.</summary>
     public static int PetPlace(int wizardPlace) => -1 - wizardPlace;
 

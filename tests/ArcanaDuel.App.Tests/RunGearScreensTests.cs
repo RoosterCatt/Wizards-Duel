@@ -312,7 +312,7 @@ public sealed class RunGearScreensTests
         var run = Geared();
         var node = new MapNode(40, 5, 2, EventKind.Duel, 50, Array.Empty<int>());
         using var session = DuelSession.Start(Pack, RunDuels.Duel(run, node, Pack));
-        var duel = new DuelScreen { PlayerGear = RunGear.Worn(run, Pack).Select(g => g.Look).ToArray() };
+        var duel = new DuelScreen();
         duel.Begin(session, PlaySpeed.Instant);
         Sta.Layout(duel, 1280, 720);
         Assert.True(Sta.Pump(() => session.IsChoosing, TimeSpan.FromSeconds(30)));
@@ -322,6 +322,22 @@ public sealed class RunGearScreensTests
         var others = session.View.Wizards.Where(w => w.Seat != session.View.Player.Seat).Select(w => duel.Circle.FigureOf(w.Seat)).ToArray();
         Assert.NotEmpty(others);
         Assert.All(others, f => Assert.True(f.Wearing is null or { Count: 0 }));
+        duel.Stop();
+    });
+
+    /// <summary>Playtest of 0.8.4.4, bug 6: a friend stands there in their own gear, not bare.</summary>
+    [Fact]
+    public void Duel_AFriendsWizardWearsTheirOwnGear() => Quiet(() =>
+    {
+        var friend = Runs.New(8, "ice", 2, Pack) with { GearWorn = new[] { CinderStick } };
+        var node = new MapNode(40, 5, 2, EventKind.Duel, 50, Array.Empty<int>());
+        using var session = DuelSession.Start(Pack, RunCoop.CoopDuel(new[] { new CoopPlayer(Geared(), "RoosterCat"), new CoopPlayer(friend, "Ben") }, node, Pack));
+        var duel = new DuelScreen();
+        duel.Begin(session, PlaySpeed.Instant);
+        Sta.Layout(duel, 1280, 720);
+        Assert.Equal(8, duel.Circle.FigureOf(new Seat(0, 0)).Wearing!.Count);
+        Assert.Equal(new[] { Pack.GearById(CinderStick).Look }, duel.Circle.FigureOf(new Seat(0, 1)).Wearing);
+        Assert.All(session.View.Wizards.Where(w => w.Seat.Team == 1), w => Assert.Empty(duel.Circle.FigureOf(w.Seat).Wearing!));       // CONTROL
         duel.Stop();
     });
 

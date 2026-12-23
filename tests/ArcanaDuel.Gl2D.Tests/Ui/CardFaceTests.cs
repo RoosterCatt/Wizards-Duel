@@ -175,6 +175,26 @@ public class CardFaceTests
         Assert.Equal(1, discarded);
     }
 
+    /// <summary>The twin of the WPF test: a card that can not be cast for want of mana says so on itself (playtest of 0.8.4.4).</summary>
+    [Fact]
+    public void A_card_that_lacks_only_mana_says_so_on_the_card()
+    {
+        static bool Says(Element e) => e.Visibility == Visibility.Visible && (e is TextBlock { Text: var t } && t == WhyNot.NotEnoughMana || e.VisualChildren.Any(Says));
+        var spell = Fire();
+        var short_ = DisplayModels.Face(new CardView(1, spell, false, false) { TooLittleMana = true }, WizardLevels.Default);
+        var card = Card(short_);
+        Assert.True(Says(card));
+        var img = DrawCard(short_);
+        if (Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") is { Length: > 0 } folder)
+            ArcanaDuel.Render.Png.PngWriter.WriteFile(System.IO.Path.Combine(folder, "gl-card-no-mana.png"), img, W, H);
+        // CONTROLS: pips missing, a card that can be cast and a card that is only for fusing say nothing of mana; a card loses the words again.
+        Assert.False(Says(Card(Face(spell, canPay: false))));
+        Assert.False(Says(Card(Face(spell))));
+        Assert.False(Says(Card(DisplayModels.Face(new CardView(1, spell, false, false) { TooLittleMana = true, OnlyForFusing = true }, WizardLevels.Default))));
+        card.Update(Face(spell), false);
+        Assert.False(Says(card));
+    }
+
     // ---- words with signs ----
 
     [Fact]

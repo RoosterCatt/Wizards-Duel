@@ -149,6 +149,9 @@ public sealed class DifficultyTests
     /// <summary>The same for an enchant on a cast card: it prints the number for shields since 0.8.4.4, and nobody here has such an enchant.</summary>
     private const string LaterShield = ", Shield = 0, Protects = ";
 
+    /// <summary>And for the healing past full health, which a cast keeps for the badges since 2026-12-22. It prints as the name of its type, never as numbers, and nothing in a duel reads it.</summary>
+    private static readonly string LaterOverheal = $", Overheal = {new Dictionary<Combatant, int>()}";
+
     /// <summary>Every step of a duel of computers, hashed: the event lines, the rounds and every wizard's health at the end.</summary>
     internal static string Pin(Func<int, DuelChoices> choicesOf, int seeds = 50)
     {
@@ -164,7 +167,7 @@ public sealed class DifficultyTests
                 TreasureDice = c => dice.TryGetValue(c, out var d) ? d : dice[c] = DuelSession.TreasureDiceFor(plan.Seed, built.Seats.Turn(built.Seats.SeatOf(c))),
             };
             all.Append(seed).Append(':');
-            var end = engine.Run(built.State, built.Controllers, DuelSession.MaxRounds, plan.Format, built.StartingTeam, e => all.Append(e.ToString()!.Replace(LaterField, "").Replace(LaterShield, ", Protects = ")).Append('|'));
+            var end = engine.Run(built.State, built.Controllers, DuelSession.MaxRounds, plan.Format, built.StartingTeam, e => all.Append(e.ToString()!.Replace(LaterField, "").Replace(LaterShield, ", Protects = ").Replace(LaterOverheal, "")).Append('|'));
             all.Append(end.Rounds).Append(':').Append(string.Join(",", built.State.TeamA.Concat(built.State.TeamB).Where(c => c.AsMinion is null).Select(c => c.Health))).Append('\n');
         }
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all.ToString())))[..24];

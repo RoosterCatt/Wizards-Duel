@@ -55,6 +55,7 @@ internal sealed class RunOverPage : Grid
             content.Children.Add(bank);
         }
         if (others?.Wait is { } wait) content.Children.Add(RunParts.Words(wait, 24, Palette.Gold, 0).With(t => { t.Margin = new Thickness(0, 22, 0, 0); System.Windows.Automation.AutomationProperties.SetAutomationId(t, "RunOverWait"); }));
+        if (others?.SaveHint is { } hint) content.Children.Add(RunParts.Words(hint, 17, PageParts.Quiet, 0).With(t => { t.Margin = new Thickness(0, 14, 0, 0); System.Windows.Automation.AutomationProperties.SetAutomationId(t, "RunOverSaveHint"); }));
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         if (next is not null && others is not { Ready: true }) actions.Children.Add(RunParts.Big(RunBankText.GoOn(next), "RunOverContinue", () => Continued?.Invoke()));
         actions.Children.Add(RunParts.Big(next is null ? "Back to the modes" : others?.Stop ?? RunBankText.StopHere, "RunOverModes", () => Closed?.Invoke(), primary: next is null));

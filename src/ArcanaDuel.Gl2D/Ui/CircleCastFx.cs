@@ -184,6 +184,7 @@ internal sealed class FloatLayer : Element
         dc.PushTransform(Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y));
         foreach (var f in owner.FloatingNow)
         {
+            if (f.Lasts > 0) { Message(dc, f); continue; }
             double rise = f.Linger ? 2100 : 1100, rose = f.Linger ? 70 : 52, fadeAt = f.Linger ? 1300 : 300, fadeFor = f.Linger ? 900 : 1100;
             double y = f.Y - rose * Math.Min(1, f.Age / rise);
             double opacity = f.Age <= fadeAt ? 1 : 1 - Math.Clamp((f.Age - fadeAt) / fadeFor, 0, 1);
@@ -198,6 +199,40 @@ internal sealed class FloatLayer : Element
             dc.DrawRoundedRectangle(null, new Pen(GlTheme.Brush(f.Colour), border), edge, 6.3, 6.3);
             dc.DrawText(f.Text, true, Math.Max(1, f.Size), GlTheme.Brush(f.Colour), new Point(box.X + border + padL, box.Y + border + padT));
             dc.Pop();
+        }
+        dc.Pop();
+    }
+
+    /// <summary>Words to be read: wrapped, standing still where there is room for them (<see cref="MessagePlace"/>), gone by a fade at the end of their time.</summary>
+    private void Message(DrawingContext dc, CircleView.FloatItem f)
+    {
+        double size = Math.Max(1, f.Size);
+        var atlas = dc.Fonts.Atlas(true, size);
+        const double border = 1.4, padL = 9, padT = 1, padR = 9, padB = 3;
+        if (f.Box is null)
+        {
+            double most = Math.Clamp(RenderBounds.Width - 30, 100, 420);
+            var lines = new List<string>();
+            foreach (var word in f.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                if (lines.Count > 0 && atlas.Measure(lines[^1] + " " + word, true).Item1 <= most) lines[^1] += " " + word;
+                else lines.Add(word);
+            double wide = lines.Max(l => (double)atlas.Measure(l, true).Item1) + 2 * border + padL + padR;
+            double high = lines.Count * atlas.Measure(f.Text, true).Item2 + 2 * border + padT + padB;
+            var taken = owner.FloatingNow.Where(o => o.Box is not null).Select(o => (o.Box!.Value.X, o.Box.Value.Y, o.Box.Value.Width, o.Box.Value.Height)).ToArray();
+            var (x, y) = MessagePlace.Of(f.X - wide / 2, f.Y, wide, high, RenderBounds.Width, RenderBounds.Height, taken);
+            (f.Box, f.Lines) = (new Rect(x, y, wide, high), lines);
+        }
+        var box = f.Box.Value;
+        double opacity = 1 - Math.Clamp((f.Age - (f.Lasts - 900)) / 900, 0, 1);
+        if (opacity <= 0) return;
+        dc.PushOpacity(opacity);
+        dc.DrawRoundedRectangle(GlTheme.Paper, null, box, 7, 7);
+        dc.DrawRoundedRectangle(null, new Pen(GlTheme.Brush(f.Colour), border), box.Deflate(new Thickness(border / 2)), 6.3, 6.3);
+        double at = box.Y + border + padT, step = (box.Height - 2 * border - padT - padB) / f.Lines.Count;
+        foreach (var line in f.Lines)
+        {
+            dc.DrawText(line, true, size, GlTheme.Brush(f.Colour), new Point(box.X + (box.Width - atlas.Measure(line, true).Item1) / 2, at));
+            at += step;
         }
         dc.Pop();
     }

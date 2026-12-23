@@ -1,11 +1,11 @@
 namespace ArcanaDuel.Play.Net;
 
 /// <summary>[F1] Splits the host's roguelike pool bytes into <see cref="NetMessage.RoguePool"/> chunks and reassembles them, so a pool file of some MB crosses the wire under the
-/// 128 KB line cap (<see cref="Peer.MaxLine"/>). The WHOLE byte array is base64-encoded ONCE and that base64 STRING is split into fixed-size substrings; reassembly concatenates
+/// 512 KB line cap (<see cref="Peer.MaxLine"/>). The WHOLE byte array is base64-encoded ONCE and that base64 STRING is split into fixed-size substrings; reassembly concatenates
 /// the substrings in order and does ONE <c>Convert.FromBase64String</c> — so there is no per-chunk base64 padding bug, and a missing or corrupt chunk fails the single decode.</summary>
 internal static class RoguePoolChunks
 {
-    /// <summary>Base64 chars per chunk. 48 KB of base64 (+ the small JSON wrapper) is well under <see cref="Peer.MaxLine"/> (128 KB), even after JSON escaping — base64 uses
+    /// <summary>Base64 chars per chunk. 48 KB of base64 (+ the small JSON wrapper) is well under <see cref="Peer.MaxLine"/> (512 KB), even after JSON escaping — base64 uses
     /// only A–Z a–z 0–9 + / =, none of which the serializer escapes.</summary>
     public const int ChunkChars = 48 * 1024;
 

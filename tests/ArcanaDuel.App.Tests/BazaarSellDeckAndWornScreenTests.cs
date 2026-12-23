@@ -158,6 +158,27 @@ public sealed class BazaarSellDeckAndWornScreenTests
         Assert.True(Has(page, $"BazaarSellWorn_{worn[1].Id}"));                                // the others are still there
     });
 
+    /// <summary>[user 2026-12-22] With "Equip new gear" on, the best piece of the bag takes the place of the one that is sold, and the page says so.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SellingWhatYouWear_PutsOnTheBestOfTheBag_WhenEquipIsOn(bool equip) => Run(() =>
+    {
+        var run = Fresh();
+        var worn = RunGear.Worn(run, Pack)[0];
+        var next = Pack.Gear.First(g => g.Slot == worn.Slot && g.Id != worn.Id && RunGear.CanWear(run, g));
+        var page = Page(run with { GearBag = new[] { next.Id } });
+        page.EquipNewGear = equip;
+        Sta.Layout(page, 1280, 720);
+        Answering(yes: true);
+        Click(page, $"BazaarSellWorn_{worn.Id}");
+        Assert.DoesNotContain(worn.Id, page.Run.GearWorn);
+        Assert.Equal(equip, page.Run.GearWorn.Contains(next.Id));
+        Assert.Equal(!equip, page.Run.GearBag.Contains(next.Id));
+        Sta.Layout(page, 1280, 720);
+        Assert.Contains($"You sold {worn.Name} for {Bazaar.GearSellPrice(RunGear.Price(worn))} gold{(equip ? $" and put on {next.Name}" : "")}.", Words(page));
+    });
+
     // ------------------------------------------------------------ item 4b: buying for a worn slot
 
     /// <summary>A level-50 fire wizard in the start set with 5000 gold, and a shelf piece (of the page's own stock) the buy of which would replace a worn one: the first seed whose bazaar has one.</summary>

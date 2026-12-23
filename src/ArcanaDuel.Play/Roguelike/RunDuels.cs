@@ -52,6 +52,15 @@ public static class RunDuels
     public static RunDuelPlan Duel(Run run, MapNode node, ContentPack pack, Boon? boon = null) =>
         Duel(run, node, pack, Math.Clamp(EliteChance * Boons.EliteChanceFactor(boon), 0.0, 1.0), boon);
 
+    /// <summary>The fight with the badge and the plate trim this player wears, at their own seat, as in an ordinary duel (<see cref="DuelChoices.PlayerBadge"/>). Only for the eye: nothing in the duel reads them.</summary>
+    public static RunDuelPlan Dressed(RunDuelPlan fight, Player? player)
+    {
+        if (player is null) return fight;
+        var me = fight.Plan.SideA[0];
+        me = me with { Badge = Badges.Worn(player)?.Name, Look = me.School is { } school ? Badges.WornLook(player, school)?.Id : null };
+        return fight with { Plan = fight.Plan with { SideA = fight.Plan.SideA.Skip(1).Prepend(me).ToArray() } };
+    }
+
     /// <summary>[user, E2b/U39] The size of the player's side at a roguelike PvP node: the player alone (<see cref="Against"/> seats no teammates for a node duel). A PvPDuel node seats
     /// exactly this many opponents, so it is always an equal match (N-vs-N) and never draws <see cref="EnemyCount"/>.</summary>
     private const int PlayerSideSize = 1;

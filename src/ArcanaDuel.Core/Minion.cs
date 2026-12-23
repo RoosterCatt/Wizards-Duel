@@ -13,7 +13,8 @@ public enum MinionPick
     First,
 }
 
-/// <summary>Who gets the good spells of a step. A heal always goes to whichever of the two has lost the bigger part of its health.</summary>
+/// <summary>Who gets the good spells of a step. A heal always goes to whichever of the two has lost the bigger part of its health. On a side with a person
+/// (<see cref="DuelState.PeopleTeams"/>) heals and shields go to whoever of the side is hurt most, whatever the step says, as long as somebody is hurt.</summary>
 public enum MinionAim
 {
     /// <summary>The wizard it helps.</summary>
@@ -152,8 +153,17 @@ public sealed class MinionPart
         if (can.Count == 0) return null;
         var pick = can[step.Pick == MinionPick.First ? 0 : Roll(can.Count)];
         if (step.Aim == MinionAim.Either && pick.Target == Helps && pick.Spell.Mode == TargetMode.SelfOrAlly && Roll(2) == 1) pick.Target = self;
+        // After the last roll, so the dice stay as they were.
+        if (Borrower is null && duel.IsPeoples(Owner) && pick.Spell.Mode == TargetMode.SelfOrAlly && HealsOrShields(pick.Spell)) pick.Target = MostHurt(duel, self) ?? pick.Target;
         return pick;
     }
+
+    private static bool HealsOrShields(Spell spell) => spell.Effects.Any(e => e is HealEffect or HotEffect or ShieldEffect or AbsorbEffect);
+
+    /// <summary>The living one of its side with the smallest share of its health left, a wizard before any minion, the first by place on a tie. Null when nobody is hurt.</summary>
+    private static Combatant? MostHurt(DuelState duel, Combatant self) =>
+        duel.AlliesOf(self).Where(c => !c.IsDefeated && c.Health < c.MaxHealth && c.AsMinion?.Borrower is null)
+            .OrderBy(c => c.AsMinion is not null).ThenBy(c => (double)c.Health / c.MaxHealth).ThenBy(DuelState.OrderOf).FirstOrDefault();
 
     /// <summary>The spell of its list is cast. A fizzled one is not and comes again.</summary>
     internal void HasCast(Spell spell)

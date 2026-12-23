@@ -108,7 +108,7 @@ public sealed class GuestLobby : Lobby
     {
         _name = name;
         _gearFiles = new() { [HostGear.BuiltIn] = pack };
-        _line = new Peer(client, (_, m) => OnMessage(m), _ => OnClosed());
+        _line = new Peer(client, (_, m) => OnMessage(m), _ => OnClosed()) { Name = "The host" };
     }
 
     /// <summary>Splits "25.1.2.3", "25.1.2.3:5000" or a computer name. Null with a reason when it is none of these.</summary>
@@ -278,7 +278,7 @@ public sealed class GuestLobby : Lobby
                     // E9/W10: likewise a competitive PvP round seats a duel after the host sent its RoguePairing (so Contest is already Dueling when this Start arrives).
                     // [bugfix] A rogue/contest fight is built on the RUN's pack (RunCards), not the built-in Pack: a seat may wear pool-only gear that only the run pack holds, so the
                     // built-in pack would throw resolving it. Lobby PvP/drafts/tournaments keep the built-in Pack. Computed before the NetDuel so both the pack and the event agree.
-                    Duel = new NetDuel(pack, s.Duel, s.Plan, s.You, _line.Send);
+                    Duel = new NetDuel(pack, s.Duel, s.Plan, s.You, _line.Send, inStep: rogueFight && Rogue is not null);
                     Tell(rogueFight
                         ? new LobbyEvent.RogueFightStarting(Duel.Session, s.Plan, s.You)
                         : new LobbyEvent.DuelStarted(Duel.Session, s.Plan, s.You));
@@ -294,8 +294,7 @@ public sealed class GuestLobby : Lobby
                     bool runOn = Rogue is { Phase: not RoguePhase.Over } || Contest is { Phase: not ContestPhase.Over };       // a PvP duel of a run is on the run's cards, as for the wizards who fight it
                     if ((PackOf(w.Plan, w.Gear, runOn ? RunCards : Pack) ?? PackOf(w.Plan, w.Gear, RunCards)) is not { } seen) return;
                     StopWatchingLocked(tellHost: false);
-                    session = DuelSession.Watch(seen, w.Plan);
-                    foreach (var m in w.Past) FeedWatched(session, m);
+                    session = WatchFrom(seen, w.Plan, w.Past, inStep: Rogue is { Phase: RoguePhase.Fighting });
                     _watching = (w.Duel, session);
                     title = Now.Live?.FirstOrDefault(l => l.Id == w.Duel)?.Title ?? "A duel";
                 }
@@ -304,6 +303,8 @@ public sealed class GuestLobby : Lobby
 
             case NetMessage.Choice c: ForDuel(c.Duel, c); break;
             case NetMessage.Gone g: ForDuel(g.Duel, g); break;
+            case NetMessage.Away a: ForDuel(a.Duel, a); break;
+            case NetMessage.BackIn b: ForDuel(b.Duel, b); break;
             case NetMessage.Print p: ForDuel(p.Duel, p); break;
             case NetMessage.Disagree d: ForDuel(d.Duel, d); break;
             case NetMessage.Tentative t: ForDuel(t.Duel, t); break;        // item 12: a teammate's tentative pick (preview)
@@ -401,6 +402,7 @@ public sealed class GuestLobby : Lobby
                             ApplyRoguePath(node);
                         else if (rc.Kind != RogueChoiceKind.Path)
                         {
+                            if (rc.Player == MyId) _open.Take(new OpenChoice(rc.Kind, rc.Picked));
                             r.PickReward(rc.Player, rc.Kind, rc.Picked);
                             Tell(new LobbyEvent.RogueChanged(r.ViewFor(MyId)));
                             AfterNodeChoice();          // [W8] the host-stamped Leave (or the last player's) advances the readiness gate here too
@@ -481,6 +483,8 @@ public sealed class GuestLobby : Lobby
         RogueSession? coop = null;
         ContestSession? contest = null;
         RogueView? view = null;
+        FightSoFar? fight = null;
+        int answered = 0;
         try
         {
             var runPack = Pack;
@@ -489,7 +493,9 @@ public sealed class GuestLobby : Lobby
             var state = back.PoolChunks < 0 ? null : RoguePoolChunks.Reassemble(parts.Where(p => p.Key >= back.PoolChunks).ToDictionary(p => p.Key - back.PoolChunks, p => p.Value), back.StateChunks);
             if (runPack is not null && state is not null && NetMessage.FromBytes<RunSoFar>(state) is { } sent && sent.IsSane(back.Run, MyId))
             {
-                start = sent with { Past = null, Contest = null };
+                start = sent with { Past = null, Contest = null, Fight = null };
+                fight = sent.Fight;
+                answered = sent.Past?.Count(m => m is NetMessage.RogueChoice { Kind: not RogueChoiceKind.Path } c && c.Player == MyId) ?? 0;
                 if (sent.Mode == RoguelikeMode.Coop) view = (coop = sent.Coop(runPack)).ViewFor(MyId);
                 else view = (contest = sent.Competitive(runPack)).ViewFor(MyId);
             }
@@ -506,10 +512,19 @@ public sealed class GuestLobby : Lobby
                 return;
             }
             (Started, Rogue, Contest) = (start, coop, contest);
+            _open.Begin(answered);
             Tell(new LobbyEvent.RogueReturned(view));
             if (coop is not null) OfferRogueStep(); else OfferContestStep();
+            // [2026-12-22] Their place in the fight is still theirs: the duel is made here, catches up, and they play on.
+            if (fight is { Past: not null, Plan: { } plan, You: var seat } && view.Phase == RoguePhase.Fighting && IsSane(plan, ofRun: true) && plan.People.Contains(seat) && PlayerName.Same(plan.At(seat).Person, _name) && DuelSetup.HasGear(RunCards, plan))
+            {
+                _inDuel = true;
+                Duel = new NetDuel(RunCards, fight.Duel, plan, seat, _line.Send, inStep: true, past: fight.Past, isReturn: true);
+                Tell(new LobbyEvent.RogueFightStarting(Duel.Session, plan, seat));
+                return;
+            }
         }
-        // The party fights: they watch until it is over.
+        // The party fights and this player fled it: they watch until it is over.
         if (view.Phase == RoguePhase.Fighting && coop is not null && State.Live is { Count: > 0 } live) Watch(live[^1].Id);
     }
 
@@ -526,6 +541,7 @@ public sealed class GuestLobby : Lobby
                 _line.Send(new NetMessage.RogueReady(rs.Run, null));               // never silent: the host waits for an answer
                 return;
             }
+            _open.Begin(0);
             Rogue = null; Contest = null; _pending = null;    // P5b: a finished run makes room for the next
 
             ContentPack runPack;
@@ -621,11 +637,33 @@ public sealed class GuestLobby : Lobby
         int run;
         lock (Gate)
         {
-            if (IsClosed || Rogue is not { } r || kind == RogueChoiceKind.Path) return;
+            if (IsClosed || Rogue is not { } r || kind == RogueChoiceKind.Path || !_open.Add(new OpenChoice(kind, pickedId))) return;
             run = r.Run;
         }
         // Send to the host; it stamps this player's id, relays to all and applies — this guest applies when the host's copy comes back (never on send), so it applies once.
         _line.Send(new NetMessage.RogueChoice(run, 0, kind, pickedId) { Player = _id });
+    }
+
+    private readonly OpenChoices _open = new();         // guarded by Gate
+
+    public override string? NotSentYet { get { lock (Gate) return !IsClosed && _open.IsLate ? "Not sent yet: the host does not answer. Wait a moment." : null; } }
+
+    /// <summary>[2026-12-22] What the player did that the host has not answered, also after the line is lost; null when this is no co-op run.</summary>
+    public LostChoices? Lost { get { lock (Gate) return Rogue is { } r ? new(r.Run, _open.Answered, _open.Open) : null; } }
+
+    /// <summary>[2026-12-22] Back in the run: sends what was still open when the line was lost and does no harm twice (the last change of the deck). Gives back what the host never heard of and the player has to do again,
+    /// if they still want it.</summary>
+    public IReadOnlyList<OpenChoice> TakeUp(LostChoices before)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        OpenChoice[] unheard;
+        lock (Gate)
+        {
+            if (IsClosed || Rogue is not { } r || r.Run != before.Run) return Array.Empty<OpenChoice>();
+            unheard = before.Open.Skip(Math.Max(0, _open.Answered - before.Answered)).ToArray();         // the host answers in order, so the first ones are those it did hear
+        }
+        foreach (var last in unheard.Where(c => c.CanGoAgain).GroupBy(c => c.Kind).Select(g => g.Last())) PickReward(last.Kind, last.Picked);
+        return unheard.Where(c => !c.CanGoAgain).ToArray();
     }
 
     private void ForDuel(int id, NetMessage message)

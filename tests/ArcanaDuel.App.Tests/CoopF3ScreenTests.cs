@@ -503,6 +503,43 @@ public sealed partial class CoopF2ScreenTests
         finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
     });
 
+    /// <summary>[user 2026-12-22] The Equip tick goes with the sale of a worn piece: on, the best piece of the bag takes its place on both computers.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Selling_a_worn_piece_at_a_party_bazaar_sends_what_the_Equip_tick_says(bool equip) => Sta.Run(() =>
+    {
+        var (host, guest) = Joined();
+        try
+        {
+            var (seed, path) = PathTo(host, EventKind.Bazaar, v => v.Shop is not null);
+            Started(seed, host, guest);
+            Walk(host, guest, path);
+            Assert.True(Sta.Pump(() => OnPage(host, "Bazaar") && OnPage(guest, "Bazaar"), Wait));
+            GiveGold(host, guest, 50);
+            var run = host.Lobby!.RogueState!.RunOf(0) with { Level = 50 };
+            var hats = host.MultiPack.Gear.Where(g => g.Slot == "hat" && RunGear.CanWear(run, g)).Take(2).ToArray();
+            run = run with { GearWorn = new[] { hats[0].Id }, GearBag = new[] { hats[1].Id } };
+            foreach (var w in new[] { host, guest })
+            {
+                var member = ((System.Collections.IEnumerable)typeof(RogueSession).GetField("_party", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(w.Lobby!.RogueState!)!).Cast<object>()
+                    .First(m => (int)m.GetType().GetProperty("Id")!.GetValue(m)! == 0);
+                member.GetType().GetProperty("Run")!.SetValue(member, run);
+            }
+            host.Lobby!.PutInStash(10);          // the page is told of it
+            Assert.True(Sta.Pump(() => host.MultiView!.Me.GearWorn.Contains(hats[0].Id), Wait));
+            All<CheckBox>(Page<RogueBoardPage>(host)).Single(c => Id(c) == "EquipGear").IsChecked = equip;
+            Sketch.Answer = _ => true;
+            Press(host, $"BazaarSellWorn_{hats[0].Id}");
+            foreach (var w in new[] { host, guest })
+            {
+                Assert.True(Sta.Pump(() => !w.Lobby!.RogueState!.RunOf(0).GearWorn.Contains(hats[0].Id), Wait));
+                Assert.Equal(equip ? new[] { hats[1].Id } : Array.Empty<string>(), w.Lobby!.RogueState!.RunOf(0).GearWorn);
+            }
+        }
+        finally { Sketch.Answer = null; guest.SaveAndClose(); host.SaveAndClose(); }
+    });
+
     [Fact]
     public void Seams_at_a_real_bazaar_gear_potion_exact_spell_sell_spell_sell_gear_and_combine_each_change_the_run_on_both_computers()
     {

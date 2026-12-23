@@ -8,10 +8,10 @@ internal static class PickOrder
     private static readonly string[] Picking =
         { "PipSchoolChosen", "CardsDrawn", "CardDiscarded", "CardEnchanted", "CardsFused", "TreasureDrawn", "Reshuffled" };
 
-    private static bool IsPicking(string line) => Picking.Contains(line.Split(' ', 2)[0]);
-
-    public static List<string> Agreed(IEnumerable<string> lines)
+    /// <param name="returns">A co-op fight that people come back into: the computer takes over, and gives back, as somebody would pick, so that comes in the order of the picks too.</param>
+    public static List<string> Agreed(IEnumerable<string> lines, bool returns = false)
     {
+        bool IsPicking(string line) => line.Split(' ', 2)[0] is var what && (Picking.Contains(what) || returns && what is "PersonLeft" or "PersonBack");
         var all = new List<string>();
         var run = new List<string>();
         // Planned shows one's own side's picks on one's own plates: each computer has its own, as with ChoosePrompt.

@@ -112,7 +112,7 @@ internal static partial class RogueScreens
                 else lobby.SellSpell(spell.Id, from);
             },
             piece => lobby.SellGear(piece.Id),
-            piece => Sale(SellList.WornQuestion(piece), () => lobby.SellWorn(piece.Id)), (id, button) => key(id, button)));
+            piece => Sale(SellList.WornQuestion(piece), () => lobby.SellWorn(piece.Id, equip())), (id, button) => key(id, button)));
         var combine = CombineBoard(view, lobby, pack, state, redraw, key);
         combine.Margin = new Thickness(0, 8, 0, 0);
         sell.Children.Add(combine);

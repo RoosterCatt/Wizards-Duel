@@ -54,6 +54,7 @@ internal sealed class RunOverPage : ScreenPage
         }
         Title = PageParts.Text(title, 34, Palette.Paper, 6, bold: true);
         if (others?.Wait is { } wait) content.Children.Add(WaitLine = RunParts.Words(wait, 24, Palette.Gold, 0).Above(22));
+        if (others?.SaveHint is { } hint) content.Children.Add(SaveLine = RunParts.Words(hint, 17, PageParts.Quiet, 0).Above(14));
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         if (next is not null && others is not { Ready: true }) actions.Children.Add(ContinueButton = RunParts.Big(RunBankText.GoOn(next), () => Continued?.Invoke()));
         actions.Children.Add(ModesButton = RunParts.Big(next is null ? "Back to the modes" : others?.Stop ?? RunBankText.StopHere, () => Closed?.Invoke(), primary: next is null));
@@ -67,6 +68,8 @@ internal sealed class RunOverPage : ScreenPage
     internal ActionButton? ContinueButton { get; }
     /// <summary>[task 7.2] "Waiting for Ben."; null when nobody is waited for.</summary>
     internal TextBlock? WaitLine { get; }
+    /// <summary>What "Stop and save" does and who sees the saved run; null where nothing is saved.</summary>
+    internal TextBlock? SaveLine { get; }
     /// <summary>The "Back to the modes" board ("Stop and save" when the run goes on).</summary>
     internal ActionButton ModesButton { get; }
     /// <summary>The five floor boards (the cleared ones marked).</summary>

@@ -215,6 +215,36 @@ public sealed class GearHoverScreenTests
         Assert.DoesNotContain(plain.Said, w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));
     });
 
+    /// <summary>Playtest of 0.8.4.4: nobody knew what "Item card: Cursed Yo-Yo" does. The tip draws the cards a piece gives, where it has room for them; the words come first.</summary>
+    [Fact]
+    public void TheTip_DrawsTheCardsThePieceGives_WhenItHasRoom() => Quiet(() =>
+    {
+        var piece = Pack.Gear.First(g => g.ItemCards.Count == 2);
+        static (StickerBorder Tip, CardControl[] Cards) Of(Gear g, double most)
+        {
+            var tip = RunParts.GearTipCard(g, Pack, most);
+            Sta.Layout(tip, 300, 900);
+            return (tip, Sta.Descendants(tip).OfType<CardControl>().ToArray());
+        }
+        var (full, drawn) = Of(piece, double.PositiveInfinity);
+        Assert.Equal(piece.ItemCards.Select(c => Pack.Spell(c.SpellId).Name), drawn.Select(c => c.Title));
+        foreach (string line in Expected(piece)) Assert.Contains(line, Words(full));                  // the names stay, with how many
+        if (Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") is { Length: > 0 } folder)
+        {
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(320, (int)full.ActualHeight + 20, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(full);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var file = System.IO.File.Create(System.IO.Path.Combine(folder, "gear-tip.png"));
+            png.Save(file);
+        }
+        full.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var (low, none) = Of(piece, full.DesiredSize.Height - 10);                                     // no room for the drawings: the words alone, all of them
+        Assert.Empty(none);
+        foreach (string line in Expected(piece)) Assert.Contains(line, Words(low));
+        Assert.Empty(Of(Pack.Gear.First(g => g.ItemCards.Count == 0), double.PositiveInfinity).Cards);   // CONTROL: a piece without item cards draws none
+    });
+
     [Fact]
     public void TheTipLayout_PlacesBesideThenAboveOrBelow_AndEllipsisesAnOverLongName()
     {

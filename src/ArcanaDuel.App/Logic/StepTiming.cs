@@ -37,6 +37,16 @@ public static class StepTiming
     public static bool IsOpening(DuelStep step) => step is DuelStep.DuelStarted or DuelStep.RoundStarted or DuelStep.PipGained or DuelStep.PipTurned
         or DuelStep.PipSchoolChosen or DuelStep.CardsDrawn or DuelStep.TreasureDrawn or DuelStep.ShadowPipGained;
 
+    /// <summary>How long a boss's words stay over it (playtest of 0.8.4.4: 2.2 s was too short to read them): 2 s and 0.3 s a word, 5 to 10 s, two thirds of that at Fast.
+    /// Instant shows none. Only the words stay: the step's dwell (<see cref="Duration"/>) is as it was, so the duel does not wait for them.</summary>
+    public static TimeSpan MessageTime(string words, PlaySpeed speed)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        if (speed == PlaySpeed.Instant) return TimeSpan.Zero;
+        double ms = Math.Clamp(2000 + 300 * words.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 5000, 10000);
+        return TimeSpan.FromMilliseconds(speed == PlaySpeed.Fast ? ms * 2 / 3 : ms);
+    }
+
     /// <summary>The normal-speed base, in milliseconds.</summary>
     public static double BaseMilliseconds(DuelStep step) => step switch
     {
@@ -64,7 +74,7 @@ public static class StepTiming
         DuelStep.ShapeEnded => 700,
         DuelStep.MinionCame => 900,
         DuelStep.MinionLeft => 600,
-        DuelStep.PersonLeft => 900,
+        DuelStep.PersonLeft or DuelStep.PersonBack => 900,
         DuelStep.BossSays => 1800,
         DuelStep.SpellChanged => 1100,
         DuelStep.RoundStarted => 600,
@@ -72,6 +82,23 @@ public static class StepTiming
         DuelStep.DuelOver => EndMilliseconds,
         _ => 300,
     };
+}
+
+/// <summary>Where a boss's words go in a circle <c>areaW</c> x <c>areaH</c>: at (x, y) when that is free, else just under or over words that are still there, the
+/// nearest free such spot; inside the circle in any case (with no free spot they overlap).</summary>
+public static class MessagePlace
+{
+    private const double Edge = 4, Gap = 3;
+
+    public static (double X, double Y) Of(double x, double y, double w, double h, double areaW, double areaH, IReadOnlyList<(double X, double Y, double W, double H)> taken)
+    {
+        ArgumentNullException.ThrowIfNull(taken);
+        double left = Math.Clamp(x, Edge, Math.Max(Edge, areaW - w - Edge)), lowest = Math.Max(Edge, areaH - h - Edge), wanted = Math.Clamp(y, Edge, lowest);
+        bool Free(double top) => taken.All(t => left >= t.X + t.W || t.X >= left + w || top >= t.Y + t.H || t.Y >= top + h);
+        foreach (var top in taken.SelectMany(t => new[] { t.Y + t.H + Gap, t.Y - h - Gap }).Prepend(wanted).Where(v => v >= Edge && v <= lowest).OrderBy(v => Math.Abs(v - wanted)))
+            if (Free(top)) return (left, top);
+        return (left, wanted);
+    }
 }
 
 /// <summary>

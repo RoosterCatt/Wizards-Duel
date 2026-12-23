@@ -120,6 +120,28 @@ public sealed class GearHoverGlTests
         AssertTip(bare.WornLines[Pack.GearById(other).Slot].Row, other, bareHost);
     });
 
+    /// <summary>The twin of the WPF test (playtest of 0.8.4.4): the tip draws the cards a piece gives where it has room for them; the words come first.</summary>
+    [Fact]
+    public void TheTip_DrawsTheCardsThePieceGives_WhenItHasRoom() => Quiet(() =>
+    {
+        var piece = Pack.Gear.First(g => g.ItemCards.Count == 2);
+        var full = RunParts.GearTipCard(piece, Pack, double.PositiveInfinity);
+        Assert.Equal(piece.ItemCards.Select(c => Pack.Spell(c.SpellId).Name), All<CardControl>(full).Select(c => c.Title));
+        foreach (string line in Expected(piece)) Assert.Contains(line, Words(full));
+        full.Measure(new Size(10000, 10000));
+        double high = full.DesiredSize.Height;
+        if (Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") is { Length: > 0 } folder)
+        {
+            var host = new UiHost(Fonts) { Root = full };
+            var img = Draw2DSurface.RenderRgba(320, (int)high + 20, c => { c.Clear(ArcanaDuel.Gl2D.Ui.Color.Parse("#143a3a").ToColorF()); host.Layout(320, (int)high + 20); host.Render(c); });
+            ArcanaDuel.Render.Png.PngWriter.WriteFile(System.IO.Path.Combine(folder, "gl-gear-tip.png"), img, 320, (int)high + 20);
+        }
+        var low = RunParts.GearTipCard(piece, Pack, high - 10);                                        // no room for the drawings: the words alone, all of them
+        Assert.Empty(All<CardControl>(low));
+        foreach (string line in Expected(piece)) Assert.Contains(line, Words(low));
+        Assert.Empty(All<CardControl>(RunParts.GearTipCard(Pack.Gear.First(g => g.ItemCards.Count == 0), Pack, double.PositiveInfinity)));      // CONTROL
+    });
+
     [Fact]
     public void TheChest_GearTiles_ShowAPiecesStatsOnHover_AndTheTakeButtonStillTakes() => Quiet(() =>
     {

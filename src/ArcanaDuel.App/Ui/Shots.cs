@@ -142,7 +142,7 @@ internal static class Shots
                 // Update 0.8.4.1, items 4 and 4a: 30 Hard wins with 120,000 damage and healing, and one Gentle win that does not count.
                 var badgeDuels = Enumerable.Range(0, 30).Select(_ => new DuelRecord
                 {
-                    School = "storm", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Hard, BadgeRules = 1, DamageDealt = 4_000, Healing = 4_000, ZeroHits = 1,
+                    School = "storm", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Hard, BadgeRules = 1, DamageDealt = 4_000, BiggestHit = 4_000, Healing = 4_000, BiggestHeal = 4_000, ZeroHits = 1,
                 }).Append(new DuelRecord { School = "storm", Result = DuelResult.Won, SideSize = 1, Opponent = OpponentKind.Gentle, BadgeRules = 1, DamageDealt = 900_000 });
                 Page("badges", new BadgesPage(new Player("RoosterCat", DateTime.UtcNow, badgeDuels.ToArray())
                     { Badge = "damage.100000", Looks = new Dictionary<string, string> { ["storm"] = "look.heal.uncommon" },

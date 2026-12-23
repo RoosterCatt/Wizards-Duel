@@ -43,6 +43,44 @@ public class AppLogicTests
         Assert.Equal(1500, StepTiming.Duration(over, speed).TotalMilliseconds);
     }
 
+    /// <summary>A boss's words stay long enough to read (playtest of 0.8.4.4; they stood 2.2 s at every speed): 2 s and 0.3 s a word, 5 to 10 s at Normal, two thirds of
+    /// that at Fast. The step's own dwell is as it was: the screen only listens, the duel is not held up.</summary>
+    [Fact]
+    public void A_bosss_words_stay_long_enough_to_read_and_the_duel_is_not_held_up()
+    {
+        static double Ms(string words, PlaySpeed speed) => StepTiming.MessageTime(words, speed).TotalMilliseconds;
+        Assert.Equal(5000, Ms("Cheat!", PlaySpeed.Normal));
+        Assert.Equal(5000, Ms("one two three four five six seven eight nine ten", PlaySpeed.Normal));      // 10 words: 5 s
+        Assert.Equal(8000, Ms("a b c d e f g h i j k l m n o p q r s t", PlaySpeed.Normal));              // 20 words: 8 s
+        Assert.Equal(10000, Ms(string.Join(' ', Enumerable.Repeat("word", 40)), PlaySpeed.Normal));
+        Assert.Equal(8000 * 2 / 3.0, Ms("a b c d e f g h i j k l m n o p q r s t", PlaySpeed.Fast), 3);
+        Assert.Equal(0, Ms("Cheat!", PlaySpeed.Instant));                                                  // Instant shows none, as before
+        var says = new DuelStep.BossSays(new Seat(1, 0), "Here it comes.") { Before = OneVsOne(), After = OneVsOne() };
+        Assert.Equal(1800, StepTiming.Duration(says, PlaySpeed.Normal).TotalMilliseconds);
+        Assert.Equal(600, StepTiming.Duration(says, PlaySpeed.Fast).TotalMilliseconds, 3);
+    }
+
+    /// <summary>Where a boss's words go: at their place when it is free, else under or over the ones still there, always inside the circle.</summary>
+    [Fact]
+    public void A_message_goes_beside_the_ones_still_there_and_stays_inside()
+    {
+        var taken = new List<(double X, double Y, double W, double H)>();
+        (double X, double Y) Put(double x, double y)
+        {
+            var at = MessagePlace.Of(x, y, 400, 70, 800, 300, taken);
+            taken.Add((at.X, at.Y, 400, 70));
+            return at;
+        }
+        Assert.Equal((200.0, 100.0), Put(200, 100));
+        Assert.Equal((200.0, 173.0), Put(200, 100));      // under the first
+        Assert.Equal((200.0, 27.0), Put(200, 100));       // no room under the second: over the first
+        foreach (var (x, y) in new[] { (-50.0, -20.0), (700.0, 290.0) })
+        {
+            var at = MessagePlace.Of(x, y, 400, 70, 800, 300, Array.Empty<(double, double, double, double)>());
+            Assert.True(at.X >= 4 && at.X + 400 <= 796 && at.Y >= 4 && at.Y + 70 <= 296, at.ToString());
+        }
+    }
+
     [Fact]
     public void The_opening_takes_no_time()
     {

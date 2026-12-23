@@ -168,4 +168,30 @@ public class DrainAndCasterEffectTests
         Assert.Equal(new[] { (50, false, "fire"), (10, true, "") },
             events.OfType<DuelEvent.OverTimeTicked>().Select(t => (t.Amount, t.IsHeal, t.SchoolId)));
     }
+
+    [Fact]
+    public void Healing_past_full_health_is_told_apart_and_changes_no_other_number()
+    {
+        // A drain of 335 from each of two is 168 + 168 = 336. The caster has all its health, then misses 100 of it.
+        Combatant[] Foes() => [new("a", "life", 1000), new("b", "life", 1000)];
+        var full = new Combatant("caster", "death", 1000);
+        var result = Cast(full, Drain(335, TargetMode.AllEnemies), Foes());
+        Assert.Equal((1000, 0, 336), (full.Health, result.CasterHealing, result.Overheal[full]));
+
+        var short100 = new Combatant("caster", "death", 1000);
+        Cast(new Combatant("other", "fire", 1), new Spell("hit", "hit", "fire", 0, 1.0, new DamageEffect(100)), [short100]);
+        result = Cast(short100, Drain(335, TargetMode.AllEnemies), Foes());
+        Assert.Equal((1000, 100, 236), (short100.Health, result.CasterHealing, result.Overheal[short100]));
+
+        // A heal of 700 on somebody who misses 500, with 300 for its caster, who misses none.
+        var (hurt, healer) = (Hurt(), new Combatant("healer", "life", 1000));
+        var both = new Spell("both", "both", "life", 0, 1.0, TargetMode.SelfOrAlly, [new HealEffect(700)]) { CasterEffects = [new HealEffect(300)] };
+        var rng = new ScriptedRandom(0.0);
+        result = new TurnResolver(rng).CastAt(new DuelState([healer, hurt], [new Combatant("foe", "fire", 1)]), healer, both, [hurt]);
+        Assert.Equal((1000, 500, 200), (hurt.Health, result.TotalHealing, result.Overheal[hurt]));
+        Assert.Equal((1000, 0, 300), (healer.Health, result.CasterHealing, result.Overheal[healer]));
+
+        // CONTROL: nothing over, nothing told.
+        Assert.Empty(Cast(Hurt(), Drain(335), [new Combatant("a", "life", 1000)]).Overheal);
+    }
 }

@@ -100,6 +100,9 @@ public sealed class DungeonPrizeRoomTests
                 var scroll = Sta.Descendants(page).OfType<System.Windows.Controls.ScrollViewer>().Single(s => Sta.Descendants(s).OfType<ButtonBase>().Any(b => Id(b).StartsWith("TakeGear_", StringComparison.Ordinal)));
                 if (Cut(page, "TakeGear_", On(scroll, page)) is { } cut) wrong.Add($"{school} {seed}: {cut}");
                 if (seed == 1 && school == "fire") Look(page, $"dungeon-coop-l{level}");
+                // "Take the prize" stands where Move on comes later: nobody is told to press a button that is not there.
+                Assert.Contains(Sta.Descendants(page).OfType<ButtonBase>(), b => Id(b) == "TakePrize");
+                Assert.DoesNotContain(Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>(), t => t.Text.Contains("press Move on", StringComparison.Ordinal));
             }
         Assert.True(wrong.Count == 0, $"{wrong.Count}: {string.Join("\n", wrong)}");
     });

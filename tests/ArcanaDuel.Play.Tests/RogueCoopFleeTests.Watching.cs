@@ -19,9 +19,9 @@ public sealed partial class RogueCoopFleeTests
         Assert.Equal(rounds, await RoundsWatched(all[fleer]));
     }
 
-    /// <summary>Who comes back during a fight that began without them watches it to its end: their own wizard is played by the computer, and the picture knows that too.</summary>
+    /// <summary>Who comes back during a fight that began without them is in it from then on: the computer played their wizard, and now they do.</summary>
     [Fact]
-    public async Task Who_comes_back_sees_a_fight_that_began_without_them()
+    public async Task Who_comes_back_joins_a_fight_that_began_without_them()
     {
         var all = await Start(3, s => Strong(s, EventKind.Duel));
         await Lost(all[2], all[0], all[1]);
@@ -29,10 +29,10 @@ public sealed partial class RogueCoopFleeTests
         await Vote(two);
         await PastThePage.IfThere(two);
         await Until(() => two.All(l => Fights(l) == 1), "the two are in the fight");
-        var plays = two.Select(l => Play(l, 1)).ToArray();
-        int rounds = (await plays[0]).Rounds;
-        await plays[1];
-        Assert.Equal(rounds, await RoundsWatched(await Back(all[0], all[2])));
+        all[2] = await Back(all[0], all[2]);
+        await Until(() => Fights(all[2]) == 1, "he is in it too");
+        var ends = await Task.WhenAll(all.Select(l => Play(l, 1)));
+        Assert.Single(ends.Select(e => (e.Rounds, e.Winner)).Distinct());
     }
 
     /// <summary>The host is out of the last fight and a guest is not yet: no new run starts, the host is told who it waits for, and once the guest is back it starts.</summary>

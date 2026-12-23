@@ -94,7 +94,8 @@ public sealed class BossNamePlateTests
             Assert.All(new[] { bp, ep }, p => Assert.True(p.NameLetterHeight >= PlateName.Floor - 1e-9, $"{p.NameText} at {w}x{h}: {p.NameLetterHeight:0.0} high"));
             Assert.True(bp.NameLines.Count >= 2, $"{bp.NameLines.Count} lines at {w}x{h}");
             // The plate is as much taller as its lines need, and sits inside the screen without touching the other one.
-            Assert.Equal((74 + PlateName.Extra(bp.NameLines.Count)) * circle.PlateOf(boss.Seat)!.PlateSize, bp.ActualHeight, 3);
+            // (An enemy's pips are on the upper edge: two lines go into the room under the health, only a third makes the plate taller. 2026-12-22.)
+            Assert.Equal((74 + PlateName.Taller(bp.NameLines.Count, pipsOnTop: true)) * circle.PlateOf(boss.Seat)!.PlateSize, bp.ActualHeight, 3);
             var (bb, eb) = (bp.TransformToAncestor(screen).TransformBounds(new Rect(bp.RenderSize)), ep.TransformToAncestor(screen).TransformBounds(new Rect(ep.RenderSize)));
             Assert.True(bb.Bottom <= eb.Top + 1e-6 || eb.Bottom <= bb.Top + 1e-6, $"the two plates are apart: {bb} {eb}");
             Assert.True(new Rect(0, 0, w, h).Contains(bb) && new Rect(0, 0, w, h).Contains(eb), $"inside the screen {bb} {eb}");

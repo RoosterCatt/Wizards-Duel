@@ -147,6 +147,18 @@ public sealed class LobbyTests : IDisposable
         Assert.Contains("in use", why);
     }
 
+    /// <summary>[2026-12-22] Pictures are taken of a lobby on the game's own port. Windows asked about the firewall for each new test program, because that lobby listened to the whole network.</summary>
+    [Fact]
+    public void A_lobby_only_for_this_computer_listens_only_here_on_any_port()
+    {
+        int port;
+        using (var free = new TcpListenerScope()) port = free.Port;
+        using var host = HostLobby.Open(Pack, "Hosty", new DuelChoices(), out string? why, port, onlyHere: true);
+        Assert.True(host is not null, why);
+        var heard = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Where(l => l.Port == port).ToArray();
+        Assert.Equal(new[] { new IPEndPoint(IPAddress.Loopback, port) }, heard);
+    }
+
     // ---- in the lobby ----
 
     [Fact]

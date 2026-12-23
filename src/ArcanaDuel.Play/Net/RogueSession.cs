@@ -85,6 +85,8 @@ public sealed class RogueSession
         public required string Person { get; init; }
         public required Run Run { get; set; }
         public bool Left { get; set; }
+        public string? Badge { get; init; }
+        public string? Look { get; init; }          // the plate trim for the school of their run
     }
 
     private RogueSession(int run, int seed, ContentPack pack, int hostId)
@@ -101,8 +103,10 @@ public sealed class RogueSession
     /// every player walks the SAME map. Both the host and the guests call this with the same roster (read from the shared lobby state), so they build identical parties.
     /// </summary>
     /// <param name="cheatsOff">[task 5.5] The host's "Boss cheats" was off: every run of the party has <see cref="Run.CheatsOff"/>. The roster's computers all read it from the host's rules.</param>
+    /// <param name="worn">The badge and the plate trims by school of each player (<see cref="LobbyPerson.Badge"/>, <see cref="LobbyPerson.Looks"/>), from the shared lobby: their seats in the fights show them.</param>
     public static RogueSession StartCoop(int run, int seed, ContentPack pack, IReadOnlyList<(int Id, string Person, string? School)> roster, int hostId = 0, bool cheatsOff = false,
-        int floor = 1, IReadOnlyDictionary<int, RunUpgrades>? takes = null)
+        int floor = 1, IReadOnlyDictionary<int, RunUpgrades>? takes = null,
+        IReadOnlyDictionary<int, (string? Badge, IReadOnlyDictionary<string, string>? Looks)>? worn = null)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(roster);
@@ -114,7 +118,7 @@ public sealed class RogueSession
         {
             string sch = DuelSetup.IsMainSchool(school) ? school! : PickSchool(seed, id);
             var run0 = RunBank.Fresh(seed, sch, floor, pack, cheatsOff, takes?.GetValueOrDefault(id));
-            session._party.Add(new Member { Id = id, Person = person ?? "", Run = run0 });
+            session._party.Add(new Member { Id = id, Person = person ?? "", Run = run0, Badge = worn?.GetValueOrDefault(id).Badge, Look = worn?.GetValueOrDefault(id).Looks?.GetValueOrDefault(sch) });
             // [F3/G1] Offer each player the deterministic start pack (RunRewards.StartPackOffer, seeded from the run seed), exactly as solo offers it at the run start. It is a flat pack
             // (IsPack, no kind choice); the party takes it like any reward through the Reward channel (RewardPackAll + destination, G13) before the first path vote. Null = the pack is empty.
             if (RunBank.OpenPacks(run0, pack) is { Count: > 0 } packs) session._rewards[id] = packs;       // [task 7.8] the bought pack first
@@ -350,7 +354,7 @@ public sealed class RogueSession
     public RunDuelPlan FightPlan()
     {
         if (_fighting is not { } node) throw new InvalidOperationException("The party is not fighting.");
-        var party = _party.Select(m => new CoopPlayer(m.Run, m.Person)).ToArray();
+        var party = _party.Select(m => new CoopPlayer(m.Run, m.Person) { Badge = m.Badge, Look = m.Look }).ToArray();
         RunDuelPlan plan =
             node.Kind == EventKind.Dungeon ? RunCoop.CoopDungeonFight(party, node, _pack, _dungeonFight)   // [W8] the current one of the dungeon's three fights
             : node.Kind == EventKind.Mystery ? RunCoop.CoopForMystery(party, node, _pack, Mystery.Roll(_party[0].Run, node))
@@ -527,13 +531,14 @@ public sealed class RogueSession
     /// <item>[F3/G2] <c>buygear:&lt;gearId&gt;</c> (<see cref="BazaarBuyGear"/>): buy a gear piece off the shelf to the bag.</item>
     /// <item>[F3/G3] <c>buypotion</c> (<see cref="BazaarBuyPotion"/>): buy this visit's full-heal potion (does not restock on reroll).</item>
     /// <item>[F3/G6, task 7.1] <c>sellspell:&lt;pile&gt;:&lt;spellId&gt;</c> (<see cref="BazaarSellSpell"/>, pile a <see cref="SellTab"/> name: Collection, Treasure or MainDeck) / <c>sellgear:&lt;gearId&gt;</c>
-    ///   (<see cref="BazaarSellGear"/>, a piece of the bag) / <c>sellworn:&lt;gearId&gt;</c> (<see cref="BazaarSellWorn"/>, a worn piece): sold at a bazaar only, as solo sells it.</item>
+    ///   (<see cref="BazaarSellGear"/>, a piece of the bag) / <c>sellworn:&lt;gearId&gt;</c> (<see cref="BazaarSellWorn"/>, a worn piece) / <c>sellwear:&lt;gearId&gt;</c>
+    ///   (<see cref="BazaarSellWear"/>, the same with the Equip tick on: the best piece of the bag takes its place): sold at a bazaar only, as solo sells it.</item>
     /// <item>[F3/G8] <c>combine:&lt;upgradeId&gt;:&lt;dest&gt;</c> (<see cref="BazaarCombine"/>, dest a <see cref="CardDestination"/> name): a free combine, allowed at a bazaar or a campfire.</item>
     /// </list>
     /// A pick the shelves/pack/state does not know, or one refused (too little gold, not on the shelves), changes nothing — exactly as the solo bazaar refuses it.
     /// </summary>
     public const string BazaarBuy = "buy:", BazaarReroll = "reroll", BazaarBuyGear = "buygear:", BazaarBuyPotion = "buypotion",
-        BazaarSellSpell = "sellspell:", BazaarSellGear = "sellgear:", BazaarCombine = "combine:", BazaarSellWorn = "sellworn:";
+        BazaarSellSpell = "sellspell:", BazaarSellGear = "sellgear:", BazaarCombine = "combine:", BazaarSellWorn = "sellworn:", BazaarSellWear = "sellwear:";
 
     /// <summary>[task 7.8] What solo's bazaar has too: <c>weargear:&lt;gearId&gt;</c> buys a piece with the Equip tick on, <c>swapgear:&lt;gearId&gt;</c> buys it, puts it on and sells the piece it replaces
     /// (<see cref="Bazaar.BuyGearReplacing"/>), <c>stash:&lt;gold&gt;</c> puts gold into the stash (<see cref="RunBank.PutIn"/>) and <c>stashback</c> takes back what was put in at this bazaar. A
@@ -604,7 +609,7 @@ public sealed class RogueSession
             case RogueChoiceKind.Deck when DecodeDeck(picked) is { } deck && DeckFitsRun(m.Run, deck):
                 // [F3/G7] A deck edit travels as the chosen deck serialized to JSON in the pick string; a legal edit (the run's school, within the run's gear-driven limits) is applied, an
                 // illegal or garbage payload changes nothing (ignored, like a refused bazaar action). No roll — a deck edit is deterministic from the choice alone.
-                m.Run = m.Run with { Deck = deck };
+                m.Run = Runs.WithDeck(m.Run, deck);          // the old cards go to the collection, as in a solo run
                 break;
 
             case RogueChoiceKind.ItemCards:
@@ -816,12 +821,14 @@ public sealed class RogueSession
             }
             return;
         }
-        if (picked.StartsWith(BazaarSellWorn, StringComparison.Ordinal))
+        bool wearNext = picked.StartsWith(BazaarSellWear, StringComparison.Ordinal);
+        if (wearNext || picked.StartsWith(BazaarSellWorn, StringComparison.Ordinal))
         {
             if (Phase != RoguePhase.Over)
             {
-                var sold = Bazaar.SellWorn(m.Run, _pack, picked[BazaarSellWorn.Length..]);
-                Say(sold, sold.Ok ? SoldGear(picked[BazaarSellWorn.Length..], sold.Run.Gold - m.Run.Gold) : "");
+                string worn = picked[(wearNext ? BazaarSellWear : BazaarSellWorn).Length..];
+                var sold = Bazaar.SellWorn(m.Run, _pack, worn, wearNext);
+                Say(sold, sold.Ok ? SellList.WornSold(m.Run, sold.Run, _pack, worn) : "");
                 if (sold.Ok) m.Run = sold.Run;
             }
             return;

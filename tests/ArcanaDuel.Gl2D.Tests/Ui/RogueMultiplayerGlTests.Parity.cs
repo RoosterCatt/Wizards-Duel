@@ -287,6 +287,23 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.DoesNotContain($"BazaarSellGear_{piece.Id}", PageOf(lobby, s, state).Buttons.Keys);
     }
 
+    /// <summary>[user 2026-12-22] The Equip tick goes with the sale of a worn piece: on, the best piece of the bag takes its place.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Selling_a_worn_piece_at_a_party_bazaar_sends_what_the_Equip_tick_says(bool equip)
+    {
+        var (lobby, s, _) = CoopAt(EventKind.Bazaar, before: r => r with { Gold = 100 });
+        var hats = lobby.RunCards.Gear.Where(g => g.Slot == "hat" && RunGear.CanWear(s.RunOf(0) with { Level = 50 }, g)).Take(2).ToArray();
+        SetRunOn(lobby, 0, r => r with { Level = 50, GearWorn = new[] { hats[0].Id }, GearBag = new[] { hats[1].Id } });
+        var page = Shown(out var ui, lobby, s, new CoopNodeState { SellTab = SellTab.Gear }, equipDefault: equip);
+        Sketch.Answer = _ => true;
+        try { Press(ui, page, $"BazaarSellWorn_{hats[0].Id}"); }
+        finally { Sketch.Answer = null; }
+        Assert.Equal(equip ? new[] { hats[1].Id } : Array.Empty<string>(), s.RunOf(0).GearWorn);
+        Assert.Equal(equip ? Array.Empty<string>() : new[] { hats[1].Id }, s.RunOf(0).GearBag);
+    }
+
     // ---------------------------------------------------------------- G7: deck editing (the page's board; the router's editor round trip is below)
 
     [Fact]

@@ -429,7 +429,7 @@ public abstract class Lobby : IDisposable
     /// <summary>The run to start, with the rules of the host, which every guest has ([task 5.5]), and [F3/G20] the saved runs of a resume (they travelled, so every computer has the same). Call with the lock held.</summary>
     private RunSoFar StartOf(int run, int seed, RoguelikeMode mode, IReadOnlyList<int> ids, IReadOnlyList<NetMessage.RogueSave>? saves,
         int floor, IReadOnlyList<NetMessage.RogueTake>? takes) =>
-        new(run, seed, mode, CheatsOff: !Now.Rules.BossCheats, ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).OfType<LobbyPerson>().Select(p => new RunPlayer(p.Id, p.Name, p.School) { Take = takes?.FirstOrDefault(t => t.Player == p.Id)?.Take }).ToArray())
+        new(run, seed, mode, CheatsOff: !Now.Rules.BossCheats, ids.Select(id => Now.People.FirstOrDefault(p => p.Id == id)).OfType<LobbyPerson>().Select(p => new RunPlayer(p.Id, p.Name, p.School) { Take = takes?.FirstOrDefault(t => t.Player == p.Id)?.Take, Badge = p.Badge, Looks = p.Looks }).ToArray())
         { Saves = saves, Floor = floor };
 
     /// <summary>[task 7.8] The points and the stash of the player at this computer (the window sets it). Null: nothing is looked up or paid.</summary>
@@ -531,8 +531,8 @@ public abstract class Lobby : IDisposable
     public void BuyPotion() => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarBuyPotion);
     /// <summary>[F3/G6, task 7.1] Sell one copy of a spell of the local player out of the pile of the open tab (<see cref="SellTab.Collection"/>, Treasure or MainDeck; the screen asks first for the deck); at a bazaar only.</summary>
     public void SellSpell(string spellId, SellTab from) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellSpell + from + ":" + spellId);
-    /// <summary>[Task 7.1] Sell a gear piece the local player wears: it comes off and is gone (the screen asks first); at a bazaar only.</summary>
-    public void SellWorn(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellWorn + gearId);
+    /// <summary>[Task 7.1] Sell a gear piece the local player wears: it comes off and is gone (the screen asks first); at a bazaar only. <paramref name="equip"/>: the best piece of the bag takes its place.</summary>
+    public void SellWorn(string gearId, bool equip = false) => PickReward(RogueChoiceKind.Bazaar, (equip ? RogueSession.BazaarSellWear : RogueSession.BazaarSellWorn) + gearId);
     /// <summary>[F3/G6] Sell a gear piece from the local player's bag, at a bazaar or from the backpack.</summary>
     public void SellGear(string gearId) => PickReward(RogueChoiceKind.Bazaar, RogueSession.BazaarSellGear + gearId);
     /// <summary>[F3/G8] Combine three copies of a card's base into one version <paramref name="upgradeId"/>, placed at <paramref name="dest"/> (free, no roll); allowed at a bazaar or a campfire.</summary>
@@ -776,6 +776,9 @@ public abstract class Lobby : IDisposable
     /// </summary>
     public abstract void PickReward(RogueChoiceKind kind, string pickedId);
 
+    /// <summary>[2026-12-22] What to say while the host does not answer what the player here did in a co-op run; null = all is answered. Meanwhile nothing more is taken, so a screen locks its buttons.</summary>
+    public virtual string? NotSentYet => null;
+
     private protected Lobby(ContentPack pack, LobbyState now) { Pack = pack; Now = now; }
 
     // ---- chat ----
@@ -879,13 +882,24 @@ public abstract class Lobby : IDisposable
     /// <summary>Item 9a: this person's answer to a <see cref="LobbyEvent.SpeedProposed"/>.</summary>
     public abstract void VoteSpeed(bool yes);
 
-    /// <summary>Feeds a choice or a leave of the past or the present to a duel that is watched here.</summary>
-    private protected static void FeedWatched(DuelSession session, NetMessage message)
+    /// <summary>A duel to watch from now on, with everything that happened in it so far.</summary>
+    private protected static DuelSession WatchFrom(ContentPack pack, DuelPlan plan, IEnumerable<NetMessage> past, bool inStep)
+    {
+        var session = DuelSession.Watch(pack, plan, inStep: inStep);
+        session.Exclusive(() => { foreach (var m in past) FeedWatched(session, m); });       // all at once: it must know that somebody comes back before it plays on without them
+        return session;
+    }
+
+    /// <summary>Feeds a choice or a leave of the past or the present to a duel that is watched here, or that somebody here comes back into.</summary>
+    internal static void FeedWatched(DuelSession session, NetMessage message)
     {
         switch (message)
         {
             case NetMessage.Choice { What: { } what } c: session.Feed(c.Place, what); break;
             case NetMessage.Gone g: session.FeedGone(g.Place, g.Fled); break;
+            case NetMessage.BackIn b: session.FeedBack(b.Place, b.Round); break;
+            case NetMessage.Away a: session.NoteAway(a.Place, a.Seconds); break;
+            case NetMessage.Locked { Picks: not null } l: session.Lock(l.Round, l.Picks); break;
         }
     }
 

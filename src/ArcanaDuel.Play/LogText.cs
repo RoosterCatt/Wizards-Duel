@@ -25,7 +25,7 @@ public static class LogText
                 AddCast(c, () => new Line(step), l => lines.Add(l.Done()), brief: true);
                 return lines;
             }
-            case DuelStep.OverTimeTicked or DuelStep.OutOfCards or DuelStep.Defeated or DuelStep.Revived or DuelStep.DuelOver or DuelStep.PersonLeft:
+            case DuelStep.OverTimeTicked or DuelStep.OutOfCards or DuelStep.Defeated or DuelStep.Revived or DuelStep.DuelOver or DuelStep.PersonLeft or DuelStep.PersonBack:
                 return For(step);
             case DuelStep.Passed:
                 return For(step);
@@ -199,6 +199,10 @@ public static class LogText
 
             case DuelStep.PersonLeft p:
                 Add(New().Who(p.Seat).Text(" left. The computer plays on.", LogRole.Emphasis));
+                break;
+
+            case DuelStep.PersonBack p:
+                Add(New().Who(p.Seat).Text(" is back and plays on.", LogRole.Emphasis));
                 break;
 
             case DuelStep.BossSays b:

@@ -57,6 +57,8 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(RogueBack), "rogueback")]
 [JsonDerivedType(typeof(RogueFight), "roguefight")]
 [JsonDerivedType(typeof(RogueReturn), "roguereturn")]
+[JsonDerivedType(typeof(Away), "away")]
+[JsonDerivedType(typeof(BackIn), "backin")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -89,6 +91,10 @@ internal abstract record NetMessage
     // ---- in a duel; the host passes them on and fills in the place itself ----
     public sealed record Choice(int Duel, Seat Place, SeatChoice What) : NetMessage;
     public sealed record Gone(int Duel, Seat Place, bool Fled) : NetMessage;
+    /// <summary>[2026-12-22] Host to everybody in a co-op fight: the line of the person in this place was lost, and the fight waits for them, this many seconds at the most. 0: not any more.</summary>
+    public sealed record Away(int Duel, Seat Place, int Seconds) : NetMessage;
+    /// <summary>[2026-12-22] Host to everybody in a co-op fight: somebody the computer played for is back in this place and chooses again from this round on.</summary>
+    public sealed record BackIn(int Duel, Seat Place, int Round) : NetMessage;
     public sealed record Print(int Duel, Seat Place, int Round, ulong Value) : NetMessage;
     public sealed record Disagree(int Duel) : NetMessage;
     /// <summary>Guest to host: this person's duel is over and they are back. <paramref name="Winner"/>: the side that won, for a tournament; null
@@ -99,7 +105,13 @@ internal abstract record NetMessage
     /// <summary>Leaving on purpose.</summary>
     public sealed record Bye : NetMessage;
     /// <summary>Nothing to say, but still here.</summary>
-    public sealed record Ping : NetMessage;
+    public sealed record Ping : NetMessage
+    {
+        /// <summary>[2026-12-22] For the log of the lines: the sender's clock, which comes back in <see cref="Echo"/> (0 = no answer is wanted), and for how many seconds the sender's game stood still since its last ping.</summary>
+        public long At { get; init; }
+        public long Echo { get; init; }
+        public double Stood { get; init; }
+    }
 
     /// <summary>A guest wants to watch a duel that goes on (user, 2026-12-05, item 12).</summary>
     public sealed record Watch(int Duel) : NetMessage;

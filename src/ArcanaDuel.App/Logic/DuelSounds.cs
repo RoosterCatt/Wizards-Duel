@@ -69,6 +69,7 @@ public static class DuelSounds
             case DuelStep.MinionLeft { Reason: MinionExit.Defeated } m: return At(m.Seat, Sfx.Defeated, 0.5);
             case DuelStep.MinionLeft m: return At(m.Seat, Sfx.MinionLeft, 0.7);
             case DuelStep.PersonLeft p: return At(p.Seat, Sfx.MinionLeft, 0.8);
+            case DuelStep.PersonBack p: return At(p.Seat, Sfx.MinionCame, 0.8);
             default: return None;
         }
     }

@@ -9,7 +9,12 @@ namespace ArcanaDuel.Play.Roguelike;
 /// fields differ. Immutable; the net layer (W4) keeps one of these per player and carries the per-player choices. <paramref name="Person"/> is the lobby
 /// username shown on the wizard (<see cref="SeatPlan.Person"/>); it must be non-null (empty is allowed, as the solo player's seat uses).
 /// </summary>
-public sealed record CoopPlayer(Run Run, string Person);
+public sealed record CoopPlayer(Run Run, string Person)
+{
+    /// <summary>The badge they wear and the plate trim for the school of their run (<see cref="SeatPlan.Badge"/>, <see cref="SeatPlan.Look"/>), from the lobby, so the same on every computer. Only for the eye.</summary>
+    public string? Badge { get; init; }
+    public string? Look { get; init; }
+}
 
 /// <summary>
 /// The headless core of a CO-OPERATIVE run (E9 P3): up to <see cref="MaxPlayers"/> players as ONE team take on the SAME run — one map, one seed — with
@@ -219,6 +224,7 @@ public static class RunCoop
             StartMana = run.Mana,
             GearIds = RunGear.WornIds(run, pack),
             ItemCardsOff = RunGear.ItemsOff(run),
+            Badge = player.Badge, Look = player.Look,
         };
     }
 

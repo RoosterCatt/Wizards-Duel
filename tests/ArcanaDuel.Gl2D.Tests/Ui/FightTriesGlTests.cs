@@ -124,6 +124,22 @@ public sealed class FightTriesGlTests : IDisposable
         Assert.Equal(2, again.CurrentRun!.FightTries[node.Id]);
     }
 
+    /// <summary>Playtest of 0.8.4.4, bug 5: the badge and the plate trim are on the wizard in a fight of a run, as in an ordinary duel.</summary>
+    [Fact]
+    public void AFightShowsTheBadgeAndThePlateTrimOfThePlayer()
+    {
+        var store = new PlayerStore(Path.Combine(_root, "here", "players"));
+        var player = store.SetRogueFloors(store.SignIn("Tester", out _)!, 5, out _);
+        store.Dress(player, "rogue.run", new Dictionary<string, string> { ["ice"] = "look.run" }, out _);
+        var router = Router();
+        var map = RunMap(router);
+        map.Enter(Runs.NextNodes(router.CurrentRun!).First(n => n.Kind == EventKind.Duel).Id);
+        Frames(router, 3);
+        var view = router.Session!.View;
+        Assert.Equal(("Run Conqueror", "look.run"), (view.Player.Badge, view.Player.Look));
+        Assert.All(view.Wizards.Where(w => !w.IsPlayer), w => Assert.Null(w.Badge));             // CONTROL
+    }
+
     [Fact]
     public void FleeingByTheMenu_FinishesTheNode_SoItCanNeverBeEnteredAgain()
     {

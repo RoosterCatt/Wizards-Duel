@@ -39,6 +39,7 @@ internal sealed partial class MainWindow
     private RunMapPage? _mMap;              // the map on the screen, to redraw its side when the lobby tells news
     private Func<UIElement>? _mBuild;       // the board on the screen (not the map), to build it again from a newer view
     private UIElement? _mShown;
+    private RogueView? _mRoomView;          // co-op: the view the page of the room was last built from; null = another page or a fight came since
 
     /// <summary>True while a run with others is on (a test reads it).</summary>
     internal bool InMultiRun => _mView is not null;
@@ -54,7 +55,7 @@ internal sealed partial class MainWindow
     {
         (_mView, _mRun, _mScore, _mAtGate, _mGateSeen, _mOver, _mRewardIdx, _mMap, _mBuild, _mShown) = (null, null, new PlayerScore(), false, false, false, 0, null, null, null);
         (_mNodeUi, _mBoonChanging) = (NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck), false);
-        (_mRewardSet, _mRewardShown) = (null, null);
+        (_mRewardSet, _mRewardShown, _mRoomView) = (null, null, null);
         (_mBefore, _mAgain, _mRound, _mGearTaken) = (null, null, -1, false);
     }
 
@@ -142,6 +143,7 @@ internal sealed partial class MainWindow
         _mMap = null;
         if (build != _mBuild) _mStandings = false;
         _mBuild = build;
+        _mRoomView = null;
         _mShown = build();
         Content = _mShown;
     }
@@ -152,7 +154,7 @@ internal sealed partial class MainWindow
         if (_mOver) { WatchOn(); return; }
         if (view.Mode == RoguelikeMode.Coop)
         {
-            if (view.Phase == RoguePhase.AtNode) ShowCoopNode();
+            if (view.Phase == RoguePhase.AtNode) { if (!OnlyOthersChanged()) ShowCoopNode(); }
             else if (view.Phase == RoguePhase.BeforeFight) { _mNodeUi = NewNodeUi(_settings.EquipNewGear, _settings.AddWonCardsToDeck); ShowMulti(() => RogueScreens.CoopFight(_mView!, MyId, _lobby!, MultiPack)); }
             else if (view.Phase == RoguePhase.FloorCleared) ShowCoopFloor();
             else RefreshMulti();
@@ -160,6 +162,15 @@ internal sealed partial class MainWindow
         }
         if (view.Contest == ContestPhase.Dueling && InRound && !_mInDuel) { _mAtGate = _mGateSeen = true; ShowMulti(() => RogueScreens.Wait(_mView!, MyId, "The PvP round", "The duels of the round are on. Your own comes next.")); return; }
         if (!RoundIsOver()) RefreshMulti();
+    }
+
+    /// <summary>At a room of a co-op run: only a friend did something (a deal, Move on). The page this player is on stays, with its open popup and where it is scrolled to (or the deck editor over it), and only the party
+    /// list is drawn again.</summary>
+    private bool OnlyOthersChanged()
+    {
+        if (_mRoomView is not { } built || !_mView!.IsSameRoomFor(MyId, built)) return false;
+        if (ReferenceEquals(Content, _mShown)) (_mShown as RogueBoardPage)?.ShowParty?.Invoke(_mView!);
+        return true;
     }
 
     /// <summary>The round this player was in is over and its boons are on: back to the run. [task 7.7] Somebody who came back may be at the next round already, so its number says so and not an empty gate.</summary>
@@ -289,9 +300,9 @@ internal sealed partial class MainWindow
     private void ShowRogueDuel(DuelSession session)
     {
         _mInDuel = true;
+        _mRoomView = null;
         _session = session;
         var duel = _duel = new DuelScreen { FleeWords = _mView is { Mode: RoguelikeMode.Coop } ? RunEvents.PartyFleeWords : "Leave this fight? It counts as lost for you." };
-        if (_mView?.Me is { } me) duel.PlayerGear = RunGear.Worn(me, MultiPack).Select(g => g.Look).ToArray();
         bool ended = false;
         duel.Ended += over =>
         {
@@ -597,7 +608,7 @@ internal sealed partial class MainWindow
     private void ShowCoopNode()
     {
         if (_mView!.OpenChoice is null && ShowCoopReward(ShowCoopNode)) return;          // the room's own choice first, then the card picks of its levels, as in a solo run
-        ShowMulti(() => RogueScreens.CoopNode(_mView!, MyId, _lobby!, MultiPack, _mNodeUi, () => CoopEditDeck(ShowCoopNode)));
+        ShowMulti(() => RogueScreens.CoopNode(_mRoomView = _mView!, MyId, _lobby!, MultiPack, _mNodeUi, () => CoopEditDeck(ShowCoopNode)));
     }
 
     private void ShowCoopStep(IReadOnlyList<MapNode> options, BackpackPopup.Tab? backpack = null)

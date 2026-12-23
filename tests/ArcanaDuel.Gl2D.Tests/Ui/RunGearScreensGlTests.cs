@@ -397,6 +397,23 @@ public sealed class RunGearScreensGlTests
 
     // ---- the wizard in gear ----
 
+    /// <summary>Playtest of 0.8.4.4, bug 6: a friend stands there in their own gear, not bare.</summary>
+    [Fact]
+    public void Duel_EveryPersonsWizardWearsTheirOwnGear()
+    {
+        const string stick = "gear.grand-cinder-stick";
+        var me = Runs.New(7, "fire", 2, Pack);
+        var friend = Runs.New(8, "ice", 2, Pack) with { GearWorn = new[] { stick } };
+        var node = new MapNode(40, 5, 2, EventKind.Duel, 50, Array.Empty<int>());
+        using var session = DuelSession.Start(Pack, RunCoop.CoopDuel(new[] { new CoopPlayer(me, "RoosterCat"), new CoopPlayer(friend, "Ben") }, node, Pack));
+        var duel = new DuelScreen();
+        duel.Begin(session, PlaySpeed.Instant);
+        Assert.Equal(8, duel.Circle.FigureOf(new Seat(0, 0)).Wearing!.Count);
+        Assert.Equal(new[] { Pack.GearById(stick).Look }, duel.Circle.FigureOf(new Seat(0, 1)).Wearing);
+        Assert.All(session.View.Wizards.Where(w => w.Seat.Team == 1), w => Assert.Empty(duel.Circle.FigureOf(w.Seat).Wearing!));       // CONTROL
+        duel.Stop();
+    }
+
     private static byte[] Draw(IReadOnlyList<string>? wearing, string school = "fire", Pose pose = Pose.Stand)
     {
         const int w = 200, h = 320;

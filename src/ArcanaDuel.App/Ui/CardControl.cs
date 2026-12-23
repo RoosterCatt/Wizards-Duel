@@ -67,6 +67,7 @@ internal sealed class CardControl : Border
     private readonly Button _discard;
     private readonly TextBlock _bannerText = Theme.Label("", 12, Theme.Heading, Palette.Ink, bold: true);
     private readonly Border _banner;
+    private readonly Border _noMana;
     private readonly SignText _fastPierceText = new() { FontSize = 12, Colour = "#fff4d6" };
     private readonly Border _fastPierce;
 
@@ -91,6 +92,13 @@ internal sealed class CardControl : Border
             BorderBrush = Theme.Brush(CardStuff.Edge), BorderThickness = new Thickness(1.2), Visibility = Visibility.Collapsed,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, -Out - 1),
         };
+        // The one reason a card is grey that nothing else on it shows: the cost in red says pips, the mana stands nowhere on the card.
+        _noMana = new Border
+        {
+            Child = Theme.Label(WhyNot.NotEnoughMana, 13, Theme.Heading, "#ffffff", bold: true), Padding = new Thickness(8, 2, 8, 3), CornerRadius = new CornerRadius(4),
+            Background = Theme.Brush("#8c1c14"), BorderBrush = Theme.Brush("#ffd9c9"), BorderThickness = new Thickness(1.3), Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+        };
         var picture = new Grid { Margin = new Thickness(Side, 0, Side, Strip), MinHeight = ArtMinHeight };
         void Put(CardSign sign, HorizontalAlignment h, VerticalAlignment v, Thickness margin)
         {
@@ -113,6 +121,7 @@ internal sealed class CardControl : Border
         Put(_accuracy, HorizontalAlignment.Left, VerticalAlignment.Bottom, new Thickness(-Out + 3, 0, 0, -Out));
         Put(_kindSign, HorizontalAlignment.Right, VerticalAlignment.Bottom, new Thickness(0, 0, -Out + 3, -Out));
         picture.Children.Add(_banner);
+        picture.Children.Add(_noMana);
         // The bar on the bottom edge: PvE mark, level box, PvP mark (the marks tuck under the box's points).
         foreach (var part in new[] { _pve, _level, _pvp }) { part.VerticalAlignment = VerticalAlignment.Center; _bar.Children.Add(part); }
         _pve.Margin = new Thickness(0, 0, -3, 0);
@@ -236,6 +245,7 @@ internal sealed class CardControl : Border
         _letter.Visibility = face.Letter is null ? Visibility.Collapsed : Visibility.Visible;
 
         _words.Background = CardStuff.Parchment(paper);
+        _noMana.Visibility = face.TooLittleMana && !face.OnlyForFusing ? Visibility.Visible : Visibility.Collapsed;
         Banner = face.IsTreasure ? "Treasure" : face.EnchantName is not null ? "Enchanted"
             : face.Fuses.Count > 0 ? face.FusesNow ? "Can fuse" : face.OnlyForFusing ? "Only to fuse" : "Fuses later" : face.OnlyForFusing ? "Only to fuse" : face.MakerHex is not null ? face.Versions > 1 ? $"Fusion, {face.Versions} versions" : "Fusion" : face.Versions > 1 ? $"{face.Versions} versions" : null;
         _bannerText.Text = Banner ?? "";

@@ -110,6 +110,7 @@ internal sealed class RogueLobbyScreen : LobbyPage
         _about.TextWrapping = TextWrapping.Wrap;
         how.Children.Add(_about);
         how.Children.Add(_limit);
+        how.Children.Add(PageParts.Text(RunBankText.SavedRunIs, 14).With(t => t.Margin = new Thickness(0, 6, 0, 0)));      // in either mode: it was looked for under Competitive
         if (_host is null) how.Children.Add(PageParts.Text("The host chooses how it is played and the floor.", 14).With(t => t.Margin = new Thickness(0, 8, 0, 0)));
 
         how.Children.Add(PageParts.Text(RunBankText.FloorTitle, 18, Sketch.Letters, 4, bold: true).With(t => t.Margin = new Thickness(0, 10, 0, 4)));

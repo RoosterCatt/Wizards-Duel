@@ -244,6 +244,29 @@ public sealed class RogueF3SessionTests
         Rejected("not json {{{", "garbage string");
     }
 
+    /// <summary>[playtest 0.8.4.4, bug 1] Clear and an edit of the deck online lose no card: what leaves the deck is owned in the collection, as in a solo run (<see cref="Runs.WithDeck"/>).
+    /// CONTROL: the start deck's cards are NOT in the collection before, so a session that only swaps the deck loses them.</summary>
+    [Fact]
+    public void DeckEditOnline_PutsTheOldCardsInTheCollection_AsSolo()
+    {
+        var s = New1(1);
+        var before = s.RunOf(0);
+        var held = before.Deck!;
+        Assert.Contains(held.Cards, c => before.Collection.GetValueOrDefault(c.SpellId) < c.Copies);
+
+        var solo = Runs.WithDeck(before, DeckRules.Clear(held));
+        s.PickReward(0, RogueChoiceKind.Deck, RogueSession.EncodeDeck(DeckRules.Clear(held)));
+
+        Assert.Empty(s.RunOf(0).Deck!.Cards);
+        Assert.Equal(solo.Collection.OrderBy(c => c.Key), s.RunOf(0).Collection.OrderBy(c => c.Key));
+        Assert.All(held.Cards.Concat(held.SideCards), c => Assert.True(s.RunOf(0).Collection.GetValueOrDefault(c.SpellId) >= c.Copies, c.SpellId));
+
+        // The cards can go back in, and that makes no extra copy.
+        s.PickReward(0, RogueChoiceKind.Deck, RogueSession.EncodeDeck(held));
+        Assert.Equal(held.Cards, s.RunOf(0).Deck!.Cards);
+        Assert.Equal(solo.Collection.OrderBy(c => c.Key), s.RunOf(0).Collection.OrderBy(c => c.Key));
+    }
+
     // ---- G9: a campfire offers Rest OR Strengthen; arrival no longer auto-rests ----
 
     /// <summary>At a campfire the player chooses Rest (heals) or Strengthen (XP, maybe a level-up card offer); arrival does NOT auto-apply anything. CONTROL: on arrival a hurt wizard is STILL hurt (the

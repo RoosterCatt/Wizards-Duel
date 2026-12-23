@@ -94,12 +94,36 @@ public class BossNamePlateGlTests
             Assert.True(bp.NameLines.Count >= 2, $"{bp.NameLines.Count} lines at {w}x{h}");
             // The plate is as much taller as its lines need, and sits inside the screen without touching the other one.
             var (bb, eb) = (HoverTip.OnScreen(bp), HoverTip.OnScreen(ep));
-            Assert.Equal((74 + PlateName.Extra(bp.NameLines.Count)) * badges[0].PlateSize, bb.Height, 3);
+            Assert.Equal((74 + PlateName.Taller(bp.NameLines.Count, pipsOnTop: true)) * badges[0].PlateSize, bb.Height, 3);      // an enemy's: two lines fit under the health
             Assert.True(bb.Bottom <= eb.Y + 1e-6 || eb.Bottom <= bb.Y + 1e-6, $"the two plates are apart: {bb} {eb}");
             Assert.True(bb.X >= 0 && bb.Y >= 0 && bb.Right <= w && bb.Bottom <= h && eb.X >= 0 && eb.Y >= 0 && eb.Right <= w && eb.Bottom <= h, $"inside the screen {bb} {eb}");
             // The player's plate is the one it always was: the first name, one line, 74 units high.
             Assert.Equal(("Barnaby", 1), (op.NameText, op.NameLines.Count));
             Assert.Equal(PlateName.OneLine, op.NameLetterHeight, 6);
+        }
+    }
+
+    /// <summary>Every enemy's plate says its whole name (playtest of 0.8.4.4: "Static", "Twiggy"), the own plate the first name as before.</summary>
+    [Fact]
+    public void Every_enemys_plate_says_its_whole_name_and_your_own_plate_is_as_before()
+    {
+        // RUN control: in WizardBadge.SetSize drop `isEnemy:` and this fails ("Archibald").
+        var view = ArcanaDuel.App.Ui.ShotStates.Big8v8().View;
+        foreach (var (w, h) in new[] { (1280, 720), (1024, 600) })
+        {
+            var screen = new DuelScreen();
+            screen.ShowSnapshot(view, PlaySpeed.Normal, true, null, Array.Empty<Seat>(), null, null);
+            var host = new UiHost { Root = screen };
+            host.Layout(w, h);
+            var circle = Find<CircleView>(screen)!;
+            var plates = view.Wizards.Select(x => (Who: x, Plate: (NamePlate)circle.PlateOf(x.Seat)!.Plate)).ToArray();
+            foreach (var (who, plate) in plates)
+            {
+                Assert.Equal(who.Seat.Team == 0 ? who.Name.Split(' ')[0] : who.Name, plate.NameText);
+                Assert.True(plate.NameLetterHeight >= PlateName.Floor - 1e-9, $"{plate.NameText} at {w}x{h}: {plate.NameLetterHeight:0.0} high");
+                var box = HoverTip.OnScreen(plate);
+                Assert.True(box.X >= 0 && box.Y >= 0 && box.Right <= w && box.Bottom <= h, $"{plate.NameText} inside the screen at {w}x{h}: {box}");
+            }
         }
     }
 }

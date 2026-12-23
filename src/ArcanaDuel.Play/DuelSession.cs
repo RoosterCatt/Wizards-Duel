@@ -44,6 +44,8 @@ internal interface IDuelLink
     void Retract(int round);
     /// <summary>[tasks 7.7 and 7.9] The one who makes the locks can still be heard, so they come also when everybody else is gone: the person here goes on choosing. True at the host, and at a guest until the line is lost.</summary>
     bool LocksCome => false;
+    /// <summary>[2026-12-22] These people elsewhere do not choose in this round (knocked out, stunned or resting), as the duel here knows for certain: nobody has to wait for them, also when their line is gone. Same contract as <see cref="Tentative"/>.</summary>
+    void SitsOut(int round, IReadOnlyList<Seat> places) { }
 }
 
 /// <summary>
@@ -75,11 +77,13 @@ public sealed class DuelSession : IDisposable
     /// <summary>Somebody at another computer: what they did that the engine has not asked for yet. Guarded by _gate.</summary>
     private sealed class Remote
     {
-        public readonly Queue<SeatChoice> Choices = new();
-        public bool IsGone;            // nothing more will come
-        public bool Fled;              // went away on purpose
+        public readonly Queue<Said> Said = new();
+        public bool IsGone;            // nothing more will come, unless they come back
         public IDuelController? TakenOver;
     }
+
+    /// <summary>One thing a person did, in the order they did it: a choice, going away, or (<paramref name="BackFrom"/>) being back and choosing again from this round on.</summary>
+    private readonly record struct Said(SeatChoice? Choice, bool Gone = false, bool Fled = false, int? BackFrom = null);
 
     private readonly List<WizardView> _fleers = new();       // engine thread only (DuelOver.Fleers)
 
@@ -97,6 +101,11 @@ public sealed class DuelSession : IDisposable
     private readonly Seat _own;
     private readonly Dictionary<Seat, Remote> _remotes = new();   // by place; filled before the thread starts
     private readonly IDuelLink? _link;
+    private readonly Remote? _ownPast;          // [2026-12-22] who comes back into a duel: what they did in it before; the duel here catches up with it, and then they choose
+    private bool _isPast;                       // that past is being told; only before the thread starts
+    private readonly bool _inStep;              // no round is planned before the host locked the one before it: only so everybody can agree from which round on somebody who is back chooses again
+    private int _lockedThrough;                 // the last round the host locked; guarded by _gate
+    private bool _waitsForLock;                 // guarded by _gate
     private readonly HabitWatch _habits;                            // Hard's memory (Task 2.3): who Hard fought
     private bool _habitsKept;                                      // the fight has been added to a HabitStore once; guarded by _gate
     private readonly List<ReplayMove> _moves = new();               // every choice and leave of a person, for a replay; guarded by _gate
@@ -173,8 +182,10 @@ public sealed class DuelSession : IDisposable
     /// <summary>True while the engine thread is still alive (new member; used by leak tests and the UI).</summary>
     public bool IsRunning => _thread.IsAlive;
 
-    private DuelSession(ContentPack pack, DuelSetup.Built built, Seat own, IDuelLink? link, bool watching = false)
+    private DuelSession(ContentPack pack, DuelSetup.Built built, Seat own, IDuelLink? link, bool watching = false, bool inStep = false, bool isReturn = false)
     {
+        _inStep = inStep;
+        if (isReturn) _ownPast = new Remote();
         _pack = pack;
         _plan = built.Plan;
         _own = own;
@@ -239,25 +250,38 @@ public sealed class DuelSession : IDisposable
     }
 
     /// <summary>Builds the duel of a plan for the person in the place <paramref name="own"/> and starts the engine thread.</summary>
-    internal static DuelSession Start(ContentPack pack, DuelPlan plan, Seat own, IDuelLink? link)
+    /// <param name="inStep">A fight that somebody can come back into (<see cref="FeedBack"/>).</param>
+    /// <param name="past">Tells the session what happened in the duel before it began here (with <see cref="Feed"/> and the like).</param>
+    /// <param name="isReturn">The person here was in this duel before: what they did is in the past too. The duel goes through it, and then they choose.</param>
+    internal static DuelSession Start(ContentPack pack, DuelPlan plan, Seat own, IDuelLink? link, bool inStep = false, Action<DuelSession>? past = null, bool isReturn = false)
     {
         if (!plan.People.Contains(own)) throw new ArgumentException("Nobody plays that place.", nameof(own));
         DuelSession? session = null;
         var built = DuelSetup.Build(pack, plan, own, place => new PersonSeat(() => session!, place));
-        session = new DuelSession(pack, built, own, link);
+        session = new DuelSession(pack, built, own, link, inStep: inStep, isReturn: isReturn);
+        session._isPast = true;
+        past?.Invoke(session);
+        session._isPast = false;
         session._thread.Start();
         return session;
     }
 
+    /// <summary>True for somebody who came back into this duel: it has to catch up first, as for somebody who watches.</summary>
+    public bool IsReturn => _ownPast is not null;
+
+    /// <summary>The duel here has caught up: somebody has to choose now, here or elsewhere, or the others have to come to the end of a round.</summary>
+    public bool IsLive { get { lock (_gate) return _isChoosing || _waitingFor is not null || _waitsForLock; } }
+
     /// <summary>Somebody here only watches (user, 2026-12-05, item 12): every person's choices come from <see cref="Feed"/>, the duel is seen from
     /// side A, and no hand is shown. A duel of computers alone needs nothing fed and goes as it went for the host.</summary>
     /// <param name="viewFrom">The place it is seen from (a replay is seen as its player saw it).</param>
-    internal static DuelSession Watch(ContentPack pack, DuelPlan plan, Seat? viewFrom = null)
+    /// <param name="inStep">As in <see cref="Start(ContentPack, DuelPlan, Seat, IDuelLink?, bool, Action{DuelSession}?, bool)"/>. Not for a replay: nobody locks its rounds.</param>
+    internal static DuelSession Watch(ContentPack pack, DuelPlan plan, Seat? viewFrom = null, bool inStep = false)
     {
         DuelSession? session = null;
         var from = viewFrom ?? new Seat(0, 0);
         var built = DuelSetup.Build(pack, plan, from, place => new PersonSeat(() => session!, place));
-        session = new DuelSession(pack, built, from, link: null, watching: true);
+        session = new DuelSession(pack, built, from, link: null, watching: true, inStep: inStep);
         session._thread.Start();
         return session;
     }
@@ -322,26 +346,68 @@ public sealed class DuelSession : IDisposable
     {
         lock (_gate)
         {
-            if (!_remotes.TryGetValue(place, out var r) || r.IsGone) return;
-            r.Choices.Enqueue(choice);
+            if (SaidBy(place) is not { IsGone: false } r) return;
+            r.Said.Enqueue(new Said(choice));
             _moves.Add(new ReplayMove(place, choice));
             Monitor.PulseAll(_gate);
         }
     }
 
-    /// <summary>Nothing more will come from this person. It takes effect when the engine next needs a choice from them, so it happens at the
+    /// <summary>What the person of this place did, or null when nothing is told about them here: nobody plays the place, or it is the person here and it is no past. Call with the lock held.</summary>
+    private Remote? SaidBy(Seat place) => _remotes.TryGetValue(place, out var r) ? r : _isPast && place == _own ? _ownPast : null;
+
+    /// <summary>Somebody who was gone is back and chooses again from this round on; until then the computer plays for them.</summary>
+    internal void FeedBack(Seat place, int round)
+    {
+        lock (_gate)
+        {
+            _away.Remove(place);
+            if (SaidBy(place) is not { IsGone: true } r) return;
+            r.IsGone = false;
+            r.Said.Enqueue(new Said(null, BackFrom: round));
+            _moves.Add(new ReplayMove(place) { BackFrom = round });
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    /// <summary>The fight waits for somebody whose line was lost, this long at the most; 0: not any more. Only to be shown.</summary>
+    internal void NoteAway(Seat place, int seconds)
+    {
+        lock (_gate)
+        {
+            if (seconds > 0) _away[place] = DateTime.UtcNow.AddSeconds(seconds); else _away.Remove(place);
+        }
+    }
+
+    /// <summary>Nothing more will come from this person, unless they come back. It takes effect when the engine next needs a choice from them, so it happens at the
     /// same moment of the duel on every computer.</summary>
     internal void FeedGone(Seat place, bool fled)
     {
         lock (_gate)
         {
-            if (!_remotes.TryGetValue(place, out var r) || r.IsGone) return;
+            _away.Remove(place);
+            if (SaidBy(place) is not { IsGone: false } r) return;
             r.IsGone = true;
-            r.Fled = fled;
+            r.Said.Enqueue(new Said(null, Gone: true, Fled: fled));
             _moves.Add(new ReplayMove(place, Gone: true, Fled: fled));
             Monitor.PulseAll(_gate);
         }
     }
+
+    private readonly Dictionary<Seat, DateTime> _away = new();       // guarded by _gate
+
+    /// <summary>Somebody's line was lost and the fight waits for them, this many seconds more at the most. Null when it waits for nobody. A place of the plan, as <see cref="Own"/>.</summary>
+    public (Seat Seat, int SecondsLeft)? Away
+    {
+        get
+        {
+            lock (_gate)
+                return _away.Count == 0 ? null : _away.OrderBy(a => a.Value).Select(a => (a.Key, Math.Max(0, (int)Math.Ceiling((a.Value - DateTime.UtcNow).TotalSeconds)))).First();
+        }
+    }
+
+    /// <summary>What the screens say while the fight waits for somebody (<see cref="Away"/>), or null.</summary>
+    public string? AwayText => Away is { } a ? $"{Plan.At(a.Seat).Person} lost the line. The fight waits: {a.SecondsLeft} s" : null;
 
     /// <summary>True when everybody on the other side has gone away. The duel ends when the engine next needs a choice of theirs, which can be after a turn of the player here.</summary>
     public bool IsOtherSideGone
@@ -377,13 +443,15 @@ public sealed class DuelSession : IDisposable
             foreach (var p in picks)
             {
                 _tentatives.Remove(p.Place);
-                if (p.Place == _own) _lockOwn = p.What;
-                else if (_remotes.TryGetValue(p.Place, out var r) && !r.IsGone)
+                if (SaidBy(p.Place) is { } r)
                 {
-                    r.Choices.Enqueue(p.What);
+                    if (r.IsGone) continue;
+                    r.Said.Enqueue(new Said(p.What));
                     _moves.Add(new ReplayMove(p.Place, p.What));
                 }
+                else if (p.Place == _own) _lockOwn = p.What;
             }
+            _lockedThrough = Math.Max(_lockedThrough, round);
             Monitor.PulseAll(_gate);
         }
     }
@@ -406,9 +474,29 @@ public sealed class DuelSession : IDisposable
     /// tell the host so it does not wait for a pick from us (host-judge take-back). Only in the host-judge path; it changes nothing in the duel.</summary>
     private void PlanningThisRound(IReadOnlyList<Combatant> actors)
     {
-        if (!HostJudged || actors.Contains(_player)) return;
+        if (_inStep && (IsWatching || HostJudged)) WaitForLockOf(_round - 1);
+        if (!HostJudged) return;
+        if (_inStep && _remotes.Keys.Where(p => !actors.Contains(_seats.At(_seats.Turn(p)))).ToArray() is { Length: > 0 } sitting) _link!.SitsOut(_round, sitting);
+        if (actors.Contains(_player)) return;
         int round; lock (_gate) round = _round;
         _link!.Tentative(round, null);      // a skip: no pick from us this round
+    }
+
+    /// <summary>Engine thread: with everybody knocked out or stunned nothing else would hold this computer back, and it could be rounds ahead of the others.</summary>
+    private void WaitForLockOf(int round)
+    {
+        lock (_gate)
+        {
+            // Nobody locks anything any more when the line to the host is gone, or when all who are watched here are.
+            bool Comes() => IsWatching ? _remotes.Values.Any(r => !r.IsGone) : _link is { LocksCome: true } || _remotes.Values.Any(r => !r.IsGone);
+            while (_lockedThrough < round && Comes() && !Stopped)
+            {
+                _waitsForLock = true;
+                Monitor.Wait(_gate);
+            }
+            _waitsForLock = false;
+            if (Stopped) throw new DuelAbortedException();
+        }
     }
 
     /// <summary>The computers no longer agree: the duel ends now, without a result.</summary>
@@ -479,7 +567,7 @@ public sealed class DuelSession : IDisposable
             // direct-fed path, used by tests) read the queued choice as before.
             var cast = HostJudged
                 ? (_tentatives.TryGetValue(place, out var t) && t.Kind == ChoiceKind.Cast ? t : null)
-                : remote.Choices.LastOrDefault(c => c.Kind == ChoiceKind.Cast);
+                : remote.Said.LastOrDefault(s => s.Choice?.Kind == ChoiceKind.Cast).Choice;
             var card = cast is null ? null : wizard.Cards?.Hand.FirstOrDefault(c => c.Id == cast.CardId);
             if (card is null) { _livePreviews.Remove(seat); continue; }                     // only a resolvable Cast shows; a Pass, or a drawn card we cannot map yet, shows nothing
             _livePreviews[seat] = new PlanView(seat, card.Spell, Array.Empty<Seat>());
@@ -626,6 +714,7 @@ public sealed class DuelSession : IDisposable
     /// <summary>Runs the player's turn on the engine thread: prompt, then command loop. Returns the chosen action.</summary>
     private DuelAction RunPlayerTurn(DuelState duel, Combatant actor, CardSelection cards)
     {
+        if (_ownPast is { } before && RunSaid(duel, actor, cards, _own, before, isPast: true) is { } done) return done;
         var opening = WithLog(Finish(actor, (b, a) => new DuelStep.ChoosePrompt { Before = b, After = a }));
         lock (_gate) _openingPrompt = opening;
         EmitBlocking(opening);
@@ -759,29 +848,39 @@ public sealed class DuelSession : IDisposable
     }
 
     /// <summary>Runs somebody else's turn on the engine thread: their choices one after the other, waiting for what has not come yet.</summary>
-    private DuelAction RunRemoteTurn(DuelState duel, Combatant actor, CardSelection cards, Seat place)
-    {
-        var remote = _remotes[place];
-        if (remote.TakenOver is { } computer) return computer.SelectAction(duel, actor, cards);
+    private DuelAction RunRemoteTurn(DuelState duel, Combatant actor, CardSelection cards, Seat place) => RunSaid(duel, actor, cards, place, _remotes[place], isPast: false)!;
 
+    /// <summary>A turn made of what a person did, one after the other. <paramref name="isPast"/>: the person is here and came back into the duel; null when there is nothing more of their past, so they choose now.</summary>
+    private DuelAction? RunSaid(DuelState duel, Combatant actor, CardSelection cards, Seat place, Remote remote, bool isPast)
+    {
         while (true)
         {
-            SeatChoice? choice;
+            Said said;
             lock (_gate)
             {
-                while (remote.Choices.Count == 0 && !remote.IsGone && !Stopped)
-                {
-                    _waitingFor = _seats.Turn(place);
-                    Monitor.Wait(_gate);
-                }
-                _waitingFor = null;
                 if (Stopped) throw new DuelAbortedException();
-                choice = remote.Choices.Count > 0 ? remote.Choices.Dequeue() : null;
+                // The computer plays for them until the round they are back in, the same on every computer whenever the news came.
+                if (remote.TakenOver is not null && !(remote.Said.TryPeek(out var next) && next.BackFrom <= _round)) said = default;
+                else
+                {
+                    while (remote.Said.Count == 0 && !Stopped)
+                    {
+                        if (isPast) return null;
+                        _waitingFor = _seats.Turn(place);
+                        Monitor.Wait(_gate);
+                    }
+                    _waitingFor = null;
+                    if (Stopped) throw new DuelAbortedException();
+                    said = remote.Said.Dequeue();
+                    // Gone and back again before they had to choose anything.
+                    if (said.Gone && remote.Said.TryPeek(out var then) && then.BackFrom <= _round) { remote.Said.Dequeue(); continue; }
+                }
             }
 
-            if (choice is null)
+            if (said.BackFrom is not null) { PersonIsBack(place, remote); continue; }
+            if (said.Choice is not { } choice)
             {
-                PersonIsGone(place, remote);
+                if (remote.TakenOver is null) PersonIsGone(place, remote, said.Fled);
                 return remote.TakenOver!.SelectAction(duel, actor, cards);
             }
             var (result, action) = ProcessCommand(duel, actor, cards, choice, blocking: true);
@@ -792,13 +891,13 @@ public sealed class DuelSession : IDisposable
     }
 
     /// <summary>Somebody went away. With nobody left on their side the duel is over; otherwise the computer plays their wizard on.</summary>
-    private void PersonIsGone(Seat place, Remote remote)
+    private void PersonIsGone(Seat place, Remote remote, bool fled)
     {
         // Somebody who only watches (or a replay) is nobody on the side it is seen from: when its people are all gone, that side is gone.
         bool sideHasPeople = (place.Team == _own.Team && !IsWatching)
-            || _remotes.Any(r => r.Key.Team == place.Team && r.Key != place && r.Value.TakenOver is null);
+            || _remotes.Any(r => r.Key.Team == place.Team && r.Key != place && (r.Value.TakenOver is null || IsComingBack(r.Value)));
         if (!sideHasPeople)
-            throw remote.Fled
+            throw fled
                 ? new DuelBrokenOffException(1 - ViewTeam(place.Team), DuelEnding.OtherSideLeft)
                 : new DuelBrokenOffException(null, DuelEnding.ConnectionLost);
 
@@ -807,9 +906,21 @@ public sealed class DuelSession : IDisposable
         EmitBlocking(WithLog(Finish(wizard, (b, a) =>
         {
             var seat = _seats.SeatOf(wizard);
-            if (remote.Fled) _fleers.Add(a.Wizards.First(w => w.Seat == seat));
+            if (fled) _fleers.Add(a.Wizards.First(w => w.Seat == seat));
             return new DuelStep.PersonLeft(seat) { Before = b, After = a };
         })));
+    }
+
+    private bool IsComingBack(Remote gone) { lock (_gate) return gone.Said.Any(s => s.BackFrom is not null); }
+
+    /// <summary>Somebody the computer played for chooses again. They did not flee after all, so the end of the duel is theirs too.</summary>
+    private void PersonIsBack(Seat place, Remote remote)
+    {
+        remote.TakenOver = null;
+        var wizard = _seats.At(_seats.Turn(place));
+        var seat = _seats.SeatOf(wizard);
+        _fleers.RemoveAll(f => f.Seat == seat);
+        EmitBlocking(WithLog(Finish(wizard, (b, a) => new DuelStep.PersonBack(seat) { Before = b, After = a })));
     }
 
     /// <param name="blocking">Whether the steps of a discard or a treasure draw wait until the screen has shown them. Not for the
@@ -1222,6 +1333,7 @@ public sealed class DuelSession : IDisposable
         {
             Before = before, After = after, Arrives = sc.Card is null && sc.Result.Spell.Delay != Delay.None && sc.Result.Outcome == CastOutcome.Resolved,
             IsCheat = sc.Cheat is not null, PipCameBack = sc.Result.PipReturned,
+            Overheal = sc.Result.Overheal.ToDictionary(o => _seats.SeatOf(o.Key), o => o.Value),
         };
     }
 
@@ -1262,9 +1374,18 @@ public sealed class DuelSession : IDisposable
     private SeatPlan? SeatPlanOf(Combatant c)
     {
         if (c.AsMinion is not null) return null;
-        var seat = _seats.SeatOf(c);
+        var seat = _seats.Turn(_seats.SeatOf(c));          // the plan's place: whoever plays on side B sees the sides turned
         var side = seat.Team == 0 ? _plan.SideA : _plan.SideB;
         return seat.Position >= 0 && seat.Position < side.Count ? side[seat.Position] : null;
+    }
+
+    private readonly Dictionary<Combatant, IReadOnlyList<string>> _worn = new();
+
+    /// <summary>The looks of the gear a wizard wears, looked up once: a plan never changes its gear.</summary>
+    private IReadOnlyList<string> WornBy(Combatant c)
+    {
+        if (_worn.TryGetValue(c, out var looks)) return looks;
+        return SeatPlanOf(c) is not { Character: null } seat ? Array.Empty<string>() : _worn[c] = DuelSetup.GearOf(_pack, seat.GearIds).Select(g => g.Look).ToArray();
     }
 
     private DuelView Snapshot(Combatant? acting)
@@ -1280,7 +1401,7 @@ public sealed class DuelSession : IDisposable
                 HasMinionPlace = c.AsMinion is null && _state.PlaceFor(c) is not null, MinionWouldReplace = c.AsMinion is null && _state.WouldReplace(c),
                 ShadowPips = c.Pips.ShadowPips, Weaknesses = c.Weaknesses, Shape = c.Shape is { } shape ? new ShapeView(shape.Kind, shape.RoundsLeft) : null, OwnSchoolId = c.OwnSchoolId,
                 OwnHealth = c.Shape is null ? null : c.OwnHealth,
-                Mana = c.Mana, MaxMana = c.MaxMana, Badge = SeatPlanOf(c)?.Badge, Look = SeatPlanOf(c)?.Look,
+                Mana = c.Mana, MaxMana = c.MaxMana, Badge = SeatPlanOf(c)?.Badge, Look = SeatPlanOf(c)?.Look, Wearing = WornBy(c),
                 Boss = c.AsMinion is null && SeatPlanOf(c)?.Character is { } boss ? BossFights.LookOf(boss) : null,
                 Group = _state.GroupOf(c), IsResting = _state.IsResting(c),
                 SchoolPips = c.Pips.SchoolPips, StoredPower = _seats.IsPlayer(c) ? c.StoredPower : 0.0, PipSchool = _seats.IsPlayer(c) ? c.PipSchool : null,

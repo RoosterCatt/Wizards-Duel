@@ -164,6 +164,36 @@ public sealed class RogueNodeContentTests
         Assert.True(s.NodeGateReady);
     }
 
+    /// <summary>A screen keeps the page of the room when only somebody else did something: their deals and their Move on leave the room as it is for this player, this player's own do not.</summary>
+    [Fact]
+    public void Bazaar_TheRoomIsTheSameForAPlayer_WhenOnlyTheOtherOneDealsOrMovesOn()
+    {
+        var (s, node) = DriveTo((_, n) => n.Kind == EventKind.Bazaar, players: 2, baseSeed: 1);
+        foreach (int id in s.PartyIds) s.VotePath(id, node.Id);
+        s.GoInto(s.ResolvePath()!.Value);
+        s.GiveGoldForTest(0, 500);
+        s.GiveGoldForTest(1, 500);
+
+        void Does(int who, Action what)
+        {
+            var before = new[] { s.ViewFor(0), s.ViewFor(1) };
+            what();
+            Assert.Equal(who != 0, s.ViewFor(0).IsSameRoomFor(0, before[0]));
+            Assert.Equal(who != 1, s.ViewFor(1).IsSameRoomFor(1, before[1]));
+        }
+        foreach (int who in new[] { 1, 0 })
+        {
+            Does(who, () => s.PickReward(who, RogueChoiceKind.Bazaar, RogueSession.BazaarReroll));
+            Does(who, () => s.PickReward(who, RogueChoiceKind.Bazaar, RogueSession.BazaarBuy + s.ViewFor(who).Shop!.Spells[0].Spell.Id));
+            Does(who, () => s.PickReward(who, RogueChoiceKind.Bazaar, RogueSession.BazaarStash + "50"));
+        }
+        var last = s.ViewFor(0);
+        Does(1, () => s.LeaveNode(1));
+        Does(0, () => s.LeaveNode(0));
+        s.FinishNode();
+        Assert.False(s.ViewFor(0).IsSameRoomFor(0, last));                                   // the party has moved on
+    }
+
     // ---- a chest: per-player gear pick + the XP already applied ----
 
     [Fact]

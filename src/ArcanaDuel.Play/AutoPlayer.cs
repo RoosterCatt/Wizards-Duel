@@ -57,7 +57,7 @@ public sealed class AutoPlayer
         }
     }
 
-    private void ActOnce(DuelView view)
+    internal void ActOnce(DuelView view)
     {
         if (_policy == Policy.Random) ActRandom(view);
         else ActSensible(view);

@@ -468,13 +468,22 @@ public static class Bazaar
     /// <summary>
     /// [N-bazaar item 4a] Sell a WORN piece for <see cref="GearSellPrice(int)"/> of its <see cref="RunGear.Price"/>: it comes off through <see cref="RunGear.Unequip"/> (the one wearing path, so the
     /// gear's health leaves with it and the health follows, never under 1; its item-card switches go too) and is NOT left in the bag: the bag is exactly what it was. Refused: it is not worn (or the pack does
-    /// not know it). Gold + the sell price; nothing else moves.
+    /// not know it). Gold + the sell price; nothing else moves. With <paramref name="equip"/> (the screen's "Equip" tick, which starts as the "Equip new gear" setting says; online it travels with
+    /// the sale) the best piece of the bag for the slot is put on instead (<see cref="RunGear.BestInBag"/>, user 2026-12-22), as one change of gear, so the health goes only by the difference.
     /// </summary>
-    public static Deal SellWorn(Run run, ContentPack pack, string gearId)
+    public static Deal SellWorn(Run run, ContentPack pack, string gearId, bool equip = false)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(pack);
         if (!run.GearWorn.Contains(gearId) || pack.Gear.FirstOrDefault(g => g.Id == gearId) is not { } piece) return new Deal(run, false, $"'{gearId}' is not worn.");
+        if (equip && RunGear.BestInBag(run, pack, piece.Slot) is { } next)
+        {
+            var on = RunGear.Equip(run, pack, next.Id);
+            if (!on.Ok) return on;
+            var bag = on.Run.GearBag.ToList();
+            bag.RemoveAt(bag.LastIndexOf(gearId));                              // the swap put the old piece at the END of the bag
+            return new Deal(on.Run with { GearBag = bag, Gold = run.Gold + GearSellPrice(RunGear.Price(piece)) }, true, null);
+        }
         var off = RunGear.Unequip(run, pack, gearId);
         if (!off.Ok) return off;
         return new Deal(off.Run with { GearBag = run.GearBag, Gold = run.Gold + GearSellPrice(RunGear.Price(piece)) }, true, null);

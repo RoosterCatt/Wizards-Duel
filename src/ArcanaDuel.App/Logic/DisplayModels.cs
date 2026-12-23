@@ -67,6 +67,9 @@ public sealed record WizardChrome(
     /// <summary>A variant of a run's enemy: the character whose drawing it wears (<see cref="WizardView.Looks"/>).</summary>
     public string? Looks { get; init; }
 
+    /// <summary>The looks of the gear it wears, drawn on its figure (<see cref="WizardView.Wearing"/>). A shape or a minion stands as its own picture and shows none.</summary>
+    public IReadOnlyList<string> Wearing { get; init; } = Array.Empty<string>();
+
     /// <summary>The picture that stands in the ring instead of a wizard, or null. A run's enemy stands as its drawing <c>foe.&lt;slug&gt;</c> (<see cref="Play.Roguelike.RunFoes.DrawingOf"/>);
     /// the figure draws a plain wizard when there is no such drawing.</summary>
     public string? Picture => Shape?.Kind.Id ?? Minion?.Kind.Id ?? (Boss is { } b && b.StartsWith("rogue.", StringComparison.Ordinal) ? Play.Roguelike.RunFoes.DrawingOf(b, Looks) : Boss);
@@ -228,8 +231,8 @@ public static class DisplayModels
             w.Health, w.MaxHealth, frac, HealthOf(w.Health, w.MaxHealth),
             Pips(w.PlainPips, w.PowerPips, w.SchoolPips, w.ShadowPips), effects, w.IsDefeated, w.IsPlayer, mark, w.Level)
         {
-            ManaText = w.Seat.Team == ownTeam && w.Mana is { } mana ? mana.ToString(System.Globalization.CultureInfo.InvariantCulture) : "",
-            Minion = w.Minion, Shape = w.Shape, Boss = w.Boss, Looks = w.Looks, IsResting = w.IsResting, Look = ArenaSigns.Of(w),
+            ManaText = w.Seat.Team == ownTeam && w.Mana is { } mana ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{mana}/{w.MaxMana}") : "",
+            Minion = w.Minion, Shape = w.Shape, Boss = w.Boss, Looks = w.Looks, Wearing = w.Wearing, IsResting = w.IsResting, Look = ArenaSigns.Of(w),
             Weaknesses = MinionText.Weaknesses(w.Weaknesses).Select(s => char.ToUpperInvariant(s[0]) + s[1..]).ToArray(),
             Badge = w.Badge, Trim = Badges.FindLook(w.Look) is { } trim && (trim.School is null || trim.School == (w.OwnSchoolId ?? w.SchoolId)) ? trim : null,
         };
@@ -283,7 +286,8 @@ public static class DisplayModels
 }
 
 /// <summary>
-/// What a plate says as the name and how the name is laid in lines (U13, 0.8.4.3). A wizard's plate shows the first name alone (the room is small, as in the picture of
+/// What a plate says as the name and how the name is laid in lines (U13, 0.8.4.3). An enemy's plate shows the whole name (playtest of 0.8.4.4: "Static", "Twiggy" said
+/// nothing). A wizard of the own side shows the first name alone (the room is small, as in the picture of
 /// the game it follows), but that says nothing for a name whose first word is only an article or a title ("The", "Lord", "Dr.") and cuts a name that has a subtitle
 /// ("Grimble Drudge, Master of Slightly Dead Things") down to its first word: those show the WHOLE name. A whole name that does not fit one line at <see cref="Floor"/>
 /// (the smallest letter that is still easy to read) goes in up to <see cref="MostLines"/> lines at <see cref="Wrapped"/>, and the plate grows by <see cref="Extra"/>
@@ -303,11 +307,11 @@ public static class PlateName
     /// <summary>True when a name starts with an article or a title ("The Great Pickle", "Sir Garlic-Breath"): its first word alone names nobody.</summary>
     public static bool StartsWithTitle(string name) => Array.Exists(Titles, t => string.Equals(t, name.Split(' ')[0], StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The name a plate shows: a minion's whole name; a wizard's first name alone, unless that first word is an article or a title or the name has a subtitle after a comma.</summary>
-    public static string Shown(string name, bool isMinion)
+    /// <summary>The name a plate shows: a minion's or an enemy's whole name; a wizard of the own side's first name alone, unless that first word is an article or a title or the name has a subtitle after a comma.</summary>
+    public static string Shown(string name, bool isMinion, bool isEnemy = false)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (isMinion) return name;
+        if (isMinion || isEnemy) return name;
         string first = name.Split(' ')[0];
         return name.Contains(',') || Array.Exists(Titles, t => string.Equals(t, first, StringComparison.OrdinalIgnoreCase)) ? name : first;
     }
@@ -344,4 +348,8 @@ public static class PlateName
 
     /// <summary>How much taller than 74 the plate is for a name of this many lines: the health line moves down by it. 0 for one line.</summary>
     public static double Extra(int lines) => lines <= 1 ? 0 : (lines - 1) * Pitch - 3.5;
+
+    /// <summary>How much taller the plate itself gets. With the pips on the upper edge (the other side) there is room left under the health, and two lines of a name go there without a taller
+    /// plate: in the wide circle 16 plates would else push the ring and the figures together.</summary>
+    public static double Taller(int lines, bool pipsOnTop) => pipsOnTop ? Math.Max(0, Extra(lines) - Extra(2)) : Extra(lines);
 }
