@@ -61,7 +61,7 @@ internal static class Sounds
     {
         _speaker = new Speaker { Mixer = { Volume = _volume } };
         new Thread(() => SoundBook.MakeAll()) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making sounds" }.Start();
-        Jukebox = new Jukebox(typeof(Sounds).Assembly, _speaker.Mixer, () => _speaker.SetMusicVolume(_musicVolume));
+        Jukebox = new Jukebox(typeof(Sounds).Assembly, _speaker.Mixer, () => _speaker.SetMusicVolume(_musicVolume), SongChoice.DefaultFolder);
 
         EventManager.RegisterClassHandler(typeof(ButtonBase), ButtonBase.ClickEvent, new RoutedEventHandler((_, _) => Play(Sfx.Click)), true);
         EventManager.RegisterClassHandler(typeof(ButtonBase), UIElement.MouseEnterEvent, new MouseEventHandler((b, _) =>

@@ -42,13 +42,16 @@ public sealed record SongScene(SongPlace Place, int Arc = 0, EventKind? Room = n
 /// <summary>
 /// Plays the songs that are built into the game: the menu's, each arc's own while its floor is explored, and its fight songs in a fight.
 /// In a fight chance picks the first song, and at the end of each the next one of that arc follows without a gap (they are written for that: one speed, one key).
-/// Elsewhere a song goes round twice, then another one of the same place comes. Without songs (a build without the Sounds folder) it plays <see cref="Music"/>.
+/// Elsewhere a song goes round twice, then another one of the same place comes. A <see cref="SongChoice"/> of the player goes before the usual songs. Without songs (a build without the Sounds folder) it plays <see cref="Music"/>.
 /// </summary>
 public sealed class Jukebox
 {
     private const string Prefix = "song/";
     private readonly Assembly _from;
     private readonly string[] _songs;
+    private readonly string? _folder;
+    private SongChoice? _choice;            // the player's own; only the jukebox's own thread looks
+    private DateTime _choiceFrom;
     private readonly Mixer _mixer;
     private readonly Action _wake;
     private readonly Random _dice = new();          // only for the music: no duel ever looks here
@@ -58,14 +61,16 @@ public sealed class Jukebox
     private SongScene _scene = new(SongPlace.Menu);
     private Clip? _bossTune, _floorTune;
     private int _floor;
+    private bool _tunesKnown;
     private double _left;       // how long the song that plays still has; only the jukebox's own thread looks
 
     /// <param name="from">The program the songs are in.</param>
     /// <param name="wake">Tells the speaker that there is something to play.</param>
-    public Jukebox(Assembly from, Mixer mixer, Action wake)
+    /// <param name="folder">Where the player's own choice of songs is (<see cref="SongChoice.DefaultFolder"/>), null to look nowhere.</param>
+    public Jukebox(Assembly from, Mixer mixer, Action wake, string? folder = null)
     {
         ArgumentNullException.ThrowIfNull(from);
-        (_from, _mixer, _wake) = (from, mixer, wake);
+        (_from, _mixer, _wake, _folder) = (from, mixer, wake, folder);
         _songs = Songs(from);
         new Thread(Run) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Jukebox" }.Start();
     }
@@ -150,10 +155,11 @@ public sealed class Jukebox
             SongScene scene;
             lock (_lock) scene = _scene;
             bool sameSongs = played is not null && Kind(played) == Kind(scene);
+            if (NewChoice() && (song is null || !Fit(scene).Contains(song))) sameSongs = false;
             double seconds = _left;
             if (!sameSongs || _left <= 0)
             {
-                var fit = Fitting(_songs, scene);
+                var fit = Fit(scene);
                 var others = fit.Where(s => s != song).ToArray();
                 // The first of a menu when one gets there; else any but the last one.
                 string? next = others.Length == 0 ? fit.FirstOrDefault()
@@ -167,41 +173,63 @@ public sealed class Jukebox
                     (song, after, seen) = (next, null, Volatile.Read(ref begun));
                     seconds = loop.Length / 2.0 / Clip.Rate * 2;
                 }
-                else seconds = 120;
+                else
+                {
+                    if (next is null && song is not null) { _mixer.ChangeMusic(null); (song, after) = (null, null); }      // the player wants no music here
+                    seconds = 120;
+                }
                 played = scene;
             }
             if (scene.Place == SongPlace.Fight && song is not null)
             {
                 if (Volatile.Read(ref begun) is var now && now != seen) (song, after, seen) = (after ?? song, null, now);
-                if (after is null && Following(_songs, song) is { Count: > 0 } more && more[_dice.Next(more.Count)] is var pick && Load(pick) is { } coming)
+                if (after is null && (_choice?.Following(_songs, song, scene) ?? Following(_songs, song)) is { Count: > 0 } more && more[_dice.Next(more.Count)] is var pick && Load(pick) is { } coming)
                 {
                     after = pick;
                     _mixer.FollowMusic(coming, () => { Interlocked.Increment(ref begun); _asked.Set(); });
                 }
                 if (after is not null) seconds = 3600;       // the mixer says when the next one has begun
             }
-            if (AirOf(_songs, scene) is var wanted && wanted != air)
+            string? usual = AirOf(_songs, scene);
+            if ((_choice is null ? usual : _choice.AirOf(scene, usual)) is var wanted && wanted != air)
             {
                 _mixer.ChangeAir(wanted is null ? null : Load(wanted));
                 _wake();
                 air = wanted;
             }
-            if (_tunes.Count == 0) LoadTunes();
+            if (!_tunesKnown) LoadTunes();
             long from = Environment.TickCount64;
             _asked.WaitOne(TimeSpan.FromSeconds(Math.Max(0.1, seconds)));
             _left = seconds - (Environment.TickCount64 - from) / 1000.0;
         }
     }
 
+    private IReadOnlyList<string> Fit(SongScene scene) => _choice?.Fitting(_songs, scene) ?? Fitting(_songs, scene);
+
+    /// <summary>Looks whether the player pushed another choice of songs, and takes it.</summary>
+    private bool NewChoice()
+    {
+        if (_folder is null) return false;
+        DateTime from;
+        try { from = File.GetLastWriteTimeUtc(Path.Combine(_folder, SongChoice.FileName)); }        // a time long ago when there is no file
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        if (from == _choiceFrom) return false;
+        bool first = _choiceFrom == default;
+        (_choiceFrom, _choice, _tunesKnown) = (from, SongChoice.Load(_folder, _songs), false);
+        return !first || _choice is not null;
+    }
+
     private static (SongPlace, int, string?) Kind(SongScene s) => (s.Place, s.Arc, s.At);
 
     private void LoadTunes()
     {
-        Clip? Tune(string name) => _songs.Contains($"Shared/{name}.ogg") && Load($"Shared/{name}.ogg") is { } x
+        _tunesKnown = true;
+        Clip? Tune(string what, string name) => (_choice is null ? $"Shared/{name}.ogg" : _choice.Tune(what, $"Shared/{name}.ogg")) is { } song && Load(song) is { } x
             ? new Clip(Enumerable.Range(0, x.Length / 2).Select(i => x[2 * i] / 32768f).ToArray(), Enumerable.Range(0, x.Length / 2).Select(i => x[2 * i + 1] / 32768f).ToArray()) : null;
-        Clip? won = Tune("Duel won"), lost = Tune("Duel lost"), boss = Tune("Boss beaten"), floor = Tune("A new floor opens");
+        Clip? won = Tune("won", "Duel won"), lost = Tune("lost", "Duel lost"), boss = Tune("boss", "Boss beaten"), floor = Tune("floor", "A new floor opens");
         lock (_lock)
         {
+            _tunes.Clear();
             if (won is not null) _tunes[Sfx.Won] = won;
             if (lost is not null) _tunes[Sfx.Lost] = lost;
             (_bossTune, _floorTune) = (boss, floor);
@@ -212,6 +240,11 @@ public sealed class Jukebox
     {
         try
         {
+            if (_folder is not null && SongChoice.OwnFile(name) is { } own)
+            {
+                var bytes = File.ReadAllBytes(Path.Combine(_folder, own));
+                return own.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ? Vorbis.Decode(bytes) : SongChoice.Wave(bytes);
+            }
             string? full = _from.GetManifestResourceNames().FirstOrDefault(n => n.Replace('\\', '/') == Prefix + name);
             using var stream = full is null ? null : _from.GetManifestResourceStream(full);
             if (stream is null) return null;
@@ -219,6 +252,6 @@ public sealed class Jukebox
             stream.ReadExactly(file);
             return Vorbis.Decode(file);
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException) { return null; }      // a song that can not be read is left out
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return null; }      // a song that can not be read is left out
     }
 }

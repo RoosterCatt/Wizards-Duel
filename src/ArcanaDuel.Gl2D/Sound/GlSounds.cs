@@ -86,7 +86,7 @@ public static class GlSounds
         else return;        // no way to play here: silent
         _mixer.Volume = _volume;
         new Thread(() => SoundBook.MakeAll()) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making sounds" }.Start();
-        Jukebox = new Jukebox(typeof(GlSounds).Assembly, _mixer, () => _setMusicVolume(_musicVolume));
+        Jukebox = new Jukebox(typeof(GlSounds).Assembly, _mixer, () => _setMusicVolume(_musicVolume), SongChoice.DefaultFolder);
     }
 
     public static void Play(Sfx what, double gain = 1) => Play(new SoundCue(new SoundId(what), gain));
