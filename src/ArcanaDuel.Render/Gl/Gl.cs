@@ -36,6 +36,7 @@ internal static unsafe class Gl
     public const uint TEXTURE_2D = 0x0DE1;
     public const uint RGBA8 = 0x8058;
     public const uint RGBA = 0x1908;
+    public const uint BGRA = 0x80E1;
     public const uint TEXTURE_MIN_FILTER = 0x2801;
     public const uint TEXTURE_MAG_FILTER = 0x2800;
     public const uint TEXTURE_WRAP_S = 0x2802;

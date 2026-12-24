@@ -47,11 +47,12 @@ public static class CareerSpells
         return career;
     }
 
-    /// <summary>The cards the deck editor may use: every trained spell as often as the worn deck has room for it, in both piles together.</summary>
+    /// <summary>The cards the deck editor may use: every trained spell as often as the worn deck has room for it, in both piles together, and each found or bought card as often as it is owned.</summary>
     public static IReadOnlyDictionary<string, int> Pool(Career career, ContentPack pack, Deck deck)
     {
         var limits = RunGear.Limits(career.Wizard, pack);
-        var pool = new Dictionary<string, int>(Runs.DeckPool(career.Wizard, deck));
+        var pool = deck.Cards.Concat(deck.SideCards).GroupBy(c => c.SpellId).ToDictionary(g => g.Key, g => g.Sum(c => c.Copies));
+        foreach (var (id, copies) in career.Cards) pool[id] = Math.Max(pool.GetValueOrDefault(id), copies);
         foreach (var id in career.Trained)
             if (pack.AnySpell(id) is { } spell) pool[id] = Math.Max(pool.GetValueOrDefault(id), DeckRules.CopyLimit(deck, spell, limits) + limits.Treasure);
         return pool;

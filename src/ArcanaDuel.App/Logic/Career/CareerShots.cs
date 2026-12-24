@@ -19,6 +19,8 @@ internal static class CareerShots
         public override string? Travel(string place) { Mine = CareerRules.Enter(Mine, place); return null; }
         public override string? Fight(WalkSpot spot) => null;
         public override string? Bet(int gold, bool hard) => null;
+        public override string? Buy(MarketCard card) => null;
+        public override string? Sell(string spell) => null;
         public override void Change(Play.Careers.Career mine) => Mine = mine;
         public override void Keep() { }
     }
@@ -67,8 +69,8 @@ internal static class CareerShots
         }
         var friends = new[]
         {
-            new CareerFriend(1, "Ben", "storm", 22, "bathtub-bay", 1900, null, 0, false, false, false, Array.Empty<string>()), new CareerFriend(2, "Mira Stormscale", "life", 20, "bathtub-bay", 2420, null, 0, true, true, true, Array.Empty<string>()),
-            new CareerFriend(3, "Tom", "death", 24, "square", 500, null, 0, false, false, false, Array.Empty<string>()),
+            new CareerFriend(1, "Ben", "storm", 22, "bathtub-bay", 1900, CareerWalk.Road, false, false, false, Array.Empty<string>()), new CareerFriend(2, "Mira Stormscale", "life", 20, "bathtub-bay", 2420, 1720, true, true, true, Array.Empty<string>()),
+            new CareerFriend(3, "Tom", "death", 24, "square", 500, CareerWalk.Road, false, false, false, Array.Empty<string>()),
         };
         yield return ("career-island", World(Going(first, "toaster-peak", 1), CareerWalk.SpotX(0) + 160));
         yield return ("career-friends", World(Going(At("fire", 22, 2, pack), "bathtub-bay", 5), 2160, friends));
@@ -87,6 +89,10 @@ internal static class CareerShots
         yield return ("career-map-late", After(Using(At("storm", 131, 5, pack), SpotKind.Board), "Place_arc-4"));
         yield return ("career-trainer", Using(some, SpotKind.Trainer, "fire"));
         yield return ("career-trainer-other", Using(some, SpotKind.Trainer, "ice"));
+        var rich = some with { Wizard = some.Wizard with { Gold = 900 } };
+        foreach (string card in CareerSpells.Shelf(pack, "ice").Skip(4).Take(3).Select(s => s.Id)) rich = CareerMarket.Put(CareerMarket.Gain(rich, card), card, "Mira");
+        yield return ("career-market", Using(rich, SpotKind.Bazaar));
+        yield return ("career-market-sell", After(Using(rich, SpotKind.Bazaar), "MarketSell"));
         yield return ("career-library", After(Using(some, SpotKind.Library), "Shelf_star"));
         yield return ("career-bet", Using(some, SpotKind.Bets));
         yield return ("career-hidden", Using(Going(At("fire", 60, 2, pack), "arc-1", 11), SpotKind.Hidden));
@@ -157,6 +163,7 @@ internal sealed class NoBoard : Art.Look.IWideBoard
     public void Push(double x, double y, double scale = 1, double turn = 0, double strength = 1) { }
     public void Pop() { }
     public void Photo(Art.Picture picture, double x, double y, double w, double h, double strength = 1) { }
+    public void Moving(byte[] points, int wide, int high, double x, double y, double w, double h) { }
     public void Clip(double x, double y, double w, double h) { }
     private void Say(string text) { if (!ReferenceEquals(this, Only)) Said.Add(text); }
 }

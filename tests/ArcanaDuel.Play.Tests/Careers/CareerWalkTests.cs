@@ -60,23 +60,49 @@ public sealed class CareerWalkTests : IDisposable
 
     [Theory]
     [InlineData(3, -1), InlineData(6, 1), InlineData(9, -1)]
-    public void A_side_path_is_taken_with_its_own_key_its_guard_stands_before_the_chest(int branch, int key)
+    public void A_chest_stands_off_the_road_beside_its_guard_and_is_reached(int branch, int side)
     {
         var c = CareerRules.Enter(New(), "toaster-peak");
-        c = c.With("toaster-peak", c.StateOf("toaster-peak") with { Beaten = new[] { 0, 1, 2, 4, 5, 7, 8 } });
-        var w = new Walker(CareerWalk.SpotX(branch) + 40);
-        Assert.Null(Hold(w, c, 0, -key, 1));
-        Assert.Null(w.Branch);
-        var met = Hold(w, c, 0, key, 5);
-        Assert.Equal((SpotKind.Enemy, branch), (met!.Kind, met.Number));
-        Assert.Equal(branch, w.Branch);
-
+        var spots = CareerWalk.Spots("toaster-peak");
+        var guard = spots.First(s => s is { Kind: SpotKind.Enemy } && s.Number == branch);
+        Assert.Equal(side, Math.Sign(CareerWalk.Road - guard.Z));
+        Assert.True(Math.Abs(CareerWalk.Road - guard.Z) > CareerWalk.Touch, "the road past it is free");
         c = c.With("toaster-peak", c.StateOf("toaster-peak") with { Beaten = Enumerable.Range(0, 11).ToArray() });
-        Hold(w, c, 0, key, 5);
-        Assert.Equal(1, w.Depth, 3);
-        Assert.Equal((SpotKind.Chest, branch), (w.Near(c, c)!.Kind, w.Near(c, c)!.Number));
-        Hold(w, c, 0, -key, 5);
-        Assert.Null(w.Branch);
+        var w = new Walker();
+        var chest = spots.First(s => s is { Kind: SpotKind.Chest } && s.Number == branch);
+        w.GoTo(chest);
+        Assert.Same(chest, Hold(w, c, 0, 0, 20));
+        Assert.Same(chest, w.Near(c, c));
+    }
+
+    [Fact]
+    public void The_wizard_walks_freely_in_depth_and_round_an_enemy()
+    {
+        var c = CareerRules.Enter(New(), "toaster-peak");
+        var w = new Walker();
+        Assert.Null(Hold(w, c, 0, -1, 3));
+        Assert.Equal(CareerWalk.Far, w.Z, 3);
+        Assert.Null(Hold(w, c, 0, 1, 5));
+        Assert.Equal(CareerWalk.Near, w.Z, 3);
+        Hold(w, c, 1, 0, (CareerWalk.SpotX(0) + 170 - w.X) / CareerWalk.Speed);        // nearer than the enemy, past it
+        Assert.True(w.X > CareerWalk.SpotX(0) + 100);
+        // Straight against it one slides round, never through.
+        w.Put(CareerWalk.SpotX(0) - 400, CareerWalk.Road - 30);
+        var met = Hold(w, c, 1, 0, 2);
+        Assert.Equal(0, met!.Number);
+        for (int i = 0; i < 40; i++) { w.Step(.016, 1, 0, c, c); Assert.True(w.Away(met.X, met.Z) >= CareerWalk.Touch - .01); }
+        Assert.True(w.Z < CareerWalk.Road - 30);
+    }
+
+    [Fact]
+    public void The_ground_follows_the_eye_a_thing_twice_as_far_is_half_as_large()
+    {
+        Assert.Equal(812, CareerWalk.RowOf(CareerWalk.Road), 6);
+        Assert.Equal(1, CareerWalk.SizeAt(CareerWalk.Road));
+        Assert.Equal(.5, CareerWalk.SizeAt(2 * CareerWalk.Road));
+        Assert.Equal(700, CareerWalk.RowOf(CareerWalk.Far), 6);
+        Assert.Equal(1010, CareerWalk.RowOf(CareerWalk.Near), 6);
+        Assert.Equal(1234, CareerWalk.ZOf(CareerWalk.RowOf(1234)), 6);
     }
 
     [Fact]
@@ -102,9 +128,9 @@ public sealed class CareerWalkTests : IDisposable
     public void A_click_on_the_road_walks_there_and_stops_exactly()
     {
         var w = new Walker(520);
-        w.GoTo(1500, 800, New());
+        w.GoTo(1500, 1800);
         Assert.Null(Hold(w, New(), 0, 0, 5));
-        Assert.InRange(w.X, 1485, 1515);
+        Assert.Equal((1500, 1800), (w.X, w.Z));
         Assert.False(w.Walks);
     }
 
@@ -115,25 +141,10 @@ public sealed class CareerWalkTests : IDisposable
         {
             var spots = CareerWalk.Spots(place.Id);
             Assert.All(spots, s => Assert.InRange(s.X, CareerWalk.Left, CareerWalk.Right));
-            foreach (var (a, b) in spots.Zip(spots.Skip(1))) Assert.True(b.X - a.X >= 100 || a.Branch is not null, $"{place.Id}: {a.Kind} {a.Number} and {b.Kind} {b.Number}");
+            foreach (var (a, b) in spots.Zip(spots.Skip(1))) Assert.True(Math.Abs(b.X - a.X) >= 100, $"{place.Id}: {a.Kind} {a.Number} and {b.Kind} {b.Number}");
             int fights = spots.Count(s => s.Kind is SpotKind.Enemy or SpotKind.Boss);
             Assert.Equal(place.Kind switch { PlaceKind.Square => 0, PlaceKind.Arc => 1, _ => 12 }, fights);
         }
-    }
-
-    [Fact]
-    public void The_campfire_burns_before_the_dungeon_and_before_the_boss()
-    {
-        var c = CareerRules.Enter(New(), "toaster-peak");
-        Assert.Equal("Somebody still stands on the road.", CareerRules.WhyNotRest(c, 1, "toaster-peak"));
-        c = c.With("toaster-peak", c.StateOf("toaster-peak") with { Beaten = Enumerable.Range(0, 11).Except(CareerDuels.Branches).ToArray() });
-        Assert.Null(CareerRules.WhyNotRest(c, 1, "toaster-peak"));
-        c = c.With("toaster-peak", c.StateOf("toaster-peak") with { Rooms = 1 });
-        Assert.Equal("It burns again when the dungeon is cleared.", CareerRules.WhyNotRest(c, 1, "toaster-peak"));
-        c = c.With("toaster-peak", c.StateOf("toaster-peak") with { Rooms = 3 });
-        Assert.Null(CareerRules.WhyNotRest(c, 1, "toaster-peak"));
-        var hurt = c with { Wizard = c.Wizard with { Health = 3, Mana = 1 } };
-        Assert.Equal((RunGear.MaxHealth(c.Wizard), (int?)null), (CareerRules.Rest(hurt).Wizard.Health, CareerRules.Rest(hurt).Wizard.Mana));
     }
 
     [Fact]
@@ -164,7 +175,7 @@ public sealed class CareerWalkTests : IDisposable
         Assert.Equal(CareerWords.HeldElsewhere, SoloCareer.Open(store, "Sam", 2, Pack).WhyNot);
         game.Dispose();
         var (again, _) = SoloCareer.Open(store, "Sam", 2, Pack);
-        Assert.Equal(saved.X, again!.Walker.X, 3);
+        Assert.Equal((saved.X, saved.Z), (again!.Walker.X, again.Walker.Z));
 
         met = null;
         for (int i = 0; i < 400 && met is null; i++) met = again.Step(.016, 1, 0);

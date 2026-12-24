@@ -11,8 +11,6 @@ public static class CareerFoes
 {
     /// <summary>How many of the nearest creatures of a school one is picked from.</summary>
     public const int Near = 4;
-    /// <summary>The chance that an enemy of a school island is of another school.</summary>
-    public const double StrangerChance = 0.25;
 
     private static IEnumerable<CharacterDef> Of(ContentPack pack, RoguelikeKind kind) =>
         pack.Characters.Where(c => c.Roguelike?.Kind == kind && c.Build.Deck is not null && !RunEnemies.IsBossSeat(c.Id));

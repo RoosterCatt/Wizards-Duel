@@ -9,7 +9,7 @@ public static class CareerWords
 {
     public const string Title = "Career", Lead = "One wizard that grows from level 1 to 180. Walk the islands, beat their bosses, clear five arcs. Alone or with up to three friends.";
     public const string EmptySlot = "Empty", NewWizard = "Choose a school", DeleteQuestion = "Delete this wizard? It is gone for good.";
-    public const string WalkHelp = "Walk with the arrow keys or A and D, or click where you want to go. Up and down take the side paths. Enter uses what is near.";
+    public const string WalkHelp = "Walk with the arrow keys or W, A, S and D, or click where you want to go. Enter uses what is near.";
     public const string HeldElsewhere = "This wizard is being played in another window.", NotSaved = "Your career could not be saved. You can go on, but a quit now may lose the last steps.";
     public const string FromCopy = "The save of this wizard was damaged. The copy from just before it was opened instead.";
     public const string LostWords = "You wake up in Inkwell Square, well again. You keep your level, gold and items.";
@@ -22,6 +22,8 @@ public static class CareerWords
     public const string LevelLead = "An island gets its level when somebody first goes there, and keeps it:";
     public static string GuestLead(string host) => $"You are in {host}'s world. XP, gold and items are yours. A place counts at home when it is open in your own world. Stand close together and you fight together.";
     public static string Goes(Career career) => $"Your level {career.Level} {career.School} wizard goes to a friend's world.";
+
+    public const string CardGone = "Somebody was faster: this card is sold.";
 
     public const string HostOnly = "Only the wizard whose world this is can do that.";
 
@@ -71,7 +73,7 @@ public static class CareerWords
     }
 
     /// <summary>What the thing near the wizard offers, for the line at the bottom. null = nothing to say.</summary>
-    public static string? Offer(Career world, Career mine, WalkSpot spot, FightSeatInfo? lead)
+    public static string? Offer(Career world, Career mine, WalkSpot spot, FightSeatInfo? lead, CareerNumbers numbers)
     {
         string place = world.At;
         int stretch = CareerMap.For(place).Stretch;
@@ -81,8 +83,8 @@ public static class CareerWords
                 return $"Fight {lead?.Name ?? "them"}, level {CareerDuels.LevelOf(world, place, CareerFightKind.Path, spot.Number)}";
             case SpotKind.Chest:
                 return CareerRules.WhyNotChest(mine, world, place, spot.Number) ?? "Open the chest";
-            case SpotKind.Camp:
-                return CareerRules.WhyNotRest(world, mine.Level, place) ?? (IsWell(mine) ? "You are well. Nothing to rest from." : "Rest: health and mana are full again");
+            case SpotKind.Totem:
+                return CareerRules.WhyNotTotem(mine, place, spot.Number, numbers) ?? $"Rest: {Full(mine)} again. {TotemUses(CareerRules.TotemLeft(mine, place, spot.Number, numbers))} left for you";
             case SpotKind.Door:
             {
                 if (world.StateOf(place).Rooms >= CareerLevels.DungeonRooms) return "The dungeon is cleared";
@@ -103,10 +105,17 @@ public static class CareerWords
         }
     }
 
-    public static bool IsWell(Career mine) => mine.Wizard.Health >= RunGear.MaxHealth(mine.Wizard) && mine.Wizard.Mana is null;
+    public static string Full(Career mine) => mine.Wizard.ManaOff ? "health is full" : "health and mana are full";
+    public static string TotemUses(int left) => left == 1 ? "1 use" : $"{left} uses";
+    /// <summary>What is said after a totem was used.</summary>
+    public static string TotemUsed(Career mine, int left) => $"{char.ToUpperInvariant(Full(mine)[0])}{Full(mine)[1..]}. {(left == 0 ? "That was your last use of this totem." : $"{TotemUses(left)} left here for you.")}";
+    public static string WispCaught(bool mana, CareerNumbers numbers) => mana ? $"A blue wisp: {numbers.WispPercent}% mana." : $"A red wisp: {numbers.WispPercent}% health.";
+
+    public const string MarketLead = "New cards after every trip, and what others sold here. A bought card goes into your deck without a spell point.";
+    public const string MarketSellLead = "Cards you found or bought. You get the small price, and the card lies here for others at the full one.";
 
     /// <summary>What a finished fight gave, line by line.</summary>
-    public static IReadOnlyList<string> Result(CareerResult r, CareerFight fight)
+    public static IReadOnlyList<string> Result(CareerResult r, CareerFight fight, ContentPack pack)
     {
         if (fight.Kind == CareerFightKind.Bet) return new[] { r.Won ? $"You won the bet: {r.Gold} gold." : r.Gold == 0 ? "You lost the bet." : $"You lost the bet: {-r.Gold} gold." };
         if (!r.Won) return new[] { LostWords };
@@ -114,6 +123,7 @@ public static class CareerWords
         if (r.Levels.Count > 0) lines.Add($"You are level {r.Levels[^1]} now.");
         int points = r.Levels.Count(l => l % CareerSpells.LevelsPerPoint == 0);
         if (points > 0) lines.Add($"You got {Points(points)}.");
+        if (r.Card is { } card && r.Career.Cards.ContainsKey(card)) lines.Add($"You found a spell card: {pack.AnySpell(card)?.Name}. Put it in your deck or sell it in the bazaar.");
         if (r.Cleared)
         {
             var place = CareerMap.For(fight.Place);

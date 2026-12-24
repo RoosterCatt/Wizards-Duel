@@ -31,6 +31,7 @@ public sealed class GuestCareer : SlotCareer
     private NetMessage.CareerWalks? _told;
     private NetMessage.CareerDone? _owes;       // a fight that ended while the line was lost
     private long _toldAt, _askedAt;
+    private MarketCard? _buys;                  // the host has been asked for it
     private int _fightId;
     private bool _closed;
     private string? _closing;                   // the world is gone; a fight the wizard is alone in is still fought to its end
@@ -43,6 +44,7 @@ public sealed class GuestCareer : SlotCareer
         (_worldPack, _pools, _address, _port, _dress) = (worldPack, pools, host, port, dress);
         (_id, _secret, _host, _world, _at) = (entry.Welcome.You, entry.Welcome.Secret, entry.Welcome.Host, entry.Welcome.World, entry.Welcome.At);
         Mine = CareerRules.ToSquare(Mine);
+        Walker = new Walker { Totems = Numbers.Totems };       // the host's numbers
         Walker.Put(520);
         Use(entry);
         Change(Mine);
@@ -162,7 +164,7 @@ public sealed class GuestCareer : SlotCareer
         get
         {
             var state = _world.StateOf(_at);
-            return (_world with { At = _at, X = 0 }).With(_at, state with { Seen = Math.Max(state.Seen, _seen.GetValueOrDefault(_at)) });
+            return (_world with { At = _at, X = 0, Z = 0 }).With(_at, state with { Seen = Math.Max(state.Seen, _seen.GetValueOrDefault(_at)) });
         }
     }
     public override bool OwnsWorld => false;
@@ -199,6 +201,7 @@ public sealed class GuestCareer : SlotCareer
 
     private void Begins(Peer line, NetMessage.CareerStart start)
     {
+        if (_owes?.Duel == start.Duel) return;           // over here already; the host hears how it ended in a moment
         try
         {
             var duel = new NetDuel(_worldPack, start.Duel, start.Fight.Duel.Plan, start.You, line.Send, inStep: true, past: start.Past, isReturn: start.Past is not null);
@@ -223,7 +226,7 @@ public sealed class GuestCareer : SlotCareer
         while (!_closed && _came.TryDequeue(out var work)) work();
         if (_closing is { } why && (!InFight || HasOthers)) Close(why);
         if (_closed || _line is not { } line || Stopwatch.GetElapsedTime(_toldAt) < CareerNet.WalkEvery) return;
-        var now = new NetMessage.CareerWalks(Math.Round(Walker.X), Walker.Branch, Math.Round(Walker.Depth, 2), Walker.LooksLeft, Walker.Walks, Busy || InFight);
+        var now = new NetMessage.CareerWalks(Math.Round(Walker.X), Math.Round(Walker.Z), Walker.LooksLeft, Walker.Walks, Busy || InFight);
         if (now == _told) return;
         (_told, _toldAt) = (now, Stopwatch.GetTimestamp());
         line.Send(now);
@@ -245,6 +248,12 @@ public sealed class GuestCareer : SlotCareer
                 Trouble = no.Why;
                 if (no.At != _at && CareerMap.Knows(no.At)) Put(no.At);
                 break;
+            case NetMessage.CareerBought got when _buys is { } card && card.Id == got.Card:
+                _buys = null;
+                if (!got.There) { Trouble = CareerWords.CardGone; break; }
+                _world = CareerMarket.Take(_world, card.Id);
+                Change(CareerMarket.Pay(Mine, card.Spell, CareerMarket.BuyPrice(Mine, Pack, Pack.AnySpell(card.Spell)!)));
+                break;
             case NetMessage.CareerSettled done when Fighting is { } fight && done.Duel == _fightId:
                 var result = Finish(fight, done.Won, null, null);
                 Settled?.Invoke(result, fight);
@@ -257,7 +266,7 @@ public sealed class GuestCareer : SlotCareer
     private void LineLost()
     {
         _line = null;
-        (_told, _askedAt) = (null, 0);
+        (_told, _askedAt, _buys) = (null, 0, null);
         _people = Array.Empty<CareerFriend>();
         Trouble = $"The line to {_host} was lost. Trying to come back.";
         if (HasOthers) { _duel = null; FightBroken?.Invoke(); }
@@ -296,7 +305,7 @@ public sealed class GuestCareer : SlotCareer
         Trouble = $"You are back in {_host}'s world.";
         Use(entry);
         _line!.Send(new NetMessage.CareerMine(Mine.Wizard));
-        if (_owes is { } owed) { _line.Send(owed); _owes = null; }
+        if (_owes is { } owed) _line.Send(owed);
     }
 
     private void Close(string why)
@@ -316,7 +325,7 @@ public sealed class GuestCareer : SlotCareer
 
     public override void Keep()
     {
-        Mine = Mine with { At = CareerMap.Square, X = 0 };         // alone it goes on in its own square
+        Mine = Mine with { At = CareerMap.Square, X = 0, Z = 0 };         // alone it goes on in its own square
         Save();
     }
 
@@ -328,9 +337,8 @@ public sealed class GuestCareer : SlotCareer
 
     public override WalkSpot? Step(double seconds, int right, int down)
     {
-        var world = World;
-        var met = Walker.Step(seconds, right, down, world, Mine);
-        _seen[_at] = Walker.Seen(world).StateOf(_at).Seen;
+        var met = base.Step(seconds, right, down);
+        _seen[_at] = Walker.Seen(World).StateOf(_at).Seen;
         return met;
     }
 
@@ -347,6 +355,25 @@ public sealed class GuestCareer : SlotCareer
         return null;
     }
 
+    public override string? Buy(MarketCard card)
+    {
+        if (_line is not { } line) return NoLine;
+        if (_buys is not null) return "One at a time.";
+        if (CareerMarket.WhyNotPay(Mine, CareerMarket.BuyPrice(Mine, Pack, Pack.AnySpell(card.Spell)!)) is { } why) return why;
+        _buys = card;
+        line.Send(new NetMessage.CareerBuys(card.Id));
+        return null;
+    }
+
+    public override string? Sell(string spell)
+    {
+        if (_line is not { } line) return NoLine;
+        if (CareerMarket.WhyNotSell(Mine, spell, Pack) is { } why) return why;
+        Change(CareerMarket.Sell(Mine, spell, Pack));
+        line.Send(new NetMessage.CareerSells(spell));
+        return null;
+    }
+
     public override string? Fight(WalkSpot spot)
     {
         if (InFight) return "";
@@ -356,7 +383,7 @@ public sealed class GuestCareer : SlotCareer
         if (Runs.DeckIsEmpty(Mine.Wizard, Pack)) return Runs.EmptyDeckWhy;
         if (_askedAt != 0 && Stopwatch.GetElapsedTime(_askedAt) < TimeSpan.FromSeconds(3)) return null;      // the host has not answered yet
         _askedAt = Stopwatch.GetTimestamp();
-        line.Send(new NetMessage.CareerWalks(Math.Round(Walker.X), Walker.Branch, Math.Round(Walker.Depth, 2), Walker.LooksLeft, false, Busy));
+        line.Send(new NetMessage.CareerWalks(Math.Round(Walker.X), Math.Round(Walker.Z), Walker.LooksLeft, false, Busy));
         line.Send(new NetMessage.CareerTouch(kind, number));
         return null;
     }
@@ -367,7 +394,8 @@ public sealed class GuestCareer : SlotCareer
         if (fight.Kind != CareerFightKind.Bet)
         {
             var done = new NetMessage.CareerDone(_fightId, won, counts);
-            if (_line is { } line) line.Send(done); else _owes = done;
+            _owes = done;               // told again after a lost line: it may have died with this message in it
+            _line?.Send(done);
         }
         return Finish(fight, won, healthLeft, manaLeft);
     }
@@ -377,7 +405,7 @@ public sealed class GuestCareer : SlotCareer
         (Fighting, _duel) = (null, null);
         bool bet = fight.Kind == CareerFightKind.Bet;
         if (won && !bet) _world = CareerRules.Beat(_world, fight);        // the host says the same in a moment
-        var result = CareerRules.After(Mine, fight, won, health, mana, Pack);
+        var result = CareerRules.After(Mine, fight, won, health, mana, Pack, Numbers);
         if (bet || !won) { Put(CareerMap.Square); Walker.Put(Home(fight)); }
         Change(result.Career);
         return result with { Career = Mine };

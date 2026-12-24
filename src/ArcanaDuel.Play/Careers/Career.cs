@@ -29,6 +29,15 @@ public sealed record Career(int Version, Guid Id, Run Wizard, string At, IReadOn
     public IReadOnlyList<int> Found { get; init; } = Array.Empty<int>();
     /// <summary>Where the wizard stood last in its place, for coming back.</summary>
     public double X { get; init; }
+    public double Z { get; init; }
+    /// <summary>How often each totem ("place/number") was used since the wizard was in Inkwell Square.</summary>
+    public IReadOnlyDictionary<string, int> Totems { get; init; } = new Dictionary<string, int>();
+    /// <summary>What was bought from the bazaar's own cards since the last trip (<see cref="CareerMarket"/>).</summary>
+    public IReadOnlyList<int> Bought { get; init; } = Array.Empty<int>();
+    /// <summary>The cards that were sold in this world's bazaar and wait for a buyer.</summary>
+    public IReadOnlyList<MarketCard> Market { get; init; } = Array.Empty<MarketCard>();
+    /// <summary>Spell cards that were found or bought, one by one: they go into the deck without being learned, and can be sold.</summary>
+    public IReadOnlyDictionary<string, int> Cards { get; init; } = new Dictionary<string, int>();
 
     public string School => Wizard.School;
     public int Level => Wizard.Level;

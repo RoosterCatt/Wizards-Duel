@@ -20,100 +20,147 @@ internal sealed class WalkLook
 
     public const double WizardSize = 1.5, FoeSize = 2.15, BossSize = 3.1;
 
-    /// <summary>The left edge of what is on the screen, in the picture's units, and how large a unit is.</summary>
-    public double Left { get; private set; }
+    /// <summary>The place along the road the screen looks at, how large a unit is, and how far everything is moved up for it.</summary>
+    public double Camera { get; private set; }
     public double Zoom { get; private set; } = 1;
+    private double _half, _down, _closer = 1;
     private string _at = "";
+    private byte[] _floor = Array.Empty<byte>();
+    private (WalkSpot Spot, double At)? _rested;
 
-    /// <summary>Keeps the wizard a little left of the middle; the picture never ends inside the screen.</summary>
-    public void Follow(CareerKit kit, string place, double x, bool looksLeft, double seconds)
+    /// <summary>Keeps the wizard near the middle, and goes a little nearer when it does.</summary>
+    public void Follow(CareerKit kit, string place, Walker me, double seconds)
     {
-        Zoom = kit.H / CareerWalk.High;
-        double wide = kit.W / Zoom, goal = Math.Clamp(x - wide * (looksLeft ? .58 : .42), 0, Math.Max(0, CareerWalk.Wide - wide));
-        Left = _at != place ? goal : Left + (goal - Left) * Math.Min(1, seconds * 3.5);
+        double goal = Math.Clamp(me.X + (me.LooksLeft ? -120 : 120), 830, CareerWalk.Right - 700), near = 1 + .1 * (CareerWalk.Far - me.Z) / (CareerWalk.Far - CareerWalk.Near);
+        bool jump = _at != place;
+        Camera = jump ? goal : Camera + (goal - Camera) * Math.Min(1, seconds * 3.4);
+        _closer = jump ? near : _closer + (near - _closer) * Math.Min(1, seconds * 2.5);
         _at = place;
+        Fit(kit);
     }
 
-    public double ToX(double screen) => Left + screen / Zoom;
+    private void Fit(CareerKit kit)
+    {
+        double whole = kit.H / CareerWalk.High;
+        (Zoom, _half, _down) = (whole * _closer, kit.W / 2, whole * 860 * (1 - _closer));
+    }
+
+    /// <summary>The ground under a point of the screen, on the part one can walk on.</summary>
+    public (double X, double Z) Ground(double x, double y)
+    {
+        double z = Math.Clamp(CareerWalk.ZOf((y - _down) / Zoom), CareerWalk.Near, CareerWalk.Far);
+        return (Camera + (x - _half) / Zoom / CareerWalk.SizeAt(z), z);
+    }
+
+    /// <summary>Where something is, from the middle of the screen, before <see cref="Zoom"/>.</summary>
+    private double XOf(double x, double z) => (x - Camera) * CareerWalk.SizeAt(z);
+
+    /// <summary>A totem was used: it shines for a moment.</summary>
+    public void Rested(WalkSpot spot) => _rested = (spot, -1);
 
     /// <summary>Draws the place. <paramref name="use"/> is called with a thing that is clicked.</summary>
     public void Paint(CareerKit kit, CareerGame game, WalkSpot? near, Action<WalkSpot> use)
     {
+        Fit(kit);
         var on = kit.On;
-        string picture = PictureOf(game.World.At);
-        double seen = game.Place.Kind == PlaceKind.Square || game.World.IsCleared(game.World.At) ? CareerWalk.Wide : game.World.StateOf(game.World.At).Seen;
+        var me = game.Walker;
+        double seen = game.Place.Kind == PlaceKind.Square || game.World.IsCleared(game.World.At) ? CareerWalk.Wide * 2 : game.World.StateOf(game.World.At).Seen, half = kit.W / Zoom / 2;
+        if (_rested is { At: < 0 } r) _rested = (r.Spot, kit.Time);
         on.Clip(0, 0, kit.W, kit.H);
-        on.Push(-Left * Zoom, 0, Zoom);
-        Ground(on, picture, seen, kit.W / Zoom);
+        on.Push(_half, _down, Zoom);
+        var things = new List<(double Z, Action Draw)>();
+        Place(kit, WalkScene.Of(PictureOf(game.World.At)), seen, half, me, things);
 
-        var things = new List<(double Y, Action Draw)>();
-        foreach (var spot in CareerWalk.Spots(game.World.At).Where(s => CareerWalk.IsThere(game.World, game.Mine, s) && s.X > Left - 300 && s.X < Left + kit.W / Zoom + 300))
+        // Somebody or something that stands on the ground: drawn with its feet at 0 0, a unit there as large as it is at that distance.
+        void Stand(double x, double z, Action draw)
         {
-            things.Add((spot.Y, () => Thing(kit, game, spot, ReferenceEquals(spot, near), spot.X > seen)));
+            double sx = XOf(x, z);
+            if (Math.Abs(sx) > half + 420) return;
+            things.Add((z, () => { on.Push(sx, CareerWalk.RowOf(z), CareerWalk.SizeAt(z)); draw(); on.Pop(); }));
+        }
+        foreach (var spot in game.Spots.Where(s => CareerWalk.IsThere(game.World, game.Mine, s)))
+        {
+            Stand(spot.X, spot.Z, () => Thing(kit, game, spot, ReferenceEquals(spot, near), spot.X > seen));
             var (w, h) = SizeOf(spot);
-            kit.Spot($"Spot_{spot.Kind}_{spot.Number}", (spot.X - w / 2 - Left) * Zoom, (spot.Y - h - 6) * Zoom, w * Zoom, (h + 26) * Zoom, () => use(spot));
+            double k = CareerWalk.SizeAt(spot.Z) * Zoom, sx = _half + XOf(spot.X, spot.Z) * Zoom, sy = _down + spot.Y * Zoom;
+            if (sx > -w * k && sx < kit.W + w * k) kit.Spot($"Spot_{spot.Kind}_{spot.Number}", sx - w / 2 * k, sy - (h + 6) * k, w * k, (h + 26) * k, () => use(spot));
         }
         foreach (var friend in game.Friends.Where(f => f.At == game.World.At))
-        {
-            var (y, scale) = CareerWalk.At(friend.Branch, friend.Depth);
-            things.Add((y - .5, () =>
+            Stand(friend.X, friend.Z, () =>
             {
-                Walking(kit, friend.School, string.Join('|', friend.Wearing), friend.X, y, scale, friend.LooksLeft, friend.Walks, friend.X, friend.InFight);
-                Name(kit, friend.Name, friend.InFight ? "in a fight" : $"Level {friend.Level}", friend.X, y - 262 * scale, "#ffffff");
-            }));
-        }
-        var me = game.Walker;
-        things.Add((me.Y, () =>
+                Walking(kit, friend.School, string.Join('|', friend.Wearing), friend.LooksLeft, friend.Walks, friend.X + friend.Z, friend.InFight);
+                Name(kit, friend.Name, friend.InFight ? "in a fight" : $"Level {friend.Level}", 0, -262, "#ffffff");
+            });
+        foreach (var wisp in game.Wisps.All.Where(w => w.Shown > 0))
+            Stand(wisp.X, wisp.Z, () =>
+            {
+                double up = 40 + Math.Sin(wisp.Time * 2.3) * 12;
+                kit.Shadow(0, 0, 25, 7);
+                on.Glow(0, -up - 45, 130, 130, wisp.IsMana ? "#5ab4ff" : "#ff7080", .55 * wisp.Shown);
+                on.Push(0, -up, 1, Math.Sin(wisp.Time * 1.7) * 7, wisp.Shown);
+                on.Piece(wisp.IsMana ? "rogue.wisp.mana" : "rogue.wisp.health", Palette.SchoolColour(wisp.IsMana ? "ice" : "fire"), -60 * 1.2, -80 * 1.2, 1.2);
+                on.Pop();
+            });
+        Stand(me.X, me.Z - .5, () =>
         {
-            on.Shape(PaperLook.Dashes(me.X, me.Y + 2, 62 * me.Scale, 17 * me.Scale, 12), null, "#fff48a", 5);
-            Walking(kit, game.Mine.School, CareerKit.Wearing(game.Mine.Wizard, game.Pack), me.X, me.Y, me.Scale, me.LooksLeft, me.Walks, me.Way, false);
-        }));
-        foreach (var (_, draw) in things.OrderBy(t => t.Y)) draw();
+            on.Shape(PaperLook.Dashes(0, 2, 62, 17, 12), null, "#fff48a", 5);
+            Walking(kit, game.Mine.School, CareerKit.Wearing(game.Mine.Wizard, game.Pack), me.LooksLeft, me.Walks, me.Way, false);
+        });
+        foreach (var (_, draw) in things.OrderByDescending(t => t.Z)) draw();
         on.Pop();
         on.Pop();
     }
 
-    /// <summary>The picture: in colour as far as somebody walked, in pencil from there, with a soft edge between.</summary>
-    private void Ground(IWideBoard on, string picture, double seen, double wide)
+    /// <summary>Sky, hills and floor, at once; what stands on the floor goes among the <paramref name="things"/>. In pencil from <paramref name="seen"/> on.</summary>
+    private void Place(CareerKit kit, WalkScene? scene, double seen, double half, Walker me, List<(double Z, Action Draw)> things)
     {
-        const double edge = 360;
-        const int steps = 12;
-        for (int i = 0; i < WalkPictures.Tiles; i++)
+        var on = kit.On;
+        if (scene is null) { on.Shape(FormattableString.Invariant($"M{-half - 2:0} -200 H{half + 2:0} V1100 H{-half - 2:0} Z"), "#e9ddc0"); return; }
+        double wide = 2 * half + 260, sky = 1 - Math.Min(1, seen / CareerWalk.Wide) * .85;      // the sky gets its colours little by little
+        void Sky(Picture p, double strength) => on.Photo(p, -wide / 2 - (Camera - CareerWalk.Wide / 2) * .025, -20, wide, 470, strength);
+        if (seen < CareerWalk.Wide) { Sky(scene.SkyPencil, 1); Sky(scene.Sky, 1 - sky); }
+        else Sky(scene.Sky, 1);
+
+        void Put(WalkStand s, double sx, double strength)
         {
-            double x = i * WalkPictures.TileWide, right = x + WalkPictures.TileWide;
-            if (right < Left || x > Left + wide) continue;
-            bool grey = right > seen - edge, coloured = x < seen;
-            if (grey)
-            {
-                if (WalkPictures.Of(picture, i, pencil: true) is { } drawing) on.Photo(drawing, x, 0, WalkPictures.TileWide + .6, WalkPictures.TileHigh);
-                else on.Shape(FormattableString.Invariant($"M{x} 0 h{WalkPictures.TileWide} v{WalkPictures.TileHigh} h-{WalkPictures.TileWide} Z"), "#e9ddc0");
-            }
-            if (!coloured || WalkPictures.Of(picture, i, pencil: false) is not { } photo) continue;
-            if (!grey) { on.Photo(photo, x, 0, WalkPictures.TileWide + .6, WalkPictures.TileHigh); continue; }
-            void Slice(double from, double to, double strength)
-            {
-                (from, to) = (Math.Max(from, Math.Max(x, Left)), Math.Min(to, Math.Min(right, Left + wide)));
-                if (to <= from) return;
-                on.Clip(from, 0, to - from, WalkPictures.TileHigh);
-                on.Photo(photo, x, 0, WalkPictures.TileWide + .6, WalkPictures.TileHigh, strength);
-                on.Pop();
-            }
-            Slice(x, seen - edge, 1);
-            for (int s = 0; s < steps; s++) Slice(seen - edge + s * edge / steps, seen - edge + (s + 1) * edge / steps, 1 - (s + 1.0) / (steps + 1));
+            double k = CareerWalk.SizeAt(s.Z), q = k * s.Scale / s.Thing.Points, y = CareerWalk.Horizon + (CareerWalk.RoadRow - CareerWalk.Horizon - s.Up) * k;
+            double colour = Math.Clamp((seen - s.X) / WalkScene.Edge, 0, 1);
+            on.Push(sx, y, q, s.Turn, strength);
+            if (colour < 1) on.Photo(s.Thing.Pencil, -s.Thing.FootX, -s.Thing.FootY, s.Thing.Pencil.Width, s.Thing.Pencil.Height);
+            if (colour > 0) on.Photo(s.Thing.Colour, -s.Thing.FootX, -s.Thing.FootY, s.Thing.Colour.Width, s.Thing.Colour.Height, colour);
+            on.Pop();
         }
+        foreach (var s in scene.Stands)
+        {
+            double sx = XOf(s.X, s.Z), size = s.Thing.Colour.Width * CareerWalk.SizeAt(s.Z) * s.Scale / s.Thing.Points;
+            if (Math.Abs(sx) - size > half) continue;
+            if (s.Kind is 's' or 'h') { Put(s, sx, 1); continue; }
+            things.Add((s.Z, () =>
+            {
+                double row = CareerWalk.RowOf(s.Z);
+                if (s.Up == 0) kit.Shadow(sx + size * .06, row, size * .36, size * .07);
+                if (s.Kind == 'l' && s.X < seen) on.Glow(sx, row - size * 1.6, size * 2.6, size * 2.6, "#ffb446", .5);
+                bool hides = s.Z < me.Z && Math.Abs(sx - XOf(me.X, me.Z)) < size / 2 + 60;
+                Put(s, sx, hides ? .45 : 1);
+            }));
+        }
+        int points = (int)Math.Ceiling(2 * half) + 2;
+        if (_floor.Length != points * WalkScene.FloorHigh * 4) _floor = new byte[points * WalkScene.FloorHigh * 4];
+        scene.Floor(_floor, points, Camera, seen, row => (row - CareerWalk.Horizon) / (CareerWalk.RoadRow - CareerWalk.Horizon));
+        on.Moving(_floor, points, WalkScene.FloorHigh, -points / 2.0, WalkScene.FloorTop, points, WalkScene.FloorHigh);
     }
 
     /// <summary>How much of the screen a thing takes, for clicking on it.</summary>
     private static (double W, double H) SizeOf(WalkSpot s) => s.Kind switch
     {
         SpotKind.Enemy => (230 * s.Scale, 210 * s.Scale), SpotKind.Boss => (330, 330), SpotKind.Trainer => (190, 270), SpotKind.Door => (260, 360), SpotKind.Chest => (150 * s.Scale, 120 * s.Scale),
-        SpotKind.Camp => (190, 150), SpotKind.Hidden => (120, 170), SpotKind.Exit => (190, 260), _ => (320, 380),
+        SpotKind.Totem => (200, 280), SpotKind.Hidden => (120, 170), SpotKind.Exit => (190, 260), _ => (320, 380),
     };
 
-    private static void Walking(CareerKit kit, string school, string wear, double x, double y, double scale, bool left, bool walks, double way, bool dim)
+    private static void Walking(CareerKit kit, string school, string wear, bool left, bool walks, double way, bool dim)
     {
-        double step = way / 34, hop = walks ? Math.Abs(Math.Sin(step)) * 9 * scale : Math.Sin(kit.Time * 2.2) * 1.4, turn = walks ? Math.Sin(step) * 2.6 : 0;
-        kit.Wizard(school, wear, x, y, WizardSize * scale, left, hop, turn, dim);
+        double step = way / 34, hop = walks ? Math.Abs(Math.Sin(step)) * 9 : Math.Sin(kit.Time * 2.2) * 1.4, turn = walks ? Math.Sin(step) * 2.6 : 0;
+        kit.Wizard(school, wear, 0, 0, WizardSize, left, hop, turn, dim);
     }
 
     /// <summary>A name with a line under it, on a dark slip so it can be read over any picture.</summary>
@@ -125,58 +172,60 @@ internal sealed class WalkLook
         if (note.Length > 0) kit.Line(note, x, y - 9, 18, noteColour ?? edge ?? "#ffe9b0", .5);
     }
 
-    private static void Thing(CareerKit kit, CareerGame game, WalkSpot spot, bool near, bool unseen)
+    private void Thing(CareerKit kit, CareerGame game, WalkSpot spot, bool near, bool unseen)
     {
         var (world, mine, place) = (game.World, game.Mine, game.Place);
-        double t = kit.Time + spot.X * .01;
+        double t = kit.Time + spot.X;
         switch (spot.Kind)
         {
             case SpotKind.Enemy or SpotKind.Boss when game.LeadOf(spot) is { } who:
             {
                 bool boss = spot.Kind == SpotKind.Boss, waits = boss && world.StateOf(place.Id).Rooms < CareerLevels.DungeonRooms, below = !boss && !CareerWalk.Blocks(world, mine, spot);
                 double size = (boss ? BossSize : who.Elite ? FoeSize * 1.15 : FoeSize) * spot.Scale, hop = Math.Abs(Math.Sin(t * 1.7)) * 7 * spot.Scale;
-                if (who.Elite) kit.On.Glow(spot.X, spot.Y - 80, 190, 130, "#ffd021", .7);
+                if (who.Elite) kit.On.Glow(0, -80, 190, 130, "#ffd021", .7);
                 string drawing = CareerKit.DrawingOf(who);
-                if (drawing.StartsWith("wizard.", StringComparison.Ordinal)) kit.Wizard(who.School, "", spot.X, spot.Y, WizardSize * spot.Scale, left: true, hop: hop);
-                else kit.Creature(drawing, who.School, spot.X, spot.Y, size, hop: hop, turn: Math.Sin(t * 1.7) * 1.5, dim: unseen || waits, lighter: below ? .35 : 0);
-                double top = spot.Y - (boss ? 250 : 184) * spot.Scale;
+                if (drawing.StartsWith("wizard.", StringComparison.Ordinal)) kit.Wizard(who.School, "", 0, 0, WizardSize * spot.Scale, left: true, hop: hop);
+                else kit.Creature(drawing, who.School, 0, 0, size, hop: hop, turn: Math.Sin(t * 1.7) * 1.5, dim: unseen || waits, lighter: below ? .35 : 0);
+                double top = -(boss ? 250 : 184) * spot.Scale;
                 string edge = below ? "#b8b0a8" : who.Elite || boss ? "#ffd021" : who.Level > mine.Level + 4 ? "#ff6a4a" : "#ffffff40";
-                if (near || boss || Math.Abs(game.Walker.X - spot.X) < 620) Name(kit, who.Name ?? $"{Palette.SchoolName(who.School)} wizard", $"{(boss ? "Boss, l" : who.Elite ? "Elite, l" : "L")}evel {who.Level}", spot.X, top, "#ffffff", edge, edge == "#ffffff40" ? "#ffe9b0" : null);
+                if (near || boss || Math.Abs(game.Walker.X - spot.X) < 620) Name(kit, who.Name ?? $"{Palette.SchoolName(who.School)} wizard", $"{(boss ? "Boss, l" : who.Elite ? "Elite, l" : "L")}evel {who.Level}", 0, top, "#ffffff", edge, edge == "#ffffff40" ? "#ffe9b0" : null);
                 break;
             }
             case SpotKind.Trainer:
-                kit.Wizard(spot.School!, string.Join('|', new[] { "hat", "robe" }.Select(s => $"gear.{s}.{spot.School}")), spot.X, spot.Y, 1.3 * spot.Scale, left: game.Walker.X < spot.X, hop: Math.Abs(Math.Sin(t * 1.3)) * 3);
-                if (near) Name(kit, CareerWords.Trainer(spot.School!), Palette.SchoolName(spot.School!), spot.X, spot.Y - 236, "#ffffff");
-                if (CareerSpells.Next(mine, game.Pack, spot.School!) is { WhyNot: null } && (CareerSpells.IsOwn(mine, spot.School!))) Mark(kit, spot.X + 70, spot.Y - 205 + Math.Sin(t * 3) * 6);
+                kit.Wizard(spot.School!, string.Join('|', new[] { "hat", "robe" }.Select(s => $"gear.{s}.{spot.School}")), 0, 0, 1.3 * spot.Scale, left: game.Walker.X < spot.X, hop: Math.Abs(Math.Sin(t * 1.3)) * 3);
+                if (near) Name(kit, CareerWords.Trainer(spot.School!), Palette.SchoolName(spot.School!), 0, -236, "#ffffff");
+                if (CareerSpells.Next(mine, game.Pack, spot.School!) is { WhyNot: null } && (CareerSpells.IsOwn(mine, spot.School!))) Mark(kit, 70, -205 + Math.Sin(t * 3) * 6);
                 break;
             case SpotKind.Chest:
                 bool free = CareerRules.WhyNotChest(mine, world, place.Id, spot.Number) is null;
-                if (free) kit.On.Glow(spot.X, spot.Y - 45, 130, 90, "#ffe27a", .55 + .2 * Math.Sin(t * 3));
-                kit.Creature("rogue.chest", "balance", spot.X, spot.Y, 1.35 * spot.Scale, left: false, dim: unseen);
+                if (free) kit.On.Glow(0, -45, 130, 90, "#ffe27a", .55 + .2 * Math.Sin(t * 3));
+                kit.Creature("rogue.chest", "balance", 0, 0, 1.35 * spot.Scale, left: false, dim: unseen);
                 break;
-            case SpotKind.Camp:
-                bool burns = CareerRules.WhyNotRest(world, mine.Level, place.Id) is null;
-                if (burns) kit.On.Glow(spot.X, spot.Y - 50, 210, 150, "#ff9a2e", .6 + .12 * Math.Sin(t * 7));
-                kit.Creature("rogue.campfire", "fire", spot.X, spot.Y, 1.6, left: false, dim: !burns);
+            case SpotKind.Totem:
+                int left = CareerRules.TotemLeft(mine, place.Id, spot.Number, game.Numbers), lights = (int)Math.Ceiling(3.0 * left / game.Numbers.TotemUses);
+                if (left > 0) kit.On.Glow(0, -160, 300, 300, "#fff2a0", .35 + .1 * Math.Sin(t * 2));
+                kit.Creature($"rogue.totem.{lights}", "life", 0, 0, 3.4, left: false);
+                if (_rested is { } r && ReferenceEquals(r.Spot, spot) && kit.Time - r.At < 1.1) kit.On.Glow(0, -150, 420, 420, "#ffffff", 1 - (kit.Time - r.At) / 1.1);
+                if (near) Name(kit, left > 0 ? "Totem" : "Empty for you", left > 0 ? $"{left} of {game.Numbers.TotemUses} uses left" : "", 0, -285, "#ffffff");
                 break;
             case SpotKind.Door:
                 int rooms = world.StateOf(place.Id).Rooms;
                 bool arc = place.Kind == PlaceKind.Arc, done = arc ? spot.Number < rooms : rooms >= CareerLevels.DungeonRooms, open = CareerWalk.FightOf(world, spot) is var (kind, number) && CareerRules.WhyNotFight(world, mine.Level, place.Id, kind, number) is null;
-                if (open) kit.On.Glow(spot.X, spot.Y - 150, 210, 210, "#ffd021", .4 + .15 * Math.Sin(t * 2.4));
-                kit.Creature("rogue.dungeon", place.School ?? "myth", spot.X, spot.Y + 10, arc ? 2.7 : 3.1, left: false, dim: !open && !done || unseen);
-                Name(kit, done ? "Cleared" : $"Room {(arc ? spot.Number : rooms) + 1}", done ? "" : $"Level {CareerDuels.LevelOf(world, place.Id, CareerFightKind.Room, arc ? spot.Number : rooms)}", spot.X, spot.Y - 262, "#ffffff", open ? "#ffd021" : null);
+                if (open) kit.On.Glow(0, -150, 210, 210, "#ffd021", .4 + .15 * Math.Sin(t * 2.4));
+                kit.Creature("rogue.dungeon", place.School ?? "myth", 0, 10, arc ? 2.7 : 3.1, left: false, dim: !open && !done || unseen);
+                Name(kit, done ? "Cleared" : $"Room {(arc ? spot.Number : rooms) + 1}", done ? "" : $"Level {CareerDuels.LevelOf(world, place.Id, CareerFightKind.Room, arc ? spot.Number : rooms)}", 0, -262, "#ffffff", open ? "#ffd021" : null);
                 break;
             case SpotKind.Hidden:
                 bool found = mine.Found.Contains(place.Stretch);
-                kit.Creature(HiddenDrawing[place.Stretch - 1], "balance", spot.X, spot.Y, 1.5 * spot.Scale, hop: found ? Math.Abs(Math.Sin(t)) * 4 : 0, dim: !found, lighter: found ? 0 : near ? .15 : .45);
-                if (near) Name(kit, found ? CareerWords.Hidden[place.Stretch - 1] : "Psst!", "", spot.X, spot.Y - 100, "#ffffff");
+                kit.Creature(HiddenDrawing[place.Stretch - 1], "balance", 0, 0, 1.5 * spot.Scale, hop: found ? Math.Abs(Math.Sin(t)) * 4 : 0, dim: !found, lighter: found ? 0 : near ? .15 : .45);
+                if (near) Name(kit, found ? CareerWords.Hidden[place.Stretch - 1] : "Psst!", "", 0, -100, "#ffffff");
                 break;
             case SpotKind.Exit:
-                Post(kit, spot.X, spot.Y, "Square", left: true);
+                Post(kit, 0, 0, "Square", left: true);
                 break;
             default:
                 string sign = spot.Kind switch { SpotKind.Board => "Islands", SpotKind.Bazaar => "Bazaar", SpotKind.Potions => "Potions", SpotKind.Decks => "Decks", SpotKind.Bets => "Bets", _ => "Library" };
-                Post(kit, spot.X + 118, spot.Y + 6, sign, left: true);
+                Post(kit, 118, 6, sign, left: true);
                 break;
         }
     }

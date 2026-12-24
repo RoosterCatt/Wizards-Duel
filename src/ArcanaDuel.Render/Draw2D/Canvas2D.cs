@@ -390,6 +390,18 @@ void main()
         Upload(create: false, x, y, w, h, pixels, info.AlphaOnly);
     }
 
+    /// <summary>Replace a whole RGBA texture by a picture without holes: blue, green, red and 255 for every point, sent as it is.</summary>
+    public void UpdateSolid(int tex, byte[] bgra)
+    {
+        RequireTexture(tex, alphaOnly: false);
+        var info = _tex[tex];
+        if (bgra.Length != info.W * info.H * 4) throw new ArgumentException("Not the size of the texture.", nameof(bgra));
+        GL.glActiveTexture(GL.TEXTURE0);
+        GL.glBindTexture(GL.TEXTURE_2D, (uint)tex);
+        GL.glPixelStorei(GL.UNPACK_ALIGNMENT, 1);
+        fixed (byte* p = bgra) GL.glTexSubImage2D(GL.TEXTURE_2D, 0, 0, 0, info.W, info.H, GL.BGRA, GL.UNSIGNED_BYTE, p);
+    }
+
     /// <summary>Delete a texture made by <see cref="CreateTexture"/>. Draws already queued with it are flushed first.</summary>
     public void DeleteTexture(int tex)
     {

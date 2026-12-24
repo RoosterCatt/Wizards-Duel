@@ -5,7 +5,7 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Careers;
 
 /// <summary>Somebody else in the same world, as the screen shows them.</summary>
-public sealed record CareerFriend(int Id, string Name, string School, int Level, string At, double X, int? Branch, double Depth, bool LooksLeft, bool Walks, bool InFight, IReadOnlyList<string> Wearing)
+public sealed record CareerFriend(int Id, string Name, string School, int Level, string At, double X, double Z, bool LooksLeft, bool Walks, bool InFight, IReadOnlyList<string> Wearing)
 {
     /// <summary>Their line was lost, and their place is kept for a while.</summary>
     public bool IsAway { get; init; }
@@ -20,7 +20,7 @@ public abstract class CareerGame
     protected CareerGame(Career mine, ContentPack pack)
     {
         (Mine, Pack) = (mine, pack);
-        Walker = new Walker(mine.X);
+        Walker = new Walker(mine.X, mine.Z) { Totems = CareerNumbers.Of(pack).Totems };
     }
 
     public ContentPack Pack { get; }
@@ -32,7 +32,14 @@ public abstract class CareerGame
     public abstract Career World { get; }
     public abstract bool OwnsWorld { get; }
     public virtual IReadOnlyList<CareerFriend> Friends => Array.Empty<CareerFriend>();
-    public Walker Walker { get; }
+    public Walker Walker { get; protected init; }
+    /// <summary>The wisps of the place, for this wizard only.</summary>
+    public CareerWisps Wisps { get; } = new();
+    /// <summary>The numbers of this world: the host's.</summary>
+    public CareerNumbers Numbers => CareerNumbers.Of(WorldPack);
+    public IReadOnlyList<WalkSpot> Spots => CareerWalk.Spots(World.At, Numbers.Totems);
+    /// <summary>A wisp was caught; true = a blue one, for mana.</summary>
+    public event Action<bool>? Caught;
     public CareerPlace Place => CareerMap.For(World.At);
 
     /// <summary>A fight starts; the window plays it and gives back <see cref="Ended"/>.</summary>
@@ -64,7 +71,19 @@ public abstract class CareerGame
     public abstract void Keep();
 
     /// <summary>A moment of walking. Gives the thing it ran into or was sent to.</summary>
-    public virtual WalkSpot? Step(double seconds, int right, int down) => Walker.Step(seconds, right, down, World, Mine);
+    public virtual WalkSpot? Step(double seconds, int right, int down)
+    {
+        var (world, numbers) = (World, Numbers);
+        var state = world.StateOf(world.At);
+        var met = Walker.Step(seconds, right, down, world, Mine);
+        Wisps.In($"{world.At} {state.Visit}", Place.Kind == PlaceKind.Square ? 0 : numbers.Wisps, RunSeeds.For(Mine.Wizard.Seed, state.Visit, CareerMap.All.TakeWhile(p => p.Id != world.At).Count(), "careerwisps"), !Mine.Wizard.ManaOff);
+        foreach (var wisp in Wisps.Step(seconds, Walker.X, Walker.Z, CareerRules.NeedsHealth(Mine), CareerRules.NeedsMana(Mine)))
+        {
+            Change(CareerRules.Catch(Mine, wisp.IsMana, numbers, Pack));
+            Caught?.Invoke(wisp.IsMana);
+        }
+        return met;
+    }
 
     public WalkSpot? Near => Walker.Near(World, Mine);
 
@@ -98,12 +117,31 @@ public abstract class CareerGame
         return RunWords.PotionDrunk(Mine.Wizard);
     }
 
-    public string? Rest()
+    /// <summary>Rests at a totem. Gives why not, or null.</summary>
+    public string? Rest(int totem)
     {
-        if (CareerRules.WhyNotRest(World, Mine.Level, World.At) is { } why) return why;
-        Change(CareerRules.Rest(Mine));
+        if (CareerRules.WhyNotTotem(Mine, World.At, totem, Numbers) is { } why) return why;
+        Change(CareerRules.UseTotem(Mine, World.At, totem, Numbers));
         return null;
     }
+
+    // ---- spell cards in the bazaar ----
+
+    /// <summary>What others (and the wizard itself) sold in this world.</summary>
+    public IReadOnlyList<MarketCard> Market => World.Market.Where(m => WorldPack.AnySpell(m.Spell) is { Level: not null } && Pack.AnySpell(m.Spell) is not null).ToArray();
+
+    /// <summary>Buys one of the bazaar's own cards. Gives why not, or null.</summary>
+    public string? Buy(MarketOffer offer)
+    {
+        if (CareerMarket.WhyNotPay(Mine, offer.Price) is { } why) return why;
+        Change(CareerMarket.Buy(Mine, offer));
+        return null;
+    }
+
+    /// <summary>Buys a card somebody sold. Gives why not, or null; with friends it may turn out later that somebody was faster (<see cref="Trouble"/>).</summary>
+    public abstract string? Buy(MarketCard card);
+    /// <summary>Sells a card: it lies in this world's bazaar then.</summary>
+    public abstract string? Sell(string spell);
 
     /// <summary>The hidden character of this arc was found.</summary>
     public void Find(int arc)
@@ -199,7 +237,7 @@ public class SoloCareer : SlotCareer
 
     public override void Keep()
     {
-        Mine = Walker.Seen(Mine) with { X = Walker.Branch is { } b ? CareerWalk.SpotX(b) : Walker.X };
+        Mine = Walker.Seen(Mine) with { X = Walker.X, Z = Walker.Z };
         Save();
     }
 
@@ -222,6 +260,22 @@ public class SoloCareer : SlotCareer
         return met;
     }
 
+    public override string? Buy(MarketCard card)
+    {
+        if (Mine.Market.All(m => m.Id != card.Id)) return CareerWords.CardGone;
+        int price = CareerMarket.BuyPrice(Mine, Pack, Pack.AnySpell(card.Spell)!);
+        if (CareerMarket.WhyNotPay(Mine, price) is { } why) return why;
+        Change(CareerMarket.Pay(CareerMarket.Take(Mine, card.Id), card.Spell, price));
+        return null;
+    }
+
+    public override string? Sell(string spell)
+    {
+        if (CareerMarket.WhyNotSell(Mine, spell, Pack) is { } why) return why;
+        Change(CareerMarket.Put(CareerMarket.Sell(Mine, spell, Pack), spell, Player));
+        return null;
+    }
+
     public override string? Fight(WalkSpot spot)
     {
         if (CareerWalk.FightOf(Mine, spot) is not var (kind, number)) return "Nobody is there.";
@@ -234,7 +288,7 @@ public class SoloCareer : SlotCareer
         var fight = Fighting ?? throw new InvalidOperationException("There is no fight.");
         Fighting = null;
         if (won && fight.Kind != CareerFightKind.Bet) Mine = CareerRules.Beat(Mine, fight);
-        var result = CareerRules.After(Mine, fight, won, healthLeft, manaLeft, Pack);
+        var result = CareerRules.After(Mine, fight, won, healthLeft, manaLeft, Pack, Numbers);
         Mine = result.Career;
         if (Mine.At == CareerMap.Square) Walker.Put(Home(fight));
         Keep();

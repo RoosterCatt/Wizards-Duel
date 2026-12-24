@@ -71,6 +71,9 @@ public sealed class RunPools
     /// <summary>[user 2026-12-22] <c>mana</c> = <c>{"afterFight":n}</c>: the percent of the most mana that comes back after a fight of a run. Missing or out of 0 to 100 is <see cref="RunGear.ManaBack"/>.</summary>
     public int ManaBack { get; }
 
+    /// <summary>[user 2026-12-23] <c>career</c>: the numbers of career mode (<see cref="Careers.CareerNumbers"/>).</summary>
+    public Careers.CareerNumbers Career { get; }
+
     /// <summary>[P3.1] One enemy's edit from the pool file's optional <c>enemies</c> section. Each field is null when the file leaves it out (or gives something unusable), and a null field
     /// keeps the card file's value. <see cref="Deck"/> holds the entries as written (copies above 0); spell ids are checked against the run pack when <see cref="Apply"/> merges them.</summary>
     public sealed record EnemyEdit(int? Health, int? BandFrom, int? BandTo, IReadOnlyList<DeckCard>? Deck);
@@ -85,7 +88,7 @@ public sealed class RunPools
         Dictionary<(string, int, string), int> prices, Dictionary<string, Dictionary<int, List<string>>> gearPools,
         IReadOnlyList<Gear> edited, IReadOnlyList<Gear> custom, (double School, double Universal, double Other) factors,
         IReadOnlyList<Spell> editedSpells, IReadOnlyList<Spell> customSpells, LevelUps levelUps,
-        IReadOnlyDictionary<string, EnemyEdit> enemyEdits, AmbushEase ambush, SmallPartyHelp smallParty, int manaBack)
+        IReadOnlyDictionary<string, EnemyEdit> enemyEdits, AmbushEase ambush, SmallPartyHelp smallParty, int manaBack, Careers.CareerNumbers career)
     {
         _spellPools = spellPools;
         _spellUniversal = spellUniversal;
@@ -108,6 +111,7 @@ public sealed class RunPools
         Ambush = ambush;
         SmallParty = smallParty;
         ManaBack = manaBack;
+        Career = career;
     }
 
     /// <summary>id -> the lowest lane it sits at in these lanes (a card sits in a pool once, but the min keeps it deterministic if it were listed twice).</summary>
@@ -357,7 +361,8 @@ public sealed class RunPools
                 SpellList(spells, "edited"), SpellList(spells, "custom"), ReadLevelUps(Child(root, "levelUps")),
                 ReadEnemyEdits(Child(root, "enemies")), ReadAmbush(Child(root, "ambush")),
                 ReadSmallParty(Child(root, "smallParty")),
-                Child(root, "mana") is { ValueKind: JsonValueKind.Object } mana && ReadWhole(mana, "afterFight", RunGear.ManaBack) is >= 0 and <= 100 and var back ? back : RunGear.ManaBack);
+                Child(root, "mana") is { ValueKind: JsonValueKind.Object } mana && ReadWhole(mana, "afterFight", RunGear.ManaBack) is >= 0 and <= 100 and var back ? back : RunGear.ManaBack,
+                ReadCareer(Child(root, "career")));
         }
         catch { return null; }
     }
@@ -408,6 +413,20 @@ public sealed class RunPools
         int Off(string name, int builtIn) => Within(name, builtIn, 0, 99);
         return new(Off("one", help.One), Off("two", help.Two), Off("three", help.Three), Within("goneAtLevel", help.GoneAtLevel, 2, 1000),
             Off("laterOne", help.LaterOne), Off("laterTwo", help.LaterTwo), Off("laterThree", help.LaterThree), Within("fullHealthUpTo", help.FullHealthUpTo, 0, int.MaxValue));
+    }
+
+    /// <summary>[user 2026-12-23] See <see cref="Career"/>.</summary>
+    private static Careers.CareerNumbers ReadCareer(JsonElement? el)
+    {
+        var known = Careers.CareerNumbers.BuiltIn;
+        if (el is not { ValueKind: JsonValueKind.Object } obj) return known;
+        int Within(string name, int builtIn, int least, int most) => ReadWhole(obj, name, builtIn) is var n && n >= least && n <= most ? n : builtIn;
+        var healing = obj.TryGetProperty("healing", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() switch
+        {
+            "totems" => Careers.CareerHealing.Totems, "wisps" => Careers.CareerHealing.Wisps, "none" => Careers.CareerHealing.None, _ => known.Healing,
+        } : known.Healing;
+        return new(Within("otherSchoolShare", known.OtherSchoolShare, 0, 100), Within("eliteShare", known.EliteShare, 0, 100), Within("gearDrop", known.GearDrop, 0, 100), Within("cardDrop", known.CardDrop, 0, 100),
+            healing, Within("totemsPerIsland", known.TotemsPerIsland, 0, 2), Within("totemUses", known.TotemUses, 1, 9), Within("wispsPerIsland", known.WispsPerIsland, 0, 12), Within("wispPercent", known.WispPercent, 1, 100));
     }
 
     /// <summary>[P3.1] <c>enemies</c> -> character id to <see cref="EnemyEdit"/>. A non-object section or entry is skipped; a field that is not a whole number (or, for a deck card, has a

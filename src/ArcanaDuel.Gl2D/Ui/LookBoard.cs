@@ -26,6 +26,9 @@ internal sealed class LookBoard(DrawingContext dc, Rect at = default) : IWideBoa
         if (strength < 1) dc.Pop();
     }
 
+    public void Moving(byte[] points, int wide, int high, double x, double y, double w, double h) =>
+        dc.DrawImage(PaintedArt.MovingOf(dc, points, wide, high), new Rect(at.X + x, at.Y + y, w, h));
+
     public void Clip(double x, double y, double w, double h)
     {
         dc.PushTransform(Matrix2D.Translate(0, 0));

@@ -70,6 +70,9 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(CareerStart), "careerstart")]
 [JsonDerivedType(typeof(CareerDone), "careerdone")]
 [JsonDerivedType(typeof(CareerSettled), "careersettled")]
+[JsonDerivedType(typeof(CareerSells), "careersells")]
+[JsonDerivedType(typeof(CareerBuys), "careerbuys")]
+[JsonDerivedType(typeof(CareerBought), "careerbought")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -90,7 +93,7 @@ internal abstract record NetMessage
     /// <summary>Guest to host: my wizard as it is now.</summary>
     public sealed record CareerMine(Roguelike.Run Wizard) : NetMessage;
     /// <summary>Guest to host: where I stand, only to be shown, and whether something lies over my world so that no fight should pull me in.</summary>
-    public sealed record CareerWalks(double X, int? Branch, double Depth, bool LooksLeft, bool Walks, bool Busy) : NetMessage;
+    public sealed record CareerWalks(double X, double Z, bool LooksLeft, bool Walks, bool Busy) : NetMessage;
     public sealed record CareerGo(string Place) : NetMessage;
     /// <summary>Guest to host: I touched these enemies.</summary>
     public sealed record CareerTouch(Careers.CareerFightKind Kind, int Number) : NetMessage;
@@ -104,6 +107,11 @@ internal abstract record NetMessage
     public sealed record CareerDone(int Duel, bool Won, bool Counts) : NetMessage;
     /// <summary>Host to a guest who came back after the fight: how the others ended it.</summary>
     public sealed record CareerSettled(int Duel, bool Won) : NetMessage;
+    /// <summary>A guest sold a spell card in the world's bazaar.</summary>
+    public sealed record CareerSells(string Spell) : NetMessage;
+    /// <summary>A guest wants a card somebody sold (<see cref="Careers.MarketCard.Id"/>), and the host's answer: it was still there, and is the guest's now.</summary>
+    public sealed record CareerBuys(int Card) : NetMessage;
+    public sealed record CareerBought(int Card, bool There) : NetMessage;
 
     /// <param name="Back">[task 7.7] The host gave the place back: the run follows (<see cref="RogueReturn"/>).</param>
     public sealed record Welcome(int You, LobbyState Lobby, bool Back = false) : NetMessage;

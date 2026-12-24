@@ -1,0 +1,200 @@
+using System.Globalization;
+using System.IO.Compression;
+
+namespace ArcanaDuel.Art;
+
+/// <summary>One picture of a place, in colour and in pencil.</summary>
+/// <param name="FootX">Where its foot is on it, in its own points.</param>
+/// <param name="Points">Its points for one unit of the drawing.</param>
+public sealed record WalkThing(string Name, Picture Colour, Picture Pencil, double FootX, double FootY, double Points);
+
+/// <summary>Something that stands in a place, in the units of the road (<c>CareerWalk</c>). <see cref="Up"/>: how high over the ground. <see cref="Kind"/>: s in the sky, h a hill, l a lamp, - anything else.</summary>
+public sealed record WalkStand(WalkThing Thing, double X, double Z, double Up, double Scale, double Turn, char Kind);
+
+/// <summary>
+/// The places of career mode to walk through, in parts, so that near things pass faster than far ones (docs/new-look-art/source/ui-walkdeep.js): a sky, a floor that repeats and pictures that stand on it.
+/// They are read beside the screen, the pencil ones are made from the coloured ones. Only the last two places are kept: each takes about 60 MB.
+/// </summary>
+public sealed class WalkScene
+{
+    /// <summary>The floor: so many units across before it repeats, one point each, and the rows of the screen it covers.</summary>
+    public const int FloorWide = 2880, FloorTop = 430, FloorHigh = 650;
+    /// <summary>The way from a drawn place to one nobody has walked yet.</summary>
+    public const double Edge = 360;
+    private const int Levels = 6;
+
+    private static readonly LinkedList<(string Id, Task<WalkScene> Scene)> Kept = new();
+    private static readonly Dictionary<(string, bool), Task<Picture>> Stamps = new();
+
+    public Picture Sky { get; }
+    public Picture SkyPencil { get; }
+    /// <summary>Everything that stands there, the farthest first.</summary>
+    public IReadOnlyList<WalkStand> Stands { get; }
+    /// <summary>The floor as whole points, then half as wide each time for the far rows.</summary>
+    private readonly uint[][] _floor, _pencil;
+
+    /// <summary>A place, or null while it is read. <paramref name="id"/>: as in <see cref="Places"/>.</summary>
+    public static WalkScene? Of(string id)
+    {
+        Task<WalkScene> read;
+        lock (Kept)
+        {
+            var n = Kept.First;
+            while (n is not null && n.Value.Id != id) n = n.Next;
+            if (n is null)
+            {
+                n = new LinkedListNode<(string, Task<WalkScene>)>((id, Task.Run(() => new WalkScene(id))));
+                if (Kept.Count > 1) Kept.RemoveLast();
+            }
+            else Kept.Remove(n);
+            Kept.AddFirst(n);
+            read = n.Value.Scene;
+        }
+        if (NewLook.Wait) read.Wait();
+        return read.IsCompletedSuccessfully ? read.Result : null;
+    }
+
+    /// <summary>A small picture of a place for the map of the islands, 640 x 360, or null while it is made.</summary>
+    public static Picture? Stamp(string id, bool pencil)
+    {
+        Task<Picture>? made;
+        lock (Stamps)
+            if (!Stamps.TryGetValue((id, pencil), out made)) Stamps[(id, pencil)] = made = Task.Run(() =>
+            {
+                using var file = Places.Of(id).Open();
+                var (w, h, all) = Jpeg.Read(file);
+                int n = Math.Max(1, w / 640), sw = w / n, sh = h / n;
+                var to = new byte[sw * sh * 4];
+                for (int y = 0; y < sh; y++)
+                    for (int x = 0; x < sw; x++)
+                        for (int c = 0; c < 4; c++)
+                        {
+                            int sum = 0;
+                            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) sum += all[((y * n + j) * w + x * n + i) * 4 + c];
+                            to[(y * sw + x) * 4 + c] = (byte)(sum / (n * n));
+                        }
+                return new Picture(sw, sh, pencil ? Pencil(to) : to, 1, 0, 0);
+            });
+        if (NewLook.Wait) made.Wait();
+        return made.IsCompletedSuccessfully ? made.Result : null;
+    }
+
+    private static Stream Open(string id, string what) => typeof(WalkScene).Assembly.GetManifestResourceStream($"walk.{id}.{what}") ?? throw new InvalidOperationException($"There is no {what} of {id} to walk in.");
+
+    private static Picture Photo(string id, string what)
+    {
+        using var file = Open(id, what);
+        var (w, h, pixels) = Jpeg.Read(file);
+        return new Picture(w, h, pixels, 1, 0, 0);
+    }
+
+    private WalkScene(string id)
+    {
+        Picture? sky = null, floor = null, sheet = null;
+        Parallel.Invoke(() => sky = Photo(id, "sky.jpg"), () => floor = Photo(id, "floor.jpg"), () => sheet = Photo(id, "things.jpg"));
+        (Sky, SkyPencil) = (sky!, new Picture(sky!.Width, sky.Height, Pencil(sky.Pixels), 1, 0, 0));
+        _floor = Smaller(floor!.Pixels);
+        _pencil = Smaller(Pencil(floor.Pixels));
+
+        var seen = new byte[sheet!.Width * sheet.Height];
+        using (var file = Open(id, "cut"))
+        using (var cut = new ZLibStream(file, CompressionMode.Decompress)) cut.ReadExactly(seen);
+        using var text = new StreamReader(Open(id, "txt"));
+        double Number(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+        int count = int.Parse(text.ReadLine()!.Split(' ')[0], CultureInfo.InvariantCulture);
+        var things = new WalkThing[count];
+        var grey = Pencil(sheet.Pixels);
+        for (int i = 0; i < count; i++)
+        {
+            var p = text.ReadLine()!.Split(' ');
+            int x = (int)Number(p[1]), y = (int)Number(p[2]), w = (int)Number(p[3]), h = (int)Number(p[4]);
+            things[i] = new WalkThing(p[0], Cut(sheet.Pixels, x, y, w, h), Cut(grey, x, y, w, h), Number(p[5]), Number(p[6]), Number(p[7]));
+        }
+        var stands = new List<WalkStand>();
+        while (text.ReadLine() is { Length: > 0 } line)
+        {
+            var p = line.Split(' ');
+            stands.Add(new WalkStand(things[(int)Number(p[0])], Number(p[1]), Number(p[2]), Number(p[3]), Number(p[4]), Number(p[5]), p[6][0]));
+        }
+        Stands = stands;
+
+        Picture Cut(byte[] from, int left, int top, int w, int h)
+        {
+            var to = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int f = (top + y) * sheet.Width + left + x, t = (y * w + x) * 4, a = seen[f];
+                    if (a == 0) continue;
+                    for (int c = 0; c < 3; c++) to[t + c] = (byte)((from[f * 4 + c] * a + 127) / 255);
+                    to[t + 3] = (byte)a;
+                }
+            return new Picture(w, h, to, 1, 0, 0);
+        }
+    }
+
+    /// <summary>Pencil on cream paper: the light of the picture and none of its colour, a little paler.</summary>
+    private static byte[] Pencil(byte[] from)
+    {
+        var light = new double[256];
+        for (int i = 0; i < 256; i++) light[i] = .30 + .70 * Math.Pow(i / 255.0, .85);
+        var to = new byte[from.Length];
+        for (int i = 0; i < to.Length; i += 4)
+        {
+            double v = light[(from[i] * 28 + from[i + 1] * 151 + from[i + 2] * 77) >> 8];
+            (to[i], to[i + 1], to[i + 2], to[i + 3]) = ((byte)(226 * v), (byte)(243 * v), (byte)(250 * v), from[i + 3]);
+        }
+        return to;
+    }
+
+    private static uint[][] Smaller(byte[] from)
+    {
+        var all = new uint[Levels + 1][];
+        all[0] = new uint[FloorWide * FloorHigh];
+        Buffer.BlockCopy(from, 0, all[0], 0, FloorWide * FloorHigh * 4);
+        for (int l = 1; l <= Levels; l++)
+        {
+            var big = all[l - 1];
+            var small = all[l] = new uint[big.Length / 2];
+            for (int i = 0; i < small.Length; i++) small[i] = Mix(big[2 * i], big[2 * i + 1], 128);
+        }
+        return all;
+    }
+
+    /// <summary>Between two points, <paramref name="t"/> of 256 to the second.</summary>
+    private static uint Mix(uint a, uint b, uint t)
+    {
+        uint rb = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t >> 8) & 0xff00ff, g = ((a & 0xff00) * (256 - t) + (b & 0xff00) * t >> 8) & 0xff00;
+        return 0xff000000 | rb | g;
+    }
+
+    /// <summary>Paints the floor as it is seen from <paramref name="camera"/>: rows <see cref="FloorTop"/> to its end of a screen this wide, blue green red alpha. Every row is only stretched.</summary>
+    /// <param name="to">Room for <paramref name="wide"/> x <see cref="FloorHigh"/> points.</param>
+    /// <param name="seen">How far the colours go, in units of the road.</param>
+    /// <param name="size">How large a unit is on a row of the floor.</param>
+    public void Floor(byte[] to, int wide, double camera, double seen, Func<double, double> size)
+    {
+        Parallel.For(0, FloorHigh, row =>
+        {
+            double k = Math.Max(.012, size(FloorTop + row + .5)), step = 1 / k, first = camera + (.5 - wide / 2.0) * step;
+            int level = Math.Clamp((int)Math.Log2(step), 0, Levels), length = FloorWide >> level;
+            var line = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(to.AsSpan(row * wide * 4, wide * 4));
+            var colour = _floor[level].AsSpan(row * length, length);
+            var pencil = _pencil[level].AsSpan(row * length, length);
+            // Where the colours begin to fade and where they end on this row.
+            int fade = (int)Math.Clamp((seen - Edge - first) * k, 0, wide), end = (int)Math.Clamp((seen - first) * k, 0, wide);
+            double at = first / (1 << level) - .5, by = step / (1 << level);
+            at -= Math.Floor(at / length) * length;
+            long u = (long)(at * 65536), d = (long)(by * 65536), all = (long)length << 16;
+            for (int x = 0; x < wide; x++)
+            {
+                int i = (int)(u >> 16), j = i + 1 == length ? 0 : i + 1;
+                uint t = (uint)(u >> 8) & 255;
+                if (x < fade) line[x] = Mix(colour[i], colour[j], t);
+                else if (x >= end) line[x] = Mix(pencil[i], pencil[j], t);
+                else line[x] = Mix(Mix(colour[i], colour[j], t), Mix(pencil[i], pencil[j], t), (uint)((x - fade + 1) * 256L / (end - fade + 1)));
+                if ((u += d) >= all) u -= all;
+            }
+        });
+    }
+}

@@ -6,14 +6,15 @@ namespace ArcanaDuel.Play.Careers;
 
 /// <summary>What a fight did to one wizard's career. <see cref="Opened"/>: places that opened with it. <see cref="GearPicks"/>: lists of pieces, one to take from each.
 /// <see cref="Counts"/>: false when a cleared place stays open at home (its islands are missing there).</summary>
-public sealed record CareerResult(Career Career, bool Won, long Xp, int Gold, IReadOnlyList<int> Levels, IReadOnlyList<CareerPlace> Opened, IReadOnlyList<IReadOnlyList<string>> GearPicks, bool Cleared, bool Counts);
+public sealed record CareerResult(Career Career, bool Won, long Xp, int Gold, IReadOnlyList<int> Levels, IReadOnlyList<CareerPlace> Opened, IReadOnlyList<IReadOnlyList<string>> GearPicks, bool Cleared, bool Counts)
+{
+    /// <summary>The spell card that was found, or null.</summary>
+    public string? Card { get; init; }
+}
 
 /// <summary>The steps of a career. Every one gives a new career and leaves the old as it was. In a world with friends the place's state is the host's (<c>world</c>); XP, gold and gear go to everybody's own wizard.</summary>
 public static class CareerRules
 {
-    /// <summary>One in so many won path fights drops a piece of gear.</summary>
-    public const double DropChance = 0.20;
-
     // ---- going somewhere ----
 
     /// <summary>Why the place can not be entered, or null.</summary>
@@ -40,12 +41,12 @@ public static class CareerRules
         var state = world.StateOf(place);
         int level = state.Level > 0 ? state.Level : CareerMap.For(place).Kind == PlaceKind.Arc ? CareerLevels.BossLevel(CareerMap.For(place).Stretch)
             : CareerLevels.IslandLevel(party ?? new[] { world.Level }, choice, CareerLevels.Limit(world));
-        return (world with { At = place, Trips = world.Trips + 1, Rerolls = 0, X = 0 }).With(place, state with { Level = level, Visit = state.Visit + 1, Beaten = Array.Empty<int>(), Rooms = 0 });
+        return (world with { At = place, Trips = world.Trips + 1, Rerolls = 0, X = 0, Z = 0 }).With(place, state with { Level = level, Visit = state.Visit + 1, Beaten = Array.Empty<int>(), Rooms = 0 });
     }
 
-    /// <summary>Back in Inkwell Square, where everybody gets well: health and mana are full.</summary>
+    /// <summary>Back in Inkwell Square, where everybody gets well: health and mana are full, and every totem has all its uses again.</summary>
     public static Career ToSquare(Career career) =>
-        Rest(career) with { At = CareerMap.Square, X = 0 };
+        Rest(career) with { At = CareerMap.Square, X = 0, Z = 0, Totems = new Dictionary<string, int>() };
 
     // ---- on an island ----
 
@@ -62,16 +63,38 @@ public static class CareerRules
     /// <summary>In <see cref="PlaceState.Beaten"/>: the boss was beaten in this visit.</summary>
     public const int BossSpot = 200;
 
-    /// <summary>Why the wizard can not rest at the campfire, or null. It burns at the end of the road before the dungeon is begun, and again before the boss. (Ours: without it the wounds of a whole island meet the boss.)</summary>
-    public static string? WhyNotRest(Career world, int wizardLevel, string place)
-    {
-        var state = world.StateOf(place);
-        if (state.Rooms >= CareerLevels.DungeonRooms) return null;
-        return state.Rooms > 0 ? "It burns again when the dungeon is cleared." : RoadIsClear(world, wizardLevel, place) ? null : "Somebody still stands on the road.";
-    }
+    private static Career Rest(Career mine) => mine with { Wizard = mine.Wizard with { Health = RunGear.MaxHealth(mine.Wizard), Mana = null } };
 
-    /// <summary>A wizard after the campfire: health and mana are full.</summary>
-    public static Career Rest(Career mine) => mine with { Wizard = mine.Wizard with { Health = RunGear.MaxHealth(mine.Wizard), Mana = null } };
+    // ---- totems and wisps [user 2026-12-23: instead of campfires] ----
+
+    public static bool NeedsHealth(Career mine) => mine.Wizard.Health < RunGear.MaxHealth(mine.Wizard);
+    public static bool NeedsMana(Career mine) => !mine.Wizard.ManaOff && mine.Wizard.Mana is not null;
+
+    /// <summary>The uses a totem has left for this wizard. Everybody has their own.</summary>
+    public static int TotemLeft(Career mine, string place, int number, CareerNumbers numbers) => Math.Max(0, numbers.TotemUses - mine.Totems.GetValueOrDefault($"{place}/{number}"));
+
+    /// <summary>Why the totem does nothing now, or null.</summary>
+    public static string? WhyNotTotem(Career mine, string place, int number, CareerNumbers numbers) =>
+        TotemLeft(mine, place, number, numbers) == 0 ? "This totem is empty for you. It fills up when you go back to Inkwell Square."
+        : NeedsHealth(mine) || NeedsMana(mine) ? null : "You are full already.";
+
+    /// <summary>The wizard after a totem: health and mana are full, and one use is gone.</summary>
+    public static Career UseTotem(Career mine, string place, int number, CareerNumbers numbers) => WhyNotTotem(mine, place, number, numbers) is not null ? mine
+        : Rest(mine) with { Totems = new Dictionary<string, int>(mine.Totems) { [$"{place}/{number}"] = mine.Totems.GetValueOrDefault($"{place}/{number}") + 1 } };
+
+    /// <summary>The wizard after it caught a wisp.</summary>
+    public static Career Catch(Career mine, bool mana, CareerNumbers numbers, ContentPack pack)
+    {
+        var run = mine.Wizard;
+        if (!mana)
+        {
+            int most = RunGear.MaxHealth(run);
+            return mine with { Wizard = run with { Health = Math.Min(most, run.Health + (most * numbers.WispPercent + 50) / 100) } };
+        }
+        if (!NeedsMana(mine)) return mine;
+        int all = RunGear.MaxMana(run, pack), then = RunGear.ManaOf(run, pack) + (all * numbers.WispPercent + 50) / 100;
+        return mine with { Wizard = run with { Mana = then >= all ? null : then } };
+    }
 
     /// <summary>Why this fight can not start, or null.</summary>
     public static string? WhyNotFight(Career world, int wizardLevel, string place, CareerFightKind kind, int number)
@@ -112,8 +135,9 @@ public static class CareerRules
 
     /// <summary>What a finished fight gives <paramref name="mine"/>, one wizard who fought in it. The place counts for it only when it is open in its own world. A lost fight or one that was fled ends in the square,
     /// at full health and with all its gold; only a bet can lose gold.</summary>
-    public static CareerResult After(Career mine, CareerFight fight, bool won, int? healthLeft, int? manaLeft, ContentPack pack)
+    public static CareerResult After(Career mine, CareerFight fight, bool won, int? healthLeft, int? manaLeft, ContentPack pack, CareerNumbers? numbers = null)
     {
+        numbers ??= CareerNumbers.Of(pack);
         var none = Array.Empty<CareerPlace>();
         var noGear = Array.Empty<IReadOnlyList<string>>();
         if (fight.Kind == CareerFightKind.Bet)
@@ -154,17 +178,32 @@ public static class CareerRules
             }
             opened = CareerMap.All.Where(p => !before.Contains(p.Id) && CareerMap.IsOpen(after, p.Id)).ToArray();
         }
-        return new CareerResult(after, true, xp, gold, levels, opened, Gear(after, fight, pack), boss, counts);
+        string? card = Card(after, fight, pack, numbers);
+        if (card is not null) after = CareerMarket.Gain(after, card);
+        return new CareerResult(after, true, xp, gold, levels, opened, Gear(after, fight, pack, numbers), boss, counts) { Card = card };
+    }
+
+    /// <summary>How many of the strongest cards a wizard could use one is picked from.</summary>
+    public const int CardsNear = 8;
+
+    /// <summary>The spell card a won path fight drops, or null: now and then one of the enemy's school, no higher than the wizard's level (which ones: ours).</summary>
+    private static string? Card(Career mine, CareerFight fight, ContentPack pack, CareerNumbers numbers)
+    {
+        if (fight.Kind != CareerFightKind.Path) return null;
+        var dice = new SeededRandom(RunSeeds.For(mine.Wizard.Seed, 0, fight.Duel.Plan.Seed, "careercard"));
+        if (dice.NextDouble() * 100 >= numbers.CardDrop) return null;
+        var some = CareerSpells.Shelf(pack, fight.Duel.Plan.SideB[0].School ?? "").Where(s => s.Level <= mine.Level).TakeLast(CardsNear).ToArray();
+        return some.Length == 0 ? null : some[(int)(dice.NextDouble() * some.Length)].Id;
     }
 
     /// <summary>The gear a won fight offers: a piece now and then on the path, two picks of three after the last room of a dungeon, one of three from a boss.</summary>
-    private static IReadOnlyList<IReadOnlyList<string>> Gear(Career mine, CareerFight fight, ContentPack pack)
+    private static IReadOnlyList<IReadOnlyList<string>> Gear(Career mine, CareerFight fight, ContentPack pack, CareerNumbers numbers)
     {
         var run = mine.Wizard with { Seed = RunSeeds.For(mine.Wizard.Seed, 0, fight.Duel.Plan.Seed, "careergear") };
         var node = new MapNode(0, 2, 0, EventKind.Dungeon, fight.Level, Array.Empty<int>());
         return fight.Kind switch
         {
-            CareerFightKind.Path when new SeededRandom(RunSeeds.For(run.Seed, 0, 0, "drop")).NextDouble() < DropChance => Some(RunGear.ChestPieces(run, node, pack).Take(1).ToArray()),
+            CareerFightKind.Path when new SeededRandom(RunSeeds.For(run.Seed, 0, 0, "drop")).NextDouble() * 100 < numbers.GearDrop => Some(RunGear.ChestPieces(run, node, pack).Take(1).ToArray()),
             CareerFightKind.Room when fight.Number == CareerLevels.DungeonRooms - 1 => RunGear.DungeonPieces(run, node, pack).Where(l => l.Count > 0).ToArray(),
             CareerFightKind.Boss => Some(RunGear.DungeonPieces(run, node, pack)[0]),
             _ => Array.Empty<IReadOnlyList<string>>(),

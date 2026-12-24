@@ -17,8 +17,6 @@ public sealed record CareerFight(CareerFightKind Kind, string Place, int Number,
 /// visit and the spot, so who stands on a path is known before anybody touches them.</summary>
 public static class CareerDuels
 {
-    public const double EliteChance = 0.03;
-
     /// <summary>The spots that stand on a branch and guard a chest; the others stand on the road to the dungeon.</summary>
     public static readonly IReadOnlyList<int> Branches = new[] { 3, 6, 9 };
 
@@ -53,12 +51,12 @@ public static class CareerDuels
 
     private static (SeatPlan Seat, bool Elite) Enemy(Run run, CareerPlace at, int node, int seat, int level, RoguelikeKind? kind, ContentPack pack, IReadOnlyCollection<string> taken)
     {
-        bool elite = Roll(run, node, $"elite{seat}") < EliteChance;
+        bool elite = Roll(run, node, $"elite{seat}") * 100 < CareerNumbers.Of(pack).EliteShare;
         var wanted = kind ?? (elite ? RoguelikeKind.Elite : RoguelikeKind.Regular);
         string? school = at.School;
         double stranger = Roll(run, node, $"enemyschool{seat}");
         if (school is null) school = DuelSetup.Schools[(int)(stranger * DuelSetup.Schools.Count)];
-        else if (stranger < CareerFoes.StrangerChance) school = DuelSetup.Schools.Where(s => s != at.School).ElementAt((int)(stranger / CareerFoes.StrangerChance * (DuelSetup.Schools.Count - 1)));
+        else if (CareerNumbers.Of(pack).OtherSchoolShare / 100.0 is var share && stranger < share) school = DuelSetup.Schools.Where(s => s != at.School).ElementAt((int)(stranger / share * (DuelSetup.Schools.Count - 1)));
         string id = CareerFoes.At(pack, school, wanted, level, Roll(run, node, $"foe{seat}"), taken);
         return (Seat(pack, id, level), wanted == RoguelikeKind.Elite);
     }

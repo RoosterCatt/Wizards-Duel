@@ -23,7 +23,7 @@
     <EmbeddedResource Include="..\ArcanaDuel.App\Art\doodles.txt" Link="Art\doodles.txt" LogicalName="art.doodles.txt" />
     <EmbeddedResource Include="..\ArcanaDuel.App\Art\wilder.txt" Link="Art\wilder.txt" LogicalName="art.wilder.txt" />
     <EmbeddedResource Include="Places\*.jpg" LogicalName="place.%(Filename).jpg" />
-    <EmbeddedResource Include="Walks\*.jpg" LogicalName="walk.%(Filename).jpg" />
+    <EmbeddedResource Include="Walks\*.*" LogicalName="walk.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

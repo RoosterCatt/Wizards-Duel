@@ -26,7 +26,7 @@ public sealed class HostCareer : SoloCareer
         public Peer? Line;
         public DateTime LostSince;
         public string At = CareerMap.Square;
-        public NetMessage.CareerWalks Walk = new(520, null, 0, false, false, false);
+        public NetMessage.CareerWalks Walk = new(520, CareerWalk.Road, false, false, false);
         public OnFight? In;
     }
 
@@ -97,10 +97,10 @@ public sealed class HostCareer : SoloCareer
 
     public override IReadOnlyList<CareerFriend> Friends => _steps.Show(_friends.Select(Shown).ToArray());
 
-    private CareerFriend Shown(Friend f) => new(f.Id, f.Name, f.Wizard.School, f.Wizard.Level, f.At, f.Walk.X, f.Walk.Branch, f.Walk.Depth, f.Walk.LooksLeft, f.Walk.Walks, f.In is not null, CareerNet.Wearing(f.Wizard))
+    private CareerFriend Shown(Friend f) => new(f.Id, f.Name, f.Wizard.School, f.Wizard.Level, f.At, f.Walk.X, f.Walk.Z, f.Walk.LooksLeft, f.Walk.Walks, f.In is not null, CareerNet.Wearing(f.Wizard))
         { IsAway = f.Line is null };
 
-    private CareerFriend Me() => new(0, Player, Mine.School, Mine.Level, Mine.At, Math.Round(Walker.X), Walker.Branch, Math.Round(Walker.Depth, 2), Walker.LooksLeft, Walker.Walks, InFight, CareerNet.Wearing(Mine.Wizard));
+    private CareerFriend Me() => new(0, Player, Mine.School, Mine.Level, Mine.At, Math.Round(Walker.X), Math.Round(Walker.Z), Walker.LooksLeft, Walker.Walks, InFight, CareerNet.Wearing(Mine.Wizard));
 
     // ---- the lines ----
 
@@ -177,7 +177,7 @@ public sealed class HostCareer : SoloCareer
     }
 
     /// <summary>The world as friends get it. What the host's own wizard carries is nobody's business, only its school, its level and the dice of the world count.</summary>
-    private Career Sent() => Mine with { Wizard = Mine.Wizard with { Collection = new Dictionary<string, int>(), Deck = null, GearBag = Array.Empty<string>(), NewCardIds = Array.Empty<string>(), Gold = 0, Stashed = 0 } };
+    private Career Sent() => Mine with { Wizard = Mine.Wizard with { Collection = new Dictionary<string, int>(), Deck = null, GearBag = Array.Empty<string>(), NewCardIds = Array.Empty<string>(), Gold = 0, Stashed = 0 }, Cards = new Dictionary<string, int>(), Totems = new Dictionary<string, int>(), Bought = Array.Empty<int>() };
 
     public override void Keep()
     {
@@ -192,8 +192,16 @@ public sealed class HostCareer : SoloCareer
         switch (message)
         {
             case NetMessage.CareerMine { Wizard: { } wizard } when IsFine(wizard) && wizard.School == friend.Wizard.School: friend.Wizard = wizard; break;
-            case NetMessage.CareerWalks w when double.IsFinite(w.X) && double.IsFinite(w.Depth):
-                friend.Walk = w with { X = Math.Clamp(w.X, CareerWalk.Left, CareerWalk.Right), Depth = Math.Clamp(w.Depth, 0, 1), Branch = w.Branch is { } b && CareerDuels.Branches.Contains(b) ? b : null };
+            case NetMessage.CareerWalks w when double.IsFinite(w.X) && double.IsFinite(w.Z):
+                friend.Walk = w with { X = Math.Clamp(w.X, CareerWalk.Left, CareerWalk.Right), Z = Math.Clamp(w.Z, CareerWalk.Near, CareerWalk.Far) };
+                break;
+            case NetMessage.CareerSells { Spell: { } spell } when Pack.AnySpell(spell) is { Level: not null }:
+                Change(CareerMarket.Put(Mine, spell, friend.Name));
+                break;
+            case NetMessage.CareerBuys buys:
+                bool there = Mine.Market.Any(m => m.Id == buys.Card);
+                friend.Line!.Send(new NetMessage.CareerBought(buys.Card, there));
+                if (there) Change(CareerMarket.Take(Mine, buys.Card));
                 break;
             case NetMessage.CareerGo go: Went(friend, go.Place); break;
             case NetMessage.CareerTouch touch when friend.In is null:
@@ -323,7 +331,7 @@ public sealed class HostCareer : SoloCareer
     {
         if (place == CareerMap.Square) return base.Enter(place);
         var world = Entered(0, place);
-        return world with { At = place, Trips = world.Trips + 1, Rerolls = 0, X = 0 };
+        return world with { At = place, Trips = world.Trips + 1, Rerolls = 0, X = 0, Z = 0 };
     }
 
     private void Went(Friend friend, string place)
@@ -337,7 +345,7 @@ public sealed class HostCareer : SoloCareer
         }
         if (friend.At != place) Mine = Entered(friend.Id, place);
         friend.At = place;
-        friend.Walk = friend.Walk with { X = place == CareerMap.Square ? 520 : 260, Branch = null, Depth = 0, Walks = false };
+        friend.Walk = friend.Walk with { X = place == CareerMap.Square ? 520 : 260, Z = CareerWalk.Road, Walks = false };
         Keep();
     }
 

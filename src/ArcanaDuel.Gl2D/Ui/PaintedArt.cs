@@ -50,6 +50,23 @@ internal static class PaintedArt
     /// <summary>A picture that is not one of the drawings, on the graphics card.</summary>
     internal static int TextureOf(DrawingContext dc, Picture picture) => OnCard.GetOrCreateValue(dc.Canvas).Texture(dc.Canvas, picture);
 
+    /// <summary>A picture without holes that changes every time, on the graphics card. The last size used is kept.</summary>
+    internal static int MovingOf(DrawingContext dc, byte[] points, int wide, int high)
+    {
+        var last = Movings.GetOrCreateValue(dc.Canvas);
+        if (last.Texture == 0 || last.Wide != wide || last.High != high)
+        {
+            if (last.Texture != 0) dc.Canvas.DeleteTexture(last.Texture);
+            (last.Texture, last.Wide, last.High) = (dc.Canvas.CreateTexture(default, wide, high, alphaOnly: false), wide, high);
+        }
+        else dc.Canvas.Flush();              // what was drawn with the picture before this one
+        dc.Canvas.UpdateSolid(last.Texture, points);
+        return last.Texture;
+    }
+
+    private sealed class MovingTexture { public int Texture, Wide, High; }
+    private static readonly ConditionalWeakTable<Canvas2D, MovingTexture> Movings = new();
+
     /// <summary>The next size up: every step is 1.41 times the one before, so a picture is never blown up and never shrunk to less than 0.7.</summary>
     internal static double StepAbove(double scale) => Math.Clamp(Math.Pow(2, Math.Ceiling(Math.Log2(Math.Max(scale, 0.01)) * 2 - 0.05) / 2), 0.5, 8);
 

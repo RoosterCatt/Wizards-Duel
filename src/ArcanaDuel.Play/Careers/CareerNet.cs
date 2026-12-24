@@ -23,7 +23,7 @@ internal static class CareerNet
 /// <summary>Friends as they are shown: their places come about ten times a second, and they walk smoothly between.</summary>
 internal sealed class FriendSteps
 {
-    private readonly Dictionary<int, (string At, int? Branch, double X, double Depth)> _shown = new();
+    private readonly Dictionary<int, (string At, double X, double Z)> _shown = new();
     private long _last = Stopwatch.GetTimestamp();
 
     public IReadOnlyList<CareerFriend> Show(IReadOnlyList<CareerFriend> friends)
@@ -36,14 +36,14 @@ internal sealed class FriendSteps
         for (int i = 0; i < now.Length; i++)
         {
             var f = friends[i];
-            var to = (f.At, f.Branch, f.X, f.Depth);
-            if (_shown.TryGetValue(f.Id, out var was) && was.At == f.At && was.Branch == f.Branch && Math.Abs(was.X - f.X) < 700)
+            var to = (f.At, f.X, f.Z);
+            if (_shown.TryGetValue(f.Id, out var was) && was.At == f.At && Math.Abs(was.X - f.X) < 700)
             {
                 to.X = Math.Abs(f.X - was.X) < 1 ? f.X : was.X + (f.X - was.X) * share;
-                to.Depth = Math.Abs(f.Depth - was.Depth) < .01 ? f.Depth : was.Depth + (f.Depth - was.Depth) * share;
+                to.Z = Math.Abs(f.Z - was.Z) < 1 ? f.Z : was.Z + (f.Z - was.Z) * share;
             }
             _shown[f.Id] = to;
-            now[i] = f with { X = to.X, Depth = to.Depth, Walks = f.Walks || Math.Abs(to.X - f.X) > 4 };
+            now[i] = f with { X = to.X, Z = to.Z, Walks = f.Walks || Math.Abs(to.X - f.X) > 4 };
         }
         return now;
     }

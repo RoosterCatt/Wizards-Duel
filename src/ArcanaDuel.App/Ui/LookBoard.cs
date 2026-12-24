@@ -35,13 +35,22 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IWideBoar
     {
         var bitmap = Photos.GetValue(picture, p =>
         {
-            var made = System.Windows.Media.Imaging.BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Bgr32, null, p.Pixels, p.Width * 4);
+            var made = System.Windows.Media.Imaging.BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Pixels, p.Width * 4);
             made.Freeze();
             return made;
         });
         if (strength < 1) dc.PushOpacity(strength);
         dc.DrawImage(bitmap, new Rect(x, y, w, h));
         if (strength < 1) dc.Pop();
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], System.Windows.Media.Imaging.WriteableBitmap> Movings = new();
+
+    public void Moving(byte[] points, int wide, int high, double x, double y, double w, double h)
+    {
+        var bitmap = Movings.GetValue(points, _ => new System.Windows.Media.Imaging.WriteableBitmap(wide, high, 96, 96, PixelFormats.Bgr32, null));
+        bitmap.WritePixels(new Int32Rect(0, 0, wide, high), points, wide * 4, 0);
+        dc.DrawImage(bitmap, new Rect(x, y, w, h));
     }
 
     public void Clip(double x, double y, double w, double h)

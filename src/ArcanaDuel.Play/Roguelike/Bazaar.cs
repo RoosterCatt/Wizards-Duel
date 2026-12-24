@@ -157,6 +157,9 @@ public static class Bazaar
         return (int)Math.Round(PriceInPlayerBazaar(run, pack, spell) * SpellSellShare, MidpointRounding.AwayFromZero);
     }
 
+    /// <summary>What a card costs in the bazaar of this wizard's school, by the same rule its sell price goes by.</summary>
+    public static int SpellBuyPrice(Run run, ContentPack pack, Spell spell) => PriceInPlayerBazaar(run, pack, spell);
+
     /// <summary>The price the card carries in the player's bazaar for selling (rule 5): its school-bazaar lane if it has one, else its universal-bazaar lane, else the no-file price.</summary>
     private static int PriceInPlayerBazaar(Run run, ContentPack pack, Spell spell)
     {

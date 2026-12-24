@@ -35,8 +35,11 @@ public interface IBoard
 /// <summary>A board that also shows the long pictures of career mode, and cuts off what goes past an edge.</summary>
 public interface IWideBoard : IBoard
 {
-    /// <summary>A picture of <see cref="WalkPictures"/> in this box. Nothing while it is not read yet.</summary>
+    /// <summary>A picture of <see cref="WalkScene"/> in this box.</summary>
     void Photo(Picture picture, double x, double y, double w, double h, double strength = 1);
+
+    /// <summary>A picture that is new every time, without holes: <paramref name="wide"/> x <paramref name="high"/> points, blue green red and one that is not looked at. The same array for the same picture.</summary>
+    void Moving(byte[] points, int wide, int high, double x, double y, double w, double h);
 
     /// <summary>Until <see cref="Pop"/> nothing outside this box is drawn.</summary>
     void Clip(double x, double y, double w, double h);
