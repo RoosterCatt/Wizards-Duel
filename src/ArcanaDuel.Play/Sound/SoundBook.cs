@@ -25,8 +25,8 @@ public enum Sfx
     ClockBeep,
     // a chat line goes out (user item 17, so it comes last): a soft two-note chime
     ChatSent,
-    // career mode (0.8.5): a rest at a totem, a wisp is caught, a wizard runs into a duel that goes on
-    TotemRest, WispCaught, WizardArrived,
+    // career mode (0.8.5): a rest at a totem, a wisp of health is caught, a wizard runs into a duel that goes on, a wisp of mana is caught
+    TotemRest, WispCaught, WizardArrived, ManaWispCaught,
 }
 
 /// <summary>One sound: what it is, of which school where there is one for each, and short when the duel runs fast.</summary>

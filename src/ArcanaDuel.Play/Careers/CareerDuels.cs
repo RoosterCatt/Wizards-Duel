@@ -110,9 +110,9 @@ public static class CareerDuels
         return duel with { Plan = duel.Plan with { SideB = duel.Plan.SideB.Select(s => s.Character is null || CareerFoes.Seated(pack, s).Build.BaseMaxHealth <= full ? s : s with { HealthPercent = share }).ToArray() } };
     }
 
-    /// <summary>The dice of the duel itself: new ones for every fight started, so a broken-off fight does not come back with the same rolls.</summary>
+    /// <summary>The dice of the duel itself: new ones for every fight started, so a broken-off fight does not come back with the same rolls. And the time to choose, alone too (user 2026-12-23).</summary>
     private static RunDuelPlan Fresh(RunDuelPlan duel, Career world) =>
-        duel with { Plan = duel.Plan with { Seed = RunSeeds.For(world.Wizard.Seed, 0, world.Fights, "careerduel") } };
+        duel with { Plan = duel.Plan with { Seed = RunSeeds.For(world.Wizard.Seed, 0, world.Fights, "careerduel"), TurnSeconds = Runs.OnlineTurnSeconds } };
 
     // ---- a bet in the square ----
 
@@ -131,7 +131,7 @@ public static class CareerDuels
         var run = career.Wizard with { Seed = RunSeeds.For(career.Wizard.Seed, 0, career.Fights, "careerbet"), Arc = CareerMap.NextArc(career), FightTries = new Dictionary<int, int>() };
         int level = Math.Clamp(career.Level - LevelsApart + (int)(Roll(run, 0, "level") * (2 * LevelsApart + 1)), 1, RunLevels.MaxLevel);
         var duel = RunDuels.Against(run, new MapNode(0, 2, 0, EventKind.PvPDuel, level, Array.Empty<int>()), pack, 1, 0, DuelFormat.PvPAlternating);
-        duel = duel with { Plan = duel.Plan with { SideB = duel.Plan.SideB.Select(s => s with { Difficulty = hard ? Difficulty.Hard : Difficulty.Medium }).ToArray() } };
+        duel = duel with { Plan = duel.Plan with { TurnSeconds = Runs.OnlineTurnSeconds, SideB = duel.Plan.SideB.Select(s => s with { Difficulty = hard ? Difficulty.Hard : Difficulty.Medium }).ToArray() } };
         return new CareerFight(CareerFightKind.Bet, CareerMap.Square, 0, level, duel, 1, false) { Bet = bet };
     }
 }

@@ -53,15 +53,21 @@ public class SoundTests
     }
 
     [Fact]
-    public void The_sounds_of_career_mode_come_last_and_a_wisp_is_the_small_one()
+    public void The_sounds_of_career_mode_come_last_and_the_wisps_are_the_small_ones()
     {
-        Assert.Equal(new[] { Sfx.ChatSent, Sfx.TotemRest, Sfx.WispCaught, Sfx.WizardArrived }, Enum.GetValues<Sfx>()[^4..]);
+        Assert.Equal(new[] { Sfx.ChatSent, Sfx.TotemRest, Sfx.WispCaught, Sfx.WizardArrived, Sfx.ManaWispCaught }, Enum.GetValues<Sfx>()[^5..]);
         Clip Of(Sfx what) => SoundBook.Get(new SoundId(what));
         double Power(Clip c) => Enumerable.Range(0, c.Left.Length / 2205).Max(i => Math.Sqrt(c.Left.Skip(i * 2205).Take(2205).Average(x => x * x)));
         Assert.InRange(Of(Sfx.TotemRest).Seconds, 1.8, 3.2);
         Assert.InRange(Of(Sfx.WizardArrived).Seconds, 1.0, 1.9);
-        Assert.InRange(Of(Sfx.WispCaught).Seconds, 0.3, 1.0);
-        Assert.True(Power(Of(Sfx.WispCaught)) < Power(Of(Sfx.TotemRest)) && Power(Of(Sfx.WispCaught)) < Power(Of(Sfx.WizardArrived)));
+        foreach (var wisp in new[] { Sfx.WispCaught, Sfx.ManaWispCaught })
+        {
+            Assert.InRange(Of(wisp).Seconds, 0.3, 1.1);
+            Assert.True(Power(Of(wisp)) < Power(Of(Sfx.TotemRest)) && Power(Of(wisp)) < Power(Of(Sfx.WizardArrived)));
+        }
+        // The one of mana is deeper: how often the sound swings through zero in a second.
+        double Swings(Clip c) => c.Left.Zip(c.Left.Skip(1)).Take(c.Left.Length / 2).Count(p => p.First < 0 != p.Second < 0) / (c.Seconds / 2);
+        Assert.True(Swings(Of(Sfx.ManaWispCaught)) < Swings(Of(Sfx.WispCaught)) * 0.85, $"{Swings(Of(Sfx.ManaWispCaught))} {Swings(Of(Sfx.WispCaught))}");
     }
 
     [Fact]

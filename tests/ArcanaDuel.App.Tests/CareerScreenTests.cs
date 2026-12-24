@@ -271,6 +271,9 @@ public sealed class CareerScreenTests : IDisposable
             Assert.False(host.Session!.CanPause);
             Assert.Single(host.Session.View.Wizards, w => w.Seat.Team == 0);
 
+            var his = (DuelScreen)host.Content;
+            Assert.True(Sta.Pump(() => { Sta.Layout(his, 1280, 720); return his.ClockLeft is > 0 and <= 28; }, Wait), "his time to choose runs");
+
             var fight = guest.Running[0];
             guest.Walker.Put(fight.X + CareerWalk.Circle + 40, fight.Z);
             guest.Step(.016, 0, 0);
@@ -278,11 +281,12 @@ public sealed class CareerScreenTests : IDisposable
             guest.Step(.016, 0, 0);
             Assert.True(Sta.Pump(() => friend.Content is DuelScreen, Wait), "Mira is in the fight");
             // The host shows the fight at Instant, she at Normal: both are asked, also as it began alone.
-            var (his, hers) = ((DuelScreen)host.Content, (DuelScreen)friend.Content);
+            var hers = (DuelScreen)friend.Content;
             Assert.True(Sta.Pump(() => his.PicksSpeed && hers.PicksSpeed, Wait), "both are asked for one speed");
             foreach (var screen in new[] { his, hers }) screen.SpeedChoice.Pick(PlaySpeed.Instant);
             Assert.True(Sta.Pump(() => !his.PicksSpeed && !hers.PicksSpeed, Wait), "one speed for both");
             Assert.Equal((PlaySpeed.Instant, PlaySpeed.Instant), (his.SpeedIs, hers.SpeedIs));
+            Assert.True(Sta.Pump(() => his.ClockLeft >= 29, Wait), $"somebody joined, so he has the whole time again: {his.ClockLeft}");
             var circle = Sta.Descendants((DuelScreen)host.Content).OfType<CircleView>().Single();
             Assert.True(Sta.Pump(() =>
             {

@@ -34,6 +34,7 @@ internal sealed class DuelScreen : Grid
     private readonly FastSurge _surge = new();
     private readonly TextBlock _fastText = Theme.Label("", 14, Theme.Body, Sketch.Heading, bold: true).With(t => t.Margin = new Thickness(22, 1, 0, 0));
     private int _beeped;                   // the second of the red clock that has beeped
+    private int _joinsHeard;
     private DateTime? _choosingSince;      // when the person here began to choose, for the clock
     private readonly TextBlock _globalText = Theme.Label("", 14, Theme.Body, Palette.Paper, bold: true).With(t => t.Margin = new Thickness(22, 1, 0, 0));
     private readonly TextBlock _orderText = Theme.Label("", 13, Theme.Body, "#cfe0d8");
@@ -210,6 +211,7 @@ internal sealed class DuelScreen : Grid
         Paused = false;
         _speedChoice.Close();
         _votesLater = null;
+        _joinsHeard = session.JoinsHeard;
         _pause.Content = "Pause";
         _pauseCover.Visibility = Visibility.Collapsed;
         _pause.Visibility = session.CanPause ? Visibility.Visible : Visibility.Collapsed;
@@ -510,6 +512,12 @@ internal sealed class DuelScreen : Grid
             return;
         }
         if (_votesLater is { } votes && session.OthersHere) VoteWith(votes);
+        if (_joinsHeard != session.JoinsHeard)
+        {
+            // Somebody joins: the whole time to choose again, for everybody.
+            _joinsHeard = session.JoinsHeard;
+            if (_choosingSince is not null) (_choosingSince, _beeped) = (now, 0);
+        }
         if (PicksSpeed && session.Error is null)
         {
             // Everybody picks one speed: as in a pause, the duel stands and the time to choose with it. The host's word ends it.

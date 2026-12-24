@@ -16,7 +16,7 @@ public sealed record ArcHealth(int Path, int Room, int Boss, int ArcRoom, int Ar
 /// <summary>[user 2026-12-23: "arc 2 should be a bit easier, but it should overall get progressively harder until arc 5 is the hardest"] Set by what the computer wins alone (docs/career-mode/build-plan.md).</summary>
 public sealed record CareerHealth(ArcHealth Arc1, ArcHealth Arc2, ArcHealth Arc3, ArcHealth Arc4, ArcHealth Arc5)
 {
-    public static readonly CareerHealth BuiltIn = new(new(0, 0, 0, 35, 0), new(0, 25, 20, 25, 40), new(80, 55, 70, 55, 0), new(45, 35, 50, 35, 0), new(100, 85, 90, 85, 100));
+    public static readonly CareerHealth BuiltIn = new(new(0, 0, 0, 35, 0), new(0, 25, 20, 25, 40), new(80, 55, 70, 55, 0), new(45, 35, 47, 35, 0), new(100, 85, 90, 85, 100));
 
     public ArcHealth For(int arc) => arc switch { 1 => Arc1, 2 => Arc2, 3 => Arc3, 4 => Arc4, 5 => Arc5, _ => throw new ArgumentOutOfRangeException(nameof(arc), arc, "There are five arcs.") };
 

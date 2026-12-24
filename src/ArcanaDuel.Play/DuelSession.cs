@@ -391,10 +391,14 @@ public sealed class DuelSession : IDisposable
             if (_joins.Any(j => j.Place == join.Place)) return;
             _joins.Add(join);
             _waitingJoins.Add(join);
+            JoinsHeard++;
             if (join.Place != _own || IsWatching) _remotes.TryAdd(join.Place, new Remote());
             Monitor.PulseAll(_gate);
         }
     }
+
+    /// <summary>How many have come into this duel so far, counted when the news of them comes: then everybody has the whole time to choose again (user 2026-12-23).</summary>
+    public int JoinsHeard { get; private set; }
 
     /// <summary>The line to the host is gone (or something else changed that a waiting turn has to look at).</summary>
     internal void Nudge() { lock (_gate) Monitor.PulseAll(_gate); }

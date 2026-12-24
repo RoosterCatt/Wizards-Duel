@@ -325,6 +325,7 @@ public sealed class CareerFriendsTests : IDisposable
         ben.Goes(Fire);
         await Until(() => host.Friend("Ben")!.At == Fire, "Ben is there");
         await Task.Delay(300);
+        host.Holds = true;                          // else the fight may be over before it flees
         Assert.Null(host.Touch(0));
         await Until(() => host.Fights == 1, "the host fights");
         Assert.Equal(0, ben.Fights);

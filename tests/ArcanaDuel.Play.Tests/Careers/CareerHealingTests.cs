@@ -222,6 +222,16 @@ public sealed class CareerHealingTests : IDisposable
     }
 
     [Fact]
+    public void Every_fight_of_a_career_has_thirty_seconds_to_choose_also_alone()
+    {
+        var c = New(20);
+        var place = CareerMap.All.First(p => p.Kind != PlaceKind.Arc && p.Kind != PlaceKind.Square).Id;
+        foreach (int wizards in new[] { 1, 3 })
+            Assert.Equal(30, CareerDuels.Fight(c, Enumerable.Range(0, wizards).Select(i => new CoopPlayer(c.Wizard, $"W{i}")).ToArray(), place, CareerFightKind.Path, 0, Pack).Duel.Plan.TurnSeconds);
+        Assert.Equal(30, CareerDuels.BetFight(c with { Wizard = c.Wizard with { Gold = 50 } }, 10, false, Pack).Duel.Plan.TurnSeconds);
+    }
+
+    [Fact]
     public void The_enemies_of_a_real_fight_have_that_health()
     {
         var pack = With("""{"healthPath3":37}""");

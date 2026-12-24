@@ -389,7 +389,6 @@ public sealed class HostCareer : SoloCareer
         CareerFight fight;
         try { fight = CareerDuels.Fight(Mine, party.Select(p => p.Player).ToArray(), place, kind, number, Pack); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException) { return $"This fight could not start: {ex.Message}"; }
-        if (party.Count > 1) fight = fight with { Duel = fight.Duel with { Plan = fight.Duel.Plan with { TurnSeconds = Runs.OnlineTurnSeconds } } };
         var on = new OnFight { Fight = fight, Visit = Mine.StateOf(place).Visit, In = party.Select(p => p.Id).ToHashSet(), Party = party.Select(p => p.Player).ToList(), Where = spot, Enemies = fight.Duel.Plan.SideB.Count };
         _on.Add(on);
         Mine = CareerRules.Started(Mine);

@@ -380,11 +380,17 @@ public static partial class SoundBook
                 Harp(0.5, 0.13, 0.55, 57, 61, 64, 69, 73);
                 t.Hiss(1.1, 1.0, Slide(1500, 500), 0.35, Swell(0.3), sharp: 1.4);
                 return t.Done(0.36, 0.13);
-            case Sfx.WispCaught:    // a small light slips into the hand. One hears many of them, so it is short and soft
+            case Sfx.WispCaught:    // health: a small light slips into the hand. One hears many of them, so it is short and soft
                 t.Whoosh(0, 0.16, 900, 3400, 0.4, 0.8);
                 Bells(0.09, 0.06, 0.45, 0.4, 0.3, 81, 85, 88);
                 t.Flute(0.09, 0.22, Slide(N(81), N(88)), 0.14, Swell(0.4));
                 return t.Done(0.24, 0.09);
+            case Sfx.ManaWispCaught:        // mana: the same light a fifth deeper, rounder, with a drop of water in it
+                t.Whoosh(0, 0.18, 600, 2300, 0.4, 0.8);
+                Bells(0.09, 0.075, 0.55, 0.42, 0.15, 74, 76, 81);
+                t.Tone(0.08, 0.13, Slide(N(62), N(74)), 0.3, Swell(0.5));
+                t.Flute(0.1, 0.28, Slide(N(74), N(81)), 0.14, Swell(0.4));
+                return t.Done(0.28, 0.09);
             case Sfx.WizardArrived: // running feet, a leap, and there one stands
                 for (int i = 0; i < 4; i++)
                 {

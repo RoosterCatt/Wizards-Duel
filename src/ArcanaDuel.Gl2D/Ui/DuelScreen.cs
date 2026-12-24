@@ -38,6 +38,7 @@ public sealed class DuelScreen : ScreenPage
     private readonly FastSurge _surge = new();
     private readonly TextBlock _fastText = Margined(PageParts.Label("", 14, Sketch.Heading, bold: true));
     private int _beeped;                   // the second of the red clock that has beeped
+    private int _joinsHeard;
     private DateTime? _choosingSince;      // when the person here began to choose, for the clock
     private readonly TextBlock _globalText = Margined(PageParts.Label("", 14, Palette.Paper, bold: true));
     private readonly TextBlock _orderText = PageParts.Label("", 13, "#cfe0d8");
@@ -281,6 +282,7 @@ public sealed class DuelScreen : ScreenPage
         Paused = false;
         _speedChoice.Close();
         _votesLater = null;
+        _joinsHeard = session.JoinsHeard;
         _pause.Text = "Pause";
         _pauseCover.Visibility = Visibility.Collapsed;
         _pause.Visibility = session.CanPause ? Visibility.Visible : Visibility.Collapsed;
@@ -591,6 +593,12 @@ public sealed class DuelScreen : ScreenPage
             return;
         }
         if (_votesLater is { } votes && session.OthersHere) VoteWith(votes);
+        if (_joinsHeard != session.JoinsHeard)
+        {
+            // Somebody joins: the whole time to choose again, for everybody.
+            _joinsHeard = session.JoinsHeard;
+            if (_choosingSince is not null) (_choosingSince, _beeped) = (now, 0);
+        }
         if (PicksSpeed && session.Error is null)
         {
             // Everybody picks one speed: as in a pause, the duel stands and the time to choose with it. The host's word ends it.

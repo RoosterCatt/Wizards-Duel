@@ -256,17 +256,20 @@ public sealed class CareerScreenGlTests : IDisposable
         Assert.Null(world.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
         Both(() => host.Current is DuelScreen && guest.Running.Count == 1, "the host fights alone");
         Assert.IsType<CareerScreen>(friend.Current);
+        var his = (DuelScreen)host.Current;
+        Both(() => { host.Host.Layout(W, H); return his.ClockLeft is > 0 and <= 28; }, "his time to choose runs");
         var fight = guest.Running[0];
         guest.Walker.Put(fight.X + CareerWalk.Circle + 40, fight.Z);
         guest.Step(.016, 0, 0);
         guest.Walker.Put(fight.X + CareerWalk.Circle - 40, fight.Z);
         guest.Step(.016, 0, 0);
         Both(() => friend.Current is DuelScreen, "Mira is in the fight");
-        var (his, hers) = ((DuelScreen)host.Current, (DuelScreen)friend.Current);
+        var hers = (DuelScreen)friend.Current;
         Both(() => { friend.Host.Layout(W, H); host.Host.Layout(W, H); return his.PicksSpeed && hers.PicksSpeed; }, "both are asked for one speed");
         foreach (var screen in new[] { his, hers }) screen.SpeedChoice.Pick(PlaySpeed.Instant);
         Both(() => !his.PicksSpeed && !hers.PicksSpeed, "one speed for both");
         Assert.Equal((PlaySpeed.Instant, PlaySpeed.Instant), (his.SpeedIs, hers.SpeedIs));
+        Both(() => his.ClockLeft >= 29, "somebody joined, so he has the whole time again");
         var circle = Find<CircleView>(host.Current);
         Both(() =>
         {

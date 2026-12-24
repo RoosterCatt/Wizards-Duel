@@ -43,7 +43,7 @@ internal sealed class CareerWorld : CareerPage
         game.Caught += mana =>
         {
             Say(CareerWords.WispCaught(mana, game.Numbers), 2.5);
-            Heard(Sfx.WispCaught);
+            Heard(mana ? Sfx.ManaWispCaught : Sfx.WispCaught);
         };
         if (game.Trouble is { } trouble) Say(trouble, 9);
         else if (game.Mine.Fights == 0 && game.Mine.At == CareerMap.Square) Say(CareerWords.WalkHelp, 12);
