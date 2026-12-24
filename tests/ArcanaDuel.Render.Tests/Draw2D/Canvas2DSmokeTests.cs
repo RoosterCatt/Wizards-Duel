@@ -292,4 +292,20 @@ public sealed class Canvas2DSmokeTests
         Assert.Equal(9f, back.Y, 3);
         Assert.False(Matrix2D.Scale(0, 1).TryInvert(out _));
     }
+
+    [Fact]
+    public void Pictures_of_one_thread_share_a_context_and_come_out_the_same()
+    {
+        static void Draw(Canvas2D c) => c.FillRect(new RectF(4, 4, 20, 12), ColorF.White);
+        byte[] first = Draw2DSurface.RenderRgba(40, 30, Draw);
+        int made = Draw2DSurface.Made;
+        Draw2DSurface.RenderRgba(120, 90, c => { c.PushClip(new RectF(10, 10, 50, 50)); c.FillRect(new RectF(0, 0, 120, 90), ColorF.White); });      // another size, and a clip left open
+        Assert.Equal(first, Draw2DSurface.RenderRgba(40, 30, Draw));
+        Assert.Equal(made, Draw2DSurface.Made);
+
+        // One that fails does not spoil the next.
+        Assert.Throws<InvalidOperationException>(() => Draw2DSurface.RenderRgba(40, 30, c => { Draw(c); throw new InvalidOperationException("boom"); }));
+        Assert.Equal(first, Draw2DSurface.RenderRgba(40, 30, Draw));
+        Assert.Equal(made + 1, Draw2DSurface.Made);
+    }
 }

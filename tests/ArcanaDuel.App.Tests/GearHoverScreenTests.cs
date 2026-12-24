@@ -147,7 +147,7 @@ public sealed class GearHoverScreenTests
         Canvas.SetLeft(placed, item.X);
         Canvas.SetTop(placed, item.Y);
         canvas.Children.Add(placed);
-        var win = new Window { Left = 0, Top = 0, Width = 1280, Height = winH, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = canvas };
+        var win = new Window { Left = 0, Top = 0, Width = 1280, Height = winH, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Content = canvas };
         try
         {
             win.Show();

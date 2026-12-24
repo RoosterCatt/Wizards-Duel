@@ -176,6 +176,12 @@ public sealed unsafe class GlContext : IDisposable
     private static nint WndProc(nint hWnd, uint msg, nint wParam, nint lParam)
         => Win32.DefWindowProcW(hWnd, msg, wParam, lParam);
 
+    /// <summary>Makes this context the thread's own again after <see cref="LetGo"/>. Only on the thread that made it; false when that does not work any more.</summary>
+    internal bool Take() => !_disposed && Win32.wglMakeCurrent(_hdc, _hglrc);
+
+    /// <summary>The thread has no context any more, but this one stays for later.</summary>
+    internal static void LetGo() => Win32.wglMakeCurrent(0, 0);
+
     public void Dispose()
     {
         if (_disposed) return;

@@ -11,8 +11,8 @@ public sealed class VersionLabelTests
     public void The_2D_game_shows_the_4th_number_of_its_own_version()
     {
         var version = typeof(MainWindow).Assembly.GetName().Version!;
-        Assert.Equal("0.8.4.4.1", MainWindow.AppVersion);                         // <GameVersion> in ArcanaDuel.App.csproj, fed to the assembly's InformationalVersion (no +commit)
-        Assert.Equal("0.8.4.4", version.ToString());                              // <Version>: the build number is the first four numbers
-        Assert.NotEqual(version.ToString(3), MainWindow.AppVersion);              // control: the old label is "0.8.4"
+        Assert.Equal("0.8.5", MainWindow.AppVersion);                             // <GameVersion> in ArcanaDuel.App.csproj, fed to the assembly's InformationalVersion (no +commit)
+        Assert.Equal("0.8.5.0", version.ToString());                              // <Version>: the build number always has four
+        Assert.NotEqual(version.ToString(), MainWindow.AppVersion);               // control: the label is not the build number
     }
 }

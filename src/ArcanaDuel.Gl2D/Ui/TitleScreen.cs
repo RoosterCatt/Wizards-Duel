@@ -94,7 +94,7 @@ public sealed class TitleScreen : ScreenPage
         middle.Children.Add(press);
         Body.Children.Add(middle);
 
-        var corner = PageParts.Label($"Version {version}. Our own game, made for fun, not for sale.", 13, "#9fb8b0");
+        var corner = PageParts.Label($"Version {version}", 13, "#9fb8b0");
         corner.HorizontalAlignment = HorizontalAlignment.Right;
         corner.VerticalAlignment = VerticalAlignment.Bottom;
         corner.Margin = new Thickness(0, 0, 14, 10);

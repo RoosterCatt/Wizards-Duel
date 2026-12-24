@@ -97,7 +97,7 @@ internal sealed class TitleScreen : Grid
         middle.Children.Add(press);
         Children.Add(middle);
 
-        var corner = Theme.Label($"Version {version}. Our own game, made for fun, not for sale.", 13, Theme.Body, "#9fb8b0");
+        var corner = Theme.Label($"Version {version}", 13, Theme.Body, "#9fb8b0");
         corner.HorizontalAlignment = HorizontalAlignment.Right;
         corner.VerticalAlignment = VerticalAlignment.Bottom;
         corner.Margin = new Thickness(0, 0, 14, 10);

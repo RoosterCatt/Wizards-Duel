@@ -137,7 +137,7 @@ public class PageSpineTests : IDisposable
             foreach (var c in e.VisualChildren) Walk(c);
         }
         Walk(title);
-        Assert.Contains(words, w => w.StartsWith("Version 0.8.3."));
+        Assert.Contains("Version 0.8.3", words);
         Assert.DoesNotContain(words, w => w.Contains("Wizard101", StringComparison.OrdinalIgnoreCase) || w.Contains("real game", StringComparison.OrdinalIgnoreCase));
     }
 

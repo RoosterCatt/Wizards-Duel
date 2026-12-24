@@ -8,12 +8,31 @@ namespace ArcanaDuel.Render.Draw2D;
 
 /// <summary>
 /// Draw with a <see cref="Canvas2D"/> into an off-screen image and read the pixels back (Windows: a hidden
-/// <see cref="GlContext"/>). Used for tests and the <c>--shot</c> pictures. It makes its own GL context, so it must not be
+/// <see cref="GlContext"/>). Used for tests and the <c>--shot</c> pictures. It has its own GL context, so it must not be
 /// called while another GL context is current on the same thread (that context would be left unselected).
+/// The context stays for the next picture of the same thread: making one takes 100 to 300 ms, a picture about 3 ms.
 /// </summary>
 public static unsafe class Draw2DSurface
 {
     private const int Samples = 4;
+
+    [ThreadStatic] private static GlContext? t_kept;
+    /// <summary>How many contexts were made, for the tests.</summary>
+    internal static int Made;
+
+    /// <summary>The kept context of this thread, or a new one; a picture inside a picture gets one of its own.</summary>
+    private static GlContext Take()
+    {
+        var kept = t_kept;
+        t_kept = null;
+        if (kept is not null)
+        {
+            if (kept.Take()) return kept;
+            kept.Dispose();
+        }
+        System.Threading.Interlocked.Increment(ref Made);
+        return new GlContext(debug: false);
+    }
 
     /// <summary>
     /// Draw <paramref name="draw"/> on a transparent <paramref name="w"/> x <paramref name="h"/> surface (4x multisampled, resolved) and return
@@ -24,7 +43,8 @@ public static unsafe class Draw2DSurface
         ArgumentNullException.ThrowIfNull(draw);
         if (w <= 0 || h <= 0) throw new ArgumentOutOfRangeException(nameof(w), "Size must be positive.");
 
-        using var ctx = new GlContext(debug: false);
+        var ctx = Take();
+        bool well = false;
         uint msaaFbo = 0, msaaRb = 0, resFbo = 0, resTex = 0;
         try
         {
@@ -74,6 +94,7 @@ public static unsafe class Draw2DSurface
             if (error != GL.NO_ERROR)
                 throw new InvalidOperationException($"Draw2D render failed (GL error 0x{error:X4}).");
 
+            well = true;
             return ToTopDownStraight(bottomUp, w, h);
         }
         finally
@@ -83,6 +104,9 @@ public static unsafe class Draw2DSurface
             if (resTex != 0) GL.glDeleteTextures(1, &resTex);
             if (msaaFbo != 0) GL.glDeleteFramebuffers(1, &msaaFbo);
             if (msaaRb != 0) GL.glDeleteRenderbuffers(1, &msaaRb);
+            // After a picture that failed nobody knows what is left in the context: the next one begins with a new one.
+            if (well && t_kept is null) { GlContext.LetGo(); t_kept = ctx; }
+            else ctx.Dispose();
         }
     }
 

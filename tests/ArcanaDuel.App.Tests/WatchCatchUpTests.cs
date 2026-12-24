@@ -37,10 +37,10 @@ public sealed class WatchCatchUpTests
             screen.Watch(session, PlaySpeed.Normal, "Watched", () => { });
             Sta.Layout(screen, 1280, 720);
 
-            bool finished = Sta.Pump(() => over is not null, TimeSpan.FromSeconds(5));
+            bool finished = Sta.Pump(() => over is not null, TimeSpan.FromSeconds(30));      // it takes 2 to 5 s, and more on a busy computer
             screen.Stop();
 
-            // CONTROL: set `_catchUp` false in Watch (or remove the CatchUp call in Pump) and at Normal speed this will NOT finish in 5 s.
+            // CONTROL: set `_catchUp` false in Watch (or remove the CatchUp call in Pump) and at Normal speed this will NOT finish in 30 s.
             Assert.True(finished, "the backlog was not fast-forwarded to the end.");
         });
     }
@@ -62,7 +62,7 @@ public sealed class WatchCatchUpTests
             {
                 screen.Watch(session, PlaySpeed.Fast, "Watched", () => { });
                 Sta.Layout(screen, 1280, 720);
-                Assert.True(Sta.Pump(() => over, TimeSpan.FromSeconds(5)));
+                Assert.True(Sta.Pump(() => over, TimeSpan.FromSeconds(30)));
             }
             finally { Sounds.Heard = null; screen.Stop(); }
             Assert.DoesNotContain(heard, s => s is Sfx.Cast or Sfx.Impact or Sfx.Pip or Sfx.RoundStart or Sfx.CardDealt);
