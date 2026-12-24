@@ -213,12 +213,12 @@ public sealed class CareerHealingTests : IDisposable
     public void How_much_health_enemies_keep_goes_by_arc_kind_and_party()
     {
         var h = CareerHealth.BuiltIn;
-        Assert.Null(h.Share(2, false, CareerFightKind.Path, 1));                                     // 0: as in a run
-        Assert.Equal(new int?[] { 20, 60, 87, 100 }, Enumerable.Range(1, 4).Select(n => h.Share(2, false, CareerFightKind.Boss, n)));     // 80 off, 40, 13, nothing
+        Assert.Equal(new[] { 20, 60, 87, 100 }, Enumerable.Range(1, 4).Select(n => h.Share(2, false, CareerFightKind.Boss, n)));     // 80 off, 40, 13, nothing
         Assert.Equal((25, 25, 40), (h.Share(2, false, CareerFightKind.Room, 1), h.Share(2, true, CareerFightKind.Room, 1), h.Share(2, true, CareerFightKind.Boss, 1)));
         Assert.Equal(100, h.Share(5, false, CareerFightKind.Path, 1));
-        var own = CareerNumbers.Of(With("""{"healthPath2":33,"healthBoss5":0,"healthArcBoss1":101,"healthRoom3":"all"}""")).Health;
-        Assert.Equal(h with { Arc2 = h.Arc2 with { Path = 33 }, Arc5 = h.Arc5 with { Boss = 0 } }, own);
+        var own = CareerNumbers.Of(With("""{"healthPath2":33,"healthBoss5":0,"healthArcBoss1":101,"healthRoom3":"all","healthTwo":0,"healthThree":100,"healthFullUpTo":900}""")).Health;
+        Assert.Equal(h with { Arc2 = h.Arc2 with { Path = 33 }, Two = 0, Three = 100, FullUpTo = 900 }, own);
+        Assert.Equal((100, 33), (own.Share(2, false, CareerFightKind.Path, 2), own.Share(2, false, CareerFightKind.Path, 3)));
     }
 
     [Fact]
@@ -243,6 +243,25 @@ public sealed class CareerHealingTests : IDisposable
         Assert.Equal(new[] { 37 }, Health(pack, 1));
         Assert.Equal(new[] { 69 }, Health(pack, 2));            // 63 off, half of it
         Assert.Equal(new[] { 100 }, Health(pack, 4));
-        Assert.Equal(new[] { 40 }, Health(With("""{"healthPath3":0}"""), 1));      // the help of a run on floor 3
+        Assert.Equal(new[] { 100 }, Health(With("""{"healthPath3":37,"healthFullUpTo":100000}"""), 1));
+    }
+
+    [Fact]
+    public void The_small_party_help_of_the_roguelike_changes_nothing_in_a_career()
+    {
+        var root = JsonNode.Parse(SampleContent.DefaultRoguePoolBytes)!.AsObject();
+        root["smallParty"] = JsonNode.Parse("""{"one":1,"two":2,"three":3,"goneAtLevel":9,"laterOne":5,"laterTwo":6,"laterThree":7,"fullHealthUpTo":100000}""");
+        var other = RunPools.FromBytes(Encoding.UTF8.GetBytes(root.ToJsonString()))!.Value.RunPack;
+        Assert.Equal(5, RunPools.Of(other)!.SmallParty.LaterOne);
+        foreach (var place in CareerMap.All.Where(p => p.Kind != PlaceKind.Square))
+            foreach (var kind in new[] { CareerFightKind.Path, CareerFightKind.Room, CareerFightKind.Boss })
+                foreach (int wizards in new[] { 1, 2, 4 })
+                {
+                    if (place.Kind == PlaceKind.Arc && kind == CareerFightKind.Path) continue;
+                    var c = New(60);
+                    c = c.With(place.Id, c.StateOf(place.Id) with { Level = 60 });
+                    int[] Health(ContentPack p) => CareerDuels.Fight(c, Enumerable.Range(0, wizards).Select(i => new CoopPlayer(c.Wizard, $"W{i}")).ToArray(), place.Id, kind, 0, p).Duel.Plan.SideB.Select(s => s.HealthPercent).ToArray();
+                    Assert.Equal(Health(Pack), Health(other));
+                }
     }
 }

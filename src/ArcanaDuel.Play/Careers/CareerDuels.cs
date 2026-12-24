@@ -99,15 +99,16 @@ public static class CareerDuels
             elites.Add(elite);
         }
         var plan = new DuelPlan(DuelFormat.PvE, 0, party.Select(p => RunCoop.PlayerSeat(p, pack)).ToArray(), seats) { Level = level, NoMana = run.ManaOff, BossCheats = !run.CheatsOff };
-        return new CareerFight(kind, place, number, level, Fresh(Helped(RunDuels.Helped(new RunDuelPlan(plan, elites), at.Stretch, pack), at, kind, pack), world), paid, kind == CareerFightKind.Path && elites[0]);
+        return new CareerFight(kind, place, number, level, Fresh(Helped(new RunDuelPlan(plan, elites), at, kind, pack), world), paid, kind == CareerFightKind.Path && elites[0]);
     }
 
-    /// <summary>The arcs get harder one after the other: where <see cref="CareerNumbers.Health"/> has a number, it takes the place of the help a run gives. The small enemies of the first fights keep all their health.</summary>
+    /// <summary>How much health the enemies have goes by career mode's own numbers alone (<see cref="CareerHealth"/>), also where a fight of an arc is built like one of a run.</summary>
     private static RunDuelPlan Helped(RunDuelPlan duel, CareerPlace at, CareerFightKind kind, ContentPack pack)
     {
-        if (CareerNumbers.Of(pack).Health.Share(at.Stretch, at.Kind == PlaceKind.Arc, kind, duel.Plan.SideA.Count) is not { } share) return duel;
-        int full = (RunPools.Of(pack)?.SmallParty ?? SmallPartyHelp.BuiltIn).FullHealthUpTo;
-        return duel with { Plan = duel.Plan with { SideB = duel.Plan.SideB.Select(s => s.Character is null || CareerFoes.Seated(pack, s).Build.BaseMaxHealth <= full ? s : s with { HealthPercent = share }).ToArray() } };
+        var health = CareerNumbers.Of(pack).Health;
+        int share = health.Share(at.Stretch, at.Kind == PlaceKind.Arc, kind, duel.Plan.SideA.Count);
+        bool Small(SeatPlan seat) => seat.Character is not null && CareerFoes.Seated(pack, seat).Build.BaseMaxHealth <= health.FullUpTo;
+        return duel with { Plan = duel.Plan with { SideB = duel.Plan.SideB.Select(s => s with { HealthPercent = Small(s) ? 100 : share }).ToArray() } };
     }
 
     /// <summary>The dice of the duel itself: new ones for every fight started, so a broken-off fight does not come back with the same rolls. And the time to choose, alone too (user 2026-12-23).</summary>

@@ -428,12 +428,15 @@ public sealed class RunPools
         return new(Within("otherSchoolShare", known.OtherSchoolShare, 0, 100), Within("eliteShare", known.EliteShare, 0, 100), Within("gearDrop", known.GearDrop, 0, 100), Within("cardDrop", known.CardDrop, 0, 100),
             healing, Within("totemsPerIsland", known.TotemsPerIsland, 0, 2), Within("totemUses", known.TotemUses, 1, 9), Within("wispsPerIsland", known.WispsPerIsland, 0, 12), Within("wispPercent", known.WispPercent, 1, 100))
         {
-            Health = new(Arc(1), Arc(2), Arc(3), Arc(4), Arc(5)),
+            Health = new(Arc(1), Arc(2), Arc(3), Arc(4), Arc(5))
+            {
+                Two = Within("healthTwo", known.Health.Two, 0, 100), Three = Within("healthThree", known.Health.Three, 0, 100), FullUpTo = Within("healthFullUpTo", known.Health.FullUpTo, 0, 100000),
+            },
         };
         Careers.ArcHealth Arc(int n)
         {
             var h = known.Health.For(n);
-            return new(Within($"healthPath{n}", h.Path, 0, 100), Within($"healthRoom{n}", h.Room, 0, 100), Within($"healthBoss{n}", h.Boss, 0, 100), Within($"healthArcRoom{n}", h.ArcRoom, 0, 100), Within($"healthArcBoss{n}", h.ArcBoss, 0, 100));
+            return new(Within($"healthPath{n}", h.Path, 1, 100), Within($"healthRoom{n}", h.Room, 1, 100), Within($"healthBoss{n}", h.Boss, 1, 100), Within($"healthArcRoom{n}", h.ArcRoom, 1, 100), Within($"healthArcBoss{n}", h.ArcBoss, 1, 100));
         }
     }
 
