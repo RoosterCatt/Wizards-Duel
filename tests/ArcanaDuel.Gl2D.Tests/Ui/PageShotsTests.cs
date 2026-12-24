@@ -6,8 +6,11 @@ namespace ArcanaDuel.Gl2D.Tests.Ui;
 /// Round 4b: <c>--shot</c> draws the pages around the duel (<see cref="PageShots"/>), with the names of the WPF ones. Every page is drawn at 1280x720 through the real pages over a
 /// made-up player and real lobbies on this computer, must come out drawn (not the empty felt), and the same twice (fixed addresses, seeded player, fixed days).
 /// </summary>
-public sealed class PageShotsTests
+public sealed class PageShotsTests : IClassFixture<PageShotsTests.WarmUp>
 {
+    /// <summary>The throw-away render comes before the first test, not in it: with both in one test it took over 4 minutes on a busy computer, and 5 is a hang (tests/hang.runsettings).</summary>
+    public sealed class WarmUp { public WarmUp() => _ = Warm.Value; }
+
     private const int W = 1280, H = 720;
 
     /// <summary>The pages the WPF <c>Shots.Pages</c> and <c>TournamentPages</c> make, by their names: each one must be in ours so the pictures pair up.</summary>
