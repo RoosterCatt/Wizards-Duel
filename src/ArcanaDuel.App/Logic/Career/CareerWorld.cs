@@ -43,7 +43,7 @@ internal sealed class CareerWorld : CareerPage
         game.Caught += mana =>
         {
             Say(CareerWords.WispCaught(mana, game.Numbers), 2.5);
-            Heard(Sfx.Heal);
+            Heard(Sfx.WispCaught);
         };
         if (game.Trouble is { } trouble) Say(trouble, 9);
         else if (game.Mine.Fights == 0 && game.Mine.At == CareerMap.Square) Say(CareerWords.WalkHelp, 12);
@@ -113,7 +113,7 @@ internal sealed class CareerWorld : CareerPage
                 if (_game.Rest(spot.Number) is { } empty) { Say(empty); break; }
                 Say(CareerWords.TotemUsed(mine, CareerRules.TotemLeft(_game.Mine, place.Id, spot.Number, _game.Numbers)));
                 _look.Rested(spot);
-                Heard(Sfx.Heal);
+                Heard(Sfx.TotemRest);
                 break;
             case SpotKind.Exit: Travel(CareerMap.Square); break;
             case SpotKind.Hidden:
