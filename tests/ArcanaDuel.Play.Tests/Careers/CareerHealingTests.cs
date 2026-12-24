@@ -208,4 +208,31 @@ public sealed class CareerHealingTests : IDisposable
         Assert.Empty(c.Market);
         Assert.Equal(CareerWalk.Road, new Walker(c.X, c.Z).Z);
     }
+
+    [Fact]
+    public void How_much_health_enemies_keep_goes_by_arc_kind_and_party()
+    {
+        var h = CareerHealth.BuiltIn;
+        Assert.Null(h.Share(2, false, CareerFightKind.Path, 1));                                     // 0: as in a run
+        Assert.Equal(new int?[] { 20, 60, 87, 100 }, Enumerable.Range(1, 4).Select(n => h.Share(2, false, CareerFightKind.Boss, n)));     // 80 off, 40, 13, nothing
+        Assert.Equal((25, 25, 40), (h.Share(2, false, CareerFightKind.Room, 1), h.Share(2, true, CareerFightKind.Room, 1), h.Share(2, true, CareerFightKind.Boss, 1)));
+        Assert.Equal(100, h.Share(5, false, CareerFightKind.Path, 1));
+        var own = CareerNumbers.Of(With("""{"healthPath2":33,"healthBoss5":0,"healthArcBoss1":101,"healthRoom3":"all"}""")).Health;
+        Assert.Equal(h with { Arc2 = h.Arc2 with { Path = 33 }, Arc5 = h.Arc5 with { Boss = 0 } }, own);
+    }
+
+    [Fact]
+    public void The_enemies_of_a_real_fight_have_that_health()
+    {
+        var pack = With("""{"healthPath3":37}""");
+        var place = CareerMap.All.First(p => p.Stretch == 3 && p.Kind != PlaceKind.Arc && p.Kind != PlaceKind.Square);
+        var c = New(100);
+        c = c.With(place.Id, c.StateOf(place.Id) with { Level = 100 });
+        IEnumerable<int> Health(ContentPack p, int wizards) =>
+            CareerDuels.Fight(c, Enumerable.Range(0, wizards).Select(i => new CoopPlayer(c.Wizard, $"W{i}")).ToArray(), place.Id, CareerFightKind.Path, 0, p).Duel.Plan.SideB.Select(s => s.HealthPercent).Distinct();
+        Assert.Equal(new[] { 37 }, Health(pack, 1));
+        Assert.Equal(new[] { 69 }, Health(pack, 2));            // 63 off, half of it
+        Assert.Equal(new[] { 100 }, Health(pack, 4));
+        Assert.Equal(new[] { 40 }, Health(With("""{"healthPath3":0}"""), 1));      // the help of a run on floor 3
+    }
 }

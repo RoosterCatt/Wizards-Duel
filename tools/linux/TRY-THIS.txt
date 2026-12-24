@@ -25,6 +25,7 @@ the Roguelike, cards and decks, drafts, stats, badges, schools, sandbox options,
      - on the start screen press "Enter the duel" and play a WHOLE duel against the computer
        (click a card, then a glowing wizard; or Pass; the speed buttons at the top are Normal, Fast, Instant).
        At the end screen press "Play again" once, and try "Save replay",
+     - Career: start one, walk around, touch an enemy and play the fight, look into the shops,
      - Boss fights: pick a boss and play a bit,
      - Roguelike: start a run, play a few rooms, look in the backpack, save and quit, then go on with it,
      - All cards: scroll the whole list (is it smooth?), use the filters, click a card,
@@ -45,6 +46,9 @@ the Roguelike, cards and decks, drafts, stats, badges, schools, sandbox options,
      - can you see each other in the lobby, with names and schools?
      - does chat work, both ways (lobby chat, and team chat in a duel)?
      - start a duel together and play it to the end. Did it finish? Did both of you see the same result?
+     - before a duel, one of you picks another speed (Normal, Fast, Instant): both should be asked to pick
+       one for everybody, and the duel should wait until then,
+     - open a career for friends and walk and fight together,
      - try a co-op Roguelike run together: a few rooms are enough,
      - if you are 3 or more, try a tournament too.
    Tell us who was hosting, who was joining, and which system each was on (Linux or Windows).

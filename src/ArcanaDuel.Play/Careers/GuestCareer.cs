@@ -261,6 +261,9 @@ public sealed class GuestCareer : SlotCareer
                 _world = CareerMarket.Take(_world, card.Id);
                 Change(CareerMarket.Pay(Mine, card.Spell, CareerMarket.BuyPrice(Mine, Pack, Pack.AnySpell(card.Spell)!)));
                 break;
+            case NetMessage.SpeedAsked m when InFight && m.Duel == _fightId: HeardSpeed(m); break;
+            case NetMessage.SpeedSettled m when InFight && m.Duel == _fightId: HeardSpeed(m); break;
+            case NetMessage.SpeedsDiffer m when InFight && m.Duel == _fightId: HeardSpeed(m); break;
             case NetMessage.CareerSettled done when Fighting is { } fight && done.Duel == _fightId:
                 var result = Finish(fight, done.Won, null, null);
                 Settled?.Invoke(result, fight);
@@ -269,6 +272,12 @@ public sealed class GuestCareer : SlotCareer
     }
 
     private bool HasOthers => Fighting is { Kind: not CareerFightKind.Bet } && (_shared |= _duel is { Session.OthersHere: true });
+
+    private protected override void AboutSpeed(Func<int, NetMessage> says)
+    {
+        if (HasOthers) _line?.Send(says(_fightId));
+    }
+
 
     private void LineLost()
     {

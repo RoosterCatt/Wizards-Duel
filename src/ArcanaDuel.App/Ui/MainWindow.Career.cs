@@ -56,6 +56,7 @@ internal sealed partial class MainWindow
     {
         _career = game;
         game.FightWanted += PlayCareerFight;
+        game.SpeedSaid += said => _duel?.HearSpeed(said);
         if (game is GuestCareer guest)
         {
             guest.Left += ShowCareers;
@@ -183,7 +184,6 @@ internal sealed partial class MainWindow
         duel.Ended += End;
         duel.Failed += ex => Fail("The fight hit an unexpected error.", ex);
         duel.SpeedChanged += speed => Remember(_settings with { Speed = speed });
-        duel.SpeedWanted += speed => duel.SettleSpeed(speed);        // everybody watches a career fight at their own speed
         _runFlee = () =>
         {
             duel.FleeNow();
@@ -192,5 +192,6 @@ internal sealed partial class MainWindow
         if (bet) _careerBet = () => { if (!ended) { ended = true; game.Ended(false, null, null); } };
         Content = duel;
         duel.Begin(session, _settings.Speed);
+        duel.VoteWith(game);
     }
 }

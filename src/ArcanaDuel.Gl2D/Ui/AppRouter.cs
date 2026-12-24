@@ -609,10 +609,9 @@ public sealed partial class AppRouter
         screen.Ended += over => ShowEnd(over, note, settings.Rules.ShowBattleReport && report.Done ? report : null);
         screen.Failed += ex => Fail("The duel hit an unexpected error.", ex);
         screen.SpeedChanged += speed => Remember(settings with { Speed = speed });
-        screen.SpeedWanted += speed => lobby?.ProposeSpeed(speed);      // item 9a: propose a speed to the duel's other people
-        screen.SpeedAnswered += yes => lobby?.VoteSpeed(yes);
         Show(screen);
         screen.Begin(started, settings.Speed);
+        screen.VoteWith(lobby);
         screen.ShowChat(lobby is HostLobby { IsAlone: true } ? null : lobby);
     }
 
@@ -1038,8 +1037,7 @@ public sealed partial class AppRouter
                     or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver or LobbyEvent.RogueAborted or LobbyEvent.RogueReturned:
                     OnRogueEvent(e);            // a roguelike run with others (E9): the pages are AppRouter.RunMulti.cs
                     break;
-                case LobbyEvent.SpeedProposed sp: duel?.AskSpeed(sp.From, sp.Speed); break;      // item 9a: another person wants a speed
-                case LobbyEvent.SpeedSettled ss: duel?.SettleSpeed(ss.Applied); break;           // applies for everybody, or keeps the old speed
+                case LobbyEvent.SpeedProposed or LobbyEvent.SpeedSettled or LobbyEvent.SpeedsDiffer: duel?.HearSpeed(e); break;
                 case LobbyEvent.Closed c:
                     lineLost = !c.ByHost;
                     if (lineLost && lobby is GuestLobby { Kept: { } place }) { LoseLine(place); return; }          // [task 7.7] in a run with others

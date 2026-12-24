@@ -26,11 +26,11 @@ public sealed class CareerScreenGlTests : IDisposable
         try { if (Directory.Exists(_root)) Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    private AppRouter Router(string name = "Tester")
+    private AppRouter Router(string name = "Tester", PlaySpeed speed = PlaySpeed.Instant)
     {
         string root = name == "Tester" ? _root : Path.Combine(_root, name);
         Sketch.Answer = _ => true;
-        if (!Directory.Exists(root)) new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(root, "players")).SignIn(name, out _)!.Name }.Save(root);
+        if (!Directory.Exists(root)) new Settings { Speed = speed, LastPlayer = new PlayerStore(Path.Combine(root, "players")).SignIn(name, out _)!.Name }.Save(root);
         var router = new AppRouter(root, title: true) { DuelClock = () => _now, HostPort = 0, NewRunSeed = () => 11 };
         router.Host.Layout(W, H);
         _routers.Add(router);
@@ -168,7 +168,7 @@ public sealed class CareerScreenGlTests : IDisposable
         CareerShots.After(World(host).World, "Menu");
         CareerShots.After(((CareerHomePage)host.Current).Home, "Friends_1", "Invite_1");
         var world = Assert.IsType<HostCareer>(World(host).World.Game);
-        var friend = Router("Mira");
+        var friend = Router("Mira", PlaySpeed.Fast);
         Start(friend, "ice");
         CareerShots.After(World(friend).World, "Menu");
         CareerShots.After(((CareerHomePage)friend.Current).Home, "Friends_1", "Join_1");
@@ -184,6 +184,18 @@ public sealed class CareerScreenGlTests : IDisposable
         Both(() => more-- < 0, "a moment later");
         Assert.Null(guest.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
         Both(() => host.Current is DuelScreen && friend.Current is DuelScreen, "both see the fight");
+        // They play at different speeds: both are asked, and one against one it is the host's pick (user 2026-12-23).
+        var (hosts, miras) = ((DuelScreen)host.Current, (DuelScreen)friend.Current);
+        Both(() => hosts.PicksSpeed && miras.PicksSpeed, "both are asked for one speed");
+        Assert.Equal(new[] { "Mira plays at Fast", "Tester plays at Instant" }, miras.SpeedChoice.Words.Order());
+        miras.SpeedChoice.Pick(PlaySpeed.Fast);
+        hosts.SpeedChoice.Pick(PlaySpeed.Normal);
+        Both(() => !hosts.PicksSpeed && !miras.PicksSpeed, "the vote is over");
+        Assert.True(hosts.SpeedIs == PlaySpeed.Normal && miras.SpeedIs == PlaySpeed.Normal);
+        miras.PickSpeed(PlaySpeed.Instant);         // later all must agree
+        Both(() => hosts.SpeedYesShown && hosts.SpeedPromptShown, "the host is asked");
+        Click(host, "Yes");
+        Both(() => hosts.SpeedIs == PlaySpeed.Instant && miras.SpeedIs == PlaySpeed.Instant, "both play at Instant");
         host.SaveAndClose();
         Both(() => friend.CurrentRoute == AppRouter.Route.Careers, "Mira is home", hostToo: false);
         Assert.Contains("closed their world", ((CareerHomePage)friend.Current).Home.Note);
@@ -228,7 +240,7 @@ public sealed class CareerScreenGlTests : IDisposable
         CareerShots.After(World(host).World, "Menu");
         CareerShots.After(((CareerHomePage)host.Current).Home, "Friends_1", "Invite_1");
         var world = Assert.IsType<HostCareer>(World(host).World.Game);
-        var friend = Router("Mira");
+        var friend = Router("Mira", PlaySpeed.Normal);
         Start(friend, "ice");
         CareerShots.After(World(friend).World, "Menu");
         CareerShots.After(((CareerHomePage)friend.Current).Home, "Friends_1", "Join_1");
@@ -250,6 +262,11 @@ public sealed class CareerScreenGlTests : IDisposable
         guest.Walker.Put(fight.X + CareerWalk.Circle - 40, fight.Z);
         guest.Step(.016, 0, 0);
         Both(() => friend.Current is DuelScreen, "Mira is in the fight");
+        var (his, hers) = ((DuelScreen)host.Current, (DuelScreen)friend.Current);
+        Both(() => { friend.Host.Layout(W, H); host.Host.Layout(W, H); return his.PicksSpeed && hers.PicksSpeed; }, "both are asked for one speed");
+        foreach (var screen in new[] { his, hers }) screen.SpeedChoice.Pick(PlaySpeed.Instant);
+        Both(() => !his.PicksSpeed && !hers.PicksSpeed, "one speed for both");
+        Assert.Equal((PlaySpeed.Instant, PlaySpeed.Instant), (his.SpeedIs, hers.SpeedIs));
         var circle = Find<CircleView>(host.Current);
         Both(() =>
         {

@@ -48,10 +48,12 @@ public sealed class CareerFriendsTests : IDisposable
         public readonly ConcurrentQueue<(CareerResult Result, CareerFight Fight)> Ends = new();
         public readonly ConcurrentQueue<string> Said = new();
         public readonly List<string> Steps = new();
+        public readonly ConcurrentQueue<LobbyEvent> Speeds = new();
 
         public Seated(SlotCareer game, int seed)
         {
             Game = game;
+            game.SpeedSaid += Speeds.Enqueue;
             game.FightWanted += fight =>
             {
                 Duel?.Dispose();
@@ -247,6 +249,40 @@ public sealed class CareerFriendsTests : IDisposable
         Assert.Equal(ben.Do(() => ben.Game.Mine.Wizard.Gold), Store("Ben").Load("Ben", 2).Career!.Wizard.Gold);                  // written down at home
         Assert.Equal(CareerMap.Square, Store("Ben").Load("Ben", 2).Career!.At);
         await Until(() => !host.Friend("Ben")!.InFight, "Ben is free again");
+    }
+
+    [Fact]
+    public async Task DifferentSpeeds_AreVotedOnAtTheStart_AndInTheMiddleAllMustAgree()
+    {
+        var host = Host(Easy());
+        var ben = await Join(host, "Ben", Wizard("ice", 60));
+        host.Holds = ben.Holds = true;
+        foreach (var s in new[] { host, ben }) s.Goes(Fire);
+        await Until(() => host.Friend("Ben")!.At == Fire, "both are there");
+        Assert.Null(ben.Touch(0));
+        await Until(() => host.Duel is not null && ben.Duel is not null, "the fight is on");
+        void Say(Seated who, Action<ISpeedVotes> what) => who.Do(() => { what(who.Game); return 0; });
+        async Task<T> Next<T>(Seated who) where T : LobbyEvent
+        {
+            T? got = null;
+            await Until(() => { while (got is null && who.Speeds.TryDequeue(out var e)) got = e as T; return got is not null; }, $"{who.Game.Player} hears {typeof(T).Name}");
+            return got!;
+        }
+
+        Say(host, g => g.ShowsAt(PlaySpeed.Instant));
+        Say(ben, g => g.ShowsAt(PlaySpeed.Fast));
+        foreach (var s in new[] { host, ben }) Assert.Equal(new[] { "Ben", "Hosty" }, (await Next<LobbyEvent.SpeedsDiffer>(s)).People.Select(p => p.Name).Order());
+        Say(ben, g => g.PickSpeed(PlaySpeed.Fast));
+        Say(host, g => g.PickSpeed(PlaySpeed.Normal));
+        foreach (var s in new[] { host, ben }) Assert.Equal(PlaySpeed.Normal, (await Next<LobbyEvent.SpeedSettled>(s)).Applied);
+
+        Say(ben, g => g.ProposeSpeed(PlaySpeed.Instant));
+        Assert.Equal(("Ben", PlaySpeed.Instant), await Next<LobbyEvent.SpeedProposed>(host) is var asked ? (asked.From, asked.Speed) : default);
+        Say(host, g => g.VoteSpeed(true));
+        foreach (var s in new[] { host, ben }) Assert.Equal(PlaySpeed.Instant, (await Next<LobbyEvent.SpeedSettled>(s)).Applied);
+        host.Holds = ben.Holds = false;
+        await Ends(1, host, ben);
+        Assert.Equal(host.Seen, ben.Seen);                                          // the votes changed nothing in the fight
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
+using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play.Careers;
@@ -17,7 +18,7 @@ public sealed record RunningFight(int Id, string Place, double X, double Z, IRea
 
 /// <summary>One career while it is played: the world, the own wizard in it, where it walks, and what it does there. Alone (<see cref="SoloCareer"/>) world and wizard are the same career; with friends the world is the
 /// host's. The screens show it and pass on keys and clicks.</summary>
-public abstract class CareerGame
+public abstract class CareerGame : ISpeedVotes
 {
     private readonly Dictionary<(string Place, int Visit, int Level, int Spot), FightSeatInfo> _leads = new();
 
@@ -74,6 +75,19 @@ public abstract class CareerGame
             if (now && !was && Join(fight) is { Length: > 0 } why) Trouble = why;
         }
     }
+
+    /// <summary>What the friends say about the speed of the fight here (<see cref="LobbyEvent.SpeedProposed"/>, <see cref="LobbyEvent.SpeedSettled"/>, <see cref="LobbyEvent.SpeedsDiffer"/>).</summary>
+    public event Action<LobbyEvent>? SpeedSaid;
+    private protected void HeardSpeed(NetMessage message)
+    {
+        if (SpeedTable.Heard(message) is { } said) SpeedSaid?.Invoke(said);
+    }
+    public void ShowsAt(PlaySpeed speed) => AboutSpeed(id => new NetMessage.SpeedShown(id, speed));
+    public void PickSpeed(PlaySpeed speed) => AboutSpeed(id => new NetMessage.SpeedPick(id, speed));
+    public void ProposeSpeed(PlaySpeed speed) => AboutSpeed(id => new NetMessage.SpeedWish(id, speed));
+    public void VoteSpeed(bool yes) => AboutSpeed(id => new NetMessage.SpeedVote(id, yes));
+    /// <summary>Tells the host about the speed of the fight with friends that is on; alone there is nobody to tell.</summary>
+    private protected virtual void AboutSpeed(Func<int, NetMessage> says) { }
 
     /// <summary>Something lies over the world here (a page, a question), so no friend's fight pulls this wizard in.</summary>
     public bool Busy { get; set; }

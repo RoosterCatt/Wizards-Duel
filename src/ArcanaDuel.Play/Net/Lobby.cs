@@ -301,6 +301,8 @@ public abstract record LobbyEvent
     public sealed record SpeedProposed(string From, PlaySpeed Speed) : LobbyEvent;
     /// <summary>Item 9a: the speed vote is settled. <paramref name="Applied"/> set = show at that speed now; null = the old speed stands.</summary>
     public sealed record SpeedSettled(PlaySpeed? Applied) : LobbyEvent;
+    /// <summary>The people of the duel here show it at different speeds: the duel waits while everybody picks one for all (<see cref="ISpeedVotes.PickSpeed"/>). Comes again after every pick; a <see cref="SpeedSettled"/> ends it.</summary>
+    public sealed record SpeedsDiffer(IReadOnlyList<SpeedOf> People, int Seconds) : LobbyEvent;
 
     // ---- a roguelike run in a lobby (0.8.4.3, E9, W6): the co-op subset. Each carries a locally-built RogueView snapshot (never sent — only choices travel, every
     // computer reconstructs the run and builds its own view). Append-only at the END: a screen switches on the type and ignores an unknown one, so a later worker (W7,
@@ -342,7 +344,7 @@ public abstract record LobbyEvent
 
 /// <summary>People who sit together to duel. The host's copy decides; a guest's copy shows what the host says. Everything here returns at
 /// once (leaving takes a moment) and may be called from the screen's thread; the screen asks for news with <see cref="TryTake"/>.</summary>
-public abstract class Lobby : IDisposable
+public abstract class Lobby : IDisposable, ISpeedVotes
 {
     public const int DefaultPort = 47777;
     /// <summary>The most people in one lobby (0.8.4.3, U14): 32. It is DECOUPLED from the duel side size on purpose — a plain duel still seats
@@ -875,6 +877,10 @@ public abstract class Lobby : IDisposable
 
     /// <summary>Stops watching; the session of the duel is closed.</summary>
     public abstract void StopWatching();
+
+    public abstract void ShowsAt(PlaySpeed speed);
+
+    public abstract void PickSpeed(PlaySpeed speed);
 
     /// <summary>Item 9a (BD): in the duel this person is in, proposes a speed to everybody. The host asks the other people; when they all agree
     /// within 15 s everybody is told the new speed (a <see cref="LobbyEvent.SpeedSettled"/>), otherwise the old speed stands. Only the screen

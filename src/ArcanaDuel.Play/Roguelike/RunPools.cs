@@ -426,7 +426,15 @@ public sealed class RunPools
             "totems" => Careers.CareerHealing.Totems, "wisps" => Careers.CareerHealing.Wisps, "none" => Careers.CareerHealing.None, _ => known.Healing,
         } : known.Healing;
         return new(Within("otherSchoolShare", known.OtherSchoolShare, 0, 100), Within("eliteShare", known.EliteShare, 0, 100), Within("gearDrop", known.GearDrop, 0, 100), Within("cardDrop", known.CardDrop, 0, 100),
-            healing, Within("totemsPerIsland", known.TotemsPerIsland, 0, 2), Within("totemUses", known.TotemUses, 1, 9), Within("wispsPerIsland", known.WispsPerIsland, 0, 12), Within("wispPercent", known.WispPercent, 1, 100));
+            healing, Within("totemsPerIsland", known.TotemsPerIsland, 0, 2), Within("totemUses", known.TotemUses, 1, 9), Within("wispsPerIsland", known.WispsPerIsland, 0, 12), Within("wispPercent", known.WispPercent, 1, 100))
+        {
+            Health = new(Arc(1), Arc(2), Arc(3), Arc(4), Arc(5)),
+        };
+        Careers.ArcHealth Arc(int n)
+        {
+            var h = known.Health.For(n);
+            return new(Within($"healthPath{n}", h.Path, 0, 100), Within($"healthRoom{n}", h.Room, 0, 100), Within($"healthBoss{n}", h.Boss, 0, 100), Within($"healthArcRoom{n}", h.ArcRoom, 0, 100), Within($"healthArcBoss{n}", h.ArcBoss, 0, 100));
+        }
     }
 
     /// <summary>[P3.1] <c>enemies</c> -> character id to <see cref="EnemyEdit"/>. A non-object section or entry is skipped; a field that is not a whole number (or, for a deck card, has a

@@ -57,6 +57,7 @@ public sealed partial class AppRouter
     {
         career = game;
         game.FightWanted += PlayCareerFight;
+        game.SpeedSaid += said => duel?.HearSpeed(said);
         if (game is GuestCareer guest)
         {
             guest.Left += ShowCareers;
@@ -198,7 +199,6 @@ public sealed partial class AppRouter
         screen.Ended += End;
         screen.Failed += ex => Fail("The fight hit an unexpected error.", ex);
         screen.SpeedChanged += speed => Remember(settings with { Speed = speed });
-        screen.SpeedWanted += speed => screen.SettleSpeed(speed);        // everybody watches a career fight at their own speed
         runFlee = () =>
         {
             screen.FleeNow();
@@ -208,5 +208,6 @@ public sealed partial class AppRouter
         if (DuelClock is { } clock) screen.Clock = clock;
         Show(screen);
         screen.Begin(started, settings.Speed);
+        screen.VoteWith(game);
     }
 }

@@ -318,10 +318,9 @@ internal sealed partial class MainWindow
         };
         duel.Failed += ex => Fail("The fight hit an unexpected error.", ex);
         duel.SpeedChanged += speed => Remember(_settings with { Speed = speed });
-        duel.SpeedWanted += speed => _lobby?.ProposeSpeed(speed);
-        duel.SpeedAnswered += yes => _lobby?.VoteSpeed(yes);
         Content = duel;
         duel.Begin(session, _settings.Speed);
+        duel.VoteWith(_lobby);
         duel.ShowChat(_lobby);
     }
 

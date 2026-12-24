@@ -2,6 +2,7 @@ using ArcanaDuel.App.Ui;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Net;
 
 namespace ArcanaDuel.App.Tests;
 
@@ -120,6 +121,88 @@ public sealed class SpeedVoteScreenTests
             screen.TestSpeedNo();
             Assert.False(answered);
             Assert.False(screen.SpeedPromptShown);
+            session.Flee();
+        });
+    }
+
+    private sealed class Votes : ISpeedVotes
+    {
+        public readonly List<string> Said = new();
+        public void ShowsAt(PlaySpeed speed) => Said.Add($"shows {speed}");
+        public void PickSpeed(PlaySpeed speed) => Said.Add($"picks {speed}");
+        public void ProposeSpeed(PlaySpeed speed) => Said.Add($"wants {speed}");
+        public void VoteSpeed(bool yes) => Said.Add($"says {yes}");
+    }
+
+    private static readonly SpeedOf[] Differ = { new("You", PlaySpeed.Normal, null), new("Mate", PlaySpeed.Instant, PlaySpeed.Fast) };
+
+    /// <summary>User 2026-12-23: players at different speeds pick one for all, and the duel waits for it.</summary>
+    [Fact]
+    public void Different_speeds_hold_the_duel_until_one_is_picked_for_all()
+    {
+        Sta.Run(() =>
+        {
+            using var session = DuelSession.Start(Pack, CoOp(), Own, new HostLink());
+            var (screen, votes) = (new DuelScreen(), new Votes());
+            screen.Begin(session, PlaySpeed.Normal);
+            screen.VoteWith(votes);
+            Assert.Equal(new[] { "shows Normal" }, votes.Said);
+            Sta.Layout(screen, 1600, 900);
+
+            int begun = 0;
+            screen.StepBegun += _ => begun++;
+            Assert.True(screen.HearSpeed(new LobbyEvent.SpeedsDiffer(Differ, 20)));
+            Assert.True(screen.PicksSpeed);
+            Assert.Equal(new[] { "You plays at Normal", "Mate plays at Instant and picked Fast" }, screen.SpeedChoice.Words);
+            Sta.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            Assert.Equal(0, begun);                             // the duel stands
+
+            screen.SpeedChoice.Buttons[PlaySpeed.Instant].RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            screen.TestPickSpeed(PlaySpeed.Fast);               // the buttons at the top are a pick now, no proposal
+            Assert.Equal(new[] { "shows Normal", "picks Instant", "picks Fast" }, votes.Said);
+            Assert.Equal(new[] { false, true, false }, Enum.GetValues<PlaySpeed>().Select(s => screen.SpeedChoice.Buttons[s].Picked));
+
+            PlaySpeed? changed = null;
+            screen.SpeedChanged += s => changed = s;
+            screen.HearSpeed(new LobbyEvent.SpeedSettled(PlaySpeed.Fast));
+            Assert.False(screen.PicksSpeed);
+            Assert.Equal(PlaySpeed.Fast, changed);
+            Sta.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            Assert.True(begun > 0);                             // and it goes on
+            session.Flee();
+        });
+    }
+
+    [Fact]
+    public void A_vote_whose_end_never_comes_lets_the_duel_go_on()
+    {
+        Sta.Run(() =>
+        {
+            using var session = DuelSession.Start(Pack, CoOp(), Own, new HostLink());
+            var screen = new DuelScreen();
+            screen.Begin(session, PlaySpeed.Normal);
+            screen.AskSpeeds(Differ, 1);
+            screen.SpeedChoice.Tick(5000);
+            Assert.False(screen.SpeedChoice.IsOverdue);
+            screen.SpeedChoice.Tick(1500);
+            Assert.True(screen.SpeedChoice.IsOverdue);
+            Sta.Pump(() => false, TimeSpan.FromMilliseconds(200));
+            Assert.False(screen.PicksSpeed);
+            session.Flee();
+        });
+    }
+
+    [Fact]
+    public void Alone_the_speed_is_told_to_nobody()
+    {
+        Sta.Run(() =>
+        {
+            using var session = DuelSession.Start(Pack, Solo(), Own, link: null);
+            var (screen, votes) = (new DuelScreen(), new Votes());
+            screen.Begin(session, PlaySpeed.Normal);
+            screen.VoteWith(votes);
+            screen.TestPickSpeed(PlaySpeed.Fast);
+            Assert.Empty(votes.Said);
             session.Flee();
         });
     }

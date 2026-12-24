@@ -4,7 +4,7 @@ namespace ArcanaDuel.Play.Net;
 internal enum SpeedResult { Pending, Yes, No }
 
 /// <summary>Item 9a (BD): the host's tally of one speed vote in one duel. The proposer counts as agreeing; every OTHER person of the duel must
-/// also agree. One No settles it No at once; the last missing Yes settles it Yes; the host's 15 s timeout settles a still-open poll No. Pure:
+/// also agree. One No settles it No at once; the last missing Yes settles it Yes; the 15 s timeout of its <see cref="SpeedTable"/> settles a still-open poll No. Pure:
 /// it knows nothing of the clock or the network — the host owns the timer and the sending. A person who leaves is a person who never agreed, so
 /// their silence keeps the old speed (the timeout), exactly as the rule says.</summary>
 internal sealed class SpeedPoll

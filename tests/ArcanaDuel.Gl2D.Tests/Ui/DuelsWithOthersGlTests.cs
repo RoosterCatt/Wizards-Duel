@@ -790,6 +790,36 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         Assert.False(screen.SpeedPromptShown);
     }
 
+    /// <summary>User 2026-12-23: players at different speeds pick one for all at the start, and the duel waits for it.</summary>
+    [Fact]
+    public async Task Different_speeds_at_the_start_hold_the_duel_until_one_is_picked_for_all()
+    {
+        // RUN control: in DuelScreen.VoteWith drop `votes.ShowsAt(_speed)`: nobody is ever asked.
+        var (router, _, guest, screen) = await StartWithOthers(pve: false, Path.Combine(folder, "differ"));
+        guest.Lobby.ShowsAt(PlaySpeed.Instant);
+        Assert.True(Pump(() => screen.PicksSpeed && guest.Events.OfType<LobbyEvent.SpeedsDiffer>().Any(), 10, router, guest.Pump), "not both were asked");
+        Assert.Equal(new[] { "Merlin plays at Normal", "Ben plays at Instant" }, screen.SpeedChoice.Words);
+        Assert.Equal(2, Assert.Single(guest.Events.OfType<LobbyEvent.SpeedsDiffer>()).People.Count);
+        int begun = 0;
+        screen.StepBegun += _ => begun++;
+        int left = screen.ClockLeft;
+        Pump(() => false, 0.3, router, guest.Pump);
+        Assert.Equal((0, left), (begun, screen.ClockLeft));                         // the duel and the time to choose stand
+        router.Host.Layout(W, H);
+        var pass = HoverTip.OnScreen(screen.PassButton);
+        var at = router.Host.HitAt(new ArcanaDuel.Gl2D.Ui.Point(pass.X + pass.Width / 2, pass.Y + pass.Height / 2));
+        Assert.False(at is not null && All(screen.PassButton).Contains(at));        // nothing can be chosen
+
+        ClickElement(router, screen.SpeedChoice.Buttons[PlaySpeed.Fast]);
+        Assert.True(screen.SpeedChoice.Buttons[PlaySpeed.Fast].Picked);
+        Assert.True(Pump(() => screen.SpeedChoice.Words[0] == "Merlin plays at Normal and picked Fast", 10, router, guest.Pump), "the pick does not show");
+        guest.Lobby.PickSpeed(PlaySpeed.Instant);
+        Assert.True(Pump(() => !screen.PicksSpeed, 10, router, guest.Pump), "the vote never ended");
+        Assert.Equal(PlaySpeed.Fast, router.Settings.Speed);                        // one against one: the host's pick
+        Assert.True(Pump(() => guest.Events.OfType<LobbyEvent.SpeedSettled>().Any(), 10, router, guest.Pump), "the guest never heard it");
+        Assert.True(Pump(() => begun > 0 || screen.ClockLeft != left, 10, router, guest.Pump), "the duel does not go on");
+    }
+
     [Fact]
     public async Task A_speed_board_in_a_duel_with_another_person_proposes_it_and_the_vote_decides()
     {

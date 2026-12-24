@@ -70,6 +70,9 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(CareerStart), "careerstart")]
 [JsonDerivedType(typeof(CareerDone), "careerdone")]
 [JsonDerivedType(typeof(CareerSettled), "careersettled")]
+[JsonDerivedType(typeof(SpeedShown), "speedshown")]
+[JsonDerivedType(typeof(SpeedsDiffer), "speedsdiffer")]
+[JsonDerivedType(typeof(SpeedPick), "speedpick")]
 [JsonDerivedType(typeof(CareerSells), "careersells")]
 [JsonDerivedType(typeof(CareerBuys), "careerbuys")]
 [JsonDerivedType(typeof(CareerBought), "careerbought")]
@@ -202,6 +205,13 @@ internal abstract record NetMessage
     /// <summary>Host to everybody in the duel: the outcome. <paramref name="Applied"/> set = everybody shows at that speed now; null = the old
     /// speed stands (somebody said No, or the 15 s ran out).</summary>
     public sealed record SpeedSettled(int Duel, PlaySpeed? Applied) : NetMessage;
+    // At the start (user 2026-12-23): every screen says its speed; when they differ, everybody picks one for all (<see cref="SpeedTable"/>).
+    /// <summary>Guest to host: the duel is on this person's screen now, at this speed.</summary>
+    public sealed record SpeedShown(int Duel, PlaySpeed Speed) : NetMessage;
+    /// <summary>Host to everybody in the duel: you show it at different speeds, pick one for all. Sent again after every pick.</summary>
+    public sealed record SpeedsDiffer(int Duel, IReadOnlyList<SpeedOf> People, int Seconds) : NetMessage;
+    /// <summary>Guest to host: this person's pick for everybody.</summary>
+    public sealed record SpeedPick(int Duel, PlaySpeed Speed) : NetMessage;
 
     // ---- a roguelike run in a lobby (0.8.4.3, E9): only CHOICES travel; every computer reconstructs the whole run from (seed + choices) via RunContest/RunCoop/Runs.
     // The host draws the one shared run SEED and the player roster (host-authoritative, they travel in RogueStart); everything derived from them — the map, the
