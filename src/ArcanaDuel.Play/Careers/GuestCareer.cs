@@ -245,11 +245,19 @@ public sealed class GuestCareer : SlotCareer
                 Trouble = no.Why;
                 if (no.At != _at && CareerMap.Knows(no.At)) Put(no.At);
                 break;
+            case NetMessage.SpeedAsked m when InFight && m.Duel == _fightId: HeardSpeed(m); break;
+            case NetMessage.SpeedSettled m when InFight && m.Duel == _fightId: HeardSpeed(m); break;
+            case NetMessage.SpeedsDiffer m when InFight && m.Duel == _fightId: HeardSpeed(m); break;
             case NetMessage.CareerSettled done when Fighting is { } fight && done.Duel == _fightId:
                 var result = Finish(fight, done.Won, null, null);
                 Settled?.Invoke(result, fight);
                 break;
         }
+    }
+
+    private protected override void AboutSpeed(Func<int, NetMessage> says)
+    {
+        if (HasOthers) _line?.Send(says(_fightId));
     }
 
     private bool HasOthers => Fighting is { Kind: not CareerFightKind.Bet } f && f.Duel.Plan.People.Count() > 1;

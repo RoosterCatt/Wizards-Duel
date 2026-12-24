@@ -31,11 +31,11 @@ public sealed class CareerScreenTests : IDisposable
         finally { Sketch.Answer = null; }
     });
 
-    private MainWindow Open(string name = "Tester")
+    private MainWindow Open(string name = "Tester", PlaySpeed speed = PlaySpeed.Instant)
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         if (!File.Exists(Path.Combine(_root, Settings.FileName)))
-            new Settings { Speed = PlaySpeed.Instant, LastPlayer = new PlayerStore(Path.Combine(_root, "players")).SignIn(name, out _)!.Name }.Save(_root);
+            new Settings { Speed = speed, LastPlayer = new PlayerStore(Path.Combine(_root, "players")).SignIn(name, out _)!.Name }.Save(_root);
         return new MainWindow(_root, title: true) { HostPort = 0, NewRunSeed = () => 11 };
     }
 
@@ -172,7 +172,7 @@ public sealed class CareerScreenTests : IDisposable
         _root = root + "-friend";
         try
         {
-            var friend = Open("Mira");
+            var friend = Open("Mira", PlaySpeed.Fast);
             Start(friend, "ice");
             CareerShots.After(World(friend).World, "Menu");
             CareerShots.After(Slots(friend), "Friends_1", "Join_1");
@@ -191,6 +191,19 @@ public sealed class CareerScreenTests : IDisposable
             Assert.Null(world.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
             Assert.True(Sta.Pump(() => host.Content is DuelScreen && friend.Content is DuelScreen, Wait), "both see the fight");
             Assert.Equal(CareerWords.FleeParty, ((DuelScreen)host.Content).FleeWords);
+            // They play at different speeds: both are asked, both fights wait, and one against one it is the host's pick (user 2026-12-23).
+            var (hosts, miras) = ((DuelScreen)host.Content, (DuelScreen)friend.Content);
+            Assert.True(Sta.Pump(() => hosts.PicksSpeed && miras.PicksSpeed, Wait), "both are asked for one speed");
+            Assert.Equal(new[] { "Mira plays at Fast", "Tester plays at Instant" }, miras.SpeedChoice.Words.Order());
+            miras.SpeedChoice.Pick(PlaySpeed.Fast);
+            hosts.SpeedChoice.Pick(PlaySpeed.Normal);
+            Assert.True(Sta.Pump(() => !hosts.PicksSpeed && !miras.PicksSpeed, Wait), "the vote is over");
+            Assert.True(hosts.SpeedIs == PlaySpeed.Normal && miras.SpeedIs == PlaySpeed.Normal);
+            // Later one of them proposes another speed, and the other must agree.
+            miras.TestPickSpeed(PlaySpeed.Instant);
+            Assert.True(Sta.Pump(() => hosts.SpeedYesShown && hosts.SpeedPromptShown, Wait), "the host is asked");
+            hosts.TestSpeedYes();
+            Assert.True(Sta.Pump(() => hosts.SpeedIs == PlaySpeed.Instant && miras.SpeedIs == PlaySpeed.Instant, Wait), "both play at Instant");
             // Mira's window closes: the host fights on, and closing the world is no trouble.
             friend.SaveAndClose();
             Assert.Null(friend.Career);

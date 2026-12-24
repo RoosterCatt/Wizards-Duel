@@ -66,6 +66,7 @@ public sealed class HostCareer : SoloCareer
         Port = ((IPEndPoint)door.LocalEndpoint).Port;
         _fights = new CareerFights(pack);
         _fights.Empty += id => _came.Enqueue(() => IsEmpty(id));
+        _fights.SpeedSaid += (id, message) => _came.Enqueue(() => { if (OnNow?.Id == id) HeardSpeed(message); });
         _fights.Failed += ex => _came.Enqueue(() => Trouble = $"A fight with friends broke off: {ex.Message}");
         new Thread(Accept) { IsBackground = true, Name = "WizardsDuel career door" }.Start();
     }
@@ -380,7 +381,7 @@ public sealed class HostCareer : SoloCareer
                 f.In = on;
                 _seated[f.Line!] = (f.Id, on.Id);
             }
-            _fights.Begin(on.Id, fight, seats, lines, session => _came.Enqueue(() => WantFight(fight, session)));
+            _fights.Begin(on.Id, fight, seats, lines, NamesOf(party.Select(p => p.Id)), session => _came.Enqueue(() => WantFight(fight, session)));
         }
         Keep();
         if (on.Id == 0) WantFight(fight);
@@ -388,6 +389,21 @@ public sealed class HostCareer : SoloCareer
     }
 
     private string NameOf(int who) => who == 0 ? Player : _friends.FirstOrDefault(f => f.Id == who)?.Name ?? "Somebody";
+
+    /// <summary>The names as they are now, for the thread of the fights.</summary>
+    private Func<int, string> NamesOf(IEnumerable<int> who)
+    {
+        var names = who.ToDictionary(id => id, NameOf);
+        return id => names.GetValueOrDefault(id, "Somebody");
+    }
+
+    /// <summary>The fight with friends the host is in.</summary>
+    private OnFight? OnNow => Fighting is { } mine ? _on.FirstOrDefault(o => o.Id > 0 && ReferenceEquals(o.Fight, mine)) : null;
+
+    private protected override void AboutSpeed(Func<int, NetMessage> says)
+    {
+        if (OnNow is { } on) _fights.Say(on.Id, says(on.Id));
+    }
 
     /// <summary>The first end that counts is the end: everybody's computer fights the same fight.</summary>
     private void Result(OnFight on, bool won)

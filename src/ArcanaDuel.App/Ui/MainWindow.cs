@@ -420,10 +420,9 @@ internal sealed partial class MainWindow : Window
         _duel.Ended += over => ShowEnd(over, note, _settings.Rules.ShowBattleReport && report.Done ? report : null);
         _duel.Failed += ex => Fail("The duel hit an unexpected error.", ex);
         _duel.SpeedChanged += speed => Remember(_settings with { Speed = speed });
-        _duel.SpeedWanted += speed => _lobby?.ProposeSpeed(speed);      // item 9a: propose a speed to the duel's other people
-        _duel.SpeedAnswered += yes => _lobby?.VoteSpeed(yes);
         Content = _duel;
         _duel.Begin(session, _settings.Speed);
+        _duel.VoteWith(_lobby);
         _duel.ShowChat(_lobby is HostLobby { IsAlone: true } ? null : _lobby);
     }
 
@@ -836,8 +835,7 @@ internal sealed partial class MainWindow : Window
                     or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver or LobbyEvent.RogueAborted or LobbyEvent.RogueReturned:
                     OnRogueEvent(e);            // a roguelike run with others (E9): the pages are MainWindow.RunMulti.cs
                     break;
-                case LobbyEvent.SpeedProposed sp: _duel?.AskSpeed(sp.From, sp.Speed); break;      // item 9a
-                case LobbyEvent.SpeedSettled ss: _duel?.SettleSpeed(ss.Applied); break;           // applies for everybody, or keeps the old speed
+                case LobbyEvent.SpeedProposed or LobbyEvent.SpeedSettled or LobbyEvent.SpeedsDiffer: _duel?.HearSpeed(e); break;
                 case LobbyEvent.Closed c:
                     _lineLost = !c.ByHost;
                     if (_lineLost && _lobby is GuestLobby { Kept: { } place }) { LoseLine(place); return; }          // [task 7.7] in a run with others

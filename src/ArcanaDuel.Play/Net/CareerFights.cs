@@ -15,6 +15,7 @@ internal sealed class CareerFights : IDisposable
         public required CareerFight Fight { get; init; }
         public required Dictionary<int, Seat> Seats { get; init; }          // by person; 0 is the host
         public required DuelJudge Judge { get; init; }
+        public SpeedTable Speeds = null!;
         public readonly Dictionary<int, Peer> Lines = new();
         public readonly Dictionary<int, DateTime> Awaits = new();           // whose line was lost, and until when it is waited for them
         public readonly HashSet<int> Fled = new();
@@ -35,6 +36,8 @@ internal sealed class CareerFights : IDisposable
 
     /// <summary>On the thread of the fights: nobody is in this one any more and nobody is waited for.</summary>
     public event Action<int>? Empty;
+    /// <summary>On the thread of the fights: what is said to the host's screen about the speed of a fight.</summary>
+    public event Action<int, NetMessage>? SpeedSaid;
     /// <summary>On the thread of the fights: something went wrong that nobody expected.</summary>
     public event Action<Exception>? Failed;
 
@@ -76,11 +79,13 @@ internal sealed class CareerFights : IDisposable
     public int Next() => ++_last;
 
     /// <summary>Begins a fight. <paramref name="here"/>: hears the host's own duel, on the thread of the fights, when the host is in it.</summary>
-    public void Begin(int id, CareerFight fight, IReadOnlyDictionary<int, Seat> seats, IReadOnlyDictionary<int, Peer> lines, Action<DuelSession> here)
+    public void Begin(int id, CareerFight fight, IReadOnlyDictionary<int, Seat> seats, IReadOnlyDictionary<int, Peer> lines, Func<int, string> nameOf, Action<DuelSession> here)
     {
         Post(() =>
         {
             var t = new Table { Id = id, Fight = fight, Seats = seats.ToDictionary(s => s.Key, s => s.Value), Judge = new DuelJudge(seats.Values.ToDictionary(s => s, s => s.Team)) };
+            t.Speeds = new SpeedTable(id, () => t.Lines.Keys.Concat(t.Here is null ? Array.Empty<int>() : new[] { 0 }).Except(t.Fled), nameOf,
+                (who, m) => { if (who == 0) SpeedSaid?.Invoke(id, m); else t.Lines[who].Send(m); }, (after, work) => Task.Delay(after).ContinueWith(_ => Post(work), TaskScheduler.Default));
             _tables[id] = t;
             foreach (var (who, line) in lines) t.Lines[who] = line;
             if (seats.TryGetValue(0, out var mine))
@@ -99,6 +104,7 @@ internal sealed class CareerFights : IDisposable
     {
         if (!_tables.TryGetValue(fight, out var t)) return;
         if (who == 0) t.Here = null; else t.Lines.Remove(who);
+        t.Speeds.Look();
         Look(t);
     });
 
@@ -134,6 +140,7 @@ internal sealed class CareerFights : IDisposable
         t.Lines.Remove(who);
         t.Awaits.Remove(who);
         t.Fled.Add(who);
+        t.Speeds.Look();
         GoneFrom(t, who, fled: true);
     });
 
@@ -142,10 +149,14 @@ internal sealed class CareerFights : IDisposable
     {
         if (!_tables.TryGetValue(fight, out var t) || !t.Lines.Remove(who)) return;
         if (t.Over || t.Fled.Contains(who)) { Look(t); return; }
+        t.Speeds.Look();
         t.Awaits[who] = DateTime.UtcNow + Waits;
         ToAll(t, new NetMessage.Away(t.Id, t.Seats[who], Left(t.Awaits[who])));
         if (t.SatOut.TryGetValue(t.Seats[who], out int round)) SitOut(t, t.Seats[who], round);
     });
+
+    /// <summary>What the host's own player says about the speed of a fight.</summary>
+    public void Say(int fight, NetMessage message) => Post(() => _tables.GetValueOrDefault(fight)?.Speeds.Take(0, message));
 
     // ---- from a line ----
 
@@ -153,6 +164,7 @@ internal sealed class CareerFights : IDisposable
     {
         if (!_tables.TryGetValue(fight, out var t) || t.Lines.GetValueOrDefault(who) != from) return;
         var place = t.Seats[who];
+        if (t.Speeds.Take(who, message)) return;
         switch (message)
         {
             case NetMessage.Tentative m: Judged(t, place, from, m with { Place = place }); break;
@@ -162,17 +174,19 @@ internal sealed class CareerFights : IDisposable
             case NetMessage.Disagree: ToAll(t, message, from); break;
             case NetMessage.Gone m:
                 t.Fled.Add(who);
+                t.Speeds.Look();
                 ToAll(t, m with { Place = place, Fled = true }, from);
                 JudgeLeft(t, place);
                 break;
         }
     });
 
-    /// <summary>Which fight a message belongs to, or null when it is none of a duel.</summary>
+    /// <summary>Which fight a message of a duel belongs to, or null when it is none. Not what the host says about the speed: that is for the screen.</summary>
     public static int? FightOf(NetMessage message) => message switch
     {
         NetMessage.Choice m => m.Duel, NetMessage.Gone m => m.Duel, NetMessage.Print m => m.Duel, NetMessage.Disagree m => m.Duel, NetMessage.Tentative m => m.Duel, NetMessage.Retract m => m.Duel,
-        NetMessage.Locked m => m.Duel, NetMessage.Away m => m.Duel, NetMessage.BackIn m => m.Duel, NetMessage.TakeBackRefused m => m.Duel, NetMessage.TakeBackTaken m => m.Duel, _ => null,
+        NetMessage.Locked m => m.Duel, NetMessage.Away m => m.Duel, NetMessage.BackIn m => m.Duel, NetMessage.TakeBackRefused m => m.Duel, NetMessage.TakeBackTaken m => m.Duel,
+        NetMessage.SpeedShown m => m.Duel, NetMessage.SpeedPick m => m.Duel, NetMessage.SpeedWish m => m.Duel, NetMessage.SpeedVote m => m.Duel, _ => null,
     };
 
     // ---- inside ----
@@ -186,6 +200,7 @@ internal sealed class CareerFights : IDisposable
         Keep(t, message);
         if (message is not NetMessage.Gone) return;
         t.Fled.Add(0);
+        t.Speeds.Look();
         JudgeLeft(t, mine);
     }
 

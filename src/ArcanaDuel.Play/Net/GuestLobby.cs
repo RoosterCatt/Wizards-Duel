@@ -313,22 +313,9 @@ public sealed class GuestLobby : Lobby
             case NetMessage.TakeBackRefused tr: ForDuel(tr.Duel, tr); break;
             case NetMessage.TakeBackTaken tt: ForDuel(tt.Duel, tt); break;
 
-            case NetMessage.SpeedAsked a when _joined:      // item 9a: another person of my duel wants a speed; show the prompt
-                if (Enum.IsDefined(a.Speed) && PlayerName.Clean(a.From, out _) is { } asker)
-                {
-                    bool mine;
-                    lock (Gate) mine = _inDuel && Duel?.Id == a.Duel;
-                    if (mine) Tell(new LobbyEvent.SpeedProposed(asker, a.Speed));
-                }
-                break;
-            case NetMessage.SpeedSettled s when _joined:    // item 9a: the vote is settled for my duel
-                if (s.Applied is null || Enum.IsDefined(s.Applied.Value))
-                {
-                    bool mine;
-                    lock (Gate) mine = _inDuel && Duel?.Id == s.Duel;
-                    if (mine) Tell(new LobbyEvent.SpeedSettled(s.Applied));
-                }
-                break;
+            case NetMessage.SpeedAsked a when _joined: SpeedSaid(a.Duel, a); break;
+            case NetMessage.SpeedSettled s when _joined: SpeedSaid(s.Duel, s); break;
+            case NetMessage.SpeedsDiffer d when _joined: SpeedSaid(d.Duel, d); break;
 
             case NetMessage.Said said when _joined:
                 if (said.Line is { } line && Enum.IsDefined(line.Channel) && CleanChat(line.Text) == line.Text && PlayerName.Clean(line.From, out _) == line.From
@@ -706,18 +693,24 @@ public sealed class GuestLobby : Lobby
         lock (Gate) StopWatchingLocked(tellHost: true);
     }
 
-    public override void ProposeSpeed(PlaySpeed speed)
+    public override void ShowsAt(PlaySpeed speed) => AboutSpeed(id => new NetMessage.SpeedShown(id, speed));
+    public override void PickSpeed(PlaySpeed speed) => AboutSpeed(id => new NetMessage.SpeedPick(id, speed));
+    public override void ProposeSpeed(PlaySpeed speed) => AboutSpeed(id => new NetMessage.SpeedWish(id, speed));
+    public override void VoteSpeed(bool yes) => AboutSpeed(id => new NetMessage.SpeedVote(id, yes));
+
+    private void AboutSpeed(Func<int, NetMessage> says)
     {
         int id;
         lock (Gate) { if (IsClosed || !_inDuel || Duel is null) return; id = Duel.Id; }
-        _line.Send(new NetMessage.SpeedWish(id, speed));
+        _line.Send(says(id));
     }
 
-    public override void VoteSpeed(bool yes)
+    /// <summary>The host about the speed of my duel, never of one I have left.</summary>
+    private void SpeedSaid(int duel, NetMessage message)
     {
-        int id;
-        lock (Gate) { if (IsClosed || !_inDuel || Duel is null) return; id = Duel.Id; }
-        _line.Send(new NetMessage.SpeedVote(id, yes));
+        bool mine;
+        lock (Gate) mine = _inDuel && Duel?.Id == duel;
+        if (mine && SpeedTable.Heard(message) is { } said) Tell(said);
     }
 
     private void StopWatchingLocked(bool tellHost)

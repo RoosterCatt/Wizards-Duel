@@ -81,6 +81,7 @@ public sealed class DuelScreen : ScreenPage
     };
     private readonly TextBlock _speedPromptText = PageParts.Label("", 16, Palette.Paper, bold: true);
     private readonly ActionButton _speedYes = new("Yes"), _speedNo = new("No");
+    private readonly SpeedChoice _speedChoice = new();
 
     private DuelSession? _session;
     private int _sideSize = 1;
@@ -278,6 +279,7 @@ public sealed class DuelScreen : ScreenPage
         _versions.Close();
         _waitingFor = null;
         Paused = false;
+        _speedChoice.Close();
         _pause.Text = "Pause";
         _pauseCover.Visibility = Visibility.Collapsed;
         _pause.Visibility = session.CanPause ? Visibility.Visible : Visibility.Collapsed;
@@ -324,6 +326,7 @@ public sealed class DuelScreen : ScreenPage
     {
         Stop();
         if (_session is not { } session) return;
+        _speedChoice.Close();
         session.Flee();
         if (_activeStep is { } shown) { _activeStep = null; session.Finished(shown); if (shown is DuelStep.DuelOver) return; }
         var limit = DateTime.UtcNow + FleeWait;
@@ -542,6 +545,9 @@ public sealed class DuelScreen : ScreenPage
         _speedPrompt.Child = speedBox;
         Grid.SetRow(_speedPrompt, 1);
         Body.Children.Add(_speedPrompt);
+        Grid.SetRow(_speedChoice, 1);
+        Grid.SetRowSpan(_speedChoice, 2);
+        Body.Children.Add(_speedChoice);
 
         _minionCover.Clicked = CloseCover;
         Grid.SetRowSpan(_minionCover, 3);
@@ -581,6 +587,14 @@ public sealed class DuelScreen : ScreenPage
         {
             // The time to choose stands where it was.
             if (_choosingSince is { } since) _choosingSince = since.AddMilliseconds(dt);
+            return;
+        }
+        if (PicksSpeed && session.Error is null)
+        {
+            // Everybody picks one speed: as in a pause, the duel stands and the time to choose with it. The host's word ends it.
+            if (_choosingSince is { } since) _choosingSince = since.AddMilliseconds(dt);
+            _speedChoice.Tick(dt);
+            if (_speedChoice.IsOverdue) SettleSpeed(null);
             return;
         }
         _ball.Tick(dt);
@@ -719,7 +733,7 @@ public sealed class DuelScreen : ScreenPage
     /// <summary>A click or a key that hurries the step that is on the screen, if there is one.</summary>
     private void Hurry()
     {
-        if (Paused) return;
+        if (Paused || PicksSpeed) return;
         if (_activeStep is not null && !_anim.IsDone) Skip();
     }
 
@@ -1152,9 +1166,9 @@ public sealed class DuelScreen : ScreenPage
         if (_session is null) { base.OnKeyDown(e); return; }
         if (_minionCover.Visibility == Visibility.Visible && e.Key == Key.Escape) { CloseCover(); e.Handled = true; return; }
         if (e.Key == Key.Pause && _session.CanPause && OwnerHost?.FocusedElement is not TextBox) { TogglePause(); e.Handled = true; return; }   // as WPF: not while typing in a chat
-        if (Paused)
+        if (Paused || PicksSpeed)
         {
-            // Nothing is chosen while paused; Space goes on.
+            // Nothing is chosen while paused or while the speed is voted on; Space goes on.
             if (e.Key == Key.Space) TogglePause();
             e.Handled = true;
             return;
@@ -1193,7 +1207,7 @@ public sealed class DuelScreen : ScreenPage
     {
         if (_session is null) return;
         char key = char.ToLowerInvariant(e.Char);
-        if (Paused && key is not ('m' or 'n' or 'l')) { e.Handled = true; return; }
+        if ((Paused || PicksSpeed) && key is not ('m' or 'n' or 'l')) { e.Handled = true; return; }
         switch (key)
         {
             case 'l': ToggleLog(); e.Handled = true; return;
@@ -1494,9 +1508,45 @@ public sealed class DuelScreen : ScreenPage
     /// waiting banner shows); otherwise it changes at once as before.</summary>
     internal void PickSpeed(PlaySpeed speed)
     {
+        if (PicksSpeed) { _speedChoice.Pick(speed); return; }       // the buttons at the top count as a pick, too
         if (speed == _speed) return;
         if (_session is { OthersHere: true }) { ShowSpeedWait(speed); SpeedWanted?.Invoke(speed); }
         else SetSpeed(speed);
+    }
+
+    /// <summary>True while everybody in the duel picks one speed: nothing goes on and nothing can be chosen.</summary>
+    internal bool PicksSpeed => _speedChoice.Shown;
+    internal SpeedChoice SpeedChoice => _speedChoice;
+    internal PlaySpeed SpeedIs => _speed;
+
+    /// <summary>The players show the duel at different speeds: it stands still until one is picked for all (<see cref="SettleSpeed"/>).</summary>
+    public void AskSpeeds(IReadOnlyList<SpeedOf> people, int seconds)
+    {
+        SetShown(_speedPrompt, false);
+        if (!PicksSpeed) GlSounds.EndCast();
+        _speedChoice.Show(people, seconds);
+    }
+
+    /// <summary>In a duel with others: tells them the speed here, and from now on takes the votes there. After <see cref="Begin"/>.</summary>
+    public void VoteWith(ISpeedVotes? votes)
+    {
+        if (votes is null || _session is not { OthersHere: true }) return;
+        SpeedWanted += votes.ProposeSpeed;
+        SpeedAnswered += votes.VoteSpeed;
+        _speedChoice.Picked += votes.PickSpeed;
+        votes.ShowsAt(_speed);
+    }
+
+    /// <summary>What the lobby or the world says about the speed of the duel here. False: it is about something else.</summary>
+    public bool HearSpeed(LobbyEvent said)
+    {
+        switch (said)
+        {
+            case LobbyEvent.SpeedProposed p: AskSpeed(p.From, p.Speed); return true;
+            case LobbyEvent.SpeedSettled s: SettleSpeed(s.Applied); return true;
+            case LobbyEvent.SpeedsDiffer d: AskSpeeds(d.People, d.Seconds); return true;
+            default: return false;
+        }
     }
 
     /// <summary>Item 9a: another person of this duel wants a speed; show the Yes / No prompt.</summary>
@@ -1521,6 +1571,7 @@ public sealed class DuelScreen : ScreenPage
     public void SettleSpeed(PlaySpeed? applied)
     {
         SetShown(_speedPrompt, false);
+        _speedChoice.Close();
         if (applied is { } s) SetSpeed(s);
     }
 

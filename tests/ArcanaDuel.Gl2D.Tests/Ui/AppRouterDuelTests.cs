@@ -234,22 +234,28 @@ public class AppRouterDuelTests : IDisposable
         Assert.StartsWith("Duel over after ", line2);
     }
 
-    [Fact]
-    public void Shot_writes_every_duel_state_and_the_end_screen_at_the_three_sizes()
+    /// <summary>One size at a time: all three together came to the 5 minutes a test may take (tests/hang.runsettings).</summary>
+    [Theory]
+    [InlineData(0), InlineData(1), InlineData(2)]
+    public void Shot_writes_every_duel_state_and_the_end_screen_at_the_three_sizes(int which)
     {
+        Assert.Equal(3, DuelShots.Sizes.Length);
+        var (w, h) = DuelShots.Sizes[which];
         string target = Path.Combine(folder, "shots");
-        var (exit, said) = Run("--shot", target, "--old-look");      // every page three times: the new look has to paint them all and takes minutes
+        var was = ArcanaDuel.App.Ui.ShotStates.Only;
+        var (exit, said) = (-1, "");
+        try { (exit, said) = Run("--shot", target, "--old-look", "--only", $"_{w}x{h}$"); }      // the new look has to paint every page and takes minutes
+        finally { ArcanaDuel.App.Ui.ShotStates.Only = was; }
         output.WriteLine(said);
         Assert.Equal(0, exit);
         Assert.Contains(target, said);
 
         var duel = DuelShots.Names().ToArray();
-        Assert.Equal(27, duel.Length);                                        // 13 crafted states + the end screen + the three C3 pictures (report, held pick, speed vote — U32: the single held-pick picture, Take back only) + the three C5 ones (Myth minions, pets 4v4 and 8v8) + a run's fight of arc 2 and one of arc 5 (task 5.2) + the Moon Hamster with two wizards as creatures, him in a costume, the queen with a form (task 5.4)
+        Assert.Equal(28, duel.Length);                                        // 13 crafted states + the end screen + the C3 pictures (the vote on one speed for all, report, held pick, speed vote — U32: the single held-pick picture, Take back only) + the three C5 ones (Myth minions, pets 4v4 and 8v8) + a run's fight of arc 2 and one of arc 5 (task 5.2) + the Moon Hamster with two wizards as creatures, him in a costume, the queen with a form (task 5.4)
         var names = duel.Concat(PageShots.Names).ToArray();                   // Phase D: --shot also writes the page states
-        var expected = names.SelectMany(n => DuelShots.Sizes.Select(s => $"{n}_{s.W}x{s.H}.png")).Order().ToArray();
+        var expected = names.Select(n => $"{n}_{w}x{h}.png").Order().ToArray();
         var written = Directory.GetFiles(target).Select(Path.GetFileName).Order().ToArray();
         Assert.Equal(expected, written!);
-        Assert.Equal(names.Length * DuelShots.Sizes.Length, written.Length);
 
         foreach (string file in Directory.GetFiles(target))
         {
@@ -259,7 +265,7 @@ public class AppRouterDuelTests : IDisposable
             string size = Path.GetFileNameWithoutExtension(file).Split('_')[^1];                            // the PNG header says the size the name says
             Assert.Equal(size, $"{png[16] << 24 | png[17] << 16 | png[18] << 8 | png[19]}x{png[20] << 24 | png[21] << 16 | png[22] << 8 | png[23]}");
         }
-        Assert.NotEqual(File.ReadAllBytes(Path.Combine(target, "start-of-duel-1v1_1280x720.png")), File.ReadAllBytes(Path.Combine(target, "three-v-three_1280x720.png")));
+        Assert.NotEqual(File.ReadAllBytes(Path.Combine(target, $"start-of-duel-1v1_{w}x{h}.png")), File.ReadAllBytes(Path.Combine(target, $"three-v-three_{w}x{h}.png")));
     }
 
     [Fact]

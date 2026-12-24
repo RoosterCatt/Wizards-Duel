@@ -10,6 +10,12 @@ namespace ArcanaDuel.App.Ui;
 /// the player sees, with spells taken from the real starter pack, so the shots show the same controls and words.</summary>
 internal static class ShotStates
 {
+    /// <summary>Three players at different speeds, one of whom has picked, for a picture of the vote.</summary>
+    internal static readonly IReadOnlyList<ArcanaDuel.Play.Net.SpeedOf> Speeds = new ArcanaDuel.Play.Net.SpeedOf[]
+    {
+        new("Mira Stormscale", ArcanaDuel.Play.PlaySpeed.Fast, null), new("Ben", ArcanaDuel.Play.PlaySpeed.Instant, ArcanaDuel.Play.PlaySpeed.Fast), new("Cleo", ArcanaDuel.Play.PlaySpeed.Normal, null),
+    };
+
     /// <summary>Only the pictures with a file name like this are drawn (<c>--shot &lt;folder&gt; --only page_19</c>); null = all of them.</summary>
     public static System.Text.RegularExpressions.Regex? Only { get; set; }
 

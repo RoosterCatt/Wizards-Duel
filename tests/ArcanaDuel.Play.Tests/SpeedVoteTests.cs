@@ -149,8 +149,8 @@ public sealed class SpeedVoteTests : IDisposable
     [Fact]
     public async Task Fifteen_seconds_of_silence_keeps_the_old_speed()
     {
-        var was = HostLobby.SpeedVoteTime;
-        HostLobby.SpeedVoteTime = TimeSpan.FromMilliseconds(400);       // the 15 s, shortened for the test
+        var was = SpeedTable.VoteTime;
+        SpeedTable.VoteTime = TimeSpan.FromMilliseconds(400);       // the 15 s, shortened for the test
         try
         {
             var host = Host(DuelFormat.PvPAlternating, 2);
@@ -162,7 +162,7 @@ public sealed class SpeedVoteTests : IDisposable
             Assert.Null(await Settled(host));
             Assert.Null(await Settled(ben));
         }
-        finally { HostLobby.SpeedVoteTime = was; }
+        finally { SpeedTable.VoteTime = was; }
     }
 
     [Fact]
@@ -185,6 +185,61 @@ public sealed class SpeedVoteTests : IDisposable
         Assert.DoesNotContain(Drain(dan), e => e is LobbyEvent.SpeedProposed);   // and a watcher was never asked
     }
 
+    // ---- the vote at the start (user 2026-12-23) ----
+
+    [Fact]
+    public async Task Different_speeds_at_the_start_ask_every_person_and_a_tie_goes_to_the_host()
+    {
+        var host = Host(DuelFormat.PvPAlternating, 2);                  // with two computers, who are not asked
+        var ben = await Guest(host, "Ben");
+        await StartDuel(host, 7, ben);
+        host.ShowsAt(PlaySpeed.Fast);
+        ben.ShowsAt(PlaySpeed.Instant);
+        foreach (var l in new Lobby[] { host, ben })
+        {
+            LobbyEvent.SpeedsDiffer? asked = null;
+            await Until(() => (asked = Drain(l).OfType<LobbyEvent.SpeedsDiffer>().FirstOrDefault() ?? asked) is not null, $"{l.Me.Name} is asked");
+            Assert.Equal(new[] { ("Hosty", PlaySpeed.Fast), ("Ben", PlaySpeed.Instant) }, asked!.People.Select(p => (p.Name, p.Shows)));
+        }
+        ben.PickSpeed(PlaySpeed.Normal);
+        host.PickSpeed(PlaySpeed.Fast);
+        Assert.Equal(PlaySpeed.Fast, await Settled(host));
+        Assert.Equal(PlaySpeed.Fast, await Settled(ben));
+    }
+
+    [Fact]
+    public async Task Nobody_waits_for_the_pick_of_who_goes()
+    {
+        var host = Host(DuelFormat.PvPAlternating, 2);
+        var (ben, cleo) = (await Guest(host, "Ben"), await Guest(host, "Cleo"));
+        cleo.PickPlace(new Seat(0, 1));
+        await Until(() => host.State.At(new Seat(0, 1))?.Name == "Cleo", "Cleo moved");
+        await StartDuel(host, 7, ben, cleo);
+        host.ShowsAt(PlaySpeed.Fast);
+        ben.ShowsAt(PlaySpeed.Fast);
+        cleo.ShowsAt(PlaySpeed.Instant);
+        await Until(() => Drain(ben).OfType<LobbyEvent.SpeedsDiffer>().Any(), "Ben is asked");
+        ben.PickSpeed(PlaySpeed.Normal);
+        host.PickSpeed(PlaySpeed.Normal);
+        var clock = Stopwatch.StartNew();
+        cleo.Dispose();                                                 // gone without a pick
+        Assert.Equal(PlaySpeed.Normal, await Settled(ben));
+        Assert.Equal(PlaySpeed.Normal, await Settled(host));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "it did not wait for the 20 seconds");
+    }
+
+    [Fact]
+    public async Task The_same_speed_at_the_start_asks_nobody()
+    {
+        var host = Host(DuelFormat.PvPAlternating, 1);
+        var ben = await Guest(host, "Ben");
+        await StartDuel(host, 7, ben);
+        host.ShowsAt(PlaySpeed.Fast);
+        ben.ShowsAt(PlaySpeed.Fast);
+        await Task.Delay(300);
+        Assert.DoesNotContain(Drain(host).Concat(Drain(ben)), e => e is LobbyEvent.SpeedsDiffer or LobbyEvent.SpeedSettled);
+    }
+
     [Fact]
     public void The_messages_travel_as_they_were()
     {
@@ -192,7 +247,10 @@ public sealed class SpeedVoteTests : IDisposable
                  {
                      new NetMessage.SpeedWish(3, PlaySpeed.Fast), new NetMessage.SpeedAsked(3, "Ben", PlaySpeed.Instant),
                      new NetMessage.SpeedVote(3, true), new NetMessage.SpeedSettled(3, PlaySpeed.Normal), new NetMessage.SpeedSettled(3, null),
+                     new NetMessage.SpeedShown(3, PlaySpeed.Fast), new NetMessage.SpeedPick(3, PlaySpeed.Instant),
                  })
             Assert.Equal(m, NetMessage.Parse(m.ToLine()));
+        var differ = new NetMessage.SpeedsDiffer(3, new[] { new SpeedOf("Ben", PlaySpeed.Fast, PlaySpeed.Normal), new SpeedOf("Cleo", PlaySpeed.Instant, null) }, 17);
+        Assert.Equal(differ.People, Assert.IsType<NetMessage.SpeedsDiffer>(NetMessage.Parse(differ.ToLine())).People);
     }
 }

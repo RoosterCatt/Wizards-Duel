@@ -64,6 +64,11 @@ internal static class Shots
                 duel.ShowSnapshot(heldView, PlaySpeed.Normal, yourTurn: false, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null);
                 duel.AskSpeed("Mira Stormscale", PlaySpeed.Fast);
                 Save(duel, w, h, Path.Combine(folder, $"duel-speed-vote_{w}x{h}.png"));
+                var pick = new DuelScreen();        // the vote at the start: the duel waits under it
+                pick.ShowSnapshot(heldView, PlaySpeed.Normal, yourTurn: false, selected: null, Array.Empty<Seat>(), info: null, log: null, picked: null);
+                pick.AskSpeeds(ShotStates.Speeds, 14);
+                pick.SpeedChoice.Pick(PlaySpeed.Fast);
+                Save(pick, w, h, Path.Combine(folder, $"duel-speed-pick_{w}x{h}.png"));
             }
 
             // The numbers of a friend, as a click on their name shows them (user, playtest of 2026-12-22).

@@ -325,10 +325,9 @@ public sealed partial class AppRouter
         };
         screen.Failed += ex => Fail("The fight hit an unexpected error.", ex);
         screen.SpeedChanged += speed => Remember(settings with { Speed = speed });
-        screen.SpeedWanted += speed => lobby?.ProposeSpeed(speed);
-        screen.SpeedAnswered += yes => lobby?.VoteSpeed(yes);
         Show(screen);
         screen.Begin(started, settings.Speed);
+        screen.VoteWith(lobby);
         screen.ShowChat(lobby);
     }
 

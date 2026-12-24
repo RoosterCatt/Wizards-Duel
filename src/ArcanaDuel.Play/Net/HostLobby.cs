@@ -12,8 +12,6 @@ public sealed class HostLobby : Lobby
 {
     private const int MaxLines = MaxPeople + 8;                // with a few that have not said who they are yet
     internal static TimeSpan HelloLimit { get; set; } = TimeSpan.FromSeconds(10);
-    /// <summary>Item 9a: how long the other people have to all agree to a proposed speed before it is kept (user: 15 s). Settable for tests.</summary>
-    internal static TimeSpan SpeedVoteTime { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>[playtest 0.8.4.4, item 3: up to a minute] How long a co-op fight waits for somebody whose line was lost, before the computer plays for them. Settable for tests.</summary>
     internal TimeSpan FightWaits { get; set; } = TimeSpan.FromSeconds(60);
@@ -60,6 +58,7 @@ public sealed class HostLobby : Lobby
         public bool Returns { get; init; }
         public readonly Dictionary<int, Awaited> Awaits = new();
         public readonly Dictionary<Seat, int> SatOut = new();   // the last round somebody could not choose in, as the duel here knows
+        public SpeedTable? Speeds;                              // which speed everybody shows it at
         public DuelJudge? Judge;                                // item 12: the host-as-judge take-back for a multiplayer PvE duel (null otherwise)
     }
 
@@ -72,7 +71,6 @@ public sealed class HostLobby : Lobby
     }
 
     private readonly Dictionary<int, Hosted> _live = new();     // the duels that can be watched
-    private readonly Dictionary<int, SpeedPoll> _speedPolls = new();    // item 9a: one open speed vote per duel, by duel id
 
     private readonly TcpListener? _listener;                    // null = nobody can join
     private readonly Thread? _accept;
@@ -1166,6 +1164,7 @@ public sealed class HostLobby : Lobby
         var next = Now with { People = Now.People.Select(p => p.Id == id ? p with { InDuel = false } : p).ToArray() };
         if (duel is null) { Change(next); return; }
         duel.StillIn--;
+        duel.Speeds?.Look();
         if (duel.StillIn <= 0 && duel.Match is null && duel.Awaits.Count == 0) _live.Remove(duel.Id);      // a tournament keeps its duels to watch for the round
         next = next with { Live = LiveList() };
         if (duel.Match is not { } match || _tournament is null) { Change(next); return; }
@@ -1473,15 +1472,9 @@ public sealed class HostLobby : Lobby
                 if (jduel is not null) Judged(jduel, jplace, from, message);
                 break;
 
-            case NetMessage.SpeedWish wish:        // item 9a: a guest wants a new speed for their duel
+            case NetMessage.SpeedShown or NetMessage.SpeedPick or NetMessage.SpeedWish or NetMessage.SpeedVote:
                 lock (Gate)
-                    if (_guests.TryGetValue(from, out var wg) && wg.In is { } wd && wd.Id == wish.Duel && Enum.IsDefined(wish.Speed))
-                        WishSpeed(wd, wg.Id, wish.Speed);
-                break;
-            case NetMessage.SpeedVote vote:        // item 9a: a guest's Yes/No
-                lock (Gate)
-                    if (_guests.TryGetValue(from, out var vg) && vg.In is { } vd && vd.Id == vote.Duel)
-                        SaySpeed(vd, vg.Id, vote.Yes);
+                    if (_guests.TryGetValue(from, out var voter) && voter.In is { } shown && shown.Id == CareerFights.FightOf(message)) SpeedsOf(shown).Take(voter.Id, message);
                 break;
 
             case NetMessage.Watch w:
@@ -1669,61 +1662,24 @@ public sealed class HostLobby : Lobby
         }
     }
 
-    // ---- item 9a: speed vote, host-as-judge ----
+    // ---- the speed of a duel, host-as-judge (<see cref="SpeedTable"/>) ----
 
-    public override void ProposeSpeed(PlaySpeed speed)
+    public override void ShowsAt(PlaySpeed speed) => MySpeed(t => t.Shows(0, speed));
+    public override void PickSpeed(PlaySpeed speed) => MySpeed(t => t.Picks(0, speed));
+    public override void ProposeSpeed(PlaySpeed speed) => MySpeed(t => t.Wishes(0, speed));
+    public override void VoteSpeed(bool yes) => MySpeed(t => t.Says(0, yes));
+
+    private void MySpeed(Action<SpeedTable> says)
     {
-        lock (Gate) if (_hosted is { } duel && Enum.IsDefined(speed)) WishSpeed(duel, 0, speed);
+        lock (Gate) if (_hosted is { } duel) says(SpeedsOf(duel));
     }
 
-    public override void VoteSpeed(bool yes)
+    /// <summary>Call with the lock held.</summary>
+    private SpeedTable SpeedsOf(Hosted duel) => duel.Speeds ??= new SpeedTable(duel.Id, () => PeopleIn(duel), id => Now.People.FirstOrDefault(p => p.Id == id)?.Name ?? "Somebody", (id, message) =>
     {
-        lock (Gate) if (_hosted is { } duel) SaySpeed(duel, 0, yes);
-    }
-
-    /// <summary>A person of a duel proposes a speed. The host asks every OTHER person in that duel (never a computer or a watcher) and starts the
-    /// 15 s clock; if there is nobody else to ask, it applies at once. One vote runs per duel at a time; a wish while one is open is ignored.
-    /// Call with the lock held.</summary>
-    private void WishSpeed(Hosted duel, int fromId, PlaySpeed speed)
-    {
-        if (_speedPolls.ContainsKey(duel.Id)) return;
-        var poll = new SpeedPoll(fromId, speed, PeopleIn(duel));
-        _speedPolls[duel.Id] = poll;
-        if (poll.Unanimous) { SettleSpeed(duel, apply: true); return; }
-        string from = Now.People.FirstOrDefault(p => p.Id == fromId)?.Name ?? "Somebody";
-        var asked = new NetMessage.SpeedAsked(duel.Id, from, speed);
-        foreach (var (peer, g) in _guests) if (g.In == duel && g.Id != fromId) peer.Send(asked);
-        if (_hosted == duel && fromId != 0) Tell(new LobbyEvent.SpeedProposed(from, speed));
-        _ = Task.Delay(SpeedVoteTime).ContinueWith(_ => TimeoutSpeed(duel.Id, poll));
-    }
-
-    /// <summary>A person's Yes or No to the open vote of their duel. Call with the lock held.</summary>
-    private void SaySpeed(Hosted duel, int fromId, bool yes)
-    {
-        if (!_speedPolls.TryGetValue(duel.Id, out var poll)) return;
-        var result = poll.Reply(fromId, yes);
-        if (result != SpeedResult.Pending) SettleSpeed(duel, result == SpeedResult.Yes);
-    }
-
-    /// <summary>Tells everybody in the duel the outcome and closes the vote. Call with the lock held.</summary>
-    private void SettleSpeed(Hosted duel, bool apply)
-    {
-        if (!_speedPolls.Remove(duel.Id, out var poll)) return;
-        var settled = new NetMessage.SpeedSettled(duel.Id, apply ? poll.Speed : (PlaySpeed?)null);
-        foreach (var (peer, g) in _guests) if (g.In == duel) peer.Send(settled);
-        if (_hosted == duel) Tell(new LobbyEvent.SpeedSettled(apply ? poll.Speed : null));
-    }
-
-    /// <summary>The 15 s ran out (or the duel is gone): a still-open vote keeps the old speed. Runs off a timer thread.</summary>
-    private void TimeoutSpeed(int duelId, SpeedPoll poll)
-    {
-        lock (Gate)
-        {
-            if (!_speedPolls.TryGetValue(duelId, out var open) || open != poll || poll.Done) return;
-            if (_live.TryGetValue(duelId, out var duel)) SettleSpeed(duel, apply: false);
-            else _speedPolls.Remove(duelId);
-        }
-    }
+        if (id != 0) _guests.FirstOrDefault(g => g.Value.Id == id).Key?.Send(message);
+        else if (SpeedTable.Heard(message) is { } said) Tell(said);
+    }, (after, work) => _ = Task.Delay(after).ContinueWith(_ => { lock (Gate) if (!IsClosed) work(); }, TaskScheduler.Default));
 
     /// <summary>The people now in a duel: the host if it is in this one, and every guest whose current duel this is. Call with the lock held.</summary>
     private IEnumerable<int> PeopleIn(Hosted duel)
@@ -1894,6 +1850,7 @@ public sealed class HostLobby : Lobby
         {
             duel.Peers = duel.Peers.Where(p => p != peer).ToArray();
             duel.StillIn--;
+            duel.Speeds?.Look();
         }
         if (IsClosed || !guest.SaidHello) return;
         var was = Now.People.First(p => p.Id == guest.Id);
