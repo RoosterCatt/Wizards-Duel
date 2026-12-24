@@ -25,7 +25,7 @@ public static partial class SoundBook
         double long_ = what switch
         {
             Sfx.Won or Sfx.Lost => 3.0,
-            Sfx.DuelStart or Sfx.Global => 2.2,
+            Sfx.DuelStart or Sfx.Global or Sfx.TotemRest => 2.2,
             Sfx.Drawn or Sfx.Defeated or Sfx.Revived or Sfx.Stun or Sfx.Beguile or Sfx.YourTurn or Sfx.Critical or Sfx.Shadow or Sfx.Drain or Sfx.Polymorph => 1.7,
             _ => 1.2,
         };
@@ -371,6 +371,31 @@ public static partial class SoundBook
                 t.Bell(0, N(84), 0.22, 0.22, 0.3);
                 t.Bell(0.07, N(89), 0.3, 0.2, 0.3);
                 return t.Done(0.12, 0.07);
+
+            // ---- career mode ----
+            case Sfx.TotemRest:     // the wood wakes with two slow beats, hums, and one breathes out
+                t.Thud(0, 150, 72, 0.4, 0.6);
+                t.Thud(0.42, 170, 80, 0.4, 0.5);
+                t.Choir(0.1, 1.9, 1.0, Swell(0.45), u => 0.15 + 0.5 * u, Ns(45, 52, 57, 61));
+                Harp(0.5, 0.13, 0.55, 57, 61, 64, 69, 73);
+                t.Hiss(1.1, 1.0, Slide(1500, 500), 0.35, Swell(0.3), sharp: 1.4);
+                return t.Done(0.36, 0.13);
+            case Sfx.WispCaught:    // a small light slips into the hand. One hears many of them, so it is short and soft
+                t.Whoosh(0, 0.16, 900, 3400, 0.4, 0.8);
+                Bells(0.09, 0.06, 0.45, 0.4, 0.3, 81, 85, 88);
+                t.Flute(0.09, 0.22, Slide(N(81), N(88)), 0.14, Swell(0.4));
+                return t.Done(0.24, 0.09);
+            case Sfx.WizardArrived: // running feet, a leap, and there one stands
+                for (int i = 0; i < 4; i++)
+                {
+                    t.Thud(i * 0.11, 210 + 12 * i, 95, 0.09, 0.35 + 0.12 * i);
+                    t.Hiss(i * 0.11, 0.06, Still(1900), 0.35 + 0.1 * i, Fade(0.05, 1.8), sharp: 0.9);
+                }
+                t.Whoosh(0.4, 0.26, 500, 2600, 0.6, 0.8);
+                t.Thud(0.63, 170, 60, 0.32, 1.3);
+                t.Chord(0.62, 0.16, 0.6, Hold(0.1, 0.4), Still(1900), Ns(50, 57, 62));
+                t.Chord(0.78, 0.42, 0.75, Fade(0.06, 1.2), Slide(2600, 900), Ns(55, 62, 67, 71));
+                return t.Done(0.26, 0.15);
             default:
                 throw new ArgumentOutOfRangeException(nameof(what), what, "No recipe for this sound.");
         }

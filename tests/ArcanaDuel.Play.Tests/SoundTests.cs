@@ -29,10 +29,9 @@ public class SoundTests
     }
 
     [Fact]
-    public void The_chat_chime_is_a_short_soft_two_note_sound_and_the_last_in_the_enum()
+    public void The_chat_chime_is_a_short_soft_two_note_sound_and_keeps_its_number()
     {
-        // User item 17: a small sound when a chat line is sent. Added at the END of Sfx so older numbers stay the same.
-        Assert.Equal(Sfx.ChatSent, Enum.GetValues<Sfx>()[^1]);
+        // User item 17: a small sound when a chat line is sent. New sounds go at the END of Sfx so older numbers stay the same.
         Assert.Equal((int)Sfx.ClockBeep + 1, (int)Sfx.ChatSent);
         Assert.Contains(new SoundId(Sfx.ChatSent), SoundBook.All());
         var clip = SoundBook.Get(new SoundId(Sfx.ChatSent));
@@ -51,6 +50,18 @@ public class SoundTests
         int early = (int)(0.06 * Clip.Rate), late = (int)(0.16 * Clip.Rate), end = (int)(0.26 * Clip.Rate);
         Assert.True(Power(first, 0, early) > Power(second, 0, early) * 4, "the first note comes first");
         Assert.True(Power(second, late, end) > Power(first, late, end), "the second note is the one heard later");
+    }
+
+    [Fact]
+    public void The_sounds_of_career_mode_come_last_and_a_wisp_is_the_small_one()
+    {
+        Assert.Equal(new[] { Sfx.ChatSent, Sfx.TotemRest, Sfx.WispCaught, Sfx.WizardArrived }, Enum.GetValues<Sfx>()[^4..]);
+        Clip Of(Sfx what) => SoundBook.Get(new SoundId(what));
+        double Power(Clip c) => Enumerable.Range(0, c.Left.Length / 2205).Max(i => Math.Sqrt(c.Left.Skip(i * 2205).Take(2205).Average(x => x * x)));
+        Assert.InRange(Of(Sfx.TotemRest).Seconds, 1.8, 3.2);
+        Assert.InRange(Of(Sfx.WizardArrived).Seconds, 1.0, 1.9);
+        Assert.InRange(Of(Sfx.WispCaught).Seconds, 0.3, 1.0);
+        Assert.True(Power(Of(Sfx.WispCaught)) < Power(Of(Sfx.TotemRest)) && Power(Of(Sfx.WispCaught)) < Power(Of(Sfx.WizardArrived)));
     }
 
     [Fact]
