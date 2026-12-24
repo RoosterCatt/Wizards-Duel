@@ -65,6 +65,7 @@ public static class DuelSounds
             case DuelStep.AuraEnded a: return At(a.Seat, Sfx.Removed, 0.35, own: 0.6);
             case DuelStep.PactTurned p: return At(p.Maker, Sfx.Shadow, 0.7);
             case DuelStep.ShapeEnded s: return At(s.Seat, Sfx.Polymorph, 0.7);
+            case DuelStep.Arrived p: return At(p.Seat, Sfx.MinionCame, 0.9);
             case DuelStep.MinionCame m: return At(m.Seat, Sfx.MinionCame, 0.8);
             case DuelStep.MinionLeft { Reason: MinionExit.Defeated } m: return At(m.Seat, Sfx.Defeated, 0.5);
             case DuelStep.MinionLeft m: return At(m.Seat, Sfx.MinionLeft, 0.7);

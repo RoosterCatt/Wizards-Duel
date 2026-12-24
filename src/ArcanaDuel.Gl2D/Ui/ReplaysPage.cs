@@ -112,7 +112,7 @@ public sealed class ReplaysPage : ScreenPage
     }
 
     private static string Format(Replay r) =>
-        $"{r.Plan.SideA.Count} against {r.Plan.SideB.Count}, {(r.Plan.Format == ArcanaDuel.Core.DuelFormat.PvE ? "PvE" : "PvP")}, level {r.Plan.Level}.";
+        $"{r.WholePlan.SideA.Count} against {r.WholePlan.SideB.Count}, {(r.Plan.Format == ArcanaDuel.Core.DuelFormat.PvE ? "PvE" : "PvP")}, level {r.Plan.Level}.";
 
     private void Delete(string path, string title) =>
         Sketch.Ask(Over, "Delete replay", $"Delete the replay \"{title}\"? It can not be brought back.", "Delete", "Keep", answered: yes =>

@@ -294,6 +294,33 @@ public sealed class DuelState
         minion.AsMinion!.Owner.Lost(minion);
     }
 
+    /// <summary>A wizard or creature comes into the running duel, on this place. A minion that stands there steps to a free place; with none it leaves, and is given back. [ours]</summary>
+    internal Combatant? Join(Combatant who, int team, int place)
+    {
+        var (side, places) = team == 0 ? (_a, _placesA) : (_b, _placesB);
+        void Insert(Combatant c)
+        {
+            int at = side.FindIndex(o => OrderOf(o) > OrderOf(c));
+            side.Insert(at < 0 ? side.Count : at, c);
+        }
+        Combatant? gone = null;
+        if (side.FirstOrDefault(c => c.Place == place) is { } there)
+        {
+            if (there.AsMinion is null) throw new InvalidOperationException("Somebody stands on that place.");
+            side.Remove(there);
+            int free = Enumerable.Range(0, places).FirstOrDefault(i => i != place && side.All(c => c.Place != i), -1);
+            if (free >= 0) { there.Place = free; Insert(there); }
+            else
+            {
+                there.AsMinion.Owner.Lost(there);
+                gone = there;
+            }
+        }
+        who.Place = place;
+        Insert(who);
+        return gone;
+    }
+
     internal Combatant Enter(Combatant owner, MinionKind kind, int place)
     {
         var minion = new Combatant(kind.Name, kind.SchoolId, kind.HealthAt(owner.Level), MinionKind.StartingPips) { Level = owner.Level, Place = place };

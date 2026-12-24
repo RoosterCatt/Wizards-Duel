@@ -33,6 +33,12 @@ public sealed partial class DuelEngine
             foreach (var c in duel.TeamA.Concat(duel.TeamB).Where(c => c.Cheats.Count > 0)) Health[c] = c.Health;
         }
 
+        /// <summary>A boss that came into the running duel.</summary>
+        public void Came(Combatant c)
+        {
+            if (c.Cheats.Count > 0) Health[c] = c.Health;
+        }
+
         /// <summary>How often each cheat went off.</summary>
         public readonly Dictionary<Cheat, int> Fired = new(ReferenceEqualityComparer.Instance);
 

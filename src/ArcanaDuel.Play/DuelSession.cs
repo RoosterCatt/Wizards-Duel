@@ -90,16 +90,20 @@ public sealed class DuelSession : IDisposable
     // --- immutable config ---
     private readonly DuelEngine _engine;
     private readonly DuelState _state;
-    private readonly IReadOnlyDictionary<Combatant, IDuelController> _controllers;
+    private readonly Dictionary<Combatant, IDuelController> _controllers;
     private readonly DuelFormat _format;
     private readonly int? _startingTeam;
     private readonly SeatMap _seats;
     private readonly Combatant _player;
     private readonly Thread _thread;
     private readonly ContentPack _pack;
-    private readonly DuelPlan _plan;
+    private volatile DuelPlan _plan;            // grows when somebody comes into the duel; engine thread
+    private readonly DuelPlan _firstPlan;
     private readonly Seat _own;
-    private readonly Dictionary<Seat, Remote> _remotes = new();   // by place; filled before the thread starts
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Seat, Remote> _remotes = new();   // by place; who comes into the duel later is added when the news comes
+    private readonly bool _open;                // others may come into this duel, so it is played with the host as judge from the start, also by one alone
+    private readonly List<DuelJoin> _joins = new(), _waitingJoins = new();        // all, and those who have not come yet; guarded by _gate
+    private readonly (DuelJoin Join, Combatant Who, Combatant? Enemy, IDuelController? EnemyPlays)? _entering;   // the person here comes into the duel later
     private readonly IDuelLink? _link;
     private readonly Remote? _ownPast;          // [2026-12-22] who comes back into a duel: what they did in it before; the duel here catches up with it, and then they choose
     private bool _isPast;                       // that past is being told; only before the thread starts
@@ -182,19 +186,20 @@ public sealed class DuelSession : IDisposable
     /// <summary>True while the engine thread is still alive (new member; used by leak tests and the UI).</summary>
     public bool IsRunning => _thread.IsAlive;
 
-    private DuelSession(ContentPack pack, DuelSetup.Built built, Seat own, IDuelLink? link, bool watching = false, bool inStep = false, bool isReturn = false)
+    private DuelSession(ContentPack pack, DuelSetup.Built built, Seat own, IDuelLink? link, bool watching = false, bool inStep = false, bool isReturn = false, bool open = false, DuelJoin? enters = null)
     {
         _inStep = inStep;
+        _open = open;
         if (isReturn) _ownPast = new Remote();
         _pack = pack;
-        _plan = built.Plan;
+        _plan = _firstPlan = built.Plan;
         _own = own;
         _link = link;
         IsWatching = watching;
         foreach (var place in _plan.People)
             if (place != own || watching) _remotes[place] = new Remote();
         _state = built.State;
-        _controllers = built.Controllers.ToDictionary<KeyValuePair<Combatant, IDuelController>, Combatant, IDuelController>(kv => kv.Key, kv => kv.Value is IDuelWatcher ? new WatchedWatcher(kv.Value, this) : new Watched(kv.Value, this), ReferenceEqualityComparer.Instance);
+        _controllers = built.Controllers.ToDictionary<KeyValuePair<Combatant, IDuelController>, Combatant, IDuelController>(kv => kv.Key, kv => Wrapped(kv.Value), ReferenceEqualityComparer.Instance);
         _format = built.Plan.Format;
         _startingTeam = built.StartingTeam;
         _seats = built.Seats;
@@ -211,14 +216,22 @@ public sealed class DuelSession : IDisposable
             PlanFirst = c => ReferenceEquals(c, _player) ? 1 : _remotes.ContainsKey(_seats.Turn(_seats.SeatOf(c))) ? 2 : 0,
             TreasureDice = TreasureDiceOf,
             OnPlanning = PlanningThisRound,
+            Arrivals = open || watching || enters is not null ? ArrivalsOf : null,
         };
-        _player = _seats.At(_seats.Turn(own));
+        if (enters is not null)
+        {
+            var (who, enemy, plays, level) = Make(enters);
+            _entering = (enters, who, enemy, plays);
+            _seats.Came(who, own, level, isPlayer: true, enters.Wizard);
+            _player = who;
+        }
+        else _player = _seats.At(_seats.Turn(own));
 
         _startingSide = ViewTeam(_startingTeam ?? 0);
         _turnOrder = _state.TeamA.Concat(_state.TeamB).Select(_seats.SeatOf).ToArray();
         _view = _lastSnapshot = Snapshot(null);
         // Read before the engine starts: afterwards only its own thread may look at a wizard.
-        _stats = _state.TeamA.Concat(_state.TeamB).Where(c => c.AsMinion is null && _seats.SeatOf(c).Team == 0).ToDictionary(_seats.SeatOf, Roguelike.RunStats.Read);
+        _stats = new(Standing().Where(c => c.AsMinion is null && _seats.SeatOf(c).Team == 0).ToDictionary(_seats.SeatOf, Roguelike.RunStats.Read));
 
         _thread = new Thread(EngineLoop) { IsBackground = true, Name = "ArcanaDuel engine" };
     }
@@ -255,12 +268,15 @@ public sealed class DuelSession : IDisposable
     /// <param name="inStep">A fight that somebody can come back into (<see cref="FeedBack"/>).</param>
     /// <param name="past">Tells the session what happened in the duel before it began here (with <see cref="Feed"/> and the like).</param>
     /// <param name="isReturn">The person here was in this duel before: what they did is in the past too. The duel goes through it, and then they choose.</param>
-    internal static DuelSession Start(ContentPack pack, DuelPlan plan, Seat own, IDuelLink? link, bool inStep = false, Action<DuelSession>? past = null, bool isReturn = false)
+    /// <param name="open">Others may come into it while it runs (<see cref="FeedJoin"/>).</param>
+    /// <param name="enters">The person here comes into it like that; <paramref name="plan"/> is the duel as it began.</param>
+    internal static DuelSession Start(ContentPack pack, DuelPlan plan, Seat own, IDuelLink? link, bool inStep = false, Action<DuelSession>? past = null, bool isReturn = false, bool open = false,
+        DuelJoin? enters = null)
     {
-        if (!plan.People.Contains(own)) throw new ArgumentException("Nobody plays that place.", nameof(own));
+        if (enters is null ? !plan.People.Contains(own) : enters.Place != own) throw new ArgumentException("Nobody plays that place.", nameof(own));
         DuelSession? session = null;
         var built = DuelSetup.Build(pack, plan, own, place => new PersonSeat(() => session!, place));
-        session = new DuelSession(pack, built, own, link, inStep: inStep, isReturn: isReturn);
+        session = new DuelSession(pack, built, own, link, inStep: inStep, isReturn: isReturn, open: open, enters: enters);
         session._isPast = true;
         past?.Invoke(session);
         session._isPast = false;
@@ -278,21 +294,24 @@ public sealed class DuelSession : IDisposable
     /// side A, and no hand is shown. A duel of computers alone needs nothing fed and goes as it went for the host.</summary>
     /// <param name="viewFrom">The place it is seen from (a replay is seen as its player saw it).</param>
     /// <param name="inStep">As in <see cref="Start(ContentPack, DuelPlan, Seat, IDuelLink?, bool, Action{DuelSession}?, bool)"/>. Not for a replay: nobody locks its rounds.</param>
-    internal static DuelSession Watch(ContentPack pack, DuelPlan plan, Seat? viewFrom = null, bool inStep = false)
+    internal static DuelSession Watch(ContentPack pack, DuelPlan plan, Seat? viewFrom = null, bool inStep = false, DuelJoin? enters = null)
     {
         DuelSession? session = null;
         var from = viewFrom ?? new Seat(0, 0);
         var built = DuelSetup.Build(pack, plan, from, place => new PersonSeat(() => session!, place));
-        session = new DuelSession(pack, built, from, link: null, watching: true, inStep: inStep);
+        session = new DuelSession(pack, built, from, link: null, watching: true, inStep: inStep, enters: enters);
         session._thread.Start();
         return session;
     }
+
+    /// <summary>The seat plan of whoever sits here, also while they are still on their way into the duel.</summary>
+    public SeatPlan OwnPlan => _entering?.Join.Wizard ?? _plan.At(_own);
 
     /// <summary>The duel so far as a replay (user, 2026-12-05). <paramref name="version"/>: the game's version, written into it.</summary>
     public Replay Record(string title, string version)
     {
         lock (_gate)
-            return new Replay(version, Replay.StampNow, title, DateTime.UtcNow, _plan, _own, _moves.ToArray()) { Gear = Replay.WornIn(_pack, _plan) };
+            return new Replay(version, Replay.StampNow, title, DateTime.UtcNow, _firstPlan, _own, _moves.ToArray()) { Gear = Replay.WornIn(_pack, _joins.Aggregate(_firstPlan, (p, j) => p.With(j))), Joins = _joins.Count > 0 ? _joins.ToArray() : null };
     }
 
     /// <summary>True for a duel somebody here only watches.</summary>
@@ -300,7 +319,16 @@ public sealed class DuelSession : IDisposable
 
     /// <summary>True when nobody but the person here plays (against computers, or a tournament on one computer): only such a duel may be
     /// paused (user, 2026-12-05). A pause is the screen's alone, it stops showing steps and the clock; nothing in the duel depends on it.</summary>
-    public bool CanPause => !IsWatching && _remotes.Count == 0;
+    public bool CanPause => !IsWatching && !_open && _remotes.IsEmpty;
+
+    /// <summary>Who plays there: also somebody who has not come into the duel yet.</summary>
+    private string? PersonAt(Seat place)
+    {
+        lock (_gate) return _waitingJoins.FirstOrDefault(j => j.Place == place)?.Wizard.Person ?? _plan.At(place).Person;
+    }
+
+    /// <summary>The places of the others, also of those who are still on their way into the duel.</summary>
+    internal IReadOnlyList<Seat> Others => _remotes.Keys.ToArray();
 
     /// <summary>True when the person here plays a duel that has at least one other person in it (item 9a): a change of speed is then a proposal the
     /// others must agree to, not an instant change. A single-player or vs-computers duel (<see cref="CanPause"/>) and watching leave it false.</summary>
@@ -309,7 +337,7 @@ public sealed class DuelSession : IDisposable
     /// <summary>True for a multiplayer PvE duel judged by the host (item 12, Coordinator 2026-12-07): the person's terminal pick is HELD and
     /// travels as a tentative, a take-back as a retraction, and the host's one "side locked" message is what resolves — so no race between two
     /// computers. PvP and duels with no other person are left exactly as they were.</summary>
-    private bool HostJudged => _link is { HostJudges: true } && _format == DuelFormat.PvE && !IsWatching && _remotes.Count > 0;
+    private bool HostJudged => _link is { HostJudges: true } && _format == DuelFormat.PvE && !IsWatching && (!_remotes.IsEmpty || _open && _link.LocksCome);
 
     /// <summary>A terminal pick is held for take-back here: only multiplayer PvE now (held until the host locks the side when every teammate has
     /// picked). The screen shows the held state with a Take back control and NO Confirm — the host, not this screen, locks the side in. U32 (user,
@@ -354,6 +382,73 @@ public sealed class DuelSession : IDisposable
             Monitor.PulseAll(_gate);
         }
     }
+
+    /// <summary>Somebody comes into the duel, from the round it says on. It must be told before the host locks the round before that one.</summary>
+    internal void FeedJoin(DuelJoin join)
+    {
+        lock (_gate)
+        {
+            if (_joins.Any(j => j.Place == join.Place)) return;
+            _joins.Add(join);
+            _waitingJoins.Add(join);
+            if (join.Place != _own || IsWatching) _remotes.TryAdd(join.Place, new Remote());
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    /// <summary>The line to the host is gone (or something else changed that a waiting turn has to look at).</summary>
+    internal void Nudge() { lock (_gate) Monitor.PulseAll(_gate); }
+
+    /// <summary>Engine thread, before a round: who comes into the duel now. The rounds before are locked by then, so the news has come to every computer.</summary>
+    private IReadOnlyList<DuelEngine.Arrival> ArrivalsOf(int round)
+    {
+        if (_inStep && (IsWatching || HostJudged)) WaitForLockOf(round - 1);
+        DuelJoin[] now;
+        lock (_gate)
+        {
+            now = _waitingJoins.Where(j => j.Round <= round).OrderBy(j => j.Place.Position).ToArray();
+            _waitingJoins.RemoveAll(now.Contains);
+        }
+        if (now.Length == 0) return Array.Empty<DuelEngine.Arrival>();
+        var come = new List<DuelEngine.Arrival>();
+        foreach (var join in now)
+        {
+            bool isMe = _entering?.Join == join || _entering is { } e && e.Join.Place == join.Place;
+            int level = join.Wizard.Level ?? _plan.Level;
+            Combatant who; Combatant? enemy; IDuelController? plays;
+            if (isMe) (_, who, enemy, plays) = _entering!.Value;
+            else (who, enemy, plays, level) = Make(join);
+            var against = new Seat(1, _plan.SideB.Count);
+            lock (_gate)
+            {
+                if (!isMe) _seats.Came(who, join.Place, level, isPlayer: false, join.Wizard);
+                if (enemy is not null) _seats.Came(enemy, against, join.Enemy!.FoeLevel ?? join.Enemy.Level ?? _plan.Level, isPlayer: false, join.Enemy);
+                _plan = _plan.With(join);
+            }
+            _controllers[who] = Wrapped(new PersonSeat(() => this, join.Place));
+            if (_seats.SeatOf(who).Team == 0) _stats[_seats.SeatOf(who)] = Roguelike.RunStats.Read(who);
+            come.Add(new(who, join.Place.Team, join.Place.Position));
+            if (enemy is null) continue;
+            _controllers[enemy] = Wrapped(plays!);
+            come.Add(new(enemy, 1, against.Position));
+        }
+        return come;
+    }
+
+    /// <summary>Builds the wizard of somebody who comes into the duel, and the enemy that comes with them. Their dice are of the duel's seed and their place, so every computer builds the same.</summary>
+    private (Combatant Who, Combatant? Enemy, IDuelController? EnemyPlays, int Level) Make(DuelJoin join)
+    {
+        var two = _firstPlan with { Seed = unchecked(_firstPlan.Seed * 397 ^ (join.Place.Position + 1)), SideA = new[] { join.Wizard }, SideB = new[] { join.Enemy ?? _firstPlan.SideB[0] } };
+        var built = DuelSetup.Build(_pack, two, new Seat(0, 0), _ => new PersonSeat(() => this, join.Place));
+        var (who, enemy) = (built.State.TeamA[0], built.State.TeamB[0]);
+        return (who, join.Enemy is null ? null : enemy, join.Enemy is null ? null : built.Controllers[enemy], built.Seats.LevelOf(who));
+    }
+
+    /// <summary>Everybody in the circle, and the person here also while they are still on their way into it.</summary>
+    private IEnumerable<Combatant> Standing() =>
+        _entering is { } mine && !_state.TeamA.Contains(mine.Who) ? _state.TeamA.Append(mine.Who).Concat(_state.TeamB) : _state.TeamA.Concat(_state.TeamB);
+
+    private IDuelController Wrapped(IDuelController inner) => inner is IDuelWatcher ? new WatchedWatcher(inner, this) : new Watched(inner, this);
 
     /// <summary>What the person of this place did, or null when nothing is told about them here: nobody plays the place, or it is the person here and it is no past. Call with the lock held.</summary>
     private Remote? SaidBy(Seat place) => _remotes.TryGetValue(place, out var r) ? r : _isPast && place == _own ? _ownPast : null;
@@ -409,7 +504,7 @@ public sealed class DuelSession : IDisposable
     }
 
     /// <summary>What the screens say while the fight waits for somebody (<see cref="Away"/>), or null.</summary>
-    public string? AwayText => Away is { } a ? $"{Plan.At(a.Seat).Person} lost the line. The fight waits: {a.SecondsLeft} s" : null;
+    public string? AwayText => Away is { } a ? $"{PersonAt(a.Seat)} lost the line. The fight waits: {a.SecondsLeft} s" : null;
 
     /// <summary>True when everybody on the other side has gone away. The duel ends when the engine next needs a choice of theirs, which can be after a turn of the player here.</summary>
     public bool IsOtherSideGone
@@ -478,7 +573,7 @@ public sealed class DuelSession : IDisposable
     {
         if (_inStep && (IsWatching || HostJudged)) WaitForLockOf(_round - 1);
         if (!HostJudged) return;
-        if (_inStep && _remotes.Keys.Where(p => !actors.Contains(_seats.At(_seats.Turn(p)))).ToArray() is { Length: > 0 } sitting) _link!.SitsOut(_round, sitting);
+        if (_inStep && _remotes.Keys.Where(p => _seats.Has(p) && !actors.Contains(_seats.At(_seats.Turn(p)))).ToArray() is { Length: > 0 } sitting) _link!.SitsOut(_round, sitting);
         if (actors.Contains(_player)) return;
         int round; lock (_gate) round = _round;
         _link!.Tentative(round, null);      // a skip: no pick from us this round
@@ -528,7 +623,7 @@ public sealed class DuelSession : IDisposable
 
     /// <summary>The numbers of a wizard of the own side as it came into the duel (level, health, damage, resist and so on), or null: the other side and minions show none.</summary>
     public Roguelike.RunStats? StatsOf(Seat seat) => _stats.GetValueOrDefault(seat);
-    private readonly Dictionary<Seat, Roguelike.RunStats> _stats;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Seat, Roguelike.RunStats> _stats;
 
     /// <summary>Seconds the person here has to choose; 0 = no limit.</summary>
     public int TurnSeconds => _plan.TurnSeconds;
@@ -564,7 +659,7 @@ public sealed class DuelSession : IDisposable
         if (!PreviewsRemotes) return;
         foreach (var (place, remote) in _remotes)
         {
-            if (remote.IsGone || remote.TakenOver is not null) continue;
+            if (remote.IsGone || remote.TakenOver is not null || !_seats.Has(place)) continue;
             var wizard = _seats.At(_seats.Turn(place));
             var seat = _seats.SeatOf(wizard);
             if (seat.Team != 0 || wizard.AsMinion is not null || ReferenceEquals(wizard, _player)) continue;
@@ -754,6 +849,12 @@ public sealed class DuelSession : IDisposable
                     // gone-person ending, exactly as it did before the host-judge path existed — otherwise this turn would wait for a lock forever.
                     if (judged && _link is not { LocksCome: true } && _remotes.Values.All(r => r.IsGone))
                     {
+                        if (_remotes.IsEmpty)           // alone in a fight others could have joined: it goes on here without a host
+                        {
+                            (judged, retracting) = (false, false);
+                            _lockOwn = heldCmd;
+                            continue;
+                        }
                         _lockOwn = heldCmd ?? new SeatChoice(ChoiceKind.Pass);
                         break;
                     }
@@ -1132,6 +1233,9 @@ public sealed class DuelSession : IDisposable
                 _startingSide = ViewTeam(ds.StartingTeam);
                 _turnOrder = ds.TurnOrder.Select(_seats.SeatOf).ToArray();
                 break;
+            case DuelEvent.Arrived here:
+                _turnOrder = here.TurnOrder.Select(_seats.SeatOf).ToArray();
+                break;
             case DuelEvent.MinionCame came:
                 _turnOrder = came.TurnOrder.Select(_seats.SeatOf).ToArray();
                 break;
@@ -1202,6 +1306,8 @@ public sealed class DuelSession : IDisposable
                 return Finish(null, (b, a) => new DuelStep.DuelStarted { Before = b, After = a });
             case DuelEvent.RoundStarted rs:
                 return Finish(null, (b, a) => new DuelStep.RoundStarted(rs.Round) { Before = b, After = a });
+            case DuelEvent.Arrived ar:
+                return Finish(ar.Who, (b, a) => new DuelStep.Arrived(_seats.SeatOf(ar.Who)) { Before = b, After = a });
             case DuelEvent.PipGained pg:
                 return Finish(pg.Combatant, (b, a) => new DuelStep.PipGained(_seats.SeatOf(pg.Combatant), pg.IsPower) { Before = b, After = a });
             case DuelEvent.PipTurned pt:
@@ -1380,6 +1486,7 @@ public sealed class DuelSession : IDisposable
     private SeatPlan? SeatPlanOf(Combatant c)
     {
         if (c.AsMinion is not null) return null;
+        if (_entering is { } mine && ReferenceEquals(mine.Who, c)) return mine.Join.Wizard;
         var seat = _seats.Turn(_seats.SeatOf(c));          // the plan's place: whoever plays on side B sees the sides turned
         var side = seat.Team == 0 ? _plan.SideA : _plan.SideB;
         return seat.Position >= 0 && seat.Position < side.Count ? side[seat.Position] : null;
@@ -1397,7 +1504,7 @@ public sealed class DuelSession : IDisposable
     private DuelView Snapshot(Combatant? acting)
     {
         var wizards = new List<WizardView>(_state.TeamA.Count + _state.TeamB.Count);
-        foreach (var c in _state.TeamA.Concat(_state.TeamB))
+        foreach (var c in Standing())
             wizards.Add(new WizardView(
                 _seats.SeatOf(c), _seats.NameOf(c), c.SchoolId, _seats.LevelOf(c), c.Health, c.MaxHealth,
                 c.Pips.PlainPips, c.Pips.PowerPips, c.Effects.Select(e => Hiding.Seen(e, _seats.SeatOf(c).Team == 0)).ToArray(), c.IsDefeated, _seats.IsPlayer(c))

@@ -133,6 +133,10 @@ public sealed record SeatPlan(string? School, string? Person = null, Difficulty 
     public int? StartMana { get; init; }
 }
 
+/// <summary>Somebody who comes into a running PvE duel (career mode, user 2026-12-23): from which round on, on which place of side A, and the enemy that comes with them, if any. It is the same on every
+/// computer: it travels before the host locks the round before.</summary>
+public sealed record DuelJoin(int Round, Seat Place, SeatPlan Wizard, SeatPlan? Enemy, int TurnSeconds);
+
 /// <summary>Everything that decides how a duel goes, apart from the choices made in it. Two computers that build the same plan and
 /// feed it the same choices see the same duel.</summary>
 public sealed record DuelPlan(DuelFormat Format, int Seed, IReadOnlyList<SeatPlan> SideA, IReadOnlyList<SeatPlan> SideB)
@@ -177,6 +181,9 @@ public sealed record DuelPlan(DuelFormat Format, int Seed, IReadOnlyList<SeatPla
     /// <summary>False when a wizard would start with less than no mana: the same check for plans that come from elsewhere.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasSaneStart => SideA.Concat(SideB).All(s => s.StartMana is null or >= 0);
+
+    /// <summary>The plan with somebody who came into the running duel.</summary>
+    public DuelPlan With(DuelJoin join) => this with { SideA = SideA.Append(join.Wizard).ToArray(), SideB = join.Enemy is { } enemy ? SideB.Append(enemy).ToArray() : SideB, TurnSeconds = join.TurnSeconds };
 
     public SeatPlan At(Seat place) => (place.Team == 0 ? SideA : SideB)[place.Position];
 
@@ -466,6 +473,8 @@ public abstract record DuelStep
     public sealed record PactTurned(Seat Maker, Seat Holder, Thing What, PactTurn Turn, int Level, int Damage) : DuelStep;
     /// <summary>The wizard is itself again.</summary>
     public sealed record ShapeEnded(Seat Seat, ShapeKind Was) : DuelStep;
+    /// <summary>[user 2026-12-23] Somebody came into the running duel, a friend or the enemy that comes with them. They are in <see cref="DuelStep.After"/>; the friend sees themselves from the start.</summary>
+    public sealed record Arrived(Seat Seat) : DuelStep;
     /// <summary>A minion stands in this seat from now on.</summary>
     public sealed record MinionCame(Seat Seat, Seat Owner) : DuelStep;
     /// <summary>The seat is empty again: the minion is only in <see cref="DuelStep.Before"/>.</summary>

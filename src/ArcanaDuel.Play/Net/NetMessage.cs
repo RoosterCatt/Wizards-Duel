@@ -73,6 +73,8 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(CareerSells), "careersells")]
 [JsonDerivedType(typeof(CareerBuys), "careerbuys")]
 [JsonDerivedType(typeof(CareerBought), "careerbought")]
+[JsonDerivedType(typeof(CareerWantsIn), "careerwantsin")]
+[JsonDerivedType(typeof(CareerJoin), "careerjoin")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -100,7 +102,7 @@ internal abstract record NetMessage
     /// <summary>Host to guest: that did not work. <paramref name="At"/>: where they are.</summary>
     public sealed record CareerNo(string Why, string At) : NetMessage;
     public sealed record CareerWorldIs(Careers.Career World) : NetMessage;
-    public sealed record CareerPeople(IReadOnlyList<Careers.CareerFriend> People) : NetMessage;
+    public sealed record CareerPeople(IReadOnlyList<Careers.CareerFriend> People, IReadOnlyList<Careers.RunningFight> Fights) : NetMessage;
     /// <summary>Host to guest: a fight you are in. <paramref name="Past"/>: you are back in it, and this happened so far.</summary>
     public sealed record CareerStart(int Duel, Careers.CareerFight Fight, Seat You, IReadOnlyList<NetMessage>? Past = null) : NetMessage;
     /// <summary>Guest to host: my fight is over. <paramref name="Counts"/>: false when they fled or it broke off, so it says nothing about the others.</summary>
@@ -112,6 +114,10 @@ internal abstract record NetMessage
     /// <summary>A guest wants a card somebody sold (<see cref="Careers.MarketCard.Id"/>), and the host's answer: it was still there, and is the guest's now.</summary>
     public sealed record CareerBuys(int Card) : NetMessage;
     public sealed record CareerBought(int Card, bool There) : NetMessage;
+    /// <summary>A guest walked into the circle of a running fight (<see cref="Careers.RunningFight.Id"/>). The answer is <see cref="CareerStart"/> with the fight so far, or <see cref="CareerNo"/>.</summary>
+    public sealed record CareerWantsIn(int Duel) : NetMessage;
+    /// <summary>To everybody in a fight: somebody comes into it.</summary>
+    public sealed record CareerJoin(int Duel, DuelJoin Join) : NetMessage;
 
     /// <param name="Back">[task 7.7] The host gave the place back: the run follows (<see cref="RogueReturn"/>).</param>
     public sealed record Welcome(int You, LobbyState Lobby, bool Back = false) : NetMessage;

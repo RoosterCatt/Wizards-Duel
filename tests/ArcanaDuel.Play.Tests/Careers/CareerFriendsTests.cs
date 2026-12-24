@@ -39,7 +39,7 @@ public sealed class CareerFriendsTests : IDisposable
         private readonly Thread _hand;
         private volatile bool _stop;
         public SlotCareer Game { get; }
-        public volatile DuelSession? Duel;
+        public volatile DuelSession? Duel, Last;
         public volatile CareerFight? Fight;
         public volatile bool Holds;                 // looks at the fight and does not choose
         public volatile string? Left;
@@ -56,6 +56,7 @@ public sealed class CareerFriendsTests : IDisposable
             {
                 Duel?.Dispose();
                 (Fight, Duel) = (fight, game.Session ?? DuelSession.Start(game.Pack, fight.Duel));
+                Last = Duel;
                 lock (Steps) Steps.Clear();
                 Interlocked.Increment(ref Fights);
             };
@@ -362,6 +363,142 @@ public sealed class CareerFriendsTests : IDisposable
         Assert.Equal((0, 1), (ben.Broken, ben.Fights));
         await Until(() => host.Do(() => host.Game.World.StateOf(Fire).Beaten.Contains(0)), "the host hears of the win");
         await Until(() => host.Friend("Ben") is { InFight: false, IsAway: false }, "Ben is back and free");
+    }
+
+    /// <summary>Walks from far away into the circle of the fight that is on, as with the keys.</summary>
+    private static async Task WalksIn(Seated who)
+    {
+        await Until(() => who.Do(() => who.Game.Running.Count == 1), "the circle is seen");
+        who.Do(() =>
+        {
+            var fight = who.Game.Running[0];
+            who.Game.Walker.Put(fight.X + CareerWalk.Circle + 60, fight.Z);
+            who.Game.Step(.016, 0, 0);
+            for (int i = 0; i < 60 && !who.Game.InFight; i++) who.Game.Step(.016, -1, 0);
+            return 0;
+        });
+    }
+
+    /// <summary>Passes this round, so the fight can not be won before the others are in it.</summary>
+    private static void Passes(Seated who) => Assert.True(who.Do(() => who.Duel!.Pass().Accepted));
+
+    private static void SameFight(params Seated[] all)
+    {
+        // Whoever comes later sees themselves in the pictures from the start, so the same from the last arrival on.
+        static string[] After(Seated s) => s.Seen[Array.FindLastIndex(s.Seen, t => t.StartsWith("Arrived", StringComparison.Ordinal))..];
+        foreach (var s in all.Skip(1)) Assert.Equal(After(all[0]), After(s));
+        Assert.Contains(all[0].Seen, t => t.Contains("Arrived"));
+        Assert.All(all, s => Assert.True(s.Ends.First().Result.Won));
+        // The recording knows who came when: written, read and played again it is the same fight.
+        string folder = Path.Combine(Path.GetTempPath(), "wizardsduel-join-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var live = all[0].Last!;
+            string path = new ReplayBook(folder).Save(live.Record("Joined", "0.8.5"));
+            var replay = Replay.Load(all[0].Game.Pack, path, out string? whyNot);
+            Assert.Null(whyNot);
+            Assert.NotEmpty(replay!.Joins!);
+            using var again = replay.Play(all[0].Game.Pack);
+            DuelStep.DuelOver? over = null;
+            Assert.True(SpinWait.SpinUntil(() => { while (again.TryTake() is { } step) { over = step as DuelStep.DuelOver ?? over; again.Finished(step); } return over is not null || again.Error is not null; }, 8000), $"it ends: round {again.View.Round} of {live.View.Round}, acting {again.View.Acting}; joins {string.Join(' ', replay.Joins!.Select(j => $"{j.Place}@{j.Round}"))}; moves {string.Join(' ', replay.Moves.Select(m => $"{m.Place.Position}:{m.Choice?.Kind}{(m.Gone ? "gone" : "")}{m.BackFrom}"))}");
+            Assert.Null(again.Error);
+            static string End(DuelSession d) => $"{d.View.Round} " + string.Join(' ', d.View.Wizards.Select(w => $"{w.Seat} {w.Name} {w.Health}"));
+            Assert.Equal(0, over!.Winner);
+            Assert.Equal(End(live), End(again));
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task SomebodyFarAway_JoinsARunningFightByWalkingIntoItsCircle(bool hostJoins)
+    {
+        var host = Host(Easy());
+        var ben = await Join(host, "Ben", Wizard("ice", 60));
+        var cy = await Join(host, "Cy", Wizard("storm", 60));
+        foreach (var s in new[] { host, ben, cy }) s.Goes(Fire);
+        await Until(() => host.Friend("Ben")!.At == Fire && host.Friend("Cy")!.At == Fire, "all are there");
+        var (first, late) = hostJoins ? (ben, host) : (host, cy);
+        foreach (var s in new[] { host, ben, cy }.Where(s => s != first)) s.StandAt(4000);
+        await Until(() => host.Friend("Cy")!.X == 4000 && (!hostJoins || host.Do(() => host.Game.Walker.X) == 4000), "they stand far away");
+        first.Holds = true;
+        Assert.Null(first.Touch(0));
+        await Until(() => first.Fights == 1 && first.Duel is { IsChoosing: true }, "the first one fights alone");
+        Assert.Equal(0, late.Fights);
+        await WalksIn(late);
+        await Until(() => late.Fights == 1, "the other one is in it");
+        Assert.True(host.Do(() => host.Game.Running[0].CanJoin));
+        Passes(first);
+        first.Holds = false;
+        await Ends(1, first, late);
+        SameFight(first, late);
+        await Until(() => host.Do(() => host.Game.World.StateOf(Fire).Beaten.Contains(0)), "they are beaten");
+        await Until(() => cy.Do(() => cy.Game.Running.Count == 0), "the circle is gone");
+    }
+
+    [Fact]
+    public async Task ThreeJoinOneAfterTheOther_AndTheFightIsFull()
+    {
+        var host = Host(Easy());
+        var all = new List<Seated> { host };
+        foreach (var (name, school) in new[] { ("Ben", "ice"), ("Cy", "storm"), ("Dee", "life") }) all.Add(await Join(host, name, Wizard(school, 60)));
+        foreach (var s in all) { s.Goes(Fire); if (s != all[1]) s.StandAt(4000); }
+        await Until(() => host.Do(() => host.Game.Friends.All(f => f.At == Fire && (f.Name == "Ben" || f.X == 4000))), "all stand there");
+        foreach (var s in all) s.Holds = true;
+        Assert.Null(all[1].Touch(0));
+        await Until(() => all[1].Duel is { IsChoosing: true }, "Ben fights");
+        foreach (var s in new[] { host, all[2], all[3] })
+        {
+            await WalksIn(s);
+            await Until(() => s.Fights == 1, "one more is in it");
+        }
+        Assert.False(host.Do(() => host.Game.Running[0].CanJoin));
+        Passes(all[1]);
+        foreach (var s in all) s.Holds = false;
+        await Ends(1, all.ToArray());
+        SameFight(all.ToArray());
+        Assert.True(host.Seen.Count(t => t.Contains("Arrived")) >= 3);
+    }
+
+    [Fact]
+    public async Task WhoJoined_AndLostTheLine_ComesBackIntoTheFight()
+    {
+        var host = Host(Easy());
+        var ben = await Join(host, "Ben", Wizard("ice", 60));
+        foreach (var s in new[] { host, ben }) s.Goes(Fire);
+        ben.StandAt(4000);
+        await Until(() => host.Friend("Ben") is { X: 4000, At: Fire }, "Ben stands far away");
+        (host.Holds, ben.Holds) = (true, true);
+        Assert.Null(host.Touch(0));
+        await Until(() => host.Duel is { IsChoosing: true }, "the host fights");
+        await WalksIn(ben);
+        await Until(() => ben.Fights == 1, "Ben is in it");
+        Cut(ben);
+        await Until(() => ben.Fights == 2, "Ben is back in it");
+        Passes(host);
+        (host.Holds, ben.Holds) = (false, false);
+        await Ends(1, host, ben);
+        SameFight(host, ben);
+    }
+
+    [Fact]
+    public async Task WhoFightsAlone_AndLostTheLine_GoesOnAndNobodyJoins()
+    {
+        var host = Host(Easy());
+        var ben = await Join(host, "Ben", Wizard("ice", 60));
+        foreach (var s in new[] { host, ben }) s.Goes(Fire);
+        host.StandAt(4000);
+        await Until(() => host.Friend("Ben")!.At == Fire, "Ben is there");
+        ben.Holds = true;
+        Assert.Null(ben.Touch(0));
+        await Until(() => ben.Duel is { IsChoosing: true }, "Ben fights");
+        Cut(ben);
+        await Until(() => host.Do(() => host.Game.Running is [{ CanJoin: false }]), "the circle is closed");
+        await WalksIn(host);
+        await Until(() => host.Said.Contains("Nobody can join this fight."), "the host hears why not");
+        ben.Holds = false;
+        await Ends(1, ben);
+        Assert.Equal((0, 1, 0), (ben.Broken, ben.Fights, host.Fights));
+        await Until(() => host.Do(() => host.Game.World.StateOf(Fire).Beaten.Contains(0)), "the host hears of the win");
     }
 
     [Fact]

@@ -53,6 +53,19 @@ internal sealed class SeatMap
         Add(state.TeamB, 1, levels, own);
     }
 
+    /// <summary>Somebody who comes into the running duel, on this place of the plan.</summary>
+    public void Came(Combatant c, Seat place, int level, bool isPlayer, SeatPlan plan)
+    {
+        var seat = Turn(place);
+        _info[c] = (seat, level, isPlayer);
+        _bySeat[seat] = c;
+        string name = plan.Person is { Length: > 0 } person ? person : plan.Called is { Length: > 0 } called ? called : c.Name;
+        _names[c] = plan.Person is null && IsTaken(name) ? SpareNames.FirstOrDefault(n => !IsTaken(n)) ?? name : name;
+    }
+
+    /// <summary>False for a place whose wizard has not come into the duel yet.</summary>
+    public bool Has(Seat place) => _bySeat.ContainsKey(Turn(place));
+
     private static Combatant AtPlace(DuelState state, Seat place) => (place.Team == 0 ? state.TeamA : state.TeamB)[place.Position];
 
     private void Add(IReadOnlyList<Combatant> team, int side, IReadOnlyDictionary<Combatant, int> levels, Seat own)

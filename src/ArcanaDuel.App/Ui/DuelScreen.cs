@@ -195,7 +195,7 @@ internal sealed class DuelScreen : Grid
         _anim.Speed = speed;
         UpdateSpeedButtons();
         _hand.Reset();
-        _hand.DeckName = session.Plan.At(session.Own).Deck?.Name;
+        _hand.DeckName = session.OwnPlan.Deck?.Name;
         _log.Clear();
         _log.Level = session.View.Player.Level;
         _circle.ClearFloats();
@@ -700,6 +700,9 @@ internal sealed class DuelScreen : Grid
                 break;
             case DuelStep.ShapeEnded s when _speed != PlaySpeed.Instant:
                 _circle.Float(s.Seat, "Back to normal", Palette.Muted, 18);
+                break;
+            case DuelStep.Arrived m when _speed != PlaySpeed.Instant:
+                if (step.After.Wizards.FirstOrDefault(w => w.Seat == m.Seat) is { } here) _circle.Float(m.Seat, m.Seat.Team == 0 ? "Joins you!" : "One more!", Palette.SchoolColour(here.SchoolId), 22);
                 break;
             case DuelStep.MinionCame m when _speed != PlaySpeed.Instant:
                 if (step.After.Wizards.FirstOrDefault(w => w.Seat == m.Seat) is { } came) _circle.Float(m.Seat, came.Name, Palette.SchoolColour(came.SchoolId), 18);

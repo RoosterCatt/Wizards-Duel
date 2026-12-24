@@ -85,7 +85,7 @@ internal sealed class ReplaysPage : Grid
     }
 
     private static string Format(Replay r) =>
-        $"{r.Plan.SideA.Count} against {r.Plan.SideB.Count}, {(r.Plan.Format == Core.DuelFormat.PvE ? "PvE" : "PvP")}, level {r.Plan.Level}.";
+        $"{r.WholePlan.SideA.Count} against {r.WholePlan.SideB.Count}, {(r.Plan.Format == Core.DuelFormat.PvE ? "PvE" : "PvP")}, level {r.Plan.Level}.";
 
     private void Delete(string path, string title)
     {

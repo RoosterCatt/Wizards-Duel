@@ -66,6 +66,13 @@ internal sealed class DuelJudge
         return _from[seat] = Locked(seat.Team) + 2;
     }
 
+    /// <summary>Somebody new comes into the duel. Gives the first round they are in, as for <see cref="Returned"/>.</summary>
+    public int Joined(Seat seat)
+    {
+        _team[seat] = seat.Team;
+        return _from[seat] = Locked(seat.Team) + 2;
+    }
+
     /// <summary>What somebody held for this round counts no more: they are back at the start of their turn. True when there was something.</summary>
     public bool Forget(Seat seat) => _pending.Remove(seat);
 

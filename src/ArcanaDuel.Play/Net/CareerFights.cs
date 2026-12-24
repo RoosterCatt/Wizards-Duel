@@ -83,16 +83,36 @@ internal sealed class CareerFights : IDisposable
             var t = new Table { Id = id, Fight = fight, Seats = seats.ToDictionary(s => s.Key, s => s.Value), Judge = new DuelJudge(seats.Values.ToDictionary(s => s, s => s.Team)) };
             _tables[id] = t;
             foreach (var (who, line) in lines) t.Lines[who] = line;
-            if (seats.TryGetValue(0, out var mine))
-                t.Here = new NetDuel(_pack, id, fight.Duel.Plan, mine, m => Post(() => Own(t, mine, m)), inStep: true, sitsOut: (round, sitting) => Post(() =>
-                {
-                    foreach (var seat in sitting) t.SatOut[seat] = round;
-                    foreach (int away in t.Awaits.Keys.Where(a => sitting.Contains(t.Seats[a])).ToArray()) SitOut(t, t.Seats[away], round);
-                }));
+            if (seats.TryGetValue(0, out var mine)) t.Here = OwnDuel(t, mine, null);
             foreach (var (who, line) in t.Lines) line.Send(new NetMessage.CareerStart(id, fight, t.Seats[who]));
             if (t.Here is { } own) here(own.Session);
         });
     }
+
+    private NetDuel OwnDuel(Table t, Seat mine, IReadOnlyList<NetMessage>? past) =>
+        new(_pack, t.Id, t.Fight.Duel.Plan, mine, m => Post(() => Own(t, mine, m)), inStep: true, past: past, isReturn: past is not null, open: true, sitsOut: (round, sitting) => Post(() =>
+        {
+            foreach (var seat in sitting) t.SatOut[seat] = round;
+            foreach (int away in t.Awaits.Keys.Where(a => sitting.Contains(t.Seats[a])).ToArray()) SitOut(t, t.Seats[away], round);
+        }));
+
+    /// <summary>Somebody walks into a running fight: everybody in it hears from which round on they are there, and they get the fight so far. <paramref name="line"/>: null for the host itself, who hears
+    /// its duel through <paramref name="here"/>. <paramref name="gone"/>: the fight is over.</summary>
+    public void Join(int fight, int who, SeatPlan wizard, SeatPlan? enemy, int turnSeconds, Seat place, Peer? line, Action<DuelSession> here, Action gone) => Post(() =>
+    {
+        if (!_tables.TryGetValue(fight, out var t) || t.Over) { gone(); return; }
+        t.Seats[who] = place;
+        ToAll(t, new NetMessage.CareerJoin(t.Id, new DuelJoin(t.Judge.Joined(place), place, wizard, enemy, turnSeconds)));
+        var past = t.Past.Concat(t.Awaits.Select(a => new NetMessage.Away(t.Id, t.Seats[a.Key], Left(a.Value)))).ToArray();
+        if (line is null)
+        {
+            t.Here = OwnDuel(t, place, past);
+            here(t.Here.Session);
+            return;
+        }
+        line.Send(new NetMessage.CareerStart(t.Id, t.Fight, place, past));
+        t.Lines[who] = line;
+    });
 
     /// <summary>Somebody's screen has ended the fight: nothing more goes to them.</summary>
     public void Done(int fight, int who) => Post(() =>
@@ -172,7 +192,7 @@ internal sealed class CareerFights : IDisposable
     public static int? FightOf(NetMessage message) => message switch
     {
         NetMessage.Choice m => m.Duel, NetMessage.Gone m => m.Duel, NetMessage.Print m => m.Duel, NetMessage.Disagree m => m.Duel, NetMessage.Tentative m => m.Duel, NetMessage.Retract m => m.Duel,
-        NetMessage.Locked m => m.Duel, NetMessage.Away m => m.Duel, NetMessage.BackIn m => m.Duel, NetMessage.TakeBackRefused m => m.Duel, NetMessage.TakeBackTaken m => m.Duel, _ => null,
+        NetMessage.Locked m => m.Duel, NetMessage.Away m => m.Duel, NetMessage.BackIn m => m.Duel, NetMessage.TakeBackRefused m => m.Duel, NetMessage.TakeBackTaken m => m.Duel, NetMessage.CareerJoin m => m.Duel, _ => null,
     };
 
     // ---- inside ----
@@ -191,7 +211,7 @@ internal sealed class CareerFights : IDisposable
 
     private static void Keep(Table t, NetMessage message)
     {
-        if (message is NetMessage.Choice or NetMessage.Gone or NetMessage.BackIn or NetMessage.Locked) t.Past.Add(message);
+        if (message is NetMessage.Choice or NetMessage.Gone or NetMessage.BackIn or NetMessage.Locked or NetMessage.CareerJoin) t.Past.Add(message);
     }
 
     private static void ToAll(Table t, NetMessage message, Peer? except = null)

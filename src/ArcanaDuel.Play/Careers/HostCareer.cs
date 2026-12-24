@@ -36,8 +36,12 @@ public sealed class HostCareer : SoloCareer
         public required CareerFight Fight { get; init; }
         public required int Visit { get; init; }
         public required HashSet<int> In { get; init; }          // who has not come back
+        public required List<CoopPlayer> Party { get; init; }   // everybody who is or was in it, by their place
+        public required (double X, double Z) Where { get; init; }
+        public required int Enemies { get; set; }
         public int Id;                                          // 0: only the host is in it
         public bool? Won;
+        public bool Closed;                                     // whoever was alone in it lost the line and fights on without it
     }
 
     private readonly ConcurrentQueue<Action> _came = new();
@@ -166,10 +170,16 @@ public sealed class HostCareer : SoloCareer
     {
         if (_friends.Count == 0 || Stopwatch.GetElapsedTime(_toldAt) < CareerNet.WalkEvery) return;
         var now = _friends.Select(Shown).Prepend(Me()).ToArray();
-        if (now.SequenceEqual(_told)) return;
-        (_told, _toldAt) = (now, Stopwatch.GetTimestamp());
-        ToAll(new NetMessage.CareerPeople(now));
+        string fights = string.Join('|', Running.Select(f => $"{f.Id} {f.CanJoin} {string.Join(',', f.Who)}"));
+        if (now.SequenceEqual(_told) && fights == _toldFights) return;
+        (_told, _toldFights, _toldAt) = (now, fights, Stopwatch.GetTimestamp());
+        ToAll(new NetMessage.CareerPeople(now, Running));
     }
+
+    private string _toldFights = "";
+
+    public override IReadOnlyList<RunningFight> Running => _on.Where(o => o is { Won: null, Id: > 0 } && o.In.Count > 0)
+        .Select(o => new RunningFight(o.Id, o.Fight.Place, o.Where.X, o.Where.Z, o.In.Select(NameOf).ToArray(), !o.Closed && o.Party.Count < MaxPeople)).ToArray();
 
     private void ToAll(NetMessage message)
     {
@@ -206,6 +216,9 @@ public sealed class HostCareer : SoloCareer
             case NetMessage.CareerGo go: Went(friend, go.Place); break;
             case NetMessage.CareerTouch touch when friend.In is null:
                 if (Meet(friend.Id, touch.Kind, touch.Number) is { } why) friend.Line!.Send(new NetMessage.CareerNo(why, friend.At));
+                break;
+            case NetMessage.CareerWantsIn wants when friend.In is null:
+                if (JoinIn(friend.Id, wants.Duel) is { } whyNot) friend.Line!.Send(new NetMessage.CareerNo(whyNot, friend.At));
                 break;
             case NetMessage.CareerDone done when friend.In is { } on && on.Id == done.Duel: CameBack(friend, on, done.Won, done.Counts); break;
             case NetMessage.Bye: Remove(friend); break;
@@ -268,7 +281,7 @@ public sealed class HostCareer : SoloCareer
         if (visitor.Wizard is { } wizard && IsFine(wizard) && wizard.School == friend.Wizard.School) friend.Wizard = wizard;
         Welcome(friend, visitor, isBack: true);
         Trouble = $"{friend.Name} is back.";
-        if (friend.In is not { } on || on.Fight.Duel.Plan.People.Count() < 2) return;      // alone in a fight they fought on without the line, and tell how it ended
+        if (friend.In is not { } on || on.Party.Count < 2) return;      // alone in a fight they fought on without the line, and tell how it ended
         if (on.Won is { } won) { Settled(friend, on, won); return; }
         _seated[from] = (friend.Id, on.Id);
         _fights.Back(on.Id, friend.Id, from, gone: () => _came.Enqueue(() => Settled(friend, on, on.Won ?? false)));
@@ -288,7 +301,8 @@ public sealed class HostCareer : SoloCareer
         _seated.TryRemove(line, out _);
         if (friend.In is not { Id: > 0 } on) return;
         if (!isLost) _fights.Left(on.Id, friend.Id);
-        else if (on.Fight.Duel.Plan.People.Count() > 1) _fights.Lost(on.Id, friend.Id);
+        else if (on.Party.Count > 1) _fights.Lost(on.Id, friend.Id);
+        else on.Closed = true;
     }
 
     private void LineLost(Peer line)
@@ -370,15 +384,16 @@ public sealed class HostCareer : SoloCareer
             if (f.Id == who || f.Line is not null && f.In is null && !f.Walk.Busy && f.At == place && Near(f.Walk.X) && !Runs.DeckIsEmpty(f.Wizard, Pack))
                 party.Add((f.Id, new CoopPlayer(f.Wizard, f.Name) { Badge = f.Badge, Look = f.Look }));
 
+        var spot = CareerWalk.Spots(place, Numbers.Totems).Where(s => CareerWalk.FightOf(Mine with { At = place }, s) == (kind, number)).Select(s => (s.X, s.Z)).FirstOrDefault((x, CareerWalk.Road));
         CareerFight fight;
         try { fight = CareerDuels.Fight(Mine, party.Select(p => p.Player).ToArray(), place, kind, number, Pack); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException) { return $"This fight could not start: {ex.Message}"; }
         if (party.Count > 1) fight = fight with { Duel = fight.Duel with { Plan = fight.Duel.Plan with { TurnSeconds = Runs.OnlineTurnSeconds } } };
-        var on = new OnFight { Fight = fight, Visit = Mine.StateOf(place).Visit, In = party.Select(p => p.Id).ToHashSet() };
+        var on = new OnFight { Fight = fight, Visit = Mine.StateOf(place).Visit, In = party.Select(p => p.Id).ToHashSet(), Party = party.Select(p => p.Player).ToList(), Where = spot, Enemies = fight.Duel.Plan.SideB.Count };
         _on.Add(on);
         Mine = CareerRules.Started(Mine);
         if (on.In.Contains(0)) Fighting = fight;
-        if (party.Count > 1 || who != 0)
+        if (_friends.Count > 0)             // also alone: others may walk into it
         {
             var seats = party.Select((p, i) => (p.Id, Seat: new Seat(0, i))).ToDictionary(p => p.Id, p => p.Seat);
             var lines = _friends.Where(f => on.In.Contains(f.Id)).ToDictionary(f => f.Id, f => f.Line!);
@@ -392,6 +407,52 @@ public sealed class HostCareer : SoloCareer
         }
         Keep();
         if (on.Id == 0) WantFight(fight);
+        return null;
+    }
+
+    public override string? Join(RunningFight fight) => InFight ? "" : JoinIn(0, fight.Id);
+
+    /// <summary>Somebody walks into the circle of a running fight. With them comes the enemy a party one larger would have met. Gives why not, or null.</summary>
+    private string? JoinIn(int who, int id)
+    {
+        if (_on.FirstOrDefault(o => o.Id == id) is not { Won: null } on || on.In.Count == 0) return "This fight is over.";
+        var by = _friends.FirstOrDefault(f => f.Id == who);
+        var (at, level, player) = by is null ? (Mine.At, Mine.Level, new CoopPlayer(Mine.Wizard, Player) { Badge = _dress.Badge, Look = _dress.Look })
+            : (by.At, by.Wizard.Level, new CoopPlayer(by.Wizard, by.Name) { Badge = by.Badge, Look = by.Look });
+        if (at != on.Fight.Place) return "This fight is somewhere else.";
+        if (on.Closed) return "Nobody can join this fight.";
+        if (on.Party.Count >= MaxPeople) return "No place is free in this fight.";
+        if (on.Party.Any(p => PlayerName.Same(p.Person, player.Person))) return "You were in this fight already.";
+        if (CareerRules.WhyNotFight(Mine, level, at, on.Fight.Kind, on.Fight.Number) is { } why) return why;
+        if (Runs.DeckIsEmpty(player.Run, Pack)) return Runs.EmptyDeckWhy;
+        SeatPlan wizard;
+        SeatPlan? enemy;
+        try
+        {
+            var plan = CareerDuels.Fight(Mine, on.Party.Append(player).ToArray(), at, on.Fight.Kind, on.Fight.Number, Pack).Duel.Plan;
+            wizard = plan.SideA[^1];
+            enemy = plan.SideB.Count > on.Enemies ? plan.SideB[on.Enemies] : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException) { return $"You could not join: {ex.Message}"; }
+        var place = new Seat(0, on.Party.Count);
+        on.Party.Add(player);
+        on.In.Add(who);
+        if (enemy is not null) on.Enemies++;
+        void Gone() => _came.Enqueue(() =>
+        {
+            on.In.Remove(who);
+            if (by is null) { if (ReferenceEquals(Fighting, on.Fight)) Fighting = null; Trouble = "This fight is over."; return; }
+            if (by.In != on) return;
+            by.In = null;
+            by.Line?.Send(new NetMessage.CareerNo("This fight is over.", by.At));
+        });
+        if (by is null) Fighting = on.Fight;
+        else
+        {
+            by.In = on;
+            _seated[by.Line!] = (by.Id, on.Id);
+        }
+        _fights.Join(on.Id, who, wizard, enemy, Runs.OnlineTurnSeconds, place, by?.Line, session => _came.Enqueue(() => WantFight(on.Fight, session)), Gone);
         return null;
     }
 

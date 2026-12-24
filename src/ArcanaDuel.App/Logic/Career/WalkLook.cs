@@ -78,6 +78,16 @@ internal sealed class WalkLook
             if (Math.Abs(sx) > half + 420) return;
             things.Add((z, () => { on.Push(sx, CareerWalk.RowOf(z), CareerWalk.SizeAt(z)); draw(); on.Pop(); }));
         }
+        foreach (var fight in game.Running.Where(f => f.Place == game.World.At && Math.Abs(XOf(f.X, f.Z)) < half + 500))
+        {
+            Circle(kit, fight);
+            things.Add((fight.Z + 60, () =>
+            {
+                on.Push(XOf(fight.X, fight.Z), CareerWalk.RowOf(fight.Z), CareerWalk.SizeAt(fight.Z));
+                Name(kit, CareerWords.FightOf(fight.Who), CareerWords.FightNote(fight), 0, -330 + Math.Sin(kit.Time * 2) * 5, "#ffffff", fight.CanJoin ? "#ffd021" : null);
+                on.Pop();
+            }));
+        }
         foreach (var spot in game.Spots.Where(s => CareerWalk.IsThere(game.World, game.Mine, s)))
         {
             Stand(spot.X, spot.Z, () => Thing(kit, game, spot, ReferenceEquals(spot, near), spot.X > seen));
@@ -148,6 +158,32 @@ internal sealed class WalkLook
         if (_floor.Length != points * WalkScene.FloorHigh * 4) _floor = new byte[points * WalkScene.FloorHigh * 4];
         scene.Floor(_floor, points, Camera, seen, row => (row - CareerWalk.Horizon) / (CareerWalk.RoadRow - CareerWalk.Horizon));
         on.Moving(_floor, points, WalkScene.FloorHigh, -points / 2.0, WalkScene.FloorTop, points, WalkScene.FloorHigh);
+    }
+
+    /// <summary>The circle of a running fight on the ground, as wide as it is to walk into: a ring that turns, open for others or closed.</summary>
+    private void Circle(CareerKit kit, RunningFight fight)
+    {
+        string Arc(double from, double to, double r)
+        {
+            var path = new System.Text.StringBuilder();
+            int steps = Math.Max(2, (int)((to - from) / .09));
+            for (int i = 0; i <= steps; i++)
+            {
+                double a = from + (to - from) * i / steps, x = fight.X + Math.Cos(a) * r, z = Math.Max(420, fight.Z + Math.Sin(a) * r);
+                path.Append(System.Globalization.CultureInfo.InvariantCulture, $"{(i == 0 ? 'M' : 'L')}{XOf(x, z):0.0} {CareerWalk.RowOf(z):0.0} ");
+            }
+            return path.ToString();
+        }
+        string colour = fight.CanJoin ? "#ffd021" : "#b8a8c8";
+        const double r = CareerWalk.Circle;
+        kit.On.Shape(Arc(0, Math.PI * 2, r) + "Z", fight.CanJoin ? "#ffd02130" : "#6a5a8030", "#2a1230", 9);
+        kit.On.Shape(Arc(0, Math.PI * 2, r) + "Z", null, colour, 5);
+        double turn = kit.Time * .35;
+        for (int i = 0; i < 8; i++)
+        {
+            double a = turn + i * Math.PI / 4;
+            kit.On.Shape(Arc(a, a + .42, r * .86), null, colour, 8);
+        }
     }
 
     /// <summary>How much of the screen a thing takes, for clicking on it.</summary>

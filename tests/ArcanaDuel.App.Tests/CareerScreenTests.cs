@@ -136,6 +136,27 @@ public sealed class CareerScreenTests : IDisposable
     });
 
     [Fact]
+    public void TheBazaar_BuysAndSellsCards_AndItsOtherDoorIsTheOneForGear() => Quiet(() =>
+    {
+        var window = Open();
+        var page = Start(window, "fire").World;
+        var game = page.Game;
+        game.Change(game.Mine with { Wizard = game.Mine.Wizard with { Gold = 900 } });
+        page.Use(game.Spots.First(s => s.Kind == SpotKind.Bazaar));
+        Assert.IsType<CareerScreen>(window.Content);
+        var offer = CareerMarket.Offers(game.Mine, game.Pack).First(o => o.Spell.Level <= 1);
+        CareerShots.After(page, $"BuyCard_{offer.Slot}");
+        Assert.Equal(900 - offer.Price, game.Mine.Wizard.Gold);
+        Assert.Contains(offer.Spell.Id, game.Mine.Cards.Keys);
+        CareerShots.After(page, "MarketSell", $"SellCard_{offer.Spell.Id}");
+        Assert.True(game.Mine.Wizard.Gold > 900 - offer.Price);
+        Assert.DoesNotContain(offer.Spell.Id, game.Mine.Cards.Keys);
+        CareerShots.After(page, "MarketGear");
+        Assert.IsNotType<CareerScreen>(window.Content);
+        window.SaveAndClose();
+    });
+
+    [Fact]
     public void ClosingTheWindow_LosesABet_ButNotAnotherFight() => Quiet(() =>
     {
         var window = Open();
@@ -207,6 +228,62 @@ public sealed class CareerScreenTests : IDisposable
     });
 
     [Fact]
+    public void AFriendWalksIntoARunningFight_AndBothScreensShowThem() => Quiet(() =>
+    {
+        var host = Open();
+        Start(host, "fire");
+        CareerShots.After(World(host).World, "Menu");
+        CareerShots.After(Slots(host), "Friends_1", "Invite_1");
+        var world = (HostCareer)host.Career!;
+        string root = _root;
+        _root = root + "-friend";
+        try
+        {
+            var friend = Open("Mira");
+            Start(friend, "ice");
+            CareerShots.After(World(friend).World, "Menu");
+            CareerShots.After(Slots(friend), "Friends_1", "Join_1");
+            var door = (OthersPage)friend.Content;
+            door.Address = $"127.0.0.1:{world.Port}";
+            Press(door, "Join");
+            Assert.True(Sta.Pump(() => friend.Career is GuestCareer, Wait), door.Problem);
+            var guest = (GuestCareer)friend.Career!;
+            Assert.Null(world.Travel("toaster-peak"));
+            Assert.Null(guest.Travel("toaster-peak"));
+            guest.Walker.Put(4000);
+            Assert.True(Sta.Pump(() => world.Friends[0] is { At: "toaster-peak", X: > 3900 }, Wait), "Mira stands far away");
+            Assert.Null(world.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
+            Assert.True(Sta.Pump(() => host.Content is DuelScreen && guest.Running.Count == 1, Wait), "the host fights alone");
+            Assert.IsType<CareerScreen>(friend.Content);
+            Assert.False(host.Session!.CanPause);
+            Assert.Single(host.Session.View.Wizards, w => w.Seat.Team == 0);
+
+            var fight = guest.Running[0];
+            guest.Walker.Put(fight.X + CareerWalk.Circle + 40, fight.Z);
+            guest.Step(.016, 0, 0);
+            guest.Walker.Put(fight.X + CareerWalk.Circle - 40, fight.Z);
+            guest.Step(.016, 0, 0);
+            Assert.True(Sta.Pump(() => friend.Content is DuelScreen, Wait), "Mira is in the fight");
+            var circle = Sta.Descendants((DuelScreen)host.Content).OfType<CircleView>().Single();
+            Assert.True(Sta.Pump(() =>
+            {
+                if (host.Session is { IsChoosing: true } s && s.View.Wizards.Count(w => w.Seat.Team == 0) == 1) s.Pass();       // the round she comes in begins
+                Sta.Layout((DuelScreen)host.Content, 1280, 720);
+                return circle.PlateOf(new Seat(0, 1)) is { } plate && plate.Plate.NameText == "Mira";
+            }, Wait), "the host sees her plate");
+            Assert.Equal("ice", friend.Session!.View.Player.SchoolId);
+            Assert.True(Sta.Pump(() => friend.Session is { IsChoosing: true }, Wait), "she chooses");
+            friend.SaveAndClose();
+            host.SaveAndClose();
+        }
+        finally
+        {
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); } catch (IOException) { }      // still open: the test has failed before
+            _root = root;
+        }
+    });
+
+    [Fact]
     public void TheHostCloses_WhileAGuestEditsTheirDeck_AndNoRunIsLeftBehind() => Quiet(() =>
     {
         var host = Open();
@@ -269,6 +346,7 @@ public sealed class CareerScreenTests : IDisposable
         int health = game.Mine.Wizard.Health;
         game.Change(game.Mine with { Wizard = game.Mine.Wizard with { Gold = 500, Health = health - 100 } });
         world.World.Use(CareerWalk.Spots("square").First(s => s.Kind == SpotKind.Bazaar));
+        CareerShots.After(world.World, "MarketGear");
         var shop = Assert.IsType<RunEventPage>(window.Content);
         Assert.Equal((500, health - 100), (shop.Run.Gold, shop.Run.Health));          // nobody gets well by coming in
         Sta.Layout(shop, 1280, 720);

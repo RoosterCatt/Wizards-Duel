@@ -28,6 +28,8 @@ public sealed class GuestCareer : SlotCareer
     private string _at;
     private readonly Dictionary<string, double> _seen = new();
     private IReadOnlyList<CareerFriend> _people = Array.Empty<CareerFriend>();
+    private IReadOnlyList<RunningFight> _fights = Array.Empty<RunningFight>();
+    private bool _shared;                       // others are or were in the fight that is on
     private NetMessage.CareerWalks? _told;
     private NetMessage.CareerDone? _owes;       // a fight that ended while the line was lost
     private long _toldAt, _askedAt;
@@ -169,6 +171,7 @@ public sealed class GuestCareer : SlotCareer
     }
     public override bool OwnsWorld => false;
     public override IReadOnlyList<CareerFriend> Friends => _steps.Show(_people);
+    public override IReadOnlyList<RunningFight> Running => _fights;
     /// <summary>The line is lost, and the game tries to come back.</summary>
     public bool IsAway => _line is null && _closing is null && !_closed;
 
@@ -204,12 +207,13 @@ public sealed class GuestCareer : SlotCareer
         if (_owes?.Duel == start.Duel) return;           // over here already; the host hears how it ended in a moment
         try
         {
-            var duel = new NetDuel(_worldPack, start.Duel, start.Fight.Duel.Plan, start.You, line.Send, inStep: true, past: start.Past, isReturn: start.Past is not null);
+            var duel = new NetDuel(_worldPack, start.Duel, start.Fight.Duel.Plan, start.You, line.Send, inStep: true, past: start.Past, isReturn: start.Past is not null, open: true);
             _duel = duel;
             _came.Enqueue(() =>
             {
                 if (_closed || line != _line) { duel.Session.Dispose(); return; }
-                (Fighting, _fightId, _askedAt) = (start.Fight, start.Duel, 0);
+                if (InFight) FightBroken?.Invoke();         // somebody had joined it when the line was lost: it goes on with them
+                (Fighting, _fightId, _askedAt, _shared) = (start.Fight, start.Duel, 0, false);
                 WantFight(start.Fight, duel.Session);
             });
         }
@@ -242,7 +246,10 @@ public sealed class GuestCareer : SlotCareer
                 (_line, _closing) = (null, $"{_host} closed their world. Your wizard is saved.");
                 break;
             case NetMessage.CareerWorldIs { World: { } world } when CareerStore.Broken(world) is null: _world = world; break;
-            case NetMessage.CareerPeople { People: { } people }: _people = people.Where(p => p is not null && p.Id != _id && CareerMap.Knows(p.At)).Take(HostCareer.MaxPeople).ToArray(); break;
+            case NetMessage.CareerPeople { People: { } people, Fights: { } fights }:
+                _fights = fights.Where(f => f is { Who: not null } && CareerMap.Knows(f.Place)).ToArray();
+                _people = people.Where(p => p is not null && p.Id != _id && CareerMap.Knows(p.At)).Take(HostCareer.MaxPeople).ToArray(); 
+                break;
             case NetMessage.CareerNo no:
                 _askedAt = 0;
                 Trouble = no.Why;
@@ -261,15 +268,16 @@ public sealed class GuestCareer : SlotCareer
         }
     }
 
-    private bool HasOthers => Fighting is { Kind: not CareerFightKind.Bet } f && f.Duel.Plan.People.Count() > 1;
+    private bool HasOthers => Fighting is { Kind: not CareerFightKind.Bet } && (_shared |= _duel is { Session.OthersHere: true });
 
     private void LineLost()
     {
         _line = null;
         (_told, _askedAt, _buys) = (null, 0, null);
-        _people = Array.Empty<CareerFriend>();
+        (_people, _fights) = (Array.Empty<CareerFriend>(), Array.Empty<RunningFight>());
         Trouble = $"The line to {_host} was lost. Trying to come back.";
         if (HasOthers) { _duel = null; FightBroken?.Invoke(); }
+        else _duel?.LineLost();             // alone in it: it goes on here
         _ = ComeBack();
     }
 
@@ -385,6 +393,17 @@ public sealed class GuestCareer : SlotCareer
         _askedAt = Stopwatch.GetTimestamp();
         line.Send(new NetMessage.CareerWalks(Math.Round(Walker.X), Math.Round(Walker.Z), Walker.LooksLeft, false, Busy));
         line.Send(new NetMessage.CareerTouch(kind, number));
+        return null;
+    }
+
+    public override string? Join(RunningFight fight)
+    {
+        if (InFight) return "";
+        if (_line is not { } line) return NoLine;
+        if (Runs.DeckIsEmpty(Mine.Wizard, Pack)) return Runs.EmptyDeckWhy;
+        if (_askedAt != 0 && Stopwatch.GetElapsedTime(_askedAt) < TimeSpan.FromSeconds(3)) return null;
+        _askedAt = Stopwatch.GetTimestamp();
+        line.Send(new NetMessage.CareerWantsIn(fight.Id));
         return null;
     }
 

@@ -11,8 +11,9 @@ namespace ArcanaDuel.App.Logic.Career;
 internal static class CareerShots
 {
     /// <summary>A world for a picture: nothing is written down.</summary>
-    private sealed class Still(Play.Careers.Career career, ContentPack pack, IReadOnlyList<CareerFriend>? friends = null) : CareerGame(career, pack)
+    private sealed class Still(Play.Careers.Career career, ContentPack pack, IReadOnlyList<CareerFriend>? friends = null, IReadOnlyList<RunningFight>? fights = null) : CareerGame(career, pack)
     {
+        public override IReadOnlyList<RunningFight> Running => fights ?? base.Running;
         public override Play.Careers.Career World => Mine;
         public override bool OwnsWorld => true;
         public override IReadOnlyList<CareerFriend> Friends => friends ?? base.Friends;
@@ -48,9 +49,9 @@ internal static class CareerShots
         var fresh = new CareerHome(store, "Sam", pack);
         yield return ("career-new", After(fresh, "New_3"));
 
-        CareerWorld World(Play.Careers.Career c, double x, IReadOnlyList<CareerFriend>? friends = null)
+        CareerWorld World(Play.Careers.Career c, double x, IReadOnlyList<CareerFriend>? friends = null, IReadOnlyList<RunningFight>? fights = null)
         {
-            var game = new Still(c, pack, friends);
+            var game = new Still(c, pack, friends, fights);
             game.Walker.Put(x);
             var page = new CareerWorld(game);
             for (int i = 0; i < 90; i++) page.Tick(.05);        // the name of the place is gone, the view stands
@@ -72,6 +73,8 @@ internal static class CareerShots
             new CareerFriend(1, "Ben", "storm", 22, "bathtub-bay", 1900, CareerWalk.Road, false, false, false, Array.Empty<string>()), new CareerFriend(2, "Mira Stormscale", "life", 20, "bathtub-bay", 2420, 1720, true, true, true, Array.Empty<string>()),
             new CareerFriend(3, "Tom", "death", 24, "square", 500, CareerWalk.Road, false, false, false, Array.Empty<string>()),
         };
+        double there = CareerWalk.SpotX(4);
+        yield return ("career-join", World(Going(At("ice", 22, 1, pack), "bathtub-bay", 4), there - 620, new[] { friends[0] with { X = there - 130, InFight = true } }, new[] { new RunningFight(1, "bathtub-bay", there, CareerWalk.Road, new[] { "Ben" }, true) }));
         yield return ("career-island", World(Going(first, "toaster-peak", 1), CareerWalk.SpotX(0) + 160));
         yield return ("career-friends", World(Going(At("fire", 22, 2, pack), "bathtub-bay", 5), 2160, friends));
         yield return ("career-island-end", World(Going(At("ice", 22, 2, pack), "bathtub-bay", 11, 3), 5000));

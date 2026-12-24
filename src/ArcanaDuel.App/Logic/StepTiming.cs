@@ -72,7 +72,7 @@ public static class StepTiming
         DuelStep.ShadowPipGained => 400,
         DuelStep.PactTurned => 700,
         DuelStep.ShapeEnded => 700,
-        DuelStep.MinionCame => 900,
+        DuelStep.MinionCame or DuelStep.Arrived => 900,
         DuelStep.MinionLeft => 600,
         DuelStep.PersonLeft or DuelStep.PersonBack => 900,
         DuelStep.BossSays => 1800,

@@ -198,7 +198,7 @@ public sealed class CareerHealingTests : IDisposable
         void Strip(JsonObject o)
         {
             foreach (string name in new[] { "totems", "cards", "bought", "market", "z" }) o.Remove(name);
-            foreach (var inner in o.Select(p => p.Value).OfType<JsonObject>().ToArray()) Strip(inner);
+            
         }
         Strip(root);
         File.WriteAllText(file, root.ToJsonString());

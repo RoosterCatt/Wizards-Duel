@@ -105,6 +105,9 @@ public abstract record DuelEvent
 
     public sealed record Revived(Combatant Combatant) : DuelEvent;
 
+    /// <summary>A wizard or creature came into the running duel (<see cref="DuelEngine.Arrivals"/>). It acts from this round on.</summary>
+    public sealed record Arrived(Combatant Who, IReadOnlyList<Combatant> TurnOrder) : DuelEvent;
+
     /// <summary>A minion came. It acts from the next round on. <paramref name="TurnOrder"/> is the new order of turns.</summary>
     public sealed record MinionCame(Combatant Owner, Combatant Minion, IReadOnlyList<Combatant> TurnOrder) : DuelEvent;
 

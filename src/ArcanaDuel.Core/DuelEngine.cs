@@ -135,6 +135,13 @@ public sealed partial class DuelEngine
     /// Null = nobody listens.</summary>
     public Action<IReadOnlyList<Combatant>>? OnPlanning { get; init; }
 
+    /// <summary>Somebody who comes into a running duel: on this side (0 or 1) and this place. Their controller must be in the controllers of <see cref="Run"/> by then.</summary>
+    public readonly record struct Arrival(Combatant Who, int Team, int Place);
+
+    /// <summary>Asked before every round from the second on: who comes into the duel now (career mode, user 2026-12-23: friends join a running fight). They start as everybody does in round 1.
+    /// Null = nobody ever does, and nothing differs. It must give the same on every computer.</summary>
+    public Func<int, IReadOnlyList<Arrival>>? Arrivals { get; init; }
+
     /// <summary>
     /// Runs the duel until a team is wiped or <paramref name="maxRounds"/> is reached.
     /// <para><b>Format (W2):</b> <see cref="DuelFormat.PvE"/> (plan-then-resolve side-by-side) or
@@ -171,7 +178,7 @@ public sealed partial class DuelEngine
         foreach (var c in order)
             if (controllers.TryGetValue(c, out var ctrl) && ctrl is IDuelWatcher w && !watchers.Contains(w))
                 watchers.Add(w);
-        if (watchers.Count > 0)
+        if (watchers.Count > 0 || Arrivals is not null)
         {
             var caller = onEvent;
             onEvent = e => { foreach (var w in watchers) w.Saw(e); caller?.Invoke(e); };
@@ -199,6 +206,21 @@ public sealed partial class DuelEngine
         {
             round++;
             duel.Round = round;
+            if (round > 1 && Arrivals?.Invoke(round) is { Count: > 0 } arriving)
+                foreach (var (who, team, place) in arriving)
+                {
+                    if (duel.Join(who, team, place) is { } out_)
+                    {
+                        duel.TurnOrder = BuildTurnOrder(duel, format, startSide);
+                        onEvent?.Invoke(new DuelEvent.MinionLeft(out_, MinionExit.Replaced, duel.TurnOrder));
+                    }
+                    duel.TurnOrder = BuildTurnOrder(duel, format, startSide);
+                    _cheats.Came(who);
+                    if (controllers.TryGetValue(who, out var theirs) && theirs is IDuelWatcher watcher && !watchers.Contains(watcher)) watchers.Add(watcher);
+                    who.Cards?.RemoveNotAllowed(format);
+                    onEvent?.Invoke(new DuelEvent.Arrived(who, duel.TurnOrder));
+                    for (int i = 0; i < who.ExtraStartingPips; i++) GeneratePip(duel, who, onEvent);
+                }
             order = duel.TurnOrder;
             foreach (var c in order)
                 if (c.AsMinion is { } minion) minion.Arriving = false;

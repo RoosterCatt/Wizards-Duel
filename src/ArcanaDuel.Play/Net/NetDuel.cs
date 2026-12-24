@@ -22,9 +22,10 @@ internal sealed class NetDuel : IDuelLink
     /// <param name="inStep">A co-op fight: somebody whose line was lost can come back into it.</param>
     /// <param name="past">What happened in it before it began here, in its order.</param>
     /// <param name="isReturn">The person here was in it before, so the past has their own choices too.</param>
+    /// <param name="open">Others may come into it while it runs. Who came into it like that finds themselves in the past.</param>
     /// <param name="sitsOut">At the host: hears which of the others do not choose in a round.</param>
     public NetDuel(ContentPack pack, int id, DuelPlan plan, Seat own, Action<NetMessage> send, bool locksCome = true, bool inStep = false, IReadOnlyList<NetMessage>? past = null, bool isReturn = false,
-        Action<int, IReadOnlyList<Seat>>? sitsOut = null)
+        Action<int, IReadOnlyList<Seat>>? sitsOut = null, bool open = false)
     {
         _sitsOut = sitsOut;
         LocksCome = locksCome;
@@ -32,7 +33,8 @@ internal sealed class NetDuel : IDuelLink
         Plan = plan;
         Own = own;
         _send = send;
-        Session = DuelSession.Start(pack, plan, own, this, inStep, past is null ? null : session => { foreach (var m in past) Lobby.FeedWatched(session, m); }, isReturn);
+        var enters = past?.OfType<NetMessage.CareerJoin>().FirstOrDefault(j => j.Join.Place == own)?.Join;
+        Session = DuelSession.Start(pack, plan, own, this, inStep, past is null ? null : session => { foreach (var m in past) Lobby.FeedWatched(session, m); }, isReturn, open, enters);
     }
 
     // ---- out ----
@@ -70,6 +72,7 @@ internal sealed class NetDuel : IDuelLink
             case NetMessage.Gone g: Session.FeedGone(g.Place, g.Fled); break;
             case NetMessage.Away a: Session.NoteAway(a.Place, a.Seconds); break;
             case NetMessage.BackIn b: Session.FeedBack(b.Place, b.Round); break;
+            case NetMessage.CareerJoin j: Session.FeedJoin(j.Join); break;
             case NetMessage.Disagree: Session.StopOutOfStep(); break;
             case NetMessage.Tentative t: Session.FeedTentative(t.Place, t.What); break;     // a teammate's tentative pick, for the preview
             case NetMessage.Retract r: Session.RetractTentative(r.Place); break;
@@ -92,8 +95,9 @@ internal sealed class NetDuel : IDuelLink
     public void LineLost()
     {
         LocksCome = false;
-        foreach (var place in Plan.People)
-            if (place != Own) Session.FeedGone(place, fled: false);
+        foreach (var place in Session.Others)
+            Session.FeedGone(place, fled: false);
+        Session.Nudge();
     }
 
     private void Disagree()

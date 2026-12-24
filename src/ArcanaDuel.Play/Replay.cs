@@ -28,6 +28,12 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
     /// <summary>[task 6.4] The pieces the wizards wear (<see cref="SeatPlan.GearIds"/>), whole: the pool file they came from may be another one by now, or that of somebody else. null = nobody wears any.</summary>
     public IReadOnlyList<Gear>? Gear { get; init; }
 
+    /// <summary>[user 2026-12-23] Who came into the duel while it ran. null = nobody.</summary>
+    public IReadOnlyList<DuelJoin>? Joins { get; init; }
+
+    /// <summary>The plan with everybody who came later.</summary>
+    [JsonIgnore] public DuelPlan WholePlan => (Joins ?? Array.Empty<DuelJoin>()).Aggregate(Plan, (p, j) => p.With(j));
+
     internal static IReadOnlyList<Gear>? WornIn(ContentPack pack, DuelPlan plan) =>
         plan.SideA.Concat(plan.SideB).SelectMany(s => s.GearIds ?? Array.Empty<string>()).Distinct().Select(pack.GearById).ToArray() is { Length: > 0 } worn ? worn : null;
 
@@ -100,7 +106,10 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
     private static bool IsSane(ContentPack pack, Replay r)
     {
         if (r is not { Version: not null, Stamp: not null, Title: not null, Plan: { } plan, Moves: not null }) return false;
+        if (r.Joins is { } joins && (joins.Count > DuelChoices.MaxSide || joins.Any(j => j is not { Wizard.Person: not null, Round: > 1 }) || joins.Where((j, i) => j.Place != new Seat(0, plan.SideA?.Count + i ?? 0)).Any())) return false;
         if (plan is not { SideA: { Count: >= 1 and <= DuelChoices.MaxSide }, SideB: { Count: >= 1 and <= DuelChoices.MaxSide } } || !Enum.IsDefined(plan.Format) || plan.Stats is { IsSane: false } || !plan.HasSaneTurns || !DuelSetup.HasCharacters(pack, plan) || !DuelSetup.HasSaneSchools(plan)) return false;
+        plan = r.WholePlan;
+        if (plan.SideA.Count > DuelChoices.MaxSide || plan.SideB.Count > DuelChoices.MaxSide) return false;
         if (!plan.SideA.Concat(plan.SideB).All(s => s is not null && (s.Deck is null || s.Deck.School == s.School)) || !plan.HasSaneStart) return false;
         if (r.ViewFrom.Team is not (0 or 1) || r.ViewFrom.Position < 0 || r.ViewFrom.Position >= (r.ViewFrom.Team == 0 ? plan.SideA : plan.SideB).Count) return false;
         if (r.Gear is { } worn && !worn.All(g => g is { Id: not null, ItemCards: not null } && g.ItemCards.All(c => pack.Spells.Any(s => s.Id == c.SpellId)))) return false;
@@ -115,10 +124,11 @@ public sealed record Replay(string Version, string Stamp, string Title, DateTime
     /// <summary>Starts the duel and feeds it every move: it then goes on by itself, at the pace the screen takes its steps.</summary>
     public DuelSession Play(ContentPack pack)
     {
-        var session = DuelSession.Watch(PackOf(pack, this), Plan, ViewFrom);
-        var people = Plan.People.ToHashSet();
+        var session = DuelSession.Watch(PackOf(pack, this), Plan, ViewFrom, enters: Joins?.FirstOrDefault(j => j.Place == ViewFrom));
+        var people = WholePlan.People.ToHashSet();
         session.Exclusive(() =>         // all at once: it must know that somebody comes back before it plays on without them
         {
+            foreach (var join in Joins ?? Array.Empty<DuelJoin>()) session.FeedJoin(join);
             foreach (var move in Moves)
             {
                 if (!people.Contains(move.Place)) continue;

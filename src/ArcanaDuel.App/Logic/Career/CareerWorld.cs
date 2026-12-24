@@ -565,7 +565,7 @@ internal sealed class CareerWorld : CareerPage
         }
         double gx = x + 356, gy = y + 150, gw = w - 396, gh = h - 174;
         if (goods.Count == 0) Kit.Words(_selling ? "You have no cards to sell. Enemies drop one now and then, and you can buy some here." : "Everything is sold. New cards come after your next trip.", gx, gy + 40, gw, 27, CareerKit.Quiet);
-        const double k = 1.08, cw = CareerKit.CardW * k, ch = CareerKit.CardH * k, rowHigh = ch + 92;
+        const double k = .92, cw = CareerKit.CardW * k, ch = CareerKit.CardH * k, rowHigh = ch + 100;
         int across = Math.Max(1, (int)((gw + 26) / (cw + 26))), down = Math.Max(1, (int)((gh - 56) / rowHigh)), page = across * down, pages = Math.Max(1, (goods.Count + page - 1) / page), now = (int)Math.Clamp(_scroll, 1, pages);
         _scroll = now;
         double gap = across > 1 ? Math.Min(60, (gw - across * cw) / (across - 1)) : 0;
@@ -574,8 +574,8 @@ internal sealed class CareerWorld : CareerPage
             var g = goods[i];
             double cx = gx + i % across * (cw + gap), cy = gy + i % page / across * rowHigh;
             Kit.Card(g.Spell, cx, cy, k, dim: g.WhyNot is not null);
-            if (g.Note.Length > 0) Kit.Line(g.Note, cx + cw / 2, cy + ch + 22, 19, CareerKit.Quiet, .5, room: cw);
-            Kit.Button(g.Id, g.Button, cx - 4, cy + ch + 30, cw + 8, 48, g.Do, g.WhyNot, _selling ? "#e0762c" : PaperLook.Green);
+            if (g.Note.Length > 0) Kit.Line(g.Note, cx + cw / 2, cy + ch + 30, 19, CareerKit.Quiet, .5, room: cw);
+            Kit.Button(g.Id, g.Button, cx - 4, cy + ch + 38, cw + 8, 46, g.Do, g.WhyNot, _selling ? "#e0762c" : PaperLook.Green);
         }
         double fy = y + h - 76;
         if (pages > 1)

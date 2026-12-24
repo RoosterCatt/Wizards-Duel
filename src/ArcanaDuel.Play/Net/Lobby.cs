@@ -901,6 +901,7 @@ public abstract class Lobby : IDisposable
             case NetMessage.Gone g: session.FeedGone(g.Place, g.Fled); break;
             case NetMessage.BackIn b: session.FeedBack(b.Place, b.Round); break;
             case NetMessage.Away a: session.NoteAway(a.Place, a.Seconds); break;
+            case NetMessage.CareerJoin { Join: { } join }: session.FeedJoin(join); break;
             case NetMessage.Locked { Picks: not null } l: session.Lock(l.Round, l.Picks); break;
         }
     }

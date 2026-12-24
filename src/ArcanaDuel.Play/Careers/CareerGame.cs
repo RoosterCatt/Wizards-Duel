@@ -11,6 +11,10 @@ public sealed record CareerFriend(int Id, string Name, string School, int Level,
     public bool IsAway { get; init; }
 }
 
+/// <summary>A fight with friends that is on in this world: others see its circle and come into it by walking in (user, 2026-12-23).</summary>
+/// <param name="CanJoin">A place is free, and the fight takes others in.</param>
+public sealed record RunningFight(int Id, string Place, double X, double Z, IReadOnlyList<string> Who, bool CanJoin);
+
 /// <summary>One career while it is played: the world, the own wizard in it, where it walks, and what it does there. Alone (<see cref="SoloCareer"/>) world and wizard are the same career; with friends the world is the
 /// host's. The screens show it and pass on keys and clicks.</summary>
 public abstract class CareerGame
@@ -52,6 +56,25 @@ public abstract class CareerGame
     /// <summary>The duel of the fight that was wanted last, when others are in it too; null = the window starts it itself.</summary>
     public DuelSession? Session { get; private set; }
 
+    /// <summary>The fights of others that are on.</summary>
+    public virtual IReadOnlyList<RunningFight> Running => Array.Empty<RunningFight>();
+    /// <summary>Goes into a running fight. Gives why not, or null; with friends the answer may come later (<see cref="Trouble"/>).</summary>
+    public virtual string? Join(RunningFight fight) => "Nobody fights here.";
+    private readonly Dictionary<int, bool> _inside = new();
+
+    /// <summary>Walking into the circle of a fight joins it. Whoever stands in it when it begins has to step out first.</summary>
+    private void WalkIn()
+    {
+        var here = Running.Where(f => f.Place == World.At).ToArray();
+        foreach (int over in _inside.Keys.Where(id => here.All(f => f.Id != id)).ToArray()) _inside.Remove(over);
+        foreach (var fight in here)
+        {
+            bool now = Walker.Away(fight.X, fight.Z) < CareerWalk.Circle, was = _inside.GetValueOrDefault(fight.Id, true);
+            _inside[fight.Id] = now;
+            if (now && !was && Join(fight) is { Length: > 0 } why) Trouble = why;
+        }
+    }
+
     /// <summary>Something lies over the world here (a page, a question), so no friend's fight pulls this wizard in.</summary>
     public bool Busy { get; set; }
     /// <summary>Takes what came from the others. The window calls it often, whatever it shows; every event comes out of it.</summary>
@@ -82,6 +105,7 @@ public abstract class CareerGame
             Change(CareerRules.Catch(Mine, wisp.IsMana, numbers, Pack));
             Caught?.Invoke(wisp.IsMana);
         }
+        WalkIn();
         return met;
     }
 

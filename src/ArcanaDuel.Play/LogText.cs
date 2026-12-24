@@ -183,6 +183,10 @@ public static class LogText
                 Add(New().Who(s.Seat).Text($" is no longer {Article(s.Was.Name)}."));
                 break;
 
+            case DuelStep.Arrived m:
+                Add(New().Who(m.Seat).Text(" joins the duel."));
+                break;
+
             case DuelStep.MinionCame m:
                 Add(New().Who(m.Owner).Text(" brings ").Who(m.Seat).Text(" into the duel."));
                 break;

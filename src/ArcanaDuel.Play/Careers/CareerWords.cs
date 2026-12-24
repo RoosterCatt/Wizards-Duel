@@ -114,6 +114,10 @@ public static class CareerWords
     public const string MarketLead = "New cards after every trip, and what others sold here. A bought card goes into your deck without a spell point.";
     public const string MarketSellLead = "Cards you found or bought. You get the small price, and the card lies here for others at the full one.";
 
+    /// <summary>The sign over a running fight of friends, and the line under it.</summary>
+    public static string FightOf(IReadOnlyList<string> who) => $"{CareerRules.And(who)} {(who.Count == 1 ? "fights" : "fight")} here";
+    public static string FightNote(RunningFight fight) => fight.CanJoin ? "Walk into the circle to join" : "Nobody can join any more";
+
     /// <summary>What a finished fight gave, line by line.</summary>
     public static IReadOnlyList<string> Result(CareerResult r, CareerFight fight, ContentPack pack)
     {
