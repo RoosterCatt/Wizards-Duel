@@ -202,6 +202,78 @@ public sealed class CareerScreenGlTests : IDisposable
     }
 
     [Fact]
+    public void TheBazaar_BuysAndSellsCards_AndItsOtherDoorIsTheOneForGear()
+    {
+        var router = Router();
+        var page = Start(router, "fire").World;
+        var game = page.Game;
+        game.Change(game.Mine with { Wizard = game.Mine.Wizard with { Gold = 900 } });
+        page.Use(game.Spots.First(s => s.Kind == SpotKind.Bazaar));
+        var offer = CareerMarket.Offers(game.Mine, game.Pack).First(o => o.Spell.Level <= 1);
+        CareerShots.After(page, $"BuyCard_{offer.Slot}");
+        Assert.Equal((900 - offer.Price, true), (game.Mine.Wizard.Gold, game.Mine.Cards.ContainsKey(offer.Spell.Id)));
+        CareerShots.After(page, "MarketSell", $"SellCard_{offer.Spell.Id}");
+        Assert.True(game.Mine.Wizard.Gold > 900 - offer.Price);
+        CareerShots.After(page, "MarketGear");
+        Assert.Equal(AppRouter.Route.RunEvent, router.CurrentRoute);
+        Click(router, "Leave the bazaar");
+        Assert.False(World(router).World.Paused);
+    }
+
+    [Fact]
+    public void AFriendWalksIntoARunningFight_AndBothScreensShowThem()
+    {
+        var host = Router();
+        Start(host, "fire");
+        CareerShots.After(World(host).World, "Menu");
+        CareerShots.After(((CareerHomePage)host.Current).Home, "Friends_1", "Invite_1");
+        var world = Assert.IsType<HostCareer>(World(host).World.Game);
+        var friend = Router("Mira");
+        Start(friend, "ice");
+        CareerShots.After(World(friend).World, "Menu");
+        CareerShots.After(((CareerHomePage)friend.Current).Home, "Friends_1", "Join_1");
+        var door = Assert.IsType<OthersPage>(friend.Current);
+        door.Address = $"127.0.0.1:{world.Port}";
+        Click(friend, "Join");
+        Both(() => friend.Career is GuestCareer, "Mira is in");
+        var guest = (GuestCareer)friend.Career!;
+        Assert.Null(world.Travel("toaster-peak"));
+        Assert.Null(guest.Travel("toaster-peak"));
+        guest.Walker.Put(4000);
+        Both(() => world.Friends[0] is { At: "toaster-peak", X: > 3900 }, "Mira stands far away");
+        Assert.Null(world.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
+        Both(() => host.Current is DuelScreen && guest.Running.Count == 1, "the host fights alone");
+        Assert.IsType<CareerScreen>(friend.Current);
+        var fight = guest.Running[0];
+        guest.Walker.Put(fight.X + CareerWalk.Circle + 40, fight.Z);
+        guest.Step(.016, 0, 0);
+        guest.Walker.Put(fight.X + CareerWalk.Circle - 40, fight.Z);
+        guest.Step(.016, 0, 0);
+        Both(() => friend.Current is DuelScreen, "Mira is in the fight");
+        var circle = Find<CircleView>(host.Current);
+        Both(() =>
+        {
+            if (host.Session is { IsChoosing: true } s && s.View.Wizards.Count(w => w.Seat.Team == 0) == 1) s.Pass();
+            host.Host.Layout(W, H);
+            return circle.PlateOf(new Seat(0, 1)) is { } plate && plate.Plate is NamePlate { NameText: "Mira" };
+        }, "the host sees her plate");
+        Assert.Equal("ice", friend.Session!.View.Player.SchoolId);
+        Both(() => { friend.Host.Layout(W, H); return friend.Session is { IsChoosing: true }; }, "she chooses");      // the window lays itself out for every picture
+
+        void Both(Func<bool> done, string what)
+        {
+            for (int i = 0; i < 1500 && !done(); i++)
+            {
+                _now = _now.AddMilliseconds(30);
+                host.Tick(.03);
+                friend.Tick(.03);
+                Thread.Sleep(5);
+            }
+            Assert.True(done(), what);
+        }
+    }
+
+    [Fact]
     public void FleeingLosesTheFight_AndTheDoorsComeBack()
     {
         var router = Router();
