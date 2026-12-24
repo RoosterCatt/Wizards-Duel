@@ -131,7 +131,7 @@ public abstract class SlotCareer : CareerGame, IDisposable
     public int Slot { get; }
 
     /// <summary>The fight that is on, until its end is told.</summary>
-    protected CareerFight? Fighting { get; set; }
+    public CareerFight? Fighting { get; protected set; }
     public bool InFight => Fighting is not null;
 
     /// <summary>Takes a slot, or says why not: it is broken, or played in another window.</summary>

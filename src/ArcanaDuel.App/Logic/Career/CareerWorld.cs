@@ -25,6 +25,7 @@ internal sealed class CareerWorld : CareerPage
     private string _shelf = "fire", _place = CareerMap.Square, _note = "";
     private double _noteLeft, _scroll, _titleLeft = 3, _walk;
     private WalkSpot? _spot, _touched;
+    private string? _stands;
     private (string Title, string Text, string Yes, Action Do)? _ask;
     private (string Title, IReadOnlyList<string> Lines)? _won;
     private int _bet;
@@ -33,6 +34,8 @@ internal sealed class CareerWorld : CareerPage
     public event Action<CareerDoor>? DoorWanted;
     /// <summary>What is heard.</summary>
     public event Action<Sfx>? Sound;
+    /// <summary>The wizard came to another place of the map.</summary>
+    public event Action? Moved;
 
     public CareerWorld(CareerGame game, double speed = 1)
     {
@@ -63,6 +66,7 @@ internal sealed class CareerWorld : CareerPage
         if (_game.Trouble is { } trouble) { Say(trouble, 9); _game.Trouble = null; }
         _game.Busy = IsBusy || Paused;
         string at = _game.World.At;
+        if (at != _stands) { _stands = at; Moved?.Invoke(); }
         WalkSpot? met = null;
         if (!IsBusy && !Paused)
         {

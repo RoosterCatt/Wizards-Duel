@@ -16,6 +16,9 @@ internal static class Sounds
     private static Speaker? _speaker;
     private static double _volume = 0.8, _musicVolume = 0.5;
 
+    /// <summary>Picks the songs for the page that is on. Null while there is no sound.</summary>
+    public static Jukebox? Jukebox { get; private set; }
+
     /// <summary>For tests: hears everything that would be played.</summary>
     public static Action<SoundCue>? Heard { get; set; }
 
@@ -58,7 +61,7 @@ internal static class Sounds
     {
         _speaker = new Speaker { Mixer = { Volume = _volume } };
         new Thread(() => SoundBook.MakeAll()) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making sounds" }.Start();
-        new Thread(() => _speaker.StartMusic(Music.Loop, _musicVolume)) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making music" }.Start();
+        Jukebox = new Jukebox(typeof(Sounds).Assembly, _speaker.Mixer, () => _speaker.SetMusicVolume(_musicVolume));
 
         EventManager.RegisterClassHandler(typeof(ButtonBase), ButtonBase.ClickEvent, new RoutedEventHandler((_, _) => Play(Sfx.Click)), true);
         EventManager.RegisterClassHandler(typeof(ButtonBase), UIElement.MouseEnterEvent, new MouseEventHandler((b, _) =>
@@ -77,8 +80,10 @@ internal static class Sounds
     public static void Play(SoundCue cue)
     {
         Heard?.Invoke(cue);
-        if (cue.Id.What is Sfx.Won or Sfx.Lost or Sfx.Drawn) _speaker?.Mixer.Hush(3.2);      // they have a tune of their own
+        var tune = Jukebox?.TuneFor(cue.Id.What);
+        if (cue.Id.What is Sfx.Won or Sfx.Lost or Sfx.Drawn) _speaker?.Mixer.Hush(tune?.Seconds ?? 3.2);      // they have a tune of their own
         if (_speaker is not { } speaker || _volume <= 0) return;
+        if (tune is not null) { speaker.Play(tune, cue.Gain, cue.Pan, cue.After, null); return; }
         object? tag = cue.Id.What is Sfx.Cast or Sfx.Fizzle ? CastTag : null;
         if (SoundBook.Ready(cue.Id) is { } clip) { speaker.Play(clip, cue.Gain, cue.Pan, cue.After, tag); return; }
 

@@ -69,4 +69,9 @@
     <EmbeddedResource Include="..\ArcanaDuel.App\Art\doodles.txt" Link="Art\doodles.txt" LogicalName="doodles.txt" />
   </ItemGroup>
 
+  <!-- The songs (made in Soundscape), from the Sounds folder. Without that folder the game plays the tune it makes itself (Play/Sound/Music.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Sounds\**\*.ogg" LogicalName="song/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

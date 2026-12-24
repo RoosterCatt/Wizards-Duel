@@ -21,6 +21,9 @@ public static class GlSounds
     private static Action<double>? _setMusicVolume;
     private static double _volume = 0.8, _musicVolume = 0.5;
 
+    /// <summary>Picks the songs for the page that is on. Null while there is no sound.</summary>
+    public static Jukebox? Jukebox { get; private set; }
+
     /// <summary>For tests: hears everything that would be played.</summary>
     public static Action<SoundCue>? Heard { get; set; }
 
@@ -66,14 +69,12 @@ public static class GlSounds
     public static void TurnOn()
     {
         if (_play is not null) return;
-        Action<short[], double> startMusic;
         if (OperatingSystem.IsLinux())
         {
             var speaker = new AlsaSpeaker(message => (Log ?? Console.Error.WriteLine)(message));
             _mixer = speaker.Mixer;
             _play = speaker.Play;
             _setMusicVolume = speaker.SetMusicVolume;
-            startMusic = speaker.StartMusic;
         }
         else if (OperatingSystem.IsWindows())
         {
@@ -81,12 +82,11 @@ public static class GlSounds
             _mixer = speaker.Mixer;
             _play = speaker.Play;
             _setMusicVolume = speaker.SetMusicVolume;
-            startMusic = speaker.StartMusic;
         }
         else return;        // no way to play here: silent
         _mixer.Volume = _volume;
         new Thread(() => SoundBook.MakeAll()) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making sounds" }.Start();
-        new Thread(() => startMusic(Music.Loop, _musicVolume)) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making music" }.Start();
+        Jukebox = new Jukebox(typeof(GlSounds).Assembly, _mixer, () => _setMusicVolume(_musicVolume));
     }
 
     public static void Play(Sfx what, double gain = 1) => Play(new SoundCue(new SoundId(what), gain));
@@ -99,8 +99,10 @@ public static class GlSounds
     public static void Play(SoundCue cue)
     {
         Heard?.Invoke(cue);
-        if (cue.Id.What is Sfx.Won or Sfx.Lost or Sfx.Drawn) _mixer?.Hush(3.2);      // they have a tune of their own
+        var tune = Jukebox?.TuneFor(cue.Id.What);
+        if (cue.Id.What is Sfx.Won or Sfx.Lost or Sfx.Drawn) _mixer?.Hush(tune?.Seconds ?? 3.2);      // they have a tune of their own
         if (_play is not { } play || _volume <= 0) return;
+        if (tune is not null) { play(tune, cue.Gain, cue.Pan, cue.After, null); return; }
         object? tag = cue.Id.What is Sfx.Cast or Sfx.Fizzle ? CastTag : null;
         if (SoundBook.Ready(cue.Id) is { } clip) { play(clip, cue.Gain, cue.Pan, cue.After, tag); return; }
 

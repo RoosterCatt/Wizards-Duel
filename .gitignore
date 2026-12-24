@@ -8,6 +8,10 @@
 !/src/
 !/tests/
 !/content/
+# The songs that are built into the game (user, 2026-12-23): only what plays, not the .wav masters.
+!/Sounds/
+/Sounds/*.*
+/Sounds/wav/
 
 # Tools: only the two publish scripts and the Linux package files.
 !/tools/

@@ -32,20 +32,88 @@ public sealed class Mixer
 
     // ---- the music: one piece that goes round and round under everything else, with a volume of its own ----
 
-    private short[]? _music;
-    private int _musicAt, _hush;
-    private double _musicVolume, _musicNow;
+    /// <summary>Something that goes round and round. It comes and goes slowly, so nothing begins or ends with a jump.</summary>
+    private sealed class Round
+    {
+        public short[]? Now, Next;
+        public bool Changing;               // on its way out, Next comes after it
+        public double Loud;
+
+        public short[]? After;              // comes when Now has gone round once, without a gap
+        public Action? Turned;              // After has begun
+
+        private int _at;
+        private short[]? _old;              // the one before, for a moment more: its first notes lie under those of the new one, so nothing clicks
+        private int _oldAt;
+
+        public bool IsOn(double volume) => Now is not null && (volume > 0 || Loud > 0);
+
+        public void Set(short[]? loop) => (Now, Next, After, _old, Changing, _at, Loud) = (loop is { Length: > 1 } ? loop : null, null, null, null, false, 0, 0);
+
+        public void Change(short[]? loop)
+        {
+            if (Now is null || Loud <= 0) Set(loop);
+            else (Next, After, Changing) = (loop, null, true);
+        }
+
+        /// <summary>One more frame of it.</summary>
+        public void Add(float[] mix, int i, double goal)
+        {
+            if (Changing && Loud <= 0) Set(Next);
+            if (Now is null) return;
+            const double step = 1.0 / (1.2 * Clip.Rate);        // from nothing to full in this time
+            if (Changing) goal = 0;
+            Loud = Loud < goal ? Math.Min(goal, Loud + step) : Math.Max(goal, Loud - step);
+            double left = Now[_at], right = Now[_at + 1];
+            if (_old is not null)
+            {
+                const int join = Clip.Rate / 25;        // 40 ms
+                double part = _oldAt / 2 / (double)join;
+                (left, right) = (left * part + _old[_oldAt] * (1 - part), right * part + _old[_oldAt + 1] * (1 - part));
+                if ((_oldAt += 2) >= Math.Min(_old.Length, join * 2)) _old = null;
+            }
+            mix[i] += (float)(left / 32768.0 * Loud);
+            mix[i + 1] += (float)(right / 32768.0 * Loud);
+            if ((_at += 2) < Now.Length) return;
+            _at = 0;
+            if (After is null) return;
+            (_old, _oldAt, Now, After) = (Now, 0, After, null);
+            Turned?.Invoke();
+        }
+    }
+
+    private readonly Round _music = new(), _air = new();
+    private int _hush;
+    private double _musicVolume;
 
     /// <summary>0 (off) to 1 (full). It goes there slowly, so the music never begins or ends with a jump.</summary>
     public double MusicVolume { get { lock (_lock) return _musicVolume; } set { lock (_lock) _musicVolume = Math.Clamp(value, 0, 1); } }
 
     /// <param name="loop">Left and right by turns. It starts with nothing and gets louder.</param>
-    public void SetMusic(short[]? loop) { lock (_lock) (_music, _musicAt, _musicNow) = (loop is { Length: > 1 } ? loop : null, 0, 0); }
+    public void SetMusic(short[]? loop) { lock (_lock) _music.Set(loop); }
+
+    /// <summary>The music that plays fades out, then this one comes. null = no music.</summary>
+    public void ChangeMusic(short[]? loop) { lock (_lock) _music.Change(loop); }
+
+    /// <summary>When the music that plays has gone round once, this one follows without a gap. Nothing happens when no music is on or it is being changed.</summary>
+    /// <param name="turned">Called when it begins, from the thread that asks for the pieces: it must be quick.</param>
+    public void FollowMusic(short[] loop, Action turned)
+    {
+        ArgumentNullException.ThrowIfNull(loop);
+        lock (_lock)
+        {
+            var on = _music.Changing ? null : _music;
+            if (on?.Now is not null && loop.Length > 1) (on.After, on.Turned) = (loop, turned);
+        }
+    }
+
+    /// <summary>A faint noise of the place (wind, a fire) under the music, as loud as the music is set. null = none.</summary>
+    public void ChangeAir(short[]? loop) { lock (_lock) _air.Change(loop); }
 
     /// <summary>The music steps back for something that has its own tune.</summary>
     public void Hush(double seconds) { lock (_lock) _hush = Math.Max(_hush, (int)(seconds * Clip.Rate)); }
 
-    private bool MusicIsOn => _music is not null && (_musicVolume > 0 || _musicNow > 0);
+    private bool MusicIsOn => _music.IsOn(_musicVolume) || _air.IsOn(_musicVolume);
 
     /// <summary>True when the next piece is silence.</summary>
     public bool Quiet { get { lock (_lock) return _voices.Count == 0 && !MusicIsOn; } }
@@ -122,15 +190,12 @@ public sealed class Mixer
     private void AddMusic(float[] mix)
     {
         if (!MusicIsOn) return;
-        const double step = 1.0 / (1.2 * Clip.Rate);        // from nothing to full in this time
         for (int i = 0; i < mix.Length; i += 2)
         {
             double goal = _hush > 0 ? _musicVolume * 0.15 : _musicVolume;
             if (_hush > 0) _hush--;
-            _musicNow = _musicNow < goal ? Math.Min(goal, _musicNow + step) : Math.Max(goal, _musicNow - step);
-            mix[i] += (float)(_music![_musicAt] / 32768.0 * _musicNow);
-            mix[i + 1] += (float)(_music[_musicAt + 1] / 32768.0 * _musicNow);
-            if ((_musicAt += 2) >= _music.Length) _musicAt = 0;
+            _music.Add(mix, i, goal);
+            _air.Add(mix, i, _musicVolume);
         }
     }
 

@@ -9,6 +9,7 @@ using ArcanaDuel.App.Ui;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Careers;
 using ArcanaDuel.Play.Roguelike;
+using ArcanaDuel.Play.Sound;
 
 namespace ArcanaDuel.App.Tests;
 
@@ -108,6 +109,29 @@ public sealed class CareerScreenTests : IDisposable
         Assert.True(Sta.Pump(() => window.Content is CareerScreen, Wait), "after the flight the world is shown");
         Assert.Equal(("square", 0), (game.Mine.At, game.Mine.StateOf("toaster-peak").Beaten.Count()));
         Assert.True(World(window).World.IsBusy);                  // the board that says so
+        window.SaveAndClose();
+    });
+
+    [Fact]
+    public void TheMusicKnowsThePlace_AndHearsOfAJourney() => Quiet(() =>
+    {
+        var window = Open();
+        Home(window);
+        Assert.Equal(new SongScene(SongPlace.Menu), window.SceneOf(window.Content));
+        CareerShots.After(Slots(window), "New_1", "School_ice", "NewStart");
+        var page = World(window);
+        Assert.Equal(new SongScene(SongPlace.Lobby, 0, null, "square"), window.SceneOf(page));
+        int moved = 0;
+        page.World.Tick(.01);
+        page.World.Moved += () => moved++;
+        page.World.Tick(.01);
+        Assert.Equal(0, moved);
+        Assert.Null(page.World.Game.Travel("toaster-peak"));
+        page.World.Tick(.01);
+        Assert.Equal(1, moved);
+        Assert.Equal(new SongScene(SongPlace.Explore, 1, null, "toaster-peak"), window.SceneOf(page));
+        Assert.Null(page.World.Game.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
+        Assert.Equal(new SongScene(SongPlace.Fight, 1, null, "toaster-peak"), window.SceneOf(Assert.IsType<DuelScreen>(window.Content)));
         window.SaveAndClose();
     });
 

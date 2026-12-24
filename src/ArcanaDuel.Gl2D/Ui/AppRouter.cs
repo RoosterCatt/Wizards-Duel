@@ -242,6 +242,7 @@ public sealed partial class AppRouter
     {
         if (page is not TitleScreen) { page.MenuWanted -= GoToMenu; page.MenuWanted += GoToMenu; }       // a lobby page is shown again and again: listen once
         if (page is not DuelScreen) DisposeSession();
+        FollowWithMusic(page, current);
         current = page;
         ending = null;
         Put(page);

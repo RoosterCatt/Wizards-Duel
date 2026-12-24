@@ -4,6 +4,7 @@ using ArcanaDuel.Gl2D.Ui;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Careers;
 using ArcanaDuel.Play.Roguelike;
+using ArcanaDuel.Play.Sound;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
 
@@ -99,6 +100,25 @@ public sealed class CareerScreenGlTests : IDisposable
         var again = Router();
         CareerShots.After(Home(again), "Continue_1");
         Assert.InRange(World(again).World.Game.Walker.X, there - 1, there + 60);
+    }
+
+    [Fact]
+    public void TheMusicKnowsThePlace_AndHearsOfAJourney()
+    {
+        var router = Router();
+        var page = Start(router, "ice");
+        Assert.Equal(new SongScene(SongPlace.Lobby, 0, null, "square"), router.SceneOf(page));
+        int moved = 0;
+        page.World.Tick(.01);
+        page.World.Moved += () => moved++;
+        page.World.Tick(.01);
+        Assert.Equal(0, moved);
+        Assert.Null(page.World.Game.Travel("toaster-peak"));
+        page.World.Tick(.01);
+        Assert.Equal(1, moved);
+        Assert.Equal(new SongScene(SongPlace.Explore, 1, null, "toaster-peak"), router.SceneOf(page));
+        Assert.Null(page.World.Game.Fight(CareerWalk.Spots("toaster-peak").First(s => s.Kind == SpotKind.Enemy)));
+        Assert.Equal(new SongScene(SongPlace.Fight, 1, null, "toaster-peak"), router.SceneOf(Assert.IsType<DuelScreen>(router.Current)));
     }
 
     [Fact]
