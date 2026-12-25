@@ -85,7 +85,7 @@ internal static class LobbyPages
                 at = next;
             }
             return at - 16;
-        });
+        }, "news");
     }
 
     public static IReadOnlyList<LiveDuel> Watchable(Lobby lobby, LobbyState state) => state.Live is { Count: > 0 } live && !lobby.Me.InDuel ? live : [];
@@ -107,7 +107,7 @@ internal static class LobbyPages
                 else on.Button($"Watch{duel.Id}", "Watch", w - 178, i * 66 + 4, 130, 56, () => lobby.Watch(duel.Id), 26);
             }
             return live.Count * 66;
-        });
+        }, "watch");
         return y + h + 14;
     }
 

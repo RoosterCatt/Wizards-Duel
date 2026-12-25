@@ -90,6 +90,8 @@ internal sealed class DraftPage : Grid
 
     // ---- the packs ----
 
+    private readonly ListPlaces _lists = new();
+
     private UIElement Packs()
     {
         var page = new Grid();
@@ -99,7 +101,7 @@ internal sealed class DraftPage : Grid
             var left = _work.Left(DateTime.UtcNow);
             _clock.Text = $"{(int)left.TotalMinutes}:{left.Seconds:00} left";
             page.Children.Add(PaperView.Of(p => TournamentPages.Packs(p, new TournamentPages.PacksView(_pack, _level, _work.Kinds, _work.Packs, s => _work.Pool.Where(c => _pack.Spell(c.Key).SchoolId == s).Sum(c => c.Value), _work.Deck, _work.Done, _clock,
-                (kind, _, scale, _) => new PackArt(kind, scale), () => Closed?.Invoke(), Build, CreateDeck, OnDone))));
+                (kind, _, scale, _) => new PackArt(kind, scale), () => Closed?.Invoke(), Build, CreateDeck, OnDone)), _lists));
             PageParts.LeaveOnEscape(page, () => Closed?.Invoke());
             return page;
         }

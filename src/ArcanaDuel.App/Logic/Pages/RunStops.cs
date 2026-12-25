@@ -23,6 +23,8 @@ internal interface IStopChoices
     string? TakenOf(string list, IReadOnlyList<string> pieces);
     void Take(string list, string piece);
     double At { get; set; }
+    /// <summary>Where the other lists of the page stand: the page is a new one for every view.</summary>
+    ListPlaces Lists { get; }
 }
 
 /// <summary>A stop on the road of a party and what the page can do there: every choice is a call on the lobby.</summary>
@@ -88,7 +90,7 @@ internal static class RunStops
 
     public static void Page(Paper p, Stop s)
     {
-        p.Name = Name;
+        (p.Name, p.Lists) = (Name, s.Picked.Lists);
         var (view, lobby, pack, picked) = (s.View, s.Lobby, s.Pack, s.Picked);
         var who = new Traveller(view.Me, pack, lobby.DrinkPotion) { Beside = Side(s.Now, s.Me, (on, x, y, w) => Go(on, s, x, y, w)) };
         var levelUps = RunPools.Of(pack)?.LevelUps ?? LevelUps.BuiltIn;

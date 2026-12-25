@@ -15,6 +15,7 @@ namespace ArcanaDuel.App.Ui;
 /// puts one on or takes it off), the numbers of the wizard in the set on the right. <see cref="GearSetEditor"/> says what stands here and saves every change; this only draws it.</summary>
 internal sealed class GearSetPage : Grid
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private const double SlotWidth = 318, IconWidth = 45, RowHeight = 50;
     /// <summary>The columns of the table of numbers: a little narrower than in the backpack, there are two lists beside it.</summary>
     private static readonly double[] StatWidths = { 84, 70, 64, 76, 100, 84, 62 };
@@ -122,7 +123,7 @@ internal sealed class GearSetPage : Grid
         if (Editor.NothingYet is { } nothing) { Children.Add(PaperView.Of(p => GearSetPages.Nothing(p, nothing, () => Closed?.Invoke()))); return; }
         var stats = Editor.Stats;
         var view = PaperView.Of(p => GearSetPages.Sets(p, Editor, _pack, new(BackpackPopup.Summary(stats)[1..], BackpackPopup.StatsColumns, stats.Schools.Select(BackpackPopup.Cells).ToArray()), _at,
-            new(() => Closed?.Invoke(), (change, fromTop) => { change(); if (fromTop) _at = 0; Lay(); }, at => _at = at)));
+            new(() => Closed?.Invoke(), (change, fromTop) => { change(); if (fromTop) { _at = 0; _lists.Clear(); } Lay(); }, at => _at = at)), _lists);
         AutomationProperties.SetAutomationId(((Canvas)view.Child).Children.OfType<ScrollViewer>().First(), "GearSetFound");
         Children.Add(view);
     }

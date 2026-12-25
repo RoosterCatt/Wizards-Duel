@@ -129,12 +129,14 @@ public sealed class StatsPage : ScreenPage
 
     protected override void Leave() => Closed?.Invoke();
 
+    private readonly ListPlaces lists = new();
+
     private void Lay(Player player, HabitStore? habits)
     {
         Body.Children.Clear();
         if (habits is not null) ForgetButton = PageParts.Button(HabitWords.ForgetLabel, () => { habits.Forget(player.Name); Lay(player, habits); });
         Body.Children.Add(PaperView.Of(p => BookPages.Statistics(p, new(player, id => id is null ? null : spells.GetValueOrDefault(id), known?.Invoke(), ForgetButton),
-            tab, open => { tab = open; Lay(player, habits); }, () => Closed?.Invoke()), out var made));
+            tab, open => { tab = open; lists.Clear(); Lay(player, habits); }, () => Closed?.Invoke()), out var made, lists));
         BackButton = made.Buttons["Back"];
         OwnerHost?.InvalidateLayout();
     }

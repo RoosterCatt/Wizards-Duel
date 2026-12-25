@@ -153,6 +153,6 @@ internal static class DeckEditorPages
                 on.CardSpot($"ItemCard_{item.Spell.Id}", item.Spell, level, x, y, w, h, () => click(item));
             }
             return Math.Max(164, 8 + (items.Count + 2) / 3 * (h + 8));
-        });
+        }, "items");
     }
 }

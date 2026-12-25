@@ -25,6 +25,7 @@ internal sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spe
 /// on the right is the pile that clicks go to, the main deck or the treasure cards. Every change is saved at once.</summary>
 internal sealed class DeckEditor : Grid
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private const double SideWidth = 372;
 
     private readonly DeckBook? _book;
@@ -553,7 +554,7 @@ internal sealed class DeckEditor : Grid
         if (_gear is null) return;
         var items = _gear.Items().Select(i => new DeckEditorPages.ItemOf(i.Spell, i.Copies, i.Piece, IsOff(i), DeckRules.FamilyCopies(Deck, i.Spell.Family, false))).ToArray();
         _itemPlace.Children.Clear();
-        _itemPlace.Children.Add(PaperView.Of(p => DeckEditorPages.Items(p, _itemsHead.Text, items, _level, i => SwitchItem(i.Piece.Id, i.Spell.Id))));
+        _itemPlace.Children.Add(PaperView.Of(p => DeckEditorPages.Items(p, _itemsHead.Text, items, _level, i => SwitchItem(i.Piece.Id, i.Spell.Id)), _lists));
     }
 
     // ---- the item cards of the worn gear: the bottom row (C7) ----

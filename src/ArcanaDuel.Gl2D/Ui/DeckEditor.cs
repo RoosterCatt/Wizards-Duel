@@ -31,6 +31,7 @@ public sealed record DeckGear(Func<DeckLimits> Limits, Func<IReadOnlyList<(Spell
 /// </summary>
 public sealed class DeckEditor : ScreenPage
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private const double SideWidth = 372;
     private const int MarkAt = 2;        // the place of the school's mark among the parts of the head
 
@@ -636,7 +637,7 @@ public sealed class DeckEditor : ScreenPage
         if (_gear is null) return;
         var items = _gear.Items().Select(i => new DeckEditorPages.ItemOf(i.Spell, i.Copies, i.Piece, IsOff(i), DeckRules.FamilyCopies(Deck, i.Spell.Family, false))).ToArray();
         _itemPlace.Children.Clear();
-        _itemPlace.Children.Add(PaperView.Of(p => DeckEditorPages.Items(p, _itemsHead.Text, items, _level, i => SwitchItem(i.Piece.Id, i.Spell.Id)), out _));
+        _itemPlace.Children.Add(PaperView.Of(p => DeckEditorPages.Items(p, _itemsHead.Text, items, _level, i => SwitchItem(i.Piece.Id, i.Spell.Id)), out _, _lists));
         OwnerHost?.InvalidateLayout();
     }
 

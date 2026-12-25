@@ -158,7 +158,7 @@ internal static class RunBackpack
             double under = 26 + (lines.Count + 1) / 2 * 36;
             foreach (string line in more) under = inside.Text(line, 10, under, 20, bold: false, room: 560) + 4;
             return under - 14;
-        });
+        }, "compare " + pick.Id);
     }
 
     private static readonly (string Name, string Sign)[] Columns = [("Damage", "damage"), ("Resist", "shield"), ("Accuracy", "accuracy"), ("Critical", "critical"), ("Block", "block"), ("Pierce", "pierce")];

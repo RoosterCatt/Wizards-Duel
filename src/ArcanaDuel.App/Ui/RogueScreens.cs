@@ -37,13 +37,14 @@ internal sealed class RogueBoardPage : Grid
     }
 
     private readonly Action<Paper>? _fill;
+    private readonly ListPlaces _lists = new();
     private UIElement? _laid;
 
     /// <summary>[new look] Builds what is on the page once more.</summary>
     internal void Again()
     {
         if (_fill is null) return;
-        var laid = PaperView.Of(_fill);
+        var laid = PaperView.Of(_fill, _lists);
         bool keys = IsKeyboardFocusWithin;
         int at = _laid is null ? Children.Count : Children.IndexOf(_laid);          // over the ground, under what is open on the page
         if (_laid is not null) Children.Remove(_laid);
@@ -95,6 +96,7 @@ internal sealed class CoopNodeState : IStopChoices
     string? IStopChoices.TakenOf(string list, IReadOnlyList<string> pieces) => pieces.FirstOrDefault(Taken.Contains);
     void IStopChoices.Take(string list, string piece) => Taken.Add(piece);
     double IStopChoices.At { get => ScrolledTo; set => ScrolledTo = value; }
+    ListPlaces IStopChoices.Lists { get; } = new();
     CardDestination IStopChoices.BoughtTo => BoughtTo;
     string? IStopChoices.PackKind { get => PackKind; set => PackKind = value; }
 

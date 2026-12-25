@@ -19,6 +19,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// </summary>
 public abstract class LobbyPage : ScreenPage
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private const int NewsLines = 3;
     private readonly StackPanel _news = new() { HorizontalAlignment = HorizontalAlignment.Right };
 
@@ -252,7 +253,7 @@ public abstract class LobbyPage : ScreenPage
         _layAgain = () =>
         {
             _behind.Child = behind is null ? null : PaperView.Of(behind);
-            _front.Child = PaperView.Of(fill, out var made);
+            _front.Child = PaperView.Of(fill, out var made, _lists);
             _overPage.Child = null;
             var boards = new Dictionary<string, ActionButton>(made.Buttons);
             Clicks = made.Clicks;

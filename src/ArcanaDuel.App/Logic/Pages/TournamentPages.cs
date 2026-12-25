@@ -580,7 +580,7 @@ internal static class TournamentPages
                 }
             }
             return (v.Packs.Count + 1) / 2 * 213;
-        });
+        }, "packs");
         p.Sheet(70, 840, 1776, 190, Paper.White, line: 3.6, seed: 9);
         p.Text("Your school: how many cards you have of each", 100, 878, 24);
         PagePieces.Tiles(p, Palette.SchoolOrder, v.Deck?.School, s => $"DraftSchool{s}", s => v.Build(s!), 96, 892, 150, 118, v.Deck is null, v.Cards, s => $"{v.Cards(s)} of your cards are {Palette.SchoolName(s)}.");

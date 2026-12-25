@@ -484,7 +484,7 @@ internal static class RunPages
                     inside.Button($"Combine_{up.Id}", "Combine", room - 190, row + 5, 152, 48, () => combine(up.Id), 22);
                 }
                 return options.Count * 68 + 4;
-            });
+            }, "combine");
         }
         if (note is { Length: > 0 }) { p.Text(note, x, y + h - (wide ? 40 : 22), 20, Paper.Good, room: wide ? w * .44 : w, lines: 2); }
     }

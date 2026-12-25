@@ -13,6 +13,7 @@ namespace ArcanaDuel.App.Ui;
 /// <summary>A page that shows a <see cref="Lobby"/>: the one for single duels or the one for tournaments.</summary>
 internal abstract class LobbyPage : Grid
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private const int NewsLines = 3;
     private readonly StackPanel _news = new() { HorizontalAlignment = HorizontalAlignment.Right };
 
@@ -198,7 +199,7 @@ internal abstract class LobbyPage : Grid
         {
             bool keys = _front.IsKeyboardFocusWithin;
             _behind.Content = behind is null ? null : PaperView.Of(behind);
-            _front.Content = PaperView.Of(fill);
+            _front.Content = PaperView.Of(fill, _lists);
             _overPage.Content = over is null ? null : PaperView.Of(over);
             if (keys) Focus();          // the button that was pressed is gone: Esc still has to be heard
             if (enter is not null && ((Viewbox)_front.Content).Child is Canvas on && on.Children.OfType<ActionButton>().FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == enter) is { } go) go.IsDefault = true;

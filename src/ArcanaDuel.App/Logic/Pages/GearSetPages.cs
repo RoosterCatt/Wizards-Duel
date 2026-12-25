@@ -123,7 +123,7 @@ internal static class GearSetPages
             y += 34;
             foreach (string line in editor.MoreStats(editor.Stats)) y = on.Text(line, 14, y, 21, bold: false, room: 548) + 8;
             return Math.Max(600, y);
-        });
+        }, "numbers");
     }
 
     /// <summary>A piece on its small sheet, whose edge says how rare it is; without one the empty place.</summary>

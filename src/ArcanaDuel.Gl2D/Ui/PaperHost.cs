@@ -10,6 +10,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 internal sealed class PaperHost : Border
 {
     private PaperView? page;
+    private readonly ListPlaces lists = new();
 
     /// <summary>The boards of the page as it is now, by their ids.</summary>
     public IReadOnlyDictionary<string, ActionButton> Buttons => page?.Buttons ?? new();
@@ -22,7 +23,7 @@ internal sealed class PaperHost : Border
         var had = host?.FocusedElement;
         bool ours = Holds(had);
         string? id = Buttons.FirstOrDefault(b => ReferenceEquals(b.Value, had)).Key;
-        Child = PaperView.Of(fill, out page);
+        Child = PaperView.Of(fill, out page, lists);
         if (ours && !Holds(had)) host!.SetFocus(id is not null && Buttons.TryGetValue(id, out var again) ? again : ScreenPage.Of(this));
         host?.InvalidateLayout();
     }

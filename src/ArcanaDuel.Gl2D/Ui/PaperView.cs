@@ -36,9 +36,10 @@ internal sealed class PaperView : Paper
     /// <summary>The page, as large as the room it gets.</summary>
     public static Element Of(Action<Paper> fill) => Of(fill, out _);
 
-    public static Element Of(Action<Paper> fill, out PaperView made)
+    /// <param name="lists">Where the lists of the page stand, kept by a page that is drawn again.</param>
+    public static Element Of(Action<Paper> fill, out PaperView made, ListPlaces? lists = null)
     {
-        made = new PaperView();
+        made = new PaperView { Lists = lists ?? new() };
         fill(made);
         return new PartScale(made.canvas, (room, natural) => Math.Min(Ratio(room.Width, natural.Width), Ratio(room.Height, natural.Height))) { Centre = true };
     }
@@ -131,7 +132,7 @@ internal sealed class PaperView : Paper
 
     public override void Scroll(double x, double y, double w, double h, Func<Paper, double> fill, double at = 0, Action<double>? moved = null)
     {
-        var inside = new PaperView();
+        var inside = new PaperView { Lists = Lists };
         double high = fill(inside);
         (inside.canvas.Width, inside.canvas.Height) = (w - 22, Math.Max(high, 1));
         inside.canvas.HorizontalAlignment = HorizontalAlignment.Left;

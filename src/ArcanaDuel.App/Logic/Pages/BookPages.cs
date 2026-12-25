@@ -56,7 +56,7 @@ internal static class BookPages
         p.Head(player.Name, back, Badges.Worn(player) is { } badge ? $"{badge.Name}, {since}" : since);
         if (stats.All.Duels == 0) { Nothing(p, story); return; }
         p.Tabs([("StatsMain", "Statistics", Blue), ("StatsAll", "Every number", Brown)], tab, open, 300);
-        if (tab == 0) Overview(p, story, stats); else p.Scroll(Left, Top, Wide, High, on => Everything(on, story, stats));
+        if (tab == 0) Overview(p, story, stats); else p.Scroll(Left, Top, Wide, High, on => Everything(on, story, stats), "everything");
     }
 
     private static void Overview(Paper p, Story story, PlayerStats s)

@@ -100,7 +100,7 @@ internal static class EndPages
             return from;
         }
 
-        if (all.Length > 8) { p.Scroll(x + 18, 280, w - 24, 646, on => Rows(on, 0, 0, w - 52)); return; }
+        if (all.Length > 8) { p.Scroll(x + 18, 280, w - 24, 646, on => Rows(on, 0, 0, w - 52), "report"); return; }
         double below = Rows(p, x + 18, 280, w - 36);
         if (all.Length > 4 || all.MaxBy(r => r.BiggestHit) is not { BiggestHit: > 0 } hitter) return;
         p.Title("Biggest hit", x + 28, below + 16, 36);

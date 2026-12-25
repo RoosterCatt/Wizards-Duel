@@ -20,6 +20,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// </summary>
 internal sealed class RunEventPage : ScreenPage
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private const double SellWidth = 330, SellMost = 420;
 
     private RogueRun _run;
@@ -254,7 +255,7 @@ internal sealed class RunEventPage : ScreenPage
         _heading = heading;
         _headHolder.Child = null;
         Background = LookPage.Of(PageGrounds.OfRun(heading));
-        _view.Child = PaperView.Of(fill, out var made);
+        _view.Child = PaperView.Of(fill, out var made, _lists);
         _buttons.Clear();
         foreach (var (id, button) in made.Buttons) _buttons[id] = button;
         _building.Clear();

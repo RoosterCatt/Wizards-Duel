@@ -25,6 +25,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// </summary>
 internal sealed class BackpackPopup : Border
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     /// <summary>[F2/V9] The backpack of a co-op party run: the run is the party's (read from <c>RogueView.Me</c>), so a change of the gear must TRAVEL (<c>Lobby.EquipGear</c> / <c>Lobby.UnequipGear</c>) to stay;
     /// these are called after a piece is put on or taken off here. So do a sale and "Clear".</summary>
     internal sealed record Party(Action<string> Equip, Action<string> TakeOff, Action<string>? Sell = null, Action<RogueRun, RogueRun>? Clear = null, Action? Drink = null);
@@ -185,7 +186,7 @@ internal sealed class BackpackPopup : Border
             Online = Online, LeaveWords = LeaveWords, Leave = () => QuitWanted?.Invoke(), SaveNote = _saveNote.Text,
             Save = () => { PageParts.Say(_saveNote, Save?.Invoke() == true ? "Saved." : "The run could not be saved."); Show(Tab.Save); }, SaveQuit = () => { SaveAndQuit(); if (_saveNote.Text.Length > 0) Show(Tab.Save); }, EndRun = EndRun,
         };
-        Child = PaperView.Of(p => RunBackpack.Page(p, bag), out var made);
+        Child = PaperView.Of(p => RunBackpack.Page(p, bag), out var made, _lists);
         Laid = made;
         OwnerHost?.InvalidateLayout();
     }

@@ -19,6 +19,7 @@ namespace ArcanaDuel.App.Ui;
 /// </summary>
 internal sealed class RunEventPage : Grid
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private Run _run;
     private MapNode _node;                      // the node as it is played: a question mark that turned into a campfire is a campfire from then on
     private readonly ContentPack _pack;
@@ -187,7 +188,7 @@ internal sealed class RunEventPage : Grid
         _heading = heading;
         _headHolder.Content = null;
         LookPage.Lay(this, PageGrounds.OfRun(heading));
-        _view.Content = PaperView.Of(fill);
+        _view.Content = PaperView.Of(fill, _lists);
     }
 
     private Traveller Me => new(_run, _pack, DrinkPotion) { Held = Held };

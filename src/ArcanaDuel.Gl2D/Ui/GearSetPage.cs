@@ -17,6 +17,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// the WPF <c>GearSetPage</c>.</summary>
 public sealed class GearSetPage : ScreenPage
 {
+    private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private const double SlotWidth = 318, IconWidth = 45, RowHeight = 50;
     /// <summary>The columns of the table of numbers: a little narrower than in the backpack, there are two lists beside it.</summary>
     private static readonly double[] StatWidths = { 84, 70, 64, 76, 100, 84, 62 };
@@ -151,7 +152,7 @@ public sealed class GearSetPage : ScreenPage
         {
             var stats = Editor.Stats;
             Body.Children.Add(PaperView.Of(p => GearSetPages.Sets(p, Editor, _pack, new(BackpackPopup.Summary(stats)[1..], BackpackPopup.StatsColumns, stats.Schools.Select(BackpackPopup.Cells).ToArray()), _at,
-                new(() => Closed?.Invoke(), (change, fromTop) => { change(); if (fromTop) _at = 0; Lay(); }, at => _at = at)), out made));
+                new(() => Closed?.Invoke(), (change, fromTop) => { change(); if (fromTop) { _at = 0; _lists.Clear(); } Lay(); }, at => _at = at)), out made, _lists));
         }
         (Boards, BackButton, CopyButton) = (made.Buttons, made.Buttons["Back"], made.Buttons.GetValueOrDefault("GearSetCopy"));
         _offs.Clear();

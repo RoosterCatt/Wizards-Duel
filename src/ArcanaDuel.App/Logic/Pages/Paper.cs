@@ -6,6 +6,18 @@ using ArcanaDuel.Core;
 
 namespace ArcanaDuel.App.Logic.Pages;
 
+/// <summary>How far the lists of a page are scrolled, each by a name of its own. The page keeps this one while its paper is drawn again and again.</summary>
+internal sealed class ListPlaces
+{
+    private readonly Dictionary<string, double> _at = new(StringComparer.Ordinal);
+
+    public double At(string list) => _at.GetValueOrDefault(list);
+    public Action<double> Keep(string list) => to => _at[list] = to;
+
+    /// <summary>All lists begin at the top again: the page shows something else now.</summary>
+    public void Clear() => _at.Clear();
+}
+
 /// <summary>
 /// A page of the new look, laid out once for both versions: 1920 x 1080 units whatever the window, the measures of the approved drawings (docs/new-look-art/source). Sheets, words and pictures are
 /// drawn; buttons, cards and boxes to type in are real parts of the version (<see cref="Button"/>, <see cref="Card"/>, <see cref="Put"/>), so clicks, keys, tips and tests find them as in the old look.
@@ -25,6 +37,9 @@ internal abstract class Paper
 
     /// <summary>A page that has the parts of another one under names of its own gives them here.</summary>
     public Func<string, string> Name { get; set; } = id => id;
+
+    /// <summary>Where the lists with a name stand (<see cref="Scroll(double, double, double, double, Func{Paper, double}, string)"/>); a page that is drawn again passes on the same one.</summary>
+    public ListPlaces Lists { get; set; } = new();
 
     public void Paint(IBoard on)
     {
@@ -64,6 +79,9 @@ internal abstract class Paper
     /// <summary>A part of the page that is longer than its place: <paramref name="fill"/> draws it on a page of its own that begins at 0 0, and gives back how high it became.</summary>
     /// <param name="at">How far it is scrolled, kept by the page.</param>
     public abstract void Scroll(double x, double y, double w, double h, Func<Paper, double> fill, double at = 0, Action<double>? moved = null);
+
+    /// <summary>The same for a list that stays where it is when the page is drawn again; <paramref name="list"/> is its name in <see cref="Lists"/>.</summary>
+    public void Scroll(double x, double y, double w, double h, Func<Paper, double> fill, string list) => Scroll(x, y, w, h, fill, Lists.At(list), Lists.Keep(list));
 
     // ---- drawn
 

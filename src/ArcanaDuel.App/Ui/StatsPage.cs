@@ -115,6 +115,8 @@ internal sealed class StatsPage : Grid
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 
+    private readonly ListPlaces _lists = new();
+
     private void Lay(Player player, HabitStore? habits)
     {
         if (IsKeyboardFocusWithin) Focus();
@@ -125,7 +127,7 @@ internal sealed class StatsPage : Grid
             ForgetButton.ToolTip = HabitWords.ForgetTip;
         }
         Children.Add(PaperView.Of(p => BookPages.Statistics(p, new(player, id => id is null ? null : _spells.GetValueOrDefault(id), _known?.Invoke(), ForgetButton),
-            _tab, tab => { _tab = tab; Lay(player, habits); }, () => Closed?.Invoke())));
+            _tab, tab => { _tab = tab; _lists.Clear(); Lay(player, habits); }, () => Closed?.Invoke()), _lists));
     }
 
     private static UIElement Totals(PlayerStats s, IReadOnlyList<TournamentRecord> tournaments)

@@ -124,6 +124,7 @@ internal sealed class BackpackPopup : Grid
     /// <summary>The words of the Save tab after a save.</summary>
     internal string SaveNote => _saveNote.Text;
 
+    private readonly ListPlaces _lists = new();
     private double _laidAt;          // how far the list of the open tab is scrolled in the new look
 
     /// <summary>[new look] The open tab as a page of its own (<see cref="RunBackpack"/>).</summary>
@@ -145,7 +146,7 @@ internal sealed class BackpackPopup : Grid
             Save = () => { _saveNote.Text = (Save?.Invoke() == true ? "Saved." : "The run could not be saved."); Show(Tab.Save); }, SaveQuit = () => { SaveAndQuit(); if (_saveNote.Text.Length > 0) Show(Tab.Save); }, EndRun = EndRun,
         };
         Children.Clear();
-        Children.Add(PaperView.Of(p => RunBackpack.Page(p, bag)));
+        Children.Add(PaperView.Of(p => RunBackpack.Page(p, bag), _lists));
         if (IsLoaded) Focus();          // the button that had the keys is gone
     }
 

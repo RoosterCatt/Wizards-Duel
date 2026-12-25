@@ -28,9 +28,10 @@ internal sealed class PaperView : Paper
     }
 
     /// <summary>The page, as large as the room it gets.</summary>
-    public static Viewbox Of(Action<Paper> fill)
+    /// <param name="lists">Where the lists of the page stand, kept by a page that is drawn again.</param>
+    public static Viewbox Of(Action<Paper> fill, ListPlaces? lists = null)
     {
-        var made = new PaperView();
+        var made = new PaperView { Lists = lists ?? new() };
         fill(made);
         return new Viewbox { Stretch = Stretch.Uniform, Focusable = false, Child = made._canvas };
     }
@@ -122,7 +123,7 @@ internal sealed class PaperView : Paper
 
     public override void Scroll(double x, double y, double w, double h, Func<Paper, double> fill, double at = 0, Action<double>? moved = null)
     {
-        var inside = new PaperView();
+        var inside = new PaperView { Lists = Lists };
         double high = fill(inside);
         (inside._canvas.Width, inside._canvas.Height) = (w - 22, Math.Max(high, 1));
         inside._canvas.HorizontalAlignment = HorizontalAlignment.Left;

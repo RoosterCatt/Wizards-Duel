@@ -38,13 +38,14 @@ internal sealed class RogueBoardPage : ScreenPage
     }
 
     private readonly Action<Paper>? _fill;
+    private readonly ListPlaces _lists = new();
     private Element? _laid;
 
     /// <summary>[new look] Builds what is on the page once more.</summary>
     internal void Again()
     {
         if (_fill is null) return;
-        var laid = PaperView.Of(_fill, out var made);
+        var laid = PaperView.Of(_fill, out var made, _lists);
         Buttons = made.Buttons;
         if (_laid is not null) Body.Children.Remove(_laid);
         Body.Children.Insert(0, _laid = laid);
@@ -617,6 +618,7 @@ internal sealed class CoopNodeState : IStopChoices
     string? IStopChoices.TakenOf(string list, IReadOnlyList<string> pieces) => Chosen.GetValueOrDefault(list);
     void IStopChoices.Take(string list, string piece) => Chosen[list] = piece;
     double IStopChoices.At { get => ScrolledTo; set => ScrolledTo = value; }
+    ListPlaces IStopChoices.Lists { get; } = new();
     CardDestination IStopChoices.BoughtTo => CardsTo;
     string? IStopChoices.PackKind { get => PackKind; set => PackKind = value; }
 

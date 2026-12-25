@@ -14,6 +14,8 @@ internal sealed class PaperHost : Grid
     private readonly Canvas _front = new() { Width = Paper.W, Height = Paper.H };
     private readonly List<(FrameworkElement Part, FrameworkElement Slot)> _kept = new();
 
+    private readonly ListPlaces _lists = new();
+
     public PaperHost()
     {
         Children.Add(_paper);
@@ -36,7 +38,7 @@ internal sealed class PaperHost : Grid
     {
         string? id = _paper.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject had ? AutomationProperties.GetAutomationId(had) : null;
         foreach (var (_, slot) in _kept) (slot.Parent as Panel)?.Children.Remove(slot);
-        _paper.Content = PaperView.Of(fill);
+        _paper.Content = PaperView.Of(fill, _lists);
         foreach (var (part, slot) in _kept)
         {
             part.Visibility = slot.Parent is null ? Visibility.Collapsed : Visibility.Visible;
