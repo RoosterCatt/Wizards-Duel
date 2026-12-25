@@ -54,6 +54,8 @@ internal sealed partial class MainWindow : Window
         _replays = new ReplayBook(Path.Combine(_folder, "replays"));
         _settings = Settings.Load(_folder);
         if (!_settings.NewLook) ArcanaDuel.Art.NewLook.On = false;
+        Doodles.PaintBeforeShowing(this);
+        foreach (string school in Palette.SchoolOrder) Doodles.AskFigure($"wizard.{school}.stand", Palette.SchoolColour(school), "");     // the largest pictures of the title: they are painted while the window is made
         CardBrowser.BarsForAll();
         _lastChoices = _settings.LastChoices;
         _player = _settings.LastPlayer is { } name ? _players.Find(name) : null;

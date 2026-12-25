@@ -95,12 +95,25 @@ public static class ContactSheet
         encoder.Save(stream);
     }
 
-    // ---- the six scenarios ----
+    // ---- the scenarios ----
 
     private static IReadOnlyList<Scenario> All() => new[]
     {
         SingleAttack(), AttackAll(), Heal(), Shield(), Fizzle(), Drain(),
+        Of<BladeEffect>("blade", "Blade", "fire", false), Of<TrapEffect>("trap", "Trap", "myth", true), Of<WeaknessEffect>("weakness", "Weakness", "ice", true),
+        Of<HotEffect>("over-time", "Over time", "life", false), Of<AuraEffect>("aura", "Aura and the rest", "balance", false), Of<StunEffect>("stun", "Stun", "storm", true),
     };
+
+    /// <summary>A card of the game that does this, one that does no damage if there is one.</summary>
+    private static Scenario Of<T>(string file, string title, string school, bool onEnemy) where T : SpellEffect
+    {
+        var caster = new Seat(0, 0);
+        var target = new Seat(1, 0);
+        var wiz = new[] { Wiz(caster, "Aric Emberkin", school, 1493, 1493, true), Wiz(target, "Bryn Frostvar", school == "ice" ? "fire" : "ice", 2019, 2019, false) };
+        var all = ArcanaDuel.Content.SampleContent.StarterPack.Spells.Where(s => s.AllEffects.FirstOrDefault() is T && !s.IsEnchant).OrderBy(s => s.IsDamaging).ThenBy(s => s.AllEffects.Count()).ToArray();
+        var spell = all.FirstOrDefault(s => s.SchoolId == school) ?? all[0];
+        return new Scenario("contact-" + file, title, 1, caster, wiz, Cast(caster, spell, CastOutcome.Resolved, 0, Hit(onEnemy ? target : caster)));
+    }
 
     private static Scenario SingleAttack()
     {

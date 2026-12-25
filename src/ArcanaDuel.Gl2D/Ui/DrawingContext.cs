@@ -15,7 +15,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// </summary>
 public sealed class DrawResources
 {
-    public const int DefaultMaxGradients = 512;
+    public const int DefaultMaxGradients = 1024;
     public const long DefaultMaxGradientBytes = 128L * 1024 * 1024;
     public const int DefaultMaxTemplates = 4096;
 
@@ -380,7 +380,7 @@ public sealed class DrawingContext
     private void FillShape(object id, PathGeometry path, RectF b, FillRule rule, double ox, double oy, Brush fill)
     {
         if (b.IsEmpty) return;
-        float s = Scale();
+        float s = CutScale();
         if (!(s > 1e-6f)) return;
         var sid = new FillId(id, rule);
         var mask = res.Masks.GetOrAdd(sid, s, null, () =>
@@ -395,7 +395,7 @@ public sealed class DrawingContext
     /// <summary>Stroke a shape with the pen; a gradient pen is laid over the stroke's coverage (the brush runs over the geometry's bounds, as WPF maps a pen's brush).</summary>
     private void StrokeShape(object id, PathGeometry path, RectF b, Pen pen, double ox, double oy)
     {
-        float s = Scale();
+        float s = CutScale();
         if (!(s > 1e-6f)) return;
         var sp = pen.ToStrokePen();
         double half = pen.Thickness * 0.5 + 1;
@@ -627,6 +627,32 @@ public sealed class DrawingContext
 
     /// <summary>The device-pixels-per-unit of the current transform (for rasterising masks at the right resolution).</summary>
     public float Scale() => MathF.Sqrt(MathF.Abs(device.Determinant));
+
+    /// <summary>What is drawn now grows, shrinks or turns: its shapes are cut out at a few sizes only and the graphics card makes them fit. Cut out at each size on the way, every frame would
+    /// cut all of them anew, and a big duel would not come near 60 frames a second.</summary>
+    public bool Moves { get; set; }
+
+    /// <summary>Draws a picture that is made once for its <paramref name="id"/> and size and then kept: <paramref name="make"/> is asked for its pixels (as <see cref="Lettering.Paint"/>) at so
+    /// many a unit. False under a rounded clip, which cuts shapes only: nothing was drawn.</summary>
+    internal bool DrawKept(object id, Rect rect, Func<float, int, int, byte[]> make)
+    {
+        if (rounds.Count > 0) return false;
+        float s = CutScale();
+        if (!(s > 1e-6f)) return true;
+        int w = (int)Math.Ceiling(rect.Width * s), h = (int)Math.Ceiling(rect.Height * s);
+        int tex = res.GradientTextureFor(canvas, new GradientKey(id, s, "", null, null), () => make(s, w, h), w, h);
+        double x = rect.X, y = rect.Y;
+        if (!Moves && device is { M12: 0, M21: 0, M11: > 0, M22: > 0 })       // what stands still lies on whole pixels: sharp
+        {
+            var (dx, dy) = device.TransformPoint((float)x, (float)y);
+            (x, y) = (x + (MathF.Round(dx) - dx) / device.M11, y + (MathF.Round(dy) - dy) / device.M22);
+        }
+        DrawImage(tex, new Rect(x, y, w / s, h / s));
+        return true;
+    }
+
+    /// <summary>The size a shape is cut out at.</summary>
+    private float CutScale() => Moves ? (float)PaintedArt.StepAbove(Scale()) : Scale();
 
     private static ColorF SolidOf(Brush brush)
     {

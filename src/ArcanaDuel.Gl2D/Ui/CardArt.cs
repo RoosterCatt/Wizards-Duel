@@ -57,8 +57,20 @@ public static class CardArt
         if (!PaintedArt.Has(spellId) && (Has(spellId) || !ArcanaDuel.Art.ArtBook.Game.Has(spellId))) return Old(spellId, schoolColour, dim);
         return new CardDrawing(dc =>
         {
-            if (!PaintedArt.Draw(dc, spellId, schoolColour, dim, wild, fit: true)) Old(spellId, schoolColour, dim).Draw(dc);
+            if (!PaintedArt.Draw(dc, spellId, schoolColour, dim, wild, fit: true) && PaintedArt.CannotPaint(spellId)) Old(spellId, schoolColour, dim).Draw(dc);
         });
+    }
+
+    /// <summary>Has the picture of a spell painted that is needed soon, at the size the last card was drawn.</summary>
+    public static void Ask(string spellId, string schoolColour)
+    {
+        if (PaintedArt.Has(spellId) && PaintedArt.CardScale > 0) PaintedArt.Ask(new ArcanaDuel.Art.PictureKey(spellId, false, ArcanaDuel.Art.ArtColours.Fresh(schoolColour), PaintedArt.CardScale));
+    }
+
+    /// <summary>Has the cards of a duel painted beside it, so none of them stops it when it comes.</summary>
+    public static void Ask(IEnumerable<ArcanaDuel.Core.Spell> spells)
+    {
+        foreach (var spell in spells) Ask(spell.PictureKey, Palette.SchoolColour(spell.SchoolId));
     }
 
     private static CardDrawing Old(string spellId, string schoolColour, bool dim)
@@ -100,7 +112,7 @@ public static class CardArt
         string name = GearPictures.PaintedName(look);
         return new CardDrawing(dc =>
         {
-            if (!PaintedArt.Draw(dc, name, look.BaseColour, fit: true)) OldGear(look).Draw(dc);
+            if (!PaintedArt.Draw(dc, name, look.BaseColour, fit: true) && PaintedArt.CannotPaint(name)) OldGear(look).Draw(dc);
         });
     }
 

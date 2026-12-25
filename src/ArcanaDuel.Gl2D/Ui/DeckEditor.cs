@@ -98,6 +98,7 @@ public sealed class DeckEditor : ScreenPage
     {
         _level = level;
         _schoolLocked = schoolLocked;
+        if (schoolLocked) Background = LookPage.Of(PageGrounds.RunDeck);
         _gear = gear;
         (_book, _pool, _save) = (book, pool, save);
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));

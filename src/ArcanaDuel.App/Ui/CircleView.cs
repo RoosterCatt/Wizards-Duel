@@ -259,26 +259,15 @@ internal sealed class CircleView : Canvas
             _swaps[wizard] = swap;
         }
 
-        // Re-add in the right z-order every time.
-        foreach (var d in _discs.Values) Children.Remove(d);
-        foreach (var f in _figures.Values) Children.Remove(f);
-        foreach (var s in _signs.Values) { Children.Remove(s.Back); Children.Remove(s.Front); }
-        foreach (var p in _plates.Values) Children.Remove(p);
-        foreach (var a in _swaps.Values) Children.Remove(a);
-        Children.Remove(_pointer);
-        Children.Remove(_preview);
-        Children.Remove(_floats);
-        Children.Remove(_fx);
-
-        // The pointer needle lies on the ring floor, under every disc and figure.
-        Children.Add(_pointer);
+        // From the back to the front. The pointer needle lies on the ring floor, under every disc and figure.
+        var order = new List<UIElement> { _ring, _pointer };
 
         foreach (var chrome in _chromes.OrderBy(c => SpotOf(c.Seat).Depth))
         {
             var disc = _discs[chrome.Seat];
             disc.Set(chrome.ColourHex, chrome.Seat.Team, chrome.Mark, chrome.Pips,
                 acting: _acting == chrome.Seat, targetable: _targetable.Contains(chrome.Seat), defeated: chrome.IsDefeated, picked: _picked.Contains(chrome.Seat));
-            Children.Add(disc);
+            order.Add(disc);
         }
         foreach (var chrome in _chromes.OrderBy(c => SpotOf(c.Seat).Depth))
         {
@@ -288,9 +277,9 @@ internal sealed class CircleView : Canvas
             fig.Opacity = chrome.Minion is { Arriving: true } ? 0.6 : 1;      // not really there before the next round
             var signs = _signs[chrome.Seat];
             signs.Set(chrome.Look, AtOnce, small: chrome is { Minion: not null, Shape: null });
-            Children.Add(signs.Back);
-            Children.Add(fig);
-            Children.Add(signs.Front);
+            order.Add(signs.Back);
+            order.Add(fig);
+            order.Add(signs.Front);
         }
         // The plates behind first, so the plate in front of a pair lies over its partner's.
         foreach (var chrome in _chromes.OrderBy(c => RoleOf(c.Seat) == PlateRole.Back ? 0 : 1))
@@ -299,13 +288,25 @@ internal sealed class CircleView : Canvas
             plate.Level = _level;
             plate.SetRole(RoleOf(chrome.Seat));
             plate.Update(chrome, acting: _acting == chrome.Seat, targetable: _targetable.Contains(chrome.Seat), picked: _picked.Contains(chrome.Seat));
-            Children.Add(plate);
+            order.Add(plate);
         }
-        foreach (var swap in _swaps.Values) Children.Add(swap);
+        order.AddRange(_swaps.Values);
+        order.Add(_preview);
+        order.Add(_floats);
+        order.Add(_fx);
+        Stack(order);
+    }
 
-        Children.Add(_preview);
-        Children.Add(_floats);
-        Children.Add(_fx);
+    /// <summary>Puts the children in this order. Whoever is in place stays: taken off and put back, all of it would be laid out and drawn again, at every step of a duel.</summary>
+    private void Stack(List<UIElement> order)
+    {
+        for (int i = 0; i < order.Count; i++)
+        {
+            if (i < Children.Count && ReferenceEquals(Children[i], order[i])) continue;
+            Children.Remove(order[i]);
+            Children.Insert(Math.Min(i, Children.Count), order[i]);
+        }
+        if (Children.Count > order.Count) Children.RemoveRange(order.Count, Children.Count - order.Count);
     }
 
     /// <summary>Where a seat's plate stands: alone, or in front of or behind its partner's.</summary>
@@ -347,6 +348,7 @@ internal sealed class CircleView : Canvas
         double topMargin = 6, botMargin = 6;
         if (wide)
         {
+            Array.Clear(_columns);
             topMargin += PlaceRow(_chromes.Where(c => c.Seat.Team == 1), w, h, top: true) + 4;
             botMargin += PlaceRow(_chromes.Where(c => c.Seat.Team == 0), w, h, top: false) + 4;
         }
@@ -455,12 +457,21 @@ internal sealed class CircleView : Canvas
         return rowH;
     }
 
+    /// <summary>What the plates of each side were laid out for.</summary>
+    private readonly object?[]?[] _columns = new object?[]?[2];
+
     private void PlaceColumn(IEnumerable<WizardChrome> side, double gutter, double left, double h)
     {
         double plateW = gutter - 12;
         var items = SlotsOf(side).Select(s => (slot: s, targetY: _discRects.TryGetValue(s.Wizard, out var r) ? r.Y + r.Height / 2 : h / 2))
             .OrderBy(t => t.targetY).ToList();
         if (items.Count == 0) return;
+
+        // Nobody's plate got taller or shorter and nothing moved: the sizes found the last time stand.
+        int team = items[0].slot.Wizard.Team;
+        var key = items.SelectMany(i => new object?[] { i.slot.Wizard, i.targetY, i.slot.Front, i.slot.Front.Tall, i.slot.Back?.Tall }).Append((plateW, left, h)).ToArray();
+        if (_columns[team] is { } last && last.SequenceEqual(key)) return;
+        _columns[team] = key;
 
         // Full plates when they fit, else smaller ones with fewer lines of effects under them. The text of the effects is never scaled down
         // (the last resort below only takes effect in a window smaller than 1280x720).
@@ -531,6 +542,8 @@ internal sealed class CircleView : Canvas
         SetLeft(swap, x + SwapLeft * k); SetTop(swap, y + SwapTop * k);
     }
 
+    private (Point From, Point To, double Wide) _pointed;
+
     private void PlacePointer(double rl, double rt, double rw, double rh)
     {
         if (_acting is not { } a || !_discRects.TryGetValue(a, out var r))
@@ -562,7 +575,8 @@ internal sealed class CircleView : Canvas
             g.LineTo(start - perp * hw, true, true);
         }
         geo.Freeze();
-        _pointer.Data = geo;
+        if (_pointer.Visibility != Visibility.Visible || _pointed != (start, end, hw)) _pointer.Data = geo;
+        _pointed = (start, end, hw);
         _pointer.RenderTransform = null;
         SetLeft(_pointer, 0);
         SetTop(_pointer, 0);
@@ -618,19 +632,25 @@ internal sealed class CircleView : Canvas
         if (!_discRects.TryGetValue(seat, out var r)) return;
         double cx = r.X + r.Width / 2, cy = r.Y - r.Height * 0.2;
 
-        var tb = Theme.Label(text, size, Theme.Heading, colourHex, bold: true);
-        var holder = new Border
+        FrameworkElement holder;
+        double most = Math.Clamp(ActualWidth - 30, 100, 420);
+        if (NewLook.On) holder = new SaidWords(text, colourHex, size, lasts, most);
+        else
         {
-            Background = Theme.Paper,
-            BorderBrush = Theme.Brush(colourHex), BorderThickness = new Thickness(1.4),
-            CornerRadius = new CornerRadius(7), Padding = new Thickness(9, 1, 9, 3), Child = tb,
-        };
-        if (lasts > 0) (tb.TextWrapping, tb.TextAlignment, tb.MaxWidth) = (TextWrapping.Wrap, TextAlignment.Center, Math.Clamp(ActualWidth - 30, 100, 420));
+            var tb = Theme.Label(text, size, Theme.Heading, colourHex, bold: true);
+            holder = new Border
+            {
+                Background = Theme.Paper,
+                BorderBrush = Theme.Brush(colourHex), BorderThickness = new Thickness(1.4),
+                CornerRadius = new CornerRadius(7), Padding = new Thickness(9, 1, 9, 3), Child = tb,
+            };
+            if (lasts > 0) (tb.TextWrapping, tb.TextAlignment, tb.MaxWidth) = (TextWrapping.Wrap, TextAlignment.Center, most);
+        }
         holder.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double left = cx - holder.DesiredSize.Width / 2;
         if (lasts > 0)
         {
-            var taken = _floats.Children.OfType<Border>().Select(b => b.Tag).OfType<Message>().Select(m => (m.Box.X, m.Box.Y, m.Box.Width, m.Box.Height)).ToArray();
+            var taken = FloatsNow.Select(b => b.Tag).OfType<Message>().Select(m => (m.Box.X, m.Box.Y, m.Box.Width, m.Box.Height)).ToArray();
             (left, cy) = MessagePlace.Of(left, cy, holder.DesiredSize.Width, holder.DesiredSize.Height, ActualWidth, ActualHeight, taken);
             holder.Tag = new Message(new Rect(left, cy, holder.DesiredSize.Width, holder.DesiredSize.Height), lasts);
         }
@@ -644,6 +664,26 @@ internal sealed class CircleView : Canvas
         fade.Completed += (_, _) => _floats.Children.Remove(holder);
         holder.BeginAnimation(TopProperty, up);
         holder.BeginAnimation(OpacityProperty, fade);
+    }
+
+    /// <summary>The numbers and words over the places now.</summary>
+    internal IEnumerable<FrameworkElement> FloatsNow => _floats.Children.OfType<FrameworkElement>();
+
+    /// <summary>A number or words over a place in the new look.</summary>
+    private sealed class SaidWords(string text, string colour, double size, double lasts, double most) : FrameworkElement
+    {
+        private Said? _said;
+
+        protected override Size MeasureOverride(Size available)
+        {
+            var said = _said ??= SpellLook.Say(new LookBoard(null!, null), text, size, lasts, most);
+            return new Size(said.Wide, said.High);
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (_said is { } said) SpellLook.Say(new LookBoard(dc, this), said, colour);
+        }
     }
 
     /// <summary>Words to be read over a place: where they came to stand and how long they stay; on the <c>Tag</c> of their box.</summary>
@@ -830,11 +870,6 @@ internal sealed class CircleView : Canvas
     public void ClearFloats() => _floats.Children.Clear();
 }
 
-/// <summary>Which shape a cast throws, chosen from what the spell did, so each kind reads differently: a bolt to one enemy,
-/// a spread to every enemy, a rise over a healed subject, a settle over a blade/shield/trap/weakness subject, a drain out
-/// and back, or a sputtering fizzle.</summary>
-internal enum CastShape { Bolt, Spread, Heal, Blade, Shield, Trap, Weakness, Drain, OverTime, Settle, Fizzle }
-
 /// <summary>One landing point of a cast: where it lands, the number to show (with its sign), whether that is a heal, and
 /// whether the target fell.</summary>
 internal readonly record struct CastTarget(Point At, string Number, bool IsHeal, bool Defeated);
@@ -899,6 +934,17 @@ internal sealed class CastFxLayer : FrameworkElement
 
     private void DrawShape(DrawingContext dc, CastPlan p, double t, double vs)
     {
+        if (NewLook.On)
+        {
+            var on = new LookBoard(dc, this);
+            if (p.Crit && t < LaunchStart) SpellLook.AskCritical(on, vs);
+            SpellLook.Draw(on, new SpellStage(p.Shape, p.Colour, p.Stun, (p.Caster.X, p.Caster.Y), p.Centre.X, p.Targets.Select(g => (g.At.X, g.At.Y, g.Number.StartsWith('−'))).ToArray()), t, vs, (x, y, wide, opacity, left, turn) =>
+            {
+                if (p.Doodle is { } doodle) DrawDoodle(dc, doodle, new Point(x, y), wide, opacity, left, turn);
+                else DrawGlyph(dc, p.SettleIcon, new Point(x, y), wide * .47, Theme.Brush(p.Colour), opacity, Theme.Brush(Cream), turn);
+            });
+            return;
+        }
         Point subject = p.Targets.Count > 0 ? p.Targets[0].At : p.Caster;
         switch (p.Shape)
         {
@@ -1176,7 +1222,12 @@ internal sealed class CastFxLayer : FrameworkElement
     {
         if (p.Shape == CastShape.Fizzle)
         {
-            if (t >= 0.5) RisingWord(dc, Clamp(p, p.Caster, 120 * vs, 60 * vs), "Fizzle", "#c7cecb", t, vs);
+            if (t >= 0.5 && NewLook.On)
+            {
+                var at = Clamp(p, p.Caster, 120 * vs, 60 * vs);
+                SpellLook.Rising(new LookBoard(dc, this), at.X, at.Y, "Fizzle", t, vs);
+            }
+            else if (t >= 0.5) RisingWord(dc, Clamp(p, p.Caster, 120 * vs, 60 * vs), "Fizzle", "#c7cecb", t, vs);
             return;
         }
         if (t < Contact) return;
@@ -1195,13 +1246,28 @@ internal sealed class CastFxLayer : FrameworkElement
             foreach (var (other, otherWide) in taken.OrderBy(x => x.At.Y))
                 if (Math.Abs(other.X - at.X) < (wide + otherWide) / 2 && Math.Abs(other.Y - at.Y) < apartY) at.Y = other.Y + apartY;
             taken.Add((at, wide));
+            if (NewLook.On)
+            {
+                var on = new LookBoard(dc, this);
+                SpellLook.Number(on, at.X, at.Y, tg.Number, tg.IsHeal, p.Blocked, p.Crit && !tg.IsHeal, pop, vs);
+                int place = 0;
+                if (p.Crit && !tg.IsHeal) SpellLook.Word(on, at.X, at.Y, "Critical!", place++, pop, vs);
+                else if (p.Blocked) SpellLook.Word(on, at.X, at.Y, "Blocked", place++, pop, vs);
+                if (p.Stun) SpellLook.Word(on, at.X, at.Y, "Stunned!", place, pop, vs);
+                continue;
+            }
             NumberChip(dc, at, tg.Number, colour, pop, vs);
             if (p.Crit && !tg.IsHeal) Word(dc, new Point(at.X, at.Y - 50 * vs), "Critical!", Palette.Gold, pop, vs);
             else if (p.Blocked) Word(dc, new Point(at.X, at.Y - 50 * vs), "Blocked", Palette.Paper, pop, vs);
             if (p.Stun) Word(dc, new Point(at.X, at.Y - (p.Crit || p.Blocked ? 70 : 50) * vs), "Stunned!", Palette.Gold, pop, vs);
         }
 
-        if (p.CasterHealing > 0)
+        if (p.CasterHealing > 0 && NewLook.On)
+        {
+            var at = Clamp(p, new Point(p.Caster.X, p.Caster.Y - 16 * vs), 90 * vs, 40 * vs);
+            SpellLook.Number(new LookBoard(dc, this), at.X, at.Y, $"+{p.CasterHealing}", true, false, false, pop, vs);
+        }
+        else if (p.CasterHealing > 0)
             NumberChip(dc, Clamp(p, new Point(p.Caster.X, p.Caster.Y - 16 * vs), 90 * vs, 40 * vs), $"+{p.CasterHealing}", Palette.SchoolColour("life"), pop, vs);
     }
 

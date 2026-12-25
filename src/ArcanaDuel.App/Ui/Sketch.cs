@@ -150,6 +150,7 @@ internal static class Sketch
 
         var border = new FrameworkElementFactory(typeof(Border));
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        if (NewLook.On) border.SetValue(FrameworkElement.MarginProperty, new Thickness(4));       // room for the edge of the paper: a tooltip is a window and ends there
         border.SetBinding(Border.BackgroundProperty, new Binding("Background") { RelativeSource = RelativeSource.TemplatedParent });
         border.SetBinding(Border.BorderBrushProperty, new Binding("BorderBrush") { RelativeSource = RelativeSource.TemplatedParent });
         border.SetBinding(Border.BorderThicknessProperty, new Binding("BorderThickness") { RelativeSource = RelativeSource.TemplatedParent });
@@ -157,6 +158,25 @@ internal static class Sketch
         border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
         style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(ToolTip)) { VisualTree = border }));
         return style;
+    }
+
+    /// <summary>New look: a tick box drawn with the pen. In the old look the box as it is.</summary>
+    public static T Ticked<T>(T box) where T : FrameworkElement
+    {
+        if (!NewLook.On || box is not CheckBox) return box;
+        var square = new FrameworkElementFactory(typeof(TickSquare));
+        square.SetValue(DockPanel.DockProperty, Dock.Left);
+        square.SetBinding(TickSquare.OnProperty, new Binding("IsChecked") { RelativeSource = RelativeSource.TemplatedParent, TargetNullValue = false });
+        square.SetBinding(TickSquare.OverProperty, new Binding("IsMouseOver") { RelativeSource = RelativeSource.TemplatedParent });
+        var words = new FrameworkElementFactory(typeof(ContentPresenter));
+        words.SetValue(FrameworkElement.MarginProperty, new Thickness(9, 0, 0, 0));
+        words.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        var row = new FrameworkElementFactory(typeof(DockPanel));
+        row.SetValue(Panel.BackgroundProperty, Brushes.Transparent);        // a click between the box and the words counts
+        row.AppendChild(square);
+        row.AppendChild(words);
+        ((CheckBox)(object)box).Template = new ControlTemplate(typeof(CheckBox)) { VisualTree = row };
+        return box;
     }
 
     /// <summary>Puts the looks that WPF draws by itself (tooltips) into these resources.</summary>
@@ -230,7 +250,7 @@ internal static class Sketch
         var words = Theme.Label(text, 17, Theme.Body, ParchmentInk);
         words.TextWrapping = TextWrapping.Wrap;
         body.Children.Add(words);
-        if (option is not null) body.Children.Add(option);
+        if (option is not null) body.Children.Add(Ticked(option));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) };
         var ok = PageParts.Button(yes, "AskYes", onYes, primary: true);
         ok.MinWidth = 120;
@@ -385,4 +405,15 @@ internal sealed class LetteredText : FrameworkElement
 internal sealed class WordsOnly(DataTemplate words) : DataTemplateSelector
 {
     public override DataTemplate? SelectTemplate(object? item, DependencyObject container) => item is string ? words : null;
+}
+
+/// <summary>The box of a tick box in the new look (<see cref="PackLook.Tick"/>).</summary>
+internal sealed class TickSquare : FrameworkElement
+{
+    public static readonly DependencyProperty OnProperty = DependencyProperty.Register("On", typeof(bool), typeof(TickSquare), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty OverProperty = DependencyProperty.Register("Over", typeof(bool), typeof(TickSquare), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public TickSquare() => (Width, Height, VerticalAlignment) = (26, 26, VerticalAlignment.Center);
+
+    protected override void OnRender(DrawingContext dc) => PackLook.Tick(new LookBoard(dc, this), ActualWidth, (bool)GetValue(OnProperty), (bool)GetValue(OverProperty));
 }

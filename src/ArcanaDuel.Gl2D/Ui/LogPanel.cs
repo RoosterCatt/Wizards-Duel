@@ -232,7 +232,7 @@ public sealed class LogPanel : Border
                 double top = b.Y + p.Line * LineHeight;
                 double lh = Fonts.Atlas(part.Bold, Size).LineHeight, ty = top + (LineHeight - lh) / 2;
                 if (part.Spell is not null) dc.DrawRectangle(SpellGround, null, new Rect(b.X + p.X, ty, p.Width, lh));
-                dc.DrawText(p.Text, part.Bold, Size, part.Brush, new Point(b.X + p.X, ty));
+                dc.DrawText(p.Text, part.Bold, Size, part.Spell is null ? TextBlock.On(Parent, part.Brush) : part.Brush, new Point(b.X + p.X, ty));
             }
         }
 

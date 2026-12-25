@@ -94,17 +94,17 @@ public sealed class WizardFigure : Element
         {
             dc.DrawEllipse(Shadow, null, new Point(50, 155), 34, 5.5);
             var layers = MinionCache.GetOrAdd((kind, ColourHex, Pose, IsShape), k => BuildMinion(k.Id, k.Colour, k.Pose, k.IsShape));
-            bool painted = false;
-            if (PaintedArt.Has(kind))
+            bool painted = PaintedArt.Has(kind);
+            if (painted)
             {
                 dc.PushTransform(MinionPlace(Pose, IsShape));
-                painted = PaintedArt.Draw(dc, kind, ColourHex);
+                PaintedArt.Draw(dc, kind, ColourHex);
                 dc.Pop();
             }
             DrawLayers(dc, painted ? layers.Skip(1).ToArray() : layers);     // the first is the figure, the rest the marks round it
         }
-        else if (NewLook.On && !Palette.IsMainSchool(School) && Anybody(dc)) { }
-        else if (PaintedArt.Has(PoseName(Pose)) && DrawPainted(dc)) { }     // the new look
+        else if (!Palette.IsMainSchool(School) && PaintedArt.Has("wizard.storm.stand")) Anybody(dc);
+        else if (PaintedArt.Has(PoseName(Pose))) DrawPainted(dc);     // the new look
         else
         {
             // The ground shadow stays put; the body moves for the pose.
@@ -117,29 +117,24 @@ public sealed class WizardFigure : Element
     }
 
     /// <summary>Somebody whose school is not known yet: a pale wizard with a question mark.</summary>
-    private bool Anybody(DrawingContext dc)
+    private void Anybody(DrawingContext dc)
     {
         dc.PushOpacity(0.4);
-        bool drawn = PaintedArt.Draw(dc, "wizard.storm.stand", "#8a86a0");
+        PaintedArt.Draw(dc, "wizard.storm.stand", "#8a86a0");
         dc.Pop();
-        if (!drawn) return false;
         if (Facing == Facing.Toward) dc.PushTransform(ScaleAbout(-1, 1, 50, 0));
         new LookBoard(dc).Words("?", 50, 62, 44, Inked.Title);
         if (Facing == Facing.Toward) dc.Pop();
-        return true;
     }
 
     private string PoseName(Pose pose) => $"wizard.{School}.{pose.ToString().ToLowerInvariant()}";
 
-    private Pose lastPainted;
-
-    /// <summary>The wizard of the new look, in the same frame. While a new pose is painted the last one stands there; the other poses are asked for with the first, so that is rare.</summary>
-    private bool DrawPainted(DrawingContext dc)
+    /// <summary>The wizard of the new look, in the same frame. The other poses are asked for with the first, so no blow has to wait for one.</summary>
+    private void DrawPainted(DrawingContext dc)
     {
         foreach (var pose in Enum.GetValues<Pose>())
             if (pose != Pose) PaintedArt.Ask(new ArcanaDuel.Art.PictureKey(PoseName(pose), false, ArcanaDuel.Art.ArtColours.Fresh(ColourHex), PaintedArt.StepAbove(dc.Scale()), Wear: worn));
-        if (PaintedArt.Draw(dc, PoseName(Pose), ColourHex, wear: worn)) { lastPainted = Pose; return true; }
-        return PaintedArt.Draw(dc, PoseName(lastPainted), ColourHex, wear: worn);
+        PaintedArt.Draw(dc, PoseName(Pose), ColourHex, wear: worn);
     }
 
     /// <summary>How a minion stands: from its frame (feet at 60 80) into the figure's.</summary>

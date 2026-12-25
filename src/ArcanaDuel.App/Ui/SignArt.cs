@@ -59,6 +59,7 @@ internal static class SignArt
 
         if (sign.IsProtected) dc.DrawGeometry(null, DoodlePart.RoundPen(ProtectedEdge, 11), shape);
         if (sign.IsTreasure) dc.DrawGeometry(null, DoodlePart.RoundPen(TreasureEdge, sign.IsProtected ? 7 : 9), shape);          // gold instead of white; inside the blue of a protected one
+        else if (sign.BoostedBy is { } by) dc.DrawGeometry(null, DoodlePart.RoundPen(ArcanaDuel.Art.Look.Pieces.BoostedEdge(by), sign.IsProtected ? 7 : 9), shape);     // the school of the enchant that made it stronger
         else if (!sign.IsProtected) dc.DrawGeometry(null, DoodlePart.RoundPen(DoodlePart.Halo, 7.5), shape);
         if (sign.Frame == SignFrame.Bubble)
         {

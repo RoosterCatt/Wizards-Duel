@@ -89,12 +89,20 @@ public sealed class FastSurge : Element
 
     protected override Size MeasureOverride(Size available) => Size.Empty;
 
+    public override bool Moves => true;
+
     public override void OnRender(DrawingContext dc)
     {
         Start();
         if (big is not { } b || small is not { } s) return;
         double k = scale * grow, cx = RenderBounds.X + RenderBounds.Width / 2, cy = RenderBounds.Y + RenderBounds.Height * 0.42;
         dc.PushTransform(new Matrix2D((float)k, 0, 0, (float)k, (float)cx, (float)cy));
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            ArcanaDuel.App.Logic.SpellLook.Surge(new LookBoard(dc), Words, High, SmallHigh);
+            dc.Pop();
+            return;
+        }
         // A soft dark glow behind, so the gold stands out on any floor.
         var glow = new RadialGradientBrush();
         glow.GradientStops.Add(new GradientStop(Color.FromArgb(150, 20, 6, 2), 0));

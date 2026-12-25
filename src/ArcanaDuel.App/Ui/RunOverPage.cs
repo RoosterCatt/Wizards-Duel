@@ -61,7 +61,7 @@ internal sealed class RunOverPage : Grid
         actions.Children.Add(RunParts.Big(next is null ? "Back to the modes" : others?.Stop ?? RunBankText.StopHere, "RunOverModes", () => Closed?.Invoke(), primary: next is null));
 
         RunParts.Rows(this, RunParts.Head(cleared ? "Floor cleared" : "Run over", null),
-            RunParts.Standard(cleared ? run : run with { Health = 0 }, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared));
+            RunParts.Standard(cleared ? run : run with { Health = 0 }, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared), PageGrounds.OfRun(cleared ? "Floor cleared" : "Run over"));
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 }

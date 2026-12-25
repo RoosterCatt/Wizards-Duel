@@ -140,7 +140,7 @@ internal sealed class RewardPickPage : Grid
         }
 
         var eventKind = _offer.IsPack ? EventKind.Treasure : EventKind.Duel;
-        RunParts.Rows(this, RunParts.Head(title, null), RunParts.Standard(_run, _pack, eventKind, title, lead, content, actions, potion: _run is { } now && _drink is { } drink ? RunParts.Potion(now, _pack, drink) : null));
+        RunParts.Rows(this, RunParts.Head(title, null), RunParts.Standard(_run, _pack, eventKind, title, lead, content, actions, potion: _run is { } now && _drink is { } drink ? RunParts.Potion(now, _pack, drink) : null), PageGrounds.OfRun(title));
     }
 
     /// <summary>[U26] The 3-way kind choice: Universal, the seven schools (a school of your choice), and the seeded "other" kind (Enchantment/Support, when the other is not a school).

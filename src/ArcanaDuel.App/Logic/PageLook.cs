@@ -126,6 +126,26 @@ internal static class PageLook
     /// <summary>The tile of a school: the chosen one in the school's colour, the others pale.</summary>
     public static string Tile(string school, bool chosen) => chosen ? ArtColours.Fresh(school) : ArtColours.Mix(ArtColours.Fresh(school), "#ffffff", .36);
 
+    /// <summary>
+    /// The lines a heading has to be cut in and how large, when its words took <paramref name="lines"/> lines there: the cut letters are wider or narrower than the words of the page, so they are
+    /// laid anew and shrunk until they fit.
+    /// </summary>
+    public static (IReadOnlyList<string> Lines, double Size) Lay(Func<string, double, double> wide, string text, double size, double width, int lines)
+    {
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (double z = size; ; z *= .94)
+        {
+            var made = new List<string>();
+            foreach (string word in words)
+                if (made.Count > 0 && wide(made[^1] + " " + word, z) <= width) made[^1] += " " + word;
+                else made.Add(word);
+            if (z < size * .4 || made.Count <= lines && made.All(l => wide(l, z) <= width)) return (made, z);
+        }
+    }
+
+    /// <summary>Whether words that take more than one line are a heading: a sentence is not.</summary>
+    public static bool IsLongHeading(string text) => !text.EndsWith('.') && !text.EndsWith('?') && !text.Contains(". ");
+
     /// <summary>How the words of a heading are filled: yellow, or in a colour when that says something.</summary>
     public static Inked Heading(string hex)
     {

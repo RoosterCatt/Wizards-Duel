@@ -25,6 +25,7 @@ internal sealed class OthersPage : Grid
     public OthersPage(string playerName, string? lastAddress, string? problem = null, KeptPlace? place = null, string? career = null)
     {
         Background = Sketch.Felt;
+        LookPage.Lay(this, PageGrounds.Online);
         var page = new StackPanel { Margin = new Thickness(12) };
         var title = PageParts.Text(career is null ? "Play with others" : "Go to a friend", 34, Palette.Paper, 4, bold: true);
         title.HorizontalAlignment = HorizontalAlignment.Center;

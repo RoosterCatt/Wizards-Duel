@@ -17,6 +17,7 @@ public sealed class UiHost
 
     private readonly IFontProvider fonts;
     private readonly DrawResources resources = new();
+    internal DrawResources Resources => resources;
     private readonly List<ITickable> tickables = new();
 
     private Element? root;
@@ -69,6 +70,12 @@ public sealed class UiHost
     {
         ArgumentNullException.ThrowIfNull(animation);
         if (!tickables.Contains(animation)) tickables.Add(animation);
+    }
+
+    /// <summary>Has something done in every frame until it says that it is done.</summary>
+    internal void Run(ITickable what)
+    {
+        if (!tickables.Contains(what)) tickables.Add(what);
     }
 
     /// <summary>Advance all timers and tweens by <paramref name="seconds"/> and tick the tooltip delay.</summary>
@@ -231,7 +238,7 @@ public sealed class UiHost
 
     private static void Draw(DrawingContext dc, Element e)
     {
-        if (e.Visibility != Visibility.Visible) return;
+        if (e.Visibility != Visibility.Visible || e.Unseen) return;
         int pushes = 0;
         if (e.RenderTransform is { } m)
         {
@@ -242,8 +249,11 @@ public sealed class UiHost
         if (e.Opacity < 1.0) { dc.PushOpacity(e.Opacity); pushes++; }
         if (e.ClipToBounds is { } clip) { dc.PushClip(clip); pushes++; }
 
+        bool before = dc.Moves;
+        dc.Moves = before || e.Moves && ArcanaDuel.Art.NewLook.On;
         e.OnRender(dc);
         foreach (var c in e.VisualChildren) Draw(dc, c);
+        dc.Moves = before;
 
         for (int i = 0; i < pushes; i++) dc.Pop();
     }

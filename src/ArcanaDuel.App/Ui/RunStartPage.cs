@@ -92,7 +92,7 @@ internal sealed class RunStartPage : Grid
         go.HorizontalAlignment = HorizontalAlignment.Left;
         body.Children.Add(go);
 
-        RunParts.Rows(this, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(NewLook.On ? OnPaper(body) : body, VerticalAlignment.Top));
+        RunParts.Rows(this, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(NewLook.On ? OnPaper(body) : body, VerticalAlignment.Top), PageGrounds.Road);
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
         Refresh();
     }

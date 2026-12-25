@@ -228,12 +228,12 @@ internal sealed class HealthBall : FrameworkElement
         return t >= 1 ? 1 : t < 0.35 ? t / 0.35 * 1.7 : 1.7 - 0.7 * (t - 0.35) / 0.65;
     }
 
-    private static void Pip(DrawingContext dc, Point at, PipMark pip, double grown)
+    private void Pip(DrawingContext dc, Point at, PipMark pip, double grown)
     {
         if (grown <= 0) return;
         dc.PushTransform(new TranslateTransform(at.X, at.Y));
         dc.PushTransform(new ScaleTransform(grown, grown));
-        PipOrb.Draw(dc, new Point(), 9.5, pip);
+        PipOrb.Draw(dc, this, new Point(), 9.5, pip);
         dc.Pop();
         dc.Pop();
     }

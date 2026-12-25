@@ -36,7 +36,8 @@ public sealed class Card
     }
 
     /// <summary>This card with that enchant on it, or null when it does not fit.</summary>
-    public Spell? With(Card enchant) => IsTreasure || IsItem || OnlyForFusing || enchant.Spell.Effects[0] is not EnchantEffect e ? null : e.On(Spell);
+    public Spell? With(Card enchant) => IsTreasure || IsItem || OnlyForFusing || enchant.Spell.Effects[0] is not EnchantEffect e || e.On(Spell) is not { } made
+        ? null : made with { EnchantSchool = enchant.Spell.SchoolId };
 
     internal void Put(Card enchant, Spell made) => (Enchant, Spell) = (enchant, made);
 
@@ -89,6 +90,9 @@ public sealed class CardPiles
         _lastId = firstId - 1 + _main.Count + _side.Count;
         _fusions = (fusions ?? Array.Empty<Spell>()).Where(s => s.Fusion is not null).ToList();
     }
+
+    /// <summary>Every different spell of the main and the side deck, by id: what there is, not the order it comes in.</summary>
+    public IReadOnlyList<Spell> DeckSpells => _main.Concat(_side).Select(c => c.Spell).DistinctBy(s => s.Id).OrderBy(s => s.Id, StringComparer.Ordinal).ToArray();
 
     public int MainCount => _main.Count;
     public int SideCount => _side.Count;

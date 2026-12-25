@@ -692,12 +692,12 @@ public class CircleViewTests
         Assert.Equal(CastShape.Settle, ShapeOf(Damaging, Array.Empty<CastHit>(), CastOutcome.Delayed));
     }
 
-    [Fact]
-    public void Every_shape_draws_something_and_each_looks_different()
+    /// <summary>One cast of each kind.</summary>
+    private static List<(string Name, Spell Spell, CastHit[] Hits, CastOutcome Outcome, int Healing)> EveryKind()
     {
         var me = new Seat(0, 0); var rival = new Seat(1, 0);
         var all = Spells.First(sp => sp.IsDamaging && sp.Mode == TargetMode.AllEnemies);
-        var cases = new List<(string Name, Spell Spell, CastHit[] Hits, CastOutcome Outcome, int Healing)>
+        return new()
         {
             ("bolt", Damaging, new[] { Hit(rival, 300) }, CastOutcome.Resolved, 0),
             ("spread", all, new[] { Hit(rival, 200), Hit(new Seat(1, 1), 200), Hit(new Seat(1, 2), 200) }, CastOutcome.Resolved, 0),
@@ -711,8 +711,166 @@ public class CircleViewTests
             ("fizzle", Damaging, Array.Empty<CastHit>(), CastOutcome.Fizzled, 0),
             ("settle", Damaging, Array.Empty<CastHit>(), CastOutcome.Delayed, 0),
         };
+    }
+
+    /// <summary>The new look: every kind is drawn anew, and no number stands on a paper chip (the twin of the App's <c>SpellLookTests</c>).</summary>
+    [Fact]
+    public void In_the_new_look_every_kind_of_cast_is_painted()
+    {
+        try
+        {
+            (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (true, true);
+            var pictures = new Dictionary<string, byte[]>();
+            foreach (var (name, spell, hits, outcome, healing) in EveryKind())
+            {
+                var (s, step) = Casting(spell, hits, outcome, healing);
+                var rest = s.Draw();
+                s.Circle.BeginCast(step);
+                foreach (double t in new[] { 0.45, 0.55, 0.7 })
+                {
+                    s.Circle.SetCastProgress(t);
+                    var img = s.Draw();
+                    Look($"cast_{name}_{t * 100:0}", img);
+                    if (t == 0.55) pictures[name] = img;
+                    if (t != 0.7 || !hits.Any(h => h.Damage > 0)) continue;
+                    Assert.True(Orange(img) > Orange(rest) + 300, $"{name}: {Orange(img)} orange against {Orange(rest)}");
+                    Assert.True(Near(img, 1280, 720, Palette.Paper, new Rect(0, 0, 1280, 720), 1) < Near(rest, 1280, 720, Palette.Paper, new Rect(0, 0, 1280, 720), 1) + 500, $"{name}: a paper chip");
+                }
+                s.Circle.ClearCast();
+                Assert.Equal(0, Diff(rest, s.Draw(), 1280, 720, tolerance: 6));
+            }
+            var names = pictures.Keys.ToArray();
+            for (int i = 0; i < names.Length; i++)
+                for (int j = i + 1; j < names.Length; j++)
+                    if (names[i] != "bolt" || names[j] != "drain") Assert.True(Diff(pictures[names[i]], pictures[names[j]], 1280, 720) > 150, $"{names[i]} and {names[j]} are the same picture");
+        }
+        finally { (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (false, false); }
+    }
+
+    /// <summary>A word is painted once and kept as one picture. Letter by letter and layer by layer, the words of a big duel took more than half of every frame.</summary>
+    [Theory]
+    [InlineData(14), InlineData(23.5), InlineData(40)]
+    public void A_word_of_the_new_look_is_one_picture_and_looks_as_its_letters_did(double size)
+    {
+        var resources = new DrawResources();
+        byte[] Draw(bool letterByLetter) => Draw2DSurface.RenderRgba(260, 90, canvas =>
+        {
+            canvas.Clear(new ColorF(.2f, .5f, .4f, 1));
+            var dc = new DrawingContext(canvas, UiFonts.Lato(), letterByLetter ? new DrawResources() : resources);
+            if (letterByLetter) dc.PushClip(new Rect(0, 0, 260, 90), .01);       // a picture can not be cut round, so under a round clip the letters are drawn one by one
+            new LookBoard(dc).Words("Ab 35%", 130, 30, size, ArcanaDuel.Art.Look.Inked.Title);
+        });
+        ArcanaDuel.Art.NewLook.On = true;       // its letters have round ends
+        byte[] one, letters;
+        try { (one, letters) = (Draw(false), Draw(true)); }
+        finally { ArcanaDuel.Art.NewLook.On = false; }
+        Assert.Equal(1, resources.TexturesCreated);
+        // The letters lay between the pixels, the picture lies on them: up to half a pixel apart, so a pixel is compared with the ones round it.
+        int far = 0;
+        for (int y = 1; y < 89; y++)
+            for (int x = 1; x < 259; x++)
+            {
+                int best = 999;
+                for (int by = -1; by <= 1; by++)
+                    for (int bx = -1; bx <= 1; bx++)
+                        best = Math.Min(best, Enumerable.Range(0, 3).Max(c => Math.Abs(one[(y * 260 + x) * 4 + c] - letters[((y + by) * 260 + x + bx) * 4 + c])));
+                if (best > 60) far++;
+            }
+        output.WriteLine($"{size}: {far} pixels are other ones");
+        Assert.InRange(far, 0, 60);
+        Assert.InRange(Diff(one, new byte[one.Length], 260, 90, tolerance: 250), 200, 260 * 90);       // there is something bright
+    }
+
+    /// <summary>What turns and grows is cut out at a few sizes only. When each size on the way was cut out anew, a spell took up to 200 ms for a frame (user 2026-12-24: 60 frames a second).</summary>
+    [Fact]
+    public void In_the_new_look_nothing_is_cut_out_anew_because_it_moves()
+    {
+        try
+        {
+            (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (true, true);
+            int signs = 0;
+            var casts = new List<(string, int)>();
+            var turning = new Scene(1280, 720).Show(FourVFour(), 4);
+            Draw2DSurface.RenderRgba(1280, 720, canvas =>
+            {
+                int Frames(int n)
+                {
+                    int before = turning.Host.Resources.TexturesCreated;
+                    for (int i = 0; i < n; i++) { turning.Circle.Tick(170); turning.Host.Render(canvas); canvas.Flush(); }
+                    return turning.Host.Resources.TexturesCreated - before;
+                }
+                Frames(40);
+                signs = Frames(40);
+            });
+            foreach (var (name, spell, hits, outcome, healing) in EveryKind())
+            {
+                var (s, step) = Casting(spell, hits, outcome, healing);
+                Draw2DSurface.RenderRgba(1280, 720, canvas =>
+                {
+                    int Cast(double from)
+                    {
+                        int before = s.Host.Resources.TexturesCreated;
+                        s.Circle.BeginCast(step);
+                        for (int i = 0; i < 50; i++) { s.Circle.SetCastProgress((i + from) / 50); s.Host.Render(canvas); canvas.Flush(); }
+                        s.Circle.ClearCast();
+                        return s.Host.Resources.TexturesCreated - before;
+                    }
+                    Cast(0);
+                    casts.Add((name, Cast(.5)));
+                });
+            }
+            output.WriteLine($"signs {signs}; {string.Join(", ", casts)}");
+            Assert.InRange(signs, 0, 10);
+            Assert.All(casts, c => Assert.InRange(c.Item2, 0, c.Item1 is "bolt" or "spread" or "drain" ? 300 : 40));       // a beam has another shape in every frame
+        }
+        finally { (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (false, false); }
+    }
+
+    [Fact]
+    public void In_the_new_look_words_over_a_wizard_are_cut_out_or_on_a_sheet()
+    {
+        try
+        {
+            (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (true, true);
+            var s = new Scene(1280, 720).Show(FourVFour(), 4);
+            var rest = s.Draw();
+            s.Circle.Float(new Seat(1, 0), "−415", "#c8452b", 34, linger: true);
+            s.Circle.Float(new Seat(0, 0), "+300", "#63d94f", 34, linger: true);
+            s.Circle.Float(new Seat(1, 1), "Cheat!", "#c8452b", 20, linger: true, lasts: 4000);
+            s.Circle.Float(new Seat(1, 2), "You brought a sword to my tea party? How very rude of you, dear guest!", "#c8452b", 18, linger: true, lasts: 4000);
+            s.Circle.Float(new Seat(0, 1), "Back to normal", Palette.Muted, 18);
+            var img = s.Draw();
+            Look("words", img);
+            Assert.True(Orange(img) > Orange(rest) + 150);
+            var boxes = s.Circle.FloatingNow.Where(f => f.Box is not null).Select(f => f.Box!.Value).ToArray();
+            Assert.Equal(2, boxes.Length);
+            Assert.All(boxes, b => Assert.True(b.X >= 0 && b.Y >= 0 && b.Right <= 1280 && b.Bottom <= 720, $"{b}"));
+            Assert.False(Overlap(boxes[0], boxes[1]));
+            s.Circle.ClearFloats();
+            Assert.Equal(0, Diff(rest, s.Draw(), 1280, 720, tolerance: 6));
+        }
+        finally { (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (false, false); }
+    }
+
+    /// <summary>How many points have the orange in the middle of a damage number.</summary>
+    private static int Orange(byte[] px)
+    {
+        int n = 0;
+        for (int i = 0; i < px.Length; i += 4) if (px[i] > 235 && px[i + 1] is > 110 and < 160 && px[i + 2] is > 25 and < 60) n++;
+        return n;
+    }
+
+    /// <summary>Saves a picture into the folder WIZARDSDUEL_LOOK names, to look at.</summary>
+    private static void Look(string name, byte[] rgba)
+    {
+        if (Environment.GetEnvironmentVariable("WIZARDSDUEL_LOOK") is { Length: > 0 } folder) ArcanaDuel.Render.Png.PngWriter.WriteFile(Path.Combine(folder, name + ".png"), rgba, 1280, 720);
+    }
+
+    [Fact]
+    public void Every_shape_draws_something_and_each_looks_different()
+    {
         var pictures = new Dictionary<string, byte[]>();
-        foreach (var (name, spell, hits, outcome, healing) in cases)
+        foreach (var (name, spell, hits, outcome, healing) in EveryKind())
         {
             var (s, step) = Casting(spell, hits, outcome, healing);
             var rest = s.Draw();

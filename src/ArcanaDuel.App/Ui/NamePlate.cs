@@ -186,7 +186,7 @@ internal sealed class NamePlate : FrameworkElement
         double edge = ours ? top + paperHeight : top;
         const double r = 8.6;
         double apart = Math.Min(17.6, (w - 4 - TextLeft - 2 * r) / Math.Max(1, who.Pips.Count - 1));
-        for (int i = 0; i < who.Pips.Count; i++) PipOrb.Draw(dc, new Point(TextLeft + r + i * apart, ours ? edge + 1.5 : edge - 0.5), r, who.Pips[i]);
+        for (int i = 0; i < who.Pips.Count; i++) PipOrb.Draw(dc, this, new Point(TextLeft + r + i * apart, ours ? edge + 1.5 : edge - 0.5), r, who.Pips[i]);
         dc.Pop();
     }
 
@@ -250,7 +250,7 @@ internal sealed class NamePlate : FrameworkElement
         {
             const double r = 6.4;
             double apart = PipGap = Math.Min(13.4, (right - x - 2 * r) / Math.Max(1, who.Pips.Count - 1));
-            for (int i = 0; i < who.Pips.Count; i++) PipOrb.Draw(dc, new Point(x + r + i * apart, mid), r, who.Pips[i]);
+            for (int i = 0; i < who.Pips.Count; i++) PipOrb.Draw(dc, this, new Point(x + r + i * apart, mid), r, who.Pips[i]);
         }
         dc.Pop();
     }

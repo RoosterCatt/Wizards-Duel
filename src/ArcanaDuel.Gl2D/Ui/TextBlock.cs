@@ -124,7 +124,16 @@ public sealed class TextBlock : Element
         if (NewLook.On && IsHeading)
         {
             var board = new LookBoard(dc, RenderBounds);
-            double size = FontSize * .76, wide = Math.Max(1, board.Wide(Text, size)), k = Math.Min(1, Math.Max(RenderBounds.Width, lines[0].Sum(p => p.Width)) / wide), left = CentreLines ? (RenderBounds.Width - wide * k) / 2 : 0;
+            double size = FontSize * .76;
+            if (lines.Count > 1)
+            {
+                var (rows, small) = PageLook.Lay(board.Wide, Text, size, Math.Max(1, RenderBounds.Width), lines.Count);
+                double from = (lines.Count - rows.Count) * lineHeight / 2;
+                for (int i = 0; i < rows.Count; i++)
+                    board.Words(rows[i], CentreLines ? RenderBounds.Width / 2 : 0, from + i * lineHeight + (lineHeight - small) / 2 - small * .04, small, PageLook.Heading(Foreground is SolidColorBrush said ? Ground.Hex(said.Color) : "#ffffff"), CentreLines ? .5 : 0);
+                return;
+            }
+            double wide = Math.Max(1, board.Wide(Text, size)), k = Math.Min(1, Math.Max(RenderBounds.Width, lines[0].Sum(p => p.Width)) / wide), left = CentreLines ? (RenderBounds.Width - wide * k) / 2 : 0;
             board.Words(Text, left, (lineHeight - size * k) / 2 - size * .04, size * k, PageLook.Heading(Foreground is SolidColorBrush f ? Ground.Hex(f.Color) : "#ffffff"), 0);
             return;
         }
@@ -149,13 +158,16 @@ public sealed class TextBlock : Element
         }
     }
 
+    /// <summary>The ink for words that are not a <see cref="TextBlock"/>: by what they lie on, as in one.</summary>
+    internal static Brush On(Element? parent, Brush brush) => NewLook.On && Ground.IsPaper(parent) ? OnPaper(brush) : brush;
+
     private static Brush OnPaper(Brush brush) => brush is SolidColorBrush { Color: { A: > 0 } c } ? GlTheme.Brush(PageLook.OnPaper(Ground.Hex(c))) : brush;
 
     /// <summary>New look: false for large bold words that are no heading.</summary>
     internal bool MayBeCut { get; set; } = true;
 
-    /// <summary>Large bold words in one line are cut out of paper in the new look.</summary>
-    private bool IsHeading => MayBeCut && FontWeight == FontWeight.Bold && FontSize >= 18 && Inlines.Count == 0 && lines.Count == 1 && Text is { Length: > 0 and < 60 } t && (FontSize >= 20 || !char.IsAsciiDigit(t[0])) && ArcanaDuel.App.Logic.Letters.CanWrite(t);
+    /// <summary>Large bold words in up to three lines are cut out of paper in the new look.</summary>
+    private bool IsHeading => MayBeCut && FontWeight == FontWeight.Bold && FontSize >= 18 && Inlines.Count == 0 && (lines.Count == 1 || lines.Count <= 3 && PageLook.IsLongHeading(Text)) && Text is { Length: > 0 and < 60 } t && (FontSize >= 20 || !char.IsAsciiDigit(t[0])) && ArcanaDuel.App.Logic.Letters.CanWrite(t);
 
     private static ColorF Solid(Brush brush)
     {

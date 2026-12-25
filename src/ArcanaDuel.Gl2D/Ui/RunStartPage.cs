@@ -88,6 +88,7 @@ internal sealed class RunStartPage : ScreenPage
         StartButton.HorizontalAlignment = HorizontalAlignment.Left;
         body.Children.Add(StartButton);
 
+        Background = LookPage.Of(PageGrounds.Road);
         RunParts.Rows(Body, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(NewLook.On ? OnPaper(body) : body, VerticalAlignment.Top));
         Refresh();
     }

@@ -45,4 +45,35 @@ public class PictureStoreTests : IDisposable
         Assert.True(ready.Wait(TimeSpan.FromSeconds(20)));
         Assert.Null(store.Take(Key("no.such-thing")));
     }
+
+    [Fact]
+    public void What_the_screen_wants_comes_before_what_is_only_asked_for_and_can_be_waited_for()
+    {
+        int made = 0, told = 0;
+        var store = new PictureStore<Picture>(ArtBook.Game, p => { Interlocked.Increment(ref made); return p; }, 1L << 30);
+        var cards = ArtBook.Game.OldNames.Where(n => n.StartsWith("fire.", StringComparison.Ordinal)).Take(80).ToArray();
+        foreach (string name in cards.Skip(5)) store.Ask(Key(name, 4));
+        Assert.False(store.IsWanted);
+        foreach (string name in cards.Take(5)) Assert.Null(store.Take(Key(name, 1), _ => Interlocked.Increment(ref told)));
+        Assert.True(store.IsWanted);
+        Assert.True(store.WaitForWanted(TimeSpan.FromSeconds(20)));
+        Assert.True(made < cards.Length, "it waited for what nobody looks at");
+        Assert.Equal(5, told);
+        foreach (string name in cards.Take(5)) Assert.NotNull(store.Take(Key(name, 1)));
+        Assert.NotNull(store.Take(Key(cards[^1], 4)) ?? (store.WaitForWanted(TimeSpan.FromSeconds(20)) ? store.Take(Key(cards[^1], 4)) : null));     // asked for first, wanted later
+    }
+
+    [Fact]
+    public void A_picture_that_cannot_be_painted_is_not_waited_for_and_says_so_once()
+    {
+        var said = new List<string>();
+        var store = new PictureStore<Picture>(ArtBook.Game, p => p, 1 << 26) { Failed = (name, _) => { lock (said) said.Add(name); } };
+        Assert.Null(store.Take(Key("no.such-thing")));
+        Assert.True(store.WaitForWanted(TimeSpan.FromSeconds(20)));
+        Assert.Null(store.Take(Key("no.such-thing", 2)));
+        Assert.False(store.IsWanted);
+        Assert.True(store.CannotPaint("no.such-thing"));
+        Assert.False(store.CannotPaint("fire.meteor-delivery"));
+        Assert.Equal(new[] { "no.such-thing" }, said);
+    }
 }

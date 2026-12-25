@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -46,6 +48,7 @@ internal sealed class BossPage : Grid
         foreach (var h in last.Helpers ?? Array.Empty<ComputerPick>())
             if (h.Seat.Team == 0 && h.Seat.Position is >= 1 and < BossFights.Wizards) _helpers[h.Seat] = h;
         Background = Sketch.Felt;
+        LookPage.Lay(this, PageGrounds.Bosses);
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -59,11 +62,21 @@ internal sealed class BossPage : Grid
         Children.Add(head);
 
         var body = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 1180, Margin = new Thickness(14, 0, 14, 16) };
+        // In the new look the page stands in a place, so the words lie on sheets; in the old one they are on the felt.
+        StackPanel On()
+        {
+            if (!NewLook.On) return body;
+            var on = new StackPanel();
+            body.Children.Add(new StickerBorder { Child = on, Background = Theme.Brush(PaperLook.Paper), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 10, 16, 10), Margin = new Thickness(0, 0, 0, 10) });
+            return on;
+        }
+
+        var sheet = On();
         var about = PageParts.Text("You and three computer helpers, all at level 150, against eight bosses in two teams of four. The teams take turns: "
             + "the first team casts in odd rounds, the second in even ones, and pips come every other round. A spell on all enemies hits only the "
             + "team of the boss you click.", 16, Palette.Paper, bottom: 10);
         about.TextWrapping = TextWrapping.Wrap;
-        body.Children.Add(about);
+        sheet.Children.Add(about);
 
         // Standard or challenge.
         var modes = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
@@ -80,13 +93,14 @@ internal sealed class BossPage : Grid
             _modePicks.Add((mode, pick));
             modes.Children.Add(pick);
         }
-        body.Children.Add(modes);
+        sheet.Children.Add(modes);
         _modeWords.TextWrapping = TextWrapping.Wrap;
-        _modeWords.Margin = new Thickness(0, 0, 0, 12);
-        body.Children.Add(_modeWords);
+        _modeWords.Margin = new Thickness(0, 0, 0, NewLook.On ? 0 : 12);
+        sheet.Children.Add(_modeWords);
 
         // The player's school and deck.
-        body.Children.Add(PageParts.Text("Your school", 19, Sketch.Letters, bottom: 4, bold: true));
+        sheet = On();
+        sheet.Children.Add(PageParts.Text("Your school", 19, Sketch.Letters, bottom: 4, bold: true));
         var schoolRow = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (string school in Palette.SchoolOrder)
         {
@@ -107,11 +121,12 @@ internal sealed class BossPage : Grid
         _fight.Click += (_, _) => Started?.Invoke(Choices());
         AutomationProperties.SetAutomationId(_fight, "BossFight");
         schoolRow.Children.Add(_fight);
-        body.Children.Add(schoolRow);
+        sheet.Children.Add(schoolRow);
 
         // The helpers: the ring with your four, the eight bosses across it, and the panel of the helper that was clicked.
-        body.Children.Add(PageParts.Text("Your helpers", 19, Sketch.Letters, bottom: 2, bold: true).With(t => t.Margin = new Thickness(0, 14, 0, 2)));
-        body.Children.Add(PageParts.Text("Click a helper in the ring to set its school and deck. Random picks a school, and a deck, when the fight starts.", 14, bottom: 6));
+        sheet = On();
+        sheet.Children.Add(PageParts.Text("Your helpers", 19, Sketch.Letters, bottom: 2, bold: true).With(t => t.Margin = new Thickness(0, NewLook.On ? 0 : 14, 0, 2)));
+        sheet.Children.Add(PageParts.Text("Click a helper in the ring to set its school and deck. Random picks a school, and a deck, when the fight starts.", 14, bottom: 6));
         var stage = new Grid { ClipToBounds = true };
         stage.ColumnDefinitions.Add(new ColumnDefinition());
         stage.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -130,7 +145,8 @@ internal sealed class BossPage : Grid
         body.Children.Add(stage);
 
         // The eight, as they stand.
-        body.Children.Add(PageParts.Text("The bosses", 19, Sketch.Letters, bottom: 2, bold: true).With(t => t.Margin = new Thickness(0, 14, 0, 2)));
+        sheet = On();
+        sheet.Children.Add(PageParts.Text("The bosses", 19, Sketch.Letters, bottom: 2, bold: true).With(t => t.Margin = new Thickness(0, NewLook.On ? 0 : 14, 0, 2)));
         var teams = new StackPanel { Orientation = Orientation.Horizontal };
         for (int team = 0; team < 2; team++)
         {
@@ -142,7 +158,7 @@ internal sealed class BossPage : Grid
             column.Children.Add(row);
             teams.Children.Add(column);
         }
-        body.Children.Add(teams);
+        sheet.Children.Add(teams);
 
         var scroll = PageParts.Scroll(body, VerticalAlignment.Top);
         SetRow(scroll, 1);

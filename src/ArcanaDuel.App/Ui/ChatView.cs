@@ -58,7 +58,12 @@ internal sealed class ChatView : DockPanel
         var write = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
         DockPanel.SetDock(_send, Dock.Right);
         write.Children.Add(_send);
-        write.Children.Add(_box);
+        if (NewLook.On)      // a strip of paper to write on, as every other box to type in
+        {
+            (_box.Background, _box.BorderThickness) = (Brushes.Transparent, new Thickness(0));
+            write.Children.Add(new Border { Background = Sketch.Sheet, CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 2, 4, 3), Child = _box });
+        }
+        else write.Children.Add(_box);
         var bottom = new StackPanel();
         _note.TextWrapping = TextWrapping.Wrap;
         _note.Margin = new Thickness(0, 4, 0, 0);

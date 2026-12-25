@@ -191,6 +191,9 @@ public sealed record Spell
     /// <summary>The enchant on this card. Null = none.</summary>
     public EnchantEffect? Enchant { get; init; }
 
+    /// <summary>The school of the enchant card that is on it, for the screens. Null without one.</summary>
+    public string? EnchantSchool { get; init; }
+
     /// <summary>This card is put on another one and never cast.</summary>
     public bool IsEnchant => Effects[0] is EnchantEffect;
 

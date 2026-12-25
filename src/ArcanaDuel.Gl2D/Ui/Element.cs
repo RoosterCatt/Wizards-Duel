@@ -163,6 +163,12 @@ public class Element
     /// <summary>Draw the element's own visuals (background, border, text). Children are drawn by the host walk after this. Default: nothing.</summary>
     public virtual void OnRender(DrawingContext dc) { }
 
+    /// <summary>It and its children change their size all the time (new look): see <see cref="DrawingContext.Moves"/>.</summary>
+    public virtual bool Moves => false;
+
+    /// <summary>It is there and laid out, but outside of what can be seen: it is not drawn.</summary>
+    internal virtual bool Unseen => false;
+
     /// <summary>A rectangle (absolute) the host clips this element and its children to while drawing; null for no clip. A <see cref="ScrollViewer"/> uses it.</summary>
     public virtual Rect? ClipToBounds => null;
 

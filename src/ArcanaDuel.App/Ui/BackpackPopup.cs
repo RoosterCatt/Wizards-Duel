@@ -74,7 +74,7 @@ internal sealed class BackpackPopup : Grid
     {
         (_run, _speed, _tab, _addWon, _keepCopy, _equipGear, _party) = (run, speed, first, addWonToDeck, keepRunSaveCopies, equipNewGear, party);
         _pack = pack ?? SampleContent.StarterPack;
-        Background = Theme.Brush("#cc0d2527");
+        Background = NewLook.On ? LookPage.Desk(PageGrounds.Backpack.Desk) : Theme.Brush("#cc0d2527");
         MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == this) { Closed?.Invoke(); e.Handled = true; } };
         AutomationProperties.SetAutomationId(this, "Backpack_Popup");
 

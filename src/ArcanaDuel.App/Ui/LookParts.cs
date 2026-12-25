@@ -67,7 +67,8 @@ internal class Words : System.Windows.Controls.TextBlock, IOnGround
     private void Recut()
     {
         if (!NewLook.On || !IsInitialized && ActualWidth <= 0) return;
-        bool heading = IsHeading && ActualHeight > 0 && ActualHeight < FontSize * 1.9;      // one line
+        int lines = (int)Math.Max(1, Math.Round(ActualHeight / (FontSize * 1.25)));
+        bool heading = IsHeading && ActualHeight > 0 && (lines == 1 || lines <= 3 && PageLook.IsLongHeading(Text));
         if (heading)
         {
             double size = FontSize * .76, high = ActualHeight;
@@ -75,12 +76,18 @@ internal class Words : System.Windows.Controls.TextBlock, IOnGround
             using (var dc = picture.Open())
             {
                 var board = new LookBoard(dc, this);
-                double wide = board.Wide(Text, size), edge = Math.Min(4, size * .2), k = Math.Min(1, (ActualWidth - edge) / Math.Max(1, wide));      // the pale edge of the letters needs room: nothing is drawn outside a TextBlock
+                double edge = Math.Min(4, size * .2);       // the pale edge of the letters needs room: nothing is drawn outside a TextBlock
+                double k = 1, line = high / lines;
+                IReadOnlyList<string> rows = new[] { Text };
+                if (lines == 1) k = Math.Min(1, (ActualWidth - edge) / Math.Max(1, board.Wide(Text, size)));
+                else (rows, size) = PageLook.Lay(board.Wide, Text, size, Math.Max(1, ActualWidth - 2 * edge), lines);
                 dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, high));
                 dc.PushClip(new RectangleGeometry(new Rect(-3, 0, ActualWidth + 6, high)));
                 double at = TextAlignment switch { TextAlignment.Center => ActualWidth / 2, TextAlignment.Right => ActualWidth - edge, _ => edge };
-                board.Words(Text, at, (high - size * k) / 2 - size * .04, size * k, PageLook.Heading((_said as SolidColorBrush)?.Color.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "#ffffff"),
-                    TextAlignment switch { TextAlignment.Center => .5, TextAlignment.Right => 1, _ => 0 });
+                double top = (high - line * rows.Count) / 2;
+                for (int i = 0; i < rows.Count; i++)
+                    board.Words(rows[i], at, top + i * line + (line - size * k) / 2 - size * .04, size * k, PageLook.Heading((_said as SolidColorBrush)?.Color.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "#ffffff"),
+                        TextAlignment switch { TextAlignment.Center => .5, TextAlignment.Right => 1, _ => 0 });
                 dc.Pop();
             }
             picture.Freeze();
@@ -182,19 +189,54 @@ internal static class LookPage
         }
     }
 
+    /// <summary>The desk in a colour, painted once: it fills a page whatever its size.</summary>
+    public static Brush Desk(string colour)
+    {
+        if (colour == PageLook.Desk) return Sketch.Felt;
+        lock (Pictures)
+        {
+            if (Pictures.TryGetValue(colour, out var kept)) return kept;
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen()) PageLook.DeskOf(new LookBoard(dc, null), 1920, 1080, colour);
+            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32);
+            picture.Render(visual);
+            var brush = new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+            brush.Freeze();
+            if (Pictures.Count >= 3) Pictures.Clear();
+            return Pictures[colour] = brush;
+        }
+    }
+
+    /// <summary>What a page stands on; it can be called again when the page becomes another one. The old look keeps its felt.</summary>
+    public static void Lay(System.Windows.Controls.Grid page, PageGround ground, double header = PageGrounds.Head)
+    {
+        if (!NewLook.On) return;
+        if (page.Children.OfType<System.Windows.Shapes.Rectangle>().FirstOrDefault(r => ReferenceEquals(r.Tag, Dark)) is { } old) page.Children.Remove(old);
+        if (ground.Place is not { } place) { page.Background = Desk(ground.Desk); return; }
+        page.Background = Picture(place);
+        page.Children.Insert(0, HeaderDark(header));
+    }
+
+    private static readonly object Dark = new();
+
     /// <summary>A page that stands in a place: the picture, darker at the top where the words of its header lie.</summary>
     public static void StandIn(System.Windows.Controls.Grid page, Place place, double header)
     {
         if (!NewLook.On) return;
         page.Background = Picture(place);
+        page.Children.Add(HeaderDark(header));
+    }
+
+    private static System.Windows.Shapes.Rectangle HeaderDark(double header)
+    {
         var dark = new System.Windows.Shapes.Rectangle
         {
-            Height = header, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false,
+            Tag = Dark, Height = header, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false,
             Fill = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(0xd0, 0x1c, 0x12, 0x30), 0), new(Color.FromArgb(0xb0, 0x1c, 0x12, 0x30), .7), new(Color.FromArgb(0, 0x1c, 0x12, 0x30), 1) }, 90),
         };
         System.Windows.Controls.Grid.SetRowSpan(dark, 9);
         System.Windows.Controls.Grid.SetColumnSpan(dark, 9);
-        page.Children.Add(dark);
+        return dark;
     }
 
     /// <summary>In the new look the part on a sheet of paper that is there as long as the part is; in the old look the part itself.</summary>

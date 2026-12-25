@@ -26,7 +26,7 @@ internal sealed class DuelScreen : Grid
     private readonly HealthBall _ball = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(BallLeft, 0, 0, 0) };
     private const double BallLeft = 14, BallGap = 10;
     private readonly StepAnimator _anim = new();
-    private readonly DispatcherTimer _timer;
+    private readonly FrameClock _timer = new();
 
     private readonly TextBlock _roundText = Theme.Label("", NewLook.On ? 22 : 16, Theme.Heading, Palette.Paper, bold: true);
     private readonly TextBlock _turnText = Theme.Label("", 15, Theme.Heading, Palette.Gold, bold: true);
@@ -131,8 +131,7 @@ internal sealed class DuelScreen : Grid
         _hand = new HandBar(_pass, _treasure, _flee);
         Background = Theme.Felt;
         Build();
-        _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
-        _timer.Tick += (_, _) => Pump();
+        _timer.Tick += Pump;
         Focusable = true;
         PreviewKeyDown += OnKey;
         PreviewMouseLeftButtonDown += OnAnyClick;
@@ -217,6 +216,7 @@ internal sealed class DuelScreen : Grid
         _pause.Visibility = session.CanPause ? Visibility.Visible : Visibility.Collapsed;
         RenderState(session.View, Array.Empty<Seat>());
         OnResize();         // only now there are cards to make room for
+        Doodles.Ask(session.SpellsInDuel);
         _lastTick = DateTime.UtcNow;
         _timer.Start();
         Focus();

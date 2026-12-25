@@ -7,6 +7,9 @@ public interface IBoard
     /// <param name="scale">How large one unit of the drawing is.</param>
     bool Piece(string name, string colour, double x, double y, double scale = 1, in Placed how = default);
 
+    /// <summary>Has a piece painted that is needed soon at <paramref name="scale"/>.</summary>
+    void Ask(string name, string colour, double scale) { }
+
     /// <summary>How wide words in our own capitals are, <paramref name="size"/> high.</summary>
     double Wide(string text, double size);
 
@@ -51,10 +54,12 @@ public interface IWideBoard : IBoard
 /// <param name="Turn">Degrees.</param>
 /// <param name="Wear">The gear a wizard's figure has on, as in <see cref="PictureKey.Wear"/>.</param>
 /// <param name="Taller">0 = as it is; else its height against its width.</param>
-public readonly record struct Placed(bool Dim = false, double Lighter = 0, double Turn = 0, double Taller = 0, bool Flip = false, string Wear = "");
+/// <param name="Grows">How many times larger it will still get: it is painted for that size once, and not again at every step. 0 = it stays as it is.</param>
+public readonly record struct Placed(bool Dim = false, double Lighter = 0, double Turn = 0, double Taller = 0, bool Flip = false, string Wear = "", double Grows = 0);
 
 /// <summary>The colours of words: one colour or a run from top to bottom, the dark edge and, on boards and titles, the paper edge round that.</summary>
-public readonly record struct Inked(string Top, string? Middle = null, string? Bottom = null, string Edge = "#2a0f08", string? Halo = null)
+/// <param name="Rim">How wide the paper edge is, 1 = as on a title.</param>
+public readonly record struct Inked(string Top, string? Middle = null, string? Bottom = null, string Edge = "#2a0f08", string? Halo = null, double Rim = 1)
 {
     /// <summary>The yellow of the numbers and headings.</summary>
     public static readonly Inked Gold = new("#fff48a", "#ffd021", "#ff9d1c");

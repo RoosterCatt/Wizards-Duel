@@ -14,8 +14,7 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IWideBoar
 
     public bool Piece(string name, string colour, double x, double y, double scale = 1, in Placed how = default)
     {
-        double pixels = Math.Clamp(Math.Pow(2, Math.Ceiling(Math.Log2(scale * Dense) * 2 - .05) / 2), .5, 8);
-        var made = Doodles.Piece(new PictureKey(name, false, ArtColours.Fresh(colour), pixels, how.Dim, how.Wear ?? ""), owner is null ? null : owner.InvalidateVisual);
+        var made = Doodles.Piece(new PictureKey(name, false, ArtColours.Fresh(colour), Pixels(how.Grows > 0 ? scale * how.Grows : scale), how.Dim, how.Wear ?? ""), owner is null ? null : owner.InvalidateVisual);
         if (made is null) return false;
         var m = Matrix.Identity;
         m.Scale(how.Flip ? -scale : scale, how.Taller > 0 ? scale * how.Taller : scale);
@@ -28,6 +27,10 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IWideBoar
         dc.Pop();
         return true;
     }
+
+    private static double Pixels(double scale) => Math.Clamp(Math.Pow(2, Math.Ceiling(Math.Log2(scale * Dense) * 2 - .05) / 2), .5, 8);
+
+    public void Ask(string name, string colour, double scale) => Doodles.Ask(new PictureKey(name, false, ArtColours.Fresh(colour), Pixels(scale)));
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Picture, System.Windows.Media.Imaging.BitmapSource> Photos = new();
 
@@ -75,6 +78,33 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IWideBoar
         return Known[(text, Cut)] = new Lettering(text, Cut);
     }
 
+    /// <summary>What is drawn never stands still: its words are pictures, painted once and then only moved. Cutting them out again in every frame costs more than all the rest.</summary>
+    public bool Moves { get; init; }
+
+    [ThreadStatic] private static Dictionary<(string, Inked, double), ImageSource>? _ready;
+
+    /// <summary>The room round the letters for their edges, for letters <see cref="Cut"/> high.</summary>
+    private const double Room = 10;
+
+    private static ImageSource Ready(string text, in Inked ink, double pixels)
+    {
+        var kept = _ready ??= new();
+        if (kept.TryGetValue((text, ink, pixels), out var made)) return made;
+        if (kept.Count > 600) kept.Clear();
+        double k = pixels / Cut;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(k, k));
+            new LookBoard(dc, null).Words(text, Room, Room, Cut, ink, 0);
+            dc.Pop();
+        }
+        var picture = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling((Of(text).Width + 2 * Room) * k), (int)Math.Ceiling((Cut + 2 * Room) * k), 96, 96, PixelFormats.Pbgra32);
+        picture.Render(visual);
+        picture.Freeze();
+        return kept[(text, ink, pixels)] = picture;
+    }
+
     public double Wide(string text, double size) => Of(text).Width * size / Cut;
 
     public void Words(string text, double x, double y, double size, in Inked ink, double align = 0.5)
@@ -82,8 +112,16 @@ internal sealed class LookBoard(DrawingContext dc, UIElement? owner) : IWideBoar
         if (string.IsNullOrEmpty(text) || size <= 0) return;
         var all = Of(text);
         double k = size / Cut;
+        if (Moves)
+        {
+            double pixels = Math.Pow(2, Math.Ceiling(Math.Log2(size * Dense) * 2) / 2);
+            var picture = Ready(text, ink, pixels);
+            double small = size / pixels;
+            dc.DrawImage(picture, new Rect(x - all.Width * k * align - Room * k, y - Room * k, picture.Width * small, picture.Height * small));
+            return;
+        }
         dc.PushTransform(new MatrixTransform(k, 0, 0, k, x - all.Width * k * align, y));
-        if (ink.Halo is { } halo) all.Draw(dc, 0, .2, Theme.Brush(halo), DoodlePart.RoundPen(halo, 6.4 * Cut / 10));
+        if (ink.Halo is { } halo) all.Draw(dc, 0, .2, Theme.Brush(halo), DoodlePart.RoundPen(halo, 6.4 * ink.Rim * Cut / 10));
         all.Draw(dc, .7, 1.5, Theme.Brush(ink.Edge), DoodlePart.RoundPen(ink.Edge, 1.2 * Cut / 10));
         all.Draw(dc, 0, 0, Fill(ink), DoodlePart.RoundPen(ink.Edge, 1.5 * Cut / 10));
         dc.Pop();

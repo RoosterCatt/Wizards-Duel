@@ -85,14 +85,80 @@ internal static class Doodles
     public static Drawing For(string spellId, string schoolColour, bool dim = false, bool wild = false) =>
         (NewLook.On || !Has(spellId)) && ArtBook.Game.Has(spellId) ? Painted(new PictureKey(spellId, wild, ArtColours.Fresh(schoolColour), PaintedScale, dim), () => Old(spellId, schoolColour, dim)) : Old(spellId, schoolColour, dim);
 
+    /// <summary>Has the picture of a spell painted that is needed soon.</summary>
+    public static void Ask(string spellId, string schoolColour)
+    {
+        if (HasFigure(spellId)) Store.Ask(new PictureKey(spellId, false, ArtColours.Fresh(schoolColour), PaintedScale));
+    }
+
+    /// <summary>Has the cards of a duel painted beside it, so none of them stops it when it comes.</summary>
+    public static void Ask(IEnumerable<Core.Spell> spells)
+    {
+        foreach (var spell in spells) Ask(spell.PictureKey, Palette.SchoolColour(spell.SchoolId));
+    }
+
+    /// <summary>Test seams: whether the card's picture is there, and whether the page has pictures that are not.</summary>
+    internal static bool IsPainted(string spellId, string schoolColour) => !HasFigure(spellId) || Store.Has(new PictureKey(spellId, false, ArtColours.Fresh(schoolColour), PaintedScale));
+    internal static bool IsMissing => Store.IsWanted;
+
+    /// <summary>Has a piece made by code painted that is needed soon.</summary>
+    public static void Ask(PictureKey key) => Store.Ask(key);
+
     /// <summary>Whether a figure has a picture in the new look, and the new look is on.</summary>
     public static bool HasFigure(string name) => NewLook.On && ArtBook.Game.Has(name);
 
-    /// <summary>A figure of the new look with its feet where its drawing puts them, never made smaller. Null while it is painted: <paramref name="ready"/> is then called on this thread.</summary>
-    public static Drawing? Figure(string name, string schoolColour, string wear, Action? ready)
+    /// <summary>A drawing that could not be painted: the old one stands in for it.</summary>
+    public static bool CannotPaint(string name) => Store.CannotPaint(name);
+
+    /// <summary>Has a figure painted that is needed soon.</summary>
+    public static void AskFigure(string name, string schoolColour, string wear)
     {
-        var here = Dispatcher.CurrentDispatcher;
-        if (Store.Take(new PictureKey(name, false, ArtColours.Fresh(schoolColour), PaintedScale, Wear: wear), ready is null ? null : _ => here.BeginInvoke(ready)) is not { } made) return null;
+        if (HasFigure(name)) Store.Ask(new PictureKey(name, false, ArtColours.Fresh(schoolColour), PaintedScale, Wear: wear));
+    }
+
+    /// <summary>What to do on this thread when a picture is painted. One list for each thread, so <see cref="Settle"/> can do it before the frame and not after.</summary>
+    private sealed class Mail(Dispatcher here)
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _todo = new();
+
+        public void Add(Action what)
+        {
+            _todo.Enqueue(what);
+            here.BeginInvoke(Do);
+        }
+
+        public void Do() { while (_todo.TryDequeue(out var what)) what(); }
+    }
+
+    [ThreadStatic] private static Mail? _mail;
+
+    private static Action<ImageDrawing> Told(Action<ImageDrawing> what)
+    {
+        var mail = _mail ??= new Mail(Dispatcher.CurrentDispatcher);
+        return made => mail.Add(() => what(made));
+    }
+
+    /// <summary>The longest a frame waits for its pictures; on a slow computer the rest comes in later.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
+
+    /// <summary>A page that moves is on the screen (<see cref="FrameClock"/>): it goes on without what is not painted yet, that comes in one or two frames later.</summary>
+    [ThreadStatic] internal static bool Moving;
+
+    /// <summary>From now on this window shows no frame before everything on it is painted: when its layout is done and pictures are missing it waits for them, and what they belong to is drawn again
+    /// in the same go.</summary>
+    public static void PaintBeforeShowing(UIElement window) => window.LayoutUpdated += (_, _) => Settle();
+
+    private static void Settle()
+    {
+        if (!NewLook.On || Moving || !Store.IsWanted) return;
+        using (Dispatcher.CurrentDispatcher.DisableProcessing()) Store.WaitForWanted(Patience);      // nothing else may start on this thread meanwhile
+        _mail?.Do();
+    }
+
+    /// <summary>A figure of the new look with its feet where its drawing puts them, never made smaller. Null while it is painted: <paramref name="ready"/> is then called on this thread.</summary>
+    public static Drawing? Figure(string name, string schoolColour, string wear, Action ready)
+    {
+        if (Store.Take(new PictureKey(name, false, ArtColours.Fresh(schoolColour), PaintedScale, Wear: wear), Told(_ => ready())) is not { } made) return null;
         var group = new DrawingGroup();
         RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.HighQuality);
         group.Children.Add(made);
@@ -103,8 +169,7 @@ internal static class Doodles
     /// <summary>A drawing or a piece made by code, with its own 0 0 at 0 0. Null while it is painted: <paramref name="ready"/> is then called on this thread.</summary>
     public static Drawing? Piece(PictureKey key, Action? ready)
     {
-        var here = Dispatcher.CurrentDispatcher;
-        if (Store.Take(key, ready is null ? null : _ => here.BeginInvoke(ready)) is not { } made) return null;
+        if (Store.Take(key, ready is null ? null : Told(_ => ready())) is not { } made) return null;
         return Smooth.GetValue(made, m =>
         {
             var group = new DrawingGroup();
@@ -120,8 +185,8 @@ internal static class Doodles
     /// <summary>Pixels for one unit of the frame: enough for a card shown large.</summary>
     private const double PaintedScale = 4;
 
-    /// <summary>The painted pictures of the new look, up to about two hundred cards.</summary>
-    private static readonly PictureStore<ImageDrawing> Store = new(ArtBook.Game, Bitmap, 144L << 20);
+    /// <summary>The painted pictures of the new look, up to about three hundred cards.</summary>
+    private static readonly PictureStore<ImageDrawing> Store = new(ArtBook.Game, Bitmap, 256L << 20) { Failed = (name, ex) => AppPaths.LogError($"painting {name}", ex) };
 
     private static ImageDrawing Bitmap(Picture p)
     {
@@ -133,25 +198,35 @@ internal static class Doodles
         return drawing;
     }
 
-    /// <summary>The painted picture. While it is painted the old one stands there, and the same drawing changes by itself when it is ready.</summary>
+    /// <summary>The painted picture. While it is painted the drawing is empty, and it fills itself in when it is ready. The old one is only for a drawing that can not be painted.</summary>
     private static Drawing Painted(PictureKey key, Func<Drawing> old)
     {
+        if (Store.CannotPaint(key.Name)) return old();
         var group = new DrawingGroup();
         RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.HighQuality);
-        var here = Dispatcher.CurrentDispatcher;
-        if (Store.Take(key, made => here.BeginInvoke(() => Fill(group, made))) is { } done)
+        if (Store.Take(key, Told(made => Fill(group, made))) is { } done)
         {
             Fill(group, done);
             group.Freeze();
         }
-        else group.Children.Add(old());
+        else group.Children.Add(Frame);
         return group;
+    }
+
+    /// <summary>Nothing, as large as the frame: it keeps the size of a picture.</summary>
+    private static readonly Drawing Frame = Empty();
+
+    private static Drawing Empty()
+    {
+        var nothing = new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, FrameWidth, FrameHeight)));
+        nothing.Freeze();
+        return nothing;
     }
 
     private static void Fill(DrawingGroup group, ImageDrawing made)
     {
         var all = new DrawingCollection();
-        all.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, FrameWidth, FrameHeight))));   // keeps the frame's size
+        all.Add(Frame);
         var b = Rect.Union(made.Rect, new Rect(0, 0, FrameWidth, FrameHeight));
         double k = Math.Min(1, Math.Min(FrameWidth / b.Width, FrameHeight / b.Height));
         if (k < 1) group.Transform = new MatrixTransform(k, 0, 0, k, (FrameWidth - k * b.Width) / 2 - k * b.X, (FrameHeight - k * b.Height) / 2 - k * b.Y);
@@ -243,8 +318,7 @@ internal static class Doodles
             var (entry, colour, scale) = CardLook.SignOf(name);
             var painted = new DrawingGroup { Transform = new ScaleTransform(scale, scale) };
             RenderOptions.SetBitmapScalingMode(painted, BitmapScalingMode.HighQuality);
-            var here = Dispatcher.CurrentDispatcher;
-            if (Store.Take(new PictureKey(entry, false, colour, 2.8, dim), made => here.BeginInvoke(() => painted.Children.Add(made))) is { } ready) painted.Children.Add(ready);
+            if (Store.Take(new PictureKey(entry, false, colour, 2.8, dim), Told(painted.Children.Add)) is { } ready) painted.Children.Add(ready);
             return _painted[(name, dim)] = painted;
         }
         if (Signs.TryGetValue((name, dim), out var done)) return done;

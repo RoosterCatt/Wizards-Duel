@@ -32,9 +32,10 @@ internal static class RunParts
     }
 
     /// <summary>The page's rows: the head, then the rest.</summary>
-    public static void Rows(Grid page, UIElement head, UIElement body)
+    public static void Rows(Grid page, UIElement head, UIElement body, PageGround? ground = null)
     {
         page.Background = Sketch.Felt;
+        if (ground is { } on) LookPage.Lay(page, on);
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         page.Children.Add(head);
@@ -287,6 +288,22 @@ internal static class RunParts
         return both;
     }
 
+    /// <summary>A bar of the new look: ink all round, and as much of the colour as there is.</summary>
+    public static Grid LookBar(double width, double height, double share, string colour)
+    {
+        var bar = new Grid { Width = width, Height = height, Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left };
+        bar.Children.Add(new InkBar(share, colour));
+        return bar;
+    }
+
+    internal sealed class InkBar(double share, string colour) : FrameworkElement
+    {
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (ActualWidth > 4 && ActualHeight > 2) ArcanaDuel.Art.Look.PaperLook.Bar(new LookBoard(dc, this), 0, 0, ActualWidth, ActualHeight, share, colour);
+        }
+    }
+
     /// <summary>The wizard's standing as a block: level, a health bar, health, mana (<see cref="RunWords"/>) and gold.</summary>
     public static StackPanel Wizard(Run run, double width, string mana, ActionButton? potion = null)
     {
@@ -301,7 +318,13 @@ internal static class RunParts
             Background = Theme.Brush("#5fae5a"), CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(1.5),
             Width = Math.Max(0, (width - 3) * Math.Clamp(max <= 0 ? 0 : (double)run.Health / max, 0, 1)),
         });
-        stack.Children.Add(bar);
+        if (NewLook.On)
+        {
+            bar = LookBar(width, 14, max <= 0 ? 0 : (double)run.Health / max, PageGrounds.Health);
+            if (PageGrounds.Share(mana) is { } left) stack.Children.Add(LookBar(width, 14, left, PageGrounds.Mana));
+            stack.Children.Insert(2, bar);
+        }
+        else stack.Children.Add(bar);
         var lines = new StackPanel();
         lines.Children.Add(PageParts.Text($"Health {run.Health} of {max}", 19, Palette.Paper, 2));
         if (mana.Length > 0) lines.Children.Add(PageParts.Text(mana, 19, Palette.Paper, 2));
@@ -459,7 +482,7 @@ internal static class RunParts
         System.Windows.Automation.AutomationProperties.SetAutomationId(box, "EquipGear");
         box.Checked += (_, _) => changed(true);
         box.Unchecked += (_, _) => changed(false);
-        return box;
+        return Sketch.Ticked(box);
     }
 
     /// <summary>"Level 12, health 500 of 600, mana 80 of 120, 40 gold".</summary>

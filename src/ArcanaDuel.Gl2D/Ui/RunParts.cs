@@ -265,7 +265,8 @@ internal static class RunParts
             Height = 14, Background = GlTheme.Brush("#5fae5a"), CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(1.5),
             Width = Math.Max(0, (width - 3) * Math.Clamp(max <= 0 ? 0 : (double)run.Health / max, 0, 1)),
         });
-        stack.Children.Add(bar);
+        stack.Children.Add(NewLook.On ? new LookBar(max <= 0 ? 0 : (double)run.Health / max, PageGrounds.Health) { Width = width, Height = 14, Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left } : bar);
+        if (NewLook.On && PageGrounds.Share(mana) is { } left) stack.Children.Add(new LookBar(left, PageGrounds.Mana) { Width = width, Height = 14, Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left });
         var lines = new StackPanel();
         lines.Children.Add(PageParts.Text($"Health {run.Health} of {max}", 19, Palette.Paper, 2));
         if (mana.Length > 0) lines.Children.Add(PageParts.Text(mana, 19, Palette.Paper, 2));

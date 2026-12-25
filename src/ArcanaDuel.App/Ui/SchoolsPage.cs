@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -115,8 +116,8 @@ internal sealed class SchoolsPage : Grid
 
         return new Border
         {
-            Width = 370, Margin = new Thickness(8), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(14),
-            Background = Theme.Blend(colour, Palette.FeltDeep, 0.2), BorderBrush = Theme.Brush(colour), BorderThickness = new Thickness(1.6),
+            Exact = NewLook.On, Width = 370, Margin = new Thickness(8), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(14),
+            Background = NewLook.On ? Theme.Brush(PageLook.Tile(colour, false)) : Theme.Blend(colour, Palette.FeltDeep, 0.2), BorderBrush = Theme.Brush(colour), BorderThickness = new Thickness(1.6),
             Child = all,
         };
     }
@@ -135,6 +136,12 @@ internal sealed class SchoolsPage : Grid
         both.Children.Add(track);
         both.Children.Add(fill);
         both.SizeChanged += (_, e) => fill.Width = Math.Max(0, e.NewSize.Width * Math.Clamp(part, 0, 1));
+        if (NewLook.On)
+        {
+            both.Children.Clear();
+            both.Height = 14;
+            both.Children.Add(new RunParts.InkBar(part, colour));
+        }
         SetColumn(both, 1);
         row.Children.Add(both);
         var number = PageParts.Text(value, 15, Palette.Paper, bold: true);

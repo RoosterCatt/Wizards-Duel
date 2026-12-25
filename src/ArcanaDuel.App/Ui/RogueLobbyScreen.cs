@@ -47,6 +47,7 @@ internal sealed class RogueLobbyScreen : LobbyPage
         _go = _host is not null ? PageParts.Button("Start the run", "StartRun", Start, primary: true) : PageParts.Button("", "RogueReady", () => { }, primary: true);
         if (_host is not null && _saves is not null) _resume = PageParts.Button("Resume the saved run", "ResumeRun", Resume);
         Background = Sketch.Felt;
+        LookPage.Lay(this, PageGrounds.Online);
         _purse = purse ?? lobby.Purse?.Holds ?? (0, 0);
         Build();
         Refresh();

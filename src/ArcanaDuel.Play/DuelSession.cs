@@ -183,6 +183,9 @@ public sealed class DuelSession : IDisposable
         foreach (var (person, counts) in _habits.Learned()) store.Merge(person, counts);
     }
 
+    /// <summary>Every spell in the decks of all who stand here at the start, the player's own first: a screen paints them before they are cast. It says nothing of who has which.</summary>
+    public IReadOnlyList<Spell> SpellsInDuel { get; }
+
     /// <summary>True while the engine thread is still alive (new member; used by leak tests and the UI).</summary>
     public bool IsRunning => _thread.IsAlive;
 
@@ -232,6 +235,8 @@ public sealed class DuelSession : IDisposable
         _view = _lastSnapshot = Snapshot(null);
         // Read before the engine starts: afterwards only its own thread may look at a wizard.
         _stats = new(Standing().Where(c => c.AsMinion is null && _seats.SeatOf(c).Team == 0).ToDictionary(_seats.SeatOf, Roguelike.RunStats.Read));
+
+        SpellsInDuel = Standing().OrderBy(c => ReferenceEquals(c, _player) ? 0 : 1).SelectMany(c => c.Cards?.DeckSpells ?? []).DistinctBy(s => s.Id).ToArray();
 
         _thread = new Thread(EngineLoop) { IsBackground = true, Name = "ArcanaDuel engine" };
     }

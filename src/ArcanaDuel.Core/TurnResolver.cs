@@ -531,7 +531,7 @@ public sealed class TurnResolver
     /// <summary>Applies an effect that is not damage.</summary>
     private (int Healing, bool StunBlocked) ApplyPlain(SpellEffect effect, Combatant target, Casting cast)
     {
-        if (cast.Spell is { Protects: Protection.None, Cloaks: false }) return Put(effect, target, cast);
+        if (cast.Spell is { Protects: Protection.None, Cloaks: false, EnchantSchool: null }) return Put(effect, target, cast);
         var before = target.Counts;
         var done = Put(effect, target, cast);
         // A trade that pays in charms has marked its own already. What a steal brings is not this spell's.

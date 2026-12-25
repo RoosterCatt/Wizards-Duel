@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,7 +28,7 @@ internal sealed class RogueBoardPage : ScreenPage
     /// <summary>What draws the party list of this page again from a newer view; null = the page has none that can change by itself.</summary>
     internal Action<RogueView>? ShowParty { get; init; }
 
-    public RogueBoardPage(string title, string lead, Element left, Element right, Element? actions = null, Action? escape = null, IReadOnlyDictionary<string, ActionButton>? buttons = null, Element? top = null)
+    public RogueBoardPage(string title, string lead, Element left, Element right, Element? actions = null, Action? escape = null, IReadOnlyDictionary<string, ActionButton>? buttons = null, Element? top = null, PageGround? ground = null)
     {
         (Title, Lead, Buttons, _escape) = (title, lead, buttons ?? new Dictionary<string, ActionButton>(), escape);
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -54,6 +55,7 @@ internal sealed class RogueBoardPage : ScreenPage
         var board = RunParts.Board(dock, new Thickness(8, 4, 8, 4));
         Grid.SetColumn(board, 1);
         body.Children.Add(board);
+        Background = LookPage.Of(ground ?? PageGrounds.OfRun(title));
         RunParts.Rows(Body, RunParts.Head(title, null), body);
     }
 
@@ -172,7 +174,8 @@ internal static partial class RogueScreens
             line.Children.Add(medal);
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(Line($"{m.Name}, level {m.Level}", 16, m.Id == myId ? Sketch.Letters : Palette.Paper, true));
-            words.Children.Add(Bar(width - 60, m.MaxHealth <= 0 ? 0 : (double)m.Health / m.MaxHealth, m.Down ? "#8a4a4a" : "#5fae5a"));
+            if (NewLook.On) words.Children.Add(new LookBar(m.MaxHealth <= 0 ? 0 : (double)m.Health / m.MaxHealth, m.Down ? PageGrounds.Down : PageGrounds.Health) { Width = width - 60, Height = 11, Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left });
+            else words.Children.Add(Bar(width - 60, m.MaxHealth <= 0 ? 0 : (double)m.Health / m.MaxHealth, m.Down ? "#8a4a4a" : "#5fae5a"));
             string state = m.Left ? "Left: the computer plays" : m.Down ? "Knocked out: back after the next win" : $"Health {m.Health} of {m.MaxHealth}\n{(m.MaxMana > 0 ? $"Mana {m.Mana} of {m.MaxMana}, " : "")}{m.Gold} gold";
             words.Children.Add(PageParts.Text(state, 12, m.Down ? PageParts.Bad : PageParts.Quiet, 0));
             line.Children.Add(words);
@@ -544,7 +547,7 @@ internal static partial class RogueScreens
             missing.Visibility = missing.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         SayMissing(view);
-        var page = new RogueBoardPage(title, lead, left, stack, foot, buttons: keys, top: top)
+        var page = new RogueBoardPage(title, lead, left, stack, foot, buttons: keys, top: top, ground: PageGrounds.OfRun(kind == EventKind.Mystery && view.Story is not null ? "Mystery: a story" : title))
         {
             ShowParty = newer => { party.Child = Party(newer, myId, 292); SayMissing(newer); },
         };

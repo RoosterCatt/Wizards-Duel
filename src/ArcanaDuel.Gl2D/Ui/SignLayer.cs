@@ -82,6 +82,8 @@ public sealed class SignLayer : Element
         return brush;
     }
 
+    public override bool Moves => true;
+
     public override void OnRender(DrawingContext dc)
     {
         double w = RenderBounds.Width, h = RenderBounds.Height;

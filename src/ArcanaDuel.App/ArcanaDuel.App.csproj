@@ -7,8 +7,8 @@
     <AssemblyName>WizardsDuel</AssemblyName>
     <!-- The name of the release is GameVersion (up to 5 numbers). <Version> is the build number: a .NET version holds 4 numbers, so it is the first four of GameVersion. -->
     <ApplicationIcon>Art\WizardsDuel.ico</ApplicationIcon>
-    <GameVersion>0.8.5</GameVersion>
-    <Version>0.8.5</Version>
+    <GameVersion>0.8.5.1</GameVersion>
+    <Version>0.8.5.1</Version>
     <InformationalVersion>$(GameVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>

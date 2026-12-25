@@ -222,6 +222,7 @@ internal sealed class RunEventPage : ScreenPage
         standing.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(standing);
         _headHolder.Child = head;
+        Background = LookPage.Of(PageGrounds.OfRun(_heading));
         _view.Child = body;
         OwnerHost?.InvalidateLayout();
     }

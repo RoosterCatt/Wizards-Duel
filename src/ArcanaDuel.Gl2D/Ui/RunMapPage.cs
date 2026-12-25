@@ -100,6 +100,7 @@ internal sealed class RunMapPage : ScreenPage
         Grid.SetColumn(side, 1);
         body.Children.Add(side);
 
+        Background = LookPage.Of(PageGrounds.Road);
         RunParts.Rows(Body, RunParts.Head($"Floor {run.Arc}", null), body);
     }
 

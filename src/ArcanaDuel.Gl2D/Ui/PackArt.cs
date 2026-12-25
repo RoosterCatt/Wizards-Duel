@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -51,6 +53,7 @@ public sealed class PackArt : Element
             AddChild(_mark);
         }
         _name = new PackName(Short(kind), 13 * scale, 6 * scale, 22 * scale);
+        if (NewLook.On) _name.Visibility = Visibility.Collapsed;       // the new pack has its name in our own letters
         AddChild(_name);
         Name = kind.Name;
     }
@@ -79,7 +82,7 @@ public sealed class PackArt : Element
             _foil.Cut = value;
             bool top = value == PackCut.Top;
             if (_mark is not null) _mark.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
-            _name.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
+            _name.Visibility = top || NewLook.On ? Visibility.Collapsed : Visibility.Visible;
         }
     }
 
@@ -138,6 +141,9 @@ public sealed class PackArt : Element
             CornerRadius = new CornerRadius(14), Padding = new Thickness(12),
         };
     }
+
+    /// <summary>The emblem of its kind for <see cref="PackLook"/>.</summary>
+    internal static string Emblem(PackKind kind) => kind.Theme == PackTheme.AllCards ? "all" : kind.Theme.ToString().ToLowerInvariant();
 
     internal static string Colour(PackKind kind) => kind.Theme switch
     {
@@ -378,6 +384,11 @@ internal sealed class PackFoil : Element
     {
         double w = RenderBounds.Width, h = RenderBounds.Height;
         if (w <= 0 || h <= 0) return;
+        if (NewLook.On)
+        {
+            PackLook.Draw(new LookBoard(dc, RenderBounds), w / PackLook.W, PackArt.Colour(_kind), PackArt.Emblem(_kind), PackArt.Short(_kind), Cut == PackCut.Top);
+            return;
+        }
         if (_shapes is null || _made != (w, h)) { _shapes = Make(w, h); _made = (w, h); }
         var s = _shapes;
         double crimp = h * 0.1;

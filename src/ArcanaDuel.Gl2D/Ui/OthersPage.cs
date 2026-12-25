@@ -28,6 +28,7 @@ public sealed class OthersPage : ScreenPage
 
     public OthersPage(string playerName, string? lastAddress, string? problem = null, KeptPlace? place = null, string? career = null)
     {
+        Background = LookPage.Of(PageGrounds.Online);
         var page = new StackPanel { Margin = new Thickness(12) };
         var title = PageParts.Heading(career is null ? "Play with others" : "Go to a friend", 34, bottom: 4);
         title.HorizontalAlignment = HorizontalAlignment.Center;

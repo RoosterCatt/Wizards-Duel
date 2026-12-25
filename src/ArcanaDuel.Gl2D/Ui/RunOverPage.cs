@@ -60,6 +60,7 @@ internal sealed class RunOverPage : ScreenPage
         actions.Children.Add(ModesButton = RunParts.Big(next is null ? "Back to the modes" : others?.Stop ?? RunBankText.StopHere, () => Closed?.Invoke(), primary: next is null));
         var board = RunParts.Standard(cleared ? run : run with { Health = 0 }, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared, place: VerticalAlignment.Center);
         FloorChips = floors;
+        Background = LookPage.Of(PageGrounds.OfRun(cleared ? "Floor cleared" : "Run over"));
         RunParts.Rows(Body, RunParts.Head(cleared ? "Floor cleared" : "Run over", null), board);
     }
     protected override void Leave() => Closed?.Invoke();

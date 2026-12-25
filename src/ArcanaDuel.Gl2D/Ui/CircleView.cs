@@ -73,6 +73,8 @@ public sealed class CircleView : Element
         /// <summary>Where such words stand and their lines: worked out when they are first drawn.</summary>
         public Rect? Box { get; set; }
         public IReadOnlyList<string> Lines { get; set; } = Array.Empty<string>();
+        /// <summary>How the new look shows them: worked out when they are first drawn.</summary>
+        public Said? Said { get; set; }
     }
 
     public CircleView()

@@ -96,6 +96,7 @@ internal sealed class DeckEditor : Grid
         _spells = pack.Spells.ToDictionary(s => s.Id);
         foreach (var id in newCards ?? Array.Empty<string>()) _newFamilies.Add(_spells.TryGetValue(id, out var gained) ? gained.Family : id);
         Background = Sketch.Felt;
+        if (schoolLocked) LookPage.Lay(this, PageGrounds.RunDeck);
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         if (gear is not null) RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

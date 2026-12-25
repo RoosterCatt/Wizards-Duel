@@ -24,16 +24,27 @@ public sealed class FightScreenTests
     [InlineData(CombatantEffectKind.Shield, -0.5, "50%")]
     [InlineData(CombatantEffectKind.Trap, 0.35, "35%")]
     [InlineData(CombatantEffectKind.Trap, 0.125, "12.5%")]
-    public void A_sign_of_a_treasure_card_says_so_and_has_its_percent(CombatantEffectKind kind, double percent, string number)
+    public void A_sign_has_its_percent_and_the_one_of_a_treasure_card_says_so(CombatantEffectKind kind, double percent, string number)
     {
         var sign = ArenaSigns.Of(Fx(kind, percent, treasure: true))!;
         Assert.True(sign.IsTreasure);
         Assert.Equal(number, sign.Number);
-        // Control: the same thing of an ordinary card looks as before, and not the same.
+        // Control: the same thing of an ordinary card has the same number (user, 2026-12-24) but no gold trim.
         var plain = ArenaSigns.Of(Fx(kind, percent, treasure: false))!;
         Assert.False(plain.IsTreasure);
-        Assert.Equal("", plain.Number);
+        Assert.Equal(number, plain.Number);
         Assert.NotEqual(plain.Look, sign.Look);
+    }
+
+    [Fact]
+    public void A_sign_an_enchant_made_stronger_knows_the_school_of_that_card()
+    {
+        var plain = ArenaSigns.Of(Fx(CombatantEffectKind.Blade, 0.35, treasure: false))!;
+        var boosted = ArenaSigns.Of(Fx(CombatantEffectKind.Blade, 0.35, treasure: false) with { BoostedBy = "sun" })!;
+        Assert.Null(plain.BoostedBy);
+        Assert.Equal("sun", boosted.BoostedBy);
+        Assert.NotEqual(plain.Look, boosted.Look);
+        Assert.NotEqual(plain.Key, boosted.Key);
     }
 
     [Fact]

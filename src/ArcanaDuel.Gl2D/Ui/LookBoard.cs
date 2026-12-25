@@ -13,11 +13,13 @@ internal sealed class LookBoard(DrawingContext dc, Rect at = default) : IWideBoa
         if (how.Turn != 0) m *= Matrix2D.RotateDegrees((float)how.Turn);
         dc.PushTransform(m * Matrix2D.Translate((float)(at.X + x), (float)(at.Y + y)));
         if (how.Lighter > 0) dc.PushOpacity(1 - how.Lighter);
-        bool drawn = PaintedArt.Draw(dc, name, colour, how.Dim, wear: how.Wear ?? "");
+        bool drawn = PaintedArt.Draw(dc, name, colour, how.Dim, wear: how.Wear ?? "", grows: how.Grows);
         if (how.Lighter > 0) dc.Pop();
         dc.Pop();
         return drawn;
     }
+
+    public void Ask(string name, string colour, double scale) => PaintedArt.Ask(new PictureKey(name, false, ArtColours.Fresh(colour), PaintedArt.StepAbove(dc.Scale() * scale)));
 
     public void Photo(Picture picture, double x, double y, double w, double h, double strength = 1)
     {
@@ -46,10 +48,32 @@ internal sealed class LookBoard(DrawingContext dc, Rect at = default) : IWideBoa
         var all = Lettering.Of(text, 20);
         double k = size / 20;
         dc.PushTransform(Matrix2D.Scale((float)k, (float)k) * Matrix2D.Translate((float)(at.X + x - all.Width * k * align), (float)(at.Y + y)));
-        if (ink.Halo is { } halo) all.Draw(dc, 0, .2, GlTheme.Brush(halo), GlTheme.Brush(halo), 12.8);
+        if (all.IsOurs)
+        {
+            var paint = ink;
+            double room = 6.4 * ink.Rim + 6;       // for the edges
+            if (dc.DrawKept(new WordsId(text, ink), new Rect(-room, -room, all.Width + 2 * room, 20 + 2 * room), (s, w, h) => all.Paint(Layers(paint), s, room, w, h)))
+            {
+                dc.Pop();
+                return;
+            }
+        }
+        if (ink.Halo is { } halo) all.Draw(dc, 0, .2, GlTheme.Brush(halo), GlTheme.Brush(halo), 12.8 * ink.Rim);
         all.Draw(dc, .7, 1.5, GlTheme.Brush(ink.Edge), GlTheme.Brush(ink.Edge), 2.4);
         all.Draw(dc, 0, 0, Fill(ink), GlTheme.Brush(ink.Edge), 3);
         dc.Pop();
+    }
+
+    private readonly record struct WordsId(string Text, Inked Ink);
+
+    /// <summary>What <see cref="Words"/> lays over each other.</summary>
+    private static List<Lettering.Layer> Layers(in Inked ink)
+    {
+        var edge = GlTheme.Brush(ink.Edge);
+        var all = new List<Lettering.Layer>();
+        if (ink.Halo is { } halo) { all.Add(new(GlTheme.Brush(halo), 12.8 * ink.Rim, true, 0, .2)); all.Add(new(GlTheme.Brush(halo), 0, false, 0, .2)); }
+        all.AddRange([new(edge, 2.4, true, .7, 1.5), new(edge, 0, false, .7, 1.5), new(edge, 3, true, 0, 0), new(Fill(ink), 0, false, 0, 0)]);
+        return all;
     }
 
     private static readonly Dictionary<string, Geometry> Shapes = new();

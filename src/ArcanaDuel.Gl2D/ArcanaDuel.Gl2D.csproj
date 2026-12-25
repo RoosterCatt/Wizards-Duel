@@ -8,8 +8,8 @@
     <RootNamespace>ArcanaDuel.Gl2D</RootNamespace>
     <!-- The name of the release is GameVersion (up to 5 numbers). <Version> is the build number: a .NET version holds 4 numbers, so it is the first four of GameVersion. -->
     <ApplicationIcon>..\ArcanaDuel.App\Art\WizardsDuel.ico</ApplicationIcon>
-    <GameVersion>0.8.5</GameVersion>
-    <Version>0.8.5</Version>
+    <GameVersion>0.8.5.1</GameVersion>
+    <Version>0.8.5.1</Version>
     <InformationalVersion>$(GameVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -34,6 +34,7 @@
     <Compile Include="..\ArcanaDuel.App\Logic\ArenaSigns.cs" Link="Logic\ArenaSigns.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\DuelLook.cs" Link="Logic\DuelLook.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\PageLook.cs" Link="Logic\PageLook.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\PageGrounds.cs" Link="Logic\PageGrounds.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\Career\*.cs" Link="Logic\Career\%(Filename).cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\BallMotion.cs" Link="Logic\BallMotion.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\CastViews.cs" Link="Logic\CastViews.cs" />
@@ -41,6 +42,7 @@
     <Compile Include="..\ArcanaDuel.App\Logic\DisplayModels.cs" Link="Logic\DisplayModels.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\IconGeometry.cs" Link="Logic\IconGeometry.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\SignOrbit.cs" Link="Logic\SignOrbit.cs" />
+    <Compile Include="..\ArcanaDuel.App\Logic\SpellLook.cs" Link="Logic\SpellLook.cs" />
     <Compile Include="..\ArcanaDuel.App\Logic\StepTiming.cs" Link="Logic\StepTiming.cs" />
   </ItemGroup>
 

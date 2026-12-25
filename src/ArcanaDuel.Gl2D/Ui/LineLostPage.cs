@@ -18,6 +18,7 @@ public sealed class LineLostPage : ScreenPage
 
     public LineLostPage(ReturnTries tries)
     {
+        Background = LookPage.Of(PageGrounds.LineLost);
         _tries = tries;
         _title = PageParts.Heading(tries.Title, 34, bottom: 14);
         _title.HorizontalAlignment = HorizontalAlignment.Center;

@@ -1,3 +1,4 @@
+using ArcanaDuel.App.Logic;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.Content;
@@ -31,6 +32,7 @@ internal sealed class StartGearPage : ScreenPage
             RunParts.GearTip(tile, piece, pack, RunGear.WornFor(run, pack, piece));
             tiles.Children.Add(tile);
         }
+        Background = LookPage.Of(PageGrounds.OfRun(RunBankText.GearName));
         RunParts.Rows(Body, RunParts.Head(RunBankText.GearName, null),
             RunParts.Standard(run, pack, EventKind.Treasure, RunBankText.GearName, "Take one piece. Your wizard puts it on at once.", tiles));
     }

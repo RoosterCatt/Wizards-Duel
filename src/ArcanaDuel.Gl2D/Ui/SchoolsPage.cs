@@ -1,3 +1,5 @@
+using ArcanaDuel.Art.Look;
+using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -133,8 +135,8 @@ public sealed class SchoolsPage : ScreenPage
 
         return new Border
         {
-            Width = 370, Margin = new Thickness(8), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(14),
-            Background = GlTheme.Blend(colour, Palette.FeltDeep, 0.2), BorderBrush = GlTheme.Brush(colour), BorderThickness = new Thickness(1.6),
+            Exact = NewLook.On, Width = 370, Margin = new Thickness(8), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(14),
+            Background = NewLook.On ? GlTheme.Brush(PageLook.Tile(colour, false)) : GlTheme.Blend(colour, Palette.FeltDeep, 0.2), BorderBrush = GlTheme.Brush(colour), BorderThickness = new Thickness(1.6),
             Child = all,
         };
     }
@@ -166,18 +168,25 @@ public sealed class SchoolsPage : ScreenPage
         private static readonly SolidColorBrush Track = GlTheme.Brush("#0e2426");
         private readonly double part;
         private readonly SolidColorBrush fill;
+        private readonly string ink;
 
         public Meter(double part, string colour)
         {
             this.part = Math.Clamp(part, 0, 1);
             fill = GlTheme.Brush(colour);
-            Height = 12;
+            ink = colour;
+            Height = NewLook.On ? 14 : 12;
             IsHitTestVisible = false;
         }
 
         public override void OnRender(DrawingContext dc)
         {
             var b = RenderBounds;
+            if (NewLook.On)
+            {
+                PaperLook.Bar(new LookBoard(dc, b), 0, 0, b.Width, b.Height, part, ink);
+                return;
+            }
             dc.DrawRoundedRectangle(Track, null, b, 6, 6);
             double w = Math.Max(0, b.Width * part);
             if (w > 0) dc.DrawRoundedRectangle(fill, null, new Rect(b.X, b.Y, w, b.Height), 6, 6);

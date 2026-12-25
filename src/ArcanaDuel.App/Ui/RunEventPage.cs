@@ -156,6 +156,7 @@ internal sealed class RunEventPage : Grid
         var head = RunParts.Head(_heading, null);
         head.Children.Add(PageParts.Text($"   {RunParts.Standing(_run, _pack)}", 17, PageParts.Quiet).With(t => t.VerticalAlignment = VerticalAlignment.Center));
         _headHolder.Content = head;
+        LookPage.Lay(this, PageGrounds.OfRun(_heading));
         _view.Content = body;
     }
 

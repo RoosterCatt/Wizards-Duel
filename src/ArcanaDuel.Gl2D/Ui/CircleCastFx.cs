@@ -3,15 +3,12 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Render.Draw2D;
 
 namespace ArcanaDuel.Gl2D.Ui;
-
-/// <summary>Which shape a cast throws, chosen from what the spell did, so each kind reads differently: a bolt to one enemy, a spread to every enemy, a rise over a healed
-/// subject, a settle over a blade/shield/trap/weakness subject, a drain out and back, or a sputtering fizzle. (The twin of the WPF <c>CastShape</c>.)</summary>
-internal enum CastShape { Bolt, Spread, Heal, Blade, Shield, Trap, Weakness, Drain, OverTime, Settle, Fizzle }
 
 /// <summary>One landing point of a cast: whose place it lands on, the number to show (with its sign), whether that is a heal, and whether the target fell. The WPF plan keeps the
 /// point itself; here the place is kept and the point is worked out from the ring as it stands each time the cast is drawn, so a window that is resized in the middle of a cast
@@ -56,6 +53,8 @@ internal sealed class CastFxLayer : Element
     }
 
     protected override Size MeasureOverride(Size available) => new(double.IsInfinity(available.Width) ? 0 : available.Width, double.IsInfinity(available.Height) ? 0 : available.Height);
+
+    public override bool Moves => true;
 
     public override void OnRender(DrawingContext dc)
     {
@@ -113,6 +112,8 @@ internal sealed class CastCardLayer : Element
         card?.Arrange(new Rect(RenderBounds.X, RenderBounds.Y, CardControl.CardWidth, CardControl.CardHeight));
         return finalSize;
     }
+
+    public override bool Moves => true;
 
     public override void OnRender(DrawingContext dc)
     {
@@ -178,12 +179,15 @@ internal sealed class FloatLayer : Element
 
     protected override Size MeasureOverride(Size available) => new(double.IsInfinity(available.Width) ? 0 : available.Width, double.IsInfinity(available.Height) ? 0 : available.Height);
 
+    public override bool Moves => true;
+
     public override void OnRender(DrawingContext dc)
     {
         if (owner.FloatingNow.Count == 0) return;
         dc.PushTransform(Matrix2D.Translate((float)RenderBounds.X, (float)RenderBounds.Y));
         foreach (var f in owner.FloatingNow)
         {
+            if (NewLook.On) { Painted(dc, f); continue; }
             if (f.Lasts > 0) { Message(dc, f); continue; }
             double rise = f.Linger ? 2100 : 1100, rose = f.Linger ? 70 : 52, fadeAt = f.Linger ? 1300 : 300, fadeFor = f.Linger ? 900 : 1100;
             double y = f.Y - rose * Math.Min(1, f.Age / rise);
@@ -201,6 +205,33 @@ internal sealed class FloatLayer : Element
             dc.Pop();
         }
         dc.Pop();
+    }
+
+    /// <summary>In the new look: cut out, or on a sheet of paper (<see cref="SpellLook.Say(ArcanaDuel.Art.Look.IBoard, string, double, double, double)"/>). They come, stand and go as in the old one.</summary>
+    private void Painted(DrawingContext dc, CircleView.FloatItem f)
+    {
+        var on = new LookBoard(dc);
+        var said = f.Said ??= SpellLook.Say(on, f.Text, Math.Max(1, f.Size), f.Lasts, Math.Clamp(RenderBounds.Width - 30, 100, 420));
+        double x = f.X - said.Wide / 2, y = f.Y, opacity;
+        if (f.Lasts > 0)
+        {
+            if (f.Box is null)
+            {
+                var taken = owner.FloatingNow.Where(o => o.Box is not null).Select(o => (o.Box!.Value.X, o.Box.Value.Y, o.Box.Value.Width, o.Box.Value.Height)).ToArray();
+                var (bx, by) = MessagePlace.Of(x, y, said.Wide, said.High, RenderBounds.Width, RenderBounds.Height, taken);
+                (f.Box, f.Lines) = (new Rect(bx, by, said.Wide, said.High), said.Lines ?? new[] { said.Text });
+            }
+            (x, y, opacity) = (f.Box.Value.X, f.Box.Value.Y, 1 - Math.Clamp((f.Age - (f.Lasts - 900)) / 900, 0, 1));
+        }
+        else
+        {
+            y -= (f.Linger ? 70 : 52) * Math.Min(1, f.Age / (f.Linger ? 2100 : 1100));
+            opacity = 1 - Math.Clamp((f.Age - (f.Linger ? 1300 : 300)) / (f.Linger ? 900 : 1100), 0, 1);
+        }
+        if (opacity <= 0) return;
+        on.Push(x, y, strength: opacity);
+        SpellLook.Say(on, said, f.Colour);
+        on.Pop();
     }
 
     /// <summary>Words to be read: wrapped, standing still where there is room for them (<see cref="MessagePlace"/>), gone by a fade at the end of their time.</summary>
@@ -256,6 +287,17 @@ internal static class CastPaint
 
     internal static void Shape(DrawingContext dc, CastPlan p, CastScene s, double t, double vs)
     {
+        if (NewLook.On)
+        {
+            var on = new LookBoard(dc);
+            if (p.Crit && t < LaunchStart) SpellLook.AskCritical(on, vs);
+            SpellLook.Draw(on, new SpellStage(p.Shape, p.Colour, p.Stun, (s.Caster.X, s.Caster.Y), s.Centre.X, s.Targets.Select(g => (g.At.X, g.At.Y, IsHit(g.Number))).ToArray()), t, vs, (x, y, wide, opacity, left, turn) =>
+            {
+                if (p.Doodle is { } doodle) DrawDoodle(dc, doodle, new Point(x, y), wide, opacity, left, turn);
+                else DrawGlyph(dc, p.SettleIcon, new Point(x, y), wide * .47, GlTheme.Brush(p.Colour), opacity, GlTheme.Brush(Cream), turn);
+            });
+            return;
+        }
         Point subject = s.Targets.Count > 0 ? s.Targets[0].At : s.Caster;
         switch (p.Shape)
         {
@@ -537,7 +579,12 @@ internal static class CastPaint
     {
         if (p.Shape == CastShape.Fizzle)
         {
-            if (t >= 0.5) RisingWord(dc, Clamp(s, s.Caster, 120 * vs, 60 * vs), "Fizzle", "#c7cecb", t, vs);
+            if (t >= 0.5 && NewLook.On)
+            {
+                var at = Clamp(s, s.Caster, 120 * vs, 60 * vs);
+                SpellLook.Rising(new LookBoard(dc), at.X, at.Y, "Fizzle", t, vs);
+            }
+            else if (t >= 0.5) RisingWord(dc, Clamp(s, s.Caster, 120 * vs, 60 * vs), "Fizzle", "#c7cecb", t, vs);
             return;
         }
         if (t < Contact) return;
@@ -556,13 +603,28 @@ internal static class CastPaint
             foreach (var (other, otherWide) in taken.OrderBy(x => x.At.Y))
                 if (Math.Abs(other.X - at.X) < (wide + otherWide) / 2 && Math.Abs(other.Y - at.Y) < apartY) at = at with { Y = other.Y + apartY };
             taken.Add((at, wide));
+            if (NewLook.On)
+            {
+                var on = new LookBoard(dc);
+                SpellLook.Number(on, at.X, at.Y, tg.Number, tg.IsHeal, p.Blocked, p.Crit && !tg.IsHeal, pop, vs);
+                int place = 0;
+                if (p.Crit && !tg.IsHeal) SpellLook.Word(on, at.X, at.Y, "Critical!", place++, pop, vs);
+                else if (p.Blocked) SpellLook.Word(on, at.X, at.Y, "Blocked", place++, pop, vs);
+                if (p.Stun) SpellLook.Word(on, at.X, at.Y, "Stunned!", place, pop, vs);
+                continue;
+            }
             NumberChip(dc, at, tg.Number, colour, pop, vs);
             if (p.Crit && !tg.IsHeal) Word(dc, new Point(at.X, at.Y - 50 * vs), "Critical!", Palette.Gold, pop, vs);
             else if (p.Blocked) Word(dc, new Point(at.X, at.Y - 50 * vs), "Blocked", Palette.Paper, pop, vs);
             if (p.Stun) Word(dc, new Point(at.X, at.Y - (p.Crit || p.Blocked ? 70 : 50) * vs), "Stunned!", Palette.Gold, pop, vs);
         }
 
-        if (p.CasterHealing > 0)
+        if (p.CasterHealing > 0 && NewLook.On)
+        {
+            var at = Clamp(s, new Point(s.Caster.X, s.Caster.Y - 16 * vs), 90 * vs, 40 * vs);
+            SpellLook.Number(new LookBoard(dc), at.X, at.Y, $"+{p.CasterHealing}", true, false, false, pop, vs);
+        }
+        else if (p.CasterHealing > 0)
             NumberChip(dc, Clamp(s, new Point(s.Caster.X, s.Caster.Y - 16 * vs), 90 * vs, 40 * vs), $"+{p.CasterHealing}", Palette.SchoolColour("life"), pop, vs);
     }
 

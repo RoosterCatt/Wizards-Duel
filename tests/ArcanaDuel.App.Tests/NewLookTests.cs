@@ -50,16 +50,14 @@ public class NewLookTests : IDisposable
     });
 
     [Fact]
-    public void The_old_picture_stands_there_until_the_new_one_is_painted() => Sta.Run(() =>
+    public void A_picture_fills_itself_in_when_it_is_painted() => Sta.Run(() =>
     {
-        const string card = "storm.tuba-frog-that-is-not-there";
-        Assert.False(Doodles.Has(card));
         string own = ArtBook.Game.OldNames.First(n => n.StartsWith("ice.", StringComparison.Ordinal) && ArtBook.Game.Pick(n) is { Style: ArtStyle.Middle });
         var old = Pixels(Doodles.For(own, "#123456"));
         NewLook.On = true;
         var drawing = Doodles.For(own, "#123456");      // a colour nobody else asks for: it is not painted yet
-        Assert.Equal(old, Pixels(drawing));
-        Assert.True(Sta.Pump(() => !Pixels(drawing).SequenceEqual(old), TimeSpan.FromSeconds(20)));      // the same drawing changes by itself
+        Assert.NotEqual(old, Pixels(drawing));
+        Assert.True(Sta.Pump(() => Pixels(drawing).Any(b => b != 0), TimeSpan.FromSeconds(20)));      // the same drawing changes by itself
         NewLook.Wait = true;
         Assert.Equal(Pixels(Doodles.For(own, "#123456")), Pixels(drawing));
     });
@@ -83,6 +81,19 @@ public class NewLookTests : IDisposable
         }
         Assert.True(wild > 100 && plain > 100);
     }
+
+    /// <summary>The pip button speaks in the letters of the other buttons.</summary>
+    [Fact]
+    public void The_pip_button_says_its_school_in_the_letters_of_the_buttons() => Sta.Run(() =>
+    {
+        NewLook.On = true;
+        var me = new WizardView(new Seat(0, 0), "Aric", "fire", 50, 900, 1000, 1, 1, [], false, true) { PipSchool = "ice", StoredPower = .65 };
+        var picker = new PipSchoolPicker();
+        picker.Show(me, yourTurn: true);
+        Sta.Layout(picker, 300, 60);
+        Assert.Equal("Ice pips", Sta.Descendants(picker).OfType<LetteredText>().Single().Text);
+        Assert.DoesNotContain(Sta.Descendants(picker).OfType<System.Windows.Controls.TextBlock>(), t => t.Text == "Ice pips");
+    });
 
     [Fact]
     public void Every_school_has_a_painted_wizard_in_every_pose_and_a_monster_stands_as_itself() => Sta.Run(() =>

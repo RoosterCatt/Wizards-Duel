@@ -159,6 +159,7 @@ public sealed class DuelScreen : ScreenPage
     {
         _timer.Tick -= Pump;
         _timer.Tick += Pump;
+        _pumped = 0;
         _timer.Start();
         Attach();
     }
@@ -166,6 +167,7 @@ public sealed class DuelScreen : ScreenPage
     /// <summary>Stops showing the duel: the timer lets go of this screen (the host keeps the timer itself, which is empty).</summary>
     public void Stop()
     {
+        if (_timer.IsEnabled) PaintedArt.Moving = false;
         _timer.Stop();
         _timer.Tick -= Pump;
         _host = null;
@@ -578,11 +580,20 @@ public sealed class DuelScreen : ScreenPage
 
     // ---- the pump ----
 
+    private const int Opening = 30;
+    private int _pumped;
+
     private void Pump()
     {
         var session = _session;
         if (session is null) return;
 
+        // Its first frames wait for their pictures; and the size of a card is known only after them.
+        if (++_pumped == Opening)
+        {
+            PaintedArt.Moving = true;
+            CardArt.Ask(session.SpellsInDuel);
+        }
         var now = Clock();
         double dt = (now - _lastTick).TotalMilliseconds;
         _lastTick = now;

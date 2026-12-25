@@ -87,7 +87,7 @@ internal sealed class BackpackPopup : Border
     {
         (_run, _speed, _tab, _addWon, _keepCopy, _equipGear, _party) = (run, speed, first, addWonToDeck, keepRunSaveCopies, equipNewGear, party);
         _pack = pack ?? SampleContent.StarterPack;
-        Background = GlTheme.Brush("#cc0d2527");
+        Background = NewLook.On ? LookPage.Of(PageGrounds.Backpack) : GlTheme.Brush("#cc0d2527");
         Focusable = true;
 
         var panel = new StackPanel();

@@ -27,7 +27,8 @@ internal readonly record struct Charm(double Percent, IReadOnlySet<string> Schoo
 }
 
 /// <summary>What an enchant gave a charm or a ward. Both may count as equal to one without it.</summary>
-internal readonly record struct Guard(bool Protected, bool Cloaked);
+/// <param name="BoostedBy">The school of the enchant that added to its percent (user, 2026-12-24), for the screens only: no rule asks for it.</param>
+internal readonly record struct Guard(bool Protected, bool Cloaked, string? BoostedBy = null);
 
 /// <summary>A spell that is paid for and comes later. A class: two equal ones are two.</summary>
 public sealed class DelayedSpell(Spell spell, IReadOnlyList<Combatant> targets, bool isTreasure)
@@ -431,12 +432,12 @@ public sealed class Combatant
 
     private static CombatantEffect View(Charm c) => View(
         c.Counters ? CombatantEffectKind.Counter : c.PrismTo is not null ? CombatantEffectKind.Prism : c.Stat != Stat.Damage ? CombatantEffectKind.Charm : c.Percent < 0 ? CombatantEffectKind.Weakness : CombatantEffectKind.Blade,
-        c.Percent, c.SchoolKey, c.SourceId) with { Stat = c.Stat, To = c.PrismTo, IsCharm = c.PrismTo is not null, Protected = c.Guard.Protected, Cloaked = c.Guard.Cloaked };
+        c.Percent, c.SchoolKey, c.SourceId) with { Stat = c.Stat, To = c.PrismTo, IsCharm = c.PrismTo is not null, Protected = c.Guard.Protected, Cloaked = c.Guard.Cloaked, BoostedBy = c.Guard.BoostedBy };
 
     private static CombatantEffect View(Ward w) => View(
         w.ForHeals ? CombatantEffectKind.HealWard : w.Pierces ? CombatantEffectKind.Spike : w.PrismTo is not null ? CombatantEffectKind.Prism : w.Absorb > 0 ? CombatantEffectKind.Absorb
             : w.IsMitigating ? CombatantEffectKind.Shield : CombatantEffectKind.Trap, w.Percent, w.SchoolKey, w.SourceId)
-        with { OverTimeOnly = w.OverTimeOnly, To = w.PrismTo, Amount = w.AbsorbLeft, Protected = w.Guard.Protected, Cloaked = w.Guard.Cloaked };
+        with { OverTimeOnly = w.OverTimeOnly, To = w.PrismTo, Amount = w.AbsorbLeft, Protected = w.Guard.Protected, Cloaked = w.Guard.Cloaked, BoostedBy = w.Guard.BoostedBy };
 
     private static CombatantEffect View(CombatantEffectKind kind, double percent, string schoolKey, string sourceId)
     {
@@ -773,14 +774,16 @@ public sealed class Combatant
 
     internal (int Charms, int Wards) Counts => (_charms.Count, _wards.Count);
 
-    /// <summary>Protects and cloaks what has been put on since <paramref name="before"/>, as the spell says.</summary>
+    /// <summary>Protects and cloaks what has been put on since <paramref name="before"/>, as the spell says, and notes which school's enchant made it stronger.</summary>
     internal void GuardNew((int Charms, int Wards) before, Spell spell)
     {
         bool Guards(bool helpful) => spell.Protects == (helpful ? Protection.Helpful : Protection.Harmful);
+        string? By(bool boosted) => boosted ? spell.EnchantSchool : null;
         for (int i = before.Charms; i < _charms.Count; i++)
-            if (_charms[i] is { PrismTo: null, Counters: false } c) _charms[i] = c with { Guard = new(Guards(c.IsHelpful), spell.Cloaks) };
+            if (_charms[i] is { PrismTo: null, Counters: false } c) _charms[i] = c with { Guard = new(Guards(c.IsHelpful), spell.Cloaks, By(spell.Enchant?.Blade > 0 && c.Percent > 0 && c.Stat == Stat.Damage)) };
         for (int i = before.Wards; i < _wards.Count; i++)
-            if (_wards[i] is { PrismTo: null } w) _wards[i] = w with { Guard = new(Guards(w.IsHelpful), spell.Cloaks) };
+            if (_wards[i] is { PrismTo: null } w) _wards[i] = w with { Guard = new(Guards(w.IsHelpful), spell.Cloaks,
+                By(!w.ForHeals && !w.Pierces && (spell.Enchant?.Trap > 0 && w.Percent > 0 || spell.Enchant?.Shield > 0 && w.IsMitigating))) };
     }
 
     // Taking the newest charm, ward or over-time effect of a kind, to remove it or to hand it on. Null = there is none.

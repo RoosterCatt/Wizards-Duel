@@ -154,6 +154,9 @@ public sealed record CombatantEffect(
     /// <summary>The spell that put a blade, weakness, shield or trap there. Null for the other kinds.</summary>
     public string? SpellId { get; init; }
 
+    /// <summary>The school of the enchant that added to its percent, or null. Only for the screens.</summary>
+    public string? BoostedBy { get; init; }
+
     /// <summary>That spell was a treasure card, which counts as a different source.</summary>
     public bool FromTreasure { get; init; }
 

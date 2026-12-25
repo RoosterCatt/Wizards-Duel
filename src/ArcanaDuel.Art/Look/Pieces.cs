@@ -28,6 +28,7 @@ public static partial class Pieces
             "knobs" => Knobs(p),
             "sun" => Sun(p, N(1)),
             "pips" => Plain(p, q => q.F("c", "M-18 -16.5 L18 -16.5 L0 16.5 Z", 2.8)),
+            "sign" => SchoolSign(book, p, S(1), S(2), S(3), S(4)),
             "medal" => Plain(p, q => Medal(book, q, S(1))),
             "accuracy" => Plain(p, q => q.Disc(0, 0, 14.5, "c", 2.6).Inner(0, 0, 11.6, null, "#ffd24a", 1.8)),
             "kind" => Plain(p, q => q.F("c", Box(-13, -13, 26, 26, 5), 2.8)),
@@ -45,6 +46,7 @@ public static partial class Pieces
             "ballface" => BallFace(p, (int)N(1), S(2) == "1"),
             "clock" => Clock(p),
             "gear" => Gear(book, p, w),
+            "fx" => Spell(p, S(1)),
             _ => throw new FormatException($"There is no piece '{name}'."),
         };
         return (p.Parts, shadow);

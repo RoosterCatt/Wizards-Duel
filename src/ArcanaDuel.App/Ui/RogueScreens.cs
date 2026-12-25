@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -25,7 +26,7 @@ internal sealed class RogueBoardPage : Grid
     /// <summary>What draws the party list of this page again from a newer view; null = the page has none that can change by itself.</summary>
     internal Action<RogueView>? ShowParty { get; init; }
 
-    public RogueBoardPage(string title, string lead, UIElement left, UIElement right, UIElement? actions = null, Action? escape = null, Action? back = null, UIElement? top = null)
+    public RogueBoardPage(string title, string lead, UIElement left, UIElement right, UIElement? actions = null, Action? escape = null, Action? back = null, UIElement? top = null, PageGround? ground = null)
     {
         (Title, Lead) = (title, lead);
         var body = new Grid { Margin = new Thickness(8, 0, 8, 8) };
@@ -51,7 +52,7 @@ internal sealed class RogueBoardPage : Grid
         var board = RunParts.Board(dock, new Thickness(8, 4, 8, 4));
         SetColumn(board, 1);
         body.Children.Add(board);
-        RunParts.Rows(this, RunParts.Head(title, back), body);
+        RunParts.Rows(this, RunParts.Head(title, back), body, ground ?? PageGrounds.OfRun(title));
         if (escape is not null) PageParts.LeaveOnEscape(this, escape);
     }
 }
@@ -285,6 +286,7 @@ internal static class RogueScreens
             var bar = new Grid { Height = 9, Margin = new Thickness(0, 2, 0, 2) };
             bar.Children.Add(new Border { Background = Theme.Brush(Palette.FeltDeep), CornerRadius = new CornerRadius(4) });
             bar.Children.Add(new Border { Background = Theme.Brush(m.Down ? "#8a4a4a" : "#5fae5a"), CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, (width - 60) * share) });
+            if (NewLook.On) bar = RunParts.LookBar(width - 60, 11, share, m.Down ? PageGrounds.Down : PageGrounds.Health);
             words.Children.Add(bar);
             string state = m.Left ? "Left: the computer plays" : m.Down ? "Knocked out: back after the next win" : $"Health {m.Health} of {m.MaxHealth}\n{(m.MaxMana > 0 ? $"Mana {m.Mana} of {m.MaxMana}, " : "")}{m.Gold} gold";
             words.Children.Add(PageParts.Text(state, 12, m.Down ? PageParts.Bad : PageParts.Quiet, 0));
@@ -865,7 +867,7 @@ internal static class RogueScreens
             missing.Visibility = missing.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         SayMissing(view);
-        page = new RogueBoardPage(title, lead, left, stack, foot, top: top)
+        page = new RogueBoardPage(title, lead, left, stack, foot, top: top, ground: PageGrounds.OfRun(kind == EventKind.Mystery && view.Story is not null ? "Mystery: a story" : title))
         {
             ShowParty = newer => { party.Child = Party(newer, myId, 292); SayMissing(newer); },
         };

@@ -41,7 +41,7 @@ public sealed class WizardBadge : Element
     };
     private readonly Border chosen = new() { Margin = new Thickness(ChipsLeft, 3, 0, 1), Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly WrapPanel effects = new() { Margin = new Thickness(ChipsLeft, 2, 0, 0) };
-    private readonly Button spells = new("Spells")
+    private readonly ActionButton spells = new("Spells")
     {
         FontSize = 13, Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(ChipsLeft, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
         Visibility = Visibility.Collapsed, ToolTip = "Its spells, as cards.",

@@ -167,6 +167,7 @@ internal sealed class RewardPickPage : ScreenPage
 
         var eventKind = _offer.IsPack ? EventKind.Treasure : EventKind.Duel;
         _head.Child = RunParts.Head(title, null);
+        Background = LookPage.Of(PageGrounds.OfRun(title));
         _view.Child = RunParts.Standard(_run, _pack, eventKind, title, lead, content, actions, potion: PotionButton = _run is { } now && _drink is { } drink ? RunParts.Potion(now, _pack, drink) : null);
     }
 

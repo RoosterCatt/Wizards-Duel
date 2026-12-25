@@ -202,10 +202,19 @@ public sealed partial class AppRouter
         SyncBanner();
     }
 
+    private static readonly ArcanaDuel.Render.Draw2D.ColorF Felt = Color.Parse(Palette.Felt).ToColorF();
+
+    /// <summary>One frame. When pictures of the new look are missing in it, it waits for them and draws it again, so nobody sees a page with holes in it. What a picture lies on may ask for more, so
+    /// that can happen a few times.</summary>
     public void Render(Canvas2D canvas)
     {
         (windowWidth, windowHeight) = (canvas.Width, canvas.Height);
-        Host.Render(canvas);
+        for (int again = 0; ; again++)
+        {
+            canvas.Clear(Felt);
+            Host.Render(canvas);
+            if (again == 5 || !PaintedArt.WaitForWanted()) return;
+        }
     }
 
     /// <summary>Saves what is remembered: the last choices and the size of the window. Called when the window closes.</summary>

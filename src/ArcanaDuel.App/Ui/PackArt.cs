@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -39,7 +41,7 @@ internal sealed class PackArt : Grid
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6 * scale, 0, 6 * scale, 22 * scale), IsHitTestVisible = false,
             Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, BlurRadius = 0, ShadowDepth = 1.4, Opacity = 0.9 },
         };
-        Children.Add(name);
+        if (!NewLook.On) Children.Add(name);       // the new pack has its name in our own letters
         AutomationProperties.SetName(this, kind.Name);
     }
 
@@ -86,6 +88,9 @@ internal sealed class PackArt : Grid
         };
     }
 
+    /// <summary>The emblem of its kind for <see cref="PackLook"/>.</summary>
+    internal static string Emblem(PackKind kind) => kind.Theme == PackTheme.AllCards ? "all" : kind.Theme.ToString().ToLowerInvariant();
+
     internal static string Colour(PackKind kind) => kind.Theme switch
     {
         PackTheme.School => Palette.SchoolColour(kind.School!),
@@ -111,6 +116,11 @@ internal sealed class PackFoil : FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0) return;
+        if (NewLook.On)
+        {
+            PackLook.Draw(new LookBoard(dc, this), w / PackLook.W, PackArt.Colour(_kind), PackArt.Emblem(_kind), PackArt.Short(_kind));
+            return;
+        }
         var colour = (Color)ColorConverter.ConvertFromString(PackArt.Colour(_kind));
         Color Shade(double f) => Color.FromRgb((byte)Math.Clamp(colour.R * f, 0, 255), (byte)Math.Clamp(colour.G * f, 0, 255), (byte)Math.Clamp(colour.B * f, 0, 255));
         var ink = new Pen(new SolidColorBrush(Color.FromRgb(0x2a, 0x1b, 0x10)), 1.6);

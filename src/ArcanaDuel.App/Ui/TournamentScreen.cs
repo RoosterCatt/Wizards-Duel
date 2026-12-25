@@ -39,6 +39,7 @@ internal sealed class TournamentScreen : LobbyPage
         _decks = decks;
         for (int i = 0; i < _schools.Length && i < schools.Count; i++) _schools[i] = Palette.IsMainSchool(schools[i]) ? schools[i] : null;
         Background = Sketch.Felt;
+        LookPage.Lay(this, PageGrounds.Tournament);
 
         _go = PageParts.Button("", "TournamentGo", Go, primary: true);
         _go.FontSize = 18;

@@ -71,6 +71,12 @@ internal sealed class FastSurge : FrameworkElement
         if (_big is not { } big || _small is not { } small) return;
         double k = _scale, cx = ActualWidth / 2, cy = ActualHeight * 0.42;
         dc.PushTransform(new MatrixTransform(k, 0, 0, k, cx, cy));
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            ArcanaDuel.App.Logic.SpellLook.Surge(new LookBoard(dc, this), Words, High, SmallHigh);
+            dc.Pop();
+            return;
+        }
         // A soft dark glow behind, so the gold stands out on any floor.
         dc.DrawEllipse(new RadialGradientBrush(Color.FromArgb(150, 20, 6, 2), Color.FromArgb(0, 20, 6, 2)), null, new Point(0, 4), big.Width * 0.68, High * 1.25);
         var gold = new LinearGradientBrush(Color.FromRgb(0xff, 0xf0, 0x9a), Color.FromRgb(0xf0, 0xa8, 0x22), 90);

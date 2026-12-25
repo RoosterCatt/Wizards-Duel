@@ -40,6 +40,7 @@ public sealed class RogueLobbyScreen : LobbyPage
     /// <summary><paramref name="purse"/>: what the player holds, for a picture (null = the lobby's own). Given here and not afterwards, the page never takes back upgrades it could not pay for a moment.</summary>
     public RogueLobbyScreen(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses = null, Func<byte[]?>? poolBytes = null, RunStore? saves = null, (int Points, int StashGold)? purse = null)
     {
+        Background = LookPage.Of(PageGrounds.Online);
         _lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         _host = lobby as HostLobby;
         _findAddresses = findAddresses;

@@ -100,7 +100,7 @@ internal sealed class RunMapPage : Grid
         SetColumn(side, 1);
         body.Children.Add(side);
 
-        RunParts.Rows(this, RunParts.Head($"Floor {run.Arc}", null), body);
+        RunParts.Rows(this, RunParts.Head($"Floor {run.Arc}", null), body, PageGrounds.Road);
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 

@@ -115,6 +115,55 @@ public sealed class Lettering
         dc.Pop();
     }
 
+    /// <summary>It can be painted as one picture (<see cref="Paint"/>): not a name in another alphabet.</summary>
+    internal bool IsOurs => !useOther && glyphs.Count > 0;
+
+    /// <summary>One layer of a word: its colour from top to bottom, how much broader than the pen it is, and where it lies.</summary>
+    internal readonly record struct Layer(Brush Colour, double Extra, bool Round, double X, double Y);
+
+    /// <summary>
+    /// The word as one picture (straight red green blue alpha, top row first), <paramref name="s"/> pixels for a unit, with <paramref name="room"/> units round it: every letter of every layer is
+    /// cut out once and laid on the one before. Drawn letter by letter, the words of a big duel took more than half of every frame.
+    /// </summary>
+    internal byte[] Paint(IReadOnlyList<Layer> layers, float s, double room, int w, int h)
+    {
+        var to = new float[w * h * 4];         // with the colours times the alpha
+        foreach (var layer in layers)
+        {
+            var rows = new ColorF[h];
+            var gradient = layer.Colour as LinearGradientBrush;
+            for (int y = 0; y < h; y++)
+                rows[y] = (gradient is { GradientStops.Count: > 1 } ? Sample(gradient, ((y + .5) / s - room - layer.Y) / Height) : (SolidColorBrush)layer.Colour).Color.ToColorF();
+            foreach (var g in glyphs)
+            {
+                double width = (PenWidth + layer.Extra) / (unit * g.Size);
+                var pen = layer.Round ? new StrokePen((float)width, LineCap.Round, LineJoin.Round, 2.2f) : new StrokePen((float)width, LineCap.Flat, LineJoin.Miter, 2.2f);
+                var place = Matrix2D.Multiply(g.Place, Matrix2D.Multiply(Matrix2D.Translate((float)(room + layer.X), (float)(room + layer.Y)), Matrix2D.Scale(s, s)));
+                var mask = Raster.Stroke(g.Shape.Path, pen, w, h, place);
+                for (int y = 0; y < mask.Height; y++)
+                {
+                    var c = rows[y + mask.OffsetY];
+                    int at = ((y + mask.OffsetY) * w + mask.OffsetX) * 4;
+                    for (int x = 0; x < mask.Width; x++, at += 4)
+                    {
+                        float a = mask.Alpha[y * mask.Width + x] * c.A / 255f;
+                        if (a <= 0) continue;
+                        (to[at], to[at + 1], to[at + 2], to[at + 3]) = (c.R * a + to[at] * (1 - a), c.G * a + to[at + 1] * (1 - a), c.B * a + to[at + 2] * (1 - a), a + to[at + 3] * (1 - a));
+                    }
+                }
+            }
+        }
+        var made = new byte[to.Length];
+        for (int i = 0; i < to.Length; i += 4)
+        {
+            float a = to[i + 3];
+            if (a <= 0) continue;
+            for (int j = 0; j < 3; j++) made[i + j] = (byte)Math.Clamp(to[i + j] / a * 255 + .5f, 0, 255);
+            made[i + 3] = (byte)Math.Clamp(a * 255 + .5f, 0, 255);
+        }
+        return made;
+    }
+
     private void Strokes(DrawingContext dc, Brush brush, double extra, bool round)
     {
         foreach (var g in glyphs)

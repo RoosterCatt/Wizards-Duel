@@ -200,6 +200,33 @@ public class CardBrowserTests
         }
     }
 
+    /// <summary>A row of cards made at once stopped the picture for up to five frames (measured 2026-12-24), so the next rows are made out of view, two cards in a frame.</summary>
+    [Fact]
+    public void The_next_row_is_ready_before_it_comes_into_view()
+    {
+        var browser = Browser(out var host);
+        for (int turn = 0; turn < 40; turn++)
+        {
+            var before = browser.Live.Select(l => l.Spell.Id).ToList();
+            for (int frames = 0; browser.Pending > 0; frames++)
+            {
+                int had = browser.Fills;
+                host.Tick(.016);
+                Assert.InRange(browser.Fills - had, 0, 2);
+                Assert.True(frames < 60);
+            }
+            Assert.Equal(before, browser.Live.Select(l => l.Spell.Id));       // nothing changes in view
+            int filled = browser.Fills;
+            browser.ScrollBy(turn < 25 ? 96 : -96);
+            Assert.Equal(filled, browser.Fills);
+        }
+        Assert.NotEmpty(browser.Ready);
+        Assert.Empty(browser.Ready.Intersect(browser.Live.Select(l => l.Spell)));
+        Draw(host);
+        int all = Count<CardControl>(browser);
+        Assert.True(browser.ControlCount == all && all <= Bound, $"{all} controls");
+    }
+
     [Fact]
     public void A_taller_window_needs_more_controls_but_still_far_fewer_than_cards()
     {

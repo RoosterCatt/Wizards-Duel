@@ -24,6 +24,7 @@ internal sealed class LineLostPage : Grid
     {
         _tries = tries;
         Background = Sketch.Felt;
+        LookPage.Lay(this, PageGrounds.LineLost);
         _title.HorizontalAlignment = HorizontalAlignment.Center;
         AutomationProperties.SetAutomationId(_title, "LineLostTitle");
         AutomationProperties.SetAutomationId(_status, "LineLostStatus");

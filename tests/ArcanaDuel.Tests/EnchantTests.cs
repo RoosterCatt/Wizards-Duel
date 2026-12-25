@@ -225,6 +225,26 @@ public class EnchantTests
     }
 
     [Fact]
+    public void What_an_enchant_made_stronger_remembers_the_school_of_that_card_and_nothing_else_does()
+    {
+        var (me, foe, duel) = Two();
+        static Spell With(Spell card, EnchantEffect what)      // out of a real hand: the card on the card is where the school comes in
+        {
+            var cards = W3Kit.Piles([card, Sun("on", what)], []);
+            W3Kit.Run(W3Kit.Wizard(cards, pips: 0), new W3Kit.Old(), W3Kit.Wizard(null, "foe"), new W3Kit.Old(), 1);
+            return cards.Hand.Single(c => !c.Spell.IsEnchant).With(cards.Hand.Single(c => c.Spell.IsEnchant))!;
+        }
+        var blade = Own("blade", new BladeEffect(0.3));
+        Cast(duel, me, blade, me);
+        Cast(duel, me, With(blade, new EnchantEffect { Blade = 0.1 }), me);
+        Cast(duel, me, With(Own("shield", new ShieldEffect(0.5)), new EnchantEffect { Shield = 0.1 }), me);
+        Cast(duel, me, With(Own("glued", new BladeEffect(0.2)), Guard(helpful: true)), me);          // protected, not stronger
+        Cast(duel, me, With(At("trap", 0, new TrapEffect(0.3)), new EnchantEffect { Trap = 0.1 }), foe);
+        Assert.Equal([("blade", 0.3, null), ("blade", 0.4, "sun"), ("glued", 0.2, null), ("shield", -0.6, "sun")], me.Effects.Select(e => (e.SpellId, Math.Round(e.Percent, 6), e.BoostedBy)));
+        Assert.Equal("sun", Assert.Single(foe.Effects).BoostedBy);
+    }
+
+    [Fact]
     public void A_protected_one_outlives_one_removal_and_does_not_stack_with_the_plain_one()
     {
         var (me, foe, duel) = Two();

@@ -36,7 +36,7 @@ internal sealed class CareerView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Brushes.Black, null, new Rect(RenderSize));
-        Page.Paint(new LookBoard(dc, this), ActualWidth, ActualHeight);
+        Page.Paint(new LookBoard(dc, this) { Moves = true }, ActualWidth, ActualHeight);
     }
 
     protected override HitTestResult HitTestCore(PointHitTestParameters p) => new PointHitTestResult(this, p.HitPoint);

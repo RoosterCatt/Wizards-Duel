@@ -39,6 +39,7 @@ public sealed class DraftPage : ScreenPage
     /// <param name="dontWarnAgain">Called when the player ticks "Do not show this again": the router saves it in the settings.</param>
     public DraftPage(ContentPack pack, DraftWork work, int level, DuelFormat format, bool warnOnDone = false, Action? dontWarnAgain = null)
     {
+        Background = LookPage.Of(PageGrounds.Tournament);
         (_pack, _work, _level, _format) = (pack, work, level, format);
         _warnOnDone = warnOnDone;
         _dontWarnAgain = dontWarnAgain ?? (() => { });

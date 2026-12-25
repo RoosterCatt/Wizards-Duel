@@ -52,6 +52,7 @@ internal sealed class SignLayer : FrameworkElement
     public SignLayer(WizardSigns signs, bool front)
     {
         (_signs, _front) = (signs, front);
+        if (NewLook.On) RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         IsHitTestVisible = false;
     }
 
@@ -107,7 +108,7 @@ internal sealed class SignLayer : FrameworkElement
                 if (r <= 0.5) continue;
                 double bob = Math.Sin(s * 1.8 + p.Angle * 2) * h * 0.006;
                 dc.PushOpacity((1 - p.Going) * (near < 0 ? 0.86 : 1));
-                if (NewLook.On) DuelLook.ArenaSign(new LookBoard(dc, this), p.Sign, at.X, at.Y + bob, r);
+                if (NewLook.On) DuelLook.ArenaSign(new LookBoard(dc, this) { Moves = true }, p.Sign, at.X, at.Y + bob, r);
                 else dc.DrawImage(SignArt.Picture(p.Sign), new Rect(at.X - r, at.Y - r + bob, 2 * r, 2 * r));
                 dc.Pop();
                 if (p.Going > 0) Burst(dc, at, size * (0.4 + 0.7 * p.Going), 1 - p.Going);

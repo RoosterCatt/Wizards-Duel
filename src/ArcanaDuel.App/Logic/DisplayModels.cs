@@ -43,6 +43,13 @@ public sealed record WizardChrome(
     public string Title => Shape is { } s ? $"{s.Kind.Name} ({SchoolName}), {Times(s.RoundsLeft, "round")} left" : Minion is { } m ? $"{SchoolName} minion, rank {m.Rank}"
         : Boss is not null ? $"{SchoolName} boss, level {Level}" : $"{SchoolName} wizard, level {Level}";
 
+    /// <summary>Whether a plate and its hover would show the same (every snapshot has lists of its own, so == says no). What goes round it in the ring does not count.</summary>
+    public bool LooksLike(WizardChrome other) =>
+        Pips.SequenceEqual(other.Pips) && Effects.SequenceEqual(other.Effects) && Weaknesses.SequenceEqual(other.Weaknesses) && Same(Chosen, other.Chosen)
+        && this with { Pips = other.Pips, Effects = other.Effects, Weaknesses = other.Weaknesses, Chosen = other.Chosen, Look = other.Look, Wearing = other.Wearing } == other;
+
+    public static bool Same(ChosenCard? a, ChosenCard? b) => a == b || (a is not null && b is not null && a.Spell == b.Spell && a.Targets.SequenceEqual(b.Targets));
+
     /// <summary>What goes round it in the ring.</summary>
     public ArenaLook Look { get; init; } = ArenaLook.Nothing;
 

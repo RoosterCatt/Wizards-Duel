@@ -13,12 +13,14 @@ internal sealed class SigilDisc : FrameworkElement
     private string _colour = "#c8452b";
     private int _team, _mark = 1;
     private IReadOnlyList<PipMark> _pips = Array.Empty<PipMark>();
-    private bool _acting, _targetable, _defeated, _picked;
+    private bool _acting, _targetable, _defeated, _picked, _isSet;
 
     public SigilDisc() => IsHitTestVisible = false;
 
     public void Set(string colourHex, int team, int mark, IReadOnlyList<PipMark> pips, bool acting, bool targetable, bool defeated, bool picked = false)
     {
+        if (_isSet && (_colour, _team, _mark, _acting, _targetable, _defeated, _picked) == (colourHex, team, mark, acting, targetable, defeated, picked) && _pips.SequenceEqual(pips)) return;
+        _isSet = true;
         _colour = colourHex;
         _team = team;
         _mark = mark;
@@ -79,7 +81,7 @@ internal sealed class SigilDisc : FrameworkElement
             double t = n == 1 ? 0 : (i / (double)(n - 1) - 0.5) * 2;   // -1..1
             double a = Math.PI / 2 + t * spread;                       // centred on the bottom
             var p = new Point(c.X + rx * 0.9 * Math.Cos(a), c.Y + ry * 0.9 * Math.Sin(a));
-            PipOrb.Draw(dc, p, Math.Max(3.6, ry * 0.16), _pips[i]);
+            PipOrb.Draw(dc, this, p, Math.Max(3.6, ry * 0.16), _pips[i]);
         }
     }
 

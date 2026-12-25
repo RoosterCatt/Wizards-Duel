@@ -103,12 +103,12 @@ public class CardPageTests
     }
 
     [Fact]
-    public void With_800_cards_only_the_rows_in_view_are_controls()
+    public void With_800_cards_only_the_rows_in_view_and_three_beside_it_are_controls()
     {
         Sta.Run(() =>
         {
             var cards = Many(800);
-            foreach (var (w, h, most) in new[] { (1280, 720, 24), (2560, 1040, 65) })
+            foreach (var (w, h, most) in new[] { (1280, 720, 24 + 3 * 6), (2560, 1040, 65 + 3 * 13) })
             {
                 var page = Open(cards, w, h);
                 var seen = new HashSet<string>();
@@ -126,6 +126,35 @@ public class CardPageTests
                 Assert.True(page.Browser.ControlCount <= most, $"{page.Browser.ControlCount} controls at {w}x{h}");
                 Assert.Equal(page.Browser.ControlCount, Sta.Descendants(page).OfType<CardControl>().Count());
             }
+        });
+    }
+
+    /// <summary>A row of 13 cards made at once stopped the picture for five frames and more (measured 2026-12-24), so the next rows are made out of view, two cards in a frame.</summary>
+    [Fact]
+    public void The_next_row_is_ready_before_it_comes_into_view()
+    {
+        Sta.Run(() =>
+        {
+            var page = Open(Pack, 1280, 720);
+            var browser = page.Browser;
+            for (int turn = 0; turn < 40; turn++)
+            {
+                var before = browser.Live.Select(l => l.Spell.Id).ToList();
+                for (int frames = 0; browser.Pending > 0; frames++)
+                {
+                    int had = browser.Fills;
+                    browser.PrepareSome();
+                    Assert.InRange(browser.Fills - had, 1, 2);
+                    Assert.True(frames < 60);
+                }
+                Assert.Equal(before, browser.Live.Select(l => l.Spell.Id));       // nothing changes in view
+                int filled = browser.Fills;
+                Wheel(page, turn < 25 ? -120 : 120);
+                Assert.Equal(filled, browser.Fills);
+                foreach (var (spell, control) in browser.Live) Assert.Equal(spell.Name, Sta.Descendants(control).OfType<CardControl>().Single().Title);
+            }
+            Assert.NotEmpty(browser.Ready);
+            Assert.Empty(browser.Ready.Intersect(browser.Live.Select(l => l.Spell)));
         });
     }
 

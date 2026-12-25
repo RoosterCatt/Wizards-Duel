@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -39,6 +41,7 @@ public sealed class TournamentScreen : LobbyPage
     /// <param name="schools">The schools of the wizards the player entered with last time; null = random.</param>
     public TournamentScreen(Lobby lobby, IReadOnlyList<string?> schools, Func<IReadOnlyList<LocalAddress>>? findAddresses = null, DeckBook? decks = null)
     {
+        Background = LookPage.Of(PageGrounds.Tournament);
         _lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         _host = lobby as HostLobby;
         _decks = decks;
@@ -940,6 +943,11 @@ public sealed class TournamentScreen : LobbyPage
         {
             double w = RenderBounds.Width, h = RenderBounds.Height;
             if (w <= 0 || h <= 0) return;
+            if (NewLook.On)
+            {
+                PackLook.Draw(new LookBoard(dc, RenderBounds), w / PackLook.W, PackArt.Colour(Kind), PackArt.Emblem(Kind), Short(Kind));
+                return;
+            }
             var colour = Color.Parse(Colour(Kind));
             Color Shade(double f) => Color.FromRgb((byte)Math.Clamp(colour.R * f, 0, 255), (byte)Math.Clamp(colour.G * f, 0, 255), (byte)Math.Clamp(colour.B * f, 0, 255));
             double crimp = h * 0.1;

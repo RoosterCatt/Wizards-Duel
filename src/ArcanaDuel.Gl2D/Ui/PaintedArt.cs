@@ -6,36 +6,47 @@ namespace ArcanaDuel.Gl2D.Ui;
 
 /// <summary>
 /// The painted pictures of the new look (<see cref="NewLook"/>) for the GL screens: painted by <see cref="ArcanaDuel.Art.Painter"/> beside the screen, sent to the graphics card once and kept there
-/// while they are used. The screen is drawn again every frame, so a picture that is ready simply shows; until then <see cref="Draw"/> says no and the caller draws the old one.
+/// while they are used. A frame with pictures that are not painted yet is not shown: it waits for them and is drawn again (<see cref="WaitForWanted"/>).
 /// The graphics card only halves a picture well, so it is painted at about the size it is seen.
 /// </summary>
 internal static class PaintedArt
 {
-    private static readonly PictureStore<Picture> Store = new(ArtBook.Game, p => p, 128L << 20);
+    private static readonly PictureStore<Picture> Store = new(ArtBook.Game, p => p, 128L << 20) { Failed = (name, ex) => GlAppPaths.LogError($"painting {name}", ex) };
     private static readonly ConditionalWeakTable<Canvas2D, Sent> OnCard = new();
 
-    /// <summary>The last size shown of a picture, for the moment a new size is being painted.</summary>
-    private static readonly Dictionary<PictureKey, PictureKey> LastSize = new();
+    /// <summary>It has a picture in the new look; the old drawing is only for one that has none or can not be painted.</summary>
+    public static bool Has(string name) => NewLook.On && ArtBook.Game.Has(name) && !Store.CannotPaint(name);
 
-    public static bool Has(string name) => NewLook.On && ArtBook.Game.Has(name);
+    /// <summary>A drawing that could not be painted: the old one stands in for it.</summary>
+    public static bool CannotPaint(string name) => Store.CannotPaint(name);
 
-    /// <summary>Asks for a picture that is needed soon, at the size last used for that kind.</summary>
-    public static void Ask(PictureKey key) => Store.Take(key);
+    /// <summary>The size the last picture of a card was drawn at.</summary>
+    public static double CardScale { get; private set; }
+
+    /// <summary>Asks for a picture that is needed soon.</summary>
+    public static void Ask(PictureKey key) => Store.Ask(key);
+
+    /// <summary>The longest a frame waits for its pictures; on a slow computer the rest comes in later.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
+
+    /// <summary>A duel moves on the screen: it goes on without what is not painted yet, that comes in one or two frames later.</summary>
+    public static bool Moving { get; set; }
+
+    /// <summary>The frame has pictures that are not painted yet.</summary>
+    internal static bool IsMissing => Store.IsWanted;
+
+    /// <summary>Waits for the pictures the frame just drawn did not have. True = there were some and they are painted now: draw the frame again.</summary>
+    public static bool WaitForWanted() => NewLook.On && !Moving && Store.IsWanted && Store.WaitForWanted(Patience);
 
     /// <summary>Draws the picture in the 120 x 90 frame (or a wizard's 100 x 160) now in force. False = it is not painted yet, nothing was drawn.</summary>
+    /// <param name="grows">See <see cref="ArcanaDuel.Art.Look.Placed.Grows"/>.</param>
     /// <param name="fit">One that pokes out of the 120 x 90 frame is made smaller, as on a card.</param>
-    public static bool Draw(DrawingContext dc, string name, string colour, bool dim = false, bool wild = false, string wear = "", bool fit = false)
+    public static bool Draw(DrawingContext dc, string name, string colour, bool dim = false, bool wild = false, string wear = "", bool fit = false, double grows = 0)
     {
-        double scale = StepAbove(dc.Scale());
+        double scale = StepAbove(grows > 0 ? dc.Scale() * grows : dc.Scale());
+        if (fit) CardScale = scale;
         var key = new PictureKey(name, wild, ArtColours.Fresh(colour), scale, dim, wear);
-        var anySize = key with { Scale = 0 };
-        var picture = Store.Take(key);
-        lock (LastSize)
-        {
-            if (picture is not null) LastSize[anySize] = key;
-            else if (LastSize.TryGetValue(anySize, out var last)) picture = Store.Take(last);
-        }
-        if (picture is null) return false;
+        if (Store.Take(key) is not { } picture) return false;
 
         var (x, y, w, h) = picture.Place;
         if (fit)

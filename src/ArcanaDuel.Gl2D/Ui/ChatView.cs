@@ -1,3 +1,5 @@
+using ArcanaDuel.Art;
+using ArcanaDuel.Art.Look;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -51,6 +53,11 @@ public sealed class ChatView : Border
             Background = GlTheme.Brush("#0f2e2e"), BorderBrush = GlTheme.Brush("#4d8a86"), BorderThickness = new Thickness(1), Child = _box,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        if (NewLook.On)      // a strip of paper to write on, as every other box to type in
+        {
+            (frame.Background, frame.BorderThickness, frame.CornerRadius, frame.Padding) = (Sketch.Sheet, new Thickness(0), new CornerRadius(6), new Thickness(4, 2, 4, 3));
+            _box.Foreground = _box.CaretBrush = GlTheme.Brush(PaperLook.Ink);
+        }
         _send.Padding = new Thickness(9, 3, 9, 4);
         _send.Margin = new Thickness(5, 0, 0, 0);
         _send.FontSize = 14;

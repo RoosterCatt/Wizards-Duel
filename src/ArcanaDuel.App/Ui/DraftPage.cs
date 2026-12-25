@@ -38,6 +38,7 @@ internal sealed class DraftPage : Grid
         _warnOnDone = warnOnDone;
         _dontWarnAgain = dontWarnAgain ?? (() => { });
         Background = Sketch.Felt;
+        LookPage.Lay(this, PageGrounds.Tournament);
         ShowPage(Packs());
         if (!_work.Ripped)
         {

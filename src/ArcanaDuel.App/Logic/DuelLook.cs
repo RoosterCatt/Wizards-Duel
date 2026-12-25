@@ -193,44 +193,38 @@ internal static class DuelLook
 
     // ---- the signs round a wizard
 
-    /// <summary>One sign, <paramref name="r"/> from its middle to its edge: what it is, the schools it is for in the corner, gold with its number when a treasure card brought it.</summary>
+    /// <summary>One sign, <paramref name="r"/> from its middle to its edge: the thing itself in the colour of its schools, its number at the foot, a gold trim when a treasure card brought it
+    /// and one in the enchant's school when an enchant made it stronger (user, 2026-12-24).</summary>
     public static bool ArenaSign(IBoard on, ArenaSign sign, double x, double y, double r)
     {
         double s = r * .8;
-        if (sign.IsTreasure) on.Glow(x, y, r * 1.7, r * 1.7, "#ffd63c", .85);
         if (sign.IsProtected) on.Glow(x, y, r * 1.75, r * 1.75, "#4ad8ff", .95);
-        string name = NameOf(sign);
-        if (!(name.StartsWith("icon.", StringComparison.Ordinal) ? on.Piece(name, "#d8432a", x, y, s / 15.5) : Sign(on, name, x, y, s))) return false;
+        if (!on.Piece(NameOf(sign), "#d8432a", x, y, s / Pieces.SignSize)) return false;
         // What a shield or a trap is about when that is no school: healing, hits over time.
-        if (Extra(sign) is { } what) Sign(on, what, x + s * .62, y - s * .5, s * .52);
-        var schools = sign.Schools.Where(Palette.IsKnownSchool).ToArray();
-        if (sign.Frame == SignFrame.Coin && sign.Sign is "hot" or "pact" or "ghost") schools = Array.Empty<string>();       // the sign says it
-        double small = s * (schools.Length > 3 ? .34 : schools.Length > 1 ? .44 : .54);
-        for (int i = 0; i < schools.Length; i++)
-        {
-            // One stands in the lower right corner, several along the foot.
-            double at = schools.Length == 1 ? .64 : (i - (schools.Length - 1) / 2.0) * Math.Min(1.05, 2.2 / schools.Length);
-            Medal(on, schools[i], x + s * at, y + s * (schools.Length == 1 ? .56 : .72), small);
-        }
+        if (Extra(sign) is { } what) Sign(on, what, x + s * .7, y - s * .62, s * .5);
         if (sign.Number.Length > 0)
         {
-            double size = Math.Min(r * .5, r * .5 * r * 2.1 / Math.Max(1, on.Wide(sign.Number, r * .5)));
-            on.Words(sign.Number, x, y - s - size * .45, size, Inked.Title);
+            double most = r * .56, size = Math.Min(most, most * r * 2 / Math.Max(1, on.Wide(sign.Number, most)));
+            on.Words(sign.Number, x, y + s * 1.08 - size * .5, size, sign.IsTreasure ? Inked.Gold : Inked.Cream);
         }
         return true;
     }
 
-    private static string NameOf(ArenaSign sign) => sign.Frame switch
+    private static string NameOf(ArenaSign sign)
     {
-        SignFrame.Blade => "blade",
-        SignFrame.BrokenBlade => "weakness",
-        SignFrame.Prism => "icon.prism",
-        SignFrame.Bubble => "absorb",
-        SignFrame.Flame => sign.Sign ?? "dot",
-        SignFrame.Shield => sign.Sign is "stunblock" or "block" or "ally" ? sign.Sign : "ward",
-        SignFrame.Spikes => "trap",
-        _ => sign.Sign ?? "charm",
-    };
+        string Named(string shape, string inside = "") => Pieces.SignName(shape, sign.IsTreasure ? Pieces.TreasureEdge : sign.BoostedBy is { } by ? Pieces.BoostedEdge(by) : "", sign.Schools.Where(Palette.IsKnownSchool), inside);
+        return sign.Frame switch
+        {
+            SignFrame.Blade => Named("blade"),
+            SignFrame.BrokenBlade => Named("weakness"),
+            SignFrame.Prism => Named("prism"),
+            SignFrame.Bubble => Named("as", "absorb"),
+            SignFrame.Flame => Named("flame", sign.Sign ?? ""),
+            SignFrame.Shield => sign.Sign is "stunblock" or "block" or "ally" ? Named("as", sign.Sign) : Named("ward"),
+            SignFrame.Spikes => Named("trap"),
+            _ => sign.Sign is "hot" or "pact" or "ghost" || !sign.Schools.Any(Palette.IsKnownSchool) ? Named("as", sign.Sign ?? "charm") : Named("charm", sign.Sign ?? ""),
+        };
+    }
 
     private static string? Extra(ArenaSign sign) => sign.Frame is SignFrame.Shield && sign.Sign is "heal" || sign.Frame is SignFrame.Spikes ? sign.Sign : null;
 

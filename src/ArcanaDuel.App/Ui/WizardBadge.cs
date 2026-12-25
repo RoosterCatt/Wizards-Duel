@@ -132,15 +132,25 @@ internal sealed class WizardBadge : StackPanel
     /// <summary>The room the band keeps for a minion's Spells button, at size 1.</summary>
     private const double SpellsRoom = 50;
 
+    /// <summary>Something it shows is another than when it was last sized.</summary>
+    private bool _changed = true;
+    private (double Size, double Width, PlateRole Role) _sized;
+
+    /// <summary>All that decides how tall it is at a given size.</summary>
+    internal (string? Name, bool Minion, bool Badge, ChosenCard? Chosen, PlateRole Role, bool Spells) Tall =>
+        (_shown?.Name, _shown?.Minion is not null, _shown?.Badge is not null, _shown?.Chosen, Role, SpellsShown);
+
     /// <summary>One of the enemies clicked for a card on several.</summary>
     public bool IsPicked { get; private set; }
 
     public void Update(WizardChrome w, bool acting, bool targetable, bool picked = false)
     {
+        if (_shown?.Chosen is { } was && WizardChrome.Same(was, w.Chosen)) w = w with { Chosen = was };
+        _changed |= _shown is null || !_shown.LooksLike(w) || (_acting, _targetable, IsPicked) != (acting, targetable, picked);
         (_shown, Seat, _acting, _targetable, IsPicked) = (w, w.Seat, acting, targetable, picked);
         Opacity = w.IsDefeated ? 0.55 : 1.0;
-        Cursor = targetable ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
-        SetSize(1, null, Width);
+        Cursor = targetable || w.HasStats ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
+        SetSize(PlateSize, null, Width);        // the size it has: the circle asks for another one when it must
     }
 
     /// <summary>The form for a crowded ring in a small window: a smaller plate and at most so many lines of short effects (the glyph already says blade, trap or
@@ -150,6 +160,8 @@ internal sealed class WizardBadge : StackPanel
     public void SetSize(double size, int? lines, double width)
     {
         if (_shown is not { } w) return;
+        if (!_changed && _sized == (size, width, Role)) return;     // at every step of a duel most plates stay as they are
+        (_changed, _sized) = (false, (size, width, Role));
         Width = width;
         PlateSize = size;
         bool back = Role == PlateRole.Back;
@@ -167,7 +179,6 @@ internal sealed class WizardBadge : StackPanel
         }
         string who = $"{w.Name}, {w.Title}{(w.IsDefeated ? ", defeated" : w.PipWords.Length > 0 ? ": " + w.PipWords : w.Minion is null ? ": no pips" : "")}";
         ToolTip = NameTip.For(w, w.Work ?? who);
-        if (w.HasStats) Cursor = System.Windows.Input.Cursors.Hand;
         // No chips under the plate (user, 2026-12-07): blades, shields and the rest show only in the hover (NameTip) and as signs round the wizard.
         _effects.Children.Clear();
         _effects.Visibility = Visibility.Collapsed;

@@ -1,5 +1,6 @@
 using ArcanaDuel.Art;
 using ArcanaDuel.Art.Look;
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -100,6 +101,7 @@ internal sealed class CardBrowser : Grid
         _viewport.SizeChanged += (_, _) => LayOut(keepPlace: true);
         MouseWheel += (_, e) => { ScrollBy(-e.Delta / 120.0 * LineStep); e.Handled = true; };
         PreviewKeyDown += OnKey;
+        Unloaded += (_, _) => { Doodles.Moving = false; Prepare(false); };
         // A click beside the search box gives the keys back to the cards.
         PreviewMouseDown += (_, _) => { if (!_search.IsMouseOver) Focus(); };
     }
@@ -146,7 +148,12 @@ internal sealed class CardBrowser : Grid
     internal int ControlCount => _slots.Count;
 
     internal IEnumerable<(Spell Spell, FrameworkElement Control)> Live =>
-        _slots.Where(s => s.Spell is not null && s.Visibility == Visibility.Visible).Select(s => (s.Spell!, (FrameworkElement)s));
+        _slots.Where(s => s.Spell is not null && s.Visibility == Visibility.Visible && !s.Ahead).Select(s => (s.Spell!, (FrameworkElement)s));
+
+    /// <summary>The cards that are ready out of view, how many still have to be, and how often a place was filled.</summary>
+    internal IEnumerable<Spell> Ready => _slots.Where(s => s.Spell is not null && s.Visibility == Visibility.Visible && s.Ahead).Select(s => s.Spell!);
+    internal int Pending => _next.Count;
+    internal int Fills { get; private set; }
 
     // ---- the filter ----
 
@@ -396,6 +403,7 @@ internal sealed class CardBrowser : Grid
     {
         _shift.Y = -_bar.Value;
         double from = _bar.Value, to = from + _viewport.ActualHeight;
+        if (from != _from) (_down, _from) = (from > _from, from);
 
         var wanted = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
         var headings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -421,26 +429,109 @@ internal sealed class CardBrowser : Grid
             if (slot.Spell is { } has && wanted.Remove(has, out var at)) Show(slot, at);
             else free.Push(slot);
         }
+        // What is ready beside the view stays, and what just went out of it.
+        var near = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
+        foreach (var row in Beside(from, to))
+            for (int c = 0; c < row.Count; c++) near[Shown[row.First + c]] = new Point(left + c * (CardControl.CardWidth + Gap), row.Top);
+        var rest = free.ToArray();
+        free.Clear();
+        foreach (var slot in rest)
+        {
+            if (slot.Spell is { } has && near.Remove(has, out var at)) Show(slot, at, ahead: true);
+            else free.Push(slot);
+        }
+        _newInView = wanted.Count > 0;
         foreach (var (spell, at) in wanted)
         {
-            if (!free.TryPop(out var slot))
-            {
-                slot = new Slot();
-                var made = slot;
-                slot.MouseLeftButtonDown += (_, e) => { CardClicked?.Invoke(made.Spell!); e.Handled = true; };
-                slot.MouseRightButtonDown += (_, e) => { CardRightClicked?.Invoke(made.Spell!); e.Handled = true; };
-                _slots.Add(slot);
-                _content.Children.Add(slot);
-            }
-            slot.Fill(spell, _level, _stacks ? VersionsOf(spell).Count : 1);
-            SetBadge(slot);
-            Show(slot, at);
+            Show(Filled(free.TryPop(out var slot) ? slot : NewSlot(), spell), at);
         }
         foreach (var slot in free) slot.Visibility = Visibility.Collapsed;
+        AskAround(from, to);
+        _next.Clear();
+        foreach (var (spell, at) in near) _next.Enqueue((spell, at));
+        Prepare(_next.Count > 0);
     }
 
-    private static void Show(Slot slot, Point at)
+    private Slot NewSlot()
     {
+        var slot = new Slot();
+        slot.MouseLeftButtonDown += (_, e) => { CardClicked?.Invoke(slot.Spell!); e.Handled = true; };
+        slot.MouseRightButtonDown += (_, e) => { CardRightClicked?.Invoke(slot.Spell!); e.Handled = true; };
+        _slots.Add(slot);
+        _content.Children.Add(slot);
+        return slot;
+    }
+
+    private Slot Filled(Slot slot, Spell spell)
+    {
+        Fills++;
+        slot.Fill(spell, _level, _stacks ? VersionsOf(spell).Count : 1);
+        SetBadge(slot);
+        return slot;
+    }
+
+    // ---- the rows beside the view ----
+
+    /// <summary>A row is up to 13 cards, and all of them at once took five frames and more. So the next rows are made out of view, <see cref="AtOnce"/> cards in a frame.</summary>
+    private readonly Queue<(Spell Spell, Point At)> _next = new();
+    private const int AtOnce = 2;
+    /// <summary>A card that is drawn for the first time can take longer than this: then it is the only one in its frame.</summary>
+    private static readonly TimeSpan Enough = TimeSpan.FromMilliseconds(3);
+    private bool _down = true, _preparing, _newInView;
+    private double _from;
+
+    /// <summary>The two rows that come next and the one that just went, the nearest first.</summary>
+    private IEnumerable<Row> Beside(double from, double to)
+    {
+        var below = _rows.Where(r => r.Count > 0 && r.Top >= to).Take(_down ? 2 : 1);
+        var above = _rows.Where(r => r.Count > 0 && r.Top + r.Height <= from).Reverse().Take(_down ? 1 : 2);
+        return _down ? below.Concat(above) : above.Concat(below);
+    }
+
+    private void Prepare(bool on)
+    {
+        if (on == _preparing) return;
+        _preparing = on;
+        if (on) CompositionTarget.Rendering += OnFrame;
+        else CompositionTarget.Rendering -= OnFrame;
+    }
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        if (!IsVisible)
+        {
+            Prepare(false);        // the page is gone: the frames must not hold on to it
+            return;
+        }
+        bool waits = _newInView;
+        _newInView = false;
+        Doodles.Moving = !waits && (_next.Count > 0 || Doodles.IsMissing);     // what nobody sees yet is no reason to wait, new cards in view come with their pictures
+        if (!waits) PrepareSome();
+    }
+
+    /// <summary>One frame's share of <see cref="_next"/>.</summary>
+    internal void PrepareSome()
+    {
+        long start = Stopwatch.GetTimestamp();
+        for (int i = 0; i < AtOnce && Stopwatch.GetElapsedTime(start) < Enough && _next.TryDequeue(out var card); i++)
+        {
+            Show(Filled(_slots.FirstOrDefault(s => s.Visibility != Visibility.Visible) ?? NewSlot(), card.Spell), card.At, ahead: true);
+            _content.UpdateLayout();
+        }
+        Prepare(_next.Count > 0 || Doodles.Moving);
+    }
+
+    /// <summary>Has the pictures of the next page and of the one before painted, so scrolling does not wait for them.</summary>
+    private void AskAround(double from, double to)
+    {
+        double page = to - from;
+        foreach (var row in _rows.Where(r => r.Top < to + page && r.Top + r.Height > from - page).OrderBy(r => r.Top >= from ? r.Top - from : page + from - r.Top))
+            for (int c = 0; c < row.Count; c++) Doodles.Ask(Shown[row.First + c].PictureKey, Palette.SchoolColour(Shown[row.First + c].SchoolId));
+    }
+
+    private static void Show(Slot slot, Point at, bool ahead = false)
+    {
+        slot.Ahead = ahead;
         Put(slot, at.X, at.Y);
         slot.Visibility = Visibility.Visible;
     }
@@ -524,6 +615,9 @@ internal sealed class CardBrowser : Grid
         public Spell? Spell { get; private set; }
 
         /// <param name="versions">How many it stands for. Its letter is only shown when a filter left out the card itself.</param>
+        /// <summary>It is ready beside the view, nobody sees it yet.</summary>
+        public bool Ahead { get; set; }
+
         public void Fill(Spell spell, int level, int versions)
         {
             Spell = spell;

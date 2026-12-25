@@ -151,7 +151,7 @@ public sealed class ReplaysPage : ScreenPage
         {
             var atlas = dc.Fonts.Atlas(bold, size);
             string shown = Cut(atlas, text, RenderBounds.Width);
-            if (shown.Length > 0) dc.DrawText(shown, bold, size, foreground, new Point(RenderBounds.X, RenderBounds.Y));
+            if (shown.Length > 0) dc.DrawText(shown, bold, size, TextBlock.On(Parent, foreground), new Point(RenderBounds.X, RenderBounds.Y));
         }
 
         /// <summary>The text as it fits the width: whole, or its start and "..." (a real ellipsis sign).</summary>

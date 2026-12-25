@@ -242,8 +242,9 @@ public static class Sketch
             Margin = new Thickness(0, 14, 0, 0);
             HorizontalAlignment = HorizontalAlignment.Center;
             square.Child = mark;
+            Element ticked = NewLook.On ? new TickSquare(this) : square;
             var words = new TextBlock { Text = label, FontSize = 16, Foreground = GlTheme.Brush(labelColour ?? ParchmentInk), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { square, words } };
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { ticked, words } };
         }
 
         /// <summary>The box is ticked.</summary>
@@ -275,6 +276,16 @@ public static class Sketch
             if (e.Key != Key.Space) return;
             IsOn = !IsOn;
             e.Handled = true;
+        }
+
+        /// <summary>The box in the new look (<see cref="PackLook.Tick"/>).</summary>
+        private sealed class TickSquare : Element
+        {
+            private readonly OptionBox box;
+
+            public TickSquare(OptionBox box) => (this.box, Width, Height, VerticalAlignment, IsHitTestVisible) = (box, 26, 26, VerticalAlignment.Center, false);
+
+            public override void OnRender(DrawingContext dc) => PackLook.Tick(new LookBoard(dc, RenderBounds), RenderBounds.Width, box.IsOn);
         }
 
         /// <summary>The tick, in the ink.</summary>

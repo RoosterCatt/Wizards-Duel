@@ -1,5 +1,6 @@
 using ArcanaDuel.Art;
 using ArcanaDuel.Art.Look;
+using System.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -22,7 +23,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// The scroll bar is drawn here (flat, a rounded thumb on a dark track) and takes the mouse by the host's implicit capture. The window's <see cref="Key"/> has no
 /// PageUp, PageDown, Home or End, so those are ready as <see cref="PageBy"/> and <see cref="ScrollToEdge"/> and only the arrow keys are wired.</para>
 /// </summary>
-public sealed class CardBrowser : Border
+public sealed class CardBrowser : Border, ITickable
 {
     private const double Gap = 12;
     private const double RowHeight = CardControl.CardHeight + 18;   // room under a card for its badge
@@ -152,7 +153,12 @@ public sealed class CardBrowser : Border
     internal TextBox SearchBox => _search;
 
     internal IEnumerable<(Spell Spell, Element Control)> Live =>
-        _slots.Where(s => s.Spell is not null && s.Visibility == Visibility.Visible).Select(s => (s.Spell!, (Element)s));
+        _slots.Where(s => s.Spell is not null && s.Visibility == Visibility.Visible && !s.Ahead).Select(s => (s.Spell!, (Element)s));
+
+    /// <summary>The cards that are ready out of view, how many still have to be, and how often a place was filled.</summary>
+    internal IEnumerable<Spell> Ready => _slots.Where(s => s.Spell is not null && s.Visibility == Visibility.Visible && s.Ahead).Select(s => s.Spell!);
+    internal int Pending => _next.Count;
+    internal int Fills { get; private set; }
 
     // ---- the filter ----
 
@@ -407,6 +413,7 @@ public sealed class CardBrowser : Border
         double offset = _bar.Value;
         _content.SetShift(offset);
         double from = offset, to = from + _viewport.RenderBounds.Height;
+        if (from != _from) (_down, _from) = (from > _from, from);
 
         var wanted = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
         var headings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -429,22 +436,108 @@ public sealed class CardBrowser : Border
         var free = new Stack<Slot>();
         foreach (var slot in _slots)
         {
-            if (slot.Spell is { } has && wanted.Remove(has, out var at)) Place(slot, at.X, at.Y);
+            if (slot.Spell is { } has && wanted.Remove(has, out var at)) Show(slot, at);
             else free.Push(slot);
         }
-        foreach (var (spell, at) in wanted)
+        // What is ready beside the view stays, and what just went out of it.
+        var near = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
+        foreach (var row in Beside(from, to))
+            for (int c = 0; c < row.Count; c++) near[Shown[row.First + c]] = new Point(left + c * (CardControl.CardWidth + Gap), row.Top);
+        var rest = free.ToArray();
+        free.Clear();
+        foreach (var slot in rest)
         {
-            if (!free.TryPop(out var slot))
-            {
-                slot = new Slot(this);
-                _slots.Add(slot);
-                _content.Add(slot);
-            }
-            slot.Fill(spell, _level, _stacks ? VersionsOf(spell).Count : 1);
-            SetBadge(slot);
-            Place(slot, at.X, at.Y);
+            if (slot.Spell is { } has && near.Remove(has, out var at)) Show(slot, at, ahead: true);
+            else free.Push(slot);
         }
+        _newInView = wanted.Count > 0;
+        foreach (var (spell, at) in wanted) Show(Filled(free.TryPop(out var slot) ? slot : NewSlot(), spell), at);
         foreach (var slot in free) slot.Visibility = Visibility.Collapsed;
+        AskAround(from, to);
+        _next.Clear();
+        foreach (var (spell, at) in near) _next.Enqueue((spell, at));
+        if (_next.Count > 0) OwnerHost?.Run(this);
+    }
+
+    private Slot NewSlot()
+    {
+        var slot = new Slot(this) { OwnerHost = OwnerHost };
+        _slots.Add(slot);
+        _content.Add(slot);
+        return slot;
+    }
+
+    private Slot Filled(Slot slot, Spell spell)
+    {
+        Fills++;
+        slot.Fill(spell, _level, _stacks ? VersionsOf(spell).Count : 1);
+        SetBadge(slot);
+        return slot;
+    }
+
+    private void Show(Slot slot, Point at, bool ahead = false)
+    {
+        slot.Ahead = ahead;
+        Place(slot, at.X, at.Y);
+    }
+
+    // ---- the rows beside the view ----
+
+    /// <summary>A row is up to 13 cards, and all of them at once took five frames and more. So the next rows are made out of view, <see cref="AtOnce"/> cards in a frame.</summary>
+    private readonly Queue<(Spell Spell, Point At)> _next = new();
+    private const int AtOnce = 2;
+    /// <summary>A card that is made for the first time can take longer than this: then it is the only one in its frame.</summary>
+    private static readonly TimeSpan Enough = TimeSpan.FromMilliseconds(3);
+    private bool _down = true, _newInView;
+    private double _from;
+
+    /// <summary>The two rows that come next and the one that just went, the nearest first.</summary>
+    private IEnumerable<Row> Beside(double from, double to)
+    {
+        var below = _rows.Where(r => r.Count > 0 && r.Top >= to).Take(_down ? 2 : 1);
+        var above = _rows.Where(r => r.Count > 0 && r.Top + r.Height <= from).Reverse().Take(_down ? 1 : 2);
+        return _down ? below.Concat(above) : above.Concat(below);
+    }
+
+    /// <summary>Every frame while there is something to make ready. False = done.</summary>
+    bool ITickable.Advance(double seconds)
+    {
+        if (!IsOnPage)
+        {
+            PaintedArt.Moving = false;
+            return false;
+        }
+        bool waits = _newInView;
+        _newInView = false;
+        PaintedArt.Moving = !waits && (_next.Count > 0 || PaintedArt.IsMissing);     // what nobody sees yet is no reason to wait, new cards in view come with their pictures
+        if (!waits) PrepareSome();
+        return _next.Count > 0 || PaintedArt.Moving;
+    }
+
+    private bool IsOnPage
+    {
+        get
+        {
+            Element top = this;
+            while (top.Parent is { } up) top = up;
+            return top == OwnerHost?.Root;
+        }
+    }
+
+    /// <summary>One frame's share of <see cref="_next"/>.</summary>
+    internal void PrepareSome()
+    {
+        long start = Stopwatch.GetTimestamp();
+        for (int i = 0; i < AtOnce && Stopwatch.GetElapsedTime(start) < Enough && _next.TryDequeue(out var card); i++)
+            Show(Filled(_slots.FirstOrDefault(s => s.Visibility != Visibility.Visible) ?? NewSlot(), card.Spell), card.At, ahead: true);
+    }
+
+    /// <summary>Has the pictures of the next page and of the one before painted, so scrolling does not wait for them.</summary>
+    private void AskAround(double from, double to)
+    {
+        double page = to - from;
+        foreach (var row in _rows.Where(r => r.Top < to + page && r.Top + r.Height > from - page).OrderBy(r => r.Top >= from ? r.Top - from : page + from - r.Top))
+            for (int c = 0; c < row.Count; c++) CardArt.Ask(Shown[row.First + c].PictureKey, Palette.SchoolColour(Shown[row.First + c].SchoolId));
     }
 
     /// <summary>Puts a card or a heading on its place of the sheet. One that is where it was and is filled as it was is left alone; a new or moved one is measured and
@@ -599,12 +692,25 @@ public sealed class CardBrowser : Border
 
         public Spell? Spell { get; private set; }
 
+        /// <summary>It is ready beside the view, nobody sees it yet. It is drawn once all the same, so its pictures and words are on the graphics card when it comes in.</summary>
+        public bool Ahead { get; set; }
+        private int _drawn;
+
+        internal override bool Unseen => Ahead && _drawn > 0;
+
+        public override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            _drawn++;
+        }
+
         protected override bool HitSelf(Point p) => RenderBounds.Contains(p);
 
         /// <param name="versions">How many it stands for. Its letter is only shown when a filter left out the card itself.</param>
         public void Fill(Spell spell, int level, int versions)
         {
             Spell = spell;
+            _drawn = 0;
             Dirty = true;
             var face = DisplayModels.Face(new CardView(0, spell, false, true), level);
             _card.Update(versions > 1 ? face with { Versions = versions, Letter = spell.Version } : face, selected: false);

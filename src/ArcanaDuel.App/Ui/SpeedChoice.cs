@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -30,7 +31,7 @@ internal sealed class SpeedChoice : Border
             row.Children.Add(b);
         }
         var box = new StackPanel();
-        box.Children.Add(Theme.Label(SpeedWords.Title, 22, Theme.Body, Palette.Paper, bold: true).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
+        box.Children.Add(Theme.Label(SpeedWords.Title, 22, NewLook.On ? Theme.Heading : Theme.Body, Palette.Paper, bold: true).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
         box.Children.Add(_people);
         box.Children.Add(row);
         box.Children.Add(_rule);

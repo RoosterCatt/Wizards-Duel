@@ -49,6 +49,38 @@ internal static class Ground
     }
 }
 
+/// <summary>The desk in a colour as the background of a page.</summary>
+internal sealed class DeskBrush(string colour) : PaintBrush
+{
+    public override void Paint(DrawingContext dc, Rect area)
+    {
+        if (area.Width <= 0 || area.Height <= 0) return;
+        dc.PushClip(area);
+        PageLook.DeskOf(new LookBoard(dc, area), area.Width, area.Height, colour);
+        dc.Pop();
+    }
+}
+
+/// <summary>What a page stands on in the new look; the old look has its felt.</summary>
+internal static class LookPage
+{
+    private static readonly Dictionary<PageGround, Brush> Brushes = new();
+
+    public static Brush Of(PageGround ground)
+    {
+        if (!NewLook.On) return Sketch.Felt;
+        if (Brushes.TryGetValue(ground, out var kept)) return kept;
+        return Brushes[ground] = ground.Place is { } place ? new PlaceBrush(place, PageGrounds.Head) : new DeskBrush(ground.Desk);
+    }
+}
+
+/// <summary>A bar of the new look: ink all round, and as much of the colour as there is.</summary>
+internal sealed class LookBar(double share, string colour) : Element
+{
+    protected override Size MeasureOverride(Size available) => new(0, 0);
+    public override void OnRender(DrawingContext dc) => PaperLook.Bar(new LookBoard(dc, RenderBounds), 0, 0, RenderBounds.Width, RenderBounds.Height, share, colour);
+}
+
 /// <summary>The picture of a place as the background of a page, whatever its size. It is read beside the screen; until then the desk is there.</summary>
 internal sealed class PlaceBrush(Place place, double header = 0) : PaintBrush
 {
@@ -85,7 +117,7 @@ internal sealed class PlaceBrush(Place place, double header = 0) : PaintBrush
     {
         if (area.Width <= 0 || area.Height <= 0) return;
         var read = Read(place);
-        if (NewLook.Wait) read.Wait();
+        Task.WaitAny(read);      // the first frame of a page in it is the right one; a picture that can not be read is the table
         dc.PushClip(area);
         if (read.IsCompletedSuccessfully)
         {
@@ -93,7 +125,7 @@ internal sealed class PlaceBrush(Place place, double header = 0) : PaintBrush
             double k = Math.Max(area.Width / picture.Width, area.Height / picture.Height), w = picture.Width * k, h = picture.Height * k;
             dc.DrawImage(PaintedArt.TextureOf(dc, picture), new Rect(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
         }
-        else PageLook.DeskOf(new LookBoard(dc, area), area.Width, area.Height);
+        else PageLook.DeskOf(new LookBoard(dc, area), area.Width, area.Height, place.Felt);
         if (header > 0) dc.DrawRectangle(Dark, null, new Rect(area.X, area.Y, area.Width, header));
         dc.Pop();
     }

@@ -65,7 +65,6 @@ public static class Program
         var router = new AppRouter(version: Version);   // before the sound: it sets the volumes the player chose
         GlSounds.TurnOn();                              // only here: tests, --shot and --autoplay stay silent
         ArcanaDuel.Play.Net.NetLog.Shared.TurnOn(Ui.GlAppPaths.ConnectionLog, $"Wizard's Duel {Version}, {(OperatingSystem.IsLinux() ? "Linux" : "the Linux version on Windows")}");
-        var felt = Ui.Color.Parse(Palette.Felt).ToColorF();
         var events = new List<WindowEvent>();
         var clock = Stopwatch.StartNew();
         var frame = Stopwatch.StartNew();
@@ -85,7 +84,6 @@ public static class Program
             router.Tick(Math.Min(frame.Elapsed.TotalSeconds, 0.1));
             frame.Restart();
 
-            canvas.Clear(felt);
             router.Render(canvas);
             canvas.Flush();
             window.Present();

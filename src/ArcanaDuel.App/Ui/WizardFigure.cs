@@ -80,18 +80,20 @@ internal sealed class WizardFigure : FrameworkElement
     private Drawing? _shown;
     private string _shownFor = "";
 
-    /// <summary>The figure in the new look, or null for the old one. While a new pose is painted the last one stands there; a wizard's other poses are asked for with the first.</summary>
+    /// <summary>The figure in the new look, or null while it is painted. While a new pose is painted the last one stands there; a wizard's other poses are asked for with the first.</summary>
     private Drawing? Painted(string name, string wear)
     {
-        if (!Doodles.HasFigure(name)) return null;
         string who = $"{(Minion is null ? _school : name)}|{_colour}|{wear}";
         if (who != _shownFor) (_shown, _shownFor) = (null, who);
         if (Doodles.Figure(name, _colour, wear, InvalidateVisual) is { } made) _shown = made;
         if (Minion is null)
             foreach (var pose in Enum.GetValues<Pose>())
-                if (pose != _pose) Doodles.Figure($"wizard.{_school}.{pose.ToString().ToLowerInvariant()}", _colour, wear, null);
+                if (pose != _pose) Doodles.AskFigure($"wizard.{_school}.{pose.ToString().ToLowerInvariant()}", _colour, wear);
         return _shown;
     }
+
+    /// <summary>It has a picture in the new look; the old drawing is only for one that has none.</summary>
+    private static bool IsPainted(string name) => Doodles.HasFigure(name) && !Doodles.CannotPaint(name);
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -104,7 +106,7 @@ internal sealed class WizardFigure : FrameworkElement
 
         if (Minion is { } kind)
         {
-            DrawMinion(dc, Painted(kind, "") ?? Doodles.For(kind, _colour));
+            DrawMinion(dc, IsPainted(kind) ? Painted(kind, "") : Doodles.For(kind, _colour));
             dc.Pop();
             dc.Pop();
             return;
@@ -114,10 +116,10 @@ internal sealed class WizardFigure : FrameworkElement
         dc.DrawEllipse(Faded("#0a1a1b", 0.42), null, new Point(50, 155), _pose == Pose.Down ? 42 : 25, 5.5);
 
         // Somebody whose school is not known yet: a pale wizard with a question mark.
-        if (NewLook.On && !Logic.Palette.IsMainSchool(_school) && Doodles.Figure("wizard.storm.stand", "#8a86a0", "", InvalidateVisual) is { } anybody)
+        if (NewLook.On && !Logic.Palette.IsMainSchool(_school) && IsPainted("wizard.storm.stand"))
         {
             dc.PushOpacity(0.4);
-            dc.DrawDrawing(anybody);
+            dc.DrawDrawing(Doodles.Figure("wizard.storm.stand", "#8a86a0", "", InvalidateVisual));
             dc.Pop();
             if (_facing == Facing.Toward) dc.PushTransform(new ScaleTransform(-1, 1, 50, 0));
             new LookBoard(dc, this).Words("?", 50, 62, 44, Inked.Title);
@@ -128,9 +130,10 @@ internal sealed class WizardFigure : FrameworkElement
         }
 
         // The new look: one painted picture for each school and pose, in the same frame, with the gear that is worn in its place.
-        if (Painted($"wizard.{_school}.{_pose.ToString().ToLowerInvariant()}", string.Join('|', _wearing)) is { } painted)
+        string figure = $"wizard.{_school}.{_pose.ToString().ToLowerInvariant()}";
+        if (IsPainted(figure))
         {
-            dc.DrawDrawing(painted);
+            dc.DrawDrawing(Painted(figure, string.Join('|', _wearing)));
             dc.Pop();
             dc.Pop();
             return;
@@ -200,7 +203,7 @@ internal sealed class WizardFigure : FrameworkElement
 
     /// <summary>Its feet stand where a wizard's do (the ground of a doodle is at 80 of 90). It hops for a spell, rocks from a blow and
     /// ends up upside down.</summary>
-    private void DrawMinion(DrawingContext dc, Drawing doodle)
+    private void DrawMinion(DrawingContext dc, Drawing? doodle)
     {
         const double ground = 80, middle = 60;
         double size = IsShape ? 1.62 : 1.14;

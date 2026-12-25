@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 
@@ -46,7 +47,8 @@ internal sealed class PipSchoolPicker : Grid
         {
             (_school, _stored) = (school, me.StoredPower);
             var mark = CardBrowser.SchoolMark(school, 19);
-            var words = Theme.Label($"{Palette.SchoolName(school)} pips", 14, Theme.Heading, Palette.Paper, bold: true);
+            string says = $"{Palette.SchoolName(school)} pips";
+            FrameworkElement words = NewLook.On ? new LetteredText { Text = says } : Theme.Label(says, 14, Theme.Heading, Palette.Paper, bold: true);
             words.VerticalAlignment = VerticalAlignment.Center;
             var line = new StackPanel { Orientation = Orientation.Horizontal };
             line.Children.Add(mark);
