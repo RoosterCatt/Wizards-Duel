@@ -9,7 +9,7 @@ namespace ArcanaDuel.App.Ui;
 internal sealed class SignList : Border
 {
     // Read out with the signs themselves. The numbers are made up.
-    private static readonly (string Short, string Words)[] Examples =
+    internal static readonly (string Short, string Words)[] Examples =
     {
         ("540 {fire}{damage}", "540 Fire damage"),
         ("435 {fire}{dot} (3{round})", "435 Fire damage over 3 rounds"),

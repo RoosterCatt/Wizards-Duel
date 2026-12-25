@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
@@ -50,7 +52,12 @@ public sealed class RogueLobbyScreen : LobbyPage
         _resume.Visibility = Visibility.Collapsed;
         _go = _host is not null ? PageParts.Button("Start the run", Start, primary: true) : PageParts.Button("", () => { }, primary: true);
         _purse = purse ?? lobby.Purse?.Holds ?? (0, 0);
-        Build();
+        if (NewLook.On)
+        {
+            Layers(_lobby, _findAddresses);
+            _upgrades.Picked += () => _lobby.SetUpgrades(_upgrades.Upgrades);
+        }
+        else Build();
         Refresh();
     }
 
@@ -73,13 +80,16 @@ public sealed class RogueLobbyScreen : LobbyPage
         ReadPurse();
         PageParts.Say(_hint, why);
         if (why == RunBankText.YouCanNotPay) _upgrades.Note = why;          // the hint goes with the next news of the lobby
+        if (NewLook.On) LayRogue(why);
     }
 
     /// <summary>[F3/G20] Resumes the saved run (host only): Play rebuilds it from the saved runs of everybody seated and returns to the node each was at; when it cannot, the reason is the hint.</summary>
     internal void ResumeRun()
     {
         if (_host is null || _saves is null) return;
-        if (_host.ResumeRoguelike(_saves, _poolBytes?.Invoke()) is { } why) PageParts.Say(_hint, why);
+        if (_host.ResumeRoguelike(_saves, _poolBytes?.Invoke()) is not { } why) return;
+        PageParts.Say(_hint, why);
+        if (NewLook.On) LayRogue(why);
     }
 
     private void Build()
@@ -200,8 +210,40 @@ public sealed class RogueLobbyScreen : LobbyPage
     /// <summary>The school tiles of the strip, for a test (null = random).</summary>
     internal IReadOnlyList<(string? School, SchoolTile Tile)> SchoolTiles => _schools;
 
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="LobbyPages"/>, for both versions.</summary>
+    /// <param name="said">What the last click came to, instead of the hint.</param>
+    private void LayRogue(string? said = null)
+    {
+        var (state, me, mode) = (_lobby.State, _lobby.Me, Mode);
+        var take = me.Take ?? new RunUpgrades();
+        _upgrades.Set(_purse.Points, _purse.StashGold, state.StartFloor, take);
+        if (_upgrades.Upgrades != take) _lobby.SetUpgrades(_upgrades.Upgrades);          // the points went somewhere else since
+        _about.Text = mode == RoguelikeMode.Competitive
+            ? "Everybody plays their own run on the same map. Every 4th step is a PvP room, whatever road you take: you all meet there and fight another player. Win your duel for points, the rewards of a normal duel and a boon; lose and your opponent picks a boon that hurts. The most points at the end wins."
+            : "One party shares one run. You vote for the road, fight each fight together against more enemies, and each wizard keeps their own gold, cards and gear. The run ends when every wizard is down or the floor's boss falls.";
+        _limit.Text = (mode == RoguelikeMode.Competitive ? $"{RunContestMin} to {RunContestMax} wizards." : $"Up to {RunCoopMax} wizards.") + (state.Rules.CheatsOffWords is { } off ? $" {off}" : "") + (state.Rules.ManaOffWords is { } noMana ? $" {noMana}" : "");
+        _floorLine.Text = RunBankText.FloorLine(state, mode);
+        var roster = state.RunRoster(mode);
+        _names.Clear();
+        _names.AddRange(roster.Select(p => p.Name));
+        string? why = state.WhyNotStartRun(mode);
+        string host = state.People.First(p => p.IsHost).Name;
+        _hint.Text = said ?? why ?? (_host is null ? $"Waiting for {host} to start." : state.People.Count > roster.Count ? "Ready to start. Whoever sits out can watch the lobby." : "Everybody here plays. Start when you are ready.");
+        bool resume = _host is not null && _saves is not null && mode == RoguelikeMode.Coop;          // co-op only (see Resume)
+        string title = _host is not null ? "Your lobby: Roguelike" : $"{host}'s lobby: Roguelike";
+        string? whyNotResume = resume && !_host!.RogueSaveExists(_saves!) ? "There is no saved run for everyone seated." : null;
+        _resume.Visibility = resume ? Visibility.Visible : Visibility.Collapsed;
+        _resume.SetReason(whyNotResume);
+        _go.Text = _host is null ? "Waiting for the host" : "Start the run";
+        _go.SetReason(_host is null ? $"Only {host} starts the run." : why);
+        Lay(p => LobbyPages.Rogue(p, new LobbyPages.RogueLobby(_lobby, TopOf(title, _lobby), mode, _about.Text, _limit.Text, $"Wizards in the run ({roster.Count})", _purse.Points, _purse.StashGold, _upgrades.Upgrades, _upgrades.Note,
+                to => { _upgrades.Want(to); LayRogue(); }, PickSchool, PickFloor, _host is null ? "Waiting for the host" : "Start the run", _host is null ? () => { } : Start, _host is null ? $"Only {host} starts the run." : why, _hint.Text,
+                resume ? ResumeRun : null, whyNotResume)));
+    }
+
     public override void Refresh()
     {
+        if (NewLook.On) { LayRogue(); return; }
         var state = _lobby.State;
         var me = _lobby.Me;
         var mode = Mode;

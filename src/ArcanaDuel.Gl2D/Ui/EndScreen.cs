@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Render.Windowing;
@@ -22,6 +24,10 @@ public sealed class EndScreen : Border
 {
     private readonly StageLayout stage;
     private readonly ActionButton save;
+    private readonly PaperHost? paper;          // [new look] everything but the ring
+    private readonly Border ring = new();
+    private readonly ActionButton againButton, changeButton, lobbyButton, menuButton;
+    private bool reportOpen;
     private readonly Element? reportPanel;
     private readonly ActionButton? reportToggle;
     private readonly bool fromLobby;
@@ -45,7 +51,7 @@ public sealed class EndScreen : Border
     /// <param name="note">One more line under the result.</param>
     /// <param name="tournament">It was a duel of a tournament.</param>
     /// <param name="report">The post-duel report (0.8.4.1, item 10a); null hides it (a Sandbox Option turned it off, or the duel did not count).</param>
-    public EndScreen(DuelStep.DuelOver result, bool fromLobby = false, string? note = null, bool tournament = false, BattleReport? report = null)
+    public EndScreen(DuelStep.DuelOver result, bool fromLobby = false, string? note = null, bool tournament = false, BattleReport? report = null, ContentPack? pack = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         Background = Sketch.Felt;
@@ -166,10 +172,7 @@ public sealed class EndScreen : Border
         menu.ToolTip = "Back to the main screen. Esc does the same.";
         menu.Click += () => MenuRequested?.Invoke();
         buttons.Children.Add(menu);
-        PlayAgainButton = again;
-        ChangeButton = change;
-        BackButton = lobby;
-        MenuButton = menu;
+        (againButton, changeButton, lobbyButton, menuButton) = (again, change, lobby, menu);
 
         // The strip is a little larger on a large window (up to 1.3 times at 1920 wide); a line over it, as the WPF top border.
         var body = new Border
@@ -183,6 +186,46 @@ public sealed class EndScreen : Border
         Grid.SetRow(bar, 2);
         root.Children.Add(bar);
         Child = root;
+        if (!NewLook.On) return;
+
+        // [new look] The ring in the place of the duel, everything else on paper over it (drawings Battle 04 and Rest 07).
+        var all = new Grid();
+        foreach (double part in new[] { 130.0, 820, 130 }) all.RowDefinitions.Add(new RowDefinition(GridLength.Star(part)));
+        var beside = new ColumnDefinition(GridLength.Star(1));
+        all.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star(EndPages.RingBesideReport)));
+        all.ColumnDefinitions.Add(beside);
+        Grid.SetRow(ring, 1);
+        all.Children.Add(ring);
+        paper = new PaperHost();
+        Grid.SetRowSpan(paper, 3);
+        Grid.SetColumnSpan(paper, 2);
+        all.Children.Add(paper);
+        Child = all;
+        reportOpen = reportPanel is not null;
+        string saveWords = "Save replay";
+        bool kept = false;
+        void Again()
+        {
+            beside.Width = GridLength.Star(reportOpen ? Paper.W - EndPages.RingBesideReport : 0);
+            var boards = new List<EndBoard>();
+            if (fromLobby) boards.Add(new("BackToLobby", tournament ? "Back to the tournament" : "Back to the lobby", Paper.Red, () => BackToLobby?.Invoke()));
+            else
+            {
+                boards.Add(new("PlayAgain", "Play again", Paper.Red, () => PlayAgain?.Invoke()));
+                boards.Add(new("ChangeWizards", "Change wizards", Paper.Blue, () => ChangeWizards?.Invoke()));
+            }
+            boards.Add(new("SaveReplay", saveWords, Paper.Green, () =>
+            {
+                if (SaveReplay is null) return;
+                (saveWords, kept) = (SaveReplay(), true);
+                Again();
+            }, kept, "Keep this duel to watch it again. Your replays are on the start screen."));
+            if (reportPanel is not null) boards.Add(new("ToggleReport", reportOpen ? "Hide report" : "Show report", Paper.Purple, () => { reportOpen = !reportOpen; Again(); }));
+            boards.Add(new("Menu", "Menu", Paper.Red, () => MenuRequested?.Invoke(), Tip: "Back to the main screen. Esc does the same."));
+            paper!.Show(p => EndPages.Over(p, new EndPages.End(headline, lines, WinningTeam(result) switch { 0 => 1, 1 => -1, _ => 0 }, View.Wizards, reportOpen ? report : null,
+                id => pack?.AnySpell(id), View.Wizards.Max(w => w.Level), boards)));
+        }
+        Again();
     }
 
     /// <summary>The words of the banner ("You win!").</summary>
@@ -203,27 +246,27 @@ public sealed class EndScreen : Border
     /// <summary>What goes behind the side columns: the circle of this duel. Null for none.</summary>
     public Element? Scene
     {
-        get => stage.Scene;
-        set { stage.Scene = value; OwnerHost?.InvalidateLayout(); }
+        get => paper is null ? stage.Scene : ring.Child;
+        set { if (paper is null) stage.Scene = value; else ring.Child = value; OwnerHost?.InvalidateLayout(); }
     }
 
     /// <summary>The width each side leaves free for its column (19% of the stage, 168 to 240), as of the last layout; the wide circle keeps its places out of it.</summary>
     public double Gutter => stage.Gutter;
 
-    public ActionButton PlayAgainButton { get; }
-    public ActionButton ChangeButton { get; }
-    public ActionButton BackButton { get; }
-    public ActionButton MenuButton { get; }
-    public ActionButton SaveButton => save;
+    public ActionButton PlayAgainButton => paper?.Buttons.GetValueOrDefault("PlayAgain") ?? againButton;
+    public ActionButton ChangeButton => paper?.Buttons.GetValueOrDefault("ChangeWizards") ?? changeButton;
+    public ActionButton BackButton => paper?.Buttons.GetValueOrDefault("BackToLobby") ?? lobbyButton;
+    public ActionButton MenuButton => paper?.Buttons["Menu"] ?? menuButton;
+    public ActionButton SaveButton => paper?.Buttons["SaveReplay"] ?? save;
 
     /// <summary>The battle report over the stage (item 10a); null when there is none.</summary>
     internal Element? Report => reportPanel;
 
     /// <summary>True while the battle report is on the screen.</summary>
-    internal bool ReportShown => reportPanel?.Visibility == Visibility.Visible;
+    internal bool ReportShown => paper is null ? reportPanel?.Visibility == Visibility.Visible : reportOpen;
 
     /// <summary>The Hide report / Show report board; null when there is no report.</summary>
-    internal ActionButton? ReportToggle => reportToggle;
+    internal ActionButton? ReportToggle => paper?.Buttons.GetValueOrDefault("ToggleReport") ?? reportToggle;
 
     /// <summary>The words of the battle report's rows, for a test: each wizard's name cell, then the rest of the row.</summary>
     internal IReadOnlyList<string> ReportRows { get; private set; } = Array.Empty<string>();

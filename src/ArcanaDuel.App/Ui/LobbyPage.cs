@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
 
@@ -83,6 +85,12 @@ internal abstract class LobbyPage : Grid
     {
         _chatPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         _chat.Showing = open;
+        if (NewLook.On)
+        {
+            _chatLayer.Visibility = _chatPanel.Visibility;
+            Again();
+            return;
+        }
         ChatButtonWords();
     }
 
@@ -117,6 +125,13 @@ internal abstract class LobbyPage : Grid
     /// <param name="action">A button after the line ("Save replay"): its words, and what it does; it gives what to say then.</param>
     public void AddNews(string text, (string Words, Func<string> Act)? action = null)
     {
+        if (NewLook.On)
+        {
+            _said.Add(new LobbyNews(text, action?.Words, action?.Act, Again));
+            if (_said.Count > NewsLines) _said.RemoveAt(0);
+            Again();
+            return;
+        }
         if (action is { } a)
         {
             var line = new DockPanel { HorizontalAlignment = HorizontalAlignment.Right };          // the button keeps its place, and a long line wraps beside it
@@ -131,6 +146,73 @@ internal abstract class LobbyPage : Grid
         }
         else _news.Children.Add(PageParts.Text(text, 16, Palette.Paper).With(t => t.TextWrapping = TextWrapping.Wrap));
         while (_news.Children.Count > NewsLines) _news.Children.RemoveAt(0);
+    }
+
+    // ---- the new look: the page lies in layers, so that a new state of the lobby never takes the box of the chat away while somebody types ----
+
+    private readonly ContentControl _behind = new() { Focusable = false }, _front = new() { Focusable = false }, _overPage = new() { Focusable = false }, _chatLayer = new() { Focusable = false, Visibility = Visibility.Collapsed };
+    private readonly List<LobbyNews> _said = new();
+    private Action? _layAgain;
+    private LobbyAddress? _address;
+
+    /// <summary>[new look] The layers of the page and what is on every page of a lobby.</summary>
+    protected void Layers(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses)
+    {
+        foreach (var layer in new[] { _behind, _front, _overPage, _chatLayer }) Children.Add(layer);
+        if (lobby is HostLobby { IsAlone: false } host) FindAddress(host, findAddresses ?? LocalAddresses.All);
+        if (lobby is HostLobby { IsAlone: true }) return;
+        _chatLayer.Content = PaperView.Of(p => LobbyPages.Chat(p, _chat));
+        _chat.Attach(lobby);
+        _chat.UnreadChanged += Again;
+        ShowChat(false);
+    }
+
+    private void FindAddress(HostLobby host, Func<IReadOnlyList<LocalAddress>> find)
+    {
+        var all = find();
+        string port = host.Port == Lobby.DefaultPort ? "" : $":{host.Port}";
+        var says = new Dictionary<string, string>();
+        _address = new LobbyAddress(all.Where(a => a.IsHamachi).Select(a => a.Address + port).ToArray(), all.Where(a => !a.IsHamachi).Select(a => a.Address + port).Take(2).ToArray(),
+            () => { FindAddress(host, find); Again(); },
+            address =>
+            {
+                try { Clipboard.SetText(address); says[address] = "Copied"; }
+                catch (ExternalException) { says[address] = "Try again"; }       // another program holds the clipboard
+                Again();
+            }, address => says.GetValueOrDefault(address, "Copy"));
+    }
+
+    protected LobbyTop TopOf(string title, Lobby lobby)
+    {
+        var host = lobby as HostLobby;
+        return new LobbyTop(title, host is not null, host is not null ? Back : Leave, WantCards, WantRules,
+            host is { IsAlone: true } ? null : ChatOpen ? "Hide chat" : _chat.Unread > 0 ? $"Chat, {_chat.Unread} new" : "Chat", () => ShowChat(!ChatOpen),
+            host is { IsAlone: false } && lobby.State.Step == LobbyStep.Bosses ? () => ShowBossList(host) : null, _address, _said);
+    }
+
+    /// <summary>[new look] Draws the page again; <paramref name="over"/> lies over it.</summary>
+    /// <param name="enter">The button that Enter presses.</param>
+    protected void Lay(Action<Paper> fill, Action<Paper>? behind = null, Action<Paper>? over = null, string? enter = null)
+    {
+        _layAgain = () =>
+        {
+            bool keys = _front.IsKeyboardFocusWithin;
+            _behind.Content = behind is null ? null : PaperView.Of(behind);
+            _front.Content = PaperView.Of(fill);
+            _overPage.Content = over is null ? null : PaperView.Of(over);
+            if (keys) Focus();          // the button that was pressed is gone: Esc still has to be heard
+            if (enter is not null && ((Viewbox)_front.Content).Child is Canvas on && on.Children.OfType<ActionButton>().FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == enter) is { } go) go.IsDefault = true;
+        };
+        _layAgain();
+    }
+
+    private void Again() => _layAgain?.Invoke();
+
+    /// <summary>Takes a part from the page it lay on, to lay it on the next one.</summary>
+    internal static T Loose<T>(T part) where T : FrameworkElement
+    {
+        (part.Parent as Panel)?.Children.Remove(part);
+        return part;
     }
 
     /// <summary>The top of the page: leave and the title, the host's addresses, the news.</summary>

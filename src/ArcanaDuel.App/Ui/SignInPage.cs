@@ -3,6 +3,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play;
 
 namespace ArcanaDuel.App.Ui;
@@ -24,6 +26,23 @@ internal sealed class SignInPage : Grid
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         Background = Sketch.Felt;
+        if (NewLook.On)
+        {
+            // The page as it was drawn: laid out in WelcomePages, for both versions.
+            (var typed, _name) = PageParts.Field("Username", 330, PlayerName.MaxLength, "Username");
+            var paper = new PaperHost();
+            object slot = paper.Keep(typed);
+            double at = 0;
+            var players = store.All().Select(p => (p, Now: current is not null && PlayerName.Same(p.Name, current.Name))).Select(p => KnownPlayer.Of(p.p, PageParts.Short(p.p.Stats.All), p.Now)).ToArray();
+            _lay = () => paper.Show(p => WelcomePages.SignIn(p, slot, _problem.Text, players, () => SignIn(_name.Text), SignIn, current is null ? null : () => Closed?.Invoke(), at, to => at = to));
+            _name.TextChanged += (_, _) => Say("");
+            KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; SignIn(_name.Text); } };
+            Children.Add(paper);
+            _lay();
+            PageParts.LeaveOnEscape(this, () => { if (current is not null) Closed?.Invoke(); });
+            Loaded += (_, _) => _name.Focus();
+            return;
+        }
 
         var page = new StackPanel { Margin = new Thickness(20) };
         var title = PageParts.Text("Who is playing?", 34, Palette.Paper, 4, bold: true);
@@ -72,6 +91,15 @@ internal sealed class SignInPage : Grid
         Loaded += (_, _) => _name.Focus();
     }
 
+    private readonly Action _lay = () => { };
+
+    private void Say(string problem)
+    {
+        if (_problem.Text == problem) return;
+        _problem.Text = problem;
+        _lay();
+    }
+
     internal string Problem => _problem.Text;
 
     private Border Known(Player p, bool current)
@@ -98,6 +126,6 @@ internal sealed class SignInPage : Grid
     internal void SignIn(string typed)
     {
         if (_store.SignIn(typed, out string? why) is { } player) SignedIn?.Invoke(player);
-        else { _problem.Text = why; _name.Focus(); }
+        else { Say(why ?? ""); _name.Focus(); }
     }
 }

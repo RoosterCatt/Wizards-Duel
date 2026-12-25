@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Play;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
@@ -22,11 +23,20 @@ public sealed class TitleScreen : ScreenPage
     public event Action? OthersWanted;
     public event Action? QuitWanted;
 
-    private readonly TextBlock press;
+    private readonly TextBlock press = PageParts.Label("Press Enter to play", 16, "#9fb8b0");
     private bool pulsing;
 
     public TitleScreen(string version)
     {
+        if (NewLook.On)
+        {
+            Background = new PlaceBrush(Places.Square);
+            Body.Children.Add(PaperView.Of(p => PlayPages.Title(p, version, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark)), () => PlayWanted?.Invoke(), () => OthersWanted?.Invoke(),
+                () => SchoolsWanted?.Invoke(), () => PlayerWanted?.Invoke(), () => QuitWanted?.Invoke()), out var made));
+            Play = made.Buttons["TitlePlay"];
+            foreach (string id in new[] { "PlayWithOthers", "TitleSchools", "ChangePlayer", "TitleQuit" }) Others.Add(made.Buttons[id]);
+            return;
+        }
         var ring = new BackdropRing { IsHitTestVisible = false, Opacity = NewLook.On ? 1 : 0.42 };
         if (NewLook.On) Background = new PlaceBrush(Places.Square);
         ring.Show(4, Scene());
@@ -87,7 +97,6 @@ public sealed class TitleScreen : ScreenPage
         }
         middle.Children.Add(more);
 
-        press = PageParts.Label("Press Enter to play", 16, "#9fb8b0");
         press.HorizontalAlignment = HorizontalAlignment.Center;
         press.Margin = new Thickness(0, 26, 0, 0);
         if (NewLook.On) press.Visibility = Visibility.Collapsed;       // the scene behind it is too lively for pale words
@@ -118,7 +127,7 @@ public sealed class TitleScreen : ScreenPage
     public override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        if (pulsing || OwnerHost is not { } host) return;
+        if (NewLook.On || pulsing || OwnerHost is not { } host) return;
         pulsing = true;       // "Press Enter to play" fades in and out for as long as the page is up
         host.Run(new DoubleAnimation(0.25, 1.0, TimeSpan.FromSeconds(1.2), v => press.Opacity = v) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
     }

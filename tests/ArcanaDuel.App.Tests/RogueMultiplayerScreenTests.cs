@@ -33,7 +33,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
     private static string Id(DependencyObject e) => AutomationProperties.GetAutomationId(e);
     private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject => Sta.Descendants(root).OfType<T>();
     private static string[] Words(DependencyObject root) => All<TextBlock>(root).Select(t => t.Text).Where(t => t.Length > 0).ToArray();
-    private static void Tap(UIElement e) => e.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+    private static void Tap(UIElement e) => Sta.Tap(e, MouseButton.Left);
     private static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
     private static HostLobby Host(string name = "Zed")

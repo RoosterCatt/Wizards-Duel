@@ -16,7 +16,7 @@ public sealed class MinionScreenTests
     private static ContentPack Pack => SampleContent.StarterPack;
 
     private static void Click(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     private static CardControl Card(DuelScreen screen, DuelSession s, string id) =>
         Sta.Descendants(screen).OfType<CardControl>().First(c => c.CardId == s.View.Hand.First(h => h.Spell.Id == id).Id);

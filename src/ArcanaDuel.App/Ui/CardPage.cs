@@ -3,6 +3,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -67,6 +69,17 @@ internal sealed class CardPage : Grid
         Children.Add(_browser);
         ShowCount();
 
+        if (NewLook.On)
+        {
+            // [new look] the page as it was drawn: the same parts on a page of 1920 x 1080
+            Children.Clear();
+            _count.HorizontalAlignment = HorizontalAlignment.Left;
+            head.Children.Clear();
+            _browser.Margin = _count.Margin = new Thickness(0);
+            _count.Foreground = Theme.Brush(Paper.Ink);
+            Children.Add(PaperView.Of(p => DeckPages.AllCards(p, _browser, _count, () => Closed?.Invoke(), ShowSigns, () => CreateDeckWanted?.Invoke(_browser.PickedSchools is { Count: 1 } one ? one.First() : null))));
+            RowDefinitions.Clear();
+        }
         SetRowSpan(_large, 2);
         _large.MouseLeftButtonDown += (_, e) => { HideLarge(); e.Handled = true; };
         Children.Add(_large);
@@ -166,7 +179,9 @@ internal sealed class CardPage : Grid
 
     internal void ShowSigns()
     {
-        _large.Child = new SignList();
+        _large.Child = NewLook.On
+            ? PaperView.Of(p => EndPages.Signs(p, SignList.Examples, text => new SignText { Text = text, FontSize = 18, Colour = "#2a1b10", Width = 300 }, HideLarge))
+            : new SignList();
         _large.Visibility = Visibility.Visible;
     }
 

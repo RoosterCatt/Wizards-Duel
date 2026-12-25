@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Content;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 
@@ -37,7 +39,7 @@ internal sealed class EndScreen : Grid
     /// <param name="note">One more line under the result.</param>
     /// <param name="tournament">It was a duel of a tournament.</param>
     /// <param name="report">The post-duel report (item 10a); null hides it (a Sandbox Option, or a duel that did not count).</param>
-    public EndScreen(DuelStep.DuelOver result, bool fromLobby = false, string? note = null, bool tournament = false, BattleReport? report = null)
+    public EndScreen(DuelStep.DuelOver result, bool fromLobby = false, string? note = null, bool tournament = false, BattleReport? report = null, ContentPack? pack = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         Background = Sketch.Felt;
@@ -57,6 +59,12 @@ internal sealed class EndScreen : Grid
             { Winner: 1 } => (solo ? "You lost" : "The other side wins", Palette.Danger),
             _ => ("The duel is a draw", Palette.Felt2),
         };
+
+        if (NewLook.On)
+        {
+            LayNew(result, headline, fromLobby, note, tournament, report is { Done: true, Wizards.Count: > 0 } ? report : null, pack, side);
+            return;
+        }
 
         // Banner: a coloured plate with the result and the round count.
         var plate = new StickerBorder
@@ -176,6 +184,72 @@ internal sealed class EndScreen : Grid
         SceneBackdrop.ScaleWithWindow(bar, buttons);
         SetRow(bar, 2);
         Children.Add(bar);
+    }
+
+    /// <summary>[new look] The ring in the place of the duel, everything else on paper over it (drawings Battle 04 and Rest 07).</summary>
+    private void LayNew(DuelStep.DuelOver result, string headline, bool fromLobby, string? note, bool tournament, BattleReport? report, ContentPack? pack, int side)
+    {
+        RowDefinitions.Clear();
+        foreach (double part in new[] { 130.0, 820, 130 }) RowDefinitions.Add(new RowDefinition { Height = new GridLength(part, GridUnitType.Star) });
+        var ring = new ColumnDefinition { Width = new GridLength(EndPages.RingBesideReport, GridUnitType.Star) };
+        var beside = new ColumnDefinition();
+        ColumnDefinitions.Add(ring);
+        ColumnDefinitions.Add(beside);
+
+        var view = Tableau(result);
+        foreach (var w in view.Wizards.Where(w => !w.IsDefeated && WinningTeam(result) == w.Seat.Team)) _scene.SetPose(w.Seat, Pose.Cast);
+        _scene.Show(view, side, Array.Empty<Seat>(), null);
+        SceneBackdrop.HidePlates(_scene);
+        SetRow(_scene, 1);
+        Children.Add(_scene);
+        var paper = new PaperHost();
+        SetRowSpan(paper, 3);
+        SetColumnSpan(paper, 2);
+        Children.Add(paper);
+
+        bool open = report is not null;
+        string save = "Save replay";
+        bool kept = false;
+        void Again()
+        {
+            beside.Width = new GridLength(open ? Paper.W - EndPages.RingBesideReport : 0, GridUnitType.Star);
+            _scene.WideInset = open ? 20 : 240;
+            var boards = new List<EndBoard>();
+            if (fromLobby) boards.Add(new("BackToLobby", tournament ? "Back to the tournament" : "Back to the lobby", Paper.Red, () => BackToLobby?.Invoke()));
+            else
+            {
+                boards.Add(new("PlayAgain", "Play again", Paper.Red, () => PlayAgain?.Invoke()));
+                boards.Add(new("ChangeWizards", "Change wizards", Paper.Blue, () => ChangeWizards?.Invoke()));
+            }
+            boards.Add(new("SaveReplay", save, Paper.Green, () =>
+            {
+                if (SaveReplay is null) return;
+                (save, kept) = (SaveReplay(), true);
+                Again();
+            }, kept, "Keep this duel to watch it again. Your replays are on the start screen."));
+            if (report is not null) boards.Add(new("ToggleReport", open ? "Hide report" : "Show report", Paper.Purple, () => { open = !open; Again(); }));
+            boards.Add(new("Menu", "Menu", Paper.Red, () => PageParts.GoToMenu(this), Tip: "Back to the main screen. Esc does the same."));
+            paper.Show(p => EndPages.Over(p, new EndPages.End(headline, Lines(result, note), WinningTeam(result) switch { 0 => 1, 1 => -1, _ => 0 }, view.Wizards, open ? report : null,
+                id => pack?.AnySpell(id), view.Wizards.Max(w => w.Level), boards)));
+            if (paper.Find(fromLobby ? "BackToLobby" : "PlayAgain") is Button first) first.IsDefault = true;
+        }
+        Again();
+    }
+
+    private static string[] Lines(DuelStep.DuelOver result, string? note)
+    {
+        string after = $"after {result.Rounds} {(result.Rounds == 1 ? "round" : "rounds")}";
+        return new[]
+        {
+            result.Ending switch
+            {
+                DuelEnding.OtherSideLeft => $"The other side left {after}.",
+                DuelEnding.ConnectionLost => "The connection was lost. This duel does not count.",
+                DuelEnding.OutOfStep => "The computers did not agree about the duel. It does not count.",
+                _ => after,
+            },
+            note ?? "",
+        }.Where(l => l.Length > 0).ToArray();
     }
 
     /// <summary>The post-duel report (item 10a): one row per wizard both sides, with a line naming who did the most.</summary>

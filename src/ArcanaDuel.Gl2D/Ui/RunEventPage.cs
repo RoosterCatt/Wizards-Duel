@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -71,10 +73,29 @@ internal sealed class RunEventPage : ScreenPage
     public event Action? DeckEditWanted;
 
     /// <summary>The setting "Add won cards to my deck" (P1 note 7): the router sets it from the settings; a card bought, a story's pack and a dungeon's prize go into the deck too when it is on and the limits allow.</summary>
-    internal bool AddWonCardsToDeck { get; set; } = true;
+    internal bool AddWonCardsToDeck
+    {
+        get => _addWonCardsToDeck;
+        set { _addWonCardsToDeck = value; PlaceTold(); }
+    }
+
+    private bool _addWonCardsToDeck = true;
 
     /// <summary>[user 2026-12-22] Where "Where it goes" starts on this page: the place the player picked last (<see cref="Settings.CardPlace"/>, the window sets it); null = as "Add won cards to my deck" says.</summary>
-    internal CardDestination? CardPlace { get; set; }
+    internal CardDestination? CardPlace
+    {
+        get => _cardPlace;
+        set { _cardPlace = value; PlaceTold(); }
+    }
+
+    private CardDestination? _cardPlace;
+    private bool _placeShown;                   // a page that shows where a combined card goes was drawn
+
+    /// <summary>[new look] The constructor has drawn the page before the window says what the player picked last: draw it again with that.</summary>
+    private void PlaceTold()
+    {
+        if (NewLook.On && _placeShown && _combineDest is null) _again();
+    }
 
     /// <summary>The player picked a place for the cards here: the window remembers it for the next page.</summary>
     internal event Action<CardDestination>? PlaceChosen;
@@ -227,6 +248,39 @@ internal sealed class RunEventPage : ScreenPage
         OwnerHost?.InvalidateLayout();
     }
 
+    /// <summary>[new look] The page of an event as it was drawn: laid out in <see cref="RunPages"/>, for both versions.</summary>
+    private void Lay(string heading, Action<Paper> fill)
+    {
+        _heading = heading;
+        _headHolder.Child = null;
+        Background = LookPage.Of(PageGrounds.OfRun(heading));
+        _view.Child = PaperView.Of(fill, out var made);
+        _buttons.Clear();
+        foreach (var (id, button) in made.Buttons) _buttons[id] = button;
+        _building.Clear();
+        _tiles.Clear();
+        _seatTiles.Clear();
+        EquipBox = null;
+        OwnerHost?.InvalidateLayout();
+    }
+
+    private Traveller Me => new(_run, _pack, DrinkPotion) { Held = Held };
+    private Gear? WornFor(Gear piece) => RunGear.WornFor(_run, _pack, piece);
+    private void SetEquip(bool on) { _equip = on; _again(); }
+
+    private double _laidAt;          // how far the list of the bazaar is scrolled in the new look
+
+    /// <summary>[new look] What the bazaar has and what its boards do, for <see cref="RunBazaar"/>.</summary>
+    private Shop Shelf() => new(Me, _stock, _place, _sellTab, _note, Bazaar.RerollPrice(_rerolls), Equip, CombineDestination, _stashedBefore)
+    {
+        HasStash = _hasStash, HasCards = _career is null,
+        Open = name => { _laidAt = 0; ChooseBazaarTab(name); }, OpenSelling = tab => { _laidAt = 0; ChooseSellTab(tab); },
+        BuyCard = (offer, _, _) => Buy(IndexOnShelf(offer)), BuyCardId = (offer, _, _) => $"BazaarBuy_{IndexOnShelf(offer)}", BuyGear = BuyGear, SetEquip = SetEquip,
+        Reroll = Reroll, Fill = FillBottle, EditDeck = EditDeck, ChooseCombine = ChooseCombineDestination, Combine = Combine,
+        SellCard = spell => Sell(spell.Id), SellGear = piece => SellGear(piece.Id), SellWorn = piece => SellWorn(piece.Id), PutIn = PutInStash, TakeBack = TakeBackStash, Leave = LeaveBazaar,
+        At = _laidAt, Moved = at => _laidAt = at,
+    };
+
     // ---- the purple potion (user 2026-12-22) ----
 
     private Action _again = () => { };          // draws the page that is on again, after a drink
@@ -300,6 +354,7 @@ internal sealed class RunEventPage : ScreenPage
         _again = () => ShowStory(outcome);
         var story = Stories.For(outcome);
         _story = story;
+        if (NewLook.On) { Lay("Mystery: a story", p => RunPages.Story(p, Me, "A story", story, Choose)); return; }
         var choices = new StackPanel();
         var ask = PageParts.Text("What do you do?", 21, Palette.Paper, 6, bold: true);
         choices.Children.Add(ask);
@@ -336,6 +391,7 @@ internal sealed class RunEventPage : ScreenPage
     private void ShowTold(int choice)
     {
         _again = () => ShowTold(choice);
+        if (NewLook.On) { Lay("Mystery: a story", p => RunPages.Told(p, Me, "A story", _story!, choice, _storyResult!.Words, _story!.Choices[choice].Reward.Name, () => Finished?.Invoke(_storyResult.Step))); return; }
         var told = new StackPanel();
         // The three choices again, the one taken marked: what you did, and what came of it under it.
         for (int i = 0; i < _story!.Choices.Count; i++)
@@ -371,6 +427,7 @@ internal sealed class RunEventPage : ScreenPage
     private void ShowStoryPackChoice(int choice, IReadOnlyList<PackKindOption> options)
     {
         _again = () => ShowStoryPackChoice(choice, options);
+        if (NewLook.On) { Lay("Mystery: a story", p => RunPages.StoryPack(p, Me, "A story", _story!, options, kind => { _storyPackKind = kind; Choose(choice); })); return; }
         var panel = new StackPanel();
         void Group(string caption, IEnumerable<PackKindOption> opts)
         {
@@ -397,6 +454,12 @@ internal sealed class RunEventPage : ScreenPage
     {
         _again = () => ShowFight(heading, words, planned, picture);
         var plan = planned();          // made again after a drink: it holds the health the wizard goes in with
+        if (NewLook.On)
+        {
+            Lay(heading, p => RunPages.Fight(p, Me, heading, picture == EventKind.PvPDuel ? "A wizard on the road" : plan.Plan.SideB.Count > 1 && words.StartsWith("An ambush", StringComparison.Ordinal) ? "An ambush!" : "Someone is in the way", words, picture,
+                RunFoes.Mates(plan, _pack), RunFoes.Foes(plan, _pack), () => { _fighting = true; FightWanted?.Invoke(plan, _node); }));
+            return;
+        }
         var seats = RunParts.Seats(_run, RunFoes.Mates(plan, _pack), RunFoes.Foes(plan, _pack), _seatTilesBuilding);
         var fight = BigNamed("EventFight", "Fight", () => { _fighting = true; FightWanted?.Invoke(plan, _node); });
         Show(RunParts.Standard(_run, _pack, picture, heading, words, seats, fight, potion: Bottles()), heading);
@@ -424,6 +487,13 @@ internal sealed class RunEventPage : ScreenPage
         _again = ShowDungeon;
         _fights = RunEvents.DungeonFights(_run, _node, _pack);          // made for the wizard as they are now: health and mana carry from fight to fight, as in a dungeon with others
         var fight = _fights![_fightNo];
+        if (NewLook.On)
+        {
+            Lay("Dungeon", p => RunPages.Dungeon(p, Me, _fights.Select(f => FightNames[f.Kind switch { FightKind.Regular => 0, FightKind.Elite => 1, _ => 2 }]).ToArray(), _fightNo, RunFoes.Foes(fight.Duel, _pack),
+                $"{RunEvents.DungeonGearPicks} picks of gear, {RunEvents.DungeonGearChoices} pieces each. The best spell of your school you can use. A pack of {RunRewards.CardCount(Rewards.PackSize)} of the kind you choose.",
+                () => { _fighting = true; FightWanted?.Invoke(fight.Duel, _node); }));
+            return;
+        }
         var content = new StackPanel();
         var steps = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
         _steps.Clear();
@@ -451,7 +521,7 @@ internal sealed class RunEventPage : ScreenPage
     }
 
     /// <summary>The destination of a dungeon prize (U36): the prize cards go there, starts as the "Add won cards to my deck" setting says.</summary>
-    internal CardDestination PrizeDestination => _prizeDest ??= CardPlace ?? Runs.DefaultDestination(AddWonCardsToDeck);
+    internal CardDestination PrizeDestination => _prizeDest ?? CardPlace ?? Runs.DefaultDestination(AddWonCardsToDeck);
 
     /// <summary>Chooses where the dungeon prize cards go (U36); the choice may change until the prize is taken.</summary>
     internal void ChoosePrizeDestination(CardDestination dest) { _prizeDest = dest; PlaceChosen?.Invoke(dest); ShowDungeonPrize(); }
@@ -466,6 +536,12 @@ internal sealed class RunEventPage : ScreenPage
         var cards = new List<Spell>();
         if (_packKind is { } kind) cards.AddRange(prize.CardsFor(kind));        // the school spell and the chosen pack: exactly what TakePrize gives
         else if (prize.SchoolSpell is { } s) cards.Add(s);
+        if (NewLook.On)
+        {
+            Lay("Dungeon cleared", p => RunPages.Prize(p, Me, "Dungeon cleared", prize, _packKind, ChoosePack, PrizeDestination, ChoosePrizeDestination, _gearTaken, TakeDungeonGear, WornFor, Equip, SetEquip,
+                cards.Select(c => (Card: c, Why: Runs.WhyStays(_run, c, PrizeDestination, _pack))).Where(x => x.Why is not null).Select(x => $"{x.Card.Name}: {x.Why}").Distinct().ToArray(), PrizeRefusal(), TakePrize));
+            return;
+        }
 
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -668,6 +744,16 @@ internal sealed class RunEventPage : ScreenPage
         long xp = RunEvents.StrengthenElites * Runs.EliteXp(_node.Level);
         var train = RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps);
         string reach = train.LevelsReached.Count == 0 ? "" : $" You reach level {train.LevelsReached[^1]}.";
+        if (NewLook.On)
+        {
+            Lay(heading ?? "Campfire", p => RunPages.Campfire(p, Me, heading ?? "Campfire", "You can do one of these three, not all.", new RunPages.FireChoice[]
+            {
+                new("CampRest", "Rest", RunWords.RestLead(_run), RunWords.RestGives(_run, rest.Run, _pack), "heal", Paper.Green, () => Finished?.Invoke(RunEvents.Rest(_run, _node, _boon))),
+                new("CampFill", "Fill potion", RunWords.FillLead(_run), RunWords.FillGives(_run), "potion", Paper.Blue, () => Finished?.Invoke(RunPotion.FillAtFire(_run, _node)), RunPotion.WhyNotFill(_run)),
+                new("CampStrengthen", "Strengthen", RunWords.StrengthenLead, $"+{xp} XP.{reach}", "powerpip", Paper.Chosen, () => Finished?.Invoke(RunEvents.Strengthen(_run, _node, Runs.EliteXp(_node.Level), PoolLevelUps))),
+            }, (on, x, y, w, h) => RunPages.Combine(on, _run, _pack, Bazaar.CombineOptions(_run, _pack), CombineDestination, ChooseCombineDestination, Combine, _note, x, y, w, h)));
+            return;
+        }
 
         var restButton = BigNamed("CampRest", "Rest", () => Finished?.Invoke(RunEvents.Rest(_run, _node, _boon)));
         restButton.Margin = new Thickness(0);
@@ -711,6 +797,17 @@ internal sealed class RunEventPage : ScreenPage
     private void ShowChest(string? heading = null)
     {
         _again = () => ShowChest(heading);
+        if (NewLook.On)
+        {
+            long gain = RunEvents.ChestXp(_node.Level);
+            if (_chest is null)
+                Lay(heading ?? "Chest", p => RunPages.ClosedChest(p, Me, heading ?? "Chest", $"A treasure chest. Inside is gear: one piece, to pick out of {RunEvents.ChestGearChoices}, for your school or for any school. It also gives you {gain} XP.",
+                    RunEvents.ChestGearChoices, () => { _chest = RunEvents.Chest(_run, _node, _pack, PoolLevelUps); ShowChest(heading); }));
+            else
+                Lay(heading ?? "Chest", p => RunPages.OpenChest(p, Me, heading ?? "Chest", _chest.GearPicks.Count == 0 ? $"The chest is empty: there was no gear for you at this level. You still gain {gain} XP.{ChestReach()}" : $"The chest holds gear. Take one piece. You gain {gain} XP.{ChestReach()}",
+                    _chest.GearPicks.Select(_pack.GearById).ToArray(), WornFor, Equip, SetEquip, i => TakeChestGear(_chest.GearPicks[i]), () => Finished?.Invoke(_chest.Step)));
+            return;
+        }
         Element content;
         Element? actions = null;
         string lead;
@@ -945,7 +1042,14 @@ internal sealed class RunEventPage : ScreenPage
     // ---- combine (U2/GF): at a bazaar or a campfire, three copies of a card's A become one upgrade (B or C), free ----
 
     /// <summary>Where a combined upgrade goes (U2/GF, the same 3-way choice as a reward): starts as the "Add won cards to my deck" setting says.</summary>
-    internal CardDestination CombineDestination => _combineDest ??= CardPlace ?? Runs.DefaultDestination(AddWonCardsToDeck);
+    internal CardDestination CombineDestination
+    {
+        get
+        {
+            _placeShown = true;
+            return _combineDest ?? CardPlace ?? Runs.DefaultDestination(AddWonCardsToDeck);
+        }
+    }
 
     /// <summary>Chooses where the upgrade of the next combine goes.</summary>
     internal void ChooseCombineDestination(CardDestination dest) { _combineDest = dest; PlaceChosen?.Invoke(dest); ShowEvent(); }
@@ -1137,6 +1241,8 @@ internal sealed class RunEventPage : ScreenPage
         _again = () => ShowBazaar();
         _bazaarShown = true;
         _heading = heading ?? _heading;
+        _place.See(_stock);
+        if (NewLook.On) { Lay("Bazaar", p => RunBazaar.Page(p, Shelf())); return; }
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         root.RowDefinitions.Add(new RowDefinition(GridLength.Star()));

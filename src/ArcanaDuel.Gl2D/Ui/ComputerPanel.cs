@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 
@@ -20,13 +21,13 @@ internal sealed class ComputerPanel : Border
     private ComputerPick pick = new(new Seat(0, 0));
     private Func<string, IReadOnlyList<Deck>> decksFor = _ => Array.Empty<Deck>();
 
-    private readonly ShadowedText name = Sketch.OnBoard("", 19);
+    private readonly ShadowedText name = Sketch.OnBoard("", NewLook.On ? 27 : 19);
     private readonly TextBlock heading = PageParts.Label("School", 16, Palette.Paper, bold: true);
     private readonly List<(string? School, SchoolTile Tile)> tiles = new();
     private readonly DeckButton deck = new("Their deck");
     private readonly StackPanel deckList = new();
     private readonly List<(Difficulty Difficulty, PickButton Pick)> playPicks = new();
-    private readonly TextBlock playsCaption = PageParts.Label("", 13, "#f6e2c0");
+    private readonly TextBlock playsCaption = PageParts.Label("", 13, NewLook.On ? Sketch.ParchmentInk : "#f6e2c0");
     private readonly StackPanel playBox = new() { Margin = new Thickness(3, 6, 3, 0) };
 
     /// <summary>The player changed what this wizard is: the whole pick, with its place.</summary>
@@ -37,6 +38,7 @@ internal sealed class ComputerPanel : Border
     public ComputerPanel(bool plays, PopupLayer layer)
     {
         Layer = layer;
+        if (NewLook.On) Width = 320;          // four schools side by side on a sheet of paper
         var sp = new StackPanel();
         name.HorizontalAlignment = HorizontalAlignment.Center;
         sp.Children.Add(name);
@@ -53,7 +55,7 @@ internal sealed class ComputerPanel : Border
             tiles.Add((school, tile));
             cells.Add(tile);
         }
-        sp.Children.Add(StartScreen.Columns(2, cells));
+        sp.Children.Add(StartScreen.Columns(NewLook.On ? 4 : 2, cells));
 
         deck.Margin = new Thickness(3, 8, 3, 2);
         deck.Click += () =>

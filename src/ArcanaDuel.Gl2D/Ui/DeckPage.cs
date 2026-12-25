@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -45,6 +46,11 @@ public sealed class DeckPage : ScreenPage
         _pack = pack ?? throw new ArgumentNullException(nameof(pack));
         _spells = pack.Spells.ToDictionary(s => s.Id);
         _school = school;
+        if (NewLook.On)
+        {
+            Show();
+            return;
+        }
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
         Body.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(ListWidth + 30)));
@@ -97,10 +103,10 @@ public sealed class DeckPage : ScreenPage
     internal string School => _school;
 
     /// <summary>The Back board.</summary>
-    public ActionButton BackButton { get; }
+    public ActionButton BackButton { get; private set; } = null!;
 
     /// <summary>The board to the gearsets.</summary>
-    internal ActionButton GearSetsButton { get; }
+    internal ActionButton GearSetsButton { get; private set; } = null!;
 
     /// <summary>The boards of the head, one per school, in the order of <see cref="Palette.SchoolOrder"/>.</summary>
     internal IReadOnlyList<(string School, PickButton Pick)> SchoolPicks => _schools;
@@ -115,7 +121,7 @@ public sealed class DeckPage : ScreenPage
     internal ActionButton? DeleteButton { get; private set; }
 
     /// <summary>The cards of the picked deck, or null while the deck has none.</summary>
-    internal CardBrowser? Cards => _view.Children.OfType<CardBrowser>().FirstOrDefault();
+    internal CardBrowser? Cards => _cards ?? _view.Children.OfType<CardBrowser>().FirstOrDefault();
 
     /// <summary>The words under the name of the picked deck, in order.</summary>
     internal IEnumerable<string> DeckWords => _view.Children.OfType<DockPanel>().SelectMany(d => d.Children).OfType<StackPanel>()
@@ -123,8 +129,40 @@ public sealed class DeckPage : ScreenPage
 
     protected override void Leave() => Closed?.Invoke();
 
+    // ---- [new look] the page as it was drawn: DeckPages, for both versions ----
+
+    private bool _sure;             // Delete was clicked once
+    private double _at;             // how far the list of decks is scrolled
+    private CardBrowser? _cards;
+
+    /// <summary>[new look] The boards that are on the page, by their WPF automation ids.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> Boards { get; private set; } = new Dictionary<string, ActionButton>();
+
+    private void Lay()
+    {
+        Body.Children.Clear();
+        var deck = Picked;
+        var spells = deck.Cards.Concat(deck.SideCards).Select(c => c.SpellId).Distinct().Select(id => _spells[id]).ToArray();
+        _cards = spells.Length == 0 ? null : new CardBrowser(spells, _level, filters: false) { BadgeOf = s => "x" + Badge(deck, s), CountWords = n => n == 1 ? "1 card" : $"{n} different cards" };
+        void Again(Action what) { what(); Show(); }
+        Body.Children.Add(PaperView.Of(p => DeckPages.Decks(p, new(_book, _pack, _school, _level, Size, Groups(deck), _cards, _sure, _at),
+            new(() => Closed?.Invoke(), s => Again(() => (_school, _at) = (s, 0)), () => GearSetsWanted?.Invoke(_school), d => Again(() => _book.Choose(d)),
+                () => Change(_book.Create(_school, $"My {Palette.SchoolName(_school)} deck")), () => Change(deck), () => Change(_book.Copy(deck)),
+                () => { if (_sure) Again(() => _book.Delete(deck)); else { _sure = true; Lay(); } }, at => _at = at)), out var made));
+        Boards = made.Buttons;
+        (BackButton, GearSetsButton) = (made.Buttons["Back"], made.Buttons["GearSets"]);
+        (NewDeckButton, ChangeButton, CopyButton, DeleteButton) = (made.Buttons.GetValueOrDefault("NewDeck"), made.Buttons.GetValueOrDefault("ChangeDeck"), made.Buttons.GetValueOrDefault("CopyDeck"), made.Buttons.GetValueOrDefault("DeleteDeck"));
+        OwnerHost?.InvalidateLayout();
+    }
+
     private void Show()
     {
+        if (NewLook.On)
+        {
+            _sure = false;
+            Lay();
+            return;
+        }
         foreach (var (school, pick) in _schools) pick.On = school == _school;
         ShowList();
         ShowDeck();

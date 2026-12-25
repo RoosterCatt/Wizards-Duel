@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 
@@ -30,7 +31,14 @@ internal sealed class TitleScreen : Grid
         Focusable = true;
         ClipToBounds = true;
 
-        if (NewLook.On) Background = LookPage.Picture(Places.Square);
+        if (NewLook.On)
+        {
+            Background = LookPage.Picture(Places.Square);
+            Children.Add(PaperView.Of(p => PlayPages.Title(p, version, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark)), () => PlayWanted?.Invoke(), () => OthersWanted?.Invoke(),
+                () => SchoolsWanted?.Invoke(), () => PlayerWanted?.Invoke(), () => QuitWanted?.Invoke())));
+            Keys();
+            return;
+        }
         var ring = new CircleView { IsHitTestVisible = false, Opacity = NewLook.On ? 1 : 0.42 };
         ring.Show(Scene(), 4, Array.Empty<Seat>(), null);
         SceneBackdrop.HidePlates(ring);
@@ -104,6 +112,11 @@ internal sealed class TitleScreen : Grid
         Children.Add(LookPage.OnSheet(corner, PaperLook.Paper, new Thickness(10, 3, 10, 4)).With(c => c.Margin = NewLook.On ? new Thickness(0, 0, 10, 8) : c.Margin));
         if (NewLook.On) corner.Margin = new Thickness(0);
 
+        Keys();
+    }
+
+    private void Keys()
+    {
         KeyDown += (_, e) =>
         {
             if (e.Key is Key.Enter or Key.Space) { PlayWanted?.Invoke(); e.Handled = true; }

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
@@ -38,8 +39,8 @@ internal sealed class ModesPage : LobbyPage
     private readonly CardPicture _picture = new() { Width = 240, Height = 180 };
     private readonly StackPanel _about = new();
     private readonly TextBlock _note = PageParts.Text("", 16, PageParts.Bad, 4);
-    private readonly ActionButton _go;
-    private readonly ActionButton _restart;             // beside "Continue run": throw the saved run away and start a new one
+    private readonly ActionButton _go = null!;
+    private readonly ActionButton _restart = null!;             // beside "Continue run": throw the saved run away and start a new one
     private BossList? _list;
 
     /// <summary>A mode was picked (to look at it).</summary>
@@ -63,6 +64,28 @@ internal sealed class ModesPage : LobbyPage
         if (lobby is null && self is null) throw new ArgumentException("Alone, the page needs the player.", nameof(self));
         (_lobby, _host, _self, _pack) = (lobby, lobby as HostLobby, self, pack);
         _selected = GameModes.Find(selected)?.Id ?? GameModes.Duel;
+        if (NewLook.On)
+        {
+            Background = Sketch.Felt;
+            ModeList();                 // not shown: what is picked and what each mode says, as the page keeps it in both looks
+            _paper = new PaperHost();
+            _news = _paper.Keep(NewsPanel);
+            if (_lobby is not null)
+            {
+                Chat.Attach(_lobby);
+                Chat.Showing = true;
+                _chat = _paper.Keep(Chat);
+            }
+            if (_host is { IsAlone: false })
+            {
+                var addresses = new Addresses(_host.Port, findAddresses ?? LocalAddresses.All);
+                _addresses = _paper.Keep(addresses);
+            }
+            Children.Add(_paper);
+            PageParts.LeaveOnEscape(this, () => BackPressed?.Invoke());
+            Refresh();
+            return;
+        }
         Background = Sketch.Felt;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -105,6 +128,28 @@ internal sealed class ModesPage : LobbyPage
         PageParts.LeaveOnEscape(this, () => BackPressed?.Invoke());
         Refresh();
     }
+
+    // [new look] The page as it was drawn: laid out in PlayPages, for both versions.
+    private readonly PaperHost? _paper;
+    private readonly object? _news, _chat, _addresses;
+
+    private void Lay()
+    {
+        var mode = GameModes.Find(_selected)!;
+        var people = _lobby is null ? new[] { _self! } : _lobby.State.People.Select(p => new ModesPerson(p.Name, p.School, p.Badge, p.IsHost, p.Id == _lobby.MyId)).ToArray();
+        string? grey = WhyNot(mode);
+        string title = _lobby is null ? "Play" : _host is not null ? "Your lobby" : $"{people.First(p => p.IsHost).Name}'s lobby";
+        _cornerTitle.Text = mode.TitleIn(InLobby);
+        foreach (var (m, pick) in _picks) (pick.On, pick.Opacity, pick.Text) = (m.Id == _selected, Available(m) ? 1 : 0.5, m.TitleIn(InLobby));
+        _shown = people.Select(p => p.Name).ToArray();
+        var view = new ModesView(title, _selected, people.Select(p => new ModesPlate(p.Name, p.School, p.Badge, p.IsHost, p.IsMe)).ToArray(), InLobby, Available, _note.Text,
+            grey ?? (_lobby is not null && _host is null ? $"Only {people.First(p => p.IsHost).Name} picks what to play." : null), mode.Id == GameModes.Roguelike && _runSaved);
+        _paper!.Show(p => PlayPages.Modes(p, view, _addresses, _news, _chat, () => BackPressed?.Invoke(), Select, Go, () => RestartWanted?.Invoke()));
+    }
+
+    private IReadOnlyList<string> _shown = Array.Empty<string>();
+
+    private string? WhyNot(GameMode mode) => Available(mode) ? null : InLobby ? mode.WhyNotInLobby : $"{mode.Title} is not ready to play yet.";
 
     /// <summary>Alone or in a lobby.</summary>
     private bool InLobby => _lobby is not null;
@@ -217,18 +262,18 @@ internal sealed class ModesPage : LobbyPage
 
     internal bool IsAvailable(string id) => Available(GameModes.Find(id)!);
 
-    internal ActionButton GoButton => _go;
-    internal ActionButton RestartButton => _restart;
+    internal ActionButton GoButton => _paper is null ? _go : (ActionButton)_paper.Find("ModesGo")!;
+    internal ActionButton RestartButton => _paper is null ? _restart : (ActionButton)_paper.Find("ModesRestartRun")!;
 
     /// <summary>The words in the corner (the mode's name), its preview drawing id and the lines about it.</summary>
     internal string CornerTitle => _cornerTitle.Text;
     internal string PreviewId => GameModes.Find(_selected)!.Preview;
-    internal IReadOnlyList<string> AboutLines => _about.Children.OfType<TextBlock>().Select(t => t.Text).ToArray();
+    internal IReadOnlyList<string> AboutLines => _paper is not null ? GameModes.Find(_selected)!.About.Split('\n') : _about.Children.OfType<TextBlock>().Select(t => t.Text).ToArray();
     /// <summary>Why the picked mode cannot be started, in the corner; empty when it can.</summary>
     internal string Note => _note.Text;
 
     /// <summary>The names on the players side, in the order shown.</summary>
-    internal IReadOnlyList<string> PlayerNames => _plates.Children.OfType<FrameworkElement>().Select(AutomationProperties.GetName).ToArray();
+    internal IReadOnlyList<string> PlayerNames => _paper is not null ? _shown : _plates.Children.OfType<FrameworkElement>().Select(AutomationProperties.GetName).ToArray();
 
     /// <summary>The chat of the page, or null alone.</summary>
     internal ChatView? LobbyChat => _lobby is null ? null : Chat;
@@ -263,6 +308,12 @@ internal sealed class ModesPage : LobbyPage
     /// <summary>Shows the lobby as it stands now.</summary>
     public override void Refresh()
     {
+        if (_paper is not null)
+        {
+            _note.Text = WhyNot(GameModes.Find(_selected)!) ?? "";
+            Lay();
+            return;
+        }
         var mode = GameModes.Find(_selected)!;
         foreach (var (m, pick) in _picks)
         {
@@ -356,7 +407,7 @@ internal sealed class ModesPage : LobbyPage
     {
         if (_list is not null) return;
         var list = new BossList(_pack, inLobby: false);
-        SetRowSpan(list, RowDefinitions.Count);
+        SetRowSpan(list, Math.Max(1, RowDefinitions.Count));
         list.Closed += CloseBossList;
         list.Chosen += (_, _) =>
         {
@@ -378,5 +429,9 @@ internal sealed class ModesPage : LobbyPage
     }
 
     /// <summary>Tells the corner that a Go did not move the lobby, and why.</summary>
-    internal void Refused(string why) => _note.Text = why;
+    internal void Refused(string why) 
+    {
+        _note.Text = why;
+        if (_paper is not null) Lay();
+    }
 }

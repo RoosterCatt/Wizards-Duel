@@ -28,7 +28,7 @@ public sealed class DuelGearScreenTests : IDisposable
         return path;
     }
 
-    private static void Tap(UIElement e) => e.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+    private static void Tap(UIElement e) => Sta.Tap(e, MouseButton.Left);
     private static StartScreen.PickButton Pick(DependencyObject root, string id) => Sta.Descendants(root).OfType<StartScreen.PickButton>().Single(b => AutomationProperties.GetAutomationId(b) == id);
     private static string[] Texts(FrameworkElement page) { Sta.Layout(page, 1280, 720); return Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray(); }
 

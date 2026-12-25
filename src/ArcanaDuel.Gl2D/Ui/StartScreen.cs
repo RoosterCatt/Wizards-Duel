@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -87,9 +88,51 @@ public sealed class StartScreen : ScreenPage
         level.Level = WizardLevels.Fit(last.Level);
         level.Changed += _ => Refresh();
         if (NewLook.On) Background = new PlaceBrush(Places.Square, 118);
-        Build(player);
+        if (NewLook.On)
+        {
+            _who = player;
+            (_sound, _music) = (new SoundButton(), new SoundButton(music: true));
+            Body.Children.Add(_paper = new PaperHost());
+        }
+        else Build(player);
         Refresh();
     }
+
+    // [new look] The page as it was drawn: laid out in PlayPages, for both versions.
+    private PaperHost? _paper;
+    private object _sound = null!, _music = null!;
+    private Player? _who;
+    private bool _decksOpen;
+
+    private void Lay()
+    {
+        var pick = PickOf(chosen);
+        string? theirs = SchoolOf(chosen);
+        var list = new List<(string Id, string Text, bool Chosen, Action Click)>();
+        if (_decksOpen)
+        {
+            list.Add(("ComputerDeckRandom", "A random one", pick.Deck is null, () => SetComputer(pick with { Deck = null })));
+            if (theirs is not null) foreach (var d in DecksFor(theirs)) list.Add(($"ComputerDeck{d.Id}", d.Name, pick.Deck?.Id == d.Id, () => SetComputer(pick with { Deck = d })));
+        }
+        var view = new DuelSetup(_who?.Name, _who is null ? null : Badges.Worn(_who)?.Name, _who is null ? null : PageParts.Short(_who.Stats.All), format, side, level.Level, difficulty, chosen, Number(chosen, side), pick.Difficulty, chosen.Team == 1,
+            decks is null ? null : player is null || decks.Chosen(player) is null ? "A random deck" : deck.Shown, deck.ToolTip as string, decks?.Problem(player, format, level.Level),
+            pack is null ? null : pick.Deck?.Name ?? "A random deck", computerDeck.ToolTip as string, _decksOpen ? list : null, SchoolOf);
+        var acts = new DuelSetupActs(() => BackWanted?.Invoke(), () => CardsWanted?.Invoke(), () => RulesWanted?.Invoke(), () => StatsWanted?.Invoke(), () => BadgesWanted?.Invoke(), () => ReplaysWanted?.Invoke(),
+            () => DecksWanted?.Invoke(player ?? Palette.SchoolOrder[0]), () => Decks(true), () => Decks(false), () => Started?.Invoke(Choices()),
+            s => { player = s; Refresh(); }, SetSchool, f => { format = f; Refresh(); }, n => { side = n; Refresh(); }, n => { level.Level = n; Refresh(); }, d => { difficulty = d; Refresh(); },
+            d => SetComputer(pick with { Difficulty = pick.Difficulty == d ? null : d }), Choose);
+        _paper!.Show(p => PlayPages.Setup(p, view, acts, _sound, _music, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark))));
+    }
+
+    private void Decks(bool open)
+    {
+        _decksOpen = open;
+        Lay();
+    }
+
+    /// <summary>[new look] The boards of the page, and the places that can be clicked, by the ids of the WPF page.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> Boards => _paper!.Buttons;
+    internal IReadOnlyDictionary<string, Action> Clicks => _paper!.Clicks;
 
     private void Build(Player? who)
     {
@@ -200,14 +243,17 @@ public sealed class StartScreen : ScreenPage
     internal StartStage Stage { get; private set; } = null!;
 
     // The boards of the page, for the router's pages and for tests.
-    public ActionButton? StatsButton { get; private set; }
-    public ActionButton? BadgesButton { get; private set; }
-    public ActionButton? ReplaysButton { get; private set; }
-    public ActionButton BackButton { get; private set; } = null!;
-    public ActionButton CardsButton { get; private set; } = null!;
-    public ActionButton RulesButton { get; private set; } = null!;
+    public ActionButton? StatsButton { get => Board("Stats", _stats); private set => _stats = value; }
+    public ActionButton? BadgesButton { get => Board("Badges", _badges); private set => _badges = value; }
+    public ActionButton? ReplaysButton { get => Board("Replays", _replays); private set => _replays = value; }
+    public ActionButton BackButton { get => Board("Back", _back)!; private set => _back = value; }
+    public ActionButton CardsButton { get => Board("AllCards", _cards)!; private set => _cards = value; }
+    public ActionButton RulesButton { get => Board("SandboxOptions", _rules)!; private set => _rules = value; }
     /// <summary>Enter the duel.</summary>
-    public ActionButton EnterButton { get; private set; } = null!;
+    public ActionButton EnterButton { get => Board("EnterDuel", _enter)!; private set => _enter = value; }
+    private ActionButton? _stats, _badges, _replays, _back, _cards, _rules, _enter;
+    private ActionButton? Board(string id, ActionButton? old) => _paper is null ? old : _paper.Buttons.GetValueOrDefault(id);
+
 
     public IReadOnlyList<(string? School, SchoolTile Tile)> PlayerTiles => playerTiles;
     public IReadOnlyList<(string? School, SchoolTile Tile)> OpponentTiles => oppTiles;
@@ -221,7 +267,7 @@ public sealed class StartScreen : ScreenPage
     public BackdropRing Scene => scene;
     public string ComputerName => computerName.Text;
     public string RightHeading => rightHeading.Text;
-    public bool DeckListOpen => deckChoices.IsOpen;
+    public bool DeckListOpen => _decksOpen || deckChoices.IsOpen;
 
     /// <summary>The choices as they stand now (what Start hands on and what is remembered).</summary>
     public DuelChoices Choices() => new()
@@ -245,6 +291,7 @@ public sealed class StartScreen : ScreenPage
     {
         if (seat == new Seat(0, 0) || seat.Position >= side) return;
         chosen = seat;
+        _decksOpen = false;
         deckChoices.IsOpen = false;
         Refresh();
     }
@@ -269,6 +316,7 @@ public sealed class StartScreen : ScreenPage
     private void SetComputer(ComputerPick pick)
     {
         picks[pick.Seat] = pick;
+        _decksOpen = false;
         deckChoices.IsOpen = false;
         Refresh();
     }
@@ -449,6 +497,11 @@ public sealed class StartScreen : ScreenPage
         deck.Show(player is null ? null : decks?.Chosen(player), "A random one", decks?.Problem(player, format, level.Level));
         foreach (var (choice, p) in easyPicks) p.On = choice == difficulty;
 
+        if (_paper is not null)
+        {
+            Lay();
+            return;
+        }
         scene.Show(side, SceneSeats(), new[] { chosen });
         OwnerHost?.InvalidateLayout();
     }

@@ -23,7 +23,7 @@ public sealed class VersionScreenTests : IDisposable
     private const string Wurm = "balance.dune-skipper", Hug = "life.buffet-for-everyone.b", Night = "fire.meteor-at-midnight";
 
     private static void Click(UIElement element, MouseButton button = MouseButton.Left) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, button);
 
     private static string[] Texts(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
 

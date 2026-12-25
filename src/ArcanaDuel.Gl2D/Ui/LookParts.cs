@@ -26,6 +26,7 @@ internal static class Ground
     private static bool? Under(Border box) => box.Background switch
     {
         null => null,
+        OnPaperBrush => true,
         SolidColorBrush { Color.A: < 16 } => null,
         SolidColorBrush s when box.Exact => PageLook.Between(Hex(s.Color), "#ffffff") < 3.2,
         SolidColorBrush s => PageLook.Box(Hex(s.Color), false).Kind == BoxKind.Sheet,

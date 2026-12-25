@@ -99,7 +99,7 @@ public sealed class AllCardsLobbyTests : IDisposable
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
         var target = Sta.Descendants(page).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == automationId);
-        target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(target, MouseButton.Left);
         Sta.Pump(() => false, TimeSpan.FromMilliseconds(120));
     }
 

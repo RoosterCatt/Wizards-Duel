@@ -17,7 +17,7 @@ public sealed class SplitScreenTests
     private const string Genie = "death.genie-with-fine-print", Title = "Genie with Fine Print";
 
     private static void Click(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     private static WizardBadge Plate(DuelScreen screen, Seat seat) => Sta.Descendants(screen).OfType<WizardBadge>().Single(b => b.Seat == seat);
     private static CombatButton CastButton(DuelScreen screen) =>

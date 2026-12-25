@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Play;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
@@ -31,9 +32,11 @@ public sealed class RulesPage : ScreenPage
     private readonly List<(bool On, PickButton Pick)> pets = new();
     private readonly List<(bool On, PickButton Pick)> cheats = new();
     private readonly List<(bool On, PickButton Pick)> gear = new(), computerGear = new(), mana = new();
-    private readonly BackpackTab rulesTab, statsTab;
-    private readonly StickerBorder bag;
-    private readonly Element rulesBody, statsBody;
+    private readonly BackpackTab rulesTab = null!, statsTab = null!;
+    private readonly StickerBorder bag = null!;
+    private readonly Element rulesBody = null!, statsBody = null!;
+    private readonly PaperHost? paper;            // new look: the whole page
+    private bool stats;
 
     /// <summary>Back to where the player came from (the Back board, and Esc where nobody takes <see cref="ScreenPage.MenuWanted"/>).</summary>
     public event Action? Closed;
@@ -47,6 +50,12 @@ public sealed class RulesPage : ScreenPage
     {
         this.rules = rules;
         this.readOnly = readOnly;
+        if (NewLook.On)
+        {
+            Body.Children.Add(paper = new PaperHost());
+            Lay();
+            return;
+        }
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
 
@@ -114,10 +123,14 @@ public sealed class RulesPage : ScreenPage
         ShowTab(stats: false);
     }
 
-    private readonly ScaleBox fit;
+    private readonly ScaleBox fit = null!;
 
     /// <summary>The Back board.</summary>
-    public ActionButton BackButton { get; }
+    public ActionButton BackButton { get => paper?.Buttons["Back"] ?? backButton; private init => backButton = value; }
+    private readonly ActionButton backButton = null!;
+
+    /// <summary>[new look] The boards of the page by the ids of the WPF page.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> Boards => paper!.Buttons;
 
     /// <summary>The line "The host sets these..." of a read-only page; null when the page can be changed.</summary>
     internal TextBlock? HostSays { get; }
@@ -131,7 +144,7 @@ public sealed class RulesPage : ScreenPage
     internal GameRules Rules => rules;
 
     /// <summary>True while the wizard stats are shown.</summary>
-    internal bool ShowingStats => statsTab.On;
+    internal bool ShowingStats => paper is null ? statsTab.On : stats;
 
     /// <summary>The two tabs of the bag.</summary>
     internal BackpackTab RulesTab => rulesTab;
@@ -170,10 +183,48 @@ public sealed class RulesPage : ScreenPage
 
     internal void ShowTab(bool stats)
     {
+        if (paper is not null)
+        {
+            this.stats = stats;
+            Lay();
+            return;
+        }
         rulesTab.On = !stats;
         statsTab.On = stats;
         rulesBody.Visibility = stats ? Visibility.Hidden : Visibility.Visible;
         statsBody.Visibility = stats ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="OptionPages"/>, for both versions.</summary>
+    private void Lay()
+    {
+        sliders.Clear();
+        foreach (var stat in WizardStats.Sliders) sliders.Add(SliderOf(stat));
+        void Tab(int at) => ShowTab(at == 1);
+        void Back() => Closed?.Invoke();
+        paper!.Show(p =>
+        {
+            if (stats) OptionPages.Stats(p, sliders, readOnly ? null : ResetStats, Back, Tab);
+            else OptionPages.Rules(p, rules, readOnly ? null : Set, Back, Tab);
+        });
+        paper.Buttons["RulesTab"].ToolTip = "Turn times and Fast PvP";
+        paper.Buttons["StatsTab"].ToolTip = "The base stats of every wizard";
+        if (paper.Buttons.TryGetValue("ResetStats", out var reset)) ResetButton = reset;
+    }
+
+    private void Set(GameRules changed)
+    {
+        rules = changed;
+        Lay();
+        Changed?.Invoke(rules);
+    }
+
+    private StatSlider SliderOf(WizardStats.Slider stat)
+    {
+        var slider = new StatSlider(stat, stat.Get(rules.Stats)) { ReadOnly = readOnly };
+        slider.Moved += v => rules = rules with { Stats = stat.Set(rules.Stats, v) };
+        slider.LetGo += () => Changed?.Invoke(rules);
+        return slider;
     }
 
     private Element RulesBody()
@@ -577,6 +628,14 @@ internal sealed class StatSlider : Border
         Value = Snap(value);
         Focusable = true;
         Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));        // so the whole row takes the mouse (to focus it)
+        ToolTip = $"{stat.Label}: {stat.Help} From {Words(stat, stat.Min)} to {Words(stat, stat.Max)}.";
+        if (NewLook.On)
+        {
+            // The whole row is painted (OptionPages.Stat); the line lies on it.
+            this.value = new TextBlock { Text = Words(stat, Value) };
+            Child = track = new Track(this) { Width = OptionPages.LineLong + 2 * OptionPages.Beside, Margin = new Thickness(OptionPages.LineAt - OptionPages.Beside, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+            return;
+        }
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -601,8 +660,12 @@ internal sealed class StatSlider : Border
         grid.Children.Add(this.value);
         this.value.Text = Words(stat, Value);
         Child = grid;
+    }
 
-        ToolTip = $"{stat.Label}: {stat.Help} From {Words(stat, stat.Min)} to {Words(stat, stat.Max)}.";
+    public override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        if (NewLook.On) OptionPages.Stat(new LookBoard(dc, RenderBounds), Stat, Value, Shown, IsFocused);
     }
 
     public WizardStats.Slider Stat { get; }
@@ -697,12 +760,13 @@ internal sealed class StatSlider : Border
             return g;
         }
 
-        private static double Left => Knob + 1;
-        private double Right => Math.Max(Left + 1, RenderBounds.Width - Knob - 1);
+        private static double Left => NewLook.On ? OptionPages.Beside : Knob + 1;
+        private double Right => Math.Max(Left + 1, RenderBounds.Width - Left);
         private double X(int v) => Left + (Right - Left) * owner.Fraction(v);
 
         public override void OnRender(DrawingContext dc)
         {
+            if (NewLook.On) return;
             var b = RenderBounds;
             double y = b.Y + b.Height / 2;
             dc.DrawRoundedRectangle(Groove, GroovePen, new Rect(b.X + Left - 4, y - 4.5, Right - Left + 8, 9), 4.5, 4.5);
@@ -717,8 +781,10 @@ internal sealed class StatSlider : Border
         /// <summary>A mouse place of the screen as a place on the track: the bag may be drawn smaller than it was laid out (the <see cref="ScaleBox"/> maps the mouse for hit testing, not for the places it reports).</summary>
         private double LocalX(double screenX)
         {
-            for (var p = Parent; p is not null; p = p.Parent)
-                if (p is ScaleBox { Child: { } child } box)
+            Element inside = this;
+            for (var p = Parent; p is not null; inside = p, p = p.Parent)
+                if (p is PartScale paper) return inside.RenderBounds.X + (screenX - inside.RenderBounds.X) / paper.Factor;
+                else if (p is ScaleBox { Child: { } child } box)
                 {
                     double ox = child.RenderBounds.X;
                     return ox + (screenX - ox) / box.Scale;

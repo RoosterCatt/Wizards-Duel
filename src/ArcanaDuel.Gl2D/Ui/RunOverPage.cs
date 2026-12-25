@@ -2,6 +2,8 @@ using ArcanaDuel.Content;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 using RogueRun = ArcanaDuel.Play.Roguelike.Run;
@@ -61,6 +63,14 @@ internal sealed class RunOverPage : ScreenPage
         var board = RunParts.Standard(cleared ? run : run with { Health = 0 }, pack, cleared ? EventKind.Boss : EventKind.Duel, title, lead, content, actions, dim: !cleared, place: VerticalAlignment.Center);
         FloorChips = floors;
         Background = LookPage.Of(PageGrounds.OfRun(cleared ? "Floor cleared" : "Run over"));
+        if (NewLook.On)
+        {
+            var who = new Traveller(cleared ? run : run with { Health = 0 }, pack ?? SampleContent.StarterPack, null);
+            var made = PaperView.Fill(this, Body, PageGrounds.OfRun(cleared ? "Floor cleared" : "Run over"), p => RunGifts.Over(p, who, cleared, title, lead, floorsCleared, BankLines, next, others, () => Continued?.Invoke(), () => Closed?.Invoke()));
+            ContinueButton = made.Buttons.GetValueOrDefault("RunOverContinue");
+            ModesButton = made.Buttons["RunOverModes"];
+            return;
+        }
         RunParts.Rows(Body, RunParts.Head(cleared ? "Floor cleared" : "Run over", null), board);
     }
     protected override void Leave() => Closed?.Invoke();

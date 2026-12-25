@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
@@ -29,14 +30,21 @@ internal sealed record MapNodeView(MapNode Node, Tappable Element, bool Clickabl
 internal sealed class RunMapPage : ScreenPage
 {
     // Every size here is [ours] (0.8.4.2 C6 W-map, user: "events larger ... map scrolls up to the boss"), the same as the WPF page: about twice the first map's, the rows far enough apart that two rows never touch.
-    private const double ColumnWidth = 150, RowHeight = 130, NodeSize = 100, BossSize = 132, PadX = 70, PadY = 24;
+    // In the new look they are those of the approved drawing, on a page 1920 wide.
+    private static double RowHeight => NewLook.On ? 158 : 130;
+    private static double NodeSize => NewLook.On ? 122 : 100;
+    private static double BossSize => NewLook.On ? 168 : 132;
+    private const double PadY = 24;
+    private double ColumnWidth => !NewLook.On ? 150 : _sideExtra is null ? 280 : 228;
+    private double PadX => !NewLook.On ? 70 : ((_sideExtra is null ? RunRoad.Alone : RunRoad.Beside) - (Columns - 1) * ColumnWidth) / 2;
     private const int Columns = 5;
     /// <summary>[P1] How wide the markers under a room may spread: two to a line (the room's column is 150 wide, the gap between two rows has room for one line of them under the room).</summary>
     private const double VoteWidth = 210;
+    private static double VoteScale => NewLook.On ? 1.35 : 1;
     /// <summary>The least a place is drawn across, at a window wide enough for the whole map (a narrower window shrinks the map to its width, never the height).</summary>
     internal const double MinNodeSize = 96;
     /// <summary>How far under the centre of the place the player stands on, the view reaches when it follows them (the place, its ring and a little road behind).</summary>
-    private const double FollowBelow = NodeSize / 2 + 24;
+    private static double FollowBelow => NodeSize / 2 + 24;
     private const double SideWidth = 340;
 
     private RogueRun _run;
@@ -89,18 +97,19 @@ internal sealed class RunMapPage : ScreenPage
         // Where the view goes on opening: the place the player stands on (the start: under row 1), a little road behind it at the bottom, the road ahead above.
         int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
         _view = new MapView(_mapCanvas = DrawMap(), CanvasWidth, CanvasHeight, CentreOf(hereRow, 0).Y + FollowBelow) { Margin = new Thickness(8, 4, 8, 4) };
-        if (NewLook.On)      // the map is drawn on a sheet of paper
-        {
-            body.Children.Add(new Border { Background = GlTheme.Brush(PaperLook.Paper), CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 4, 8, 4), IsHitTestVisible = false });
-            _view.Margin = new Thickness(16, 12, 14, 12);
-        }
-        body.Children.Add(_view);
+        if (!NewLook.On) body.Children.Add(_view);
         var side = _side = ScaleBox.DownOnly();
         side.Child = Side();
         Grid.SetColumn(side, 1);
         body.Children.Add(side);
 
         Background = LookPage.Of(PageGrounds.Road);
+        if (NewLook.On)
+        {
+            _view.Margin = new Thickness(0);
+            Lay();
+            return;
+        }
         RunParts.Rows(Body, RunParts.Head($"Floor {run.Arc}", null), body);
     }
 
@@ -110,17 +119,44 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>The Backpack board.</summary>
     internal ActionButton BackpackButton { get; private set; } = null!;
 
+    private readonly Func<(RogueView View, int Me)>? _others;
+    /// <summary>[new look] A run with others: what they do, and who of them this player is.</summary>
+    public Func<(RogueView View, int Me)>? Others { get => _others; init { _others = value; if (NewLook.On) Lay(); } }
+
+    /// <summary>[new look] The map and what stands beside it (<see cref="RunRoad"/>), built again when the run or the others change; the map itself stays.</summary>
+    private void Lay()
+    {
+        var who = new Traveller(_run, _pack ?? SampleContent.StarterPack, DrinkPotion);
+        var road = new Road(who, (p, x, y, w, h) => p.Put(_view, x, y, w, h), OpenBackpack) { View = _others?.Invoke().View, Me = _others?.Invoke().Me ?? 0, Pictures = _pictures, TogglePictures = ShowPictures };
+        var laid = PaperView.Of(p => RunRoad.Page(p, road), out var made);
+        (Laid, BackpackButton, PicturesButton) = (made, made.Buttons["Backpack"], made.Buttons.GetValueOrDefault("MapPictures"));
+        if (_laid is not null) Body.Children.Remove(_laid);
+        Body.Children.Insert(0, _laid = laid);
+        OwnerHost?.InvalidateLayout();
+    }
+
+    private Element? _laid;
+    /// <summary>The parts of the page in the new look, by the ids of the Windows version.</summary>
+    internal PaperView? Laid { get; private set; }
+
     /// <summary>How wide and how tall the map is drawn, before it is fitted to the window's width.</summary>
-    private static double CanvasWidth => (Columns - 1) * ColumnWidth + 2 * PadX;
+    private double CanvasWidth => (Columns - 1) * ColumnWidth + 2 * PadX;
     private static double CanvasHeight => (MapMaker.BossRow - 1) * RowHeight + BossSize + 2 * PadY;
 
     /// <summary>The centre of a place on the map as drawn: the boss row at the top, row 1 at the bottom (row 0 is the road's start, one row under row 1).</summary>
-    private static Point CentreOf(int row, int column) => new(PadX + column * ColumnWidth, PadY + BossSize / 2 + (MapMaker.BossRow - row) * RowHeight);
+    private Point CentreOf(int row, int column) => new(PadX + column * ColumnWidth, PadY + BossSize / 2 + (MapMaker.BossRow - row) * RowHeight);
+
+    /// <summary>Drawn by hand: no place stands quite in line.</summary>
+    private Point CentreOf(MapNode n)
+    {
+        var c = CentreOf(n.Row, n.Column);
+        return NewLook.On && n.Kind != EventKind.Boss ? new Point(c.X + Math.Sin(n.Id * 12.9 + n.Row) * 24, c.Y + Math.Sin(n.Id * 7.3 + n.Column) * 9) : c;
+    }
 
     private Canvas DrawMap()
     {
         var canvas = new Canvas { Width = CanvasWidth, Height = CanvasHeight };
-        Point Centre(MapNode n) => CentreOf(n.Row, n.Column);
+        Point Centre(MapNode n) => CentreOf(n);
         var byId = _run.Map.Nodes.ToDictionary(n => n.Id);
         var done = _run.Done.ToHashSet();
 
@@ -157,10 +193,10 @@ internal sealed class RunMapPage : ScreenPage
         }
         if (NewLook.On && _run.Map.Nodes.FirstOrDefault(n => n.Id == _run.At) is { } stands)      // the wizard beside the place they are at
         {
-            var me = new WizardFigure { Width = 78, Height = 125 };
+            var me = new WizardFigure { Width = 94, Height = 150 };
             me.Set(_run.School, Palette.SchoolColour(_run.School), Facing.Away, Pose.Stand);
-            Canvas.SetLeft(me, Centre(stands).X - NodeSize / 2 - 62);
-            Canvas.SetTop(me, Centre(stands).Y + NodeSize / 2 - 122);
+            Canvas.SetLeft(me, Centre(stands).X - NodeSize / 2 - 76);
+            Canvas.SetTop(me, Centre(stands).Y + NodeSize / 2 - 146);
             canvas.Children.Add(me);
         }
         return canvas;
@@ -295,7 +331,7 @@ internal sealed class RunMapPage : ScreenPage
         foreach (var (nodeId, voters) in RogueScreens.VotersByRoom(view))
         {
             if (_run.Map.Nodes.FirstOrDefault(n => n.Id == nodeId) is not { } node) continue;
-            var c = CentreOf(node.Row, node.Column);
+            var c = CentreOf(node);
             double half = (node.Kind == EventKind.Boss ? BossSize : NodeSize) / 2;
             // Under the room, in the gap between its row and the row below, a little over its rim so it plainly belongs to it: two markers to a line, centred on the room.
             var stack = new StackPanel { Width = VoteWidth };
@@ -305,9 +341,10 @@ internal sealed class RunMapPage : ScreenPage
                 foreach (var who in voters.Skip(i).Take(2)) line.Children.Add(RogueScreens.VoteMarkerFor(who, who.Id == myId));
                 stack.Children.Add(line);
             }
-            Canvas.SetLeft(stack, c.X - VoteWidth / 2);
-            Canvas.SetTop(stack, c.Y + half - 9);
-            _votes.Children.Add(stack);
+            Element marks = NewLook.On ? new PartScale(stack, PartScale.Fixed(VoteScale)) : stack;
+            Canvas.SetLeft(marks, c.X - VoteWidth * VoteScale / 2);
+            Canvas.SetTop(marks, c.Y + half - 9);
+            _votes.Children.Add(marks);
         }
         _mapCanvas.Children.Add(_votes);
         OwnerHost?.InvalidateLayout();
@@ -328,6 +365,7 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>Draws the side board again (the wizard's numbers and, in a multiplayer run, its extra board): the run changed, or the extra board's words did.</summary>
     internal void ReloadSide()
     {
+        if (NewLook.On) { Lay(); return; }
         _side.Child = Side();
         OwnerHost?.InvalidateLayout();
     }
@@ -471,13 +509,13 @@ internal sealed class RunMapPage : ScreenPage
 
         public override void OnMouseDown(MouseButtonEventArgs e)
         {
-            if (e.Button != MouseButton.Left || e.Position.X < RenderBounds.X + viewW || Most <= 0) return;
-            if (thumb.IsEmpty || !thumb.Contains(e.Position))              // a click on the track puts the thumb's middle there
+            if (e.Button != MouseButton.Left || PartScale.Local(this, e.Position).X < RenderBounds.X + viewW || Most <= 0) return;
+            if (thumb.IsEmpty || !thumb.Contains(PartScale.Local(this, e.Position)))              // a click on the track puts the thumb's middle there
             {
                 double travel = Math.Max(1, viewH - Math.Max(24, viewH * viewH / (natural.Height * k)));
-                ScrollTo((e.Position.Y - RenderBounds.Y - thumb.Height / 2) / travel * Most);
+                ScrollTo((PartScale.Local(this, e.Position).Y - RenderBounds.Y - thumb.Height / 2) / travel * Most);
             }
-            (dragging, dragFrom, dragOffset) = (true, e.Position.Y, Offset);
+            (dragging, dragFrom, dragOffset) = (true, PartScale.Local(this, e.Position).Y, Offset);
             e.Handled = true;
         }
 
@@ -485,7 +523,7 @@ internal sealed class RunMapPage : ScreenPage
         {
             if (!dragging) return;
             double travel = viewH - Math.Max(24, viewH * viewH / (natural.Height * k));
-            if (travel > 0 && Most > 0) ScrollTo(dragOffset + (e.Position.Y - dragFrom) / travel * Most);
+            if (travel > 0 && Most > 0) ScrollTo(dragOffset + (PartScale.Local(this, e.Position).Y - dragFrom) / travel * Most);
             e.Handled = true;
         }
 

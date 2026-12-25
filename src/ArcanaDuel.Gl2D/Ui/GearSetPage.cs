@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -42,6 +44,11 @@ public sealed class GearSetPage : ScreenPage
         _pack = pack;
         Editor = new GearSetEditor(players, player, pack, school, level);
         Editor.Changed += p => Changed?.Invoke(p);
+        if (NewLook.On)
+        {
+            Lay();
+            return;
+        }
 
         var head = RunParts.Head("Gearsets", () => Closed?.Invoke());
         BackButton = head.Children.OfType<ActionButton>().First();
@@ -109,7 +116,9 @@ public sealed class GearSetPage : ScreenPage
     }
 
     internal GearSetEditor Editor { get; }
-    internal ActionButton BackButton { get; }
+    internal ActionButton BackButton { get; private set; } = null!;
+    /// <summary>[new look] The boards that are on the page, by their WPF automation ids.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> Boards { get; private set; } = new Dictionary<string, ActionButton>();
     internal IReadOnlyList<(string School, PickButton Pick)> SchoolPicks => _schools;
     internal IReadOnlyList<(int Level, PickButton Pick, Border Mark)> LevelPicks => _levels;
     /// <summary>The slots by name and the found pieces for the open slot by id, in order.</summary>
@@ -129,6 +138,26 @@ public sealed class GearSetPage : ScreenPage
     }
 
     protected override void Leave() => Closed?.Invoke();
+
+    private double _at;             // [new look] how far the found pieces are scrolled
+
+    /// <summary>[new look] The page as it was drawn: <see cref="GearSetPages"/>, for both versions.</summary>
+    private void Lay()
+    {
+        Body.Children.Clear();
+        PaperView made;
+        if (Editor.NothingYet is { } nothing) Body.Children.Add(PaperView.Of(p => GearSetPages.Nothing(p, nothing, () => Closed?.Invoke()), out made));
+        else
+        {
+            var stats = Editor.Stats;
+            Body.Children.Add(PaperView.Of(p => GearSetPages.Sets(p, Editor, _pack, new(BackpackPopup.Summary(stats)[1..], BackpackPopup.StatsColumns, stats.Schools.Select(BackpackPopup.Cells).ToArray()), _at,
+                new(() => Closed?.Invoke(), (change, fromTop) => { change(); if (fromTop) _at = 0; Lay(); }, at => _at = at)), out made));
+        }
+        (Boards, BackButton, CopyButton) = (made.Buttons, made.Buttons["Back"], made.Buttons.GetValueOrDefault("GearSetCopy"));
+        _offs.Clear();
+        foreach (string slot in RunGear.Slots) if (made.Buttons.TryGetValue($"GearSetOff_{slot}", out var off)) _offs[slot] = off;
+        OwnerHost?.InvalidateLayout();
+    }
 
     private void Show()
     {

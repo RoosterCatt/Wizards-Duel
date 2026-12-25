@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 
@@ -41,6 +42,13 @@ public sealed class SchoolsPage : ScreenPage
     public SchoolsPage(int level, ContentPack? pack = null)
     {
         this.pack = pack ?? SampleContent.StarterPack;
+        this.level.Level = WizardLevels.Fit(level);
+        if (NewLook.On)
+        {
+            Body.Children.Add(paper);
+            Lay();
+            return;
+        }
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
 
@@ -71,13 +79,25 @@ public sealed class SchoolsPage : ScreenPage
         Grid.SetRow(scroll, 1);
         Body.Children.Add(scroll);
 
-        this.level.Level = WizardLevels.Fit(level);
         this.level.Changed += _ => Fill();
         Fill();
     }
 
     /// <summary>The Back board.</summary>
-    public ActionButton BackButton { get; }
+    public ActionButton BackButton { get => NewLook.On ? paper.Buttons["Back"] : backButton; private init => backButton = value; }
+    private readonly ActionButton backButton = null!;
+
+    private readonly PaperHost paper = new();
+
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="WelcomePages"/>, for both versions.</summary>
+    private void Lay() => paper.Show(p => WelcomePages.Schools(p, pack, level.Level, s => Identity[s], s => Accuracy(pack, s), () => Closed?.Invoke(), at =>
+    {
+        level.Level = at;
+        Lay();
+    }));
+
+    /// <summary>[new look] The boards of the page by the ids of the WPF page.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> Boards => paper.Buttons;
 
     /// <summary>The level picker of the heading.</summary>
     public LevelPick LevelPicker => level;

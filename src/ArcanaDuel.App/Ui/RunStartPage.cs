@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 
@@ -92,7 +93,7 @@ internal sealed class RunStartPage : Grid
         go.HorizontalAlignment = HorizontalAlignment.Left;
         body.Children.Add(go);
 
-        RunParts.Rows(this, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(NewLook.On ? OnPaper(body) : body, VerticalAlignment.Top), PageGrounds.Road);
+        if (!NewLook.On) RunParts.Rows(this, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(NewLook.On ? OnPaper(body) : body, VerticalAlignment.Top), PageGrounds.Road);
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
         Refresh();
     }
@@ -103,7 +104,21 @@ internal sealed class RunStartPage : Grid
     internal string UpgradeNote => _upgrades.Note;
 
     /// <summary>Takes this along, or says why not and changes nothing.</summary>
-    internal void Want(RunUpgrades upgrades) => _upgrades.Want(upgrades);
+    internal void Want(RunUpgrades upgrades)
+    {
+        _upgrades.Want(upgrades);
+        if (NewLook.On) Paint();
+    }
+
+    /// <summary>[new look] The page as it was drawn (<see cref="RunGifts.Begin"/>).</summary>
+    private void Paint()
+    {
+        var start = new RunGifts.Start(_school, _floor, _floors, _points, _stashGold, Upgrades, UpgradeNote)
+        {
+            ChooseSchool = ChooseSchool, ChooseFloor = ChooseFloor, Want = Want, Go = () => Started?.Invoke(_school, _floor), Back = () => Closed?.Invoke(),
+        };
+        PaperView.Fill(this, PageGrounds.Road, p => RunGifts.Begin(p, start));
+    }
 
     /// <summary>The school picked, or <see cref="RandomChoice"/>.</summary>
     internal string School => _school;
@@ -141,5 +156,6 @@ internal sealed class RunStartPage : Grid
         _floorWords.Text = $"Floor {_floor}: your wizard starts at level {arc.StartLevel} with full health; the boss waits near level {arc.BossMinLevel}.";
         _upgrades.Set(_points, _stashGold, _floor, Upgrades);
         _upgrades.Note = "";
+        if (NewLook.On) Paint();
     }
 }

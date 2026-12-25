@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Render.Windowing;
@@ -31,6 +32,15 @@ public sealed class VersionChoice : Border
         scaled = new PartScale(row, (_, _) => scale) { HorizontalAlignment = HorizontalAlignment.Center };
         var all = new StackPanel();
         foreach (var part in new Element[] { title, words, scaled }) all.Children.Add(part);
+        if (NewLook.On)          // big letters and the cards in the air: a click beside a card closes it
+        {
+            title.FontSize = 56;
+            words.FontSize = 20;
+            Background = GlTheme.Brush("#cc0d2527");
+            all.Children.Add(new TextBlock { Text = "Click beside the cards to go back.", FontSize = 17, Foreground = GlTheme.Paper, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) });
+            Child = new Border { Child = all, Padding = new Thickness(10, 0, 10, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            return;
+        }
         Child = new Sink
         {
             Child = all, Background = GlTheme.Felt, BorderBrush = GlTheme.Brush("#3a6e6f"), BorderThickness = new Thickness(1.6), CornerRadius = new CornerRadius(22),
@@ -100,12 +110,24 @@ public sealed class VersionChoice : Border
     /// <summary>As large as there is room for, in quarters: they keep the lines of a card sharp.</summary>
     protected override Size MeasureOverride(Size available)
     {
-        if (places.Count > 0 && !double.IsInfinity(available.Width) && !double.IsInfinity(available.Height) && available.Width > 0)
-        {
-            double most = Math.Min((available.Width - 90) / places.Count / (CardControl.CardWidth + 24), (available.Height - 170) / (CardControl.CardHeight + 18));
-            scale = Math.Clamp(Math.Floor(most * 4) / 4, 0.75, 2);
-        }
+        Fit(available);
         return base.MeasureOverride(available);
+    }
+
+    /// <summary>A grid may measure its star rows without a height: the room is known only here.</summary>
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        double before = scale;
+        Fit(finalSize);
+        if (scale != before) base.MeasureOverride(finalSize);
+        return base.ArrangeOverride(finalSize);
+    }
+
+    private void Fit(Size room)
+    {
+        if (places.Count == 0 || double.IsInfinity(room.Width) || double.IsInfinity(room.Height) || room.Width <= 0) return;
+        double most = Math.Min((room.Width - 90) / places.Count / (CardControl.CardWidth + 24), (room.Height - (NewLook.On ? 210 : 170)) / (CardControl.CardHeight + 18));
+        scale = Math.Clamp(Math.Floor(most * 4) / 4, 0.75, 2);
     }
 
     /// <summary>The panel takes the clicks that are beside a card but not beside the panel.</summary>

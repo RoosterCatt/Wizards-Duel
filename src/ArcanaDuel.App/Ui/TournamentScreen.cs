@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
@@ -41,6 +43,14 @@ internal sealed class TournamentScreen : LobbyPage
         Background = Sketch.Felt;
         LookPage.Lay(this, PageGrounds.Tournament);
 
+        if (NewLook.On)
+        {
+            (_go, _end) = (new ActionButton(""), new ActionButton(""));
+            Layers(lobby, findAddresses);
+            PageParts.LeaveOnEscape(this, Leave);
+            Refresh();
+            return;
+        }
         _go = PageParts.Button("", "TournamentGo", Go, primary: true);
         _go.FontSize = 18;
         _go.Padding = new Thickness(26, 9, 26, 10);
@@ -171,6 +181,7 @@ internal sealed class TournamentScreen : LobbyPage
         else if (state.Standing.IsOver) _host.EndTournament();
         else why = _host.NextRound();
         if (why is not null) _hint.Text = why;
+        if (NewLook.On && why is not null && _shown is { Tournament: { } rules }) LayTournament(_shown, rules, why);
     }
 
     private void SetRules(DuelFormat? format = null, int? size = null, Difficulty? difficulty = null, int? level = null)
@@ -189,6 +200,7 @@ internal sealed class TournamentScreen : LobbyPage
     private void Show(LobbyState state)
     {
         if (state.Tournament is not { } rules) return;      // the window shows the other page next
+        if (NewLook.On) { LayTournament(state, rules); return; }
         // Keep the one ScrollViewer and only swap its content, so a lobby change (which calls Refresh) leaves the host's scroll where it was
         // (user, 0.8.4.1, item 5). Restoring the saved offset covers the moment before the new content is measured.
         double offset = _scroll.VerticalOffset;
@@ -227,6 +239,68 @@ internal sealed class TournamentScreen : LobbyPage
             _hint.Text = why ?? Mine(state);
         }
         _go.SetReason(why);
+    }
+
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="TournamentPages"/>, for both versions.</summary>
+    /// <param name="said">What the last click came to, instead of the hint.</param>
+    private void LayTournament(LobbyState state, TournamentRules rules, string? said = null)
+    {
+        _shown = state;
+        string hostName = state.People.FirstOrDefault(p => p.IsHost)?.Name ?? "the host";
+        string? why = null, go;
+        if (_host is null)
+        {
+            bool ready = _lobby.Me.Ready;
+            go = state.Standing is { IsOver: false } ? null : ready ? "I am not ready" : "I am ready";
+            _hint.Text = state.IsTournamentOn ? $"{Mine(state)}Waiting for {(state.WhyNotNextRound() is null ? $"{hostName} to start the next round" : "the round to end")}."
+                : ready ? $"Waiting for {hostName} to start." : "Say when you are ready.";
+        }
+        else if (state.Standing is null)
+        {
+            why = state.WhyNotStart();
+            go = "Start the tournament";
+            _hint.Text = why ?? (_host.IsAlone ? "" : "Everybody is ready.");
+        }
+        else if (state.Standing.IsOver) (go, _hint.Text) = ("New tournament", "");
+        else
+        {
+            why = state.WhyNotNextRound();
+            go = $"Start round {state.Standing.Round + 1}";
+            _hint.Text = why ?? Mine(state);
+        }
+        if (said is not null) _hint.Text = said;
+        if (state.Standing is null && rules.Draft is { } draft)
+        {
+            if (draft.PlayersPick && state.DraftStartUtc is null) DraftPicks.RemoveAll(k => !draft.Kinds.Contains(k));
+            if (DraftPicks.Count > draft.Packs) DraftPicks.RemoveRange(draft.Packs, DraftPicks.Count - draft.Packs);
+        }
+        void Picked() { TakeDecks(); Refresh(); }
+        string title = _host is { IsAlone: true } ? "Tournament" : _host is not null ? "Your tournament" : $"{hostName}'s tournament";
+        TournamentPages.View View() => new(_lobby, state, TopOf(title, _lobby), state.Standing is { } t ? MyTeam(t) : null, go, Go, why, _hint.Text,
+            _host is not null && state.IsTournamentOn ? () => _host.EndTournament() : null, state.People.Any(p => p.InDuel) ? "Somebody is in a duel now." : null)
+        {
+            Pack = PackOf, Schools = _schools, School = (i, school) => { _schools[i] = school; TakeDecks(); Refresh(); },
+            Deck = i => _decks is null ? null : DeckFace.Of(_schools[i] is { } s ? _decks.Chosen(s) : null, "A random one", _decks.Problem(_schools[i], state.Format, state.Level), DeckPage.Size, () => WantDecks(_schools[i] ?? Palette.SchoolOrder[0])),
+            Duel = (format, size, difficulty, level) => SetRules(format, size, difficulty, level), NewDraft = () => DefaultDraft(state.Level),
+            Players = SoloCount(state), Teams = rules.TeamSize > 1 ? TeamCount(state, rules.TeamSize) : 0, Picks = DraftPicks, DraftDeck = DraftDeck, OpenPacks = () => DraftWanted?.Invoke(), Scrolled = _scrolled,
+            TakePack = kind => { if (DraftPicks.Count >= rules.Draft!.Packs) return; DraftPicks.Add(kind); Picked(); },
+            PutBack = at => { if (at >= DraftPicks.Count) return; DraftPicks.RemoveAt(at); Picked(); },
+        };
+        Lay(p => { if (state.Standing is { } standing) TournamentPages.Standings(p, View(), standing); else TournamentPages.Before(p, View(), rules); }, enter: "TournamentGo");
+    }
+
+    private readonly Dictionary<string, double> _scrolled = new();
+    private LobbyState? _shown;
+
+    private object PackOf(PackKind kind, string id, double scale, Action? click)
+    {
+        var art = new PackArt(kind, scale).WithPreview(_lobby.Cards, _lobby.State.Level);
+        AutomationProperties.SetAutomationId(art, id);
+        if (click is null) return art;
+        art.Cursor = System.Windows.Input.Cursors.Hand;
+        art.MouseLeftButtonDown += (_, e) => { e.Handled = true; click(); };
+        art.MouseRightButtonDown += (_, e) => { if (id.StartsWith("MyPack", StringComparison.Ordinal)) { e.Handled = true; click(); } };
+        return art;
     }
 
     /// <summary>How the person at this computer stands, in a few words, with a space after them. In a team tournament it is their team.</summary>

@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -49,6 +50,21 @@ internal sealed class BossPage : Grid
             if (h.Seat.Team == 0 && h.Seat.Position is >= 1 and < BossFights.Wizards) _helpers[h.Seat] = h;
         Background = Sketch.Felt;
         LookPage.Lay(this, PageGrounds.Bosses);
+        if (NewLook.On)
+        {
+            _helperFit = new Viewbox { Child = _panel };
+            Children.Add(_behind);
+            Children.Add(_front);
+            _ring.SeatClicked += Choose;
+            _panel.Changed += pick =>
+            {
+                _helpers[pick.Seat] = pick;
+                Refresh();
+            };
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            Refresh();
+            return;
+        }
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -236,8 +252,32 @@ internal sealed class BossPage : Grid
         return stack;
     }
 
+    private readonly ContentControl _behind = new() { Focusable = false }, _front = new() { Focusable = false };
+    private readonly Viewbox? _helperFit;
+
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="TournamentPages"/>, for both versions.</summary>
+    private void Lay()
+    {
+        ShowHelpers();
+        var view = new TournamentPages.BossView(_pack, _mode, _school, DeckFace.Of(_decks?.Chosen(_school), "A ready-made one", null, DeckPage.Size, () => DecksWanted?.Invoke(_school)), LobbyPage.Loose(_ring), LobbyPage.Loose(_helperFit!),
+            BossFights.IsReady(_pack, _mode) ? null : "The card file does not have these bosses.", () => Closed?.Invoke(), mode => { _mode = mode; Refresh(); }, school => { _school = school; Refresh(); }, () => Started?.Invoke(Choices()));
+        bool keys = _front.IsKeyboardFocusWithin;
+        _behind.Content = PaperView.Of(p => TournamentPages.BossRing(p, view));
+        _front.Content = PaperView.Of(p => TournamentPages.Bosses(p, view));
+        if (keys) Focus();
+    }
+
+    private void ShowHelpers()
+    {
+        _panel.Show($"Helper {_chosen.Position}", "Helper's school", HelperAt(_chosen), DecksFor);
+        _ring.Show(Scene(), BossFights.Schools.Count, Array.Empty<Seat>(), null, new[] { _chosen });
+        SceneBackdrop.HidePlates(_ring);
+        foreach (var part in _ring.Children.OfType<FrameworkElement>().Where(e => e is SigilDisc or WizardFigure)) part.Cursor = Cursors.Hand;
+    }
+
     private void Refresh()
     {
+        if (NewLook.On) { Lay(); return; }
         foreach (var (mode, pick) in _modePicks) pick.On = mode == _mode;
         foreach (var (school, tile) in _schoolTiles) tile.On = school == _school;
         _modeWords.Text = _mode == BossMode.Standard

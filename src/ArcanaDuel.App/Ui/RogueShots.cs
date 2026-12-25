@@ -287,5 +287,5 @@ internal static class RogueShots
     internal static RunMapPage MapWith(Run run, RogueView view, int myId, bool competitive) =>
         new(run, PlaySpeed.Normal, SampleContent.StarterPack, false, false, false,
             competitive ? () => RogueScreens.CompetitiveSide(view, myId) : () => RogueScreens.Party(view, myId, 262),
-            competitive ? null : new PartyBackpack(_ => { }, _ => { })) { Online = RunWords.OnlineSave(!competitive, host: true) };
+            competitive ? null : new PartyBackpack(_ => { }, _ => { })) { Online = RunWords.OnlineSave(!competitive, host: true), Others = () => (view, myId) };
 }

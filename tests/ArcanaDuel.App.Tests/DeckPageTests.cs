@@ -39,7 +39,7 @@ public sealed class DeckPageTests : IDisposable
     private static bool Has(FrameworkElement page, string id) => All<ActionButton>(page).Any(b => AutomationProperties.GetAutomationId(b) == id);
 
     private static void Tap(UIElement element, MouseButton button = MouseButton.Left) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, button);
 
     private static void TapCard(DeckEditor editor, string spell, MouseButton button = MouseButton.Left)
     {

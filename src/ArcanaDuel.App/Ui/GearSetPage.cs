@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -37,6 +39,13 @@ internal sealed class GearSetPage : Grid
         _pack = pack;
         Editor = new GearSetEditor(players, player, pack, school, level);
         Editor.Changed += p => Changed?.Invoke(p);
+        if (NewLook.On)
+        {
+            Background = Sketch.Felt;
+            Lay();
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            return;
+        }
 
         var head = RunParts.Head("Gearsets", () => Closed?.Invoke());
         head.Children.OfType<TextBlock>().Last().Margin = new Thickness(0, 0, 24, 0);
@@ -102,6 +111,21 @@ internal sealed class GearSetPage : Grid
     }
 
     internal GearSetEditor Editor { get; }
+
+    private double _at;             // [new look] how far the found pieces are scrolled
+
+    /// <summary>[new look] The page as it was drawn: <see cref="GearSetPages"/>, for both versions.</summary>
+    private void Lay()
+    {
+        if (IsKeyboardFocusWithin) Focus();
+        Children.Clear();
+        if (Editor.NothingYet is { } nothing) { Children.Add(PaperView.Of(p => GearSetPages.Nothing(p, nothing, () => Closed?.Invoke()))); return; }
+        var stats = Editor.Stats;
+        var view = PaperView.Of(p => GearSetPages.Sets(p, Editor, _pack, new(BackpackPopup.Summary(stats)[1..], BackpackPopup.StatsColumns, stats.Schools.Select(BackpackPopup.Cells).ToArray()), _at,
+            new(() => Closed?.Invoke(), (change, fromTop) => { change(); if (fromTop) _at = 0; Lay(); }, at => _at = at)));
+        AutomationProperties.SetAutomationId(((Canvas)view.Child).Children.OfType<ScrollViewer>().First(), "GearSetFound");
+        Children.Add(view);
+    }
 
     private void Show()
     {

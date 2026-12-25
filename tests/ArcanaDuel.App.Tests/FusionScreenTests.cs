@@ -21,7 +21,7 @@ public sealed class FusionScreenTests : IDisposable
     private static CardControl Card(DuelScreen screen, int id) => Sta.Descendants(screen).OfType<CardControl>().First(c => c.CardId == id);
 
     private static void Click(UIElement element, MouseButton button = MouseButton.Left) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, button);
 
     /// <summary>A duel whose hand holds at least one of each, with the rest of them still in the deck.</summary>
     private static void Play(Action<DuelSession, DuelScreen> then) => Sta.Run(() =>

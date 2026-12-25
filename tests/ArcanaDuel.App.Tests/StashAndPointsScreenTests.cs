@@ -64,7 +64,7 @@ public sealed class StashAndPointsScreenTests : IDisposable
     }
 
     private static void Tap(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     private static void TapId(FrameworkElement page, string id) =>
         Tap(Sta.Descendants(page).OfType<FrameworkElement>().First(b => AutomationProperties.GetAutomationId(b) == id));

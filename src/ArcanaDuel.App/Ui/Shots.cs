@@ -44,7 +44,7 @@ internal static class Shots
             // Item 10a: the end screen with the post-duel report, from a real seeded PvE duel.
             var (reportOver, report) = PlayForReport();
             foreach (var (w, h) in Sizes)
-                Save(new EndScreen(reportOver, report: report), w, h, Path.Combine(folder, $"end-screen-report_{w}x{h}.png"));
+                Save(new EndScreen(reportOver, report: report, pack: SampleContent.StarterPack), w, h, Path.Combine(folder, $"end-screen-report_{w}x{h}.png"));
 
             // Items 12a + 12 / U32: a team PvE turn with a teammate's pick already shown on its plate (12a) and the person's own pick held —
             // Take back only, NO Confirm (U32: a team battle has no Confirm step). Held applies to multiplayer PvE (host-judge); single-player
@@ -188,6 +188,7 @@ internal static class Shots
                 Page("start-screen", new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, player, decks));
                 Page("sign-in", new SignInPage(store, player));
                 Page("stats", new StatsPage(player, SampleContent.StarterPack.Spells));
+                Page("replays", new ReplaysPage(SampleContent.StarterPack, SampleReplays(Path.Combine(temp, "replays"))));
                 Page("stats-empty", new StatsPage(store.Find("ben")!, SampleContent.StarterPack.Spells));
                 Page("decks", new DeckPage(decks, SampleContent.StarterPack, "fire", WizardLevels.Default));
                 Page("decks-ready-made", new DeckPage(decks, SampleContent.StarterPack, "storm", 20));
@@ -303,6 +304,23 @@ internal static class Shots
             if (step is DuelStep.DuelOver o) over = o;
         });
         return (over!, report);
+    }
+
+    private static ReplayBook SampleReplays(string folder)
+    {
+        var book = new ReplayBook(folder);
+        var day = new DateTime(2026, 12, 3, 18, 30, 0, DateTimeKind.Utc);
+        for (int i = 0; i < 2; i++)
+        {
+            using var one = DuelSession.Start(SampleContent.StarterPack, new DuelChoices { Seed = 3 + i, SideSize = 2, PlayerSchool = "fire" });
+            var replay = one.Record(i == 0 ? "RoosterCat and a computer wizard against two computer wizards" : "Ben against Aric", "0.8.3") with { Saved = day.AddHours(-i) };
+            if (i == 1) replay = replay with { Stamp = "old" };
+            File.SetLastWriteTimeUtc(book.Save(replay), day.AddHours(-i));
+        }
+        string broken = Path.Combine(folder, "broken" + Replay.Extension);
+        File.WriteAllText(broken, "{");
+        File.SetLastWriteTimeUtc(broken, day.AddHours(-10));
+        return book;
     }
 
     /// <summary>The item-7a "Are you sure?" popup content (the parchment scroll, without its modal window), with the "do not show again" box.</summary>

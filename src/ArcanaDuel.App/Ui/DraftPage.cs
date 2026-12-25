@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -91,6 +93,16 @@ internal sealed class DraftPage : Grid
     private UIElement Packs()
     {
         var page = new Grid();
+        if (NewLook.On)
+        {
+            LobbyPage.Loose(_clock);
+            var left = _work.Left(DateTime.UtcNow);
+            _clock.Text = $"{(int)left.TotalMinutes}:{left.Seconds:00} left";
+            page.Children.Add(PaperView.Of(p => TournamentPages.Packs(p, new TournamentPages.PacksView(_pack, _level, _work.Kinds, _work.Packs, s => _work.Pool.Where(c => _pack.Spell(c.Key).SchoolId == s).Sum(c => c.Value), _work.Deck, _work.Done, _clock,
+                (kind, _, scale, _) => new PackArt(kind, scale), () => Closed?.Invoke(), Build, CreateDeck, OnDone))));
+            PageParts.LeaveOnEscape(page, () => Closed?.Invoke());
+            return page;
+        }
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 

@@ -2,6 +2,10 @@ using System;
 using System.Globalization;
 using System.IO;
 using ArcanaDuel.App.Logic;
+using System.Collections.Generic;
+using System.Linq;
+using ArcanaDuel.Art;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 using ArcanaDuel.Render.Draw2D;
@@ -18,6 +22,9 @@ public sealed class ReplaysPage : ScreenPage
     private readonly ContentPack pack;
     private readonly ReplayBook book;
     private readonly StackPanel rows = new();
+    private readonly PaperHost? paper;          // [new look] the page
+    private ActionButton? back;
+    private double at;
 
     /// <summary>Back to where the player came from.</summary>
     public event Action? Closed;
@@ -28,11 +35,18 @@ public sealed class ReplaysPage : ScreenPage
     public ReplaysPage(ContentPack pack, ReplayBook book)
     {
         (this.pack, this.book) = (pack, book);
+        if (NewLook.On)
+        {
+            Background = LookPage.Of(new PageGround(null));
+            Body.Children.Add(paper = new PaperHost());
+            Fill();
+            return;
+        }
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
 
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 8, 20, 8) };
-        BackButton = PageParts.Button("Back", () => Closed?.Invoke());
+        back = PageParts.Button("Back", () => Closed?.Invoke());
         BackButton.Margin = new Thickness(0, 0, 18, 0);
         BackButton.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(BackButton);
@@ -49,7 +63,7 @@ public sealed class ReplaysPage : ScreenPage
     }
 
     /// <summary>The Back board.</summary>
-    public ActionButton BackButton { get; }
+    public ActionButton BackButton => paper?.Buttons["Back"] ?? back!;
 
     /// <summary>How many replays are listed.</summary>
     internal int Count { get; private set; }
@@ -72,6 +86,18 @@ public sealed class ReplaysPage : ScreenPage
         delete.Clear();
         var all = book.All(pack);
         Count = all.Count;
+        if (paper is not null)
+        {
+            var saved = all.Select(one => EndPages.Of(one.Replay, Path.GetFileNameWithoutExtension(one.Path), About(one.Replay, one.WhyNot), r => WatchWanted?.Invoke(r),
+                () => Delete(one.Path, one.Replay?.Title ?? Path.GetFileNameWithoutExtension(one.Path)))).ToArray();
+            paper.Show(p => EndPages.Replays(p, saved, () => Closed?.Invoke(), at, to => at = to));
+            for (int i = 0; i < saved.Length; i++)
+            {
+                watch.Add(paper.Buttons.GetValueOrDefault($"WatchReplay{i}"));
+                delete.Add(paper.Buttons[$"DeleteReplay{i}"]);
+            }
+            return;
+        }
         var (panel, body) = PageParts.Panel(all.Count == 0 ? "No replays yet" : $"{all.Count} saved", 820);
         panel.HorizontalAlignment = HorizontalAlignment.Center;
         panel.Margin = new Thickness(0, 6, 0, 16);
@@ -100,9 +126,7 @@ public sealed class ReplaysPage : ScreenPage
 
             var words = new StackPanel();
             words.Children.Add(new OneLine(title, 18 * PageParts.TextScale, bold: true, GlTheme.Brush(Palette.Paper)));
-            string about = replay is null ? why ?? ""
-                : $"{replay.Saved.ToLocalTime().ToString("d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture)}. {Format(replay)}"
-                  + (replay.SameGame ? "" : $" Saved by version {replay.Version}: it may go differently in this one.");
+            string about = About(replay, why);
             words.Children.Add(PageParts.Text(about, 14));
             row.Children.Add(words);
             body.Children.Add(row);
@@ -110,6 +134,10 @@ public sealed class ReplaysPage : ScreenPage
         rows.Children.Add(panel);
         OwnerHost?.InvalidateLayout();
     }
+
+    private static string About(Replay? replay, string? why) => replay is null ? why ?? ""
+        : $"{replay.Saved.ToLocalTime().ToString("d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture)}. {Format(replay)}"
+          + (replay.SameGame ? "" : $" Saved by version {replay.Version}: it may go differently in this one.");
 
     private static string Format(Replay r) =>
         $"{r.WholePlan.SideA.Count} against {r.WholePlan.SideB.Count}, {(r.Plan.Format == ArcanaDuel.Core.DuelFormat.PvE ? "PvE" : "PvP")}, level {r.Plan.Level}.";

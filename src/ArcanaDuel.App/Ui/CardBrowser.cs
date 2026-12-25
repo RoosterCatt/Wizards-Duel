@@ -22,7 +22,7 @@ namespace ArcanaDuel.App.Ui;
 internal sealed class CardBrowser : Grid
 {
     private const double Gap = 12;
-    private const double RowHeight = CardControl.CardHeight + 18;   // room under a card for its badge
+    private static readonly double RowHeight = CardControl.CardHeight + (NewLook.On ? 34 : 18);   // room under a card for its badge
     private const double HeadingHeight = 46;
     private const double TopSpace = 4;
     private const double LineStep = 96;                             // one wheel notch or arrow key

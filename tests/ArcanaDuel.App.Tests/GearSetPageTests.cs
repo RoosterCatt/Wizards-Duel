@@ -51,7 +51,7 @@ public sealed class GearSetPageTests : IDisposable
     {
         var e = Find(page, id) ?? throw new InvalidOperationException($"{id} is not on the page");
         if (e is ButtonBase) e.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        else e.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        else Sta.Tap(e, MouseButton.Left);
         Sta.Layout(page, 1280, 720);
     }
 

@@ -33,7 +33,7 @@ public sealed partial class CoopF2ScreenTests : IDisposable
     private static string Id(DependencyObject e) => AutomationProperties.GetAutomationId(e);
     private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject => Sta.Descendants(root).OfType<T>();
     private static string[] Words(DependencyObject root) => All<TextBlock>(root).Select(t => t.Text).Where(t => t.Length > 0).ToArray();
-    private static void Tap(UIElement e) => e.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+    private static void Tap(UIElement e) => Sta.Tap(e, MouseButton.Left);
     private static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     private static ButtonBase Btn(DependencyObject page, string id) => All<ButtonBase>(page).Single(b => Id(b) == id);
     private static bool Has(DependencyObject page, string id) => All<FrameworkElement>(page).Any(e => Id(e) == id);

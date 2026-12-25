@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Play;
 
 namespace ArcanaDuel.App.Ui;
@@ -43,9 +44,12 @@ internal sealed class RulesPage : Grid
 
     /// <summary>The On or Off board of the pet places (0.8.4.1, item 8a).</summary>
     internal StartScreen.PickButton PetPick(bool on) => _pets.Single(f => f.On == on).Pick;
-    private readonly BackpackTab _rulesTab, _statsTab;
-    private readonly StickerBorder _bag;
-    private readonly FrameworkElement _rulesBody, _statsBody;
+    private readonly BackpackTab _rulesTab = null!, _statsTab = null!;
+    private readonly StickerBorder _bag = null!;
+    private readonly FrameworkElement _rulesBody = null!, _statsBody = null!;
+
+    private readonly PaperHost? _paper;            // new look: the whole page
+    private bool _stats;
 
     public event Action? Closed;
     public event Action<GameRules>? Changed;
@@ -57,6 +61,13 @@ internal sealed class RulesPage : Grid
         _rules = rules;
         _readOnly = readOnly;
         Background = Sketch.Felt;
+        if (NewLook.On)
+        {
+            Children.Add(_paper = new PaperHost());
+            Lay();
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            return;
+        }
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -125,17 +136,54 @@ internal sealed class RulesPage : Grid
     internal bool IsReadOnly => _readOnly;
 
     /// <summary>True while the wizard stats are shown.</summary>
-    internal bool ShowingStats => _statsTab.On;
+    internal bool ShowingStats => _paper is null ? _statsTab.On : _stats;
 
     /// <summary>The slider of one stat (its id in <see cref="WizardStats.Sliders"/>).</summary>
     internal StatSlider SliderFor(string id) => _sliders.Single(s => s.Stat.Id == id);
 
     internal void ShowTab(bool stats)
     {
+        if (_paper is not null)
+        {
+            _stats = stats;
+            Lay();
+            return;
+        }
         _rulesTab.On = !stats;
         _statsTab.On = stats;
         _rulesBody.Visibility = stats ? Visibility.Hidden : Visibility.Visible;
         _statsBody.Visibility = stats ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="OptionPages"/>, for both versions.</summary>
+    private void Lay()
+    {
+        _sliders.Clear();
+        foreach (var stat in WizardStats.Sliders) _sliders.Add(SliderOf(stat));
+        void Tab(int at) => ShowTab(at == 1);
+        void Back() => Closed?.Invoke();
+        _paper!.Show(p =>
+        {
+            if (_stats) OptionPages.Stats(p, _sliders, _readOnly ? null : ResetStats, Back, Tab);
+            else OptionPages.Rules(p, _rules, _readOnly ? null : Set, Back, Tab);
+        });
+        _paper.Find("RulesTab")!.ToolTip = "Turn times and Fast PvP";
+        _paper.Find("StatsTab")!.ToolTip = "The base stats of every wizard";
+    }
+
+    private void Set(GameRules rules)
+    {
+        _rules = rules;
+        Lay();
+        Changed?.Invoke(_rules);
+    }
+
+    private StatSlider SliderOf(WizardStats.Slider stat)
+    {
+        var slider = new StatSlider(stat, stat.Get(_rules.Stats)) { ReadOnly = _readOnly };
+        slider.Moved += v => _rules = _rules with { Stats = stat.Set(_rules.Stats, v) };
+        slider.LetGo += () => Changed?.Invoke(_rules);
+        return slider;
     }
 
     private FrameworkElement RulesBody()
@@ -494,26 +542,6 @@ internal sealed class StatSlider : Grid
         Value = Snap(value);
         Focusable = true;
         Background = Brushes.Transparent;
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
-        ColumnDefinitions.Add(new ColumnDefinition());
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
-
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(PageParts.Text(stat.Label, 17, Palette.Paper, bold: true));
-        words.Children.Add(PageParts.Text(stat.Help, 13).With(t => t.TextWrapping = TextWrapping.Wrap));
-        Children.Add(words);
-
-        _track = new Track(this) { Height = 30, Margin = new Thickness(10, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-        SetColumn(_track, 1);
-        Children.Add(_track);
-
-        _value = PageParts.Text("", 18, Sketch.Heading, bold: true);
-        _value.HorizontalAlignment = HorizontalAlignment.Right;
-        _value.VerticalAlignment = VerticalAlignment.Center;
-        SetColumn(_value, 2);
-        Children.Add(_value);
-        _value.Text = Words(stat, Value);
-
         ToolTip = $"{stat.Label}: {stat.Help} From {Words(stat, stat.Min)} to {Words(stat, stat.Max)}.";
         AutomationProperties.SetAutomationId(this, "Stat" + stat.Id);
         AutomationProperties.SetName(this, stat.Label);
@@ -533,6 +561,41 @@ internal sealed class StatSlider : Grid
             e.Handled = true;
         };
         MouseLeftButtonDown += (_, _) => Focus();
+        if (NewLook.On)
+        {
+            // The whole row is painted (OptionPages.Stat); the line lies on it.
+            _value = new TextBlock { Text = Words(stat, Value) };
+            FocusVisualStyle = null;
+            Children.Add(_track = new Track(this) { Width = OptionPages.LineLong + 2 * OptionPages.Beside, Margin = new Thickness(OptionPages.LineAt - OptionPages.Beside, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left });
+            GotKeyboardFocus += (_, _) => InvalidateVisual();
+            LostKeyboardFocus += (_, _) => InvalidateVisual();
+            return;
+        }
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+        ColumnDefinitions.Add(new ColumnDefinition());
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
+
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(PageParts.Text(stat.Label, 17, Palette.Paper, bold: true));
+        words.Children.Add(PageParts.Text(stat.Help, 13).With(t => t.TextWrapping = TextWrapping.Wrap));
+        Children.Add(words);
+
+        _track = new Track(this) { Height = 30, Margin = new Thickness(10, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        SetColumn(_track, 1);
+        Children.Add(_track);
+
+        _value = PageParts.Text("", 18, Sketch.Heading, bold: true);
+        _value.HorizontalAlignment = HorizontalAlignment.Right;
+        _value.VerticalAlignment = VerticalAlignment.Center;
+        SetColumn(_value, 2);
+        Children.Add(_value);
+        _value.Text = Words(stat, Value);
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        if (NewLook.On) OptionPages.Stat(new LookBoard(dc, this), Stat, Value, Shown, IsKeyboardFocused);
     }
 
     public WizardStats.Slider Stat { get; }
@@ -583,6 +646,7 @@ internal sealed class StatSlider : Grid
         Value = Snap(v);
         _value.Text = Words(Stat, Value);
         _track.InvalidateVisual();
+        InvalidateVisual();
     }
 
     private double Fraction(int v) => (v - Stat.Min) / (double)(Stat.Max - Stat.Min);
@@ -603,14 +667,15 @@ internal sealed class StatSlider : Grid
             Cursor = Cursors.Hand;
         }
 
-        private double Left => Knob + 1;
-        private double Right => Math.Max(Left + 1, ActualWidth - Knob - 1);
+        private double Left => NewLook.On ? OptionPages.Beside : Knob + 1;
+        private double Right => Math.Max(Left + 1, ActualWidth - Left);
         private double X(int v) => Left + (Right - Left) * _owner.Fraction(v);
 
         protected override void OnRender(DrawingContext dc)
         {
             double y = ActualHeight / 2;
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+            if (NewLook.On) return;
             dc.DrawRoundedRectangle(Groove, GroovePen, new Rect(Left - 4, y - 4.5, Right - Left + 8, 9), 4.5, 4.5);
             double from = X(Math.Clamp(0, _owner.Stat.Min, _owner.Stat.Max)), to = X(_owner.Value);
             if (Math.Abs(to - from) > 0.5)

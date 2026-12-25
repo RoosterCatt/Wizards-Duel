@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
@@ -25,14 +26,21 @@ internal sealed record MapNodeView(MapNode Node, FrameworkElement Element, bool 
 internal sealed class RunMapPage : Grid
 {
     // Every size here is [ours] (0.8.4.2 C6 W-map, user: "events larger ... map scrolls up to the boss"): about twice the first map's, the rows far enough apart that two rows never touch.
-    private const double ColumnWidth = 150, RowHeight = 130, NodeSize = 100, BossSize = 132, PadX = 70, PadY = 24;
+    // In the new look they are those of the approved drawing, on a page 1920 wide.
+    private static double RowHeight => NewLook.On ? 158 : 130;
+    private static double NodeSize => NewLook.On ? 122 : 100;
+    private static double BossSize => NewLook.On ? 168 : 132;
+    private const double PadY = 24;
+    private double ColumnWidth => !NewLook.On ? 150 : _sideExtra is null ? 280 : 228;
+    private double PadX => !NewLook.On ? 70 : ((_sideExtra is null ? RunRoad.Alone : RunRoad.Beside) - (Columns - 1) * ColumnWidth) / 2;
     private const int Columns = 5;
     /// <summary>[P1] How wide the markers under a room may spread: two to a line (the room's column is 150 wide, the gap between two rows has room for one line of them under the room).</summary>
     private const double VoteWidth = 210;
+    private static double VoteScale => NewLook.On ? 1.35 : 1;
     /// <summary>The least a place is drawn across, at a window wide enough for the whole map (a narrower window shrinks the map to its width, never the height).</summary>
     internal const double MinNodeSize = 96;
     /// <summary>How far under the centre of the place the player stands on, the view reaches when it follows them (the place, its ring and a little road behind).</summary>
-    private const double FollowBelow = NodeSize / 2 + 24;
+    private static double FollowBelow => NodeSize / 2 + 24;
 
     private Run _run;
     private readonly ContentPack? _pack;
@@ -86,17 +94,20 @@ internal sealed class RunMapPage : Grid
         // The map is taller than the room: it scrolls, and only the width is fitted (a Viewbox that is DownOnly given no height shrinks the map to the width and nothing else).
         _canvas = DrawMap();
         var fit = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _canvas, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
-        _scroll = new MapScroll() { Content = fit, VerticalScrollBarVisibility = ScrollBarVisibility.Visible, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(8, 4, 8, 4) };
-        if (NewLook.On)      // the map is drawn on a sheet of paper
-        {
-            body.Children.Add(new Border { Background = Theme.Brush(PaperLook.Paper), CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 4, 8, 4), IsHitTestVisible = false });
-            _scroll.Margin = new Thickness(16, 12, 14, 12);
-        }
-        body.Children.Add(_scroll);
+        _scroll = new MapScroll(CanvasWidth) { Content = fit, VerticalScrollBarVisibility = ScrollBarVisibility.Visible, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(8, 4, 8, 4) };
+        if (NewLook.On) (_scroll.Margin, _scroll.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]) = (new Thickness(0), CardBrowser.BarStyle());
+        else body.Children.Add(_scroll);
         // Where the view goes on opening: the place the player stands on (the start: under row 1), a little road behind it at the bottom, the road ahead above.
         int hereRow = _run.At is { } at ? _run.Map.Nodes.FirstOrDefault(n => n.Id == at)?.Row ?? 0 : 0;
         _scroll.Follow(CentreOf(hereRow, 0).Y + FollowBelow);
         var side = _side = Side();
+        if (NewLook.On)
+        {
+            LookPage.Lay(this, PageGrounds.Road);
+            Lay();
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            return;
+        }
         SetColumn(side, 1);
         body.Children.Add(side);
 
@@ -104,17 +115,42 @@ internal sealed class RunMapPage : Grid
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 
+    private readonly Func<(RogueView View, int Me)>? _others;
+    /// <summary>[new look] A run with others: what they do, and who of them this player is.</summary>
+    public Func<(RogueView View, int Me)>? Others { get => _others; init { _others = value; if (NewLook.On) Lay(); } }
+
+    /// <summary>[new look] The map and what stands beside it (<see cref="RunRoad"/>), built again when the run or the others change; the map itself stays.</summary>
+    private void Lay()
+    {
+        var who = new Traveller(_run, _pack ?? SampleContent.StarterPack, DrinkPotion);
+        var road = new Road(who, (p, x, y, w, h) => p.Put(_scroll, x, y, w, h), OpenBackpack) { View = _others?.Invoke().View, Me = _others?.Invoke().Me ?? 0, Pictures = _pictures, TogglePictures = ShowPictures };
+        var laid = PaperView.Of(p => RunRoad.Page(p, road));
+        int at = _laid is null ? Children.Count : Children.IndexOf(_laid);          // over the ground, under what is open on the page
+        if (_laid is not null) Children.Remove(_laid);
+        Children.Insert(at, _laid = laid);
+        if (IsLoaded && _popup is null && !IsKeyboardFocusWithin) Focus();          // the button that had the keys is gone
+    }
+
+    private UIElement? _laid;
+
     /// <summary>How wide and how tall the map is drawn, before it is fitted to the window's width.</summary>
-    private static double CanvasWidth => (Columns - 1) * ColumnWidth + 2 * PadX;
+    private double CanvasWidth => (Columns - 1) * ColumnWidth + 2 * PadX;
     private static double CanvasHeight => (MapMaker.BossRow - 1) * RowHeight + BossSize + 2 * PadY;
 
     /// <summary>The centre of a place on the map as drawn: the boss row at the top, row 1 at the bottom (row 0 is the road's start, one row under row 1).</summary>
-    private static Point CentreOf(int row, int column) => new(PadX + column * ColumnWidth, PadY + BossSize / 2 + (MapMaker.BossRow - row) * RowHeight);
+    private Point CentreOf(int row, int column) => new(PadX + column * ColumnWidth, PadY + BossSize / 2 + (MapMaker.BossRow - row) * RowHeight);
+
+    /// <summary>Drawn by hand: no place stands quite in line.</summary>
+    private Point CentreOf(MapNode n)
+    {
+        var c = CentreOf(n.Row, n.Column);
+        return NewLook.On && n.Kind != EventKind.Boss ? new Point(c.X + Math.Sin(n.Id * 12.9 + n.Row) * 24, c.Y + Math.Sin(n.Id * 7.3 + n.Column) * 9) : c;
+    }
 
     private Canvas DrawMap()
     {
         var canvas = new Canvas { Width = CanvasWidth, Height = CanvasHeight };
-        Point Centre(MapNode n) => CentreOf(n.Row, n.Column);
+        Point Centre(MapNode n) => CentreOf(n);
         var byId = _run.Map.Nodes.ToDictionary(n => n.Id);
         var done = _run.Done.ToHashSet();
 
@@ -152,10 +188,10 @@ internal sealed class RunMapPage : Grid
         }
         if (NewLook.On && _run.Map.Nodes.FirstOrDefault(n => n.Id == _run.At) is { } stands)      // the wizard beside the place they are at
         {
-            var me = new WizardFigure { Width = 78, Height = 125 };
+            var me = new WizardFigure { Width = 94, Height = 150 };
             me.Set(_run.School, Palette.SchoolColour(_run.School), Facing.Away, Pose.Stand);
-            Canvas.SetLeft(me, Centre(stands).X - NodeSize / 2 - 62);
-            Canvas.SetTop(me, Centre(stands).Y + NodeSize / 2 - 122);
+            Canvas.SetLeft(me, Centre(stands).X - NodeSize / 2 - 76);
+            Canvas.SetTop(me, Centre(stands).Y + NodeSize / 2 - 146);
             canvas.Children.Add(me);
         }
         return canvas;
@@ -270,7 +306,7 @@ internal sealed class RunMapPage : Grid
     }
 
     /// <summary>The window onto the map: a ScrollViewer (the wheel and the bar are WPF's own) that, the first time it has a size, scrolls to follow the player.</summary>
-    private sealed class MapScroll : ScrollViewer
+    private sealed class MapScroll(double mapWidth) : ScrollViewer
     {
         private double? _followBottom;
 
@@ -284,7 +320,7 @@ internal sealed class RunMapPage : Grid
             {
                 // The viewport's own numbers are not out until the layout is over, so work from the size given: the bar takes its width off the map's, and the map is fitted to what is left.
                 _followBottom = null;
-                double scale = Math.Min(1, (arrangeSize.Width - SystemParameters.VerticalScrollBarWidth) / CanvasWidth);
+                double scale = Math.Min(1, (arrangeSize.Width - SystemParameters.VerticalScrollBarWidth) / mapWidth);
                 ScrollToVerticalOffset(Math.Max(0, bottom * scale - arrangeSize.Height));
             }
             return size;
@@ -331,7 +367,7 @@ internal sealed class RunMapPage : Grid
         popup.AddWonChosen += on => { _addWon = on; AddWonChosen?.Invoke(on); };
         popup.KeepCopyChosen += on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); };
         popup.EquipGearChosen += on => { _equipGear = on; EquipGearChosen?.Invoke(on); };
-        SetRowSpan(popup, RowDefinitions.Count);
+        SetRowSpan(popup, Math.Max(1, RowDefinitions.Count));
         _popup = popup;
         Children.Add(popup);
         popup.Loaded += (_, _) => popup.Focus();
@@ -340,6 +376,7 @@ internal sealed class RunMapPage : Grid
     /// <summary>Draws the side board again (the wizard's numbers and, in a multiplayer run, its extra board): the run changed, or the extra board's words did.</summary>
     internal void ReloadSide()
     {
+        if (NewLook.On) { Lay(); return; }
         _body.Children.Remove(_side);
         _side = Side();
         SetColumn(_side, 1);
@@ -357,7 +394,7 @@ internal sealed class RunMapPage : Grid
         foreach (var (nodeId, voters) in RogueScreens.VotersByRoom(view))
         {
             if (_run.Map.Nodes.FirstOrDefault(n => n.Id == nodeId) is not { } node) continue;
-            var c = CentreOf(node.Row, node.Column);
+            var c = CentreOf(node);
             double half = (node.Kind == EventKind.Boss ? BossSize : NodeSize) / 2;
             // Under the room, in the gap between its row and the row below, a little over its rim so it plainly belongs to it: two markers to a line, centred on the room.
             var stack = new StackPanel { Width = VoteWidth };
@@ -367,8 +404,9 @@ internal sealed class RunMapPage : Grid
                 foreach (var who in voters.Skip(i).Take(2)) line.Children.Add(RogueScreens.VoteMarker(who, who.Id == myId));
                 stack.Children.Add(line);
             }
-            Canvas.SetLeft(stack, c.X - VoteWidth / 2);
+            Canvas.SetLeft(stack, c.X - VoteWidth * VoteScale / 2);
             Canvas.SetTop(stack, c.Y + half - 9);
+            if (NewLook.On) stack.LayoutTransform = new ScaleTransform(VoteScale, VoteScale);
             _votes.Children.Add(stack);
         }
         _canvas.Children.Add(_votes);

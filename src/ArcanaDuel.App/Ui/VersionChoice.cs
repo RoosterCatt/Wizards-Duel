@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 
@@ -37,6 +38,17 @@ internal sealed class VersionChoice : Border
             Child = all, Background = Theme.Felt, BorderBrush = Theme.Brush("#3a6e6f"), BorderThickness = new Thickness(1.6), CornerRadius = new CornerRadius(22),
             Padding = new Thickness(26, 18, 26, 30), Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
+        if (NewLook.On)          // big letters and the cards in the air: a click beside a card closes it
+        {
+            _title.FontSize = 56;
+            _words.FontSize = 20;
+            (panel.Background, panel.BorderThickness, panel.Padding) = (null, new Thickness(0), new Thickness(10, 0, 10, 0));
+            Background = Theme.Brush("#cc0d2527");
+            all.Children.Add(Theme.Label("Click beside the cards to go back.", 17, Theme.Body, Palette.Paper).With(t => (t.HorizontalAlignment, t.Margin) = (HorizontalAlignment.Center, new Thickness(0, 14, 0, 0))));
+            Child = panel;
+            SizeChanged += (_, _) => Fit();
+            return;
+        }
         panel.MouseLeftButtonDown += (_, e) => e.Handled = true;       // beside a card, but not beside the panel
         panel.MouseRightButtonDown += (_, e) => e.Handled = true;
         Child = panel;
@@ -84,7 +96,7 @@ internal sealed class VersionChoice : Border
     private void Fit()
     {
         if (_places.Count == 0 || ActualWidth <= 0) return;
-        double most = Math.Min((ActualWidth - 90) / _places.Count / (CardControl.CardWidth + 24), (ActualHeight - 170) / (CardControl.CardHeight + 18));
+        double most = Math.Min((ActualWidth - 90) / _places.Count / (CardControl.CardWidth + 24), (ActualHeight - (NewLook.On ? 210 : 170)) / (CardControl.CardHeight + 18));
         double scale = Math.Clamp(Math.Floor(most * 4) / 4, 0.75, 2);
         _row.LayoutTransform = new ScaleTransform(scale, scale);
     }

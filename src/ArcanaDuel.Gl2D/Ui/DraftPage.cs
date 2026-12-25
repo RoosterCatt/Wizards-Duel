@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -159,6 +161,17 @@ public sealed class DraftPage : ScreenPage
         _cards.Clear();
         _packArts.Clear();
         var page = new Grid();
+        if (NewLook.On)
+        {
+            LobbyPage.Loose(_clock);
+            ShowClock();
+            page.Children.Add(PaperView.Of(p => TournamentPages.Packs(p, new TournamentPages.PacksView(_pack, _level, _work.Kinds, _work.Packs, s => _work.Pool.Where(c => _pack.Spell(c.Key).SchoolId == s).Sum(c => c.Value), _work.Deck, _work.Done, _clock,
+                (kind, _, scale, _) => new PackArt(kind, scale), () => Closed?.Invoke(), Build, CreateDeck, OnDone)), out var made));
+            BackButton = made.Buttons["Back"];
+            if (made.Buttons.TryGetValue("DraftDone", out var done)) DoneButton = done;
+            EditButton = made.Buttons.GetValueOrDefault("DraftEdit");
+            return page;
+        }
         page.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         page.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
 

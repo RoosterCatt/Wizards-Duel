@@ -40,7 +40,7 @@ public sealed class MenusC1Tests : IDisposable
     private static string Id(DependencyObject e) => AutomationProperties.GetAutomationId(e);
 
     private static void Tap(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     private static void Click(FrameworkElement page, string id)
     {

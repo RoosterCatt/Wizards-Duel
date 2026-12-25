@@ -23,7 +23,7 @@ public sealed class BossScreenTests
         All<ActionButton>(page).Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
     private static void Tap(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     [Fact]
     public void The_modes_pages_Boss_fights_Go_opens_the_list_and_choosing_the_fight_goes_to_the_boss_page() => Sta.Run(() =>

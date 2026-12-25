@@ -31,7 +31,7 @@ public sealed class BattleReportEndScreenTests
     private static string[] Ids(DependencyObject root) => Sta.Descendants(root).OfType<FrameworkElement>()
         .Select(AutomationProperties.GetAutomationId).Where(s => !string.IsNullOrEmpty(s)).ToArray()!;
 
-    private static void Tap(UIElement e) => e.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+    private static void Tap(UIElement e) => Sta.Tap(e, MouseButton.Left);
 
     private static StartScreen.PickButton Pick(DependencyObject root, string id) =>
         Sta.Descendants(root).OfType<StartScreen.PickButton>().Single(b => AutomationProperties.GetAutomationId(b) == id);

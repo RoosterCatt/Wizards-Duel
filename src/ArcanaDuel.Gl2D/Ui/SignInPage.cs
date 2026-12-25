@@ -1,5 +1,8 @@
 using System;
+using System.Linq;
+using ArcanaDuel.Art;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Play;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -22,6 +25,19 @@ public sealed class SignInPage : ScreenPage
     {
         this.store = store ?? throw new ArgumentNullException(nameof(store));
         this.current = current;
+        if (NewLook.On)
+        {
+            // The page as it was drawn: laid out in WelcomePages, for both versions.
+            (var typed, name) = PageParts.Field("Username", 330, PlayerName.MaxLength);
+            double at = 0;
+            var players = store.All().Select(p => KnownPlayer.Of(p, PageParts.Short(p.Stats.All), current is not null && PlayerName.Same(p.Name, current.Name))).ToArray();
+            lay = () => paper.Show(p => WelcomePages.SignIn(p, typed, problem.Text, players, () => SignIn(name.Text), SignIn, current is null ? null : () => Closed?.Invoke(), at, to => at = to));
+            name.TextChanged += () => Say("");
+            name.Submitted += () => SignIn(name.Text);
+            Body.Children.Add(paper);
+            lay();
+            return;
+        }
 
         var page = new StackPanel { Margin = new Thickness(20) };
         var title = PageParts.Heading("Who is playing?", 34, bottom: 4);
@@ -76,10 +92,25 @@ public sealed class SignInPage : ScreenPage
     public TextBox NameBox => name;
 
     /// <summary>The Sign in board.</summary>
-    public ActionButton SignInButton { get; }
+    public ActionButton SignInButton { get => NewLook.On ? paper.Buttons["SignIn"] : signIn; private init => signIn = value; }
+    private readonly ActionButton signIn = null!;
+
+    private readonly PaperHost paper = new();
+    private readonly Action lay = () => { };
+
+    /// <summary>[new look] The boards of the page by their ids: SignIn, Back, Menu, and PlayAs_ with a name.</summary>
+    internal System.Collections.Generic.IReadOnlyDictionary<string, ActionButton> Boards => paper.Buttons;
+
+    private void Say(string words)
+    {
+        if (problem.Text == words) return;
+        PageParts.Say(problem, words);
+        lay();
+    }
 
     /// <summary>The Back board, when somebody is signed in already.</summary>
-    public ActionButton? BackButton { get; }
+    public ActionButton? BackButton { get => NewLook.On ? paper.Buttons.GetValueOrDefault("Back") : back; private init => back = value; }
+    private readonly ActionButton? back;
 
     /// <summary>The players who have played here, in the order they are listed.</summary>
     public System.Collections.Generic.List<(string Name, Tappable Row)> Rows { get; } = new();
@@ -119,6 +150,6 @@ public sealed class SignInPage : ScreenPage
     public void SignIn(string typed)
     {
         if (store.SignIn(typed, out string? why) is { } player) SignedIn?.Invoke(player);
-        else { PageParts.Say(problem, why ?? ""); name.Focus(); }
+        else { Say(why ?? ""); name.Focus(); }
     }
 }

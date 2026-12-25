@@ -1,4 +1,6 @@
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
+using ArcanaDuel.App.Logic.Pages;
 using System;
 using System.Collections.Generic;
 using ArcanaDuel.Content;
@@ -20,6 +22,13 @@ internal sealed class StartGearPage : ScreenPage
     public StartGearPage(RogueRun run, IReadOnlyList<string> pieces, ContentPack pack)
     {
         Pieces = pieces;
+        if (NewLook.On)
+        {
+            var made = PaperView.Fill(this, Body, PageGrounds.OfRun(RunBankText.GearName), p => RunGifts.StartGear(p, new Traveller(run, pack, null), pieces.Select(pack.GearById).ToArray(),
+                piece => RunGear.WornFor(run, pack, piece), i => Taken?.Invoke(pieces[i])));
+            for (int i = 0; i < pieces.Count; i++) _takes.Add(made.Buttons[$"StartGear_{i}"]);
+            return;
+        }
         var tiles = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (string id in pieces)
         {

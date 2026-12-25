@@ -16,7 +16,7 @@ public sealed class BossLobbyUiTests
     private static ContentPack Pack => SampleContent.StarterPack;
 
     private static void Tap(System.Windows.UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     /// <summary>Opens the list (it is open already on a Bosses page with no fight yet, else the "Change fight" button), then Standard or Challenge,
     /// then the fight: what a host does.</summary>

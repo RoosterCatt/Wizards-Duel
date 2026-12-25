@@ -66,7 +66,7 @@ public static class DuelShots
     }
 
     /// <summary>The end screen of a duel with the post-duel report over the stage (item 10a).</summary>
-    internal static EndScreen EndWithReport(DuelStep.DuelOver over, BattleReport report) => EndScene.WithCircle(new EndScreen(over, report: report));
+    internal static EndScreen EndWithReport(DuelStep.DuelOver over, BattleReport report) => EndScene.WithCircle(new EndScreen(over, report: report, pack: SampleContent.StarterPack));
 
     /// <summary>A duel where the person's pick is held (items 12, 12a / U32): the teammates' picks already on their plates, the person's own with
     /// Take back only and NO Confirm (a team battle has no Confirm step; the host locks the side). Single-player never holds (its pick commits at once).</summary>

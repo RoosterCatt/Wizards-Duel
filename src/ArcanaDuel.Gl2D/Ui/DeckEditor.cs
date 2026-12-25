@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -157,6 +159,7 @@ public sealed class DeckEditor : ScreenPage
         _minions.Clicked = HideMinions;
         Body.Children.Add(_minions);
 
+        if (NewLook.On) LayFrame(box, how);
         Refresh();
     }
 
@@ -167,7 +170,7 @@ public sealed class DeckEditor : ScreenPage
     internal VersionChoice Versions => _versions;
 
     /// <summary>The Done board.</summary>
-    public ActionButton DoneButton { get; }
+    public ActionButton DoneButton { get; private set; }
 
     /// <summary>The box with the name of the deck.</summary>
     internal TextBox NameBox => _name;
@@ -216,7 +219,7 @@ public sealed class DeckEditor : ScreenPage
     internal IReadOnlyList<(string School, PickButton Pick)> SchoolBoards => _schoolBoards;
 
     /// <summary>The time left in a draft, in the head of the page.</summary>
-    internal string Clock { get => _clock.Text; set => PageParts.Say(_clock, value); }
+    internal string Clock { get => _clock.Text; set { PageParts.Say(_clock, value); LayClock(); } }
 
     /// <summary>The cards have the keys when the page opens (the WPF page focuses them when it is loaded).</summary>
     protected override Element FocusTarget => _browser;
@@ -299,9 +302,11 @@ public sealed class DeckEditor : ScreenPage
         {
             // The fusions of the new school, and its school picked in the filter.
             if (_versions.IsOpen) _versions.Close();
-            int place = Body.Children.TakeWhile(c => c != _browser).Count();
-            Body.Children.Remove(_browser);
-            Body.Children.Insert(place, _browser = NewBrowser());
+            var holder = _framed ? _browserPlace : Body;
+            int place = holder.Children.TakeWhile(c => c != _browser).Count();
+            holder.Children.Remove(_browser);
+            holder.Children.Insert(place, _browser = NewBrowser());
+            if (_framed) _browser.Margin = new Thickness(0);
             OwnerHost?.SetFocus(_browser);
         }
         Say(_hint, lost == 0 ? "" : $"{lost} {(lost == 1 ? "copy" : "copies")} taken out: a card of another school goes in {DeckRules.MaxCopies} times at most.");
@@ -449,7 +454,7 @@ public sealed class DeckEditor : ScreenPage
         bool fusion = !spell.GoesInDecks && !_treasure;
         var limits = Limits;
         Say(_hint, (fusion ? DeckRules.WhyNotAddFusion(_pack, Deck, spell, limits) : WhyNotFromPool(spell) ?? DeckRules.WhyNotAdd(Deck, spell, _treasure, limits)) ?? "");
-        if (_hint.Text.Length > 0) { ShowVersions(); return; }
+        if (_hint.Text.Length > 0) { ShowVersions(); LaySide(); return; }
         Take(fusion ? DeckRules.AddFusion(_pack, Deck, spell, limits) : DeckRules.Add(Deck, spell, _treasure, limits));
         Refresh();
     }
@@ -573,6 +578,65 @@ public sealed class DeckEditor : ScreenPage
         _browser.RefreshBadges();
         ShowVersions();
         RefreshItems();
+        LaySide();
+        OwnerHost?.InvalidateLayout();
+    }
+
+    // ---- [new look] the page as it was drawn: DeckEditorPages, for both versions ----
+
+    private readonly Grid _browserPlace = new(), _side = new(), _itemPlace = new(), _clockPlace = new();
+    private bool _framed;
+    private double _rowsAt;             // how far the list of the cards is scrolled
+
+    /// <summary>The frame stays as long as the page: the cards, the name and the time. The old parts beside it are not shown, but still hold the words.</summary>
+    private void LayFrame(Element box, TextBlock how)
+    {
+        Body.Children.Clear();
+        Body.RowDefinitions.Clear();
+        Body.ColumnDefinitions.Clear();
+        _head.Children.Clear();
+        _head.Children.Add(_mark);
+        _head.Margin = box.Margin = _browser.Margin = new Thickness(0);
+        _browserPlace.Children.Add(_browser);
+        Body.Children.Add(PaperView.Of(p => DeckEditorPages.Frame(p, _schoolLocked ? "Your deck" : _pool is not null ? "Draft deck" : "Change a deck", how.Text, _pool is not null && !_schoolLocked,
+            new(_browserPlace, _head, box, _clockPlace, _side, _gear is null ? null : _itemPlace), () => Closed?.Invoke()), out var made));
+        DoneButton = made.Buttons["Done"];
+        Body.Children.Add(_versions);
+        Body.Children.Add(_minions);
+        _framed = true;
+    }
+
+    private void LayClock()
+    {
+        if (!_framed) return;
+        _clockPlace.Children.Clear();
+        _clockPlace.Children.Add(PaperView.Of(p => DeckEditorPages.Clock(p, _clock.Text)));
+        OwnerHost?.InvalidateLayout();
+    }
+
+    /// <summary>What a click changes.</summary>
+    private void LaySide()
+    {
+        if (!_framed) return;
+
+        var pile = DeckRules.Pile(Deck, _treasure);
+        var rows = new CardFilter(pile.Select(c => _spells[c.SpellId])).Apply(new CardQuery()).Select(s => (s, DeckRules.Copies(Deck, s.Id, _treasure))).ToArray();
+        double share = (double)DeckRules.Count(Deck, _treasure) / Math.Max(1, _treasure ? Limits.Treasure : Limits.Cards);
+        _side.Children.Clear();
+        _side.Children.Add(PaperView.Of(p => DeckEditorPages.Side(p, new(_pack, Deck, _level, _treasure, rows, SchoolsChangeable ? _schoolText.Text : null, GrantsSchoolPips ? _pipSchoolText.Text : null,
+            _count.Text, share, _hint.Text, _book is not { IsSaved: false }, HasCards, _rowsAt),
+            new(ChangeSchool, PickPipSchool, t => { _rowsAt = 0; ShowPile(t); }, s => Remove(s.Id), Add, ShowMinions, AskClear, at => _rowsAt = at)), out var made));
+        _clear = ClearButton = made.Buttons["ClearDeck"];
+        foreach (var (spell, _) in rows)
+        {
+            _buttons[spell.Id] = (made.Buttons["Less" + spell.Id], made.Buttons["More" + spell.Id]);
+            if (made.Buttons.TryGetValue("Spells" + spell.Id, out var spells)) _spellsButtons[spell.Id] = spells;
+        }
+        OwnerHost?.InvalidateLayout();
+        if (_gear is null) return;
+        var items = _gear.Items().Select(i => new DeckEditorPages.ItemOf(i.Spell, i.Copies, i.Piece, IsOff(i), DeckRules.FamilyCopies(Deck, i.Spell.Family, false))).ToArray();
+        _itemPlace.Children.Clear();
+        _itemPlace.Children.Add(PaperView.Of(p => DeckEditorPages.Items(p, _itemsHead.Text, items, _level, i => SwitchItem(i.Piece.Id, i.Spell.Id)), out _));
         OwnerHost?.InvalidateLayout();
     }
 

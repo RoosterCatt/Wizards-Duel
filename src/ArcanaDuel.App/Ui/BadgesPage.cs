@@ -4,6 +4,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play;
 
 namespace ArcanaDuel.App.Ui;
@@ -24,6 +26,12 @@ internal sealed class BadgesPage : Grid
     {
         (_player, _dress) = (player, dress);
         Background = Sketch.Felt;
+        if (NewLook.On)
+        {
+            Fill();
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            return;
+        }
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 8, 20, 8) };
@@ -60,8 +68,20 @@ internal sealed class BadgesPage : Grid
         Fill();
     }
 
+    private int _tab;              // [new look] badges or edges, and how far the badges are scrolled
+    private double _at;
+
+    private void Lay()
+    {
+        if (IsKeyboardFocusWithin) Focus();         // the keys stay with the page when what is on it changes
+        Children.Clear();
+        Children.Add(PaperView.Of(p => BookPages.BadgesOf(p, _player, _tab, _at,
+            new(tab => { _tab = tab; Lay(); }, () => Closed?.Invoke(), Wear, Trim, at => _at = at, BadgeRulesText, UnlocksText))));
+    }
+
     private void Fill()
     {
+        if (NewLook.On) { Lay(); return; }
         _body.Children.Clear();
         var worn = Badges.Worn(_player);
         _wearing.Text = worn is null ? "You wear no badge. Pick one you have." : $"You wear: {worn.Name}";

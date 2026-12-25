@@ -3,6 +3,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play.Net;
 
 namespace ArcanaDuel.App.Ui;
@@ -14,7 +16,9 @@ internal sealed class LineLostPage : Grid
     private readonly TextBlock _title = PageParts.Text("", 34, Palette.Paper, 14, bold: true);
     private readonly TextBlock _lead = PageParts.Text("", 18, bottom: 14);
     private readonly TextBlock _status = PageParts.Text("", 17, Palette.Gold, 16);
-    private readonly ActionButton _back;
+    private readonly ActionButton _back = null!;
+    private readonly PaperHost? _paper;            // new look: the whole page
+    private string _drawn = "";
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
     public event Action? ComeBackWanted;
@@ -25,6 +29,13 @@ internal sealed class LineLostPage : Grid
         _tries = tries;
         Background = Sketch.Felt;
         LookPage.Lay(this, PageGrounds.LineLost);
+        if (NewLook.On)
+        {
+            Children.Add(_paper = new PaperHost());
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            Watch();
+            return;
+        }
         _title.HorizontalAlignment = HorizontalAlignment.Center;
         AutomationProperties.SetAutomationId(_title, "LineLostTitle");
         AutomationProperties.SetAutomationId(_status, "LineLostStatus");
@@ -40,6 +51,11 @@ internal sealed class LineLostPage : Grid
         var page = new StackPanel { Margin = new Thickness(12), VerticalAlignment = VerticalAlignment.Center, Children = { _title, panel } };
         Children.Add(PageParts.Scroll(page, VerticalAlignment.Center));
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+        Watch();
+    }
+
+    private void Watch()
+    {
         _clock.Tick += (_, _) => Look();
         Loaded += (_, _) => _clock.Start();
         Unloaded += (_, _) => _clock.Stop();
@@ -57,6 +73,14 @@ internal sealed class LineLostPage : Grid
     public void Refresh()
     {
         (_title.Text, _lead.Text, _status.Text) = (_tries.Title, _tries.Lead, _tries.Status(DateTime.UtcNow));
+        if (_paper is not null)
+        {
+            string now = $"{Words}|{_tries.IsTrying}|{_tries.IsOver}";
+            if (now == _drawn) return;
+            _drawn = now;
+            _paper.Show(p => WelcomePages.LineLost(p, _tries, _status.Text, () => ComeBackWanted?.Invoke(), () => Closed?.Invoke()));
+            return;
+        }
         _back.Visibility = _tries.IsOver ? Visibility.Collapsed : Visibility.Visible;
         _back.SetReason(_tries.IsTrying ? "Trying now." : null);
     }

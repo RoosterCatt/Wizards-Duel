@@ -26,7 +26,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 public sealed class CardBrowser : Border, ITickable
 {
     private const double Gap = 12;
-    private const double RowHeight = CardControl.CardHeight + 18;   // room under a card for its badge
+    private static readonly double RowHeight = CardControl.CardHeight + (NewLook.On ? 34 : 18);   // room under a card for its badge
     private const double HeadingHeight = 46;
     private const double TopSpace = 4;
     private const double LineStep = 96;                             // one wheel notch or arrow key
@@ -877,6 +877,13 @@ public sealed class CardBrowser : Border, ITickable
         }
     }
 
+    /// <summary>A place of the window in the units of an element that stands in a scaled part; the same place where nothing is scaled.</summary>
+    internal static Point Inside(Element e, Point p)
+    {
+        if (e.Parent is { } parent) p = Inside(parent, p);
+        return e.RenderTransform is { M11: > 0, M22: > 0 } m ? new Point(e.RenderBounds.X + (p.X - e.RenderBounds.X) / m.M11, e.RenderBounds.Y + (p.Y - e.RenderBounds.Y) / m.M22) : p;
+    }
+
     /// <summary>A flat scroll bar in the house colours: no arrows, a rounded thumb on a dark track. It is the WPF <c>ScrollBar</c> with the house style, with the
     /// thumb dragged by the host's implicit capture (the element that was hit on the press gets the moves until the release).</summary>
     private sealed class Bar : Element
@@ -939,10 +946,11 @@ public sealed class CardBrowser : Border, ITickable
 
         public override void OnMouseMove(MouseEventArgs e)
         {
-            _overThumb = ThumbRect.Contains(e.Position);
+            var at = Inside(this, e.Position);
+            _overThumb = ThumbRect.Contains(at);
             if (!_dragging) return;
             double travel = RenderBounds.Height - ThumbRect.Height;
-            if (travel > 0) Value = Math.Round(_dragValue + (e.Position.Y - _dragFrom) / travel * _max);
+            if (travel > 0) Value = Math.Round(_dragValue + (at.Y - _dragFrom) / travel * _max);
             e.Handled = true;
         }
 
@@ -951,13 +959,14 @@ public sealed class CardBrowser : Border, ITickable
         public override void OnMouseDown(MouseButtonEventArgs e)
         {
             if (e.Button != MouseButton.Left) return;
+            var at = Inside(this, e.Position);
             var thumb = ThumbRect;
-            if (thumb.Contains(e.Position))
+            if (thumb.Contains(at))
             {
                 _dragging = true;
-                (_dragFrom, _dragValue) = (e.Position.Y, _value);
+                (_dragFrom, _dragValue) = (at.Y, _value);
             }
-            else Value = Math.Round(_value + (e.Position.Y < thumb.Top ? -LargeChange : LargeChange));
+            else Value = Math.Round(_value + (at.Y < thumb.Top ? -LargeChange : LargeChange));
             e.Handled = true;
         }
 

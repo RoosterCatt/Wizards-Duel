@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -36,6 +37,14 @@ internal sealed class SchoolsPage : Grid
     {
         _pack = pack ?? SampleContent.StarterPack;
         Background = Sketch.Felt;
+        _level.Level = WizardLevels.Fit(level);
+        if (NewLook.On)
+        {
+            Children.Add(_paper);
+            Lay();
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            return;
+        }
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -66,11 +75,19 @@ internal sealed class SchoolsPage : Grid
         SetRow(scroll, 1);
         Children.Add(scroll);
 
-        _level.Level = WizardLevels.Fit(level);
         _level.Changed += _ => Fill();
         Fill();
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
+
+    private readonly PaperHost _paper = new();
+
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="WelcomePages"/>, for both versions.</summary>
+    private void Lay() => _paper.Show(p => WelcomePages.Schools(p, _pack, _level.Level, s => Identity[s], s => Accuracy(_pack, s), () => Closed?.Invoke(), level =>
+    {
+        _level.Level = level;
+        Lay();
+    }));
 
     /// <summary>How often the school's own hits land: the accuracy most of its damage cards have.</summary>
     internal static double Accuracy(ContentPack pack, string school) =>

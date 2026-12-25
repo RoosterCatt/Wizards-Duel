@@ -160,6 +160,21 @@ internal static class PageLook
     /// <summary>The colour of a button: one to press, one that is not chosen, the chosen one.</summary>
     public static string Button(bool bright, bool chosen) => chosen ? "#d8432a" : bright ? PaperLook.Red : PaperLook.Purple;
 
+    /// <summary>A board of a page that was given its size and its letters, or (with <paramref name="openTab"/>) a tab of the page.</summary>
+    public static void Board(IBoard on, string text, double w, double h, double letters, string colour, bool enabled, bool over, bool down, bool chosen, bool? openTab)
+    {
+        if (openTab is not { } open)
+        {
+            DuelLook.Button(on, "", w, h, colour, enabled, over || chosen, down, 0);
+            double wide = Math.Max(1, on.Wide(text, letters)), z = Math.Min(letters, letters * (w - h * .5) / wide);
+            on.Words(text, w / 2, h / 2 - z / 2 + (down ? h * .035 : 0), z, !enabled ? Inked.Grey : OnButton(chosen, over));
+            return;
+        }
+        DuelLook.Tab(on, w, h, colour, open, over);
+        double face = h * .98, free = w - face - 22, size = Math.Min(letters, letters * free / Math.Max(1, on.Wide(text, letters)));
+        on.Words(text, face, h * .5 - size / 2, size, DuelLook.OnTab(open, over), 0);
+    }
+
     // ---- scroll bars: a faint groove and a bar of the colour of the buttons
     public const string Groove = "#382a1230", Grip = "#8a3a5e", GripOver = "#c03a4e";
 

@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play.Net;
 using ArcanaDuel.Render.Windowing;
 
@@ -15,8 +18,8 @@ public sealed class OthersPage : ScreenPage
 {
     private readonly TextBox _address;
     private readonly TextBlock _problem = PageParts.Text("", 17, PageParts.Bad);
-    private readonly ActionButton _host;
-    private readonly ActionButton _join;
+    private readonly ActionButton _host = null!;
+    private readonly ActionButton _join = null!;
     private bool _busy;
 
     public event Action? HostWanted;
@@ -29,6 +32,19 @@ public sealed class OthersPage : ScreenPage
     public OthersPage(string playerName, string? lastAddress, string? problem = null, KeptPlace? place = null, string? career = null)
     {
         Background = LookPage.Of(PageGrounds.Online);
+        if (NewLook.On)
+        {
+            (var typed, _address) = PageParts.Field("Address, like 25.12.34.56", 396, 100);
+            _address.Text = lastAddress ?? "";
+            _address.CaretIndex = _address.Text.Length;
+            _address.TextChanged += () => ShowProblem(null);
+            _address.Submitted += Join;
+            Body.Children.Add(_paper = new PaperHost());
+            _lay = () => _paper.Show(p => WelcomePages.Others(p, typed, playerName, _problem.Text, _place, career, _busy, () => HostWanted?.Invoke(), Join, at => ReturnWanted?.Invoke(at), () => Closed?.Invoke()));
+            (_problem.Text, _place) = (problem ?? "", place);
+            _lay();
+            return;
+        }
         var page = new StackPanel { Margin = new Thickness(12) };
         var title = PageParts.Heading(career is null ? "Play with others" : "Go to a friend", 34, bottom: 4);
         title.HorizontalAlignment = HorizontalAlignment.Center;
@@ -93,20 +109,36 @@ public sealed class OthersPage : ScreenPage
 
     protected override void Leave() => Closed?.Invoke();
 
+    // [new look] The page as it was drawn: laid out in WelcomePages, for both versions.
+    private readonly PaperHost? _paper;
+    private readonly Action _lay = () => { };
+    private KeptPlace? _place;
+    private readonly ActionButton _backBoard = null!;
+
+    /// <summary>[new look] The boards of the page by the ids of the WPF page.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> Boards => _paper!.Buttons;
+
     internal string Problem => _problem.Text;
     internal string Address { get => _address.Text; set => _address.Text = value; }
 
     /// <summary>The boards, the box and the page's state, for tests.</summary>
-    internal ActionButton HostButton => _host;
-    internal ActionButton JoinButton => _join;
-    internal ActionButton Back { get; }
+    internal ActionButton HostButton => _paper?.Buttons["OpenLobby"] ?? _host;
+    internal ActionButton JoinButton => _paper?.Buttons["Join"] ?? _join;
+    internal ActionButton Back { get => _paper?.Buttons["Back"] ?? _backBoard; private init => _backBoard = value; }
     internal TextBox AddressBox => _address;
     internal bool IsBusy => _busy;
-    internal ActionButton? GoBackButton { get; private set; }
+    internal ActionButton? GoBackButton { get => _paper is null ? _goBack : _paper.Buttons.GetValueOrDefault("GoBackToRun"); private set => _goBack = value; }
+    private ActionButton? _goBack;
 
     /// <summary>[task 7.7] The way back into a run, while a place in it is kept; null takes it away.</summary>
     public void ShowPlace(KeptPlace? place)
     {
+        if (_paper is not null)
+        {
+            _place = place;
+            _lay();
+            return;
+        }
         _return.Children.Clear();
         GoBackButton = null;
         if (place is not null)
@@ -139,6 +171,14 @@ public sealed class OthersPage : ScreenPage
     public void SetBusy(bool busy)
     {
         _busy = busy;
+        if (_paper is not null)
+        {
+            _address.IsReadOnly = busy;
+            _address.Focusable = !busy;
+            if (busy) _problem.Text = "";
+            _lay();
+            return;
+        }
         _host.SetReason(busy ? "Joining a lobby now." : null);
         _join.SetReason(busy ? "Joining a lobby now." : null);
         GoBackButton?.SetReason(busy ? "Joining a lobby now." : null);
@@ -152,6 +192,8 @@ public sealed class OthersPage : ScreenPage
     public void ShowProblem(string? text)
     {
         if (_busy && text is not null) SetBusy(false);
+        if (_problem.Text == (text ?? "")) return;
         PageParts.Say(_problem, text ?? "");
+        _lay();
     }
 }

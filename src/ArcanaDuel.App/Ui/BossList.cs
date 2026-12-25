@@ -3,6 +3,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -39,6 +41,12 @@ internal sealed class BossList : Grid
         Panel.SetZIndex(this, 50);
         AutomationProperties.SetAutomationId(this, "BossList");
 
+        if (NewLook.On)
+        {
+            Background = Brushes.Transparent;          // the sheet darkens the page itself; clicks still stop here
+            Refresh();
+            return;
+        }
         var inside = new StackPanel();
         inside.Children.Add(PageParts.Text("Boss fights", 26, Palette.Paper, bottom: 8, bold: true));
         _why.TextWrapping = TextWrapping.Wrap;
@@ -144,6 +152,13 @@ internal sealed class BossList : Grid
 
     private void Refresh()
     {
+        if (NewLook.On)
+        {
+            Children.Clear();
+            Children.Add(PaperView.Of(p => TournamentPages.BossList(p, new TournamentPages.BossListView(_inLobby, _mode, Ready, _blocked, mode => { if (Ready(mode)) { _mode = mode; Refresh(); } },
+                fight => Chosen?.Invoke(fight, _mode), () => Closed?.Invoke()))));
+            return;
+        }
         foreach (var (mode, pick) in _modePicks)
         {
             pick.On = mode == _mode;

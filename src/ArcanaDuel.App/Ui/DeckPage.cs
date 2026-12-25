@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -39,6 +40,12 @@ internal sealed class DeckPage : Grid
         _spells = pack.Spells.ToDictionary(s => s.Id);
         _school = school;
         Background = Sketch.Felt;
+        if (NewLook.On)
+        {
+            Show();
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            return;
+        }
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ListWidth + 30) });
@@ -84,8 +91,33 @@ internal sealed class DeckPage : Grid
 
     internal Deck Picked => _book.Chosen(_school);
 
+    // ---- [new look] the page as it was drawn: DeckPages, for both versions ----
+
+    private bool _sure;             // Delete was clicked once
+    private double _at;             // how far the list of decks is scrolled
+
+    private void Lay()
+    {
+        if (IsKeyboardFocusWithin) Focus();
+        Children.Clear();
+        var deck = Picked;
+        var spells = deck.Cards.Concat(deck.SideCards).Select(c => c.SpellId).Distinct().Select(id => _spells[id]).ToArray();
+        var cards = spells.Length == 0 ? null : new CardBrowser(spells, _level, filters: false) { BadgeOf = s => "x" + Badge(deck, s), CountWords = n => n == 1 ? "1 card" : $"{n} different cards" };
+        void Again(Action what) { what(); Show(); }
+        Children.Add(PaperView.Of(p => DeckPages.Decks(p, new(_book, _pack, _school, _level, Size, Groups(deck), cards, _sure, _at),
+            new(() => Closed?.Invoke(), s => Again(() => (_school, _at) = (s, 0)), () => GearSetsWanted?.Invoke(_school), d => Again(() => _book.Choose(d)),
+                () => Change(_book.Create(_school, $"My {Palette.SchoolName(_school)} deck")), () => Change(deck), () => Change(_book.Copy(deck)),
+                () => { if (_sure) Again(() => _book.Delete(deck)); else { _sure = true; Lay(); } }, at => _at = at))));
+    }
+
     private void Show()
     {
+        if (NewLook.On)
+        {
+            _sure = false;
+            Lay();
+            return;
+        }
         foreach (var (school, pick) in _schools) pick.On = school == _school;
         ShowList();
         ShowDeck();

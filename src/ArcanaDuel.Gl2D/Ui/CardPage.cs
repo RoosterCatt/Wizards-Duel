@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -75,6 +77,17 @@ public sealed class CardPage : ScreenPage
         Body.Children.Add(_browser);
         ShowCount();
 
+        if (NewLook.On)
+        {
+            // [new look] the page as it was drawn: the same parts on a page of 1920 x 1080
+            Body.Children.Clear();
+            Body.RowDefinitions.Clear();
+            head.Children.Clear();
+            _browser.Margin = _count.Margin = new Thickness(0);
+            _count.Foreground = GlTheme.Brush(Paper.Ink);
+            Body.Children.Add(PaperView.Of(p => DeckPages.AllCards(p, _browser, _count, () => Closed?.Invoke(), ShowSigns, () => CreateDeckWanted?.Invoke(_browser.PickedSchools is { Count: 1 } one ? one.First() : null)), out var made));
+            (BackButton, SignsButton, CreateDeckButton) = (made.Buttons["Back"], made.Buttons["CardSigns"], made.Buttons["CreateDeck"]);
+        }
         _large = new Overlay(this);
         Grid.SetRowSpan(_large, 2);
         Body.Children.Add(_large);
@@ -83,9 +96,9 @@ public sealed class CardPage : ScreenPage
     internal CardBrowser Browser => _browser;
 
     /// <summary>The Back, "What the signs mean" and "Create deck" boards of the page.</summary>
-    public ActionButton BackButton { get; }
-    public ActionButton SignsButton { get; }
-    public ActionButton CreateDeckButton { get; }
+    public ActionButton BackButton { get; private set; }
+    public ActionButton SignsButton { get; private set; }
+    public ActionButton CreateDeckButton { get; private set; }
 
     /// <summary>The words about how many cards there are, as shown.</summary>
     public string Count => _count.Text;
@@ -176,7 +189,9 @@ public sealed class CardPage : ScreenPage
     }
 
     /// <summary>The list of signs. It is as wide as its words (the Lato of this game is wider than the font of the WPF page), so a window narrower than that shrinks it to fit.</summary>
-    internal void ShowSigns() => _large.Show(new PartScale(new SignList(), PartScale.FitDown)
+    internal void ShowSigns() => _large.Show(NewLook.On
+        ? PaperView.Of(p => EndPages.Signs(p, SignList.Examples, text => new SignText { Text = text, FontSize = 18, Colour = "#2a1b10", Width = 300 }, HideLarge))
+        : new PartScale(new SignList(), PartScale.FitDown)
         { Margin = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
     internal void HideLarge() => _large.Hide();

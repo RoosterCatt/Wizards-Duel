@@ -2,6 +2,8 @@ using ArcanaDuel.Content;
 using System.Windows;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Roguelike;
 
@@ -30,6 +32,15 @@ internal sealed class RunOverPage : Grid
         string lead = cleared
             ? others?.Lead ?? RunBankText.Cleared(run, next)
             : $"Your {Palette.SchoolName(run.School)} wizard fell on floor {run.Arc}, at level {run.Level}. The run is gone, but the floors you cleared stay cleared.";
+
+        if (NewLook.On)
+        {
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            var bank = player is null ? Array.Empty<string>() : RunBankText.Ended(run, player.RunPoints, player.StashGold);
+            var who = new Traveller(cleared ? run : run with { Health = 0 }, pack ?? SampleContent.StarterPack, null);
+            PaperView.Fill(this, PageGrounds.OfRun(cleared ? "Floor cleared" : "Run over"), p => RunGifts.Over(p, who, cleared, title, lead, floorsCleared, bank, next, others, () => Continued?.Invoke(), () => Closed?.Invoke()));
+            return;
+        }
 
         var content = new StackPanel();
         content.Children.Add(PageParts.Text(floorsCleared == 0 ? "No floors cleared yet." : $"Floors cleared so far: {floorsCleared} of 5.", 21, Palette.Paper, 10, bold: true));

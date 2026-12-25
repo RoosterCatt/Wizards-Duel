@@ -18,7 +18,7 @@ public sealed class FightScreenTests
     private static ContentPack Pack => SampleContent.StarterPack;
 
     private static void Click(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     private static string[] Texts(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
     private static WizardBadge Plate(DuelScreen screen, Seat seat) => Sta.Descendants(screen).OfType<WizardBadge>().Single(b => b.Seat == seat);

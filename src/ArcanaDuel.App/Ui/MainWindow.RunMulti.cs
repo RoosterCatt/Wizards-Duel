@@ -365,7 +365,7 @@ internal sealed partial class MainWindow
     {
         DisposeSession();
         (_mBefore, _mAgain) = (null, null);
-        var page = new RunMapPage(_mRun!, _settings.Speed, MultiPack, _settings.AddWonCardsToDeck, _settings.KeepRunSaveCopyAtEveryRewardPick, _settings.EquipNewGear, MultiSide) { Online = RunWords.OnlineSave(coop: false, host: false) };
+        var page = new RunMapPage(_mRun!, _settings.Speed, MultiPack, _settings.AddWonCardsToDeck, _settings.KeepRunSaveCopyAtEveryRewardPick, _settings.EquipNewGear, MultiSide) { Online = RunWords.OnlineSave(coop: false, host: false), Others = _mView is null ? null : () => (_mView!, MyId) };
         page.NodeChosen += MultiEnterNode;
         page.RunChanged += run => _mRun = run;
         page.Closed += LeaveMultiRun;
@@ -637,7 +637,7 @@ internal sealed partial class MainWindow
         if (ShowCoopReward(() => ShowCoopStep(options))) return;      // the road is not voted until every offer of the last node is taken (the start pack too)
         // [F2/V9] The backpack opens as in a solo run (deck, gear, stats), reading the wizard's own run; only the road is shared. Putting a piece on or taking it off travels through the lobby; the deck is read-only here.
         var map = new RunMapPage(view.Me, _settings.Speed, MultiPack, _settings.AddWonCardsToDeck, false, _settings.EquipNewGear, () => RogueScreens.Party(_mView!, MyId, 262),
-            new PartyBackpack(id => _lobby!.EquipGear(id), id => _lobby!.UnequipGear(id), id => _lobby!.SellGear(id), (was, now) => _lobby!.EditRun(was, now), () => _lobby!.DrinkPotion())) { Online = RunWords.OnlineSave(coop: true, _lobby is HostLobby) };
+            new PartyBackpack(id => _lobby!.EquipGear(id), id => _lobby!.UnequipGear(id), id => _lobby!.SellGear(id), (was, now) => _lobby!.EditRun(was, now), () => _lobby!.DrinkPotion())) { Online = RunWords.OnlineSave(coop: true, _lobby is HostLobby), Others = () => (_mView!, MyId) };
         map.NodeChosen += node =>
         {
             if (Runs.WhyNoFight(_mView!.Me, node, MultiPack) is {} why) { Sketch.Ask(this, "Empty deck", why); return; }

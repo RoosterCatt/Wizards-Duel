@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -89,7 +90,7 @@ internal sealed class RunStartPage : ScreenPage
         body.Children.Add(StartButton);
 
         Background = LookPage.Of(PageGrounds.Road);
-        RunParts.Rows(Body, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(NewLook.On ? OnPaper(body) : body, VerticalAlignment.Top));
+        if (!NewLook.On) RunParts.Rows(Body, RunParts.Head("Roguelike", () => Closed?.Invoke()), PageParts.Scroll(NewLook.On ? OnPaper(body) : body, VerticalAlignment.Top));
         Refresh();
     }
 
@@ -103,10 +104,24 @@ internal sealed class RunStartPage : ScreenPage
     internal UpgradePanel UpgradesPanel => _upgrades;
 
     /// <summary>Takes this along, or says why not and changes nothing.</summary>
-    internal void Want(RunUpgrades upgrades) => _upgrades.Want(upgrades);
+    internal void Want(RunUpgrades upgrades)
+    {
+        _upgrades.Want(upgrades);
+        if (NewLook.On) Paint();
+    }
+
+    /// <summary>[new look] The page as it was drawn (<see cref="RunGifts.Begin"/>).</summary>
+    private void Paint()
+    {
+        var start = new RunGifts.Start(_school, _floor, _floors, _points, _stashGold, Upgrades, UpgradeNote)
+        {
+            ChooseSchool = ChooseSchool, ChooseFloor = ChooseFloor, Want = Want, Go = () => Started?.Invoke(_school, _floor), Back = () => Closed?.Invoke(),
+        };
+        StartButton = PaperView.Fill(this, Body, PageGrounds.Road, p => RunGifts.Begin(p, start)).Buttons["RunStart"];
+    }
 
     /// <summary>The "Start the run" board.</summary>
-    internal ActionButton StartButton { get; }
+    internal ActionButton StartButton { get; private set; }
     /// <summary>The school picked, or <see cref="RandomChoice"/>.</summary>
     internal string School => _school;
     internal int Floor => _floor;
@@ -147,5 +162,6 @@ internal sealed class RunStartPage : ScreenPage
         PageParts.Say(_floorWords, $"Floor {_floor}: your wizard starts at level {arc.StartLevel} with full health; the boss waits near level {arc.BossMinLevel}.");
         _upgrades.Set(_points, _stashGold, _floor, Upgrades);
         _upgrades.Note = "";
+        if (NewLook.On) Paint();
     }
 }

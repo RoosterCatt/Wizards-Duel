@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Render.Draw2D;
@@ -31,10 +33,13 @@ public sealed class StatsPage : ScreenPage
     private readonly StackPanel? habitLines;                // the words of the "What Hard knows about you" panel, one TextBlock per line
 
     /// <summary>The "Forget me" button of the "What Hard knows about you" panel; null when the page was made without a <see cref="HabitStore"/>.</summary>
-    public ActionButton? ForgetButton { get; }
+    public ActionButton? ForgetButton { get; private set; }
 
     /// <summary>The lines now shown in the "What Hard knows about you" panel (empty without a <see cref="HabitStore"/>).</summary>
-    public IReadOnlyList<string> HabitLines => habitLines is null ? Array.Empty<string>() : habitLines.Children.OfType<TextBlock>().Select(t => t.Text).ToArray();
+    public IReadOnlyList<string> HabitLines => known?.Invoke() ?? (habitLines is null ? Array.Empty<string>() : habitLines.Children.OfType<TextBlock>().Select(t => t.Text).ToArray());
+
+    private Func<IReadOnlyList<string>>? known;            // [new look] what Hard knows, and which part of the page is open
+    private int tab;
 
     /// <param name="habits">Hard's memory of this computer's players (Task 2.3): with it the page also says what Hard has learned of this player and lets them make it forget.</param>
     public StatsPage(Player player, IReadOnlyList<Spell> spells, HabitStore? habits = null)
@@ -42,6 +47,12 @@ public sealed class StatsPage : ScreenPage
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(spells);
         this.spells = spells.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
+        if (NewLook.On)
+        {
+            if (habits is not null) known = () => HabitWords.Lines(habits.Find(player.Name));
+            Lay(player, habits);
+            return;
+        }
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
 
@@ -114,9 +125,19 @@ public sealed class StatsPage : ScreenPage
     }
 
     /// <summary>The Back board.</summary>
-    public ActionButton BackButton { get; }
+    public ActionButton BackButton { get; private set; } = null!;
 
     protected override void Leave() => Closed?.Invoke();
+
+    private void Lay(Player player, HabitStore? habits)
+    {
+        Body.Children.Clear();
+        if (habits is not null) ForgetButton = PageParts.Button(HabitWords.ForgetLabel, () => { habits.Forget(player.Name); Lay(player, habits); });
+        Body.Children.Add(PaperView.Of(p => BookPages.Statistics(p, new(player, id => id is null ? null : spells.GetValueOrDefault(id), known?.Invoke(), ForgetButton),
+            tab, open => { tab = open; Lay(player, habits); }, () => Closed?.Invoke()), out var made));
+        BackButton = made.Buttons["Back"];
+        OwnerHost?.InvalidateLayout();
+    }
 
     private static Element Totals(PlayerStats s, IReadOnlyList<TournamentRecord> tournaments)
     {

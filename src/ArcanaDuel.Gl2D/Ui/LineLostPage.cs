@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play.Net;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -23,6 +26,12 @@ public sealed class LineLostPage : ScreenPage
         _title = PageParts.Heading(tries.Title, 34, bottom: 14);
         _title.HorizontalAlignment = HorizontalAlignment.Center;
         _status.MinHeight = 50;
+        if (NewLook.On)
+        {
+            Body.Children.Add(_paper = new PaperHost());
+            Refresh();
+            return;
+        }
         BackButton = PageParts.Button("Come back", () => ComeBackWanted?.Invoke(), primary: true);
         BackButton.Margin = new Thickness(0, 0, 12, 0);
         MenuButton = PageParts.Button("To the menu", () => Closed?.Invoke());
@@ -37,8 +46,13 @@ public sealed class LineLostPage : ScreenPage
 
     protected override void Leave() => Closed?.Invoke();
 
-    internal ActionButton BackButton { get; }
-    internal ActionButton MenuButton { get; }
+    private readonly PaperHost? _paper;            // new look: the whole page
+    private string _drawn = "";
+    private readonly ActionButton _back = null!, _menu = null!;
+
+    /// <summary>"Come back"; in the new look a hidden one when the run is over, because the page has none then.</summary>
+    internal ActionButton BackButton { get => _paper is null ? _back : _paper.Buttons.GetValueOrDefault("ComeBack") ?? new ActionButton("Come back") { Visibility = Visibility.Collapsed }; private init => _back = value; }
+    internal ActionButton MenuButton { get => _paper is null ? _menu : _paper.Buttons["LineLostMenu"]; private init => _menu = value; }
     internal string Words => $"{_title.Text}|{_lead.Text}|{_status.Text}";
 
     internal void Look()
@@ -52,6 +66,14 @@ public sealed class LineLostPage : ScreenPage
         _title.Text = _tries.Title;
         PageParts.Say(_lead, _tries.Lead);
         PageParts.Say(_status, _tries.Status(DateTime.UtcNow));
+        if (_paper is not null)
+        {
+            string now = $"{Words}|{_tries.IsTrying}|{_tries.IsOver}";
+            if (now == _drawn) return;
+            _drawn = now;
+            _paper.Show(p => WelcomePages.LineLost(p, _tries, _status.Text, () => ComeBackWanted?.Invoke(), () => Closed?.Invoke()));
+            return;
+        }
         BackButton.Visibility = _tries.IsOver ? Visibility.Collapsed : Visibility.Visible;
         BackButton.SetReason(_tries.IsTrying ? "Trying now." : null);
         OwnerHost?.InvalidateLayout();

@@ -29,7 +29,7 @@ public class EnchantScreenTests
     private static CardControl Card(DuelScreen screen, int id) => Sta.Descendants(screen).OfType<CardControl>().First(c => c.CardId == id);
 
     private static void Click(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     [Fact]
     public void An_enchant_is_picked_up_and_put_on_a_card_that_lights_up()

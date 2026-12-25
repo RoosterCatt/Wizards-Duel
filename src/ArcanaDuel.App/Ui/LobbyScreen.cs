@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
@@ -60,7 +61,13 @@ internal sealed class LobbyScreen : LobbyPage
         Background = Sketch.Felt;
         LookPage.StandIn(this, Places.Of("storm"), 118);
         _scene.StandIn(Places.Of("storm"));
-        Build();
+        if (NewLook.On)
+        {
+            _fit = new Viewbox { Child = _computer };
+            _computer.Changed += pick => _host!.SetComputer(pick.Seat, pick);
+            Layers(_lobby, _findAddresses);
+        }
+        else Build();
         Refresh();
         PageParts.LeaveOnEscape(this, Leave);
     }
@@ -72,7 +79,9 @@ internal sealed class LobbyScreen : LobbyPage
 
     private void Start()
     {
-        if (_host!.StartDuel() is { } why) _hint.Text = why;
+        if (_host!.StartDuel() is not { } why) return;
+        _hint.Text = why;
+        if (NewLook.On) LayDuel(why);
     }
 
     // ---- layout ----
@@ -187,6 +196,7 @@ internal sealed class LobbyScreen : LobbyPage
     {
         if (_host is null) return;
         _editing = place;
+        if (NewLook.On) { LayDuel(); return; }
         ShowComputerEditor(_lobby.State);
     }
 
@@ -267,9 +277,39 @@ internal sealed class LobbyScreen : LobbyPage
     /// <summary>Whether the ordinary-rules groups (Match, Wizards a side, Level, Computer wizards) are shown; they hide while a boss fight is on.</summary>
     internal bool OrdinaryRulesShown => _sizeGroup is { Visibility: Visibility.Visible };
 
+    private readonly Viewbox? _fit;
+
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="LobbyPages"/>, for both versions.</summary>
+    /// <param name="said">What the last click came to, instead of the hint.</param>
+    private void LayDuel(string? said = null)
+    {
+        var (state, me, boss) = (_lobby.State, _lobby.Me, _lobby.State.Boss);
+        bool choosing = state.Step == LobbyStep.Bosses && boss is null;
+        string hostName = state.People.First(p => p.IsHost).Name;
+        _bossSideIds.Clear();
+        if (boss is { } mode) _bossSideIds.AddRange(BossFights.Schools.Select(s => BossFights.IdOf(s, mode)));
+        _rules.Text = boss is { } fight
+            ? $"Boss fight ({fight}), {BossFights.Wizards} wizards vs {BossFights.Schools.Count} bosses, level {BossFights.Level}" + (state.Rules.CheatsOffWords is { } off ? $". {off}" : "")
+            : choosing ? "Boss fights: the host is choosing one."
+            : $"{(state.Format == DuelFormat.PvE ? "PvE" : "PvP")}, {state.SideSize} a side, level {state.Level}, {state.Difficulty.ToString().ToLowerInvariant()} computer wizards";
+        string? why = _host is null ? me.InDuel ? "Your last duel is still going on." : null : choosing ? "Choose a boss fight first." : state.WhyNotStart();
+        _hint.Text = said ?? (_host is null ? me.Ready ? $"Waiting for {hostName} to start." : "Say when you are ready."
+            : choosing && state.People.Count > BossFights.Wizards ? $"Boss fights have room for {BossFights.Wizards} wizards; {state.People.Count} people are here." : why ?? "Everybody is ready.");
+        var deck = _decks is null ? null : DeckFace.Of(_lobby.MyDeck, me.School is null ? "A random one" : "A ready-made one", _decks.Problem(me.School, state.Format, state.Level, _lobby.Cards), DeckPage.Size, () => WantDecks(_lobby.Me.School ?? Palette.SchoolOrder[0]));
+        var page = new LobbyPages.DuelLobby(_lobby, TopOf(_host is not null ? "Your lobby" : $"{hostName}'s lobby", _lobby), choosing, deck, _rules.Text, _lobby.GearWords,
+            _host is not null ? "Start the duel" : me.Ready ? "I am not ready" : "I am ready", _host is not null ? Start : () => _lobby.SetReady(!_lobby.Me.Ready), why, _hint.Text, PickSchool, seat => EditComputer(seat));
+        if (choosing && _host is not null) { ShowBossList(_host); TellBossList(state); }
+        ShowScene(state, me, s => me.Place.Team == 1 ? new Seat(1 - s.Team, s.Position) : s);
+        ShowComputerEditor(state);
+        var ring = LobbyPages.Ring(page);
+        Lay(p => LobbyPages.Duel(p, page with { Top = TopOf(page.Top.Title, _lobby) }), p => p.Put(Loose(_scene), ring.X, ring.Y, ring.W, ring.H),
+            _editing is null ? null : p => LobbyPages.Computer(p, Loose(_fit!), () => EditComputer(null)), _host is not null ? "StartDuel" : "Ready");
+    }
+
     /// <summary>Shows the lobby as it stands now.</summary>
     public override void Refresh()
     {
+        if (NewLook.On) { LayDuel(); return; }
         var state = _lobby.State;
         var me = _lobby.Me;
         var boss = state.Boss;

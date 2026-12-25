@@ -31,6 +31,16 @@ internal sealed class PartScale : Element
     /// <summary>The scale in force after the last measure/arrange.</summary>
     public double Factor => k;
 
+    /// <summary>A mouse place of the screen as a place where the element was laid out, through everything that draws it larger or smaller.</summary>
+    public static Point Local(Element part, Point screen)
+    {
+        if (part.Parent is not { } up) return screen;
+        var at = Local(up, screen);
+        double by = up is PartScale scale ? scale.k : up is ScaleBox box ? box.Scale : 1;
+        var from = part.RenderBounds;
+        return by == 1 || by <= 0 ? at : new Point(from.X + (at.X - from.X) / by, from.Y + (at.Y - from.Y) / by);
+    }
+
     /// <summary>Never larger than natural, as small as it takes to fit the room (a <c>Viewbox</c> with <c>StretchDirection.DownOnly</c>).</summary>
     public static double FitDown(Size room, Size natural) => Math.Min(1, Math.Min(Ratio(room.Width, natural.Width), Ratio(room.Height, natural.Height)));
 

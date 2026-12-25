@@ -60,7 +60,7 @@ public sealed class WindowTests : IDisposable
     }
 
     private static void Tap(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(element, MouseButton.Left);
 
     /// <summary>The window looks at its lobby every 40 ms, so a page follows a change a moment later.</summary>
     private static readonly TimeSpan ScreenFollows = TimeSpan.FromMilliseconds(120);

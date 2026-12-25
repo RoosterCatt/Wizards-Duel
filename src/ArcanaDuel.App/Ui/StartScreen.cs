@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -85,8 +86,53 @@ internal sealed class StartScreen : Grid
         _level.Changed += _ => Refresh();
         Background = Sketch.Felt;
         LookPage.StandIn(this, Places.Square, 118);
+        if (NewLook.On)
+        {
+            _who = player;
+            _paper = new PaperHost();
+            (_sound, _music) = (_paper.Keep(new SoundButton()), _paper.Keep(new SoundButton(music: true)));
+            Children.Add(_paper);
+            Focusable = true;
+            KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Started?.Invoke(Choices()); } };       // the default button of the page
+            AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => Focus()), handledEventsToo: true);  // a click leaves the keys with the page, so Enter still enters the duel
+            Loaded += (_, _) => Focus();
+            Refresh();
+            return;
+        }
         Build(player);
         Refresh();
+    }
+
+    // [new look] The page as it was drawn: laid out in PlayPages, for both versions.
+    private PaperHost? _paper;
+    private object _sound = null!, _music = null!;
+    private Player? _who;
+    private bool _decksOpen;
+
+    private void Lay()
+    {
+        var pick = PickOf(_chosen);
+        string? theirs = SchoolOf(_chosen);
+        var list = new List<(string Id, string Text, bool Chosen, Action Click)>();
+        if (_decksOpen)
+        {
+            list.Add(("ComputerDeckRandom", "A random one", pick.Deck is null, () => SetComputer(pick with { Deck = null })));
+            if (theirs is not null) foreach (var d in DecksFor(theirs)) list.Add(($"ComputerDeck{d.Id}", d.Name, pick.Deck?.Id == d.Id, () => SetComputer(pick with { Deck = d })));
+        }
+        var view = new DuelSetup(_who?.Name, _who is null ? null : Badges.Worn(_who)?.Name, _who is null ? null : PageParts.Short(_who.Stats.All), _format, _side, _level.Level, _difficulty, _chosen, Number(_chosen, _side), pick.Difficulty, _chosen.Team == 1,
+            _decks is null ? null : _player is null || _decks.Chosen(_player) is null ? "A random deck" : _deck.Shown, _deck.ToolTip as string, _decks?.Problem(_player, _format, _level.Level),
+            _pack is null ? null : pick.Deck?.Name ?? "A random deck", _computerDeck.ToolTip as string, _decksOpen ? list : null, SchoolOf);
+        var acts = new DuelSetupActs(() => BackWanted?.Invoke(), () => CardsWanted?.Invoke(), () => RulesWanted?.Invoke(), () => StatsWanted?.Invoke(), () => BadgesWanted?.Invoke(), () => ReplaysWanted?.Invoke(),
+            () => DecksWanted?.Invoke(_player ?? Palette.SchoolOrder[0]), () => Decks(true), () => Decks(false), () => Started?.Invoke(Choices()),
+            s => { _player = s; Refresh(); }, SetSchool, f => { _format = f; Refresh(); }, n => { _side = n; Refresh(); }, n => { _level.Level = n; Refresh(); }, d => { _difficulty = d; Refresh(); },
+            d => SetComputer(pick with { Difficulty = pick.Difficulty == d ? null : d }), Choose);
+        _paper!.Show(p => PlayPages.Setup(p, view, acts, _sound, _music, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark))));
+    }
+
+    private void Decks(bool open)
+    {
+        _decksOpen = open;
+        Lay();
     }
 
     private void Build(Player? player)
@@ -222,6 +268,7 @@ internal sealed class StartScreen : Grid
     {
         if (seat == new Seat(0, 0) || seat.Position >= _side) return;
         _chosen = seat;
+        _decksOpen = false;
         _deckChoices.IsOpen = false;
         Refresh();
     }
@@ -246,6 +293,7 @@ internal sealed class StartScreen : Grid
     private void SetComputer(ComputerPick pick)
     {
         _picks[pick.Seat] = pick;
+        _decksOpen = false;
         _deckChoices.IsOpen = false;
         Refresh();
     }
@@ -422,6 +470,11 @@ internal sealed class StartScreen : Grid
         _deck.Show(_player is null ? null : _decks?.Chosen(_player), "A random one", _decks?.Problem(_player, _format, _level.Level));
         foreach (var (difficulty, pick) in _easyPicks) pick.On = difficulty == _difficulty;
 
+        if (_paper is not null)
+        {
+            Lay();
+            return;
+        }
         _scene.Show(SceneView(), _side, Array.Empty<Seat>(), null, new[] { _chosen });
         SceneBackdrop.HidePlates(_scene);
         foreach (var part in _scene.Children.OfType<FrameworkElement>().Where(e => e is SigilDisc or WizardFigure)) part.Cursor = Cursors.Hand;

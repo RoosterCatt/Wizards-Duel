@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play;
 
 namespace ArcanaDuel.Gl2D.Ui;
@@ -27,6 +29,11 @@ public sealed class BadgesPage : ScreenPage
     public BadgesPage(Player player, Func<Player, string?, IReadOnlyDictionary<string, string>?, Player> dress)
     {
         (this.player, this.dress) = (player ?? throw new ArgumentNullException(nameof(player)), dress ?? throw new ArgumentNullException(nameof(dress)));
+        if (NewLook.On)
+        {
+            Fill();
+            return;
+        }
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
 
@@ -49,7 +56,21 @@ public sealed class BadgesPage : ScreenPage
     }
 
     /// <summary>The Back board.</summary>
-    public ActionButton BackButton { get; }
+    public ActionButton BackButton { get; private set; } = null!;
+
+    /// <summary>[new look] The boards that are on the page, by the same names.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> Boards { get; private set; } = new Dictionary<string, ActionButton>();
+
+    private int tab;              // [new look] badges or edges, and how far the badges are scrolled
+    private double at;
+
+    private void Lay()
+    {
+        Body.Children.Clear();
+        Body.Children.Add(PaperView.Of(p => BookPages.BadgesOf(p, player, tab, at,
+            new(open => { tab = open; Fill(); }, () => Closed?.Invoke(), Wear, Trim, to => at = to, BadgeRulesText, UnlocksText)), out var made));
+        (Boards, BackButton) = (made.Buttons, made.Buttons["Back"]);
+    }
 
     /// <summary>The player as they are now (after the last badge or trim was picked).</summary>
     public Player Player => player;
@@ -84,6 +105,12 @@ public sealed class BadgesPage : ScreenPage
         picks.Clear();
         var worn = Badges.Worn(player);
         PageParts.Say(wearingText, worn is null ? "You wear no badge. Pick one you have." : $"You wear: {worn.Name}");
+        if (NewLook.On)
+        {
+            Lay();
+            OwnerHost?.InvalidateLayout();
+            return;
+        }
         var earned = Badges.EarnedBy(player).Select(b => b.Id).ToHashSet();
         var count = PageParts.Text($"You have {earned.Count} of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", 16, bottom: 6);
         count.Margin = new Thickness(22, 0, 0, 6);

@@ -70,6 +70,16 @@ internal static class Sta
         }
     }
 
+    /// <summary>A click on a part of a screen. A part of a page of the new look is a real button.</summary>
+    public static void Tap(UIElement on, System.Windows.Input.MouseButton button = System.Windows.Input.MouseButton.Left)
+    {
+        if (on is ArcanaDuel.App.Ui.PaperButton or ArcanaDuel.App.Ui.PaperSpot && button == System.Windows.Input.MouseButton.Left)
+        {
+            if (on.IsEnabled) on.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+        else on.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, button) { RoutedEvent = System.Windows.Input.Mouse.MouseDownEvent });
+    }
+
     /// <summary>Every visual below (and including) a root, depth first.</summary>
     public static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

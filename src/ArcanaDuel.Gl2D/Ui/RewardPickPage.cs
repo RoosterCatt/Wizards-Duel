@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play.Roguelike;
@@ -101,6 +103,29 @@ internal sealed class RewardPickPage : ScreenPage
         Render();
     }
 
+    /// <summary>[new look] The page as it was drawn (<see cref="RunGifts.Reward"/>).</summary>
+    private void Paint(string title)
+    {
+        string lead = _offer.PackChoices is not null ? _chosen is null ? "Choose a kind of pack. You keep all of its cards." : $"The {_chosen.Name} pack. You keep all of its cards."
+            : _offer.Cards.Count == 0 ? "There is no card to give your wizard right now."
+            : _offer.IsPack ? "Every card of the pack is yours." : _offer.Cards.Count < 3 ? "These are the cards there are. Take one." : "Take one of these cards.";
+        bool goes = _run is not null && _pack is not null && Cards.Count > 0;
+        if (goes) { _whyNote ??= RunParts.Words("", 15, Palette.Gold, 0); RefreshWhy(); }
+        var gift = new RunGifts.Gift(_offer, Cards, _level, title, lead, _chosen, goes ? _dest : null, goes ? WhyNote : "")
+        {
+            Take = Take, ChooseKind = ChoosePackKind, ChooseGoes = ChooseDestination,
+            TakeAll = () => { if (_offer.PackChoices is null || _chosen is not null) Taken?.Invoke(Cards); },
+        };
+        var who = _run is { } run ? new Traveller(run, _pack ?? SampleContent.StarterPack, _drink) : null;
+        var made = PaperView.Fill(this, Body, PageGrounds.OfRun(title), p => RunGifts.Reward(p, who, gift));
+        foreach (var (id, button) in made.Buttons)
+        {
+            if (id.StartsWith("RewardTake_", StringComparison.Ordinal)) _takes.Add(button);
+            else if (id is "RewardTakeAll" or "RewardContinue") ContinueButton = button;
+            else if (id.StartsWith("RewardDest_", StringComparison.Ordinal)) _destButtons[Enum.Parse<CardDestination>(id[11..])] = button;
+        }
+    }
+
     private void Render()
     {
         _takes.Clear();
@@ -109,6 +134,7 @@ internal sealed class RewardPickPage : ScreenPage
         ContinueButton = null;
         string title = _offer.IsPack ? RunRewards.PackTitle(_chosen?.Cards.Count ?? _offer.PackCount) : _offer.ForLevel is { } l ? $"Level {l} reached" : "Victory";
         Title = title;
+        if (NewLook.On) { Paint(title); return; }
 
         Element content;
         Element? actions = null;
@@ -213,6 +239,7 @@ internal sealed class RewardPickPage : ScreenPage
         foreach (var (d, b) in _destButtons) b.Picked = d == dest;
         RefreshWhy();
         if (other) PlaceChosen?.Invoke(dest);
+        if (NewLook.On) Render();
     }
 
     /// <summary>The cards with the three places they can go to, and under both why a card stays in the collection.</summary>

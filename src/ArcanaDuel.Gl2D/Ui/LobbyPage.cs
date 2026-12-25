@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
 using ArcanaDuel.Render.Draw2D;
@@ -103,6 +105,12 @@ public abstract class LobbyPage : ScreenPage
     {
         _chatPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         _chat.Showing = open;
+        if (NewLook.On)
+        {
+            _chatLayer.Visibility = _chatPanel.Visibility;
+            Again();
+            return;
+        }
         ChatButtonWords();
         OwnerHost?.InvalidateLayout();
     }
@@ -156,6 +164,13 @@ public abstract class LobbyPage : ScreenPage
     /// <param name="action">A board after the line ("Save replay"): its words, and what it does; it gives what to say then.</param>
     public void AddNews(string text, (string Words, Func<string> Act)? action = null)
     {
+        if (NewLook.On)
+        {
+            _said.Add(new LobbyNews(text, action?.Words, action?.Act, Again));
+            if (_said.Count > NewsLines) _said.RemoveAt(0);
+            Again();
+            return;
+        }
         if (action is { } a)
         {
             var line = new DockPanel { HorizontalAlignment = HorizontalAlignment.Right };          // the button keeps its place, and a long line wraps beside it
@@ -191,6 +206,77 @@ public abstract class LobbyPage : ScreenPage
 
     /// <summary>The Save-replay style boards of the news (for tests).</summary>
     internal IEnumerable<ActionButton> NewsActions => _news.Children.OfType<DockPanel>().SelectMany(p => p.Children.OfType<ActionButton>());
+
+    // ---- the new look: the page lies in layers, so that a new state of the lobby never takes the box of the chat away while somebody types ----
+
+    private readonly PaperLayer _behind = new(), _front = new(), _overPage = new(), _chatLayer = new() { Visibility = Visibility.Collapsed };
+    private readonly List<LobbyNews> _said = new();
+    private Action? _layAgain;
+    private LobbyAddress? _address;
+
+    /// <summary>[new look] The boards and the places to click of the page as it lies now, by the names the WPF page has.</summary>
+    internal IReadOnlyDictionary<string, ActionButton> Boards { get; private set; } = new Dictionary<string, ActionButton>();
+    internal IReadOnlyDictionary<string, Action> Clicks { get; private set; } = new Dictionary<string, Action>();
+
+    /// <summary>[new look] The layers of the page and what is on every page of a lobby.</summary>
+    protected void Layers(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses)
+    {
+        foreach (var layer in new[] { _behind, _front, _overPage, _chatLayer }) Body.Children.Add(layer);
+        if (lobby is HostLobby { IsAlone: false } host) FindAddress(host, findAddresses ?? LocalAddresses.All);
+        if (lobby is HostLobby { IsAlone: true }) return;
+        _chatLayer.Child = PaperView.Of(p => LobbyPages.Chat(p, _chat));
+        _chat.Attach(lobby);
+        _chat.UnreadChanged += Again;
+        ShowChat(false);
+    }
+
+    private void FindAddress(HostLobby host, Func<IReadOnlyList<LocalAddress>> find)
+    {
+        var all = find();
+        string port = host.Port == Lobby.DefaultPort ? "" : $":{host.Port}";
+        _address = new LobbyAddress(all.Where(a => a.IsHamachi).Select(a => a.Address + port).ToArray(), all.Where(a => !a.IsHamachi).Select(a => a.Address + port).Take(2).ToArray(),
+            () => { FindAddress(host, find); Again(); }, null, _ => "");          // this version has no clipboard
+    }
+
+    private protected LobbyTop TopOf(string title, Lobby lobby)
+    {
+        var host = lobby as HostLobby;
+        return new LobbyTop(title, host is not null, host is not null ? Back : LeaveNow, WantCards, WantRules,
+            host is { IsAlone: true } ? null : ChatOpen ? "Hide chat" : _chat.Unread > 0 ? $"Chat, {_chat.Unread} new" : "Chat", () => ShowChat(!ChatOpen),
+            host is { IsAlone: false } && lobby.State.Step == LobbyStep.Bosses ? () => ShowBossList(host) : null, _address, _said);
+    }
+
+    /// <summary>[new look] Draws the page again; <paramref name="over"/> lies over it.</summary>
+    private protected void Lay(Action<Paper> fill, Action<Paper>? behind = null, Action<Paper>? over = null)
+    {
+        _layAgain = () =>
+        {
+            _behind.Child = behind is null ? null : PaperView.Of(behind);
+            _front.Child = PaperView.Of(fill, out var made);
+            _overPage.Child = null;
+            var boards = new Dictionary<string, ActionButton>(made.Buttons);
+            Clicks = made.Clicks;
+            if (over is not null)
+            {
+                _overPage.Child = PaperView.Of(over, out var above);
+                foreach (var (id, b) in above.Buttons) boards[id] = b;
+            }
+            Boards = boards;
+            (LeaveButton, AllCardsButton, RulesButton, _chatButton) = (boards.GetValueOrDefault("Back") ?? boards["Leave"], boards["LobbyAllCards"], boards["LobbySandboxOptions"], boards.GetValueOrDefault("LobbyChat"));
+            OwnerHost?.InvalidateLayout();
+        };
+        _layAgain();
+    }
+
+    private void Again() => _layAgain?.Invoke();
+
+    /// <summary>Takes a part from the page it lay on, to lay it on the next one.</summary>
+    internal static T Loose<T>(T part) where T : Element
+    {
+        if (part.Parent is Border on) on.Child = null;
+        else if (part.Parent is Panel panel) panel.Children.Remove(part);
+        return part;
+    }
 
     /// <summary>The top of the page: leave and the title, the host's addresses, the news.</summary>
     protected Grid Head(string title, Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses)

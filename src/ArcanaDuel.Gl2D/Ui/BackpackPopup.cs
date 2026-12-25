@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -113,7 +114,7 @@ internal sealed class BackpackPopup : Border
         board.Padding = new Thickness(26, 18, 26, 20);
         board.HorizontalAlignment = HorizontalAlignment.Center;
         board.VerticalAlignment = VerticalAlignment.Center;
-        Child = board;
+        if (!NewLook.On) Child = board;
 
         Show(_tab);
     }
@@ -161,9 +162,38 @@ internal sealed class BackpackPopup : Border
         return _settings;
     }
 
+    private double _laidAt;          // how far the list of the open tab is scrolled in the new look
+
+    /// <summary>The parts of the page in the new look, by the ids of the Windows version.</summary>
+    internal PaperView? Laid { get; private set; }
+
+    /// <summary>[new look] The open tab as a page of its own (<see cref="RunBackpack"/>).</summary>
+    private void Lay()
+    {
+        if (_tab == Tab.Stats) StatsTab();          // the numbers are put together there
+        void Pick(string id) { Select(id); }
+        var bag = new Bag(_run, _pack, (int)_tab, t => { _laidAt = 0; Show((Tab)t); }, () => Closed?.Invoke())
+        {
+            Note = _gearNoteText, Selected = _selected is { } s && _run.GearBag.Contains(s) ? _pack.GearById(s) : null, Select = Pick, Wear = Equip, TakeOff = TakeOff, Sell = Sell, At = _laidAt, Moved = at => _laidAt = at,
+            Numbers = _statsSummary.Concat(StatsExtras).ToArray(), Schools = _tab == Tab.Stats ? RunStats.For(_run, _pack).Schools.Select(s => s.School).Zip(_statsTable).ToArray() : [],
+            EditDeck = () => DeckEditWanted?.Invoke(), ClearDeck = ClearDeck,
+            SoundButtons = (p, x, y, w, h) => { p.Put(new SoundButton { FontSize = 26 }, x, y, w, h); p.Put(new SoundButton(music: true) { FontSize = 26 }, x + w + 20, y, w, h); },
+            Speed = _speed, ChooseSpeed = speed => { _speed = speed; SpeedChosen?.Invoke(speed); Show(Tab.Settings); },
+            AddWon = _addWon, ChooseAddWon = on => { _addWon = on; AddWonChosen?.Invoke(on); Show(Tab.Settings); },
+            Equip = _equipGear, ChooseEquip = on => { _equipGear = on; EquipGearChosen?.Invoke(on); Show(Tab.Settings); },
+            KeepCopy = _keepCopy, ChooseKeepCopy = _party is not null ? null : on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); Show(Tab.Settings); },
+            Online = Online, LeaveWords = LeaveWords, Leave = () => QuitWanted?.Invoke(), SaveNote = _saveNote.Text,
+            Save = () => { PageParts.Say(_saveNote, Save?.Invoke() == true ? "Saved." : "The run could not be saved."); Show(Tab.Save); }, SaveQuit = () => { SaveAndQuit(); if (_saveNote.Text.Length > 0) Show(Tab.Save); }, EndRun = EndRun,
+        };
+        Child = PaperView.Of(p => RunBackpack.Page(p, bag), out var made);
+        Laid = made;
+        OwnerHost?.InvalidateLayout();
+    }
+
     internal void Show(Tab tab)
     {
         _tab = tab;
+        if (NewLook.On) { Lay(); return; }
         (EditDeckButton, SaveButton, SaveQuitButton, EndRunButton) = (null, null, null, null);
         _speeds.Clear();
         foreach (var (t, pick) in _tabs) pick.On = t == tab;
@@ -594,8 +624,8 @@ internal sealed class BackpackPopup : Border
         var stack = new StackPanel();
         stack.Children.Add(RunParts.Words("Sound and speed. The Sandbox Options (wizard numbers, Fast PvP, the timer) do not apply to a run.", 16, PageParts.Quiet, 12));
         var sounds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        sounds.Children.Add(new SoundButton());
-        sounds.Children.Add(new SoundButton(music: true));
+        sounds.Children.Add(new SoundButton { FontSize = 26 });
+        sounds.Children.Add(new SoundButton(music: true) { FontSize = 26 });
         stack.Children.Add(sounds);
         stack.Children.Add(PageParts.Text("Speed of a fight", 17, Sketch.Letters, bottom: 4, bold: true));
         var speeds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
@@ -742,7 +772,7 @@ internal sealed class BackpackPopup : Border
     public override void OnMouseDown(MouseButtonEventArgs e)
     {
         // The dim sheet takes every click so the page below is dead; a click on the sheet itself (not on the board) closes the popup.
-        if (e.Button == MouseButton.Left && ReferenceEquals(OwnerHost?.HitAt(e.Position), this)) Closed?.Invoke();
+        if (!NewLook.On && e.Button == MouseButton.Left && ReferenceEquals(OwnerHost?.HitAt(e.Position), this)) Closed?.Invoke();
         e.Handled = true;
     }
 

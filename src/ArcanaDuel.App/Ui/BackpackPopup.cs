@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.App.Sound;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
@@ -75,7 +76,7 @@ internal sealed class BackpackPopup : Grid
         (_run, _speed, _tab, _addWon, _keepCopy, _equipGear, _party) = (run, speed, first, addWonToDeck, keepRunSaveCopies, equipNewGear, party);
         _pack = pack ?? SampleContent.StarterPack;
         Background = NewLook.On ? LookPage.Desk(PageGrounds.Backpack.Desk) : Theme.Brush("#cc0d2527");
-        MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == this) { Closed?.Invoke(); e.Handled = true; } };
+        MouseLeftButtonDown += (_, e) => { if (!NewLook.On && e.OriginalSource == this) { Closed?.Invoke(); e.Handled = true; } };
         AutomationProperties.SetAutomationId(this, "Backpack_Popup");
 
         var panel = new DockPanel();          // [task 7.9] the tab gets the height that is left, so the settings scroll in a low window
@@ -105,7 +106,7 @@ internal sealed class BackpackPopup : Grid
         board.Padding = new Thickness(26, 18, 26, 20);
         board.HorizontalAlignment = HorizontalAlignment.Center;
         board.VerticalAlignment = VerticalAlignment.Center;
-        Children.Add(board);
+        if (NewLook.On) (Focusable, FocusVisualStyle) = (true, null); else Children.Add(board);
 
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Closed?.Invoke(); } };
         Show(_tab);
@@ -123,9 +124,35 @@ internal sealed class BackpackPopup : Grid
     /// <summary>The words of the Save tab after a save.</summary>
     internal string SaveNote => _saveNote.Text;
 
+    private double _laidAt;          // how far the list of the open tab is scrolled in the new look
+
+    /// <summary>[new look] The open tab as a page of its own (<see cref="RunBackpack"/>).</summary>
+    private void Lay()
+    {
+        if (_tab == Tab.Stats) StatsTab();          // the numbers are put together there
+        void Pick(string id) { Select(id); }
+        var bag = new Bag(_run, _pack, (int)_tab, t => { _laidAt = 0; Show((Tab)t); }, () => Closed?.Invoke())
+        {
+            Note = _gearNoteText, Selected = _selected is { } s && _run.GearBag.Contains(s) ? _pack.GearById(s) : null, Select = Pick, Wear = Equip, TakeOff = TakeOff, Sell = Sell, At = _laidAt, Moved = at => _laidAt = at,
+            Numbers = _statsSummary.Concat(StatsExtras).ToArray(), Schools = _tab == Tab.Stats ? RunStats.For(_run, _pack).Schools.Select(s => s.School).Zip(_statsTable).ToArray() : [],
+            EditDeck = () => DeckEditWanted?.Invoke(), ClearDeck = ClearDeck,
+            SoundButtons = (p, x, y, w, h) => { p.Put(new SoundButton { FontSize = 26 }.With(b => AutomationProperties.SetAutomationId(b, "BackpackSound")), x, y, w, h); p.Put(new SoundButton(music: true) { FontSize = 26 }.With(b => AutomationProperties.SetAutomationId(b, "BackpackMusic")), x + w + 20, y, w, h); },
+            Speed = _speed, ChooseSpeed = speed => { _speed = speed; SpeedChosen?.Invoke(speed); Show(Tab.Settings); },
+            AddWon = _addWon, ChooseAddWon = on => { _addWon = on; AddWonChosen?.Invoke(on); Show(Tab.Settings); },
+            Equip = _equipGear, ChooseEquip = on => { _equipGear = on; EquipGearChosen?.Invoke(on); Show(Tab.Settings); },
+            KeepCopy = _keepCopy, ChooseKeepCopy = _party is not null ? null : on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); Show(Tab.Settings); },
+            Online = Online, LeaveWords = LeaveWords, Leave = () => QuitWanted?.Invoke(), SaveNote = _saveNote.Text,
+            Save = () => { _saveNote.Text = (Save?.Invoke() == true ? "Saved." : "The run could not be saved."); Show(Tab.Save); }, SaveQuit = () => { SaveAndQuit(); if (_saveNote.Text.Length > 0) Show(Tab.Save); }, EndRun = EndRun,
+        };
+        Children.Clear();
+        Children.Add(PaperView.Of(p => RunBackpack.Page(p, bag)));
+        if (IsLoaded) Focus();          // the button that had the keys is gone
+    }
+
     internal void Show(Tab tab)
     {
         _tab = tab;
+        if (NewLook.On) { Lay(); return; }
         // The gear tab is wide (the figure, the worn pieces and the bag side by side); the others are a narrow board.
         _board.HorizontalAlignment = tab == Tab.Gear ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         _board.Width = tab == Tab.Gear ? double.NaN : 720;
@@ -485,8 +512,8 @@ internal sealed class BackpackPopup : Grid
         var stack = new StackPanel();
         stack.Children.Add(RunParts.Words("Sound and speed. The Sandbox Options (wizard numbers, Fast PvP, the timer) do not apply to a run.", 16, PageParts.Quiet, 12));
         var sounds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        sounds.Children.Add(new SoundButton().With(b => AutomationProperties.SetAutomationId(b, "BackpackSound")));
-        sounds.Children.Add(new SoundButton(music: true).With(b => AutomationProperties.SetAutomationId(b, "BackpackMusic")));
+        sounds.Children.Add(new SoundButton { FontSize = 26 }.With(b => AutomationProperties.SetAutomationId(b, "BackpackSound")));
+        sounds.Children.Add(new SoundButton(music: true) { FontSize = 26 }.With(b => AutomationProperties.SetAutomationId(b, "BackpackMusic")));
         stack.Children.Add(sounds);
         stack.Children.Add(PageParts.Text("Speed of a fight", 17, Sketch.Letters, bottom: 4, bold: true));
         var speeds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };

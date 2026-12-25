@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 
@@ -20,10 +22,13 @@ internal sealed class StatsPage : Grid
     private readonly StackPanel? _habitLines;                // the words of the "What Hard knows about you" panel, one TextBlock per line
 
     /// <summary>The "Forget me" button of the "What Hard knows about you" panel; null when the page was made without a <see cref="HabitStore"/>.</summary>
-    internal ActionButton? ForgetButton { get; }
+    internal ActionButton? ForgetButton { get; private set; }
 
     /// <summary>The lines now shown in the "What Hard knows about you" panel (empty without a <see cref="HabitStore"/>).</summary>
-    internal IReadOnlyList<string> HabitLines => _habitLines is null ? Array.Empty<string>() : _habitLines.Children.OfType<TextBlock>().Select(t => t.Text).ToArray();
+    internal IReadOnlyList<string> HabitLines => _known?.Invoke() ?? (_habitLines is null ? Array.Empty<string>() : _habitLines.Children.OfType<TextBlock>().Select(t => t.Text).ToArray());
+
+    private Func<IReadOnlyList<string>>? _known;            // [new look] what Hard knows, and which part of the page is open
+    private int _tab;
 
     /// <param name="habits">Hard's memory of this computer's players (Task 2.3): with it the page also says what Hard has learned of this player and lets them make it forget.</param>
     public StatsPage(Player player, IReadOnlyList<Spell> spells, HabitStore? habits = null)
@@ -32,6 +37,13 @@ internal sealed class StatsPage : Grid
         ArgumentNullException.ThrowIfNull(spells);
         _spells = spells.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
         Background = Sketch.Felt;
+        if (NewLook.On)
+        {
+            if (habits is not null) _known = () => HabitWords.Lines(habits.Find(player.Name));
+            Lay(player, habits);
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            return;
+        }
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -101,6 +113,19 @@ internal sealed class StatsPage : Grid
         SetRow(scroll, 1);
         Children.Add(scroll);
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+    }
+
+    private void Lay(Player player, HabitStore? habits)
+    {
+        if (IsKeyboardFocusWithin) Focus();
+        Children.Clear();
+        if (habits is not null)
+        {
+            ForgetButton = PageParts.Button(HabitWords.ForgetLabel, "ForgetHabits", () => { habits.Forget(player.Name); Lay(player, habits); });
+            ForgetButton.ToolTip = HabitWords.ForgetTip;
+        }
+        Children.Add(PaperView.Of(p => BookPages.Statistics(p, new(player, id => id is null ? null : _spells.GetValueOrDefault(id), _known?.Invoke(), ForgetButton),
+            _tab, tab => { _tab = tab; Lay(player, habits); }, () => Closed?.Invoke())));
     }
 
     private static UIElement Totals(PlayerStats s, IReadOnlyList<TournamentRecord> tournaments)

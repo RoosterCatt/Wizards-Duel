@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
@@ -25,6 +26,30 @@ internal sealed class RogueBoardPage : Grid
 
     /// <summary>What draws the party list of this page again from a newer view; null = the page has none that can change by itself.</summary>
     internal Action<RogueView>? ShowParty { get; init; }
+
+    /// <summary>[new look] The page as it was drawn (<see cref="RunOthers"/>, <see cref="RunStops"/>).</summary>
+    public RogueBoardPage(string title, string lead, Action<Paper> fill, Action? escape = null, PageGround? ground = null)
+    {
+        (Title, Lead, _fill, Scroll) = (title, lead, fill, new ScrollViewer());
+        LookPage.Lay(this, ground ?? PageGrounds.OfRun(title));
+        Again();
+        if (escape is not null) PageParts.LeaveOnEscape(this, escape);
+    }
+
+    private readonly Action<Paper>? _fill;
+    private UIElement? _laid;
+
+    /// <summary>[new look] Builds what is on the page once more.</summary>
+    internal void Again()
+    {
+        if (_fill is null) return;
+        var laid = PaperView.Of(_fill);
+        bool keys = IsKeyboardFocusWithin;
+        int at = _laid is null ? Children.Count : Children.IndexOf(_laid);          // over the ground, under what is open on the page
+        if (_laid is not null) Children.Remove(_laid);
+        Children.Insert(at, _laid = laid);
+        if (keys) { Focusable = true; Focus(); }          // the button that had the keys is gone
+    }
 
     public RogueBoardPage(string title, string lead, UIElement left, UIElement right, UIElement? actions = null, Action? escape = null, Action? back = null, UIElement? top = null, PageGround? ground = null)
     {
@@ -59,8 +84,20 @@ internal sealed class RogueBoardPage : Grid
 
 /// <summary>[F2/V7] What a co-op node page remembers between its redraws (it is built again from every new view): the gear and the pack this wizard has taken here, so a page redrawn after a take still says "Taken".
 /// The window starts a fresh one for each stop on the road. [F3] It holds only the page's OWN choices (a tab, a tick, a combine pile, a campfire pick); every number on the page is the view's.</summary>
-internal sealed class CoopNodeState
+internal sealed class CoopNodeState : IStopChoices
 {
+    BazaarTab IStopChoices.Place => Tab;
+    SellTab IStopChoices.Selling { get => SellTab; set => SellTab = value; }
+    bool IStopChoices.Wear { get => Equip; set => EquipTouched = value; }
+    CardDestination IStopChoices.CombineTo { get => CombineDest; set { CombineDest = value; PlaceChosen?.Invoke(value); } }
+    CardDestination IStopChoices.PrizeTo { get => PackDest; set { PackDest = value; PlaceChosen?.Invoke(value); } }
+    string? IStopChoices.Fire { get => CampChoice; set => CampChoice = value; }
+    string? IStopChoices.TakenOf(string list, IReadOnlyList<string> pieces) => pieces.FirstOrDefault(Taken.Contains);
+    void IStopChoices.Take(string list, string piece) => Taken.Add(piece);
+    double IStopChoices.At { get => ScrolledTo; set => ScrolledTo = value; }
+    CardDestination IStopChoices.BoughtTo => BoughtTo;
+    string? IStopChoices.PackKind { get => PackKind; set => PackKind = value; }
+
     internal HashSet<string> Taken { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The place of the bazaar on show: the page's own choice, kept across its redraws, never sent.</summary>
@@ -302,13 +339,14 @@ internal static class RogueScreens
     // ---- competitive pages ----
 
     /// <summary>Waiting at a PvP round's gate (E9-q5), or for the duels and the boons of one: the live scoreboard and, while the round is still gathering, who has not arrived.</summary>
-    internal static RogueBoardPage Wait(RogueView view, int myId, string title, string lead) =>
+    internal static RogueBoardPage Wait(RogueView view, int myId, string title, string lead) => NewLook.On ? new(title, lead, p => RunOthers.Wait(p, view, myId, title, lead)) :
         new(title, lead, Me(view), Scoreboard(view, myId, gate: view.Contest == ContestPhase.Running && view.Waiting.Count > 0));
 
     /// <summary>[user 2026-12-21: "they can just spectate"] The page of somebody whose own run has ended while others still play: the PvP duels being fought now, each with its Watch button, over the live
     /// scoreboard. <paramref name="paid"/> are the lines of what the run paid, <paramref name="news"/> is how the duel watched last ended.</summary>
     internal static RogueBoardPage Spectator(RogueView view, int myId, Lobby lobby, LobbyState state, string title, string lead, IReadOnlyList<string> paid, string? news, Action leave)
     {
+        if (NewLook.On) return new RogueBoardPage(title, lead, p => RunOthers.Spectator(p, view, myId, state.Live is { } live && !lobby.Me.InDuel ? live : Array.Empty<LiveDuel>(), id => lobby.Watch(id), title, lead, paid, news, leave), leave);
         var stack = new StackPanel();
         if (news is not null) stack.Children.Add(PageParts.Text(news, 17, Palette.Gold, 8).With(t => { t.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetAutomationId(t, "WatchNews"); }));
         if (LobbyPage.Watchable(lobby, state, double.NaN) is { } duels) stack.Children.Add(duels.With(d => d.Margin = new Thickness(3, 3, 3, 10)));
@@ -335,6 +373,7 @@ internal static class RogueScreens
     /// A decision already made shows what is still being waited on. <paramref name="decide"/> gets (recipient, boon id, voting).</summary>
     internal static RogueBoardPage BoonAward(RogueView view, int myId, Action<int, string, bool> decide, Action? changeChoice = null, bool changing = false)
     {
+        if (NewLook.On) return new RogueBoardPage("Boons for the round", view.Decisions.Count == 0 ? "The duels are done. Boons last until the next PvP round, in fights only." : "The duels are done. A boon helps or hurts until the next PvP round, in fights only.", p => RunOthers.BoonAward(p, view, decide, changeChoice, changing));
         var stack = new StackPanel();
         foreach (var d in view.Decisions)
         {
@@ -378,6 +417,7 @@ internal static class RogueScreens
         var ordered = RunContest.FinalStandings(view.Scores.Select(s => (s.Id, s.Score)), view.Me.Seed);
         string winner = ordered.Count > 0 ? NameOf(view, ordered[0].Id) : "";
         string lead = ordered.Count > 0 && ordered[0].Id == myId ? "You won the run!" : $"{winner} won the run.";
+        if (NewLook.On) return new RogueBoardPage("Final standings", lead, p => RunOthers.Standings(p, view, myId, back, paid ?? Array.Empty<string>()), back);
         var stack = new StackPanel();
         stack.Children.Add(Scoreboard(view, myId, gate: false));
         stack.Children.Add(PageParts.Text("A fight is 1 point, a PvP win 3, a boss 5, a floor cleared 2. Ties go to the PvP points.", 14, PageParts.Quiet, 0).With(t => { t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 8, 0, 0); }));
@@ -393,6 +433,7 @@ internal static class RogueScreens
     /// <summary>A co-op page that only waits (the run is starting, a vote is in): the wizard on the left, the party on the right. [F2/V4] <paramref name="back"/>, when given, is the Back button (a vote in can be changed).</summary>
     internal static RogueBoardPage CoopWait(RogueView view, int myId, string title, string lead, Action? back = null, Action? drink = null, ContentPack? pack = null)
     {
+        if (NewLook.On) return new RogueBoardPage(title, lead, p => RunOthers.WaitTogether(p, view, myId, title, lead, back, drink, pack));
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view), drink is null ? null : RunParts.Potion(view.Me, pack, drink)));
         UIElement right = Party(view, myId, 520);
@@ -404,6 +445,7 @@ internal static class RogueScreens
     internal static RogueBoardPage CoopOver(RogueView view, int myId, Action back, IReadOnlyList<string>? paid = null)
     {
         if (view.Fell) view = view with { Me = view.Me with { Health = 0 }, Party = view.Party.Select(m => m with { Health = 0, Down = false }).ToArray() };
+        if (NewLook.On) return new RogueBoardPage(view.Cleared ? "Floor cleared" : "The run is over", RunBankText.EndTogether(view), p => RunOthers.OverTogether(p, view, myId, back, paid ?? Array.Empty<string>()), back);
         var left = new StackPanel();
         left.Children.Add(RunParts.Wizard(view.Me, 292, RunWords.Mana(view)));
         left.Children.Add(PaidLines(paid ?? Array.Empty<string>(), competitive: false));
@@ -551,6 +593,7 @@ internal static class RogueScreens
     {
         var ahead = view.Ahead!;
         var (title, lead) = RunWords.Before(ahead);
+        if (NewLook.On) return new RogueBoardPage(title, lead, p => RunStops.Fight(p, view, myId, lobby, pack));
         var stack = new StackPanel();
         if (ahead.DungeonFight > 0)
         {
@@ -626,6 +669,17 @@ internal static class RogueScreens
     internal static RogueBoardPage CoopNode(RogueView view, int myId, Lobby lobby, ContentPack pack, CoopNodeState? ui = null, Action? editDeck = null)
     {
         ui ??= new CoopNodeState();
+        if (NewLook.On)
+        {
+            RogueBoardPage? shown = null;
+            var stop = new Stop(view, myId, lobby, pack, ui, (title, question, yes, answered) => answered(Sketch.Ask(Window.GetWindow(shown!), title, question, yes, "Keep it")), () => shown?.Again(), editDeck);
+            string name = view.Story is { } told && view.NodeKind == EventKind.Mystery ? told.Title : RunParts.KindName(view.NodeKind ?? EventKind.Campfire);
+            shown = new RogueBoardPage(name, "", p => RunStops.Page(p, stop), ground: PageGrounds.OfRun(view.Story is not null && view.NodeKind == EventKind.Mystery ? "Mystery: a story" : name))
+            {
+                ShowParty = newer => { stop.Now = newer; shown?.Again(); },
+            };
+            return shown;
+        }
         var marks = new List<Action>();
         var stack = new StackPanel();
         var kind = view.NodeKind ?? EventKind.Campfire;

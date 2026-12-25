@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -52,6 +53,21 @@ public sealed class BossPage : ScreenPage
         foreach (var h in last.Helpers ?? Array.Empty<ComputerPick>())
             if (h.Seat.Team == 0 && h.Seat.Position is >= 1 and < BossFights.Wizards) _helpers[h.Seat] = h;
         _panel = new ComputerPanel(plays: false, _layer);
+        if (NewLook.On)
+        {
+            _helperFit = PaperLayer.Fit(_panel);
+            foreach (var layer in new Element[] { _behind, _front, _layer }) Body.Children.Add(layer);
+            _layer.Anchor = () => PaperLayer.OnScreen(_panel, _panel.DeckBounds);
+            _ring.SeatClicked += Choose;
+            _panel.Changed += pick =>
+            {
+                _helpers[pick.Seat] = pick;
+                Refresh();
+            };
+            BackButton = null!;         // the page brings it
+            Refresh();
+            return;
+        }
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Body.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
 
@@ -244,8 +260,29 @@ public sealed class BossPage : ScreenPage
         return stack;
     }
 
+    private readonly PaperLayer _behind = new(), _front = new();
+    private readonly PartScale? _helperFit;
+
+    /// <summary>[new look] The boards and the places to click of the page as it lies now, by the names the WPF page has.</summary>
+    internal PaperView? Made { get; private set; }
+
+    /// <summary>[new look] The page as it was drawn: laid out in <see cref="TournamentPages"/>, for both versions.</summary>
+    private void Lay()
+    {
+        _panel.Show($"Helper {_chosen.Position}", "Helper's school", HelperAt(_chosen), DecksFor);
+        ShowRing();
+        var view = new TournamentPages.BossView(_pack, _mode, _school, DeckFace.Of(_decks?.Chosen(_school), "A ready-made one", null, DeckPage.Size, () => DecksWanted?.Invoke(_school)), LobbyPage.Loose(_ring), LobbyPage.Loose(_helperFit!),
+            BossFights.IsReady(_pack, _mode) ? null : "The card file does not have these bosses.", () => Closed?.Invoke(), mode => { _mode = mode; Refresh(); }, school => { _school = school; Refresh(); }, () => Started?.Invoke(Choices()));
+        _behind.Child = PaperView.Of(p => TournamentPages.BossRing(p, view));
+        _front.Child = PaperView.Of(p => TournamentPages.Bosses(p, view), out var made);
+        Made = made;
+        BackButton = made.Buttons["Back"];
+        OwnerHost?.InvalidateLayout();
+    }
+
     private void Refresh()
     {
+        if (NewLook.On) { Lay(); return; }
         foreach (var (mode, pick) in _modePicks) pick.On = mode == _mode;
         foreach (var (school, tile) in _schoolTiles) tile.On = school == _school;
         PageParts.Say(_modeWords, _mode == BossMode.Standard
@@ -309,7 +346,7 @@ public sealed class BossPage : ScreenPage
     internal string School => _school;
 
     /// <summary>The Back board.</summary>
-    public ActionButton BackButton { get; }
+    public ActionButton BackButton { get; private set; }
 
     /// <summary>The Fight board.</summary>
     public ActionButton FightButton => _fight;

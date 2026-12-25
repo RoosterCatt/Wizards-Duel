@@ -277,7 +277,7 @@ public sealed class EquipNewGearWindowTests : IDisposable
         map.OpenBackpack(BackpackPopup.Tab.Settings);
         Sta.Layout(map, 1280, 720);
         var off = Sta.Descendants(map).OfType<StartScreen.PickButton>().Single(b => AutomationProperties.GetAutomationId(b) == "BackpackEquipGear_Off");
-        off.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = System.Windows.Input.Mouse.MouseDownEvent });
+        Sta.Tap(off, System.Windows.Input.MouseButton.Left);
         Assert.False(Settings.Load(_root).EquipNewGear);                                            // saved with the other settings at once
         Assert.True(Settings.Load(_root).AddWonCardsToDeck);                                        // and the neighbouring switch was not touched
 

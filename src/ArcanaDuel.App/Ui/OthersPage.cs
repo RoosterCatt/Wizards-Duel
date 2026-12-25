@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Play.Net;
 
 namespace ArcanaDuel.App.Ui;
@@ -10,8 +12,8 @@ internal sealed class OthersPage : Grid
 {
     private readonly TextBox _address;
     private readonly TextBlock _problem = PageParts.Text("", 17, PageParts.Bad);
-    private readonly ActionButton _host;
-    private readonly ActionButton _join;
+    private readonly ActionButton _host = null!;
+    private readonly ActionButton _join = null!;
     private bool _busy;
 
     public event Action? HostWanted;
@@ -26,6 +28,21 @@ internal sealed class OthersPage : Grid
     {
         Background = Sketch.Felt;
         LookPage.Lay(this, PageGrounds.Online);
+        if (NewLook.On)
+        {
+            (var typed, _address) = PageParts.Field("Address, like 25.12.34.56", 396, 100, "Address");
+            _address.Text = lastAddress ?? "";
+            _address.TextChanged += (_, _) => ShowProblem(null);
+            KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; if (!_busy) Join(); } };
+            Children.Add(_paper = new PaperHost());
+            object slot = _paper.Keep(typed);
+            _lay = () => _paper.Show(p => WelcomePages.Others(p, slot, playerName, _problem.Text, _place, career, _busy, () => HostWanted?.Invoke(), Join, at => ReturnWanted?.Invoke(at), () => Closed?.Invoke()));
+            (_problem.Text, _place) = (problem ?? "", place);
+            _lay();
+            PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
+            Loaded += (_, _) => { _address.Focus(); _address.SelectAll(); };
+            return;
+        }
         var page = new StackPanel { Margin = new Thickness(12) };
         var title = PageParts.Text(career is null ? "Play with others" : "Go to a friend", 34, Palette.Paper, 4, bold: true);
         title.HorizontalAlignment = HorizontalAlignment.Center;
@@ -88,12 +105,23 @@ internal sealed class OthersPage : Grid
         ShowProblem(problem);
     }
 
+    // [new look] The page as it was drawn: laid out in WelcomePages, for both versions.
+    private readonly PaperHost? _paper;
+    private readonly Action _lay = () => { };
+    private KeptPlace? _place;
+
     internal string Problem => _problem.Text;
     internal string Address { get => _address.Text; set => _address.Text = value; }
 
     /// <summary>[task 7.7] The way back into a run, while a place in it is kept; null takes it away.</summary>
     public void ShowPlace(KeptPlace? place)
     {
+        if (_paper is not null)
+        {
+            _place = place;
+            _lay();
+            return;
+        }
         _return.Content = null;
         _goBack = null;
         if (place is null) return;
@@ -116,6 +144,13 @@ internal sealed class OthersPage : Grid
     public void SetBusy(bool busy)
     {
         _busy = busy;
+        if (_paper is not null)
+        {
+            _address.IsEnabled = !busy;
+            if (busy) _problem.Text = "";
+            _lay();
+            return;
+        }
         _host.SetReason(busy ? "Joining a lobby now." : null);
         _join.SetReason(busy ? "Joining a lobby now." : null);
         _goBack?.SetReason(busy ? "Joining a lobby now." : null);
@@ -127,6 +162,8 @@ internal sealed class OthersPage : Grid
     public void ShowProblem(string? text)
     {
         if (_busy && text is not null) SetBusy(false);
+        if (_problem.Text == (text ?? "")) return;
         _problem.Text = text ?? "";
+        _lay();
     }
 }

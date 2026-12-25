@@ -77,6 +77,9 @@ public sealed class ScrollViewer : Element
     /// <summary>How many pixels the content is scrolled down from the top.</summary>
     public double VerticalOffset { get; private set; }
 
+    /// <summary>The wheel or the thumb moved the content to this place.</summary>
+    public event Action<double>? Scrolled;
+
     public void ScrollToTop()
     {
         VerticalOffset = 0;
@@ -147,7 +150,7 @@ public sealed class ScrollViewer : Element
     {
         double max = Math.Max(0, contentH - viewportH);
         double v = Math.Clamp(VerticalOffset + delta, 0, max);
-        if (v != VerticalOffset) { VerticalOffset = v; OwnerHost?.InvalidateLayout(); }
+        if (v != VerticalOffset) { VerticalOffset = v; Scrolled?.Invoke(v); OwnerHost?.InvalidateLayout(); }
     }
 
     public override void OnMouseWheel(MouseWheelEventArgs e)
@@ -158,10 +161,10 @@ public sealed class ScrollViewer : Element
 
     public override void OnMouseDown(MouseButtonEventArgs e)
     {
-        if (e.Button == MouseButton.Left && !thumbRect.IsEmpty && thumbRect.Contains(e.Position))
+        if (e.Button == MouseButton.Left && !thumbRect.IsEmpty && thumbRect.Contains(PartScale.Local(this, e.Position)))
         {
             dragging = true;
-            dragStartY = e.Position.Y;
+            dragStartY = PartScale.Local(this, e.Position).Y;
             dragStartOffset = VerticalOffset;
             e.Handled = true;
         }
@@ -175,8 +178,9 @@ public sealed class ScrollViewer : Element
         double max = Math.Max(0, contentH - viewportH);
         if (travel > 0 && max > 0)
         {
-            double v = dragStartOffset + (e.Position.Y - dragStartY) / travel * max;
+            double v = dragStartOffset + (PartScale.Local(this, e.Position).Y - dragStartY) / travel * max;
             VerticalOffset = Math.Clamp(v, 0, max);
+            Scrolled?.Invoke(VerticalOffset);
             OwnerHost?.InvalidateLayout();
         }
         e.Handled = true;

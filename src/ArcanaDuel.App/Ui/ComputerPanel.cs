@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
 
@@ -35,6 +36,12 @@ internal sealed class ComputerPanel : StackPanel
     /// <param name="plays">Show Easy, Medium and Hard. Off where the computer's play style is not the player's to set (the boss fight's helpers always play well).</param>
     public ComputerPanel(bool plays)
     {
+        if (NewLook.On)          // four schools side by side on a sheet of paper
+        {
+            Width = 320;
+            _name.FontSize = 27;
+            _playsCaption.Foreground = Theme.Brush(Sketch.ParchmentInk);
+        }
         Sketch.OnBoard(_name);
         _name.HorizontalAlignment = HorizontalAlignment.Center;
         AutomationProperties.SetAutomationId(_name, "ComputerPanelName");
@@ -43,7 +50,7 @@ internal sealed class ComputerPanel : StackPanel
         _heading.Margin = new Thickness(0, 0, 0, 5);
         Children.Add(_heading);
 
-        var grid = new UniformGrid { Columns = 2 };
+        var grid = new UniformGrid { Columns = NewLook.On ? 4 : 2 };
         foreach (string? school in new string?[] { null }.Concat(Palette.SchoolOrder))
         {
             string? captured = school;

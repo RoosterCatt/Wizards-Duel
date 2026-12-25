@@ -204,7 +204,7 @@ public sealed class TextBox : Element
     {
         if (e.Button != MouseButton.Left) return;
         Focus();
-        caret = IndexAt(e.Position.X - Inner.X + scroll);
+        caret = IndexAt(PartScale.Local(this, e.Position).X - Inner.X + scroll);
         Wake();
         e.Handled = true;
     }

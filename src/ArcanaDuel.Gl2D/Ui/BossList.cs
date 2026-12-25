@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
@@ -37,6 +39,13 @@ internal sealed class BossList : Border
         _mode = Enum.IsDefined(mode) ? mode : BossMode.Standard;
         Background = GlTheme.Brush("#c80b1d1e");               // dims the page under it, and stops its clicks
 
+        if (NewLook.On)
+        {
+            Background = null;          // the sheet darkens the page itself; clicks still stop here
+            Close = null!;              // the page brings it
+            Refresh();
+            return;
+        }
         var inside = new StackPanel();
         inside.Children.Add(PageParts.Text("Boss fights", 26, Palette.Paper, bottom: 8, bold: true));
         _why.Visibility = Visibility.Collapsed;
@@ -63,7 +72,7 @@ internal sealed class BossList : Border
     }
 
     /// <summary>The Close board.</summary>
-    public ActionButton Close { get; }
+    public ActionButton Close { get; private set; }
 
     /// <summary>The mode picked inside (Standard when the list has none).</summary>
     internal BossMode Mode => _mode;
@@ -143,8 +152,20 @@ internal sealed class BossList : Border
     /// <summary>The reason shown now, or null.</summary>
     internal string? Blocked => _blocked;
 
+    /// <summary>[new look] The boards of the list as it lies now.</summary>
+    internal PaperView? Made { get; private set; }
+
     private void Refresh()
     {
+        if (NewLook.On)
+        {
+            Child = PaperView.Of(p => TournamentPages.BossList(p, new TournamentPages.BossListView(_inLobby, _mode, Ready, _blocked, mode => { if (Ready(mode)) { _mode = mode; Refresh(); } },
+                fight => Chosen?.Invoke(fight, _mode), () => Closed?.Invoke())), out var made);
+            Made = made;
+            Close = made.Buttons["BossListClose"];
+            OwnerHost?.InvalidateLayout();
+            return;
+        }
         foreach (var (mode, pick) in _modePicks)
         {
             pick.On = mode == _mode;

@@ -372,7 +372,7 @@ public sealed partial class AppRouter
     {
         DisposeSession();
         (mBefore, mAgain) = (null, null);
-        var page = new RunMapPage(mRun!, settings.Speed, MultiPack, settings.AddWonCardsToDeck, settings.KeepRunSaveCopyAtEveryRewardPick, settings.EquipNewGear, MultiSide) { Online = RunWords.OnlineSave(coop: false, host: false) };
+        var page = new RunMapPage(mRun!, settings.Speed, MultiPack, settings.AddWonCardsToDeck, settings.KeepRunSaveCopyAtEveryRewardPick, settings.EquipNewGear, MultiSide) { Online = RunWords.OnlineSave(coop: false, host: false), Others = mView is null ? null : () => (mView!, MyId) };
         page.NodeChosen += MultiEnterNode;
         page.RunChanged += changed => mRun = changed;
         page.Closed += LeaveMultiRun;
@@ -638,7 +638,7 @@ public sealed partial class AppRouter
         var view = mView!;
         // [F2/V9] The backpack opens on the wizard of the view (deck, gear, stats) as in a solo run; only the road is shared. A piece put on or taken off travels (Lobby.EquipGear / UnequipGear) and applies on every computer.
         var party = new BackpackPopup.Party(id => lobby!.EquipGear(id), id => lobby!.UnequipGear(id), id => lobby!.SellGear(id), (was, now) => lobby!.EditRun(was, now), () => lobby!.DrinkPotion());
-        var map = new RunMapPage(view.Me, settings.Speed, MultiPack, settings.AddWonCardsToDeck, false, settings.EquipNewGear, () => RogueScreens.Party(mView!, MyId, 262), party) { Online = RunWords.OnlineSave(coop: true, lobby is HostLobby) };
+        var map = new RunMapPage(view.Me, settings.Speed, MultiPack, settings.AddWonCardsToDeck, false, settings.EquipNewGear, () => RogueScreens.Party(mView!, MyId, 262), party) { Online = RunWords.OnlineSave(coop: true, lobby is HostLobby), Others = () => (mView!, MyId) };
         map.NodeChosen += node =>
         {
             if (Runs.WhyNoFight(mView!.Me, node, MultiPack) is {} why) { Sketch.Ask(root, "Empty deck", why); return; }
