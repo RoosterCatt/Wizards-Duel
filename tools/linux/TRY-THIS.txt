@@ -37,7 +37,7 @@ the Roguelike, cards and decks, drafts, stats, badges, schools, sandbox options,
      - a draft, if you can (Tournament on the start screen, host it on your own, pick Draft),
      - listen: are there sounds when cards are cast, and music? (Sound and Music buttons turn them down.)
      - Menu (or Esc) during a duel asks first, because leaving a duel counts as lost.
-     - make the window bigger and smaller; close it with the X button; Esc on the title closes it too.
+     - make the window bigger and smaller; close it with the X button; Esc on the title asks before it closes.
    The text is in a free font (Lato), so a card line may wrap at a different word than on Windows.
    That is expected. Pictures, frames and numbers should be the same.
 

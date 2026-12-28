@@ -239,13 +239,41 @@ public sealed class WindowTests : IDisposable
         });
     }
 
-    private static void Key(MainWindow window, System.Windows.Input.Key key)
+    private static void Key(MainWindow window, System.Windows.Input.Key key, RoutedEvent? how = null)
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
         using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("keys") { WindowStyle = 0, Width = 10, Height = 10 });
-        page.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        page.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = how ?? Keyboard.PreviewKeyDownEvent });
         Sta.Pump(() => false, ScreenFollows);
+    }
+
+    [Fact]
+    public void Esc_on_the_main_screen_asks_before_it_closes_the_game()
+    {
+        // The user, 2026-12-27: hit Esc on the main screen by accident and the game was gone.
+        Sta.Run(() =>
+        {
+            var window = Open();
+            SignIn(window, "RoosterCat");
+            Key(window, System.Windows.Input.Key.Escape);
+            Page<TitleScreen>(window);
+            bool closed = false, leave = false;
+            var asked = new List<string>();
+            window.Closed += (_, _) => closed = true;
+            Sketch.Answer = words => { asked.Add(words); return leave; };
+            try
+            {
+                Key(window, System.Windows.Input.Key.Escape, Keyboard.KeyDownEvent);          // the one the main screen listens to
+                Assert.False(closed);
+                Assert.Equal("Close the game?", Assert.Single(asked));
+                Page<TitleScreen>(window);
+                leave = true;
+                Key(window, System.Windows.Input.Key.Escape, Keyboard.KeyDownEvent);
+                Assert.True(closed);
+            }
+            finally { Sketch.Answer = null; }
+        });
     }
 
     [Fact]

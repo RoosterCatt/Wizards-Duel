@@ -291,6 +291,69 @@ public sealed class DeepLookGlTests : IDisposable
         Assert.True(seen > 10);
     }
 
+    /// <summary>The coffee pot of the desert had its handle drawn out over its whole side, as black and white stripes (seen 2026-12-28). Lines of ink that belong to the drawing are up to 17 percent of a side.</summary>
+    [Fact]
+    public void No_house_has_its_ink_drawn_out_over_its_side()
+    {
+        var bad = new List<string>();
+        int seen = 0;
+        foreach (var where in CareerMap.All)
+        {
+            var place = PaperPlace.Of(where.Id)!;
+            foreach (var t in place.Things.Where(t => place.PaintedSides.ContainsKey(t.Of)).DistinctBy(t => t.Of))
+            {
+                var points = place.PaintedSides[t.Of].Points;
+                var p = t.Back!.Colour;
+                double all = 0, drawnOut = 0;
+                for (int i = 0; i < points.Length; i += 6 * PaperBody.Each)
+                {
+                    // The back corner and the front corner of a strip, and what is between them on the picture.
+                    int f = i + 2 * PaperBody.Each;
+                    double long_ = Math.Sqrt(Math.Pow(points[i] - points[i + PaperBody.Each], 2) + Math.Pow(points[i + 1] - points[i + PaperBody.Each + 1], 2));
+                    int border = 0;
+                    for (int k = 0; k <= 8; k++)
+                    {
+                        int x = (int)Math.Clamp((points[i + 5] + (points[f + 5] - points[i + 5]) * k / 8) * p.Width, 0, p.Width - 1), y = (int)Math.Clamp((points[i + 6] + (points[f + 6] - points[i + 6]) * k / 8) * p.Height, 0, p.Height - 1);
+                        int at = (y * p.Width + x) * 4;
+                        if (Math.Max(p.Pixels[at], Math.Max(p.Pixels[at + 1], p.Pixels[at + 2])) < 62 || p.Pixels[at + 3] < 215) border++;
+                    }
+                    all += long_;
+                    if (border >= 8) drawnOut += long_;
+                }
+                seen++;
+                if (drawnOut > all * .185) bad.Add($"{where.Id} {t.Of.Name}: {drawnOut / all:P0}");
+            }
+        }
+        Assert.True(seen > 60, $"{seen}");
+        Assert.True(bad.Count == 0, string.Join(", ", bad));
+    }
+
+    /// <summary>A blown up house (the teapots) followed the steps of its grid at the rim, and looked torn there from the side.</summary>
+    [Fact]
+    public void A_blown_up_body_is_smooth_at_its_rim()
+    {
+        const int size = 420, middle = size / 2, r = 190;
+        var pixels = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                if ((x - middle) * (x - middle) + (y - middle) * (y - middle) < r * r) pixels.AsSpan((y * size + x) * 4, 4).Fill(255);
+        var picture = new ArcanaDuel.Art.Picture(size, size, pixels, 1, 0, 0);
+        var points = PaperBody.Of(new ArcanaDuel.Art.WalkThing("ball", picture, picture, middle, size, 1), "round", 0)!.Points;
+        // How thick it is close to the rim, against how thick a ball is there; only the upper half, below it stands open on the ground.
+        var rim = new List<(double Turn, double Thick)>();
+        double body = r - 13, crooked = 0;
+        for (int i = 0; i < points.Length; i += PaperBody.Each)
+        {
+            double x = points[i], y = points[i + 1] - middle, z = points[i + 2], away = Math.Sqrt(x * x + y * y);
+            if (y > 30 && z == 0) crooked = Math.Max(crooked, Math.Acos(Math.Min(1, (points[i + 3] * x + points[i + 4] * y) / away)) * 180 / Math.PI);
+            if (y > 30 && z > 0 && away > body * .9 && away < body * .985) rim.Add((Math.Atan2(y, x) * 180 / Math.PI, z / Math.Sqrt(body * body - away * away)));
+        }
+        Assert.True(rim.Count > 200);
+        double worst = rim.Max(p => rim.Where(q => Math.Abs(q.Turn - p.Turn) < 6).Max(q => Math.Abs(q.Thick / p.Thick - 1)));
+        Assert.True(crooked < 4, $"at the rim it looks {crooked:0.0} degrees past the way out");
+        Assert.True(worst < .2, $"beside each other it is {worst:P0} thicker or thinner");
+    }
+
     [Fact]
     public void A_house_between_the_camera_and_the_wizard_goes_away_and_stays_away()
     {

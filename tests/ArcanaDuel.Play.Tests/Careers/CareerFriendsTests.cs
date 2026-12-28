@@ -328,6 +328,17 @@ public sealed class CareerFriendsTests : IDisposable
 
     // ---- lines ----
 
+    /// <summary>A line over Hamachi can be away for longer than a minute (2026-12-27): the game tries for some minutes, and the host keeps the place until the last try is over.</summary>
+    [Fact]
+    public void TheGameTriesForMinutes_AndTheHostKeepsThePlaceLonger()
+    {
+        var host = Host(Easy());
+        var waits = GuestCareer.Tries;
+        var quickest = waits.Aggregate(TimeSpan.Zero, (sum, wait) => sum + wait);
+        Assert.InRange(quickest, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(4));
+        Assert.True(((HostCareer)host.Game).KeepsPlace > quickest + waits.Count * KeptPlace.Patience, "the last try still finds the place");
+    }
+
     [Fact]
     public async Task ALineLostInABossFight_ComesBackIntoIt_AndTheWinCounts()
     {

@@ -121,7 +121,11 @@ public sealed class TitleScreen : ScreenPage
     public override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key is Key.Enter or Key.Space) { PlayWanted?.Invoke(); e.Handled = true; }
-        else if (e.Key == Key.Escape) { QuitWanted?.Invoke(); e.Handled = true; }
+        else if (e.Key == Key.Escape)                // pressed by accident all too easily, so it asks; the Quit board does not
+        {
+            e.Handled = true;
+            Sketch.Ask(Body, "Quit", "Close the game?", "Quit", "Keep playing", answered: yes => { if (yes) QuitWanted?.Invoke(); });
+        }
     }
 
     public override void OnRender(DrawingContext dc)

@@ -121,10 +121,35 @@ public class PageSpineTests : IDisposable
         title.QuitWanted += () => heard.Add("quit");
         Press(host, Key.Enter);
         Press(host, Key.Space);
-        Press(host, Key.Escape);
+        Sketch.Answer = _ => true;                                  // Esc asks first
+        try { Press(host, Key.Escape); }
+        finally { Sketch.Answer = null; }
         Click(host, Centre(title.Play));
         foreach (var b in title.Others) Click(host, Centre(b));
         Assert.Equal(new[] { "play", "play", "quit", "play", "others", "schools", "player", "quit" }, heard);
+    }
+
+    [Fact]
+    public void Esc_on_the_title_asks_before_it_closes_the_game()
+    {
+        // The user, 2026-12-27: hit Esc on the main screen by accident and the game was gone.
+        var title = new TitleScreen("1");
+        var host = Host(title);
+        Draw(host);
+        int quits = 0;
+        title.QuitWanted += () => quits++;
+        Press(host, Key.Escape);
+        Draw(host);
+        Assert.Equal(0, quits);
+        Assert.NotNull(Find<ActionButton>(title, b => b.Text == "Keep playing"));
+        Press(host, Key.Escape);                                    // a second Esc keeps playing
+        Draw(host);
+        Assert.Equal(0, quits);
+        Assert.Null(Find<ActionButton>(title, b => b.Text == "Keep playing"));
+        Press(host, Key.Escape);
+        Draw(host);
+        Press(host, Key.Enter);
+        Assert.Equal(1, quits);
     }
 
     [Fact]
@@ -637,7 +662,9 @@ public class PageSpineTests : IDisposable
         Assert.False(router.QuitRequested);
         bool heard = false;
         router.Quit += () => heard = true;
-        router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape));         // Esc on the title quits
+        Sketch.Answer = _ => true;                                  // Esc on the title asks, then quits
+        try { router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape)); }
+        finally { Sketch.Answer = null; }
         Assert.True(router.QuitRequested);
         Assert.True(heard);
     }

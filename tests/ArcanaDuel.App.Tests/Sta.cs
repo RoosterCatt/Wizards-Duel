@@ -38,6 +38,7 @@ internal static class Sta
                 if (Hidden == 0 || !SetThreadDesktop(Hidden)) throw new InvalidOperationException($"No hidden desktop for the windows of the tests (error {Marshal.GetLastWin32Error()}).");
                 Marshal.ThrowExceptionForHR(OleInitialize(0));
                 ole = true;
+                ArcanaDuel.App.Ui.RunParts.ShiftDown ??= () => false;           // never the real keyboard: somebody may play a game while the tests run
                 body();
             }
             catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }

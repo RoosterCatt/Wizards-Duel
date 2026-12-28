@@ -71,13 +71,14 @@ public sealed class PictureStore<T> where T : class
         return true;
     }
 
-    /// <summary>Has a picture painted that is needed soon, when nothing on the screen waits.</summary>
+    /// <summary>Has a picture painted that is needed soon, when nothing on the screen waits. One that is there already counts as used now, so it does not go for the others that are asked for with it.</summary>
     public void Ask(PictureKey key)
     {
         if (NewLook.Wait) return;       // it is painted when it is taken
         lock (_gate)
         {
-            if (_kept.ContainsKey(key) || _waiting.ContainsKey(key) || _failed.Contains(key.Name)) return;
+            if (_kept.TryGetValue(key, out var node)) { Used(node); return; }
+            if (_waiting.ContainsKey(key) || _failed.Contains(key.Name)) return;
             var job = _waiting[key] = new Job(key);
             job.Queued = _soon.AddLast(job);
             if (_busy < Quiet) Start();
@@ -98,8 +99,7 @@ public sealed class PictureStore<T> where T : class
         {
             if (_kept.TryGetValue(key, out var node))
             {
-                _newest.Remove(node);
-                _newest.AddFirst(node);
+                Used(node);
                 return node.Value.Value;
             }
             if (!NewLook.Wait)
@@ -170,6 +170,12 @@ public sealed class PictureStore<T> where T : class
                 Monitor.PulseAll(_gate);
             }
         }
+    }
+
+    private void Used(LinkedListNode<(PictureKey Key, T Value, long Bytes)> node)
+    {
+        _newest.Remove(node);
+        _newest.AddFirst(node);
     }
 
     private void Keep(PictureKey key, T value, long bytes)

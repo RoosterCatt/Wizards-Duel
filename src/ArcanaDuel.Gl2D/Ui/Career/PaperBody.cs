@@ -39,21 +39,57 @@ internal sealed record PaperBody(float[] Points, int Fronts, float Deep)
             int px = (int)(x + of.FootX), py = (int)(of.FootY - y);
             return px < 0 || py < 0 || px >= p.Width || py >= p.Height ? 0 : inner[py * p.Width + px];
         }
-        var make = new Maker(of);
+        // Paint, and neither ink nor the white border of the sticker, which also fills what is open in a handle.
+        bool Paint(double x, double y)
+        {
+            int at = ((int)(of.FootY - y) * p.Width + (int)(x + of.FootX)) * 4;
+            byte b = p.Pixels[at], g = p.Pixels[at + 1], r = p.Pixels[at + 2];
+            return Math.Max(r, Math.Max(g, b)) > 70 && Math.Min(r, Math.Min(g, b)) < 243;
+        }
+        // So far in goes the picture from a place under an edge, and how much of that is paint.
+        (double Far, double Painted) From(Strip s, double at)
+        {
+            double far = 0, painted = 0;
+            while (far < s.Most && In(s.X + s.Ix * (at + far + 3), s.Y + s.Iy * (at + far + 3)) > (s.IsAside ? 9 * of.Points : 3))
+            {
+                far += 3;
+                if (Paint(s.X + s.Ix * (at + far), s.Y + s.Iy * (at + far))) painted += 3;
+            }
+            return (far, painted);
+        }
+        var strips = new List<Strip>();
         for (int i = 0; i + 6 * Each <= cut.Length; i += 6 * Each)
         {
-            double x0 = cut[i], y0 = cut[i + 1], x1 = cut[i + Each], y1 = cut[i + Each + 1], nx = cut[i + 3], ny = cut[i + 4];
+            double x = (cut[i] + cut[i + Each]) / 2, y = (cut[i + 1] + cut[i + Each + 1]) / 2, nx = cut[i + 3], ny = cut[i + 4];
             // Straight in from the side; from above only a little, so a roof keeps its colour.
             bool aside = Math.Abs(nx) >= Math.Abs(ny) * .8;
-            if (aside && (y0 + y1) / 2 > counter && (y0 + y1) / 2 < awning) continue;
-            double ix = aside ? -Math.Sign(nx) : 0, iy = aside ? 0 : -Math.Sign(ny), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, far = 0, most = aside ? deep * .9 : 18 * of.Points;
-            while (far < most && In(mx + ix * (start + far + 3), my + iy * (start + far + 3)) > (aside ? 9 * of.Points : 3)) far += 3;
+            if (aside && y > counter && y < awning) continue;
+            strips.Add(new(i, x, y, aside ? -Math.Sign(nx) : 0, aside ? 0 : -Math.Sign(ny), aside, aside ? deep * .9 : 18 * of.Points));
+        }
+        var first = strips.Select(s => From(s, start)).ToArray();
+        var make = new Maker(of);
+        for (int n = 0; n < strips.Count; n++)
+        {
+            var s = strips[n];
+            double from = start;
+            var (far, painted) = first[n];
+            // One line of ink belongs to the drawing. Where there is hardly anything else for a while it is a handle or the like, and drawn out it would be stripes: the wall has the paint that comes after it.
+            double all = 0, good = 0;
+            for (int k = 0; k < strips.Count; k++)
+                if (strips[k] is var o && o.Ix == s.Ix && o.Iy == s.Iy && Math.Abs(o.X - s.X) + Math.Abs(o.Y - s.Y) < 30 * of.Points) (all, good) = (all + o.Most, good + first[k].Painted);
+            if (good < all * .4 && painted < s.Most * .5)
+                for (double at = start + 4, end = s.IsAside ? p.Width * .4 : 60 * of.Points; at < end; at += 4)
+                    if (From(s, at) is var next && next.Painted > Math.Max(painted * 1.25, 3)) (from, far, painted) = (at, next.Far, next.Painted);
+            double x0 = cut[s.At], y0 = cut[s.At + 1], x1 = cut[s.At + Each], y1 = cut[s.At + Each + 1], nx = cut[s.At + 3], ny = cut[s.At + 4];
             Corner C(double x, double y, double z) => new(x, y, z, nx, ny, 0, Flat);
-            void Put(double x, double y, double z) { double d = start + far * (z + .5); make.Add(false, C(x, y, z), x + ix * d, y + iy * d); }
+            void Put(double x, double y, double z) { double d = from + far * (z + .5); make.Add(false, C(x, y, z), x + s.Ix * d, y + s.Iy * d); }
             Put(x0, y0, -.5); Put(x1, y1, -.5); Put(x0, y0, .5); Put(x1, y1, -.5); Put(x1, y1, .5); Put(x0, y0, .5);
         }
         return make.Made(deep);
     }
+
+    /// <summary>A piece of the edge of a picture: its middle, the way in, and how much of the picture it may take.</summary>
+    private readonly record struct Strip(int At, double X, double Y, int Ix, int Iy, bool IsAside, double Most);
 
     /// <summary>From where to where one looks through a stall, over its foot: 0 and 0 when one can not.</summary>
     private static (double Counter, double Awning) Air(WalkThing of, float[] inner)
@@ -230,11 +266,17 @@ internal sealed record PaperBody(float[] Points, int Fronts, float Deep)
         var inner = Inner(p);
         double border = Border * of.Points, step = Math.Max(3, Math.Max(p.Width, p.Height) / 110.0);
         int w = (int)(p.Width / step) + 2, h = (int)(p.Height / step) + 2;
-        double D(int x, int y)
+        double One(int x, int y)
         {
             int px = (int)((x - .5) * step), py = (int)((y - .5) * step);
             return px < 0 || py < 0 || px >= p.Width || py >= p.Height ? 0 : inner[py * p.Width + px];
         }
+        // The hand that drew it trembled a little; a body does not.
+        var calm = new double[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                calm[y * w + x] = (4 * One(x, y) + 2 * (One(x - 1, y) + One(x + 1, y) + One(x, y - 1) + One(x, y + 1)) + One(x - 1, y - 1) + One(x + 1, y - 1) + One(x - 1, y + 1) + One(x + 1, y + 1)) / 16;
+        double D(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : calm[y * w + x];
         var solid = new bool[w * h];
         int low = 0;
         for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) if (D(x, y) > border) { solid[y * w + x] = true; low = y; }
@@ -242,6 +284,17 @@ internal sealed record PaperBody(float[] Points, int Fronts, float Deep)
         // Blown up: a circle becomes a ball, a thin strip a thin tube. It stands on its lowest rows, so there it does not close.
         var u = new double[w * h];
         bool Stands(int y) => y >= low - 2;
+        // The outline runs between the points of the grid, and there it closes. Closed at the points themselves it would follow the steps of the grid and look torn from the side.
+        double Wall(int x, int y, int xj, int yj)
+        {
+            if (solid[yj * w + xj]) return 0;
+            double di = D(x, y), dj = D(xj, yj), share = Math.Clamp((di - border) / Math.Max(1e-9, di - dj), .02, 1);
+            return (1 - share) / share;
+        }
+        var wall = new double[w * h];
+        for (int y = 1; y < h - 1; y++)
+            for (int x = 1; x < w - 1; x++)
+                if (solid[y * w + x]) wall[y * w + x] = Wall(x, y, x - 1, y) + Wall(x, y, x + 1, y) + Wall(x, y, x, y - 1) + (Stands(y) ? 0 : Wall(x, y, x, y + 1));
         for (int round = 0; round < 420; round++)
             for (int y = 1; y < h - 1; y++)
                 for (int x = 1; x < w - 1; x++)
@@ -249,7 +302,7 @@ internal sealed record PaperBody(float[] Points, int Fronts, float Deep)
                     int i = y * w + x;
                     if (!solid[i]) continue;
                     double under = !solid[i + w] && Stands(y) ? u[i] : u[i + w];
-                    u[i] += 1.85 * ((u[i - 1] + u[i + 1] + u[i - w] + under + 4) / 4 - u[i]);
+                    u[i] += 1.85 * ((u[i - 1] + u[i + 1] + u[i - w] + under + 4) / (4 + wall[i]) - u[i]);
                     if (u[i] < 0) u[i] = 0;
                 }
         const double thick = .86;
@@ -260,8 +313,9 @@ internal sealed record PaperBody(float[] Points, int Fronts, float Deep)
         Corner At(int x, int y, bool front)
         {
             int i = y * w + x;
-            double k = thick * thick * step / 2, z = High(x, y), under = !solid[i + w] && Stands(y) ? u[i] : u[i + w];
-            return new Corner(X(x), Y(y), front ? z : -z, -(u[i + 1] - u[i - 1]) / 2 * k, (under - u[i - w]) / 2 * k, front ? z : -z, Blown);
+            double k = thick * thick * step / 2, z = High(x, y), under = !solid[i + w] && Stands(y) ? u[i] : Beside(x, y + 1);
+            double Beside(int xj, int yj) => u[yj * w + xj] - u[i] * Wall(x, y, xj, yj);
+            return new Corner(X(x), Y(y), front ? z : -z, -(Beside(x + 1, y) - Beside(x - 1, y)) / 2 * k, (under - Beside(x, y - 1)) / 2 * k, front ? z : -z, Blown);
         }
         var make = new Maker(of);
         int[] ax = { 0, 1, 1, 0 }, ay = { 0, 0, 1, 1 };
@@ -284,7 +338,10 @@ internal sealed record PaperBody(float[] Points, int Fronts, float Deep)
                         double di = D(xi, yi), dj = D(xj, yj), share = Math.Clamp((border - di) / (dj - di + (dj == di ? 1 : 0)), 0, 1);
                         var near = At(gx, gy, front);
                         bool stands = yi != yj && Stands(gy) && gy + 1 == (a ? yj : yi);
-                        round.Add(near with { X = X(xi + (xj - xi) * share), Y = Y(yi + (yj - yi) * share), Z = stands ? near.Z : 0, Nz = stands ? near.Nz : 0 });
+                        var rim = near with { X = X(xi + (xj - xi) * share), Y = Y(yi + (yj - yi) * share) };
+                        // Out of the drawing, the same way for every piece that meets here: else ink runs over it like cracks.
+                        round.Add(stands ? rim : rim with { Z = 0, Nx = Falls(1, 0), Ny = -Falls(0, 1), Nz = 0 });
+                        double Falls(int dx, int dy) => (D(xi - dx, yi - dy) - D(xi + dx, yi + dy)) * (1 - share) + (D(xj - dx, yj - dy) - D(xj + dx, yj + dy)) * share;
                     }
                     for (int i = 1; i + 1 < round.Count; i++) { make.Add(front, round[0]); make.Add(front, round[i]); make.Add(front, round[i + 1]); }
                 }

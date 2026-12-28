@@ -36,6 +36,23 @@ public class PictureStoreTests : IDisposable
     }
 
     [Fact]
+    public void What_is_asked_for_again_is_not_the_next_to_go()
+    {
+        // The cards of a duel are asked for at its start. One that was painted long ago must not go for the others of the same duel (it would come too late).
+        string[] cards = ArtBook.Game.OldNames.Where(n => n.StartsWith("fire.", StringComparison.Ordinal)).Take(4).ToArray();
+        NewLook.Wait = true;
+        var sizes = cards.Select(c => { var one = new PictureStore<Picture>(ArtBook.Game, p => p, 1L << 30); one.Take(Key(c)); return one.Bytes; }).ToArray();
+        var store = new PictureStore<Picture>(ArtBook.Game, p => p, sizes.Sum() - 1);      // room for all but one
+        foreach (string c in cards.Take(3)) store.Take(Key(c));
+        NewLook.Wait = false;
+        store.Ask(Key(cards[0]));
+        store.Ask(Key(cards[3]));
+        Assert.True(SpinWait.SpinUntil(() => store.Has(Key(cards[3])), TimeSpan.FromSeconds(20)));
+        Assert.True(store.Has(Key(cards[0])), "the one asked for went");
+        Assert.False(store.Has(Key(cards[1])));
+    }
+
+    [Fact]
     public void A_picture_that_cannot_be_painted_stops_nothing()
     {
         var store = new PictureStore<Picture>(ArtBook.Game, p => p, 1 << 26);

@@ -60,7 +60,7 @@ public sealed class HostCareer : SoloCareer
     private volatile bool _closed;
 
     /// <summary>How long the place of somebody whose line was lost is kept.</summary>
-    internal TimeSpan KeepsPlace { get; set; } = TimeSpan.FromSeconds(75);
+    internal TimeSpan KeepsPlace { get; set; } = TimeSpan.FromMinutes(4);
     /// <summary>How long a fight waits for them.</summary>
     internal TimeSpan FightWaits { get => _fights.Waits; set => _fights.Waits = value; }
 

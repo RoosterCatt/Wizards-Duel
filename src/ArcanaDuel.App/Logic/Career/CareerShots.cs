@@ -195,6 +195,10 @@ internal static class CareerShots
         if (CareerMap.All.SelectMany(p => PlaceLayout.Of(p.Id).Things.Where(t => t.Name.StartsWith("stall", StringComparison.Ordinal)).Select(t => (p.Id, t))).FirstOrDefault() is { t: not null } stall) houses.Add((stall.Id, stall.t));
         foreach (var (place, house) in houses)
             foreach (int degrees in new[] { 0, 50, 95, 180 }) yield return ($"house-{Kind(house)}-{degrees}", Round(house, place, degrees));
+        // Every house there is, from the side: each place has huts of its own.
+        foreach (var p in CareerMap.All)
+            foreach (var house in PlaceLayout.Of(p.Id).Things.Where(t => t.Inside is not null || t.Shut).DistinctBy(t => t.Name))
+                yield return ($"side-{p.Id}-{house.Name}", Round(house, p.Id, 62));
         foreach (var (place, house) in houses.Where(h => h.House.Inside is not null))
             foreach (int turn in new[] { 0, 130 })
             {

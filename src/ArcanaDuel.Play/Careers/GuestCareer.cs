@@ -39,7 +39,9 @@ public sealed class GuestCareer : SlotCareer
     private string? _closing;                   // the world is gone; a fight the wizard is alone in is still fought to its end
 
     /// <summary>The waits between the tries to come back.</summary>
-    internal IReadOnlyList<TimeSpan> Waits { get; set; } = KeptPlace.Waits;
+    internal IReadOnlyList<TimeSpan> Waits { get; set; } = Tries;
+    /// <summary>[ours] As in a run with others at first, then every 15 seconds: two to four minutes in all, because Hamachi can be away for longer than a minute. <see cref="HostCareer.KeepsPlace"/> has to be longer.</summary>
+    internal static readonly IReadOnlyList<TimeSpan> Tries = KeptPlace.Waits.Concat(Enumerable.Repeat(TimeSpan.FromSeconds(15), 7)).ToArray();
 
     private GuestCareer(Opened slot, ContentPack pack, ContentPack worldPack, string? pools, Entry entry, string host, int port, CareerDress dress) : base(slot, pack)
     {

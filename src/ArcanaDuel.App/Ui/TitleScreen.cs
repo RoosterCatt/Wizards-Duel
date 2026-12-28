@@ -120,7 +120,11 @@ internal sealed class TitleScreen : Grid
         KeyDown += (_, e) =>
         {
             if (e.Key is Key.Enter or Key.Space) { PlayWanted?.Invoke(); e.Handled = true; }
-            else if (e.Key == Key.Escape) { QuitWanted?.Invoke(); e.Handled = true; }
+            else if (e.Key == Key.Escape)            // pressed by accident all too easily, so it asks; the Quit board does not
+            {
+                e.Handled = true;
+                if (Sketch.Ask(Window.GetWindow(this), "Quit", "Close the game?", "Quit", "Keep playing")) QuitWanted?.Invoke();
+            }
         };
         Loaded += (_, _) => Focus();
     }
