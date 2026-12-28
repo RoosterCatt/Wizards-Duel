@@ -221,6 +221,7 @@ internal sealed class RunEventPage : ScreenPage
     private static IEnumerable<string> AllWords(Element root)
     {
         if (root is TextBlock t) yield return t.Text;
+        if (root is PaperView.Back paper) foreach (string w in paper.Words) yield return w;
         foreach (var child in root.VisualChildren)
             foreach (string w in AllWords(child)) yield return w;
     }
@@ -261,6 +262,12 @@ internal sealed class RunEventPage : ScreenPage
         _building.Clear();
         _tiles.Clear();
         _seatTiles.Clear();
+        _steps.Clear();
+        foreach (var (id, spot) in made.Spots)
+            if (id.StartsWith("Gear_", StringComparison.Ordinal)) _tiles[id[5..]] = spot;
+            else if (id.StartsWith("Foe_", StringComparison.Ordinal) || id.StartsWith("Mate_", StringComparison.Ordinal)) _seatTiles[id] = spot;
+            else if (id.StartsWith("DungeonStep_", StringComparison.Ordinal)) _steps.Add(spot);
+        _gearRows = new Dictionary<string, IReadOnlyList<string>>();
         EquipBox = null;
         OwnerHost?.InvalidateLayout();
     }
@@ -1102,6 +1109,7 @@ internal sealed class RunEventPage : ScreenPage
             dests.Children.Add(b);
         }
         panel.Children.Add(dests);
+        var list = new StackPanel();
         foreach (var option in options)
         {
             var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
@@ -1115,10 +1123,26 @@ internal sealed class RunEventPage : ScreenPage
             string label = option.Upgrade.FullName;
             line.Children.Add(new LobbyPage.Trimmed(PageParts.Text(label, 16, Palette.Paper), label, 16 * PageParts.TextScale, false) { VerticalAlignment = VerticalAlignment.Center });
             CardBrowser.ShowCardOnHover(line, option.Upgrade, _run.Level);          // the card you will get, whole, while the mouse rests on the line
-            panel.Children.Add(line);
+            list.Children.Add(line);
         }
-        if (withNote) panel.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0));
-        return panel;
+        if (!withNote)
+        {
+            panel.Children.Add(list);
+            return panel;
+        }
+        // The board of a campfire is wide and low: what can be made stands beside the words, and a longer list scrolls.
+        var made = new StackPanel { Margin = new Thickness(16, 0, 0, 0) };
+        made.Children.Add(new ScrollViewer { Content = list, MaxHeight = 84, ClipHitTest = true });
+        made.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0));
+        var wide = new Grid();
+        wide.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        wide.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(made, 1);
+        wide.Children.Add(panel);
+        wide.Children.Add(made);
+        var whole = new StackPanel();
+        whole.Children.Add(wide);
+        return whole;
     }
 
     // ---- the bazaar's shelves: the four tabs (U19), the two gear rows and the discount (U27, U28) ----
@@ -1141,7 +1165,7 @@ internal sealed class RunEventPage : ScreenPage
     internal SellTab SellTabShown => _sellTab;
 
     /// <summary>The scrolled part of the place on show, for a test.</summary>
-    internal ScrollViewer? PlaceScroll => _placeScroll;
+    internal ScrollViewer? PlaceScroll => NewLook.On ? PaperView.ListIn(_view) : _placeScroll;
 
     internal void ChooseSellTab(SellTab tab)
     {
@@ -1243,7 +1267,13 @@ internal sealed class RunEventPage : ScreenPage
         _bazaarShown = true;
         _heading = heading ?? _heading;
         _place.See(_stock);
-        if (NewLook.On) { Lay("Bazaar", p => RunBazaar.Page(p, Shelf())); return; }
+        if (NewLook.On)
+        {
+            Lay("Bazaar", p => RunBazaar.Page(p, Shelf()));
+            if (_place.Place == BazaarPlace.Gear)
+                _gearRows = new[] { ("Row1", _stock.GearRow1), ("Row2", _stock.GearRow2), ("Discount", _stock.GearDiscount.Select(o => o.Id).ToArray()) }.Where(r => r.Item2.Count > 0).ToDictionary(r => r.Item1, r => r.Item2);
+            return;
+        }
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         root.RowDefinitions.Add(new RowDefinition(GridLength.Star()));

@@ -40,15 +40,19 @@ public sealed class RunEventPagesTests
 
     private static void Press(FrameworkElement page, string id) => Button(page, id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
-    private static IEnumerable<string> Words(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text);
+    private static IEnumerable<string> Words(FrameworkElement page) => Sta.Words(page);
 
-    private static StickerBorder[] Tiles(FrameworkElement page, string prefix) =>
-        Sta.Descendants(page).OfType<StickerBorder>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+    private static FrameworkElement[] Tiles(FrameworkElement page, string prefix) =>
+        Sta.Descendants(page).OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+
+    /// <summary>The name on the tile of an enemy.</summary>
+    private static string FoeName(FrameworkElement tile) => ArcanaDuel.Art.NewLook.On ? Sta.Said(tile).Split('\n')[0] : AutomationProperties.GetName(tile);
 
     /// <summary>The gear tiles inside the panel with this automation id (a bazaar gear row or the discount column).</summary>
-    private static StickerBorder[] RowTiles(FrameworkElement page, string rowId) =>
-        Sta.Descendants(Sta.Descendants(page).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == rowId))
-            .OfType<StickerBorder>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)).ToArray();
+    private static FrameworkElement[] RowTiles(FrameworkElement page, string rowId) => ArcanaDuel.Art.NewLook.On
+        ? Tiles(page, "Gear_").Skip(rowId == "BazaarGearRow2" ? Bazaar.GearRowSlots : 0).Take(Bazaar.GearRowSlots).ToArray()          // one after the other on the page
+        : Sta.Descendants(Sta.Descendants(page).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == rowId))
+            .OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)).ToArray();
 
     /// <summary>The pages of <c>--shot</c> that are event, reward and run-end pages (the board kind), with their names.</summary>
     private static List<(string Name, FrameworkElement Page)> BoardPages()
@@ -83,6 +87,7 @@ public sealed class RunEventPagesTests
     [Fact]
     public void EveryEventRewardAndRunEndPage_IsOneBoardThatFillsTheWindow_AtThreeSizes() => Quiet(() =>
     {
+        using var _ = Sta.OldLook();                 // the board of each page; the next test looks at the new pages
         string? folder = Environment.GetEnvironmentVariable("WIZARDSDUEL_RUN_SHOTS");
         if (folder is not null) Directory.CreateDirectory(folder);
         var pages = BoardPages();
@@ -101,12 +106,35 @@ public sealed class RunEventPagesTests
         }
     });
 
+    /// <summary>The same pages in the new look: every part to click is whole on the page and none covers another.</summary>
+    [Fact]
+    public void Every_new_event_reward_and_run_end_page_has_all_its_boards_on_it_and_apart() => Quiet(() =>
+    {
+        using var _ = Sta.NewOne();
+        var pages = BoardPages();
+        Assert.True(pages.Count >= 20, $"only {pages.Count} board pages");
+        var wrong = new List<string>();
+        foreach (var (name, page) in pages)
+        {
+            Sta.Layout(page, 1280, 720);
+            var listed = Sta.Descendants(page).OfType<ScrollViewer>().SelectMany(Sta.Descendants).ToHashSet();          // what stands in a list is cut by it and can be scrolled to
+            var boards = Sta.Descendants(page).OfType<PaperButton>().Where(b => !listed.Contains(b)).Select(b => (Id: AutomationProperties.GetAutomationId(b), Box: Sta.Box(page, b))).ToArray();
+            if (boards.Length == 0) wrong.Add($"{name}: no board to go on");
+            foreach (var b in boards) if (b.Box.Left < 0 || b.Box.Top < 0 || b.Box.Right > 1280.5 || b.Box.Bottom > 720.5) wrong.Add($"{name}: {b.Id} is off the page ({b.Box})");
+            for (int i = 0; i < boards.Length; i++)
+                for (int j = i + 1; j < boards.Length; j++)
+                    if (Rect.Intersect(boards[i].Box, boards[j].Box) is { IsEmpty: false, Width: > 1, Height: > 1 }) wrong.Add($"{name}: {boards[i].Id} and {boards[j].Id} lie on each other");
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    });
+
     [Fact]
     public void Control_AnEmptyBoardIsToldFromAFullOne()
     {
         // CONTROL: the fill test fails for a board whose content is a small corner of it, and the fit test fails for content taller than the board.
         Quiet(() =>
         {
+            using var _ = Sta.OldLook();                 // the board of each page
             Grid Page(UIElement board)
             {
                 var page = new Grid { Background = Sketch.Felt };
@@ -145,8 +173,8 @@ public sealed class RunEventPagesTests
         Assert.Equal(foes.Count, tiles.Length);                                          // one tile for each enemy of the plan
         for (int i = 0; i < foes.Count; i++)
         {
-            Assert.Equal(RunParts.NameOf(foes[i]), AutomationProperties.GetName(tiles[i]));
-            Assert.Contains(Sta.Descendants(tiles[i]).OfType<TextBlock>(), t => t.Text == $"Level {foes[i].Level}");
+            Assert.Equal(RunParts.NameOf(foes[i]), FoeName(tiles[i]));
+            Assert.Contains(Sta.Said(tiles[i]).Split('\n'), t => t == $"Level {foes[i].Level}" || t.StartsWith($"Level {foes[i].Level}, ", StringComparison.Ordinal));
         }
         Assert.Empty(Tiles(page, "Mate_"));                                              // a lone player has no side to show
 
@@ -156,13 +184,13 @@ public sealed class RunEventPagesTests
         Sta.Layout(teamPage, 1280, 720);
         Assert.Equal(3, Tiles(teamPage, "Mate_").Length);                                // you and two teammates
         Assert.Equal(3, Tiles(teamPage, "Foe_").Length);
-        Assert.Contains("You", Tiles(teamPage, "Mate_").Select(AutomationProperties.GetName));
+        Assert.Contains("You", Tiles(teamPage, "Mate_").Select(FoeName));
 
         // CONTROL: the tiles come from the plan, so a different fight shows different enemies (not a fixed list).
         var other = new RunEventPage(run, Mystery(run, o => o.Kind == MysteryKind.Miniboss), Pack);
         Sta.Layout(other, 1280, 720);
         Assert.Single(Tiles(other, "Foe_"));
-        Assert.Contains("Miniboss", Words(other));
+        Assert.Contains(Words(other), w => w.Contains("miniboss", StringComparison.OrdinalIgnoreCase));
     });
 
     [Fact]
@@ -268,7 +296,7 @@ public sealed class RunEventPagesTests
         var second = RunFoes.Foes(fights[1].Duel, Pack);
         var tiles = Tiles(page, "Foe_");
         Assert.Equal(second.Count, tiles.Length);
-        for (int i = 0; i < second.Count; i++) Assert.Equal(RunParts.NameOf(second[i]), AutomationProperties.GetName(tiles[i]));
+        for (int i = 0; i < second.Count; i++) Assert.Equal(RunParts.NameOf(second[i]), FoeName(tiles[i]));
         Assert.All(second, s => Assert.Equal("Elite", RunParts.TagOf(s)));
     });
 
@@ -283,7 +311,7 @@ public sealed class RunEventPagesTests
         Assert.DoesNotContain(Words(page), t => t.StartsWith("Reward", StringComparison.Ordinal));       // C6: a choice does not say what it gives
         page.Choose(1);
         Sta.Layout(page, 1280, 720);
-        var reward = Sta.Descendants(page).OfType<TextBlock>().Single(t => AutomationProperties.GetAutomationId(t) == "StoryReward");
-        Assert.Equal(page.TheStory!.Choices[1].Reward.Name, reward.Text);
+        var reward = Sta.Descendants(page).OfType<FrameworkElement>().Single(t => AutomationProperties.GetAutomationId(t) == "StoryReward");
+        Assert.Equal((ArcanaDuel.Art.NewLook.On ? "Reward: " : "") + page.TheStory!.Choices[1].Reward.Name, Sta.Said(reward));
     });
 }

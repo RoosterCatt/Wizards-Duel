@@ -219,7 +219,7 @@ internal static class RunStops
         bool open = picked.Fire is null;
         string? Why(string fire) => open ? null : picked.Fire == fire ? "You chose this one." : "You chose at the fire: one of the three is all it gives.";
         void Choose(string fire, Action send) { picked.Fire = fire; send(); s.Again(); }
-        RunPages.Campfire(p, who, "Campfire", "You rest at the fire. Choose one of the three.",
+        RunPages.Campfire(p, who, "Campfire", RunWords.FireLead(picked.Fire),
         [
             new("CampRest", "Rest", RunWords.RestLead(me), open ? RunWords.RestGives(me, RunEvents.Rest(me, view.Node!).Run, pack) : "", "heal", Paper.Green, () => Choose("rest", () => lobby.Campfire(false)), Why("rest")),
             new("CampFill", "Fill potion", RunWords.FillLead(me), open ? RunWords.FillGives(me) : "", "potion", Paper.Blue, () => Choose("fill", lobby.CampfireFill), Why("fill") ?? RunPotion.WhyNotFill(me)),

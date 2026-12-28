@@ -58,6 +58,9 @@ internal static class PaintedArt
         return true;
     }
 
+    /// <summary>The picture itself for somebody who sends it to the graphics card in another way, or null while it is painted.</summary>
+    internal static Picture? Take(string name, string colour, double scale, bool dim = false, string wear = "") => Store.Take(new PictureKey(name, false, ArtColours.Fresh(colour), StepAbove(scale), dim, wear));
+
     /// <summary>A picture that is not one of the drawings, on the graphics card.</summary>
     internal static int TextureOf(DrawingContext dc, Picture picture) => OnCard.GetOrCreateValue(dc.Canvas).Texture(dc.Canvas, picture);
 

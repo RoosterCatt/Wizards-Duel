@@ -36,7 +36,7 @@ public sealed class BazaarPlacesGlTests
         ("Gear", new[] { "BuyGear_" }), ("Cards", new[] { "BazaarTab_School", "BazaarEditDeck" }), ("Potions", new[] { "BazaarFill" }), ("Sell", new[] { "BazaarSellTab_Gear" }), ("Stash", new[] { "StashPut_10", "StashBack" }),
     };
 
-    private static void EachPlaceHoldsItsOwn(Func<IReadOnlyDictionary<string, ActionButton>> boards, params string[] always)
+    private static void EachPlaceHoldsItsOwn(Func<IReadOnlyDictionary<string, ActionButton>> boards, string reroll, string leave)
     {
         foreach (var (tab, holds) in Places)
         {
@@ -45,8 +45,9 @@ public sealed class BazaarPlacesGlTests
             foreach (var place in Places)
                 foreach (string id in place.Holds)
                     Assert.True(here.Keys.Any(k => k.Replace("BazaarBuyGear_", "BuyGear_").StartsWith(id, StringComparison.Ordinal)) == (place.Tab == tab), $"{id} while {tab} is open");
-            foreach (string id in always.Concat(Places.Select(p => $"BazaarTab_{p.Tab}"))) Assert.Contains(id, here.Keys);
-            Assert.Equal(new[] { $"BazaarTab_{tab}" }, Places.Select(p => $"BazaarTab_{p.Tab}").Where(i => here[i].Picked));
+            foreach (string id in Places.Select(p => $"BazaarTab_{p.Tab}").Append(leave)) Assert.Contains(id, here.Keys);
+            Assert.Equal(!Seen.New || tab is "Gear" or "Cards", here.ContainsKey(reroll));        // the new page has it where there are goods to change
+            Assert.Equal(new[] { $"BazaarTab_{tab}" }, Places.Select(p => $"BazaarTab_{p.Tab}").Where(i => here[i].On()));
         }
     }
 
@@ -60,8 +61,11 @@ public sealed class BazaarPlacesGlTests
         Press(page.Button("StashPut_10")!);
         Assert.Equal((10, 4990), (page.Run.Stashed, page.Run.Gold));
         Assert.Equal("Stash", page.BazaarTabShown);
+        if (Seen.New) Press(page.Button("BazaarTab_Cards")!);
+        string open = page.BazaarTabShown;
+        Assert.NotEqual("Gear", open);
         Press(page.Button("BazaarReroll")!);
-        Assert.Equal("Stash", page.BazaarTabShown);
+        Assert.Equal(open, page.BazaarTabShown);
         // CONTROL: a bazaar without a stash has no place for it.
         Assert.Null(new RunEventPage(Runs.New(7, "fire", 2, pack), BazaarTabsGlTests.At(), pack).Button("BazaarTab_Stash"));
     }
@@ -84,8 +88,9 @@ public sealed class BazaarPlacesGlTests
         Assert.Contains("StashPut_10", page.Buttons.Keys);
         Press(page.Buttons["BazaarTab_Cards"]);
         Press(page.Buttons["BazaarTab_Other"]);
-        Assert.Contains("Buy_other_0", page.Buttons.Keys);
-        Assert.DoesNotContain("Buy_school_0", page.Buttons.Keys);
+        string Buy(string row, IReadOnlyList<BazaarOffer> offers) => Seen.New ? $"Buy_{offers[0].Spell.Id}" : $"Buy_{row}_0";
+        Assert.Contains(Buy("other", view.Shop!.OtherSpells), page.Buttons.Keys);
+        Assert.DoesNotContain(Buy("school", view.Shop!.SchoolSpells), page.Buttons.Keys);
     }
 
     // ---- Shift ----
@@ -159,8 +164,8 @@ public sealed class BazaarPlacesGlTests
         string first = shop.Stock.GearRow1[0];
         Compared(shop, () => shop.GearTiles[first], first);
         shop.ChooseBazaarTab("Sell");
-        Compared(shop, () => shop.Button($"BazaarSellGear_{CinderHelm}")!.Parent!, CinderHelm);
-        Compared(shop, () => shop.Button($"BazaarSellWorn_{run.GearWorn[0]}")!.Parent!, run.GearWorn[0]);          // CONTROL: the worn piece itself is not
+        Compared(shop, () => Seen.Line(shop, $"SellPiece_{CinderHelm}", shop.Button($"BazaarSellGear_{CinderHelm}")), CinderHelm);
+        Compared(shop, () => Seen.Line(shop, $"SellPiece_{run.GearWorn[0]}", shop.Button($"BazaarSellWorn_{run.GearWorn[0]}")), run.GearWorn[0]);          // CONTROL: the worn piece itself is not
         var bag = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Gear, pack);
         Compared(bag, () => bag.BagLines[CinderHelm].Row, CinderHelm);
     }

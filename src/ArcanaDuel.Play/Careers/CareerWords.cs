@@ -9,7 +9,11 @@ public static class CareerWords
 {
     public const string Title = "Career", Lead = "One wizard that grows from level 1 to 180. Walk the islands, beat their bosses, clear five arcs. Alone or with up to three friends.";
     public const string EmptySlot = "Empty", NewWizard = "Choose a school", DeleteQuestion = "Delete this wizard? It is gone for good.";
-    public const string WalkHelp = "Walk with the arrow keys or W, A, S and D, or click where you want to go. Enter uses what is near.";
+    /// <summary>Where the colours of a deep place end.</summary>
+    public const string ColourOffer = "The world is only a pencil drawing from here on. Your magic can colour it in.";
+    public const string DeepWalkHelp = "W and S walk, A and D turn. The right mouse button turns you, the left one looks round you, both together run. X uses what is near, N is the map, Esc the settings.";
+    public const string Marked = "You marked this spot. Recall brings you back here from anywhere.";
+    public const string WalkHelp = "Walk with the arrow keys or W, A, S and D, or click where you want to go. X uses what is near.";
     public const string HeldElsewhere = "This wizard is being played in another window.", NotSaved = "Your career could not be saved. You can go on, but a quit now may lose the last steps.";
     public const string FromCopy = "The save of this wizard was damaged. The copy from just before it was opened instead.";
     public const string LostWords = "You wake up in Inkwell Square, well again. You keep your level, gold and items.";
@@ -19,7 +23,6 @@ public static class CareerWords
     public const string FriendsLeave = "Your world closes and your friends go home. Everybody's wizard is saved.";
     public const string HostLead = "Friends come in with a wizard of their own: Career, then \"Friends\" and \"I go to a friend\". They type this address:";
     public const string NoAddress = "This computer is in no network now.";
-    public const string LevelLead = "An island gets its level when somebody first goes there, and keeps it:";
     public static string GuestLead(string host) => $"You are in {host}'s world. XP, gold and items are yours. A place counts at home when it is open in your own world. Stand close together and you fight together.";
     public static string Goes(Career career) => $"Your level {career.Level} {career.School} wizard goes to a friend's world.";
 
@@ -39,19 +42,27 @@ public static class CareerWords
     public static string Trainer(string school) => Trainers[school];
     public static string TrainerLead(Career career, string school) => CareerSpells.IsOwn(career, school)
         ? "Your own school: these spells cost no points. You learn them in order, each at its level."
-        : $"Another school: each spell costs {CareerSpells.OtherSchoolPoints} spell point. You learn them in order, each at its level.";
-    public const string LibraryLead = "Four shelves of no school. Each spell costs 1 spell point, and each shelf is learned in order.";
+        : $"Another school: each spell costs {CareerSpells.OtherSchoolPoints} spell point. Spells for every school can be learned at any time, the others in order, each at its level.";
+    public const string LibraryLead = "Four shelves of no school. Each spell costs 1 spell point. Learn the ones you like, in any order and at any time.";
     public static string ShelfName(string shelf) => char.ToUpperInvariant(shelf[0]) + shelf[1..];
     public static string Points(int points) => points == 1 ? "1 spell point" : $"{points} spell points";
+
+    private static readonly IReadOnlyList<string> SecretTrainers = new[] { "Grandfather Toadstool", "Old Steam", "The Penny Diver" }, SecretSellers = new[] { "Pokey the Peddler", "The Night Shift", "Baron Pinch" };
+    /// <summary>The name of a secret trainer or seller.</summary>
+    public static string Secret(WalkSpot who) => (who.Kind == SpotKind.SecretTrainer ? SecretTrainers : SecretSellers)[who.Number - 1];
+    public const string SecretTrainerLead = "\"You found me. So I show you what no school teaches: other ways to cast spells you know already.\" Each costs 1 spell point.";
+    public const string SecretSellerLead = "\"Not so loud. The bazaar does not have these.\" Four rare cards, other ones after every trip.";
+    public const string NoSecretLessons = "\"You know no spell yet that I could show you another way. Learn more from your trainers and come back.\"";
 
     /// <summary>What stands on a card of a trainer.</summary>
     public static string OnCard(Career career, ContentPack pack, string school, Spell spell)
     {
         if (CareerSpells.IsTrained(career, spell.Id)) return "Learned";
-        var next = CareerSpells.Next(career, pack, school)!;
+        var lesson = CareerSpells.LessonOf(career, pack, spell)!;
+        if (lesson.WhyNot is null) return lesson.Points == 0 ? "Learn" : $"Learn: {lesson.Points} point";
+        if (CareerSpells.AnyTime(career, pack, spell)) return "1 point needed";
         if (spell.Level > career.Level) return $"From level {spell.Level}";
-        if (next.Spell.Id != spell.Id) return $"{next.Spell.Name} first";
-        return next.Points == 0 ? "Learn" : $"Learn: {next.Points} point";
+        return CareerSpells.Next(career, pack, school) is { } next && next.Spell.Id != spell.Id ? $"{next.Spell.Name} first" : "1 point needed";
     }
 
     public static string KindOf(CareerPlace place) => place.Kind switch
@@ -68,12 +79,13 @@ public static class CareerWords
         if (CareerRules.WhyNotEnter(world, place) is { } why) return why;
         var state = world.StateOf(place);
         if (at.Kind == PlaceKind.Arc) return $"Level {CareerLevels.BossLevel(at.Stretch)}. {(state.Cleared ? "Cleared." : $"Three rooms and a boss. Clearing it brings you to level {CareerLevels.EndLevel(at.Stretch)} and gives you one more bottle.")}";
-        string levels = state.Level == 0 ? "Its level is set when you first go there." : $"Level {state.Level} to {CareerLevels.EnemyLevel(state.Level, at.Stretch, CareerLevels.Limit(world), CareerLevels.Fights - 1)}.";
+        int from = Math.Max(state.Level, at.Level), to = CareerLevels.EnemyLevel(from, at.Stretch, CareerLevels.Limit(world), CareerLevels.Fights - 1);
+        string levels = to > from ? $"Level {from} to {to}." : $"Level {from}.";
         return state.Cleared ? levels + " Cleared." : levels;
     }
 
     /// <summary>What the thing near the wizard offers, for the line at the bottom. null = nothing to say.</summary>
-    public static string? Offer(Career world, Career mine, WalkSpot spot, FightSeatInfo? lead, CareerNumbers numbers)
+    public static string? Offer(Career world, Career mine, WalkSpot spot, FightSeatInfo? lead, CareerNumbers numbers, Func<int, string?>? who = null)
     {
         string place = world.At;
         int stretch = CareerMap.For(place).Stretch;
@@ -89,10 +101,12 @@ public static class CareerWords
             {
                 if (world.StateOf(place).Rooms >= CareerLevels.DungeonRooms) return "The dungeon is cleared";
                 var (kind, number) = CareerWalk.FightOf(world, spot)!.Value;
-                return CareerRules.WhyNotFight(world, mine.Level, place, kind, number) ?? $"Room {number + 1} of {CareerLevels.DungeonRooms}: {RunWords.DungeonFightNames[number].ToLowerInvariant()}, level {CareerDuels.LevelOf(world, place, kind, number)}";
+                return CareerRules.WhyNotFight(world, mine.Level, place, kind, number, who) ?? $"Room {number + 1} of {CareerLevels.DungeonRooms}: {RunWords.DungeonFightNames[number].ToLowerInvariant()}, level {CareerDuels.LevelOf(world, place, kind, number)}";
             }
             case SpotKind.Boss:
                 return CareerRules.WhyNotFight(world, mine.Level, place, CareerFightKind.Boss, 0) ?? $"Fight the boss, level {CareerDuels.LevelOf(world, place, CareerFightKind.Boss, 0)}";
+            case SpotKind.Exit or SpotKind.Board when CareerWalk.Deep: return "Through the world door to another world";
+            case SpotKind.SecretTrainer or SpotKind.SecretSeller: return $"Talk to {Secret(spot)}";
             case SpotKind.Exit: return "Back to Inkwell Square";
             case SpotKind.Hidden: return mine.Found.Contains(stretch) ? $"Talk to {Hidden[stretch - 1]}" : "Somebody is hiding here";
             case SpotKind.Board: return "Look at the map of the islands";

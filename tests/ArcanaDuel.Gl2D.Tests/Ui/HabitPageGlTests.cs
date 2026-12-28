@@ -41,7 +41,7 @@ public sealed class HabitPageGlTests : IDisposable
 
     private static void Click(UiHost host, Element e)
     {
-        var p = new Point(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        var p = Seen.Middle(e);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)p.X, (int)p.Y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)p.X, (int)p.Y, Button: MouseButton.Left));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: MouseButton.Left));
@@ -55,7 +55,7 @@ public sealed class HabitPageGlTests : IDisposable
         var page = new StatsPage(Fresh(), SampleContent.StarterPack.Spells, store);
         var host = Host(page);
 
-        Assert.Contains(Walk(page).OfType<TextBlock>(), t => t.Text == HabitWords.Heading);
+        Assert.Contains(Seen.Words(page), t => t == HabitWords.Heading);
         var forget = Assert.IsType<ActionButton>(page.ForgetButton);
         Assert.Contains(forget, Walk(page));
         Assert.Equal(new[]
@@ -86,6 +86,6 @@ public sealed class HabitPageGlTests : IDisposable
         Host(without);
         Assert.Null(without.ForgetButton);
         Assert.Empty(without.HabitLines);
-        Assert.DoesNotContain(Walk(without).OfType<TextBlock>(), t => t.Text == HabitWords.Heading);
+        Assert.DoesNotContain(Seen.Words(without), t => t == HabitWords.Heading);
     }
 }

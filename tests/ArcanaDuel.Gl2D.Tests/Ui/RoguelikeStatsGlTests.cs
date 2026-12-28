@@ -39,13 +39,34 @@ public sealed class RoguelikeStatsGlTests
 
     private static string Sorted(string line) => string.Join(" ", line.Split(' ').Order(StringComparer.Ordinal));
 
+    /// <summary>All words of the stats; in the new look those of its second leaf, which has every number (a player without duels has one leaf).</summary>
+    private static List<string> EveryNumber(StatsPage page)
+    {
+        if (Seen.New && Seen.Part(page, "StatsAll") is { } all)
+        {
+            all.Tap();
+            var host = new UiHost(Fonts) { Root = page };
+            Draw2DSurface.RenderRgba(1280, 720, c => { host.Layout(1280, 720); host.Render(c); });
+        }
+        return Seen.Words(page).ToList();
+    }
+
     /// <summary>The lines under the "Roguelike" heading, each as its words in alphabetical order (a line's name and its number sit on both sides of it).</summary>
     private static string[] Panel(StatsPage page)
     {
+        if (Seen.New)
+        {
+            // The words of the panel are drawn one after the other: the heading, then each line's name and its number.
+            var said = EveryNumber(page).Where(w => w.Length > 0).SkipWhile(w => w != "Roguelike").Skip(1).ToArray();
+            Assert.True(said.Length > 0, "nothing is said after Roguelike");
+            if (said[0] == "No runs yet.") return new[] { Sorted(said[0]) };
+            string[] names = { "Runs finished", "Runs cleared", "Best floor", "Best level", "Fire", "Ice" };
+            return Enumerable.Range(0, said.Length / 2).Select(i => (Name: said[2 * i], Number: said[2 * i + 1])).TakeWhile(l => names.Contains(l.Name)).Select(l => Sorted($"{l.Number} {l.Name}")).ToArray();
+        }
         var heading = Walk(page).OfType<TextBlock>().Single(t => t.Text == "Roguelike");
         var body = (StackPanel)heading.Parent!;
         return body.Children.Skip(1).Select(c => c is TextBlock t ? Sorted(t.Text)
-            : Sorted(string.Join(" ", Walk(c).OfType<TextBlock>().Select(x => x.Text).Where(x => x.Length > 0)))).ToArray();
+            : Sorted(string.Join(" ", Seen.Words(c).Where(x => x.Length > 0)))).ToArray();
     }
 
     [Fact]
@@ -62,10 +83,11 @@ public sealed class RoguelikeStatsGlTests
         Assert.DoesNotContain(lines, l => l.Contains("No", StringComparison.Ordinal) && l.Contains("yet.", StringComparison.Ordinal));
 
         // The other panels are still there: the Roguelike one is added after them.
-        var texts = Walk(Page(Duelist(Runs))).OfType<TextBlock>().Select(t => t.Text).ToList();
+        var texts = EveryNumber(Page(Duelist(Runs)));
+        string records = Seen.New ? "Your schools" : "Records and totals";          // there the records are on the first leaf
         Assert.Contains("Your schools", texts);
-        Assert.Contains("Records and totals", texts);
-        Assert.True(texts.IndexOf("Roguelike") > texts.IndexOf("Records and totals"));
+        Assert.Contains(records, texts);
+        Assert.True(texts.IndexOf("Roguelike") > texts.IndexOf(records));
     }
 
     [Fact]
@@ -74,17 +96,18 @@ public sealed class RoguelikeStatsGlTests
         var none = new Player("RoosterCat", DateTime.UtcNow, Array.Empty<DuelRecord>());
         var page = Page(none);
         Assert.Equal(new[] { Sorted("No runs yet.") }, Panel(page));
-        Assert.Contains(Walk(page).OfType<TextBlock>(), t => t.Text.StartsWith("No duels yet.", StringComparison.Ordinal));
+        Assert.Contains(Seen.Words(page), t => t.StartsWith("No duels yet.", StringComparison.Ordinal));
 
         var onlyRuns = Page(none with { Runs = Runs });
         Assert.Equal(6, Panel(onlyRuns).Length);                                                        // four number lines and two schools
-        Assert.Contains(Walk(onlyRuns).OfType<TextBlock>(), t => t.Text.StartsWith("No duels yet.", StringComparison.Ordinal));      // runs made no duel
+        Assert.Contains(Seen.Words(onlyRuns), t => t.StartsWith("No duels yet.", StringComparison.Ordinal));      // runs made no duel
         Assert.Equal(0, (none with { Runs = Runs }).Stats.All.Duels);
     }
 
     [Fact]
     public void The_panel_words_grow_only_by_the_text_scale_of_the_page_parts()
     {
+        using var look = Seen.OldLook();          // the sizes of its page parts
         var page = Page(Duelist());
         var words = Walk(page).OfType<TextBlock>().Single(t => t.Text == "No runs yet.");
         Assert.Equal(15 * PageParts.TextScale, words.FontSize, 6);

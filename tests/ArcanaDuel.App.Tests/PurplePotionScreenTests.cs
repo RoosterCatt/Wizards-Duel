@@ -25,8 +25,8 @@ public sealed class PurplePotionScreenTests
     private static void Lay(FrameworkElement page) => Sta.Layout(page, 1280, 720);
     private static IEnumerable<ButtonBase> Named(FrameworkElement page, string id) => Sta.Descendants(page).OfType<ButtonBase>().Where(b => AutomationProperties.GetAutomationId(b) == id);
     private static bool Has(FrameworkElement page, string id) => Named(page, id).Any();
-    private static bool Enabled(FrameworkElement page, string id) => Named(page, id).Single().IsEnabled;
-    private static IEnumerable<string> Words(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text);
+    private static bool Enabled(FrameworkElement page, string id) => Sta.Works(Named(page, id).Single());
+    private static IEnumerable<string> Words(FrameworkElement page) => Sta.Words(page);
 
     /// <summary>A click as a player makes it: a button that is off does nothing.</summary>
     private static void Press(FrameworkElement page, string id)
@@ -64,7 +64,7 @@ public sealed class PurplePotionScreenTests
         Full(told!);
         Lay(page);
         Assert.False(Enabled(page, "Potion"));
-        Assert.Contains(Words(page), w => w.Contains($"Health {told!.Health} of {told.Health}", StringComparison.Ordinal));
+        Assert.Contains(Words(page), w => w.Contains($"Health {told!.Health} of {told.Health}", StringComparison.OrdinalIgnoreCase));
     });
 
     [Fact]

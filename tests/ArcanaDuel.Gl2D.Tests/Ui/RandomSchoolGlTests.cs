@@ -1,4 +1,5 @@
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Gl2D.Ui;
@@ -58,7 +59,7 @@ public sealed class RandomSchoolGlTests : IDisposable
         return found;
     }
 
-    private static string[] Texts(Element root) => All<TextBlock>(root).Select(t => t.Text).ToArray();
+    private static string[] Texts(Element root) => Seen.Words(root).ToArray();
 
     /// <summary>A router with Tester signed in, on the title, the speed Instant, and every run's seed from <paramref name="seed"/>.</summary>
     private AppRouter Router(string computer, Func<int> seed)
@@ -110,15 +111,16 @@ public sealed class RandomSchoolGlTests : IDisposable
     {
         var page = new RunStartPage(0, null);
         var host = Mount(page);
-        Assert.Equal("Random", page.RandomTile.Name);                              // a plain "Random" label, not a school
+        if (!NewLook.On) Assert.Equal("Random", ((SchoolTile)page.RandomTile).Name);                              // a plain "Random" label, not a school
         Assert.Contains("Random", Texts(page));
-        var tiles = All<SchoolTile>(page);
-        Assert.Equal(8, tiles.Count);                                              // the seven and Random, in one row
-        Assert.Same(page.RandomTile, tiles[^1]);                                   // Random last, right after the seven
+        var row = page.SchoolTiles.Select(t => t.Tile).Append(page.RandomTile).Select(HoverTip.OnScreen).ToArray();
+        Assert.All(row, r => Assert.Equal(row[0].Y, r.Y, 3));                      // the seven and Random, in one row
+        Assert.Equal(row.OrderBy(r => r.X), row);                                  // Random last, right after the seven
+        Assert.Equal(8, row.Distinct().Count());
         // CONTROL: the seven schools are still there, in order, and Random is not one of them.
         Assert.Equal(7, page.SchoolTiles.Count);
         Assert.Equal(Palette.SchoolOrder, page.SchoolTiles.Select(t => t.School).ToArray());
-        Assert.Equal(Palette.SchoolOrder.Select(Name), page.SchoolTiles.Select(t => t.Tile.Name));
+        Assert.All(Palette.SchoolOrder, s => Assert.Contains(Name(s), Texts(page)));
         Assert.DoesNotContain(page.SchoolTiles, t => ReferenceEquals(t.Tile, page.RandomTile));
         Assert.False(Palette.IsMainSchool(RunStartPage.RandomChoice));             // the sentinel is not a school: the router has to resolve it
         _ = host;
@@ -129,29 +131,22 @@ public sealed class RandomSchoolGlTests : IDisposable
     {
         var page = new RunStartPage(0, "ice");
         var host = Mount(page);
-        int Lit() => page.SchoolTiles.Count(t => t.Tile.On) + (page.RandomTile.On ? 1 : 0);
-        Assert.True(page.SchoolTiles.Single(t => t.School == "ice").Tile.On);
-        Assert.False(page.RandomTile.On);                                          // CONTROL: Random is not lit until it is picked
-        Assert.Equal(1, Lit());
+        Assert.Equal(new[] { "ice" }, page.Lit);                                   // CONTROL: Random is not lit until it is picked
 
         Click(host, page.RandomTile);                                              // a real click on the tile
         Assert.Equal(RunStartPage.RandomChoice, page.School);
-        Assert.True(page.RandomTile.On);
-        Assert.DoesNotContain(page.SchoolTiles, t => t.Tile.On);                   // none of the seven stays lit
-        Assert.Equal(1, Lit());
+        Assert.Equal(new[] { RunStartPage.RandomChoice }, page.Lit);               // none of the seven stays lit
 
         foreach (string school in Palette.SchoolOrder)                             // and back to every school: exactly one lit each time
         {
             page.ChooseSchool(school);
-            Assert.False(page.RandomTile.On);
-            Assert.Equal(school, Assert.Single(page.SchoolTiles, t => t.Tile.On).School);
-            Assert.Equal(1, Lit());
+            Assert.Equal(new[] { school }, page.Lit);
         }
 
         page.ChooseSchool(RunStartPage.RandomChoice);
         page.ChooseSchool("not-a-school");                                         // CONTROL: anything else does nothing
         Assert.Equal(RunStartPage.RandomChoice, page.School);
-        Assert.Equal(1, Lit());
+        Assert.Equal(new[] { RunStartPage.RandomChoice }, page.Lit);
     }
 
     [Fact]

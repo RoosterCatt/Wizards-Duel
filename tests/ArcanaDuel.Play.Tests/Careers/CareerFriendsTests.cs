@@ -177,14 +177,14 @@ public sealed class CareerFriendsTests : IDisposable
     // ---- being in one world ----
 
     [Fact]
-    public async Task Friends_SeeEachOtherWalk_AndTheIslandGetsTheAverageLevel_KeptAfterwards()
+    public async Task Friends_SeeEachOtherWalk_AndTheIslandHasItsSetLevel()
     {
         var host = Host(Wizard("fire", 10));
         var ben = await Join(host, "Ben", Wizard("ice", 21));
         ben.Goes(Fire);
         await Until(() => host.Friend("Ben")!.At == Fire, "the host sees Ben on the island");
-        Assert.Equal(16, host.Do(() => host.Game.World.StateOf(Fire).Level));       // 15.5
-        await Until(() => ben.Do(() => ben.Game.World.StateOf(Fire).Level) == 16, "Ben has the level too");
+        Assert.Equal(1, host.Do(() => host.Game.World.StateOf(Fire).Level));        // whoever comes
+        await Until(() => ben.Do(() => ben.Game.World.StateOf(Fire).Level) == 1, "Ben has the level too");
         ben.StandAt(900);
         await Until(() => Math.Abs(host.Friend("Ben")!.X - 900) < 2, "the host sees where Ben stands");
         host.Goes(Fire);
@@ -193,18 +193,8 @@ public sealed class CareerFriendsTests : IDisposable
         ben.Goes(CareerMap.Square);
         await Until(() => host.Friend("Ben")!.At == CareerMap.Square, "Ben is back");
         host.Goes(Fire);
-        Assert.Equal((2, 16), host.Do(() => (host.Game.World.StateOf(Fire).Visit, host.Game.World.StateOf(Fire).Level)));      // it was empty: the enemies are back, the level stays
+        Assert.Equal((2, 1), host.Do(() => (host.Game.World.StateOf(Fire).Visit, host.Game.World.StateOf(Fire).Level)));      // it was empty: the enemies are back, the level stays
         Assert.Equal(0, ben.Do(() => ben.Game.Mine.StateOf(Fire).Level));           // at home nobody has been there
-    }
-
-    [Fact]
-    public async Task TheHostsLevel_CanBeChosenInstead()
-    {
-        var host = Host(Wizard("fire", 10));
-        host.Do(() => ((HostCareer)host.Game).Choice = PartyLevel.Host);
-        var ben = await Join(host, "Ben", Wizard("ice", 40));
-        ben.Goes(Fire);
-        await Until(() => host.Do(() => host.Game.World.StateOf(Fire).Level) == 10, "the island has the host's level");
     }
 
     [Fact]

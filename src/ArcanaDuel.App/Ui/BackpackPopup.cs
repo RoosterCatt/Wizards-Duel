@@ -68,6 +68,13 @@ internal sealed class BackpackPopup : Grid
     /// <summary>The board that leaves, where <see cref="Online"/> is said.</summary>
     public string LeaveWords { get; init; } = "Leave the run";
     /// <summary>A run with others: what the Save tab says; it has one button, to leave.</summary>
+    /// <summary>Career mode: the settings have the ways out of the game (user, 2026-12-25).</summary>
+    public (Action ToMenu, Action Quit)? WaysOut { get => _waysOut; init { _waysOut = value; if (_tab == Tab.Settings) Show(_tab); } }
+    private readonly (Action ToMenu, Action Quit)? _waysOut;
+    /// <summary>Career mode: opens its map; the backpack then has a board for it.</summary>
+    public Action? Map { get => _map; init { _map = value; _mapBoard.Visibility = Visibility.Visible; if (NewLook.On) Show(_tab); } }
+    private readonly Action? _map;
+    private readonly ActionButton _mapBoard;
     public string? Online { get => _online; init { _online = value; if (_tab is Tab.Save or Tab.Settings) Show(_tab); } }
     private readonly string? _online;
 
@@ -94,6 +101,9 @@ internal sealed class BackpackPopup : Grid
         var close = PageParts.Button("Close", "BackpackClose", () => Closed?.Invoke());
         close.Margin = new Thickness(14, 0, 0, 0);
         tabs.Children.Add(close);
+        _mapBoard = PageParts.Button("Map", "BackpackMap", () => Map?.Invoke());
+        (_mapBoard.Margin, _mapBoard.Visibility) = (new Thickness(8, 0, 0, 0), Visibility.Collapsed);
+        tabs.Children.Add(_mapBoard);
         foreach (var top in new UIElement[] { PageParts.Text("Backpack", 26, Palette.Paper, 8, bold: true), tabs })
         {
             DockPanel.SetDock(top, Dock.Top);
@@ -134,6 +144,7 @@ internal sealed class BackpackPopup : Grid
         void Pick(string id) { Select(id); }
         var bag = new Bag(_run, _pack, (int)_tab, t => { _laidAt = 0; Show((Tab)t); }, () => Closed?.Invoke())
         {
+            Map = Map,
             Note = _gearNoteText, Selected = _selected is { } s && _run.GearBag.Contains(s) ? _pack.GearById(s) : null, Select = Pick, Wear = Equip, TakeOff = TakeOff, Sell = Sell, At = _laidAt, Moved = at => _laidAt = at,
             Numbers = _statsSummary.Concat(StatsExtras).ToArray(), Schools = _tab == Tab.Stats ? RunStats.For(_run, _pack).Schools.Select(s => s.School).Zip(_statsTable).ToArray() : [],
             EditDeck = () => DeckEditWanted?.Invoke(), ClearDeck = ClearDeck,
@@ -142,7 +153,7 @@ internal sealed class BackpackPopup : Grid
             AddWon = _addWon, ChooseAddWon = on => { _addWon = on; AddWonChosen?.Invoke(on); Show(Tab.Settings); },
             Equip = _equipGear, ChooseEquip = on => { _equipGear = on; EquipGearChosen?.Invoke(on); Show(Tab.Settings); },
             KeepCopy = _keepCopy, ChooseKeepCopy = _party is not null ? null : on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); Show(Tab.Settings); },
-            Online = Online, LeaveWords = LeaveWords, Leave = () => QuitWanted?.Invoke(), SaveNote = _saveNote.Text,
+            Online = Online, LeaveWords = LeaveWords, WaysOut = WaysOut, Leave = () => QuitWanted?.Invoke(), SaveNote = _saveNote.Text,
             Save = () => { _saveNote.Text = (Save?.Invoke() == true ? "Saved." : "The run could not be saved."); Show(Tab.Save); }, SaveQuit = () => { SaveAndQuit(); if (_saveNote.Text.Length > 0) Show(Tab.Save); }, EndRun = EndRun,
         };
         Children.Clear();
@@ -152,6 +163,7 @@ internal sealed class BackpackPopup : Grid
 
     internal void Show(Tab tab)
     {
+        if (tab == Tab.Deck && _map is not null) { DeckEditWanted?.Invoke(); return; }      // career mode has one page for the deck, the same as with P (user, 2026-12-27)
         _tab = tab;
         if (NewLook.On) { Lay(); return; }
         // The gear tab is wide (the figure, the worn pieces and the bag side by side); the others are a narrow board.
@@ -481,7 +493,7 @@ internal sealed class BackpackPopup : Grid
         var stack = new StackPanel();
         string deck = _run.Deck is { } d ? $"{d.Name} ({DeckRules.Count(d, false)} cards, {DeckRules.Count(d, true)} treasure)" : "a ready-made deck of your school, dealt for each fight";
         stack.Children.Add(RunParts.Words($"Your deck: {deck}.", 19, Palette.Paper, 6));
-        stack.Children.Add(RunParts.Words($"Your collection: {_run.Collection.Values.Sum()} cards. You build the deck from them, at level {_run.Level}.", 16, PageParts.Quiet, 12));
+        stack.Children.Add(RunParts.Words($"Your collection: {Runs.CardsOwned(_run)} cards. You build the deck from them, at level {_run.Level}.", 16, PageParts.Quiet, 12));
         var edit = PageParts.Button("Edit deck", "BackpackEditDeck", () => DeckEditWanted?.Invoke(), primary: true);
         var clear = PageParts.Button("Clear", "BackpackClearDeck", ClearDeck);
         clear.Margin = new Thickness(14, 0, 0, 0);
@@ -551,6 +563,19 @@ internal sealed class BackpackPopup : Grid
             equipGear.Children.Add(pick);
         }
         stack.Children.Add(equipGear);
+        if (WaysOut is { } ways)
+        {
+            stack.Children.Add(PageParts.Text("Leave the game", 17, Sketch.Letters, bottom: 4, bold: true));
+            stack.Children.Add(RunParts.Words("Your career is saved as you go. It goes on where you leave it.", 15, PageParts.Quiet, 6));
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var board in new[] { PageParts.Button("Keep playing", "BackpackKeepPlaying", () => Closed?.Invoke()), PageParts.Button("Quit to main menu", "BackpackQuitMenu", ways.ToMenu), PageParts.Button("Quit game", "BackpackQuitGame", ways.Quit) })
+            {
+                board.Margin = new Thickness(0, 0, 14, 0);
+                row.Children.Add(board);
+            }
+            stack.Children.Add(row);
+            return stack;
+        }
         if (_party is not null) return stack;          // the host's game keeps the one save of a party: no copies of it
         stack.Children.Add(PageParts.Text("Keep a copy of the run save at every reward pick", 17, Sketch.Letters, bottom: 4, bold: true));
         stack.Children.Add(RunParts.Words($"On: each time you pick a reward, the game also writes a copy of your run, named with the time, in the folder {(Online is null ? "run-copies beside your saved run" : "online-runs\\run-copies")} (the newest 20 are kept). It is only for looking at a pick that went missing. Off: nothing extra is written.", 15, PageParts.Quiet, 6));

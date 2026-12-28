@@ -47,6 +47,7 @@ public sealed class BazaarSellDeckAndWornGlTests
         void Walk(Element x)
         {
             if (x is TextBlock t) found.Add(t.Text);
+            if (x is PaperView.Back paper) found.AddRange(paper.Words);
             foreach (var c in x.VisualChildren) Walk(c);
         }
         Walk(e);
@@ -145,7 +146,7 @@ public sealed class BazaarSellDeckAndWornGlTests
         {
             var sell = page.Button($"BazaarSellWorn_{piece.Id}")!;
             Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", sell.Text);
-            var line = sell.Parent!;                                                           // the row holds the hover
+            var line = Seen.Line(page, $"SellPiece_{piece.Id}", sell);                                                           // the row holds the hover
             var tip = Assert.IsType<HoverTip>(line.ToolTip);
             tip.OwnerHost = host;
             tip.Measure(new Size(1280, 720));

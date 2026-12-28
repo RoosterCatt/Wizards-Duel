@@ -25,7 +25,7 @@ public class GlSoundsTests
     }
 
     [Fact]
-    public void Volumes_stay_between_0_and_1_and_the_levels_match_the_WPF_sound_button()
+    public void Volumes_stay_between_0_and_1()
     {
         double volume = GlSounds.Volume, music = GlSounds.MusicVolume;
         try
@@ -36,16 +36,10 @@ public class GlSoundsTests
             Assert.Equal(0, GlSounds.MusicVolume);
         }
         finally { (GlSounds.Volume, GlSounds.MusicVolume) = (volume, music); }
-
-        Assert.Equal(new[] { "off", "quiet", "medium", "loud" }, GlSounds.Levels.Select(l => l.Name));
-        Assert.Equal(new[] { 0.0, 0.25, 0.5, 0.8 }, GlSounds.Levels.Select(l => l.Volume));
-        Assert.Equal(0, GlSounds.LevelOf(0.05));
-        Assert.Equal(2, GlSounds.LevelOf(0.5));
-        Assert.Equal(3, GlSounds.LevelOf(1));
     }
 
     [Fact]
-    public void Choosing_a_level_sets_the_volume_tells_the_settings_and_clicks()
+    public void A_slider_is_heard_at_once_and_kept_when_the_mouse_lets_go()
     {
         double volume = GlSounds.Volume, music = GlSounds.MusicVolume;
         var chosen = new List<double>();
@@ -55,8 +49,11 @@ public class GlSoundsTests
         GlSounds.Heard = c => heard.Add(c.Id.What);
         try
         {
-            GlSounds.Choose(1);
-            GlSounds.Choose(3, music: true);
+            GlSounds.Set(.6, music: false, keep: false);
+            Assert.Equal(0.6, GlSounds.Volume);
+            Assert.Empty(chosen);
+            GlSounds.Set(.25, music: false, keep: true);
+            GlSounds.Set(.8, music: true, keep: true);
             Assert.Equal(0.25, GlSounds.Volume);
             Assert.Equal(0.8, GlSounds.MusicVolume);
         }
@@ -66,6 +63,17 @@ public class GlSoundsTests
             (GlSounds.Volume, GlSounds.MusicVolume) = (volume, music);
         }
         Assert.Equal(new[] { 0.25, 100.8 }, chosen);
-        Assert.Equal(new[] { Sfx.Click, Sfx.Click }, heard);
+        Assert.Equal(new[] { Sfx.Click }, heard);
+    }
+
+    [Fact]
+    public void The_sounds_and_songs_of_walking_are_built_into_the_program_and_can_be_read()
+    {
+        var program = typeof(GlSounds).Assembly;
+        var book = WalkBook.In(program);
+        Assert.Empty(book.Get("loop fountain"));                         // asked for the first time: it is read beside the game, nobody waits
+        Assert.True(SpinWait.SpinUntil(() => book.Get("loop fountain").Count == 1 && book.Get("step snow").Count >= 6, 20_000));
+        Assert.Equal(4, Jukebox.Songs(program).Count(s => s.StartsWith("Walk/", StringComparison.Ordinal)));
+        Assert.Null(GlSounds.Walk);                                      // tests are silent
     }
 }

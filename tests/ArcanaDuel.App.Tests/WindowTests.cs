@@ -147,9 +147,9 @@ public sealed class WindowTests : IDisposable
             Assert.Contains("No spaces", Page<SignInPage>(window).Problem);
             SignIn(window, "RoosterCat");
             var start = Page<StartScreen>(window);
-            Assert.Contains(Sta.Descendants(start).OfType<TextBlock>(), t => t.Text == "RoosterCat");
+            Assert.Contains(Sta.Words(start), t => t == "RoosterCat");
             // Change player is on the main screen now (0.8.4.1, item 2), not on the duel screen.
-            Assert.DoesNotContain(Sta.Descendants(start).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b) == "ChangePlayer");
+            Assert.DoesNotContain(Sta.Descendants(start).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b) == "ChangePlayer");
             window.SaveAndClose();
 
             window = Open();
@@ -169,9 +169,11 @@ public sealed class WindowTests : IDisposable
             SignIn(window, "Ben");
             Page<TitleScreen>(window);
             Press(window, "ChangePlayer");
-            var known = Sta.Descendants(Page<SignInPage>(window)).OfType<SignInPage.PlayerRow>().ToArray();
+            var signIn = Page<SignInPage>(window);
+            var known = ArcanaDuel.Art.NewLook.On ? Sta.Ids(signIn, "Player_").Select(i => (Name: i["Player_".Length..], Row: Sta.Part(signIn, i)!)).ToArray()
+                : Sta.Descendants(signIn).OfType<SignInPage.PlayerRow>().Select(k => (Name: AutomationProperties.GetName(k), Row: (FrameworkElement)k)).ToArray();
             Assert.Equal(2, known.Length);
-            Tap(known.Single(k => AutomationProperties.GetName(k) == "RoosterCat"));
+            Tap(known.Single(k => k.Name == "RoosterCat").Row);
             Assert.Equal("RoosterCat", window.Player!.Name);
             Page<TitleScreen>(window);
             PlayToStart(window);
@@ -215,7 +217,7 @@ public sealed class WindowTests : IDisposable
             SignIn(window, "RoosterCat");
             Press(window, "AllCards");
             Assert.True(Page<CardPage>(window).Browser.Total > 100);
-            Sta.Descendants((DependencyObject)window.Content).OfType<ActionButton>().First(b => (string)b.Content == "Back").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Sta.Descendants((DependencyObject)window.Content).OfType<ActionButton>().First(b => Sta.Said(b) == "Back").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Press(window, "Stats");
             Page<StatsPage>(window);
             Press(window, "Back");
@@ -224,7 +226,7 @@ public sealed class WindowTests : IDisposable
             Page<TitleScreen>(window);                                  // it came from the main screen
             PlayToStart(window);
             Press(window, "SandboxOptions");
-            Assert.Contains(Sta.Descendants(Page<RulesPage>(window)).OfType<TextBlock>(), t => t.Text == "Sandbox Options");
+            Assert.Contains(Sta.Words(Page<RulesPage>(window)), t => t.Equals("Sandbox Options", StringComparison.OrdinalIgnoreCase));
             Press(window, "Back");
             Page<StartScreen>(window);
             Press(window, "Menu");
@@ -310,10 +312,10 @@ public sealed class WindowTests : IDisposable
         {
             var window = Open(title: true);
             var title = Page<TitleScreen>(window);
-            Assert.DoesNotContain(Sta.Descendants(title).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b) == "TitleSandboxOptions");     // Sandbox Options left the title (0.8.4.1, item 3)
+            Assert.DoesNotContain(Sta.Descendants(title).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b) == "TitleSandboxOptions");     // Sandbox Options left the title (0.8.4.1, item 3)
             Press(window, "TitleSchools");
             var schools = Page<SchoolsPage>(window);
-            Assert.Contains(Sta.Descendants(schools).OfType<TextBlock>(), t => t.Text == "Storm");
+            Assert.Contains(Sta.Words(schools), t => t == "Storm");
             Press(window, "Back");
             Press(window, "TitlePlay");
             SignIn(window, "RoosterCat");
@@ -373,7 +375,7 @@ public sealed class WindowTests : IDisposable
             TapOn(window, "ComputerMedium");
             ClickWizard(window, new Seat(0, 0));            // your own wizard is not a computer
             Assert.Equal(new Seat(1, 1), start.ChosenComputer);
-            Assert.True(Sta.Descendants(start).OfType<StartScreen.SchoolTile>().Single(t => AutomationProperties.GetAutomationId(t) == "TheirStorm").On);
+            Assert.True(Sta.On(Sta.Part(start, "TheirStorm")));
 
             Assert.Equal("death", start.Choices().OpponentSchool);
             Assert.Equal(2, start.Choices().Computers!.Count);
@@ -391,16 +393,28 @@ public sealed class WindowTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            if (Sta.Part(page, $"Seat{seat.Team}{seat.Position}") is { } place) Sta.Tap(place);          // your own wizard has no place to click
+            else Assert.Equal(new Seat(0, 0), seat);
+            return;
+        }
         var circle = Sta.Descendants(page).OfType<CircleView>().Single();
         var figure = circle.FigureOf(seat);
         figure.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
     }
 
-    private static string Words(MainWindow window, string id) =>
-        Sta.Descendants((FrameworkElement)window.Content).OfType<TextBlock>().Single(t => AutomationProperties.GetAutomationId(t) == id).Text;
+    private static string Words(MainWindow window, string id)
+    {
+        ((FrameworkElement)window.Content).UpdateLayout();
+        return Sta.Said(Sta.Descendants((FrameworkElement)window.Content).OfType<FrameworkElement>().Single(t => AutomationProperties.GetAutomationId(t) == id));
+    }
 
-    private static string? ButtonWords(MainWindow window, string id) =>
-        Sta.Descendants((FrameworkElement)window.Content).OfType<ContentControl>().Single(t => AutomationProperties.GetAutomationId(t) == id).Content?.ToString();
+    private static string? ButtonWords(MainWindow window, string id)
+    {
+        ((FrameworkElement)window.Content).UpdateLayout();
+        return Sta.Said(Sta.Descendants((FrameworkElement)window.Content).OfType<FrameworkElement>().Single(t => AutomationProperties.GetAutomationId(t) == id));
+    }
 
     /// <summary>Clicks cards of the pool in a draft's deck editor, one copy each, round after round, until what is in the deck can be played.</summary>
     private static void FillUntilPlayable(DeckEditor editor, DraftWork work, Lobby lobby)
@@ -419,7 +433,13 @@ public sealed class WindowTests : IDisposable
 
     private static Deck PickReadyMade(MainWindow window, int which)
     {
-        var rows = Sta.Descendants(Page<DeckPage>(window)).OfType<DeckPage.DeckRow>().ToArray();
+        var page = Page<DeckPage>(window);
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            Tap(Sta.Part(page, Sta.Ids(page, "Deck_")[which])!);
+            return page.Picked;
+        }
+        var rows = Sta.Descendants(page).OfType<DeckPage.DeckRow>().ToArray();
         Tap(rows[which]);
         return rows[which].Deck;
     }
@@ -427,7 +447,8 @@ public sealed class WindowTests : IDisposable
     private static string DeckShown(MainWindow window)
     {
         Sta.Layout((FrameworkElement)window.Content, 1280, 720);
-        return Sta.Descendants((FrameworkElement)window.Content).OfType<StartScreen.DeckButton>().Single(b => AutomationProperties.GetAutomationId(b) == "Decks").Shown;
+        var button = Sta.Part((FrameworkElement)window.Content, "Decks");
+        return button is StartScreen.DeckButton old ? old.Shown : Sta.Said(button);
     }
 
     [Fact]
@@ -525,7 +546,7 @@ public sealed class WindowTests : IDisposable
             Assert.True(Sta.Pump(() => window.Content is EndScreen, TimeSpan.FromSeconds(60)), "the duel ends");
             var duel = Assert.Single(window.Player!.Duels);
             Assert.True(duel.Casts + duel.Fizzles > 0 && duel.Rounds > 0);      // in one duel of a hundred nothing of it lands
-            Assert.Contains(Sta.Descendants(Page<EndScreen>(window)).OfType<TextBlock>(), t => t.Text.StartsWith("RoosterCat: "));
+            Assert.Contains(Sta.Words(Page<EndScreen>(window)), t => t.StartsWith("RoosterCat: "));
 
             Press(window, "PlayAgain");
             Assert.True(Sta.Pump(() => window.Session?.View.Round >= 2 || window.Content is EndScreen, TimeSpan.FromSeconds(30)));
@@ -770,7 +791,7 @@ public sealed class WindowTests : IDisposable
             Assert.True(Sta.Pump(() => guest.Lobby!.State.Level == level && level != 50, TimeSpan.FromSeconds(10)), $"{level}");
             Sta.Pump(() => false, ScreenFollows);
             var page = Page<LobbyScreen>(guest);
-            Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), b => b.Text.Contains($"evel {level}"));
+            Assert.Contains(Sta.Words(page), b => b.Contains($"evel {level}"));
             Assert.DoesNotContain(Sta.Descendants(page).OfType<StartScreen.LevelPick>(), p => p.IsVisible);
             guest.SaveAndClose();
             host.SaveAndClose();
@@ -857,13 +878,13 @@ public sealed class WindowTests : IDisposable
             var pack = ArcanaDuel.Content.SampleContent.StarterPack;
             foreach (var spell in page.Work.Pool.Keys.Select(pack.Spell).Where(s => s.SchoolId is "death" or "balance"))
                 for (int i = 0; i < 3; i++) editor.Click(spell);
-            Assert.StartsWith("Your wizard: Fire.", Sta.Descendants(editor).OfType<TextBlock>().First(t => t.Text.StartsWith("Your wizard", StringComparison.Ordinal)).Text);
+            Assert.StartsWith("Your wizard: Fire.", Sta.Words(editor).First(t => t.StartsWith("Your wizard", StringComparison.Ordinal)));
             int cards = DeckRules.Count(editor.Deck, false);
 
             TapOn(window, "WizardSchooldeath");
             Assert.Equal("death", editor.Deck.School);
             Assert.Equal(cards, DeckRules.Count(editor.Deck, false));      // no card is lost
-            Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Your wizard: Death.", StringComparison.Ordinal));
+            Assert.Contains(Sta.Words(editor), t => t.StartsWith("Your wizard: Death.", StringComparison.Ordinal));
             Press(window, "Done");
             Page<DraftPage>(window);
             TapOn(window, "DraftSchoolbalance");               // on the packs page too, the cards stay
@@ -907,9 +928,9 @@ public sealed class WindowTests : IDisposable
 
             var page = Page<TournamentScreen>(window);
             // Before anyone opens, the button readies you up (item 7); it is disabled until you have picked every pack.
-            var ready = Sta.Descendants(page).OfType<ActionButton>().Single(b => AutomationProperties.GetAutomationId(b) == "DraftReady");
+            var ready = Sta.Descendants(page).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == "DraftReady");
             Assert.False(ready.IsEnabled);                                      // nothing picked yet
-            Assert.DoesNotContain(Sta.Descendants(page).OfType<ActionButton>(), b => AutomationProperties.GetAutomationId(b) == "OpenPacks");
+            Assert.DoesNotContain(Sta.Descendants(page).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b) == "OpenPacks");
             var ice = new PackKind(PackTheme.School, "ice", lobby.State.Level);
             TapOn(window, "TakePackSchoolice");
             TapOn(window, "TakePackSchoolice");
@@ -1046,7 +1067,7 @@ public sealed class WindowTests : IDisposable
             Assert.True(standing.IsOver);
             Sta.Pump(() => false, ScreenFollows);
             Page<TournamentScreen>(window);
-            Assert.Contains(Sta.Descendants((DependencyObject)window.Content).OfType<TextBlock>(), t => t.Text.Contains("the tournament!"));
+            Assert.Contains(Sta.Words((DependencyObject)window.Content), t => t.Contains("the tournament!"));
             var me = standing.Find(lobby.MyId)!;
             Assert.Equal(duels, me.Won + me.Lost);
             Assert.Equal(duels, window.Player!.Duels.Count);
@@ -1230,13 +1251,13 @@ public sealed class WindowTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
-        return Sta.Descendants(page).OfType<ButtonBase>().Any(b => AutomationProperties.GetAutomationId(b) == id && b.IsEnabled);
+        return Sta.Descendants(page).OfType<FrameworkElement>().Any(b => AutomationProperties.GetAutomationId(b) == id && b.IsEnabled);
     }, TimeSpan.FromSeconds(5));
 
     private static void ClickById(FrameworkElement page, string id)
     {
         Sta.Layout(page, 1280, 720);
-        var button = Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+        var button = Sta.Descendants(page).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == id);
         Assert.True(button.IsEnabled, $"{id}: {button.ToolTip}");
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -1248,6 +1269,7 @@ public sealed class WindowTests : IDisposable
         // the top. The page now keeps its one ScrollViewer across refreshes.
         Sta.Run(() =>
         {
+            using var _ = Sta.OldLook();                 // a page of the new look is fitted to the window and does not scroll
             var window = Open();
             SignIn(window, "RoosterCat");
             ToTournament(window);

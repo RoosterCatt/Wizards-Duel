@@ -15,6 +15,8 @@ internal sealed class PaperHost : Border
     /// <summary>The boards of the page as it is now, by their ids.</summary>
     public IReadOnlyDictionary<string, ActionButton> Buttons => page?.Buttons ?? new();
     public IReadOnlyDictionary<string, Action> Clicks => page?.Clicks ?? new();
+    /// <summary>All places and cards of the page with an id, those without a click too.</summary>
+    public IReadOnlyDictionary<string, Element> Spots => page?.Spots ?? new();
     public IReadOnlyList<string> Said => page?.Said ?? new();
 
     public void Show(Action<Paper> fill)

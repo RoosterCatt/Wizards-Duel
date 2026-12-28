@@ -17,7 +17,13 @@ public sealed class DispatcherTimer : ITickable
     public TimeSpan Interval { get; set; } = TimeSpan.FromMilliseconds(16);
     public bool IsEnabled { get; private set; }
 
-    /// <summary>Raised once per elapsed <see cref="Interval"/>.</summary>
+    /// <summary>Tick in every frame, for as long as the frame took, instead of every <see cref="Interval"/>. With steps of 16 ms and frames of 16.7 something that moves stands still in one frame and goes twice as far in
+    /// another. A long frame is cut into even steps of at most 1/30 of a second.</summary>
+    public bool EveryFrame { get; init; }
+    /// <summary>How long the step is that <see cref="Tick"/> is raised for, in seconds.</summary>
+    public double Step { get; private set; }
+
+    /// <summary>Raised once per elapsed <see cref="Interval"/>, or as <see cref="EveryFrame"/> says.</summary>
     public event Action? Tick;
 
     public void Start() { IsEnabled = true; elapsed = 0; }
@@ -26,7 +32,14 @@ public sealed class DispatcherTimer : ITickable
     bool ITickable.Advance(double seconds)
     {
         if (!IsEnabled) return true; // keep it registered; it may be started again
-        double interval = Math.Max(1e-4, Interval.TotalSeconds);
+        if (EveryFrame)
+        {
+            int steps = Math.Max(1, (int)Math.Ceiling(seconds * 30 - 1e-6));
+            Step = seconds / steps;
+            for (int i = 0; i < steps && IsEnabled && seconds > 0; i++) Tick?.Invoke();
+            return true;
+        }
+        double interval = Step = Math.Max(1e-4, Interval.TotalSeconds);
         elapsed += seconds;
         int guard = 0;
         while (elapsed >= interval && IsEnabled && guard++ < 1000)

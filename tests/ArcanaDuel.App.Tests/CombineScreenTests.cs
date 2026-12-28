@@ -18,7 +18,8 @@ namespace ArcanaDuel.App.Tests;
 public sealed class CombineScreenTests
 {
     private const string A = "fire.spark", B = "fire.spark.b", C = "fire.spark.c";
-    private const string ExplainLine = "3 copies of the same card (A) combine into its B or C version.", NoCopiesLine = "You have no 3 copies yet.";
+    private static string ExplainLine => ArcanaDuel.Art.NewLook.On ? "Free. 3 copies of one card (A) become its B or C version." : "3 copies of the same card (A) combine into its B or C version.";
+    private const string NoCopiesLine = "You have no 3 copies yet.";
     private static ContentPack Pack => SampleContent.StarterPack;
 
     private static void Quiet(Action body) => Sta.Run(() =>
@@ -42,10 +43,10 @@ public sealed class CombineScreenTests
     }
 
     private static IEnumerable<string> Ids(FrameworkElement page) =>
-        Sta.Descendants(page).OfType<ButtonBase>().Select(b => AutomationProperties.GetAutomationId(b)).Where(id => id.StartsWith("Combine", StringComparison.Ordinal)).ToArray();
+        Sta.Descendants(page).OfType<FrameworkElement>().Select(b => AutomationProperties.GetAutomationId(b)).Where(id => id.StartsWith("Combine", StringComparison.Ordinal) && id != "CombineNote").ToArray();          // the note is no part to press
 
     private static void Press(FrameworkElement page, string id) =>
-        Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Sta.Descendants(page).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
     /// <summary>A bazaar with its cards on show, where the combine board is, or a campfire.</summary>
     private static RunEventPage Open(Run run, MapNode node)
@@ -80,7 +81,7 @@ public sealed class CombineScreenTests
         Assert.Contains("CombineDest_Collection", ids);                           // the usual 3-way destination
         Assert.Contains("CombineDest_MainDeck", ids);
         Assert.Contains("CombineDest_Treasure", ids);
-        Assert.Contains(Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text), t => t.StartsWith("Combine cards", StringComparison.Ordinal));
+        Assert.Contains(Sta.Words(page), t => t.StartsWith("Combine cards", StringComparison.Ordinal));
     });
 
     [Theory]
@@ -93,7 +94,7 @@ public sealed class CombineScreenTests
             var page = Open(run, At(kind));
             Sta.Layout(page, 1280, 720);
             Assert.Empty(Ids(page));                                              // no line, no destination button: nothing to combine
-            var words = Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            var words = Sta.Words(page).ToArray();
             Assert.Contains(words, t => t.StartsWith("Combine cards", StringComparison.Ordinal));   // but the board is ALWAYS there (item 8) ...
             Assert.Contains(ExplainLine, words);
             Assert.Contains(NoCopiesLine, words);                                 // ... and says why it is empty
@@ -102,7 +103,7 @@ public sealed class CombineScreenTests
         var yes = Open(Owner(A, 3), At(kind));
         Sta.Layout(yes, 1280, 720);
         Assert.NotEmpty(Ids(yes));
-        var yesWords = Sta.Descendants(yes).OfType<TextBlock>().Select(t => t.Text).ToArray();
+        var yesWords = Sta.Words(yes).ToArray();
         Assert.Contains(ExplainLine, yesWords);
         Assert.DoesNotContain(NoCopiesLine, yesWords);
     });
@@ -117,7 +118,7 @@ public sealed class CombineScreenTests
         var letters = new List<string?>();
         foreach (var id in new[] { B, C })
         {
-            var line = (FrameworkElement)Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == $"Combine_{id}").Parent;
+            var line = Sta.Part(page, $"CombineCard_{id}") ?? (FrameworkElement)Sta.Part(page, $"Combine_{id}")!.Parent;
             var tip = Assert.IsType<ToolTip>(line.ToolTip);
             Assert.Null(tip.Content);                                             // made only when wanted ...
             var opening = (ToolTipEventArgs)typeof(ToolTipEventArgs).GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, new[] { typeof(bool) })!.Invoke(new object[] { true });
@@ -167,7 +168,7 @@ public sealed class CombineScreenTests
         Sta.Layout(page, 1280, 720);
         Assert.Empty(ends);                                                       // combining ends nothing: Rest and Strengthen are still to choose
         Assert.Empty(Ids(page));                                                  // the three A are gone, so nothing is left to combine
-        Assert.Contains(Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text), t => t.StartsWith("+") && t.Contains("health"));   // and the fire's own choices are still there
+        Assert.Contains(Sta.Words(page), t => t.StartsWith("+") && t.Contains("health"));   // and the fire's own choices are still there
         Press(page, "CampRest");
         var after = Assert.Single(ends).Run;
         Assert.Equal((0, 1), (Owned(after, A), Owned(after, B)));

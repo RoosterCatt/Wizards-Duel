@@ -165,8 +165,9 @@ public sealed class BackdropRing : Element
     public override void OnMouseDown(MouseButtonEventArgs e)
     {
         if (e.Button != MouseButton.Left) return;
+        var at = PartScale.Local(this, e.Position);         // a page of the new look draws the ring smaller than it was laid out
         for (int i = seats.Count - 1; i >= 0; i--)
-            if (figures[seats[i].Seat].RenderBounds.Contains(e.Position))
+            if (figures[seats[i].Seat].RenderBounds.Contains(at))
             {
                 SeatClicked?.Invoke(seats[i].Seat);
                 e.Handled = true;

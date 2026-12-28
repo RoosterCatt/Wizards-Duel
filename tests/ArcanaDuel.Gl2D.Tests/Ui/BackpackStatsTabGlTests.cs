@@ -60,7 +60,7 @@ public sealed class BackpackStatsTabGlTests
         return found;
     }
 
-    private static string[] Texts(Element e) => All<TextBlock>(e).Select(t => t.Text).ToArray();
+    private static string[] Texts(Element e) => Seen.Words(e).ToArray();
 
     /// <summary>The seven-cell rows of the table as drawn: the header first, then a row for each school.</summary>
     private static List<Border> TableRows(Element popup) => All<Border>(popup).Where(b => b.Child is Grid g && g.VisualChildren.Count == BackpackPopup.StatsColumns.Count).ToList();
@@ -94,6 +94,13 @@ public sealed class BackpackStatsTabGlTests
         // ... and it is DRAWN: the lead words and each row are in text blocks of the page, the header then the seven schools in order.
         var texts = Texts(popup);
         foreach (var (label, text) in popup.StatsSummary) { Assert.Contains(label, texts); Assert.Contains(text, texts); }
+        if (Seen.New)          // the names of the columns stand over the table, a row is a place of the page
+        {
+            foreach (string column in BackpackPopup.StatsColumns.Skip(1)) Assert.Contains(column, texts);
+            foreach (var s in stats.Schools) Assert.Equal(Cells(s), Seen.Said(Seen.The(popup, $"StatsRow_{s.School}")).Split('\n'));
+            Assert.True(stats.MaxHealth > 0 && stats.Level == 50, $"level {stats.Level}, health {stats.MaxHealth}");
+            return;
+        }
         var rows = TableRows(popup);
         Assert.Equal(1 + Schools.Length, rows.Count);
         Assert.Equal(BackpackPopup.StatsColumns, Texts(rows[0]));
@@ -139,7 +146,7 @@ public sealed class BackpackStatsTabGlTests
     public void Gear_ABagPieceThePackNoLongerHas_IsLeftOut()
     {
         var (popup, _) = Open(Iced() with { GearBag = new[] { Pack.Gear[0].Id, "custom.gear.gone" } }, BackpackPopup.Tab.Gear);
-        Assert.Contains("Bag (1)", Texts(popup));
+        Assert.Contains(Seen.New ? "In your bag (1)" : "Bag (1)", Texts(popup));
     }
 
     [Fact]
@@ -151,6 +158,7 @@ public sealed class BackpackStatsTabGlTests
         Assert.Equal(BackpackPopup.Tab.Stats, popup.Shown);
         Frame(host);
 
+        if (Seen.New) { Seen.EverythingHasItsRoom(popup, W, H, "the stats"); NoOtherGame(popup); return; }
         // Five tabs and Close, and the widest table row, lie inside the board (its 720 less the 26 of padding each side).
         var board = (Element)popup.Child!;
         var b = HoverTip.OnScreen(board);
@@ -161,7 +169,12 @@ public sealed class BackpackStatsTabGlTests
         foreach (var row in TableRows(popup))
             Assert.True(HoverTip.OnScreen(row).Right <= inner, $"a table row ends at {HoverTip.OnScreen(row).Right:0}, the board's inside ends at {inner:0}");
 
-        // The tab is no place for another game's name.
+        NoOtherGame(popup);
+    }
+
+    /// <summary>The tab is no place for another game's name.</summary>
+    private static void NoOtherGame(BackpackPopup popup)
+    {
         string all = string.Join("|", Texts(popup));
         Assert.Contains("Max mana", all, StringComparison.Ordinal);      // 0.8.4.4: wizards have mana
         Assert.DoesNotContain("Wizard101", all, StringComparison.OrdinalIgnoreCase);
@@ -215,6 +228,12 @@ public sealed class BackpackStatsTabGlTests
 
         var (worn, host) = On(Runs.New(7, "fire", 2, pack) with { GearWorn = new[] { Charm.Id } });
         Assert.Equal(new[] { "Stun resist 25%", "Archmastery 152", "Shadow pip rating 140", "Balance pip conversion 1000 (63%)" }, worn.StatsExtras.Select(e => $"{e.Label} {e.Text}"));
+        if (Seen.New)
+        {
+            foreach (var (label, words) in worn.StatsExtras) { Assert.Contains(label, Texts(worn)); Assert.Contains(words, Texts(worn)); }
+            Seen.EverythingHasItsRoom(worn, W, H, "the stats with one more line");
+            return;
+        }
         // Each word whole and beside the next one: a cell is a quarter of the line.
         double cell = HoverTip.OnScreen(TableRows(worn)[0]).Width / 4;
         foreach (var (label, words) in worn.StatsExtras)

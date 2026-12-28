@@ -2,7 +2,7 @@ using ArcanaDuel.Art.Look;
 
 namespace ArcanaDuel.App.Logic.Career;
 
-public enum CareerKey { Left, Right, Up, Down, Use, Back }
+public enum CareerKey { Left, Right, Up, Down, Use, Back, Map, Friends, Spells, Stats, Bag, Mark, Recall, Home }
 
 /// <summary>A page of career mode without its window: the window gives it a board to draw on, the mouse, the keys and the time. The same class runs in both versions.</summary>
 internal abstract class CareerPage
@@ -59,6 +59,19 @@ internal abstract class CareerPage
 
     public virtual void Wheel(int notches) { }
 
+    /// <summary>The mouse was moved with its right button down, in units of the page.</summary>
+    public virtual void Drag(double right, double down) { }
+
+    /// <summary>The left button went down on the place itself or on somebody in it, not on a board or a sheet, and is still down.</summary>
+    public bool OnGround => Kit.Down && (_pressed is null || _pressed.Id.StartsWith("Spot_", StringComparison.Ordinal));
+    /// <summary>What went down as a click became something else: letting go does nothing.</summary>
+    public void NoClick() => _pressed = null;
+    /// <summary>The mouse was moved with the left button down on the ground, in units of the page. True when the view turned.</summary>
+    public virtual bool Orbit(double right, double down) => false;
+    public virtual bool Orbiting { set { } }
+    /// <summary>Both buttons of the mouse are down: the wizard runs forward (user, 2026-12-27).</summary>
+    public bool BothDown { get; set; }
+
     public void Key(CareerKey key, bool down)
     {
         if (!down) { _held.Remove(key); return; }
@@ -66,7 +79,11 @@ internal abstract class CareerPage
     }
 
     /// <summary>Lets go of all keys: the window lost them, or something was laid over the page.</summary>
-    public void LetGo() => _held.Clear();
+    public void LetGo()
+    {
+        _held.Clear();
+        BothDown = false;
+    }
     protected bool Holds(CareerKey key) => _held.Contains(key);
     protected virtual void KeyPressed(CareerKey key) { }
 

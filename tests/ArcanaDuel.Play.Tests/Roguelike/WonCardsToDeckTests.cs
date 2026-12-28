@@ -108,7 +108,7 @@ public class WonCardsToDeckTests : IDisposable
         var full = run with { Deck = WithCopies(run.Deck!, card, most) };                        // CONTROL: one copy more in the deck and the same card is refused
         var refused = Runs.GainCards(full, new[] { card }, Pack, true);
         Assert.Equal(most, InDeck(refused, card));
-        Assert.Equal(1, refused.Collection[card.Id]);                                            // ...but still owned
+        Assert.Equal(most + 1, refused.Collection[card.Id]);                                     // ...but still owned, beside the deck's copies
         Assert.Equal(full.Deck, refused.Deck);
         Assert.NotNull(DeckRules.WhyNotAdd(full.Deck!, card, false, limits));                    // the editor would refuse it with the very same rule
     }
@@ -154,14 +154,13 @@ public class WonCardsToDeckTests : IDisposable
         var got = Runs.GainCards(start, pack, Pack, true);
         Assert.Equal(most, InDeck(got, card));                                                   // two of the three copies came in, the third did not
         Assert.Equal(2, InDeck(got, other));
-        Assert.Equal(5, got.Collection.Values.Sum());
-        Assert.Equal(3, got.Collection[card.Id]);                                                // all five are owned
+        Assert.Equal(most - 2 + 3, got.Collection[card.Id]);                                     // all five are owned, beside the deck's copies
         Assert.Equal(2, got.Collection[other.Id]);
-        Assert.Equal(5, got.Collection.Values.Sum());
+        Assert.Equal(Runs.CardsOwned(start) + 5, Runs.CardsOwned(got));
 
         var off = Runs.GainCards(start, pack, Pack, false);                                      // CONTROL: off, nothing goes in
         Assert.Equal(start.Deck, off.Deck);
-        Assert.Equal(5, off.Collection.Values.Sum());
+        Assert.Equal(Runs.CardsOwned(start) + 5, Runs.CardsOwned(off));
     }
 
     [Fact]
@@ -248,7 +247,7 @@ public class WonCardsToDeckTests : IDisposable
         var bought = Bazaar.Buy(full, stock, offer, Pack, addToDeck: true);
         Assert.True(bought.Ok);
         Assert.Equal(most, InDeck(bought.Run, offer.Spell));                                     // the deck is full of it
-        Assert.Equal(1 + full.Collection.GetValueOrDefault(offer.Spell.Id), bought.Run.Collection[offer.Spell.Id]);
+        Assert.Equal(most + 1, bought.Run.Collection[offer.Spell.Id]);                             // the deck's copies and the bought one
 
         var poor = Bazaar.Buy(run with { Gold = 0 }, stock, offer, Pack, addToDeck: true);       // no gold: refused, nothing moves
         Assert.False(poor.Ok);
@@ -265,7 +264,7 @@ public class WonCardsToDeckTests : IDisposable
         var off = Stories.Resolve(run, node, Pack, seed, 0);
         Assert.Equal(Rewards.PackSize, on.Cards.Count);
         Assert.Equal(on.Cards.Select(c => c.Id), off.Cards.Select(c => c.Id));                  // the same pack: the setting rolls nothing
-        Assert.Equal(Rewards.PackSize, on.Step.Run.Collection.Values.Sum());
+        Assert.Equal(Runs.CardsOwned(run) + Rewards.PackSize, Runs.CardsOwned(on.Step.Run));
         Assert.Equal(off.Step.Run.Collection.OrderBy(k => k.Key).ToArray(), on.Step.Run.Collection.OrderBy(k => k.Key).ToArray());
         Assert.True(DeckRules.Count(on.Step.Run.Deck!, false) > DeckRules.Count(run.Deck!, false));      // some went into the deck...
         Assert.Equal(run.Deck, off.Step.Run.Deck);                                                         // CONTROL: ...and none when it is off

@@ -74,10 +74,11 @@ internal sealed class BossList : Grid
     internal BossMode Mode => _mode;
 
     /// <summary>Standard and Challenge, for a test (empty when the list has none).</summary>
-    internal IReadOnlyList<(BossMode Mode, StartScreen.PickButton Pick)> ModePicks => _modePicks;
+    internal IReadOnlyList<(BossMode Mode, FrameworkElement Pick)> ModePicks => !NewLook.On ? _modePicks.Select(m => (m.Mode, (FrameworkElement)m.Pick)).ToArray()
+        : new[] { BossMode.Standard, BossMode.Challenge }.Where(m => PaperHost.Find(this, $"BossList{m}") is not null).Select(m => (m, PaperHost.Find(this, $"BossList{m}")!)).ToArray();
 
     /// <summary>The Choose button of each fight, for a test.</summary>
-    internal IReadOnlyList<(BossFightEntry Fight, ActionButton Choose)> Entries => _entries;
+    internal IReadOnlyList<(BossFightEntry Fight, ActionButton Choose)> Entries => !NewLook.On ? _entries : BossFights.List.Select(f => (f, (ActionButton)PaperHost.Find(this, $"BossListChoose{f.Id}")!)).ToArray();
 
     private UIElement Entry(BossFightEntry fight, bool inLobby)
     {

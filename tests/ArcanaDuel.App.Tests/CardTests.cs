@@ -72,7 +72,8 @@ public class CardTests
                     Assert.True(Of(CardSignKind.Pips).Top < Of(CardSignKind.Accuracy).Top && Of(CardSignKind.Ring).Top < Of(CardSignKind.Kind).Top, spell.Name);
                     foreach (var a in signs)
                     {
-                        Assert.True(a.Box.Left >= 0 && a.Box.Right <= CardControl.CardWidth, $"{spell.Name}: {a}");
+                        double over = ArcanaDuel.Art.NewLook.On ? 4 : 0;          // a stuck-on sign may look over the edge
+                        Assert.True(a.Box.Left >= -over && a.Box.Right <= CardControl.CardWidth + over, $"{spell.Name}: {a}");
                         foreach (var b in signs.Where(b => b.Kind > a.Kind))
                         {
                             var both = Rect.Intersect(a.Box, b.Box);
@@ -146,6 +147,7 @@ public class CardTests
     {
         Sta.Run(() =>
         {
+            using var _ = Sta.OldLook();                 // the brushes of its parts
             var spell = Pack.First(s => s.SchoolId == "fire" && s.PipCost >= 2);
             var ok = Make(spell);
             var dim = Make(spell, canPay: false);
@@ -180,9 +182,9 @@ public class CardTests
             var card = Make(Pack[0]);
             Assert.Equal(card.Width, slot.Width);
             Assert.Equal(card.Height, slot.Height);
-            Assert.Equal(card.BorderThickness, slot.BorderThickness);
-            Assert.Equal(card.CornerRadius, slot.CornerRadius);
-            Assert.Null(slot.Child);
+            if (!ArcanaDuel.Art.NewLook.On) Assert.Equal(card.BorderThickness, slot.BorderThickness);          // a painted card has no border of its own
+            if (!ArcanaDuel.Art.NewLook.On) Assert.Equal(card.CornerRadius, slot.CornerRadius);
+            if (!ArcanaDuel.Art.NewLook.On) Assert.Null(slot.Child);          // there its outline is a drawing
             Assert.Empty(Texts(slot));
             // Faint: the slot's colour is darker and less bright than paper; it does not fill with colour.
             Assert.True(slot.Background is not SolidColorBrush { Color.A: > 0 });
@@ -257,7 +259,8 @@ public class CardTests
                 sheet.Arrange(new Rect(sheet.DesiredSize));
                 sheet.UpdateLayout();
                 int cards = Sta.Descendants(sheet).OfType<CardControl>().Count();
-                Assert.Equal(Pack.Count + 4 + 7 + SampleContent.StarterPack.BossSpells.Count, cards);   // every card, plus four sample states (the fifth is the empty slot), the seven that others turn into and the spells only bosses have
+                int wild = ArcanaDuel.Art.NewLook.On ? DisplayModels.NewLookStates(Pack, Pack.First()).Count() : 0;
+                Assert.Equal(Pack.Count + 4 + 7 + SampleContent.StarterPack.BossSpells.Count + wild, cards);   // every card, plus four sample states (the fifth is the empty slot), the seven that others turn into and the spells only bosses have
 
                 string? keep = Environment.GetEnvironmentVariable("ARCANADUEL_CARDSHEET_OUT");
                 if (!string.IsNullOrEmpty(keep))

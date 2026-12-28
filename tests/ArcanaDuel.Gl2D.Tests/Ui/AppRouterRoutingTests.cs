@@ -207,7 +207,7 @@ public class AppRouterRoutingTests : IDisposable
         Round<RulesPage>("Sandbox Options", AppRouter.Route.Rules);
 
         // Decks: the board under the school tiles.
-        ClickElement(router, Find<DeckButton>(router.Root)!);
+        ClickElement(router, Seen.Or(router.Root, "Decks", () => Find<DeckButton>(router.Root)!));
         Expect<DeckPage>(router, AppRouter.Route.Decks);
         seen.Add(router.CurrentRoute);
         ClickButton(router, "Back");
@@ -215,7 +215,7 @@ public class AppRouterRoutingTests : IDisposable
 
         // Tournament: a lobby nobody can join.
         ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
-        Find<PickButton>(router.Root, p => p.Text == "Tournament")!.Tap();     // tapped: a board has its colours only once drawn
+        Seen.Mode(router.Current, GameModes.Tournament).Tap();     // tapped: a board has its colours only once drawn
         ClickButton(router, "Go");
         Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
         seen.Add(router.CurrentRoute);
@@ -271,7 +271,7 @@ public class AppRouterRoutingTests : IDisposable
         ClickButton(router, "Back");
         Expect<StartScreen>(router, AppRouter.Route.Start);
 
-        ClickElement(router, Find<DeckButton>(router.Root)!);
+        ClickElement(router, Seen.Or(router.Root, "Decks", () => Find<DeckButton>(router.Root)!));
         Expect<DeckPage>(router, AppRouter.Route.Decks);
         ClickButton(router, "New deck");
         Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
@@ -288,7 +288,7 @@ public class AppRouterRoutingTests : IDisposable
         var router = Router(title: false);
         foreach (string board in new[] { "All cards", "Stats", "Badges", "Replays", "Sandbox Options", "Back", "Go" })       // "Back" = the modes page, "Go" = a tournament alone (after Back)
         {
-            if (board == "Go") { router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape)); ClickButton(router, "Play"); Expect<ModesPage>(router, AppRouter.Route.Modes); Find<PickButton>(router.Root, p => p.Text == "Tournament")!.Tap(); }
+            if (board == "Go") { router.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Escape)); ClickButton(router, "Play"); Expect<ModesPage>(router, AppRouter.Route.Modes); Seen.Mode(router.Current, GameModes.Tournament).Tap(); }
             ClickButton(router, board);
             if (board == "Go") Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
             Assert.NotEqual(AppRouter.Route.Start, router.CurrentRoute);
@@ -461,7 +461,7 @@ public class AppRouterRoutingTests : IDisposable
         try
         {
             var page = (LobbyScreen)host.Current;
-            ClickElement(host, page.DeckBoard);
+            ClickElement(host, Seen.Or(page, "Decks", () => page.DeckBoard));
             Expect<DeckPage>(host, AppRouter.Route.Decks);
             Assert.NotNull(host.Lobby);                                      // the lobby waits while the decks are looked at
             ClickButton(host, "Back");
@@ -480,7 +480,7 @@ public class AppRouterRoutingTests : IDisposable
     {
         var router = Router("Merlin", title: false);
         ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
-        Find<PickButton>(router.Root, p => p.Text == "Tournament")!.Tap();     // tapped: a board has its colours only once drawn
+        Seen.Mode(router.Current, GameModes.Tournament).Tap();     // tapped: a board has its colours only once drawn
         ClickButton(router, "Go");
         var page = Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
         var rules = new TournamentRules { Draft = new DraftRules(3, 10, new[] { new PackKind(PackTheme.School, "fire") }, 7) };
@@ -506,7 +506,7 @@ public class AppRouterRoutingTests : IDisposable
     {
         var router = Router("Merlin", title: false);
         ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
-        Find<PickButton>(router.Root, p => p.Text == "Tournament")!.Tap();     // tapped: a board has its colours only once drawn
+        Seen.Mode(router.Current, GameModes.Tournament).Tap();     // tapped: a board has its colours only once drawn
         ClickButton(router, "Go");
         Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
         string? asked = null;

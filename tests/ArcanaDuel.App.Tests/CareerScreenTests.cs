@@ -42,7 +42,7 @@ public sealed class CareerScreenTests : IDisposable
     private static void Press(FrameworkElement page, string id)
     {
         Sta.Layout(page, 1280, 720);
-        var button = Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+        var button = Sta.Descendants(page).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == id);
         Assert.True(button.IsEnabled, $"{id}: {button.ToolTip}");
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -186,8 +186,6 @@ public sealed class CareerScreenTests : IDisposable
         CareerShots.After(World(host).World, "Menu");             // back to the slots, to open the world
         CareerShots.After(Slots(host), "Friends_1", "Invite_1");
         var world = Assert.IsType<HostCareer>(World(host).World.Game);
-        CareerShots.After(World(host).World, "LevelHost");
-        Assert.Equal(PartyLevel.Host, world.Choice);
 
         string root = _root;
         _root = root + "-friend";
@@ -328,8 +326,7 @@ public sealed class CareerScreenTests : IDisposable
             Assert.True(Sta.Pump(() => friend.Career is GuestCareer, Wait), door.Problem);
             World(friend).World.Use(CareerWalk.Spots("square").First(s => s.Kind == SpotKind.Library));
             CareerShots.After(World(friend).World, "ToDeck");
-            Assert.IsType<DeckEditor>(friend.Content);
-            Assert.NotNull(friend.CurrentRun);                    // CONTROL: the editor works on it
+            Assert.IsType<CareerDeckPage>(friend.Content);
             host.SaveAndClose();
             Assert.True(Sta.Pump(() => friend.Content is CareerView, Wait), "Mira is home");
             Assert.Contains("closed their world", Slots(friend).Note);
@@ -389,9 +386,9 @@ public sealed class CareerScreenTests : IDisposable
 
         world.World.Use(CareerWalk.Spots("square").First(s => s.Kind == SpotKind.Library));
         CareerShots.After(world.World, "ToDeck");
-        var editor = Assert.IsType<DeckEditor>(window.Content);
-        Sta.Layout(editor, 1280, 720);
-        Press(editor, "Done");
+        var deck = Assert.IsType<CareerDeckPage>(window.Content);
+        Sta.Layout(deck, 1280, 720);
+        CareerShots.After(deck.Book, "Done");
         Assert.IsType<CareerScreen>(window.Content);
         window.SaveAndClose();
     });

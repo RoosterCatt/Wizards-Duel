@@ -24,8 +24,9 @@ public abstract class CareerGame : ISpeedVotes
 
     protected CareerGame(Career mine, ContentPack pack)
     {
-        (Mine, Pack) = (mine, pack);
-        Walker = new Walker(mine.X, mine.Z) { Totems = CareerNumbers.Of(pack).Totems };
+        (Mine, Pack) = (mine, CareerGear.Packed(pack));
+        Walker = new Walker(mine.X, mine.Z) { Totems = CareerNumbers.Of(pack).Totems, Moves = _rounds.Of };
+        if (CareerWalk.Deep) Walker.PutDeep(mine.At, mine.X, mine.Z);
     }
 
     public ContentPack Pack { get; }
@@ -42,7 +43,9 @@ public abstract class CareerGame : ISpeedVotes
     public CareerWisps Wisps { get; } = new();
     /// <summary>The numbers of this world: the host's.</summary>
     public CareerNumbers Numbers => CareerNumbers.Of(WorldPack);
-    public IReadOnlyList<WalkSpot> Spots => CareerWalk.Spots(World.At, Numbers.Totems);
+    /// <summary>What stands in the place, where it is now.</summary>
+    public IReadOnlyList<WalkSpot> Spots => CareerWalk.Deep ? CareerWalk.Spots(World.At, Numbers.Totems).Select(_rounds.Of).ToArray() : CareerWalk.Spots(World.At, Numbers.Totems);
+    private readonly FoeRounds _rounds = new();
     /// <summary>A wisp was caught; true = a blue one, for mana.</summary>
     public event Action<bool>? Caught;
     public CareerPlace Place => CareerMap.For(World.At);
@@ -90,12 +93,13 @@ public abstract class CareerGame : ISpeedVotes
     private protected virtual void AboutSpeed(Func<int, NetMessage> says) { }
 
     /// <summary>Something lies over the world here (a page, a question), so no friend's fight pulls this wizard in.</summary>
-    public bool Busy { get; set; }
+    public bool Busy { get => _busy || Room is not null; set => _busy = value; }       // nobody is pulled out of a house into a fight
+    private bool _busy;
     /// <summary>Takes what came from the others. The window calls it often, whatever it shows; every event comes out of it.</summary>
     public virtual void Pump() { }
 
     /// <summary>What is told to the player once: a career that could not be saved.</summary>
-    public string? Trouble { get; set; }
+    public virtual string? Trouble { get; set; }
 
     /// <summary>Goes to a place of the map. Gives why not, or null.</summary>
     public abstract string? Travel(string place);
@@ -112,8 +116,12 @@ public abstract class CareerGame : ISpeedVotes
     {
         var (world, numbers) = (World, Numbers);
         var state = world.StateOf(world.At);
+        _pushes = null;
+        if (Room is { } room) { room.StepRoom(seconds, right, down, Mine); return null; }
+        _rounds.Step(seconds, world, Mine, Walker, numbers.Totems);
         var met = Walker.Step(seconds, right, down, world, Mine);
-        Wisps.In($"{world.At} {state.Visit}", Place.Kind == PlaceKind.Square ? 0 : numbers.Wisps, RunSeeds.For(Mine.Wizard.Seed, state.Visit, CareerMap.All.TakeWhile(p => p.Id != world.At).Count(), "careerwisps"), !Mine.Wizard.ManaOff);
+        if (CareerWalk.Deep && down < 0 && met is null) _pushes = PlaceLayout.Of(world.At).Entrance(Walker.X, Walker.Z, Math.Cos(Walker.Turn * Math.PI / 180), Math.Sin(Walker.Turn * Math.PI / 180));
+        Wisps.In($"{world.At} {state.Visit}", Place.Kind == PlaceKind.Square ? 0 : numbers.Wisps, RunSeeds.For(Mine.Wizard.Seed, state.Visit, CareerMap.All.TakeWhile(p => p.Id != world.At).Count(), "careerwisps"), !Mine.Wizard.ManaOff, world.At);
         foreach (var wisp in Wisps.Step(seconds, Walker.X, Walker.Z, CareerRules.NeedsHealth(Mine), CareerRules.NeedsMana(Mine)))
         {
             Change(CareerRules.Catch(Mine, wisp.IsMana, numbers, Pack));
@@ -123,7 +131,72 @@ public abstract class CareerGame : ISpeedVotes
         return met;
     }
 
-    public WalkSpot? Near => Walker.Near(World, Mine);
+    public WalkSpot? Near => Room is not { } room ? Walker.Near(World, Mine) : Resident is { } who && room.Away(who.X, who.Z) <= CareerWalk.Reach ? who : null;
+
+    /// <summary>The one who lives in the house the wizard is in, or null.</summary>
+    public WalkSpot? Resident => House is { } house ? CareerPeople.In(house.Inside!, house.Home, World.At) : null;
+
+    // ---- houses to walk into. The wizard stays before the door for the world and everybody in it; only here it walks in the room.
+
+    /// <summary>The wizard in a house, whose room is its <see cref="Walker.Place"/>; null = it is outside.</summary>
+    public Walker? Room { get; private protected set; }
+    /// <summary>The house the wizard is in, or null.</summary>
+    public LaidThing? House { get; private protected set; }
+    /// <summary>The wizard where it is seen: in the house, or outside.</summary>
+    public Walker Feet => Room ?? Walker;
+
+    /// <summary>The wizard has walked to a door: that of a house, or the way out.</summary>
+    public bool AtDoor => CareerWalk.Deep && (Room is { } room ? room.X < -960 && Math.Abs(room.Z) < 260 : DoorHere is not null);
+    private LaidThing? DoorHere => PlaceLayout.Of(World.At).DoorAt(Walker.X, Walker.Z) ?? _pushes;
+    /// <summary>The house whose front it walks against now.</summary>
+    private LaidThing? _pushes;
+
+    /// <summary>Comes into a place.</summary>
+    /// <param name="through">By a world door: the wizard comes out of the world door of that place, in its big building (user, 2026-12-25: "it should take you to that world door", not "in the middle of the street").</param>
+    protected void PutIn(string place, bool through = false)
+    {
+        (Room, House, _pushes) = (null, null, null);
+        if (!CareerWalk.Deep) { Walker.Put(place == CareerMap.Square ? 520 : 0); return; }
+        Walker.PutAtHall(place);
+        if (!through || PlaceLayout.Of(place).Things.FirstOrDefault(t => t.Home == "world-door") is not { Inside: { } inside } hall || CareerPeople.In(inside, hall.Home, place) is not { } door) return;
+        double way = Math.Atan2(-door.Z, -door.X);           // to the middle of the room
+        var room = new Walker();
+        room.PutDeep(inside, door.X + Math.Cos(way) * CareerWalk.Reach * .85, door.Z + Math.Sin(way) * CareerWalk.Reach * .85);
+        room.TurnTo(way * 180 / Math.PI, 360);
+        (Room, House) = (room, hall);
+    }
+
+    /// <summary>Goes through the door it stands at. False when there is none.</summary>
+    public bool Pass()
+    {
+        if (!AtDoor) return false;
+        if (Room is not null) { (Room, House) = (null, null); return true; }
+        var house = DoorHere!;
+        _pushes = null;
+        var (x, z) = house.Before(230);
+        Walker.PutDeep(World.At, x, z);
+        Walker.TurnTo(house.Turn, 360);                 // it comes out looking away from the house
+        var room = new Walker();
+        room.PutDeep(house.Inside!);
+        (Room, House) = (room, house);
+        return true;
+    }
+
+    /// <summary>The wizard stands where the colours of a deep place end, and can colour the next part.</summary>
+    public bool CanColour => CareerWalk.Deep && Room is null && CareerWalk.Coloured(World) is var end && end < PlaceLayout.Of(World.At).MaxX && Walker.X >= end - CareerWalk.Before - 200;
+
+    /// <summary>Colours the next part of the place. Gives from where to where, or null when the wizard does not stand there.</summary>
+    public (double From, double To)? Colour()
+    {
+        if (!CanColour) return null;
+        double from = CareerWalk.Coloured(World), to = PlaceLayout.Of(World.At).Parts.First(p => p > from + 1000 || p > PlaceLayout.Of(World.At).MaxX);
+        SeenTo(to);
+        Keep();
+        return (from, to);
+    }
+
+    /// <summary>The place of the wizard has its colours up to there.</summary>
+    protected abstract void SeenTo(double x);
 
     /// <summary>Who stands on a spot of the path, or null.</summary>
     public FightSeatInfo? LeadOf(WalkSpot spot)
@@ -139,13 +212,48 @@ public abstract class CareerGame : ISpeedVotes
             var who = WorldPack.CharacterById(id);
             return new FightSeatInfo(who.Build.SchoolId, CareerLevels.BossLevel(Place.Stretch), who.Build.Name, id, RoguelikeKind.Boss, false, who.Roguelike?.Looks);
         }
-        if (spot.Kind != SpotKind.Enemy) return null;
+        return spot.Kind == SpotKind.Enemy ? LeadAt(spot.Number) : null;
+    }
+
+    private FightSeatInfo LeadAt(int spot)
+    {
         var state = World.StateOf(World.At);
-        var key = (World.At, state.Visit, state.Level, spot.Number);
+        var key = (World.At, state.Visit, state.Level, spot);
         if (_leads.TryGetValue(key, out var known)) return known;
         if (_leads.Count > 60) _leads.Clear();
-        return _leads[key] = CareerDuels.Lead(World, World.At, spot.Number, WorldPack);
+        return _leads[key] = CareerDuels.Lead(World, World.At, spot, WorldPack);
     }
+
+    /// <summary>The name of who stands on a spot of the road.</summary>
+    public string? NameAt(int spot) => LeadAt(spot).Name;
+
+    // ---- mark and recall (user, 2026-12-27) ----
+
+    /// <summary>The spell that marks where the wizard stands. Gives why not, or null.</summary>
+    public string? SetMark()
+    {
+        if (CareerRecall.WhyNotPay(Mine, CareerRecall.MarkPercent, Pack) is { } why) return why;
+        Change(CareerRecall.Pay(Mine, CareerRecall.MarkPercent, Pack) with { Mark = new CareerMark(World.At, Math.Round(Walker.X), Math.Round(Walker.Z)) });
+        return null;
+    }
+
+    /// <summary>The spell that brings the wizard to its mark, or home to Inkwell Square. Gives why not, or null.</summary>
+    public string? Recall(bool home)
+    {
+        if (WhyNotRecall(home) is { } why) return why;
+        var mark = home ? null : Mine.Mark;
+        string place = mark?.Place ?? CareerMap.Square;
+        bool far = place != World.At;
+        if (far && Travel(place) is { } shut) return shut;
+        PutIn(place);
+        // A friend's world may not have its colours there yet: then it stays where one comes in.
+        if (mark is not null && (!CareerWalk.Deep || mark.X <= CareerWalk.Coloured(World) - CareerWalk.Before)) Walker.Put(mark.X, mark.Z);
+        Change(home && far ? Mine : CareerRecall.Pay(Mine, CareerRecall.RecallPercent, Pack));          // the square makes everybody well
+        return null;
+    }
+
+    public string? WhyNotRecall(bool home) => !home && (Mine.Mark is not { } mark || !CareerMap.Knows(mark.Place)) ? "You have not marked a place yet."
+        : CareerRules.WhyNotEnter(World, home ? CareerMap.Square : Mine.Mark!.Place) ?? CareerRecall.WhyNotPay(Mine, CareerRecall.RecallPercent, Pack);
 
     /// <summary>Drinks a bottle between fights. Gives what to say.</summary>
     public string Drink()
@@ -188,7 +296,7 @@ public abstract class CareerGame : ISpeedVotes
     }
 }
 
-/// <summary>A career of a slot: its wizard is written down after every step.</summary>
+/// <summary>A career of a slot: its wizard is written down after every step, and nobody waits for the disk (<see cref="CareerStore.SaveSoon"/>).</summary>
 public abstract class SlotCareer : CareerGame, IDisposable
 {
     private readonly CareerStore _store;
@@ -197,7 +305,7 @@ public abstract class SlotCareer : CareerGame, IDisposable
     /// <summary>A slot that was opened: what the window needs to play it.</summary>
     protected internal sealed record Opened(CareerStore Store, string Player, int Slot, Career Career, IDisposable Held, bool IsFresh, bool FromCopy);
 
-    private protected SlotCareer(Opened slot, ContentPack pack) : base(slot.Career, pack)
+    private protected SlotCareer(Opened slot, ContentPack pack) : base(CareerGear.Ruled(slot.Career, pack), pack)
     {
         (_store, _held, Player, Slot) = (slot.Store, slot.Held, slot.Player, slot.Slot);
         if (slot.FromCopy) Trouble = CareerWords.FromCopy;
@@ -220,9 +328,18 @@ public abstract class SlotCareer : CareerGame, IDisposable
         return (null, there.Problem ?? "This slot is empty.");
     }
 
-    private protected void Save()
+    private int _notSaved;       // set by the thread that writes
+
+    private protected void Save() => _store.SaveSoon(Player, Slot, Mine, saved => { if (!saved) Interlocked.Exchange(ref _notSaved, 1); });
+
+    public override string? Trouble
     {
-        if (!_store.Save(Player, Slot, Mine)) Trouble = CareerWords.NotSaved;
+        get
+        {
+            if (Interlocked.Exchange(ref _notSaved, 0) == 1) base.Trouble = CareerWords.NotSaved;
+            return base.Trouble;
+        }
+        set => base.Trouble = value;
     }
 
     public override void Change(Career mine)
@@ -251,9 +368,19 @@ public abstract class SlotCareer : CareerGame, IDisposable
     /// <summary>Where the wizard stands when it comes back to the square: at the bets after a bet, else at the bell.</summary>
     private protected static double Home(CareerFight fight) => fight.Kind == CareerFightKind.Bet ? 2360 : 520;
 
+    /// <summary>Comes back to the square after a fight.</summary>
+    private protected void PutHome(CareerFight fight)
+    {
+        (Room, House) = (null, null);
+        if (CareerWalk.Deep && fight.Kind == CareerFightKind.Bet) Walker.PutBefore(CareerMap.Square, SpotKind.Bets);
+        else if (CareerWalk.Deep) Walker.PutAtHall(CareerMap.Square);
+        else Walker.Put(Home(fight));
+    }
+
     public virtual void Dispose()
     {
         Keep();
+        _store.Settle(Player, Slot);
         _held.Dispose();
     }
 }
@@ -283,13 +410,15 @@ public class SoloCareer : SlotCareer
     {
         if (CareerRules.WhyNotEnter(Mine, place) is { } why) return why;
         Mine = Enter(place);
-        Walker.Put(place == CareerMap.Square ? 520 : 0);
+        PutIn(place, through: true);
         Keep();
         return null;
     }
 
     /// <summary>The world after its owner went to a place.</summary>
     private protected virtual Career Enter(string place) => CareerRules.Enter(Mine, place);
+
+    protected override void SeenTo(double x) => Mine = Mine.With(Mine.At, Mine.StateOf(Mine.At) with { Seen = x });
 
     public override WalkSpot? Step(double seconds, int right, int down)
     {
@@ -317,7 +446,7 @@ public class SoloCareer : SlotCareer
     public override string? Fight(WalkSpot spot)
     {
         if (CareerWalk.FightOf(Mine, spot) is not var (kind, number)) return "Nobody is there.";
-        if (CareerRules.WhyNotFight(Mine, Mine.Level, Mine.At, kind, number) is { } why) return why;
+        if (CareerRules.WhyNotFight(Mine, Mine.Level, Mine.At, kind, number, NameAt) is { } why) return why;
         return Begin(() => CareerDuels.Fight(Mine, new[] { new CoopPlayer(Mine.Wizard, Player) }, Mine.At, kind, number, Pack));
     }
 
@@ -328,7 +457,7 @@ public class SoloCareer : SlotCareer
         if (won && fight.Kind != CareerFightKind.Bet) Mine = CareerRules.Beat(Mine, fight);
         var result = CareerRules.After(Mine, fight, won, healthLeft, manaLeft, Pack, Numbers);
         Mine = result.Career;
-        if (Mine.At == CareerMap.Square) Walker.Put(Home(fight));
+        if (Mine.At == CareerMap.Square) PutHome(fight);
         Keep();
         return result with { Career = Mine };
     }

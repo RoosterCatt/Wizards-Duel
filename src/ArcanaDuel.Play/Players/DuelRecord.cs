@@ -64,6 +64,9 @@ public sealed record DuelRecord
     /// <summary>[task 5.5] A boss fight played with "Boss cheats" off (<see cref="DuelPlan.BossCheats"/>): it earns no badge (<see cref="Badges.Counting"/>). false in every duel of before.</summary>
     public bool BossCheatsOff { get; init; }
 
+    /// <summary>[user 2026-12-25] A fight of a run without mana (<see cref="DuelPlan.NoMana"/>): it earns no badge (<see cref="Badges.Counting"/>). false in every duel of before, which keeps its badges.</summary>
+    public bool ManaOff { get; init; }
+
     /// <summary>What a later version of the game counted. All versions share the file, so it is written back as it was. A new count gets a
     /// field of its own here; a new value in one of the enums above would make older versions put the whole file aside.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
@@ -175,6 +178,7 @@ public sealed class DuelTally
             Spells = _spells,
             BadgeRules = 1,
             BossCheatsOff = !_plan.BossCheats,
+            ManaOff = _plan.NoMana,
         };
     }
 }

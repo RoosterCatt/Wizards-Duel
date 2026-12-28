@@ -47,7 +47,7 @@ public sealed class GuestCareer : SlotCareer
         (_id, _secret, _host, _world, _at) = (entry.Welcome.You, entry.Welcome.Secret, entry.Welcome.Host, entry.Welcome.World, entry.Welcome.At);
         Mine = CareerRules.ToSquare(Mine);
         Walker = new Walker { Totems = Numbers.Totems };       // the host's numbers
-        Walker.Put(520);
+        PutIn(CareerMap.Square);
         Use(entry);
         Change(Mine);
     }
@@ -334,10 +334,10 @@ public sealed class GuestCareer : SlotCareer
 
     // ---- what the wizard does ----
 
-    private void Put(string place)
+    private void Put(string place, bool through = false)
     {
         _at = place;
-        Walker.Put(place == CareerMap.Square ? 520 : 0);
+        PutIn(place, through);
     }
 
     public override void Keep()
@@ -351,6 +351,8 @@ public sealed class GuestCareer : SlotCareer
         base.Change(mine);
         _line?.Send(new NetMessage.CareerMine(Mine.Wizard));
     }
+
+    protected override void SeenTo(double x) => _seen[_at] = x;
 
     public override WalkSpot? Step(double seconds, int right, int down)
     {
@@ -367,7 +369,7 @@ public sealed class GuestCareer : SlotCareer
         if (CareerRules.WhyNotEnter(_world, place) is { } why) return why;
         if (place == CareerMap.Square) Change(CareerRules.ToSquare(Mine));
         else if (place != _at) Change(Mine with { Trips = Mine.Trips + 1, Rerolls = 0 });
-        Put(place);
+        Put(place, through: true);
         _line?.Send(new NetMessage.CareerGo(place));
         return null;
     }
@@ -396,7 +398,7 @@ public sealed class GuestCareer : SlotCareer
         if (InFight) return "";
         if (_line is not { } line) return NoLine;
         if (CareerWalk.FightOf(World, spot) is not var (kind, number)) return "Nobody is there.";
-        if (CareerRules.WhyNotFight(_world, Mine.Level, _at, kind, number) is { } why) return why;
+        if (CareerRules.WhyNotFight(_world, Mine.Level, _at, kind, number, NameAt) is { } why) return why;
         if (Runs.DeckIsEmpty(Mine.Wizard, Pack)) return Runs.EmptyDeckWhy;
         if (_askedAt != 0 && Stopwatch.GetElapsedTime(_askedAt) < TimeSpan.FromSeconds(3)) return null;      // the host has not answered yet
         _askedAt = Stopwatch.GetTimestamp();
@@ -434,7 +436,7 @@ public sealed class GuestCareer : SlotCareer
         bool bet = fight.Kind == CareerFightKind.Bet;
         if (won && !bet) _world = CareerRules.Beat(_world, fight);        // the host says the same in a moment
         var result = CareerRules.After(Mine, fight, won, health, mana, Pack, Numbers);
-        if (bet || !won) { Put(CareerMap.Square); Walker.Put(Home(fight)); }
+        if (bet || !won) { Put(CareerMap.Square); PutHome(fight); }
         Change(result.Career);
         return result with { Career = Mine };
     }

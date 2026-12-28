@@ -343,7 +343,7 @@ public static class RunGear
         ArgumentNullException.ThrowIfNull(players);
         ArgumentNullException.ThrowIfNull(player);
         saved = false;
-        if (run.CheatsOff) return player;          // [task 5.5] a run with "Boss cheats" off earns no badge
+        if (!run.EarnsBadges) return player;          // a run with "Boss cheats" off or without mana
         if (FullSchoolSetWorn(run, pack) is not { } key || (player.GearSetsWorn ?? Array.Empty<string>()).Contains(key, StringComparer.OrdinalIgnoreCase)) return player;
         return players.RecordGearSet(player, key, out saved);
     }
@@ -445,6 +445,7 @@ public static class RunGear
     public static DeckLimits Limits(Run run, ContentPack pack)
     {
         var limits = DeckLimitsOf(Worn(run, pack));
+        if (run.Career) limits = Careers.CareerGear.With(limits, Worn(run, pack));
         return run.GrowingDeck ? limits : limits with { Cards = Math.Max(limits.Cards, DeckLimits.Standard.Cards), Treasure = Math.Max(limits.Treasure, DeckLimits.Standard.Treasure) };
     }
 

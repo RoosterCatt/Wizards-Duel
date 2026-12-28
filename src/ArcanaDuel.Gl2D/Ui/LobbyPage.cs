@@ -7,6 +7,7 @@ using ArcanaDuel.Art;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Net;
 using ArcanaDuel.Render.Draw2D;
+using ArcanaDuel.Render.Windowing;
 
 namespace ArcanaDuel.Gl2D.Ui;
 
@@ -14,7 +15,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// A page that shows a <see cref="Lobby"/>: the one for single duels or the one for tournaments. The Gl2D twin of the WPF <c>LobbyPage</c>, with the same surface: the head (leave, the
 /// title, the host's addresses, the news, the chat board), the list of duels to watch, and the chat that opens over the page. It only shows the lobby and passes clicks on.
 /// <para>Where the toolkit has no twin of what WPF uses: the page is a <see cref="ScreenPage"/> (Esc and the Menu board go to <see cref="ScreenPage.MenuWanted"/>, a page shown alone
-/// runs <see cref="ScreenPage.Leave"/>, which says <see cref="Left"/>); there is no clipboard, so the host's address is shown without the Copy board; there is no z-order, so the chat
+/// runs <see cref="ScreenPage.Leave"/>, which says <see cref="Left"/>); the old look shows the host's address without the Copy board; there is no z-order, so the chat
 /// panel is kept the last child of the page; there is no text trimming, so names that are too long are cut with dots by <see cref="Trimmed"/>.</para>
 /// </summary>
 public abstract class LobbyPage : ScreenPage
@@ -202,7 +203,7 @@ public abstract class LobbyPage : ScreenPage
     }
 
     /// <summary>The lines of news shown now (for tests): the words of each.</summary>
-    internal IReadOnlyList<string> News => _news.Children
+    internal IReadOnlyList<string> News => NewLook.On ? _said.Select(n => n.Text).ToArray() : _news.Children
         .Select(c => c is TextBlock t ? t.Text : c is DockPanel p ? string.Join(" ", p.Children.OfType<TextBlock>().Select(t => t.Text)) : "").ToArray();
 
     /// <summary>The Save-replay style boards of the news (for tests).</summary>
@@ -218,6 +219,10 @@ public abstract class LobbyPage : ScreenPage
     /// <summary>[new look] The boards and the places to click of the page as it lies now, by the names the WPF page has.</summary>
     internal IReadOnlyDictionary<string, ActionButton> Boards { get; private set; } = new Dictionary<string, ActionButton>();
     internal IReadOnlyDictionary<string, Action> Clicks { get; private set; } = new Dictionary<string, Action>();
+    internal IReadOnlyDictionary<string, Element> Spots { get; private set; } = new Dictionary<string, Element>();
+    /// <summary>[new look] What is said on the page as it lies now, and the page itself.</summary>
+    internal IReadOnlyList<string> SaidNow { get; private set; } = Array.Empty<string>();
+    private protected Element LaidNow => _front;
 
     /// <summary>[new look] The layers of the page and what is on every page of a lobby.</summary>
     protected void Layers(Lobby lobby, Func<IReadOnlyList<LocalAddress>>? findAddresses)
@@ -235,8 +240,10 @@ public abstract class LobbyPage : ScreenPage
     {
         var all = find();
         string port = host.Port == Lobby.DefaultPort ? "" : $":{host.Port}";
+        var says = new Dictionary<string, string>();
         _address = new LobbyAddress(all.Where(a => a.IsHamachi).Select(a => a.Address + port).ToArray(), all.Where(a => !a.IsHamachi).Select(a => a.Address + port).Take(2).ToArray(),
-            () => { FindAddress(host, find); Again(); }, null, _ => "");          // this version has no clipboard
+            () => { FindAddress(host, find); Again(); },
+            Clipboard.Works ? address => { says[address] = Clipboard.Put(address) ? "Copied" : "Try again"; Again(); } : null, address => says.GetValueOrDefault(address, "Copy"));
     }
 
     private protected LobbyTop TopOf(string title, Lobby lobby)
@@ -256,7 +263,7 @@ public abstract class LobbyPage : ScreenPage
             _front.Child = PaperView.Of(fill, out var made, _lists);
             _overPage.Child = null;
             var boards = new Dictionary<string, ActionButton>(made.Buttons);
-            Clicks = made.Clicks;
+            (Clicks, Spots, SaidNow) = (made.Clicks, made.Spots, made.Said);
             if (over is not null)
             {
                 _overPage.Child = PaperView.Of(over, out var above);
@@ -381,7 +388,8 @@ public abstract class LobbyPage : ScreenPage
     }
 
     /// <summary>The host's Change fight board on the Bosses page (null elsewhere).</summary>
-    internal PickButton? ChangeFightButton { get; private set; }
+    internal Element? ChangeFightButton { get => NewLook.On ? Boards.GetValueOrDefault("ChangeBossFight") : _changeFight; private set => _changeFight = value; }
+    private Element? _changeFight;
 
     /// <summary>The list of boss fights over the page. A fight picked there (with Standard or Challenge) makes the lobby that boss fight. Closed while no fight is chosen yet,
     /// it is the host's Back (everybody returns to the modes page). More than four people cannot fight the bosses together: the list then says so and chooses nothing
@@ -421,7 +429,7 @@ public abstract class LobbyPage : ScreenPage
         OwnerHost?.InvalidateLayout();
     }
 
-    /// <summary>The addresses the others join with. The toolkit has no clipboard: the address is only shown, with no Copy board.</summary>
+    /// <summary>The addresses the others join with. Only shown, with no Copy board (the new look has one).</summary>
     protected sealed class Addresses : Border
     {
         private readonly int _port;

@@ -22,11 +22,11 @@ public sealed class BadgesPageRulesTests
             page.Measure(new System.Windows.Size(1600, 900));          // the scroller's content joins the tree once laid out
             page.Arrange(new System.Windows.Rect(0, 0, 1600, 900));
             page.UpdateLayout();
-            var texts = Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            var texts = Sta.Words(page).ToArray();
 
             Assert.Contains(BadgesPage.BadgeRulesText, texts);
-            Assert.Contains("Damage (biggest hit: 12,345)", texts);        // the Gentle duel's 500,000 does not count
-            Assert.Contains("Healing (biggest heal: 2,500)", texts);
+            Assert.Contains(ArcanaDuel.Art.NewLook.On ? "biggest hit: 12,345" : "Damage (biggest hit: 12,345)", texts);        // the Gentle duel's 500,000 does not count
+            Assert.Contains(ArcanaDuel.Art.NewLook.On ? "biggest heal: 2,500" : "Healing (biggest heal: 2,500)", texts);
             Assert.Contains("Unlocks the ember edge, a common trim, for every school.", texts);
             Assert.Contains("Unlocks the inferno edge, a rare trim, for every school.", texts);
             Assert.Contains("Unlocks the blaze edge, an uncommon trim, for every school.", texts);

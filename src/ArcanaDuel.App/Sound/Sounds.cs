@@ -9,9 +9,6 @@ namespace ArcanaDuel.App.Sound;
 /// <summary>The one place that plays sounds and the music. Silent until the real game turns it on (<see cref="TurnOn"/>): tests and pictures make no noise.</summary>
 internal static class Sounds
 {
-    /// <summary>What the sound button goes through.</summary>
-    public static readonly (string Name, double Volume)[] Levels = { ("off", 0), ("quiet", 0.25), ("medium", 0.5), ("loud", 0.8) };
-
     private static readonly object CastTag = new();
     private static Speaker? _speaker;
     private static double _volume = 0.8, _musicVolume = 0.5;
@@ -47,14 +44,17 @@ internal static class Sounds
         }
     }
 
-    public static int LevelOf(double volume) => Enumerable.Range(0, Levels.Length).MinBy(i => Math.Abs(Levels[i].Volume - volume));
-
-    public static void Choose(int level, bool music = false)
+    /// <summary>The sliders: heard at once, and told to the settings (<paramref name="keep"/>) when the mouse lets go.</summary>
+    public static void Set(double volume, bool music, bool keep)
     {
-        double volume = Levels[level % Levels.Length].Volume;
-        if (music) MusicVolumeChosen?.Invoke(MusicVolume = volume);
-        else VolumeChosen?.Invoke(Volume = volume);
-        Play(Sfx.Click);
+        if (music) MusicVolume = volume; else Volume = volume;
+        if (!keep) return;
+        if (music) MusicVolumeChosen?.Invoke(MusicVolume);
+        else
+        {
+            VolumeChosen?.Invoke(Volume);
+            Play(Sfx.Click);        // so one hears how loud it is now
+        }
     }
 
     public static void TurnOn()

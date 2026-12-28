@@ -42,12 +42,13 @@ public sealed class DeckPagesTests : IDisposable
             foreach (var d in Walk(c)) yield return d;
     }
 
-    private static List<string> Texts(Element page) => Walk(page).OfType<TextBlock>().Select(t => t.Text).ToList();
+    private static List<string> Texts(Element page) => Seen.Words(page).ToList();
 
     private static void Click(UiHost host, Element e, MouseButton button = MouseButton.Left, int w = 1280, int h = 720)
     {
-        host.Layout(w, h);
-        var p = new Point(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        if (Seen.New) Draw(host, w, h);            // a page that has just changed is drawn before anybody can click on it
+        else host.Layout(w, h);
+        var p = Seen.Middle(e);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)p.X, (int)p.Y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)p.X, (int)p.Y, Button: button));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: button));
@@ -83,19 +84,19 @@ public sealed class DeckPagesTests : IDisposable
         var host = Open(page);
         Assert.Equal(book.Ready("ice").Select(d => d.Id), page.Rows.Select(r => r.Deck.Id));
 
-        Click(host, page.Rows.Single(r => r.Deck.Name == "Big Cold Cat"));
+        Click(host, page.Rows.Single(r => r.Deck.Name == "Big Cold Cat").Row);
         Assert.Equal("Big Cold Cat", page.Picked.Name);
         Assert.Equal("Big Cold Cat", Book().Chosen("ice").Name);            // it was saved: another book of the same player says so
         Assert.Contains("Patient and well padded, with a lion at the end.", Texts(page));
         Assert.Contains(Texts(page), t => t.EndsWith("A PvP duel leaves them out."));
         Assert.Null(page.DeleteButton);                                      // nobody can delete a ready-made one
-        Assert.Null(page.CopyButton);
-        Assert.Equal("Copy and change", page.ChangeButton!.Text);
+        Assert.Equal("Copy and change", (Seen.New ? page.CopyButton : page.ChangeButton)!.Text);
+        Assert.Null(Seen.New ? page.ChangeButton : page.CopyButton);        // one board does both
 
         // The view changed with the pick: the gold row is the picked one, and the cards beside it are its cards.
-        Assert.Single(page.Rows, r => r.BorderThickness.Left == 3);
-        Assert.Equal(3, page.Rows.Single(r => r.Deck.Name == "Big Cold Cat").BorderThickness.Left);
         var deck = page.Picked;
+        Assert.Equal("Big Cold Cat", Assert.Single(page.Rows, r => r.On).Deck.Name);
+        if (Seen.New) Assert.Single(page.Rows, r => Seen.Fill(page, "Deck_" + r.Deck.Id) == Seen.Fill(page, "Deck_" + deck.Id));       // and it is painted in its own colour
         Assert.Equal(deck.Cards.Concat(deck.SideCards).Select(c => c.SpellId).Distinct().Count(), page.Cards!.Shown.Count);
         Assert.Contains(deck.Name, Texts(page));
 
@@ -104,7 +105,7 @@ public sealed class DeckPagesTests : IDisposable
         Assert.Equal(book.Ready("storm")[0].Id, page.Picked.Id);
         Assert.Equal("storm", page.School);
         Assert.Equal(book.Ready("storm").Select(d => d.Id), page.Rows.Select(r => r.Deck.Id));
-        Assert.Single(page.SchoolPicks, p => p.Pick.On);
+        Assert.Single(page.SchoolPicks, p => p.Pick.On());
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public sealed class DeckPagesTests : IDisposable
         Deck? wanted = null;
         page.ChangeWanted += d => wanted = d;
 
-        Click(host, page.ChangeButton!);                                     // "Copy and change"
+        Click(host, (Seen.New ? page.CopyButton : page.ChangeButton)!);       // "Copy and change"
         Assert.Equal("Hearth and Havoc 2", wanted!.Name);
         Assert.Equal(wanted.Id, book.Chosen("fire").Id);
         Assert.True(book.IsOwn(wanted));
@@ -126,14 +127,14 @@ public sealed class DeckPagesTests : IDisposable
         host = Open(page);
         Assert.Equal(11, page.Rows.Count());
         Assert.Equal("Hearth and Havoc 2", page.Rows.First().Deck.Name);     // the player's own come first
-        Assert.Equal("Change this deck", page.ChangeButton!.Text);
+        Assert.Equal("Change this deck", Seen.New ? page.ChangeButton!.ToolTip : page.ChangeButton!.Text);
         wanted = null;
         Click(host, page.ChangeButton!);
         Assert.Equal("Hearth and Havoc 2", wanted!.Name);                    // ChangeWanted fires for an own deck
 
         Click(host, page.DeleteButton!);
         Assert.Single(book.Own("fire"));                                     // the first click only asks
-        Assert.Equal("Really delete it?", page.DeleteButton!.Text);
+        Assert.Equal(Seen.New ? "Really?" : "Really delete it?", page.DeleteButton!.Text);
         Click(host, page.DeleteButton!);
         Assert.Empty(Book().Own("fire"));
         Assert.Equal("Hearth and Havoc", page.Picked.Name);
@@ -194,7 +195,8 @@ public sealed class DeckPagesTests : IDisposable
         var page = new DeckPage(book, Pack, "fire", 50);
         Open(page);
         var row = page.Rows.Single(r => r.Deck.Id == deck.Id);
-        Assert.Contains(row.Words, w => w.EndsWith('…') && w.Length < deck.Name.Length);
+        if (Seen.New) Assert.Contains(deck.Name, row.Words);                     // there it is written smaller until it fits
+        else Assert.Contains(row.Words, w => w.EndsWith('…') && w.Length < deck.Name.Length);
         Assert.Contains("0 cards", row.Words);
 
         // A deck of cards: the sizes in the list and the group words under the name agree with the deck.
@@ -227,8 +229,8 @@ public sealed class DeckPagesTests : IDisposable
                 foreach (var (root, label) in new (Element, string)[] { (page, "page"), (editor, "editor") })
                     foreach (var button in Walk(root).OfType<ActionButton>().Where(b => !InScroll(b) && !InBrowser(b)))
                     {
-                        var at = button.RenderBounds;
-                        Assert.True(at.Left >= 0 && at.Top >= 0 && at.Right <= w && at.Bottom <= h, $"{label} of {deck.Name}: {button.Text} at {at}");
+                        var at = HoverTip.OnScreen(button);
+                        Assert.True(at.Left >= 0 && at.Top >= 0 && at.Right <= w + 1e-3 && at.Bottom <= h + 1e-3, $"{label} of {deck.Name}: {button.Text} at {at}");
                     }
             }
     }
@@ -281,13 +283,13 @@ public sealed class DeckPagesTests : IDisposable
         Assert.NotNull(less);
 
         // Clicks now go to the treasure cards.
-        Click(host, editor.TreasurePick);
+        Click(host, Seen.Or(editor, "TreasureCards", () => editor.TreasurePick));
         Assert.True(editor.TreasureShown);
         Assert.Equal("0 of 25 treasure cards", editor.CountText);
         TapCard(host, editor, "fire.hot-wire-edge");
         Assert.Equal((4, 1), (DeckRules.Count(Kept(), false), DeckRules.Count(Kept(), true)));
         Assert.Equal("1 of 25 treasure cards", editor.CountText);
-        Click(host, editor.MainPick);
+        Click(host, Seen.Or(editor, "MainDeck", () => editor.MainPick));
         Assert.Equal("4 of 60 cards", editor.CountText);
 
         // The name: tidied, and a deck always has one.
@@ -324,7 +326,7 @@ public sealed class DeckPagesTests : IDisposable
         var page = new DeckPage(Book(), Pack, "fire", 50);
         var pageHost = Open(page);
         Assert.Equal("Round trip", page.Rows.First().Deck.Name);
-        Click(pageHost, page.Rows.First());                                  // a click on its row picks it, and its cards are the ones beside the list
+        Click(pageHost, page.Rows.First().Row);                                  // a click on its row picks it, and its cards are the ones beside the list
         Assert.Equal("Round trip", page.Picked.Name);
         Assert.Contains("3 cards", page.Rows.First().Words);
         Assert.Equal(2, page.Cards!.Shown.Count);                            // two different cards
@@ -411,8 +413,8 @@ public sealed class DeckPagesTests : IDisposable
         Assert.Equal("ice", editor.Deck.School);
         Assert.Equal("ice", saved!.School);
         Assert.Contains("Your wizard: Ice.", editor.SchoolWords);
-        Assert.Single(editor.SchoolBoards, b => b.Pick.On);
-        Assert.Equal("ice", editor.SchoolBoards.Single(b => b.Pick.On).School);
+        Assert.Single(editor.SchoolBoards, b => b.Pick.On());
+        Assert.Equal("ice", editor.SchoolBoards.Single(b => b.Pick.On()).School);
 
         editor.Clock = "1:23";
         Assert.Contains("1:23", Texts(editor));
@@ -432,7 +434,7 @@ public sealed class DeckPagesTests : IDisposable
         editor.Click(ice);                                                   // not in view: the filter shows fire
         Assert.Equal("Your wizard: Fire. 6 of 7 cards are Fire.", editor.SchoolWords);
         Assert.Equal(Palette.SchoolOrder, editor.SchoolBoards.Select(b => b.School));
-        Assert.Equal("fire", editor.SchoolBoards.Single(b => b.Pick.On).School);
+        Assert.Equal("fire", editor.SchoolBoards.Single(b => b.Pick.On()).School);
 
         Click(host, editor.SchoolBoards.Single(b => b.School == "ice").Pick);
         Draw(host);
@@ -445,7 +447,7 @@ public sealed class DeckPagesTests : IDisposable
         Assert.Equal((DeckRules.MaxCopies, 1), (DeckRules.Copies(kept, "fire.greasy-beetle", false), DeckRules.Copies(kept, ice.Id, false)));
         Assert.Equal("2 copies taken out: a card of another school goes in 4 times at most.", editor.Hint);
         Assert.Equal("Your wizard: Ice. 1 of 5 cards are Ice.", editor.SchoolWords);
-        Assert.Equal("ice", editor.SchoolBoards.Single(b => b.Pick.On).School);
+        Assert.Equal("ice", editor.SchoolBoards.Single(b => b.Pick.On()).School);
         Assert.Equal(deck.Id, Book().Chosen("ice").Id);                      // the deck in use went along
 
         // The cards on the left: the fusions of ice now, and ice picked in the filter.

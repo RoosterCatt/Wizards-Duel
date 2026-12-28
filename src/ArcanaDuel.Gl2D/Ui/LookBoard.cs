@@ -7,6 +7,9 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// <summary>The board of the new look on the GL screen, with its 0 0 at the top left corner of <paramref name="at"/>.</summary>
 internal sealed class LookBoard(DrawingContext dc, Rect at = default) : IWideBoard
 {
+    /// <summary>For what is drawn under the board in another way.</summary>
+    internal DrawingContext Context => dc;
+
     public bool Piece(string name, string colour, double x, double y, double scale = 1, in Placed how = default)
     {
         var m = Matrix2D.Scale((float)(how.Flip ? -scale : scale), (float)(how.Taller > 0 ? scale * how.Taller : scale));

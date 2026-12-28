@@ -106,6 +106,7 @@ public class WizardFigureTests
     [Fact]
     public void Facing_toward_is_the_mirror_of_facing_away_and_the_staff_sign_swaps_sides()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         const int w = 200, h = 320;
         var away = OneFigure("fire", Facing.Away, Pose.Stand);
         var toward = OneFigure("fire", Facing.Toward, Pose.Stand);
@@ -149,6 +150,7 @@ public class WizardFigureTests
     [Fact]
     public void The_robe_is_the_school_colour_and_deaths_is_its_own_grey()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         const int w = 200;
         // The robe at frame point (55, 110): the figure is drawn at 0.92 about (50, 157), and the image is 2 pixels to a frame unit.
         int x = (int)((50 + 0.92 * 5) * 2), y = (int)((157 + 0.92 * (110 - 157)) * 3.2 / 1.0 * 1.0 / 1.0 * 1.0 / 1.0) ;

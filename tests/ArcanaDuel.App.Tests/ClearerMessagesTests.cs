@@ -32,15 +32,10 @@ public sealed class ClearerMessagesTests
             screen.TestStep(new DuelStep.BossSays(seat, words) { Before = view, After = view });
         Sta.Layout(screen, w, h);
 
-        var said = Sta.Descendants(circle).OfType<TextBlock>().Where(t => t.Text is Long or Next).ToArray();
-        Assert.Equal(3, said.Length);
-        var boxes = said.Select(t =>
-        {
-            var holder = (Border)t.Parent;
-            var message = Assert.IsType<CircleView.Message>(holder.Tag);
-            Assert.Equal(StepTiming.MessageTime(t.Text, PlaySpeed.Normal).TotalMilliseconds, message.Lasts);
-            return message.Box;
-        }).ToArray();
+        var said = circle.FloatsNow.Select(f => f.Tag).OfType<CircleView.Message>().ToArray();          // in the order they were said
+        Assert.Equal(new[] { Long, Next, Long }.Select(t => StepTiming.MessageTime(t, PlaySpeed.Normal).TotalMilliseconds), said.Select(m => m.Lasts));
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Equal(new[] { Long, Next, Long }, circle.FloatsNow.Where(f => f.Tag is CircleView.Message).Select(f => ((TextBlock)((Border)f).Child).Text));
+        var boxes = said.Select(m => m.Box).ToArray();
         for (int i = 0; i < boxes.Length; i++)
         {
             Assert.True(boxes[i].Left >= 0 && boxes[i].Right <= circle.ActualWidth + 0.5 && boxes[i].Top >= 0 && boxes[i].Bottom <= circle.ActualHeight + 0.5, $"{boxes[i]} in a circle {circle.ActualWidth} x {circle.ActualHeight}");
@@ -58,6 +53,6 @@ public sealed class ClearerMessagesTests
         }
         // CONTROL: a number over a place is as before: no message, its own time.
         circle.Float(bosses[0], "-90", "#ff0000");
-        Assert.Null(((Border)Sta.Descendants(circle).OfType<TextBlock>().Single(t => t.Text == "-90").Parent).Tag);
+        Assert.Null(Assert.Single(circle.FloatsNow, f => f.Tag is not CircleView.Message).Tag);
     });
 }

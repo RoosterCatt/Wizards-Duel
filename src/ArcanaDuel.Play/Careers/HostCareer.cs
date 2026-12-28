@@ -26,7 +26,7 @@ public sealed class HostCareer : SoloCareer
         public Peer? Line;
         public DateTime LostSince;
         public string At = CareerMap.Square;
-        public NetMessage.CareerWalks Walk = new(520, CareerWalk.Road, false, false, false);
+        public NetMessage.CareerWalks Walk = new(CareerWalk.StartOf(CareerMap.Square).X, CareerWalk.StartOf(CareerMap.Square).Z, false, false, false);
         public OnFight? In;
     }
 
@@ -97,8 +97,6 @@ public sealed class HostCareer : SoloCareer
     }
 
     public int Port { get; }
-    /// <summary>Which level an island gets when it is first visited: the average of everybody in the world, or the host's.</summary>
-    public PartyLevel Choice { get; set; } = PartyLevel.Average;
 
     public override IReadOnlyList<CareerFriend> Friends => _steps.Show(_friends.Select(Shown).ToArray());
 
@@ -204,7 +202,8 @@ public sealed class HostCareer : SoloCareer
         {
             case NetMessage.CareerMine { Wizard: { } wizard } when IsFine(wizard) && wizard.School == friend.Wizard.School: friend.Wizard = wizard; break;
             case NetMessage.CareerWalks w when double.IsFinite(w.X) && double.IsFinite(w.Z):
-                friend.Walk = w with { X = Math.Clamp(w.X, CareerWalk.Left, CareerWalk.Right), Z = Math.Clamp(w.Z, CareerWalk.Near, CareerWalk.Far) };
+                var stands = CareerWalk.Hold(friend.At, w.X, w.Z);
+                friend.Walk = w with { X = stands.X, Z = stands.Z };
                 break;
             case NetMessage.CareerSells { Spell: { } spell } when Pack.AnySpell(spell) is { Level: not null }:
                 Change(CareerMarket.Put(Mine, spell, friend.Name));
@@ -332,14 +331,13 @@ public sealed class HostCareer : SoloCareer
 
     // ---- places ----
 
-    /// <summary>Somebody walks into a place. Nobody there: the enemies are back, and an island nobody has seen gets its level.</summary>
+    /// <summary>Somebody walks into a place. Nobody there: the enemies are back.</summary>
     private Career Entered(int who, string place)
     {
         if (place == CareerMap.Square) return Mine;
         bool empty = (who == 0 || Mine.At != place) && _friends.All(f => f.Id == who || f.At != place) && _on.All(o => o.Fight.Place != place || o.Won is not null || o.In.All(i => i == who));
         if (!empty) return Mine;
-        var levels = _friends.Where(f => f.Line is not null).Select(f => f.Wizard.Level).Prepend(Mine.Level).ToArray();
-        return Mine with { Places = CareerRules.Enter(Mine, place, levels, Choice).Places };
+        return Mine with { Places = CareerRules.Enter(Mine, place).Places };
     }
 
     private protected override Career Enter(string place)
@@ -360,7 +358,7 @@ public sealed class HostCareer : SoloCareer
         }
         if (friend.At != place) Mine = Entered(friend.Id, place);
         friend.At = place;
-        friend.Walk = friend.Walk with { X = place == CareerMap.Square ? 520 : 260, Z = CareerWalk.Road, Walks = false };
+        friend.Walk = friend.Walk with { X = CareerWalk.StartOf(place).X, Z = CareerWalk.StartOf(place).Z, Walks = false };
         Keep();
     }
 
@@ -373,7 +371,7 @@ public sealed class HostCareer : SoloCareer
     {
         var by = _friends.FirstOrDefault(f => f.Id == who);
         var (place, level, x, wizard) = by is null ? (Mine.At, Mine.Level, Walker.X, Mine.Wizard) : (by.At, by.Wizard.Level, by.Walk.X, by.Wizard);
-        if (CareerRules.WhyNotFight(Mine, level, place, kind, number) is { } why) return why;
+        if (CareerRules.WhyNotFight(Mine, level, place, kind, number, s => CareerDuels.Lead(Mine, place, s, Pack).Name) is { } why) return why;
         if (_on.FirstOrDefault(o => o.Won is null && o.Fight.Place == place && o.Fight.Kind == kind && o.Fight.Number == number) is { } same)
             return $"{CareerRules.And(same.In.Select(NameOf))} {(same.In.Count == 1 ? "is" : "are")} fighting them already.";
         if (Runs.DeckIsEmpty(wizard, Pack)) return Runs.EmptyDeckWhy;

@@ -47,6 +47,7 @@ public class RenderTests
     [Fact]
     public void Tree_renders_parchment_background_and_a_red_button()
     {
+        using var look = Seen.OldLook();          // the plain colours of the toolkit; the new look lays paper there
         var host = BuildHost();
         byte[] img = Draw2DSurface.RenderRgba(W, H, c =>
         {

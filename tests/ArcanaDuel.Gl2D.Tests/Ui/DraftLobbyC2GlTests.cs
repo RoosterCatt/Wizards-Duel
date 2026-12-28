@@ -81,6 +81,7 @@ public sealed class DraftLobbyC2GlTests : IDisposable
     private static string[] Words(Element root) => All(root).SelectMany(e => e switch
     {
         TextBlock t => new[] { t.Text },
+        PaperView.Back paper => paper.Words.ToArray(),
         ActionButton b => new[] { b.Text },
         PickButton p => new[] { p.Text },
         _ => Array.Empty<string>(),
@@ -247,7 +248,7 @@ public sealed class DraftLobbyC2GlTests : IDisposable
     {
         var router = Router("Merlin", folder, title: false);
         ClickButton(router, "Back");                // 0.8.4.2: Tournament is on the modes page now
-        ClickElement(router, Find<PickButton>(router.Root, p => p.Text == "Tournament")!);
+        ClickElement(router, Seen.Mode(router.Current, GameModes.Tournament));
         ClickButton(router, "Go");
         var page = Expect<TournamentScreen>(router, AppRouter.Route.Tournament);
         var host = (HostLobby)router.Lobby!;
@@ -267,6 +268,23 @@ public sealed class DraftLobbyC2GlTests : IDisposable
         alone.SetTournament(new TournamentRules(1) { Draft = Rules(6, 20) });
         var page = new TournamentScreen(alone, None, () => Array.Empty<LocalAddress>());
         var host = Mount(page);
+        if (Seen.New)              // all rules lie on the page at once here: nothing scrolls, and the wheel over a number changes nothing
+        {
+            Seen.EverythingHasItsRoom(page, W, H, "a draft's rules");
+            var said = new[] { "PacksNow", "LevelNow", "PackLevelNow" }.ToDictionary(id => id, id => Seen.Said(Seen.The(page, id)));
+            Assert.Equal("6", said["PacksNow"]);
+            Assert.Equal("20", said["LevelNow"]);
+            var rules = alone.State.Tournament;
+            foreach (string id in said.Keys.SelectMany(k => new[] { k, k.Replace("Now", "Lower"), k.Replace("Now", "Higher") }))
+                foreach (int way in new[] { 1, -1 }) Wheel(host, Seen.The(page, id), way);
+            page.Refresh(); Frame(host);
+            Assert.All(said, was => Assert.Equal(was.Value, Seen.Said(Seen.The(page, was.Key))));
+            Assert.Equal(rules, alone.State.Tournament);
+            Assert.Equal(20, alone.State.Level);
+            Click(host, Seen.The(page, "PacksHigher"));          // CONTROL: the board does
+            Assert.Equal(7, alone.State.Tournament!.Draft!.Packs);
+            return;
+        }
         Assert.NotNull(page.PackCount);
         int packs = page.PackCount!.Value;
         var levels = page.Shown.OfType<LevelPick>().ToList();
@@ -307,6 +325,21 @@ public sealed class DraftLobbyC2GlTests : IDisposable
         // "each player chooses packs" (a change) or when the window lost focus (changes batched).
         // CONTROL: make Show build a new scroller again (PageParts.Scroll each time): the offset falls back to 0 and this test fails.
         var (router, host, page) = AloneInDraft(Rules(6, 20));
+        if (Seen.New)              // only the list of the players scrolls here
+        {
+            host.SetTournamentSize(32);
+            ScrollViewer? List() => Seen.Parts(page).OfType<ScrollViewer>().FirstOrDefault(s => s.Content!.DesiredSize.Height > s.RenderBounds.Height + 1);
+            Assert.True(Pump(() => { Draw(router); return List() is not null; }, 10, router), "32 players do not scroll");
+            var at = Seen.Middle(List()!);
+            WheelAt(router, (int)at.X, (int)at.Y, -2);
+            double down = List()!.VerticalOffset;
+            Assert.True(down > 0, "the list did not scroll at all");
+            host.SetTournament(new TournamentRules(1) { Draft = Rules(6, 30) });
+            Assert.True(Pump(() => Seen.The(page, "Minutes30").On(), 10, router));
+            Draw(router);
+            Assert.Equal(down, List()!.VerticalOffset);
+            return;
+        }
         WheelAt(router, W / 2, H / 2, -4);
         double was = page.ScrollOffset;
         Assert.True(was > 0, "the page did not scroll at all");
@@ -576,7 +609,8 @@ public sealed class DraftLobbyC2GlTests : IDisposable
         var page = new TournamentScreen(alone, None, () => Array.Empty<LocalAddress>());
         var ui = Mount(page);
         Assert.Contains("Lives", page.PageWords);                                            // the group captions of the editable list
-        Assert.Contains(page.Shown, e => e is PickButton { Text: "Draft" });
+        Assert.Contains(page.Shown, e => e is PickButton { Text: "Draft" } || Seen.New && ReferenceEquals(e, Seen.The(page, "WizardsDraft")));
+        if (Seen.New) Assert.NotNull(Seen.Part(page, "LevelNow"));
         Assert.DoesNotContain("The rules are locked until the tournament is over.", page.PageWords);
 
         alone.SetDraftReady(true);                                                            // alone: everybody ready, the packs open
@@ -586,6 +620,7 @@ public sealed class DraftLobbyC2GlTests : IDisposable
         Assert.Contains("A draft: 3 packs, 10 minutes to build", page.PageWords);             // the read-only list says what they are
         Assert.DoesNotContain("Lives", page.PageWords);
         Assert.DoesNotContain(page.Shown, e => e is PickButton { Text: "Draft" } or LevelPick);
+        foreach (string id in new[] { "WizardsDraft", "LevelNow", "LevelHigher", "PacksHigher", "Lives3" }) Assert.Null(Seen.Part(page, id));
         alone.SetTournament(new TournamentRules(3));                                           // the guard is in the host, not in the greying
         Assert.Equal(1, alone.State.Tournament!.Lives);
         Assert.Equal(rules.Draft, alone.State.Tournament.Draft);
@@ -613,14 +648,14 @@ public sealed class DraftLobbyC2GlTests : IDisposable
         Click(ui, editor.PipSchoolBoards.First(b => b.School == "storm").Pick);
         Assert.Equal("storm", editor.Deck.FirstPipSchool);
         Assert.Equal("You start collecting Storm pips. The pip button in the duel still changes it.", editor.PipSchoolWords);
-        Assert.Equal(new[] { "storm" }, editor.PipSchoolBoards.Where(b => b.Pick.On).Select(b => b.School).ToArray());
+        Assert.Equal(new[] { "storm" }, editor.PipSchoolBoards.Where(b => b.Pick.On()).Select(b => b.School).ToArray());
         Assert.Equal("storm", new DeckBook(Pack, folder, "RoosterCat").Own("fire").Single(d => d.Id == deck.Id).FirstPipSchool);      // on file, not only in the editor
 
         Click(ui, editor.PipSchoolBoards.First(b => b.School == "ice").Pick);               // another one replaces it
         Assert.Equal("ice", editor.Deck.FirstPipSchool);
         Click(ui, editor.PipSchoolBoards.First(b => b.School == "ice").Pick);               // the chosen one again clears it
         Assert.Null(editor.Deck.FirstPipSchool);
-        Assert.DoesNotContain(editor.PipSchoolBoards, b => b.Pick.On);
+        Assert.DoesNotContain(editor.PipSchoolBoards, b => b.Pick.On());
         Assert.Null(new DeckBook(Pack, folder, "RoosterCat").Own("fire").Single(d => d.Id == deck.Id).FirstPipSchool);
 
         // The school of the wizard (a different thing) is still changed by its own row, and it keeps the pip school.

@@ -30,7 +30,7 @@ public sealed class PurplePotionGlTests
         Draw2DSurface.RenderRgba(1280, 720, c => { host.Layout(1280, 720); host.Render(c); });
     }
 
-    private static ActionButton? Find(Element page, string id) => page switch
+    private static Element? Find(Element page, string id) => Seen.New ? Seen.Part(page, id) : page switch
     {
         RunEventPage e => e.Button(id),
         RunMapPage m => m.PotionButton,
@@ -39,10 +39,10 @@ public sealed class PurplePotionGlTests
         _ => null,
     };
     private static bool Has(Element page, string id) => Find(page, id) is not null;
-    private static bool Enabled(Element page, string id) => Find(page, id)!.IsEnabled;
-    private static void Press(Element page, string id) => Find(page, id)!.OnKeyDown(new KeyEventArgs(Key.Enter));
+    private static bool Enabled(Element page, string id) => Find(page, id)!.Works();
+    private static void Press(Element page, string id) { if (Find(page, id) is { } board && board.Works()) board.Tap(); }
 
-    private static List<string> Words(Element root) => Texts(root).Select(t => t.Text).ToList();
+    private static List<string> Words(Element root) => Seen.Words(root).ToList();
 
     private static List<TextBlock> Texts(Element root)
     {
@@ -85,7 +85,7 @@ public sealed class PurplePotionGlTests
         Full(told!);
         Lay(page);
         Assert.False(Enabled(page, "Potion"));
-        Assert.Contains(Words(page), w => w.Contains($"Health {told!.Health} of {told.Health}", StringComparison.Ordinal));
+        Assert.Contains(Words(page), w => w.Contains(Seen.New ? $"{told!.Health} of {told.Health}" : $"Health {told!.Health} of {told.Health}", StringComparison.Ordinal));
     });
 
     [Fact]

@@ -263,7 +263,7 @@ public class StartPackAndPackCountTests
         var taken = Runs.GainCards(fresh, RunRewards.StartPackOffer(fresh, pack)!.Cards, pack, CardDestination.Collection);
         Assert.Equal(1, taken.Collection[KW]);
         Assert.Equal(5, taken.Collection.Count);
-        Assert.Equal(5, taken.Collection.Values.Sum());
+        Assert.Equal(Runs.CardsOwned(fresh) + 5, Runs.CardsOwned(taken));
     }
 
     // ============================================================ D: U20 — every pack names its count ============================================================

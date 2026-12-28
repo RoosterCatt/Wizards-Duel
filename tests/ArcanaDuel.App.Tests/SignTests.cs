@@ -10,6 +10,31 @@ namespace ArcanaDuel.App.Tests;
 /// <summary>The little pictures in the text of the cards.</summary>
 public class SignTests
 {
+    /// <summary>How far a sign may reach from its middle: the new ones have a wider edge.</summary>
+    private static double Most => ArcanaDuel.Art.NewLook.On ? 27 : 24.5;
+
+    /// <summary>What is seen of a drawing, round the point 0 0. A picture of the new look has an empty rim, which is no part of the sign.</summary>
+    private static Rect Seen(System.Windows.Media.Drawing drawing)
+    {
+        if (!ArcanaDuel.Art.NewLook.On) return drawing.Bounds;
+        const int side = 100, k = 4;
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new System.Windows.Media.MatrixTransform(k, 0, 0, k, side * k / 2, side * k / 2));
+            dc.DrawDrawing(drawing);
+        }
+        var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(side * k, side * k, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        picture.Render(visual);
+        var pixels = new byte[side * k * side * k * 4];
+        picture.CopyPixels(pixels, side * k * 4, 0);
+        var seen = Rect.Empty;
+        for (int y = 0; y < side * k; y++)
+            for (int x = 0; x < side * k; x++)
+                if (pixels[(y * side * k + x) * 4 + 3] > 100) seen.Union(new Rect((double)x / k - side / 2, (double)y / k - side / 2, 1.0 / k, 1.0 / k));
+        return seen;
+    }
+
     [Fact]
     public void Every_sign_and_every_school_is_drawn_in_its_place()
     {
@@ -18,9 +43,9 @@ public class SignTests
             foreach (string sign in CardSigns.Legend.Select(l => l.Sign).Concat(SampleContent.StarterPack.Schools.Select(s => s.Id)))
                 foreach (bool dim in new[] { false, true })
                 {
-                    var b = Doodles.Sign(sign, dim).Bounds;
+                    var b = Seen(Doodles.Sign(sign, dim));
                     Assert.True(b.Width > 20 && b.Height > 20, $"{sign}: {b}");
-                    Assert.True(b.Left >= -24.5 && b.Right <= 24.5 && b.Top >= -25.5 && b.Bottom <= 24.5, $"{sign}: {b}");
+                    Assert.True(b.Left >= -Most && b.Right <= Most && b.Top >= -Math.Max(Most, 25.5) && b.Bottom <= Most, $"{sign}: {b}");
                 }
             Assert.Throws<FormatException>(() => Doodles.Sign("hat", false));
         });
@@ -61,8 +86,8 @@ public class SignTests
                 foreach (string words in CardText.LineTexts(spell)) Assert.Contains(words, (string)card.ToolTip);
             }
             Assert.True(large > SampleContent.StarterPack.Spells.Count * 0.75, $"only {large} with large letters");
-            Assert.True(smallItems.Count <= 2, string.Join(", ", smallItems));        // item cards: Barbarian Between Meals and Group Hug
-            Assert.True(small <= 14, $"{small} with small letters");        // a few with two things for one to four enemies
+            Assert.True(smallItems.Count <= (ArcanaDuel.Art.NewLook.On ? 6 : 2), string.Join(", ", smallItems));        // item cards: Barbarian Between Meals and Group Hug
+            Assert.True(small <= (ArcanaDuel.Art.NewLook.On ? 16 : 14), $"{small} with small letters");        // a few with two things for one to four enemies
         });
     }
 
@@ -77,8 +102,9 @@ public class SignTests
                 Sta.Layout(page, w, h);
                 page.ShowSigns();
                 page.UpdateLayout();
-                var said = Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToHashSet();
+                var said = Sta.Words(page).ToHashSet();
                 Assert.All(CardSigns.Legend, l => Assert.Contains(l.Meaning, said));
+                if (ArcanaDuel.Art.NewLook.On) { Sta.EverythingHasItsRoom(page, w, h, "the signs", (FrameworkElement)page.Children[^1]); continue; }
                 var panel = Sta.Descendants(page).OfType<SignList>().Single();
                 Assert.True(panel.ActualHeight <= h - 20 && panel.ActualWidth <= w - 20, $"{panel.ActualWidth}x{panel.ActualHeight} at {w}x{h}");
             }

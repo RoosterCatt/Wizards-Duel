@@ -105,9 +105,18 @@ public sealed partial class CoopF2ScreenTests
         var map = RogueShots.MapWith(coop.Me, coop, 0, competitive: true);
         map.OpenBackpack(BackpackPopup.Tab.Settings);
         Sta.Layout(map, 1280, 720);
-        var box = All<System.Windows.Controls.ScrollViewer>(map.Popup!).Single();
-        Assert.True(box.ScrollableHeight > 0);
-        Assert.True(box.TranslatePoint(new Point(0, box.ActualHeight), map).Y < 700);
+        if (ArcanaDuel.Art.NewLook.On)          // the page is fitted to the window: every switch is on it
+        {
+            var all = All<System.Windows.Controls.Primitives.ButtonBase>(map.Popup!).ToArray();
+            Assert.True(all.Length >= 5, $"{all.Length} boards");
+            Assert.All(all, b => Assert.InRange(b.TranslatePoint(new Point(0, b.ActualHeight), map).Y, 0, 720));
+        }
+        else
+        {
+            var box = All<System.Windows.Controls.ScrollViewer>(map.Popup!).Single();
+            Assert.True(box.ScrollableHeight > 0);
+            Assert.True(box.TranslatePoint(new Point(0, box.ActualHeight), map).Y < 700);
+        }
         Assert.Contains(Words(map.Popup!), w => w.Contains("online-runs", StringComparison.Ordinal));
         Assert.DoesNotContain(Words(map.Popup!), w => w.Contains("beside your saved run", StringComparison.Ordinal));
     });
@@ -137,9 +146,15 @@ public sealed partial class CoopF2ScreenTests
     public void The_room_pictures_open_on_the_map_of_a_run_with_others(bool competitive) => Sta.Run(() =>
     {
         var coop = RogueShots.CoopView();
+        if (ArcanaDuel.Art.NewLook.On && competitive) coop = coop with { Mode = RoguelikeMode.Competitive };          // the new map asks the run which kind it is
         var map = RogueShots.MapWith(coop.Me, coop, 0, competitive);
         string kind = RunParts.KindName(EventKind.Campfire), other = coop.Party[1].Name;
         Sta.Layout(map, 1280, 720);
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            kind = "Rest or train";                  // what the campfire is for, beside its picture
+            if (!competitive) { Assert.Contains(kind, Words(map)); Assert.False(Has(map, "MapPictures")); return; }          // the map of a party has room for both
+        }
         Assert.DoesNotContain(kind, Words(map));
         Click(Btn(map, "MapPictures"));
         Sta.Layout(map, 1280, 720);

@@ -103,7 +103,7 @@ public static class ChromeSheet
             new("Menu"), new("Start duel", primary: true), new("Normal") { Picked = true }, new("Fast") { Picked = false },
             new("Show log") { Preview = ActionButton.ButtonPreview.Hover },
         };
-        var off = new ActionButton("Sound: loud");
+        var off = new ActionButton("Not now");
         off.SetReason("Not now.");
         menu.Add(off);
         double mx = 20;

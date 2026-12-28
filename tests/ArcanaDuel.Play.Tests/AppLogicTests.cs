@@ -20,9 +20,9 @@ public class AppLogicTests
     [Fact]
     public void Timing_normal_matches_the_spec()
     {
-        Assert.Equal(3300, StepTiming.Duration(Cast(), PlaySpeed.Normal).TotalMilliseconds);      // 2200 until 0.8.2
-        Assert.Equal(250, StepTiming.Duration(Pip(), PlaySpeed.Normal).TotalMilliseconds);
-        Assert.Equal(250, StepTiming.Duration(new DuelStep.PipReturned(new Seat(0, 0)) { Before = OneVsOne(), After = OneVsOne() }, PlaySpeed.Normal).TotalMilliseconds);
+        Assert.Equal(2904, StepTiming.Duration(Cast(), PlaySpeed.Normal).TotalMilliseconds, 3);      // 2200 until 0.8.2, then 3300, a bit faster since 2026-12-25
+        Assert.Equal(220, StepTiming.Duration(Pip(), PlaySpeed.Normal).TotalMilliseconds, 3);
+        Assert.Equal(220, StepTiming.Duration(new DuelStep.PipReturned(new Seat(0, 0)) { Before = OneVsOne(), After = OneVsOne() }, PlaySpeed.Normal).TotalMilliseconds, 3);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class AppLogicTests
         Assert.Equal(8000 * 2 / 3.0, Ms("a b c d e f g h i j k l m n o p q r s t", PlaySpeed.Fast), 3);
         Assert.Equal(0, Ms("Cheat!", PlaySpeed.Instant));                                                  // Instant shows none, as before
         var says = new DuelStep.BossSays(new Seat(1, 0), "Here it comes.") { Before = OneVsOne(), After = OneVsOne() };
-        Assert.Equal(1800, StepTiming.Duration(says, PlaySpeed.Normal).TotalMilliseconds);
+        Assert.Equal(1584, StepTiming.Duration(says, PlaySpeed.Normal).TotalMilliseconds, 3);
         Assert.Equal(600, StepTiming.Duration(says, PlaySpeed.Fast).TotalMilliseconds, 3);
     }
 
@@ -93,7 +93,7 @@ public class AppLogicTests
 
     [Fact]
     public void Putting_an_enchant_on_a_card_takes_as_long_as_drawing_one() =>
-        Assert.Equal(250, StepTiming.Duration(new DuelStep.CardEnchanted(new Seat(0, 0), 1, 2) { Before = OneVsOne(), After = OneVsOne() }, PlaySpeed.Normal).TotalMilliseconds);
+        Assert.Equal(220, StepTiming.Duration(new DuelStep.CardEnchanted(new Seat(0, 0), 1, 2) { Before = OneVsOne(), After = OneVsOne() }, PlaySpeed.Normal).TotalMilliseconds, 3);
 
     [Fact]
     public void A_spell_that_comes_next_turn_stands_first_on_its_wizard()
@@ -130,7 +130,7 @@ public class AppLogicTests
     {
         var a = new StepAnimator { Speed = PlaySpeed.Normal };
         a.Begin(Cast());
-        Assert.False(a.Advance(1650));
+        Assert.False(a.Advance(1452));
         Assert.Equal(0.5, a.Progress, 2);
         Assert.True(a.Advance(1700));
         Assert.True(a.IsDone);

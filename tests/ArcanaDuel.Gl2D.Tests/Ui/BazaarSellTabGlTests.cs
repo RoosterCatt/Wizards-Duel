@@ -45,6 +45,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             void Walk(Element x)
             {
                 if (x is TextBlock t) found.Add(t.Text);
+                if (x is PaperView.Back paper) found.AddRange(paper.Words);
                 foreach (var c in x.VisualChildren) Walk(c);
             }
             Walk(e);
@@ -77,7 +78,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             var host = new UiHost(Fonts) { Root = page };
             Frame(host);
             Assert.Equal(SellList.Tabs.Select(t => SellList.TabText(page.Run, Pack, t)), SellList.Tabs.Select(t => page.Button($"BazaarSellTab_{t}")!.Text));
-            Assert.True(page.Button("BazaarSellTab_Gear")!.Picked);
+            Assert.True(page.Button("BazaarSellTab_Gear")!.On());
             Assert.Contains("You wear", Words(page));
             Assert.Contains("In your bag", Words(page));
             Assert.Null(page.Button($"BazaarSell_{spell.Id}"));
@@ -85,7 +86,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             int price = Bazaar.SpellSellPrice(run, Pack, spell);
             var asked = Answering(yes: false);
             Click(host, page, "BazaarSellTab_Collection");
-            Assert.Equal(new[] { SellTab.Collection }, SellList.Tabs.Where(t => page.Button($"BazaarSellTab_{t}")!.Picked));
+            Assert.Equal(new[] { SellTab.Collection }, SellList.Tabs.Where(t => page.Button($"BazaarSellTab_{t}")!.On()));
             Assert.Null(page.Button($"BazaarSellGear_{run.GearBag[0]}"));                        // CONTROL: one tab at a time
             Click(host, page, $"BazaarSell_{spell.Id}");
             Assert.Empty(asked);
@@ -120,6 +121,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             var host = new UiHost(Fonts) { Root = page };
             page.ChooseSellTab(SellTab.Collection);
             Frame(host);
+            if (Seen.New) return;          // a page of the new look keeps its place by another way: NewLookListPlaceGlTests
             var before = page.PlaceScroll!;
             before.ScrollToVerticalOffset(700);
             Frame(host);
@@ -167,7 +169,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             Press(ui, page, "BazaarSellTab_Treasure");
             Assert.Contains("You have no treasure cards in your deck.", string.Join(" ", Words(page)));
             Press(ui, page, "BazaarSellTab_MainDeck");
-            Assert.True(page.Buttons["BazaarSellTab_MainDeck"].Picked);
+            Assert.True(page.Buttons["BazaarSellTab_MainDeck"].On());
 
             int main = Main(), gold = s.RunOf(0).Gold, price = Bazaar.SpellSellPrice(s.RunOf(0), pack, spell);
             string question = SellList.Question(s.RunOf(0), pack, spell);
@@ -199,13 +201,11 @@ namespace ArcanaDuel.Gl2D.Tests.Ui
             var state = AtPlace(s, "Sell", SellTab.Collection);
             var page = PageOf(lobby, s, state);
             var ui = Mount(page);
-            page.Scroll.ScrollToVerticalOffset(300);
-            Frame(ui);
-            Assert.Equal(300, page.Scroll.VerticalOffset);
+            double down = Wheel(page, () => Frame(ui));
             var next = PageOf(lobby, s, state);
             Mount(next);
             Assert.NotSame(page, next);
-            Assert.Equal(300, next.Scroll.VerticalOffset);
+            Assert.Equal(down, next.Scroll.VerticalOffset);
             var fresh = PageOf(lobby, s, AtPlace(s, "Sell", SellTab.Collection));                                    // CONTROL: another stop on the road starts at the top
             Mount(fresh);
             Assert.Equal(0, fresh.Scroll.VerticalOffset);

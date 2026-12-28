@@ -25,6 +25,52 @@ internal sealed unsafe class X11Window : IGameWindow
     public bool IsOpen { get; private set; } = true;
     public string Kind { get; }
 
+    private HeldPointer? _held;           // in pixels of the window
+    private (int X, int Y)? _back;        // where the pointer is shown again
+    private nuint _noCursor;
+
+    public bool PointerHidden
+    {
+        get => _held is not null;
+        set
+        {
+            if (value == PointerHidden) return;
+            if (value)
+            {
+                var (x, y) = Pointer();
+                _held = new HeldPointer(x, y);
+                X11.XDefineCursor(_display, _window, NoCursor());
+                return;
+            }
+            _back = _held!.At;
+            _held = null;
+            X11.XWarpPointer(_display, 0, _window, 0, 0, 0, 0, _back.Value.X, _back.Value.Y);
+            X11.XUndefineCursor(_display, _window);
+        }
+    }
+
+    private (int X, int Y) Pointer()
+    {
+        nuint root, child;
+        int rootX, rootY, x, y;
+        uint mask;
+        X11.XQueryPointer(_display, _window, &root, &child, &rootX, &rootY, &x, &y, &mask);
+        return (x, y);
+    }
+
+    /// <summary>A cursor of one dot that is not drawn.</summary>
+    private nuint NoCursor()
+    {
+        if (_noCursor != 0) return _noCursor;
+        byte none = 0;
+        byte* colour = stackalloc byte[16];
+        new Span<byte>(colour, 16).Clear();
+        nuint dot = X11.XCreateBitmapFromData(_display, _window, &none, 1, 1);
+        _noCursor = X11.XCreatePixmapCursor(_display, dot, dot, colour, colour, 0, 0);
+        X11.XFreePixmap(_display, dot);
+        return _noCursor;
+    }
+
     public X11Window(string title, int width, int height)
     {
         Width = width;
@@ -219,11 +265,18 @@ internal sealed unsafe class X11Window : IGameWindow
                     into.Add(new WindowEvent(ev.type == X11.ButtonPress ? WindowEventKind.MouseDown : WindowEventKind.MouseUp,
                         ev.x, ev.y, Button: button));
                     break;
+                case X11.MotionNotify when _held is not null: break;           // told once in every look, below
                 case X11.MotionNotify:
                     into.Add(new WindowEvent(WindowEventKind.MouseMove, ev.x, ev.y, Shift: (ev.state & 1) != 0));
                     break;
             }
         }
+        if (_back is { } back) { into.Add(new WindowEvent(WindowEventKind.MouseMove, back.X, back.Y)); _back = null; }
+        if (_held is not { } held) return;
+        var (x, y) = Pointer();
+        if (held.Moved(x, y) is not { } to) return;
+        into.Add(new WindowEvent(WindowEventKind.MouseMove, to.X, to.Y));
+        X11.XWarpPointer(_display, 0, _window, 0, 0, 0, 0, held.At.X, held.At.Y);
     }
 
     /// <summary>
@@ -263,6 +316,8 @@ internal sealed unsafe class X11Window : IGameWindow
         X11.XK_Pause => Key.Pause,
         X11.XK_Shift_L or X11.XK_Shift_R => Key.Shift,
         0x77 or 0x57 => Key.W, 0x61 or 0x41 => Key.A, 0x73 or 0x53 => Key.S, 0x64 or 0x44 => Key.D,      // the letters of walking, small and capital
+        0x78 or 0x58 => Key.X, 0x62 or 0x42 => Key.B, 0x63 or 0x43 => Key.C, 0x66 or 0x46 => Key.F, 0x6D or 0x4D => Key.M, 0x6E or 0x4E => Key.N, 0x70 or 0x50 => Key.P,
+        0xff55 or 0xff9a => Key.PageUp, 0xff56 or 0xff9b => Key.PageDown, 0xff50 or 0xff95 => Key.Home,      // the second ones on the block of numbers
         _ => Key.Other,
     };
 
@@ -281,6 +336,7 @@ internal sealed unsafe class X11Window : IGameWindow
             Glx.glXDestroyContext(_display, _context);
             _context = 0;
         }
+        if (_noCursor != 0) { X11.XFreeCursor(_display, _noCursor); _noCursor = 0; }
         if (_window != 0) { X11.XDestroyWindow(_display, _window); _window = 0; }
         if (_colormap != 0) { X11.XFreeColormap(_display, _colormap); _colormap = 0; }
         X11.XCloseDisplay(_display);

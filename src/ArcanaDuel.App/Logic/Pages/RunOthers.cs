@@ -117,7 +117,7 @@ internal static class RunOthers
 
     private static string SignOf(BoonEffect effect) => effect switch
     {
-        BoonEffect.DamageBoost => "damage", BoonEffect.Resist => "resist", BoonEffect.Accuracy => "accuracy", BoonEffect.Crit => "critical", BoonEffect.StartingPips => "pip",
+        BoonEffect.DamageBoost => "damage", BoonEffect.Resist => "shield", BoonEffect.Accuracy => "accuracy", BoonEffect.Crit => "critical", BoonEffect.StartingPips => "pip",
         BoonEffect.PowerPipChance => "powerpip", BoonEffect.MaxHealth or BoonEffect.PvPFullHeal or BoonEffect.CampfireHeal => "heal", BoonEffect.Gold or BoonEffect.BazaarPrice => "", _ => "aura",
     };
 

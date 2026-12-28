@@ -217,7 +217,7 @@ public sealed class DeckEditor : ScreenPage
     internal string SchoolWords => _schoolText.Text;
 
     /// <summary>The boards of the schools of the deck (none for a deck that is not the player's own).</summary>
-    internal IReadOnlyList<(string School, PickButton Pick)> SchoolBoards => _schoolBoards;
+    internal IReadOnlyList<(string School, Element Pick)> SchoolBoards => Medals("WizardSchool") ?? _schoolBoards.Select(b => (b.School, (Element)b.Pick)).ToArray();
 
     /// <summary>The time left in a draft, in the head of the page.</summary>
     internal string Clock { get => _clock.Text; set { PageParts.Say(_clock, value); LayClock(); } }
@@ -275,7 +275,11 @@ public sealed class DeckEditor : ScreenPage
     internal bool GrantsSchoolPips => WizardLevels.Archmastery(_level) > 0;
 
     /// <summary>The boards of the starting pip school, in the order of the schools (for tests).</summary>
-    internal IReadOnlyList<(string School, PickButton Pick)> PipSchoolBoards => _pipBoards;
+    internal IReadOnlyList<(string School, Element Pick)> PipSchoolBoards => Medals("PipSchool") ?? _pipBoards.Select(b => (b.School, (Element)b.Pick)).ToArray();
+
+    /// <summary>[new look] A row of schools at the side of the page, as it is shown now.</summary>
+    private IReadOnlyList<(string School, Element Pick)>? Medals(string row) => _sidePage is null ? null : Palette.SchoolOrder.Where(s => _sidePage.Spots.ContainsKey(row + s)).Select(s => (s, _sidePage.Spots[row + s])).ToArray();
+    private PaperView? _sidePage;
 
     /// <summary>What the pip-school line says (for tests).</summary>
     internal string PipSchoolWords => _pipSchoolText.Text;
@@ -298,7 +302,7 @@ public sealed class DeckEditor : ScreenPage
         if (chosen) _book!.Choose(Deck);        // the deck the player uses goes with it to its new school
         int lost = before - DeckRules.Count(Deck, false) - DeckRules.Count(Deck, true);
         _head.Children.Remove(_mark);
-        _head.Children.Insert(MarkAt, _mark = Mark(school));
+        _head.Children.Insert(_framed ? 0 : MarkAt, _mark = Mark(school));          // the head of the new page holds the mark alone
         if (_pool is null)
         {
             // The fusions of the new school, and its school picked in the filter.
@@ -627,6 +631,7 @@ public sealed class DeckEditor : ScreenPage
         _side.Children.Add(PaperView.Of(p => DeckEditorPages.Side(p, new(_pack, Deck, _level, _treasure, rows, SchoolsChangeable ? _schoolText.Text : null, GrantsSchoolPips ? _pipSchoolText.Text : null,
             _count.Text, share, _hint.Text, _book is not { IsSaved: false }, HasCards, _rowsAt),
             new(ChangeSchool, PickPipSchool, t => { _rowsAt = 0; ShowPile(t); }, s => Remove(s.Id), Add, ShowMinions, AskClear, at => _rowsAt = at)), out var made));
+        _sidePage = made;
         _clear = ClearButton = made.Buttons["ClearDeck"];
         foreach (var (spell, _) in rows)
         {
@@ -637,7 +642,9 @@ public sealed class DeckEditor : ScreenPage
         if (_gear is null) return;
         var items = _gear.Items().Select(i => new DeckEditorPages.ItemOf(i.Spell, i.Copies, i.Piece, IsOff(i), DeckRules.FamilyCopies(Deck, i.Spell.Family, false))).ToArray();
         _itemPlace.Children.Clear();
-        _itemPlace.Children.Add(PaperView.Of(p => DeckEditorPages.Items(p, _itemsHead.Text, items, _level, i => SwitchItem(i.Piece.Id, i.Spell.Id)), out _, _lists));
+        _itemPlace.Children.Add(PaperView.Of(p => DeckEditorPages.Items(p, _itemsHead.Text, items, _level, i => SwitchItem(i.Piece.Id, i.Spell.Id)), out var row, _lists));
+        _itemTiles.Clear();
+        foreach (var item in items) _itemTiles[item.Spell.Id] = row.Spots[$"ItemCard_{item.Spell.Id}"];
         OwnerHost?.InvalidateLayout();
     }
 

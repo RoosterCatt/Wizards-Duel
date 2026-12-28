@@ -135,7 +135,7 @@ public sealed partial class AppRouter
         OthersPage => Route.Others,
         CardPage => Route.Cards,
         DeckPage => Route.Decks,
-        DeckEditor => Route.DeckEditor,
+        DeckEditor or CareerDeckPage => Route.DeckEditor,
         GearSetPage => Route.GearSets,
         StatsPage => Route.Stats,
         BadgesPage => Route.Badges,
@@ -261,6 +261,7 @@ public sealed partial class AppRouter
     {
         root.Children.Clear();
         root.Children.Add(page);
+        Host.PointerHidden = false;
         Host.SetFocus(null);            // the page takes the keys when it is first drawn
         Host.InvalidateLayout();
     }

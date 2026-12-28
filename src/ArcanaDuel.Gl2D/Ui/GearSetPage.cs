@@ -120,12 +120,16 @@ public sealed class GearSetPage : ScreenPage
     internal ActionButton BackButton { get; private set; } = null!;
     /// <summary>[new look] The boards that are on the page, by their WPF automation ids.</summary>
     internal IReadOnlyDictionary<string, ActionButton> Boards { get; private set; } = new Dictionary<string, ActionButton>();
-    internal IReadOnlyList<(string School, PickButton Pick)> SchoolPicks => _schools;
-    internal IReadOnlyList<(int Level, PickButton Pick, Border Mark)> LevelPicks => _levels;
+    internal IReadOnlyList<(string School, Element Pick)> SchoolPicks => _made is null ? _schools.Select(s => (s.School, (Element)s.Pick)).ToArray()
+        : Palette.SchoolOrder.Prepend(GearSets.Every).Select(s => (s, (Element)_made.Buttons["GearSets" + (s == GearSets.Every ? "Every" : Palette.SchoolName(s))])).ToArray();
+    internal IReadOnlyList<(int Level, Element Pick, bool Marked)> LevelPicks => _made is null ? _levels.Select(l => (l.Level, (Element)l.Pick, l.Mark.Visibility == Visibility.Visible)).ToArray()
+        : GearSets.Levels.Select(l => (l, (Element)_made.Buttons[$"GearSetLevel_{l}"], _made.Spots.ContainsKey($"GearSetMark_{l}"))).ToArray();
     /// <summary>The slots by name and the found pieces for the open slot by id, in order.</summary>
-    internal IReadOnlyDictionary<string, PieceRow> SlotRows => _slotRows;
-    internal IReadOnlyDictionary<string, PieceRow> PieceRows => (_found.Content as Panel)?.Children.OfType<PieceRow>().ToDictionary(r => r.PieceId!) ?? new();
-    internal ScrollViewer FoundList => _found;
+    internal IReadOnlyDictionary<string, Element> SlotRows => _made is null ? _slotRows.ToDictionary(r => r.Key, r => (Element)r.Value) : Laid("GearSetSlot_");
+    internal IReadOnlyDictionary<string, Element> PieceRows => _made is not null ? Laid("GearSetPiece_") : (_found.Content as Panel)?.Children.OfType<PieceRow>().ToDictionary(r => r.PieceId!, r => (Element)r) ?? new();
+    private Dictionary<string, Element> Laid(string row) => _made!.Spots.Where(s => s.Key.StartsWith(row, StringComparison.Ordinal)).ToDictionary(s => s.Key[row.Length..], s => s.Value);
+    private PaperView? _made;
+    internal ScrollViewer FoundList => _made is null ? _found : PaperView.ListIn(Body)!;
     /// <summary>The Take off board of a slot, or null when nothing is in it.</summary>
     internal ActionButton? OffButton(string slot) => _offs.GetValueOrDefault(slot);
     /// <summary>The board that copies the lower set, or null when there is none to copy.</summary>
@@ -154,7 +158,7 @@ public sealed class GearSetPage : ScreenPage
             Body.Children.Add(PaperView.Of(p => GearSetPages.Sets(p, Editor, _pack, new(BackpackPopup.Summary(stats)[1..], BackpackPopup.StatsColumns, stats.Schools.Select(BackpackPopup.Cells).ToArray()), _at,
                 new(() => Closed?.Invoke(), (change, fromTop) => { change(); if (fromTop) { _at = 0; _lists.Clear(); } Lay(); }, at => _at = at)), out made, _lists));
         }
-        (Boards, BackButton, CopyButton) = (made.Buttons, made.Buttons["Back"], made.Buttons.GetValueOrDefault("GearSetCopy"));
+        (_made, Boards, BackButton, CopyButton) = (made, made.Buttons, made.Buttons["Back"], made.Buttons.GetValueOrDefault("GearSetCopy"));
         _offs.Clear();
         foreach (string slot in RunGear.Slots) if (made.Buttons.TryGetValue($"GearSetOff_{slot}", out var off)) _offs[slot] = off;
         OwnerHost?.InvalidateLayout();

@@ -130,11 +130,11 @@ public sealed class FusionScreenTests : IDisposable
 
             FrameworkElement Find()
             {
-                Sta.Descendants(editor).OfType<TextBox>().Last().Text = "Ram with a Lighter";
+                Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = "Ram with a Lighter";
                 Sta.Layout(editor, 1280, 720);
                 return editor.Browser.Live.Single(l => l.Spell.Id == Made).Control;
             }
-            string[] Texts() => Sta.Descendants(editor).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            string[] Texts() => Sta.Words(editor).ToArray();
 
             Click(Find());
             Click(Find());
@@ -161,7 +161,7 @@ public sealed class FusionScreenTests : IDisposable
             Sta.Layout(page, 1280, 720);
             page.ShowLarge(Pack.Spell(Made));
             Sta.Layout(page, 1280, 720);
-            Assert.Contains("Fire wizards make it out of Flint Flick and Glacier Ram", Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text));
+            Assert.Contains("Fire wizards make it out of Flint Flick and Glacier Ram", Sta.Words(page));
         });
     }
 }

@@ -103,12 +103,12 @@ public sealed class ArtBook
         }
     }
 
-    /// <summary>A wizard's drawing says where its own hat goes (<c>use gear.hat.fire</c>): another hat it wears goes to the same place. One without a drawing changes nothing.</summary>
+    /// <summary>A wizard's drawing says where its own hat goes (<c>use gear.hat.fire</c>): another hat it wears goes to the same place, from behind (<c>gear.hat.fire.back</c>) the back of it. One without a drawing changes nothing.</summary>
     private string Worn(string part, string[] wear)
     {
         if (wear.Length == 0 || !part.StartsWith("gear.", StringComparison.Ordinal)) return part;
-        string slot = part[..(part.IndexOf('.', 5) + 1)];
-        return wear.FirstOrDefault(w => w.StartsWith(slot, StringComparison.Ordinal) && _new.ContainsKey(w)) ?? part;
+        string slot = part[..(part.IndexOf('.', 5) + 1)], back = part.EndsWith(".back", StringComparison.Ordinal) ? ".back" : "";
+        return wear.FirstOrDefault(w => w.StartsWith(slot, StringComparison.Ordinal) && _new.ContainsKey(w + back)) is { } worn ? worn + back : part;
     }
 
     private static Matrix2D Place(string[] w, int from, Matrix2D outer)

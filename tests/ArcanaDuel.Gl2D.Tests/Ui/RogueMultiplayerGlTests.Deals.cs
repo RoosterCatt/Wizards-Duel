@@ -45,14 +45,12 @@ public sealed partial class RogueMultiplayerGlTests
         ClickElement(host, ((RogueBoardPage)host.Current).Buttons["BazaarSellTab_Collection"]);
         host.Host.Layout(W, H);
         var page = (RogueBoardPage)host.Current;
-        page.Scroll.ScrollToVerticalOffset(5);
-        host.Host.Layout(W, H);
-        Assert.Equal(5, page.Scroll.VerticalOffset);
+        double down = Wheel(page, () => host.Host.Layout(W, H));
         int friend = guest.Lobby!.MyId, had = Gold(friend);
         guest.Lobby.RerollShop();
         Assert.True(Pump(() => Gold(friend) < had, host, guest), "the host hears of the friend's deal");
         Assert.Same(page, host.Current);
-        Assert.Equal(5, page.Scroll.VerticalOffset);
+        Assert.Equal(down, page.Scroll.VerticalOffset);
         Assert.Contains(Words(page), t => t.Contains($"{Gold(friend)} gold", StringComparison.Ordinal));
 
         guest.Lobby.LeaveNode();

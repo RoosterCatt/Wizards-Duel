@@ -33,7 +33,10 @@ public static class CareerDuels
     public static int LevelOf(Career world, string place, CareerFightKind kind, int number)
     {
         var at = CareerMap.For(place);
-        if (at.Kind == PlaceKind.Arc) return kind == CareerFightKind.Boss ? CareerLevels.BossLevel(at.Stretch) : CareerLevels.BossLevel(at.Stretch) - 3 * (CareerLevels.DungeonRooms - number);
+        if (at.Kind == PlaceKind.Arc) return CareerLevels.BossLevel(at.Stretch) - kind switch
+        {
+            CareerFightKind.Boss => 0, CareerFightKind.Path => 3 * (CareerLevels.DungeonRooms - number / 2) - number % 2, _ => 3 * (CareerLevels.DungeonRooms - number),       // the street is as hard as the dungeon it leads to
+        };
         int fight = kind switch { CareerFightKind.Path => number, CareerFightKind.Room => CareerLevels.PathSpots + number, _ => CareerLevels.Fights - 1 };
         return CareerLevels.EnemyLevel(Math.Max(1, world.StateOf(place).Level), at.Stretch, CareerLevels.Limit(world), fight);
     }
@@ -73,7 +76,7 @@ public static class CareerDuels
         int level = LevelOf(world, place, kind, number);
         int id = kind switch { CareerFightKind.Path => number, CareerFightKind.Room => 100 + number, _ => 200 };
         var node = new MapNode(id, 2, 0, kind == CareerFightKind.Boss ? EventKind.Boss : EventKind.Duel, level, Array.Empty<int>());
-        if (at.Kind == PlaceKind.Arc)
+        if (at.Kind == PlaceKind.Arc && kind != CareerFightKind.Path)
         {
             var there = party.Select(p => p with { Run = p.Run with { Seed = run.Seed, Arc = run.Arc, FightTries = run.FightTries, CheatsOff = run.CheatsOff, ManaOff = run.ManaOff } }).ToArray();
             var arc = kind == CareerFightKind.Boss ? RunCoop.CoopDuel(there, node, pack) : RunCoop.CoopDungeonFight(there, node, pack, number);
@@ -112,8 +115,10 @@ public static class CareerDuels
     }
 
     /// <summary>The dice of the duel itself: new ones for every fight started, so a broken-off fight does not come back with the same rolls. And the time to choose, alone too (user 2026-12-23).</summary>
-    private static RunDuelPlan Fresh(RunDuelPlan duel, Career world) =>
-        duel with { Plan = duel.Plan with { Seed = RunSeeds.For(world.Wizard.Seed, 0, world.Fights, "careerduel"), TurnSeconds = Runs.OnlineTurnSeconds } };
+    private static RunDuelPlan Fresh(RunDuelPlan duel, Career world) => duel with
+    {
+        Plan = duel.Plan with { Seed = RunSeeds.For(world.Wizard.Seed, 0, world.Fights, "careerduel"), TurnSeconds = Runs.OnlineTurnSeconds, SideB = duel.Plan.SideB.Select(s => s with { NeverStuck = true }).ToArray() },
+    };
 
     // ---- a bet in the square ----
 

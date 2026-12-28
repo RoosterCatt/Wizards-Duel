@@ -50,7 +50,7 @@ public sealed record GameRules
     public bool RunMana { get; init; } = true;
 
     /// <summary>What a lobby says when the host has turned mana off; null when it is on.</summary>
-    public string? ManaOffWords => RunMana ? null : "Mana is off: spells cost no mana in this run.";
+    public string? ManaOffWords => RunMana ? null : "Mana is off: spells cost no mana in this run, and no badge is earned.";
 
     /// <summary>"Gear" (user, N-q24): people wear their gearset (<see cref="GearSets"/>) in duels, boss fights and tournaments. On by default, also for a file of before. Off = no gear for anybody,
     /// computer wizards included. A Roguelike run keeps its own gear either way. Online the host's counts.</summary>

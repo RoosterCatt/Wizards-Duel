@@ -105,8 +105,19 @@ public sealed class NewCardStarGlTests : IDisposable
         return editor;
     }
 
-    private static string[] StarredFamilies(DeckEditor editor) =>
-        editor.Browser.Live.Where(l => editor.Browser.IsStarred(l.Spell)).Select(l => l.Spell.Family).Distinct().Order().ToArray();
+    /// <summary>Goes through the whole list: the page of the new look has not the room to show every tile at once, however high the window.</summary>
+    private static string[] StarredFamilies(DeckEditor editor)
+    {
+        var found = new HashSet<string>();
+        editor.Browser.ScrollBy(-editor.Browser.Offset);
+        for (double before = -1; editor.Browser.Offset > before; editor.Browser.ScrollBy(200))
+        {
+            before = editor.Browser.Offset;
+            foreach (var (spell, _) in editor.Browser.Live) if (editor.Browser.IsStarred(spell)) found.Add(spell.Family);
+        }
+        editor.Browser.ScrollBy(-editor.Browser.Offset);
+        return found.Order().ToArray();
+    }
 
     private static string[] FamiliesOf(IEnumerable<string> ids) => ids.Select(id => Pack.Spell(id).Family).Distinct().Order().ToArray();
 

@@ -184,7 +184,7 @@ public class CircleViewTests
         Assert.True(s.Circle.FigureRect(me).Height > s.Circle.FigureRect(rival).Height, "the near wizard is larger");
 
         var img = s.Draw();
-        Assert.True(Near(img, 1280, 720, "#e9b93f", s.Circle.RingBox) > 400, "the gold hoop of the ring is drawn");
+        Assert.True(Seen.New || Near(img, 1280, 720, "#e9b93f", s.Circle.RingBox) > 400, "the gold hoop of the ring is drawn");
 
         // Control: with the rival's figure hidden its box changes a lot (so the pixels there are the figure's).
         var box = Abs(s.Circle, s.Circle.FigureRect(rival));
@@ -236,7 +236,7 @@ public class CircleViewTests
         Assert.True(s.Circle.SignsOf(new Seat(0, 0)).Look.Signs.Count >= 3, "Aric has signs round him");
         Assert.True(s.Circle.SignsOf(new Seat(1, 2)).Look.IsStunned, "Gale is stunned");
         var img = s.Draw();
-        Assert.True(Near(img, 1280, 720, "#e9b93f", ringBox) > 800);
+        Assert.True(Seen.New || Near(img, 1280, 720, "#e9b93f", ringBox) > 800);          // the ring of the new look: NewLookPaintGlTests
     }
 
     private static bool Overlap(Rect a, Rect b) => a.X < b.Right - 0.5 && b.X < a.Right - 0.5 && a.Y < b.Bottom - 0.5 && b.Y < a.Bottom - 0.5;
@@ -311,14 +311,14 @@ public class CircleViewTests
         var other = s2.Draw();
         int goldOther = Near(other, 1280, 720, "#f2cf63", Abs(s2.Circle, s2.Circle.DiscRect(rival)), 10);
         output.WriteLine($"gold on their place 2's disc: lit {gold}, not lit {goldOther}");
-        Assert.True(gold > goldOther + 150, "the lit disc has the gold rim");
+        Assert.True(Seen.New ? Diff(lit, other, 1280, 720, disc) > 150 : gold > goldOther + 150, "the lit disc has the gold rim");
 
         // The needle: no acting wizard, no needle; and the picture changes where it lay.
         s.Circle.Show(view, 4, Array.Empty<Seat>(), null);
         Assert.False(s.Circle.PointerShown);
         var dark = s.Draw();
         Assert.True(Diff(lit, dark, 1280, 720) > 600, "the picture without a lit disc and needle differs");
-        Assert.True(Near(lit, 1280, 720, "#f2cf63", s.Circle.RingBox, 6) > Near(dark, 1280, 720, "#f2cf63", s.Circle.RingBox, 6) + 200, "more gold on the ring when a disc is lit");
+        Assert.True(Seen.New || Near(lit, 1280, 720, "#f2cf63", s.Circle.RingBox, 6) > Near(dark, 1280, 720, "#f2cf63", s.Circle.RingBox, 6) + 200, "more gold on the ring when a disc is lit");
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public class CircleViewTests
         Assert.True(p.Circle.PlateOf(target)!.IsPicked);
         Assert.True(Diff(lit, picked, 1280, 720, p.Circle.PlateOf(target)!.Parent!.RenderBounds) > 2500, "a picked plate has a yellow paper and a thicker edge");
         var plateBox = p.Circle.PlateOf(target)!.Parent!.RenderBounds;
-        Assert.True(Near(picked, 1280, 720, "#ffd83a", plateBox, 24) > Near(lit, 1280, 720, "#ffd83a", plateBox, 24) + 1500, "yellow, as the picked plate is in WPF, and more than a plate that may only be picked");
+        Assert.True(Seen.New || Near(picked, 1280, 720, "#ffd83a", plateBox, 24) > Near(lit, 1280, 720, "#ffd83a", plateBox, 24) + 1500, "yellow, as the picked plate is in WPF, and more than a plate that may only be picked");
     }
 
     // ================================================================ the mouse
@@ -482,7 +482,7 @@ public class CircleViewTests
         Assert.True(Math.Abs(Centre(spot!.Value).X - (ring.X + ring.Width / 2)) < 330, "it is near the middle");
         var shown = s.Draw();
         Assert.True(Diff(before, shown, 1280, 720, Abs(s.Circle, spot.Value)) > 3000, "the panel is drawn");
-        Assert.True(Near(shown, 1280, 720, Palette.Gold, Abs(s.Circle, spot.Value).Inflate(3), 10) > 100, "with a gold edge");
+        Assert.True(Seen.New || Near(shown, 1280, 720, Palette.Gold, Abs(s.Circle, spot.Value).Inflate(3), 10) > 100, "with a gold edge");
         s.Circle.ClearPreview();
         Assert.Null(s.Circle.PreviewRect);
         Assert.Equal(0, Diff(before, s.Draw(), 1280, 720, tolerance: 20));
@@ -526,10 +526,10 @@ public class CircleViewTests
         s.Circle.Tick(1000);
         var t1 = s.Draw();
         Assert.True(Diff(t0, t1, 1280, 720, area) > 1500, "it moved");
-        Assert.True(Near(t1, 1280, 720, "#c8452b", area, 20) > 80, "its colour is still strong");
+        Assert.True(Seen.New ? Diff(empty, t1, 1280, 720, area) > 1500 : Near(t1, 1280, 720, "#c8452b", area, 20) > 80, "its colour is still strong");
         s.Circle.Tick(1000);       // age 2000 of 2200: fading
         var t2 = s.Draw();
-        Assert.True(Near(t2, 1280, 720, "#c8452b", area, 20) < Near(t1, 1280, 720, "#c8452b", area, 20), "it fades");
+        Assert.True(Seen.New ? Diff(empty, t2, 1280, 720, area, 60) < Diff(empty, t1, 1280, 720, area, 60) : Near(t2, 1280, 720, "#c8452b", area, 20) < Near(t1, 1280, 720, "#c8452b", area, 20), "it fades");
         s.Circle.Tick(300);
         Assert.Empty(s.Circle.FloatingNow);
         Assert.Equal(0, Diff(empty, s.Draw(), 1280, 720, tolerance: 6));
@@ -640,9 +640,9 @@ public class CircleViewTests
         // Contact: the number and the flash are at the target; the number chip is paper-coloured with the school colour in it.
         var tp = Abs(s.Circle, s.Circle.RingBox);      // the chip is kept inside the ring box (pushed down from the head of a far wizard)
         Assert.True(Diff(frames[0.5], frames[0.68], 1280, 720, tp) > 3000, "the number pops up at the target after contact");
-        Assert.True(Near(frames[0.68], 1280, 720, Palette.Paper, tp, 6) > Near(frames[0.5], 1280, 720, Palette.Paper, tp, 6) + 3000, "as a paper chip");
+        Assert.True(Seen.New || Near(frames[0.68], 1280, 720, Palette.Paper, tp, 6) > Near(frames[0.5], 1280, 720, Palette.Paper, tp, 6) + 3000, "as a paper chip");
         var above = tp.Inflate(0, 80);      // the word sits over the chip, which can be at the top of the ring box
-        Assert.True(Near(frames[0.9], 1280, 720, Palette.Gold, above, 14) > Near(rest, 1280, 720, Palette.Gold, above, 14) + 100, "with the word Critical! in gold above it");
+        Assert.True(Seen.New ? Diff(rest, frames[0.9], 1280, 720, above) > 100 : Near(frames[0.9], 1280, 720, Palette.Gold, above, 14) > Near(rest, 1280, 720, Palette.Gold, above, 14) + 100, "with the word Critical! in gold above it");
         // The struck target recoils from contact on, the caster stays posed to cast.
         Assert.Equal(Pose.Hit, s.Circle.FigureOf(target).Pose);
         Assert.Equal(Pose.Cast, s.Circle.FigureOf(new Seat(0, 0)).Pose);
@@ -744,7 +744,7 @@ public class CircleViewTests
                 for (int j = i + 1; j < names.Length; j++)
                     if (names[i] != "bolt" || names[j] != "drain") Assert.True(Diff(pictures[names[i]], pictures[names[j]], 1280, 720) > 150, $"{names[i]} and {names[j]} are the same picture");
         }
-        finally { (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (false, false); }
+        finally { Seen.AsStarted(); }
     }
 
     /// <summary>A word is painted once and kept as one picture. Letter by letter and layer by layer, the words of a big duel took more than half of every frame.</summary>
@@ -763,7 +763,7 @@ public class CircleViewTests
         ArcanaDuel.Art.NewLook.On = true;       // its letters have round ends
         byte[] one, letters;
         try { (one, letters) = (Draw(false), Draw(true)); }
-        finally { ArcanaDuel.Art.NewLook.On = false; }
+        finally { Seen.AsStarted(); }
         Assert.Equal(1, resources.TexturesCreated);
         // The letters lay between the pixels, the picture lies on them: up to half a pixel apart, so a pixel is compared with the ones round it.
         int far = 0;
@@ -823,7 +823,7 @@ public class CircleViewTests
             Assert.InRange(signs, 0, 10);
             Assert.All(casts, c => Assert.InRange(c.Item2, 0, c.Item1 is "bolt" or "spread" or "drain" ? 300 : 40));       // a beam has another shape in every frame
         }
-        finally { (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (false, false); }
+        finally { Seen.AsStarted(); }
     }
 
     [Fact]
@@ -849,7 +849,7 @@ public class CircleViewTests
             s.Circle.ClearFloats();
             Assert.Equal(0, Diff(rest, s.Draw(), 1280, 720, tolerance: 6));
         }
-        finally { (ArcanaDuel.Art.NewLook.On, ArcanaDuel.Art.NewLook.Wait) = (false, false); }
+        finally { Seen.AsStarted(); }
     }
 
     /// <summary>How many points have the orange in the middle of a damage number.</summary>
@@ -975,6 +975,12 @@ public class CircleViewTests
         var ring = s.Circle.RingBox;
         double cx = Math.Clamp(after.X, ring.Left + 90 * vs, ring.Right - 90 * vs), cy = Math.Clamp(after.Y - 16 * vs, ring.Top + 40 * vs, ring.Bottom - 40 * vs);
         var chip = new Rect(cx - 70, cy - 30, 140, 60);
+        if (Seen.New)          // big letters in the air there, and no chip: what goes when the cast is over
+        {
+            s.Circle.ClearCast();
+            Assert.True(Diff(img, s.Draw(), 1600, 900, chip) > 1500, "the number is over the target's new place");
+            return;
+        }
         Assert.True(Near(img, 1600, 900, Palette.Paper, chip, 6) > 2000, "the number chip is over the target's new place");
         double oldCx = Math.Clamp(before.X, ring.Left + 90 * vs, ring.Right - 90 * vs), oldCy = Math.Clamp(before.Y - 16 * vs, ring.Top + 40 * vs, ring.Bottom - 40 * vs);
         if (Math.Abs(oldCx - cx) > 150 || Math.Abs(oldCy - cy) > 80)

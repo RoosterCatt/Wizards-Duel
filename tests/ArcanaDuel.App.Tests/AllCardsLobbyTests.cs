@@ -65,7 +65,7 @@ public sealed class AllCardsLobbyTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
-        var back = Sta.Descendants(page).OfType<ButtonBase>().Single(b => b.Content is "Back");
+        var back = Sta.Descendants(page).OfType<ButtonBase>().Single(b => Sta.Said(b) == "Back");
         back.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
@@ -139,7 +139,7 @@ public sealed class AllCardsLobbyTests : IDisposable
     {
         var button = ButtonById(window, AllCardsId);
         Assert.True(button.IsEnabled);
-        Assert.Equal("All cards", button.Content);
+        Assert.Equal("All cards", Sta.Said(button));
     }
 
     /// <summary>The gate "the lobby is still alive": the very same lobby object is still the window's, and the other side is still connected.</summary>
@@ -297,7 +297,7 @@ public sealed class AllCardsLobbyTests : IDisposable
                 var lobby = host.Lobby!;
                 var page = Page<LobbyScreen>(host);
                 Press(host, AllCardsId);
-                var create = Sta.Descendants(Page<CardPage>(host)).OfType<ButtonBase>().Single(b => b.Content is "Create deck");
+                var create = Sta.Descendants(Page<CardPage>(host)).OfType<ButtonBase>().Single(b => Sta.Said(b) == "Create deck");
                 int decks = host.Decks!.HomeMade.Count;
                 create.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Page<DeckEditor>(host);

@@ -68,7 +68,7 @@ public sealed class RandomSchoolScreenTests : IDisposable
     private static FrameworkElement ById(FrameworkElement page, string id) =>
         Sta.Descendants(page).OfType<FrameworkElement>().First(b => AutomationProperties.GetAutomationId(b) == id);
 
-    private static string[] Texts(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(FrameworkElement page) => Sta.Words(page).ToArray();
 
     /// <summary>Signed in, on the solo run start page.</summary>
     private static RunStartPage ToRunStart(MainWindow window)
@@ -97,7 +97,7 @@ public sealed class RandomSchoolScreenTests : IDisposable
         Sta.Layout(page, 1280, 720);
         var random = ById(page, "RunSchool_random");
         Assert.Same(page.RandomTile, random);
-        Assert.Equal("Random", AutomationProperties.GetName(random));              // a plain "Random" label, not a school
+        Assert.Equal("Random", ArcanaDuel.Art.NewLook.On ? Sta.Said(random).Split('\n')[^1] : AutomationProperties.GetName(random));              // a plain "Random" label, not a school
         Assert.Contains("Random", Texts(page));
         // CONTROL: the seven schools are still there, each with its own id, and Random is not one of them.
         Assert.Equal(7, page.SchoolTiles.Count);
@@ -112,22 +112,22 @@ public sealed class RandomSchoolScreenTests : IDisposable
     {
         var page = new RunStartPage(0, "ice");
         Sta.Layout(page, 1280, 720);
-        int Lit() => page.SchoolTiles.Count(t => t.Tile.On) + (page.RandomTile.On ? 1 : 0);
-        Assert.True(page.SchoolTiles.Single(t => t.School == "ice").Tile.On);
-        Assert.False(page.RandomTile.On);                                          // CONTROL: Random is not lit until it is picked
+        int Lit() => page.SchoolTiles.Count(t => Sta.On(t.Tile)) + (Sta.On(page.RandomTile) ? 1 : 0);
+        Assert.True(Sta.On(page.SchoolTiles.Single(t => t.School == "ice").Tile));
+        Assert.False(Sta.On(page.RandomTile));                                          // CONTROL: Random is not lit until it is picked
         Assert.Equal(1, Lit());
 
         Tap(page.RandomTile);                                                      // a real tap on the tile
         Assert.Equal(RunStartPage.RandomChoice, page.School);
-        Assert.True(page.RandomTile.On);
-        Assert.DoesNotContain(page.SchoolTiles, t => t.Tile.On);                    // none of the seven stays lit
+        Assert.True(Sta.On(page.RandomTile));
+        Assert.DoesNotContain(page.SchoolTiles, t => Sta.On(t.Tile));                    // none of the seven stays lit
         Assert.Equal(1, Lit());
 
         foreach (string school in Palette.SchoolOrder)                             // and back to every school: exactly one lit each time
         {
             page.ChooseSchool(school);
-            Assert.False(page.RandomTile.On);
-            Assert.Equal(school, Assert.Single(page.SchoolTiles, t => t.Tile.On).School);
+            Assert.False(Sta.On(page.RandomTile));
+            Assert.Equal(school, Assert.Single(page.SchoolTiles, t => Sta.On(t.Tile)).School);
             Assert.Equal(1, Lit());
         }
 

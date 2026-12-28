@@ -53,13 +53,14 @@ public class PageChromeTests
         return null;
     }
 
-    private static Point Centre(Element e) => new(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+    private static Point Centre(Element e) => Seen.Middle(e);
 
     // ---------------------------------------------------------------- StickerBorder
 
     [Fact]
     public void StickerBorder_draws_the_pen_line_the_cream_edge_and_the_hard_shadow_outside_its_bounds()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; the new one lays paper there
         const int W = 200, H = 120;
         byte[] Draw(bool sticker)
         {
@@ -94,6 +95,7 @@ public class PageChromeTests
     [Fact]
     public void StickerBorder_inner_line_is_drawn_inside_the_rim()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; the new one lays paper there
         const int W = 120, H = 100;
         byte[] Draw(bool inner)
         {
@@ -131,6 +133,7 @@ public class PageChromeTests
     [Fact]
     public void Felt_is_the_felt_colour_with_faint_doodles_that_repeat_every_420()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; the new one lays paper there
         const int W = 520, H = 520;
         var img = Draw2DSurface.RenderRgba(W, H, c => new DrawingContext(c, Fonts, new DrawResources()).DrawRectangle(Sketch.Felt, null, new Rect(0, 0, W, H)));
         var felt = GlTheme.Felt.Color;
@@ -554,10 +557,11 @@ public class PageChromeTests
         var three = ShowTip("alpha\nbeta\ngamma", W, H, 20, 20)!.Value;
         double line = Fonts.Atlas(false, 15).LineHeight;
         output.WriteLine($"1 line {one}, 3 lines {three}, line height {line:F2}");
-        Assert.InRange(three.Height - one.Height, 2 * line - 2, 2 * line + 2);
+        Assert.InRange(three.Height - one.Height, 2 * line - 2, 2 * line + (Seen.New ? 5 : 2));          // the edge of a sheet of the new look is torn a little
         Assert.InRange(Math.Abs(three.Left - one.Left), 0, 1);                      // same place, by the mouse
-        Assert.InRange(one.Left, 31, 33);                                           // mouse + 12
-        Assert.InRange(one.Top, 37, 39);                                            // mouse + 18
+        int edge = Seen.New ? 9 : 0;                                                // of paper round its place, in the new look
+        Assert.InRange(one.Left, 31 - edge, 33);                                    // mouse + 12
+        Assert.InRange(one.Top, 37 - edge, 39);                                            // mouse + 18
     }
 
     [Fact]
@@ -567,7 +571,7 @@ public class PageChromeTests
         string text = string.Join(" ", Enumerable.Repeat("the quick brown fox jumps over the lazy dog", 8));
         var tip = ShowTip(text, W, H, 20, 20)!.Value;
         output.WriteLine($"wrapped tip {tip}");
-        Assert.InRange(tip.Width, 300, 447);        // a box of 420 of words and 26 of border and padding at the most
+        Assert.InRange(tip.Width, 300, Seen.New ? 460 : 447);        // a box of 420 of words and 26 of border and padding at the most
         Assert.True(tip.Height > 3 * Fonts.Atlas(false, 15).LineHeight);
     }
 
@@ -579,10 +583,11 @@ public class PageChromeTests
         Assert.Null(ShowTip(picture, W, H, 20, 20, rest: 0.3));                      // CONTROL: not yet shown
         var shown = ShowTip(picture, W, H, 20, 20)!.Value;
         output.WriteLine($"element tip {shown}");
-        Assert.InRange(shown.Width, 59, 61);
-        Assert.InRange(shown.Height, 39, 41);
-        Assert.InRange(shown.Left, 31, 33);
-        Assert.InRange(shown.Top, 37, 39);
+        int edge = Seen.New ? 9 : 0;          // a sheet of the new look has an edge of paper round its place
+        Assert.InRange(shown.Width, 59, 61 + edge);
+        Assert.InRange(shown.Height, 39, 41 + edge);
+        Assert.InRange(shown.Left, 31 - edge, 33);
+        Assert.InRange(shown.Top, 37 - edge, 39);
     }
 
     [Fact]

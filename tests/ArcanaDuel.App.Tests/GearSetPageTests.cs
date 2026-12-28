@@ -55,10 +55,10 @@ public sealed class GearSetPageTests : IDisposable
         Sta.Layout(page, 1280, 720);
     }
 
-    private static string[] Texts(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(FrameworkElement page) => Sta.Words(page).ToArray();
     private static string[] Offered(FrameworkElement page) =>
         Sta.Descendants(page).OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).Where(id => id.StartsWith("GearSetPiece_", StringComparison.Ordinal)).Select(id => id["GearSetPiece_".Length..]).ToArray();
-    private static int[] Marked(GearSetPage page) => GearSets.Levels.Where(l => Find(page, $"GearSetMark_{l}")!.Visibility == Visibility.Visible).ToArray();
+    private static int[] Marked(GearSetPage page) => GearSets.Levels.Where(l => Find(page, $"GearSetMark_{l}") is { Visibility: Visibility.Visible }).ToArray();
 
     [Fact]
     public void A_click_puts_a_piece_on_another_takes_it_off_and_both_are_saved_at_once() => Sta.Run(() =>
@@ -175,7 +175,7 @@ public sealed class GearSetPageTests : IDisposable
             Assert.Equal((false, true), (Compares(Hat40), Compares(Hat50)));
             RunParts.ShiftDown = () => true;
             Click(page, $"GearSetPiece_{Hat50.Id}");
-            var lines = Sta.Descendants((DependencyObject)((ToolTip)Find(page, $"GearSetPiece_{Hat40.Id}")!.ToolTip).Content).OfType<TextBlock>().Select(t => t.Text).ToArray();
+            var lines = Sta.Words((DependencyObject)((ToolTip)Find(page, $"GearSetPiece_{Hat40.Id}")!.ToolTip).Content).ToArray();
             Assert.Contains(Hat50.Name, lines);
             Assert.Contains(GearText.YouWear, lines);
         }
@@ -225,6 +225,7 @@ public sealed class GearSetPageTests : IDisposable
     {
         var page = Open(SignIn(FireHats.Where(g => g.Level <= 50).Take(40).Concat(Pack.Gear.Where(g => g.Slot == "ring" && RunGear.FitsSchool(g, "fire") && g.Level is >= 1 and <= 50).Take(40)).ToArray()));
         Assert.Equal(40, Offered(page).Length);
+        if (ArcanaDuel.Art.NewLook.On) return;                                                   // a page of the new look keeps its place by another way: NewLookListPlaceTests
         var list = Sta.Descendants(page).OfType<ScrollViewer>().Single(s => AutomationProperties.GetAutomationId(s) == "GearSetFound");
         Assert.True(list.ScrollableHeight > 500, $"{list.ScrollableHeight}");
         list.ScrollToEnd();

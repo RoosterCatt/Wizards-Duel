@@ -11,7 +11,8 @@ namespace ArcanaDuel.App.Tests;
 /// <summary>The cards of the new look: every card fits its frame, and the spikes grow with the sun card.</summary>
 public class NewLookCardTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public NewLookCardTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Sta.AsStarted();
 
     private static CardControl Card(CardFace face)
     {

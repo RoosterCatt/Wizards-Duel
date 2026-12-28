@@ -118,23 +118,24 @@ public sealed partial class RogueMultiplayerGlTests
         var page = Shown(out var ui, lobby, s, state);
         var stock = s.ViewFor(0).Shop!;
         Assert.Equal(5, stock.GearOffers.Count);
-        Assert.Contains(Words(page), w => w == "Discount");
-        Assert.Contains(Words(page), w => w.StartsWith("Was ", StringComparison.Ordinal));
+        if (!Seen.New) Assert.Contains(Words(page), w => w == "Discount");
+        if (Seen.New) Assert.Equal(new[] { "BazaarWas_" + pieces[4].Id }, Seen.Ids(page, "BazaarWas_"));
+        Assert.Single(Words(page).Distinct(), w => System.Text.RegularExpressions.Regex.IsMatch(w, "^[Ww]as [0-9]"));                    // the piece that costs less says what it was
         Assert.Equal("Gear", state.Tab.Shown);                                                         // the Gear tab is the first one, as in the solo bazaar
-        Assert.Equal(new[] { "BazaarTab_Gear", "BazaarTab_Cards", "BazaarTab_Potions", "BazaarTab_Sell", "BazaarTab_Stash" }, KeysWith(page, "BazaarTab_"));
-        Assert.Equal(stock.GearOffers.Select(o => $"BuyGear_{o.Id}"), KeysWith(page, "BuyGear_"));
+        Assert.Equal(new[] { "BazaarTab_Gear", "BazaarTab_Cards", "BazaarTab_Potions", "BazaarTab_Sell", "BazaarTab_Stash" }, TabKeys(page));
+        Assert.Equal(stock.GearOffers.Select(o => Key($"BuyGear_{o.Id}")), KeysWith(page, Key("BuyGear_")));
         Assert.DoesNotContain(Words(page), w => w.Contains("not bought", StringComparison.OrdinalIgnoreCase));    // the old note is gone
         Assert.Empty(KeysWith(page, "Buy_"));                                                    // the Gear tab holds no spell
         foreach (var offer in stock.GearOffers)
         {
-            Assert.Equal($"Buy {offer.Price}", page.Buttons[$"BuyGear_{offer.Id}"].Text);       // the price is the stock's own (a discount piece costs less)
-            Element? tile = page.Buttons[$"BuyGear_{offer.Id}"];
+            Assert.Equal($"Buy {offer.Price}", page.Buttons[Key($"BuyGear_{offer.Id}")].Text);       // the price is the stock's own (a discount piece costs less)
+            Element? tile = Seen.New ? Seen.The(page, $"Gear_{offer.Id}") : page.Buttons[$"BuyGear_{offer.Id}"];
             while (tile is not null && tile.ToolTip is not HoverTip) tile = tile.Parent;
             Assert.NotNull(tile);                                                                // gear hover shows the full card (ruling EM): a tip on the tile
         }
         var pick = stock.GearOffers[0];
         var before = s.RunOf(0);
-        Press(ui, page, $"BuyGear_{pick.Id}");
+        Press(ui, page, Key($"BuyGear_{pick.Id}"));
         var after = s.RunOf(0);
         Assert.Equal(before.Gold - pick.Price, after.Gold);                                     // Play charged this piece's own price
         Assert.Equal(before.GearBag.Count + 1, after.GearBag.Count);
@@ -142,10 +143,10 @@ public sealed partial class RogueMultiplayerGlTests
         // CONTROL: with no gold the same board is shut with its reason and a press changes nothing.
         SetRunOn(lobby, 0, r => r with { Gold = 0 });
         var poor = Shown(out var poorUi, lobby, s, new CoopNodeState());
-        var shut = poor.Buttons[$"BuyGear_{stock.GearOffers[^1].Id}"];
+        var shut = poor.Buttons[Key($"BuyGear_{stock.GearOffers[^1].Id}")];
         Assert.False(shut.IsEnabled);
         Assert.NotNull(shut.ToolTip);
-        Press(poorUi, poor, $"BuyGear_{stock.GearOffers[^1].Id}");
+        Press(poorUi, poor, Key($"BuyGear_{stock.GearOffers[^1].Id}"));
         Assert.Equal(0, s.RunOf(0).Gold);
         Assert.Equal(after.GearBag.Count, s.RunOf(0).GearBag.Count);
     }
@@ -156,19 +157,19 @@ public sealed partial class RogueMultiplayerGlTests
         var (lobby, s, _) = CoopAt(EventKind.Bazaar, before: r => r with { Gold = 5000 });
         var state = new CoopNodeState();
         var page = Shown(out var ui, lobby, s, state);
-        Assert.Equal("Reroll the shelves (20 gold)", page.Buttons["RerollShelves"].Text);
+        Assert.Equal(Reroll(20), page.Buttons["RerollShelves"].Text);
         Press(ui, page, "RerollShelves");
         Assert.Equal(1, s.ViewFor(0).Rerolls);
-        Assert.Equal("Reroll the shelves (40 gold)", PageOf(lobby, s, state).Buttons["RerollShelves"].Text);
+        Assert.Equal(Reroll(40), PageOf(lobby, s, state).Buttons["RerollShelves"].Text);
         // The price reads view.Rerolls: a view that says 5 prices 120 whatever the gold and the shelves did between two views.
         var view = s.ViewFor(0) with { Rerolls = 5 };
-        Assert.Equal("Reroll the shelves (120 gold)", RogueScreens.CoopNode(view, 0, lobby, lobby.RunCards, new CoopNodeState()).Buttons["RerollShelves"].Text);
+        Assert.Equal(Reroll(120), RogueScreens.CoopNode(view, 0, lobby, lobby.RunCards, new CoopNodeState()).Buttons["RerollShelves"].Text);
         // CONTROL: the screen no longer works the count out from gold and shelves: gold falling while the shelves stay full (the old heuristic's "a reroll") moves nothing.
         var fresh = new CoopNodeState();
         var calm = s.ViewFor(0) with { Rerolls = 0 };
         fresh.Observe(calm);
         fresh.Observe(calm with { Me = calm.Me with { Gold = calm.Me.Gold - 20 } });
-        Assert.Equal("Reroll the shelves (20 gold)", RogueScreens.CoopNode(calm with { Me = calm.Me with { Gold = calm.Me.Gold - 20 } }, 0, lobby, lobby.RunCards, fresh).Buttons["RerollShelves"].Text);
+        Assert.Equal(Reroll(20), RogueScreens.CoopNode(calm with { Me = calm.Me with { Gold = calm.Me.Gold - 20 } }, 0, lobby, lobby.RunCards, fresh).Buttons["RerollShelves"].Text);
     }
 
     // ---------------------------------------------------------------- G4: the exact offer
@@ -193,21 +194,22 @@ public sealed partial class RogueMultiplayerGlTests
         state.Observe(s.ViewFor(0));
         state.Tab.Choose("Universal");
         var page = Shown(out var ui, lobby, s, state);
-        Assert.Equal(new[] { "Buy_universal_0" }, KeysWith(page, "Buy_"));
-        Assert.Equal("Buy 30", page.Buttons["Buy_universal_0"].Text);
-        int gold = s.RunOf(0).Gold, copies = s.RunOf(0).Collection.GetValueOrDefault(card.Id);
-        Press(ui, page, "Buy_universal_0");
+        Assert.Equal(new[] { Buys("universal", 0, new[] { dear }) }, KeysWith(page, "Buy_"));
+        Assert.Equal("Buy 30", page.Buttons[Buys("universal", 0, new[] { dear })].Text);
+        int gold = s.RunOf(0).Gold, cards = Runs.CardsOwned(s.RunOf(0));
+        Press(ui, page, Buys("universal", 0, new[] { dear }));
         Assert.Equal(gold - 30, s.RunOf(0).Gold);                                                 // the universal entry's own price, NOT the cheaper school one a buy-by-id would take first
-        Assert.Equal(copies + 1, s.RunOf(0).Collection.GetValueOrDefault(card.Id));
+        Assert.Equal(cards + 1, Runs.CardsOwned(s.RunOf(0)));
+        Assert.True(s.RunOf(0).Collection.GetValueOrDefault(card.Id) > 0);
         var left = s.ViewFor(0).Shop!;
         Assert.Empty(left.UniversalSpells);
         Assert.Single(left.SchoolSpells);                                                         // the other tab's entry is still on its shelf
         // CONTROL: the school tab's board buys the school entry at ITS price.
         state.Tab.Choose("School");
         var school = Shown(out var schoolUi, lobby, s, state);
-        Assert.Equal(new[] { "Buy_school_0" }, KeysWith(school, "Buy_"));
+        Assert.Equal(new[] { Buys("school", 0, new[] { cheap }) }, KeysWith(school, "Buy_"));
         gold = s.RunOf(0).Gold;
-        Press(schoolUi, school, "Buy_school_0");
+        Press(schoolUi, school, Buys("school", 0, new[] { cheap }));
         Assert.Equal(gold - 10, s.RunOf(0).Gold);
     }
 
@@ -218,11 +220,11 @@ public sealed partial class RogueMultiplayerGlTests
         var stock = s.ViewFor(0).Shop!;
         Assert.Empty(stock.SchoolSpells);
         var page = Shown(out var ui, lobby, s, AtPlace(s, "Cards"));
-        Assert.Equal(stock.Spells.Select((_, i) => $"Buy_flat_{i}"), KeysWith(page, "Buy_"));
+        Assert.Equal(stock.Spells.Select((_, i) => Buys("flat", i, stock.Spells)), KeysWith(page, "Buy_"));
         Assert.DoesNotContain("BazaarTab_School", page.Buttons.Keys);                             // one list of cards
         int last = stock.Spells.Count - 1;
         int gold = s.RunOf(0).Gold;
-        Press(ui, page, $"Buy_flat_{last}");
+        Press(ui, page, Buys("flat", last, stock.Spells));
         Assert.Equal(gold - stock.Spells[last].Price, s.RunOf(0).Gold);
         Assert.Equal(stock.Spells.Count - 1, s.ViewFor(0).Shop!.Spells.Count);
     }
@@ -309,8 +311,8 @@ public sealed partial class RogueMultiplayerGlTests
         var none = PageOf(lobby, s, state);
         Assert.Empty(KeysWith(none, "Combine_"));                                                 // CONTROL (first): no copies, no lines and no destination buttons ...
         Assert.Empty(KeysWith(none, "CombineDest_"));
-        Assert.Contains("Combine cards (free)", Words(none));                                     // ... but the board itself is always there (item 8), saying why
-        Assert.Contains("3 copies of the same card (A) combine into its B or C version.", Words(none));
+        Assert.Contains(Seen.New ? "Combine cards" : "Combine cards (free)", Words(none));                                     // ... but the board itself is always there (item 8), saying why
+        Assert.Contains(Seen.New ? "Free. 3 copies of one card (A) become its B or C version." : "3 copies of the same card (A) combine into its B or C version.", Words(none));
         Assert.Contains("You have no 3 copies yet.", Words(none));
         SetRunOn(lobby, 0, r => r with { Collection = new Dictionary<string, int>(r.Collection) { [a.Id] = 2 } });
         Assert.Empty(KeysWith(PageOf(lobby, s, state), "Combine_"));                              // two is not enough
@@ -319,11 +321,11 @@ public sealed partial class RogueMultiplayerGlTests
         var options = Bazaar.CombineOptions(s.RunOf(0), pack);
         Assert.Equal(options.Select(o => $"Combine_{o.Upgrade.Id}"), KeysWith(page, "Combine_"));
         Assert.Equal(new[] { "CombineDest_Collection", "CombineDest_MainDeck", "CombineDest_Treasure" }, KeysWith(page, "CombineDest_"));
-        Assert.True(page.Buttons["CombineDest_Collection"].Picked);
+        Assert.True(page.Buttons["CombineDest_Collection"].On());
         Assert.DoesNotContain("You have no 3 copies yet.", Words(page));
         foreach (var option in options)                                                           // item 9: each line shows the upgrade card it gives, made only when wanted
         {
-            var tip = Assert.IsType<HoverTip>(page.Buttons[$"Combine_{option.Upgrade.Id}"].Parent!.ToolTip);
+            var tip = Assert.IsType<HoverTip>(Seen.Line(page, $"CombineCard_{option.Upgrade.Id}", page.Buttons[$"Combine_{option.Upgrade.Id}"]).ToolTip);
             Assert.Null(tip.Content);
             tip.OwnerHost = ui;
             tip.Measure(new Size(1280, 720));
@@ -350,11 +352,11 @@ public sealed partial class RogueMultiplayerGlTests
         int redraws = 0;
         var page = Shown(out var ui, lobby, s, state, redraw: () => redraws++);
         Press(ui, page, "CombineDest_Treasure");
-        Assert.Equal(1, redraws);
+        if (!Seen.New) Assert.Equal(1, redraws);                                                   // the page of the new look draws itself again
         Assert.Equal(CardDestination.Treasure, state.CombineDest);
         var again = PageOf(lobby, s, state);
-        Assert.True(again.Buttons["CombineDest_Treasure"].Picked);
-        Assert.False(again.Buttons["CombineDest_Collection"].Picked);                             // CONTROL: only the chosen one is lit
+        Assert.True(again.Buttons["CombineDest_Treasure"].On());
+        Assert.False(again.Buttons["CombineDest_Collection"].On());                             // CONTROL: only the chosen one is lit
         var up = Bazaar.CombineOptions(s.RunOf(0), lobby.RunCards)[0].Upgrade;
         var start = s.RunOf(0);
         int Treasure(RogueRun r) => r.Deck is { } d ? DeckRules.Copies(d, up.Id, true) : 0;
@@ -383,7 +385,8 @@ public sealed partial class RogueMultiplayerGlTests
         var after = PageOf(lobby, s, state);
         Assert.False(after.Buttons["CampRest"].IsEnabled);
         Assert.False(after.Buttons["CampStrengthen"].IsEnabled);                                  // one choice a visit
-        Assert.Equal("Taken", after.Buttons["CampRest"].Text);
+        if (Seen.New) Assert.Equal("You chose this one.", after.Buttons["CampRest"].ToolTip);
+        else Assert.Equal("Taken", after.Buttons["CampRest"].Text);
         // CONTROL: a fresh visit chooses Strengthen instead: XP of two elites, health untouched.
         var (lobby2, s2, node2) = CoopAt(EventKind.Campfire, before: r => r with { Health = 10 });
         long xp = s2.RunOf(0).Xp;
@@ -414,10 +417,9 @@ public sealed partial class RogueMultiplayerGlTests
         var (lobby, s, _) = CoopAt(EventKind.Treasure);
         var chest = GiveChest(s, lobby);
         var page = Shown(out var ui, lobby, s, new CoopNodeState(), equipDefault: equipDefault);
-        var tick = Find<Sketch.OptionBox>(page)!;
-        Assert.Equal(equipDefault, tick.IsOn);
+        Assert.Equal(equipDefault, Seen.New ? Seen.The(page, "EquipGear").On() : Find<Sketch.OptionBox>(page)!.IsOn);
         string id = chest.GearPicks[0];
-        Press(ui, page, $"Gear_{id}");
+        Press(ui, page, Key($"Gear_{id}"));
         var run = s.RunOf(0);
         Assert.Equal(equipDefault, run.GearWorn.Contains(id));                                    // ticked: TakeGearEquipped wore it; unticked: TakeGear bagged it
         Assert.Equal(!equipDefault, run.GearBag.Contains(id));
@@ -431,15 +433,15 @@ public sealed partial class RogueMultiplayerGlTests
         var state = new CoopNodeState();
         var page = Shown(out var ui, lobby, s, state, equipDefault: true);
         Frame(ui, TallW, TallH);
-        Click(ui, Find<Sketch.OptionBox>(page)!);                                                 // untick
+        Click(ui, Seen.Or(page, "EquipGearOff", () => Find<Sketch.OptionBox>(page)!));                                                 // untick
         Assert.False(state.Equip);
         string id = chest.GearPicks[1];
-        Press(ui, page, $"Gear_{id}");
+        Press(ui, page, Key($"Gear_{id}"));
         Assert.Contains(id, s.RunOf(0).GearBag);
         Assert.DoesNotContain(id, s.RunOf(0).GearWorn);
         // G17: the taken board says so, the other is shut with a reason, and a press on it takes nothing more.
-        Assert.Equal("Taken", page.Buttons[$"Gear_{id}"].Text);
-        var other = page.Buttons[$"Gear_{chest.GearPicks[0]}"];
+        Assert.Equal("Taken", page.Buttons[Key($"Gear_{id}")].Text);
+        var other = page.Buttons[Key($"Gear_{chest.GearPicks[0]}")];
         Assert.False(other.IsEnabled);
         Assert.NotNull(other.ToolTip);
         int owned = s.RunOf(0).GearBag.Count + s.RunOf(0).GearWorn.Count;
@@ -468,9 +470,9 @@ public sealed partial class RogueMultiplayerGlTests
             string id = list[0];
             Assert.False(PageOf(lobby, s, state).Buttons["TakePrize"].IsEnabled);                 // CONTROL: still shut before this list is done
             var now = Shown(out var gui, lobby, s, state);
-            Press(gui, now, $"Gear_{id}");
-            Assert.Equal("Taken", now.Buttons[$"Gear_{id}"].Text);
-            foreach (string other in list.Skip(1)) Assert.False(now.Buttons[$"Gear_{other}"].IsEnabled);
+            Press(gui, now, Key($"Gear_{id}"));
+            Assert.Equal("Taken", now.Buttons[Key($"Gear_{id}")].Text);
+            foreach (string other in list.Skip(1)) Assert.False(now.Buttons[Key($"Gear_{other}")].IsEnabled);
         }
         Assert.False(PageOf(lobby, s, state).Buttons["TakePrize"].IsEnabled);                     // both lists taken, no pack yet: still shut
         var withPack = Shown(out var pui, lobby, s, state);
@@ -549,9 +551,9 @@ public sealed partial class RogueMultiplayerGlTests
         ClickButton(host, "Done");
         Assert.True(Pump(() => MainCopies(session.RunOf(0), spell.Id) == copies - 1, host), "Play took the card out");
         Assert.True(Pump(() => host.Current is RunMapPage { BackpackOpen: true }, host), "the backpack is open again");
-        var shown = Words(((RunMapPage)host.Current).Popup!).First(w => w.StartsWith("Your deck:", StringComparison.Ordinal));
+        var shown = Words(((RunMapPage)host.Current).Popup!).First(w => Seen.New ? w.EndsWith(" treasure cards", StringComparison.Ordinal) : w.StartsWith("Your deck:", StringComparison.Ordinal));
         var now = session.RunOf(0).Deck!;
-        Assert.Contains($"({DeckRules.Count(now, false)} cards", shown);                       // the popup was built from Play's deck, not the screen's copy
+        Assert.Contains(Seen.New ? $"{DeckRules.Count(now, false)} of " : $"({DeckRules.Count(now, false)} cards", shown);                       // the popup was built from Play's deck, not the screen's copy
     }
 
     // ---------------------------------------------------------------- V6: level 6 shows the level-5 gear row
@@ -581,8 +583,8 @@ public sealed partial class RogueMultiplayerGlTests
             var page = RogueScreens.CoopNode(view, 0, lobby, pack, state);
             Mount(page, TallW, TallH);
             Assert.Equal("Gear", state.Tab.Shown);
-            var shown = KeysWith(page, "BuyGear_").Select(k => k.Substring("BuyGear_".Length)).ToArray();
-            Assert.Equal(stock.GearOffers.Select(o => o.Id).Distinct(), shown);
+            var shown = KeysWith(page, Key("BuyGear_")).Select(k => k.Substring(Key("BuyGear_").Length)).ToArray();
+            Assert.Equal((Seen.New ? stock.GearRow1.Concat(stock.GearRow2).Concat(stock.GearDiscount.Select(o => o.Id)) : stock.GearOffers.Select(o => o.Id)).Distinct(), shown);
             Assert.All(stock.GearRow1, id => Assert.Contains(id, rows[rowLevel]));                 // every top-row piece is authored at the row level
             if (level == 6) Assert.All(stock.GearRow1, id => Assert.DoesNotContain(id, rows[10]));  // CONTROL: and not from the level-10 row (a level-6 wizard is not offered level 10)
         }

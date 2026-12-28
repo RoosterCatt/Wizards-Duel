@@ -21,15 +21,19 @@ public static class PackLook
         on.Push(0, 0, scale);
         if (!top) on.Shape(P($"M7 9 L{W + 1} 9 L{W + 1} {H + 1} L7 {H + 1} Z"), "#1a081c50");
         on.Shape(shape, ArtColours.Halo, ArtColours.Halo, 7);
-        on.Shape(shape, $"{light}>{c}", PaperLook.Ink, 3);
-        if (!top)
+        // The top is a piece of the same pack: its colour runs only as far as it has come at the tear, and so do the rays.
+        string whole = top ? shape + " M89 130 L89 130 Z" : shape;          // a speck where the pack ends: the colour runs over the box of the shape
+        on.Shape(whole, $"{light}>{c}");
+        on.Shape(shape, null, PaperLook.Ink, 3);
+        if (top) on.Shape(P($"M20 17 L38 17 L40.1 {Tear} L26.8 {Tear} Z M55 17 L72 17 L65.2 {Tear} L52.7 {Tear} Z"), "#ffffff26");
+        else
         {
             on.Shape("M46 53 L20 17 L38 17 Z M46 53 L55 17 L72 17 Z M46 53 L87 34 L87 54 Z M46 53 L87 74 L87 96 Z M46 53 L72 115 L54 115 Z M46 53 L36 115 L18 115 Z M46 53 L5 92 L5 72 Z M46 53 L5 52 L5 32 Z", "#ffffff26");
             on.Shape("M12 112 L22 100 M20 114 L33 99 M29 114 L41 101 M62 114 L74 100 M71 114 L85 98 M80 114 L87 106", null, "#3c194640", 1.8);
         }
         Band(on, 4, 16, dark);
         if (!top) Band(on, 116, 128, dark);
-        on.Shape(top ? P($"M9 {Tear - 1} L16 19 L22 19 L15 {Tear - 1} Z") : "M9 60 L10 28 Q11 20 18 20 L25 20 Q17 24 16 34 L15 60 Z", "#ffffff70");
+        on.Shape(top ? P($"M10.3 {Tear} Q11.7 20 18 20 L25 20 Q20.5 22.3 18.2 {Tear} Z") : "M9 60 L10 28 Q11 20 18 20 L25 20 Q17 24 16 34 L15 60 Z", "#ffffff70");
         if (!top)
         {
             if (emblem != "school") Emblem(on, emblem, c, dark);
@@ -48,9 +52,9 @@ public static class PackLook
         b.Append("L89 16 ");
         if (torn)
         {
-            b.Append(P($"L88 {to} "));
+            b.Append(P($"L88.5 {to} "));
             for (int i = 1; i < 12; i++) b.Append(P($"L{88 - i * 7} {to + (i % 2 == 0 ? 2 : -2)} "));
-            return b.Append(P($"L4 {to} Z")).ToString();
+            return b.Append(P($"L3.5 {to} Z")).ToString();
         }
         b.Append("Q86.5 66 89 116 L89 126 ");
         for (int i = Teeth - 1; i >= 0; i--) b.Append(P($"L{3 + step * (i + .5)} 130 L{3 + step * i} 126 "));

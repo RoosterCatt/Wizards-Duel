@@ -97,9 +97,9 @@ public static class Badges
     public static PlateLook? FindLook(string? id) => id is null ? null : Looks.FirstOrDefault(l => l.Id == id);
 
     /// <summary>The duels and tournaments that count for badges now (user, 0.8.4.1, item 4): against Hard computers or people, never against
-    /// Gentle ones. A stronger level, when there is one, counts too. A boss fight with "Boss cheats" off never counts, nor a floor cleared with them off (task 5.5).</summary>
+    /// Gentle ones. A stronger level, when there is one, counts too. A boss fight with "Boss cheats" off never counts, nor a floor cleared with them off (task 5.5), nor anything of a run without mana (user 2026-12-25).</summary>
     public static BadgeHistory Counting(Player player) => new(
-        player.Duels.Where(d => d.Opponent != OpponentKind.Gentle && !d.BossCheatsOff).ToArray(),
+        player.Duels.Where(d => d.Opponent != OpponentKind.Gentle && !d.BossCheatsOff && !d.ManaOff).ToArray(),
         (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle != true).ToArray(),
         player.RogueFloorsForBadges ?? player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
 

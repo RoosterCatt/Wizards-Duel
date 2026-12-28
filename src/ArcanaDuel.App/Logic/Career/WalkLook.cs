@@ -5,8 +5,46 @@ using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.App.Logic.Career;
 
+/// <summary>How the place one walks in is drawn: flat (<see cref="WalkLook"/>), or in three dimensions in the program that has it.</summary>
+/// <summary>The spell that colours the next part of a deep place, from one end of the colours to the next. <see cref="Time"/>: the seconds since the wand went up.</summary>
+internal readonly record struct ColourWave(double From, double To, double Time)
+{
+    /// <summary>All of it is coloured after so many seconds (the sound has its bright end there), and the wizard walks on after so many.</summary>
+    public const double Arrives = 1.5, Takes = 1.9;
+    /// <summary>How far along the place the border is.</summary>
+    public double Front => From + (To - From) * Math.Pow(Math.Clamp(Time / Arrives, 0, 1), 1.6);
+    /// <summary>How strong the border is seen.</summary>
+    public double Strength => Math.Clamp(Time / .18, 0, 1) * Math.Clamp((Takes - Time) / (Takes - Arrives), 0, 1);
+}
+
+internal interface IWalkLook
+{
+    /// <summary>Keeps the view at the wizard.</summary>
+    void Follow(CareerKit kit, string place, Walker me, double seconds);
+    /// <summary>The ground under a point of the screen.</summary>
+    (double X, double Z) Ground(double x, double y);
+    /// <summary>A totem was used: it shines for a moment.</summary>
+    void Rested(WalkSpot spot);
+    void Paint(CareerKit kit, CareerGame game, WalkSpot? near, Action<WalkSpot> use);
+    /// <summary>Nearer or farther, higher or lower; the flat one stays as it is.</summary>
+    void Zoom(int notches) { }
+    void Tilt(double down) { }
+    /// <summary>Turns the view round the wizard, and whether the button for it is held: when it is not, the view comes back behind a wizard that walks.</summary>
+    void Orbit(double degrees) { }
+    bool Orbiting { set { } }
+    /// <summary>The next part of the place is being coloured; null = nothing is.</summary>
+    ColourWave? Wave { get => null; set { } }
+}
+
+/// <summary>A board that puts names and marks where they belong by itself: in three dimensions they lie over everything and stay readable.</summary>
+internal interface INameBoard
+{
+    /// <param name="draw">Draws it with its place at 0 0.</param>
+    void Hang(double x, double y, Action<CareerKit> draw);
+}
+
 /// <summary>A place of career mode with everybody in it: the long picture, in pencil where nobody has been, and on it enemies, chests, houses' owners, friends and the own wizard, the farther ones first.</summary>
-internal sealed class WalkLook
+internal sealed class WalkLook : IWalkLook
 {
     private static readonly IReadOnlyDictionary<string, string> Pictures = new Dictionary<string, string>
     {
@@ -16,9 +54,9 @@ internal sealed class WalkLook
     };
 
     /// <summary>The picture of a place, as in <see cref="Places"/> and <see cref="WalkPictures"/>.</summary>
-    public static string PictureOf(string place) => Pictures[place];
+    public static string PictureOf(string place) => CareerWalk.IsRoom(place) ? place : Pictures[place];
 
-    public const double WizardSize = 1.5, FoeSize = 2.15, BossSize = 3.1;
+    public const double WizardSize = 1.5, FoeSize = 2.15, BossSize = 3.1, PersonSize = 2.5, DoorSize = 5;
 
     /// <summary>The place along the road the screen looks at, how large a unit is, and how far everything is moved up for it.</summary>
     public double Camera { get; private set; }
@@ -65,7 +103,6 @@ internal sealed class WalkLook
         var on = kit.On;
         var me = game.Walker;
         double seen = game.Place.Kind == PlaceKind.Square || game.World.IsCleared(game.World.At) ? CareerWalk.Wide * 2 : game.World.StateOf(game.World.At).Seen, half = kit.W / Zoom / 2;
-        if (_rested is { At: < 0 } r) _rested = (r.Spot, kit.Time);
         on.Clip(0, 0, kit.W, kit.H);
         on.Push(_half, _down, Zoom);
         var things = new List<(double Z, Action Draw)>();
@@ -187,9 +224,9 @@ internal sealed class WalkLook
     }
 
     /// <summary>How much of the screen a thing takes, for clicking on it.</summary>
-    private static (double W, double H) SizeOf(WalkSpot s) => s.Kind switch
+    internal static (double W, double H) SizeOf(WalkSpot s) => s.Kind switch
     {
-        SpotKind.Enemy => (230 * s.Scale, 210 * s.Scale), SpotKind.Boss => (330, 330), SpotKind.Trainer => (190, 270), SpotKind.Door => (260, 360), SpotKind.Chest => (150 * s.Scale, 120 * s.Scale),
+        SpotKind.Enemy => (230 * s.Scale, 210 * s.Scale), SpotKind.Boss => (330, 330), SpotKind.Trainer or SpotKind.SecretTrainer or SpotKind.SecretSeller => (190, 270), SpotKind.Door => (260, 360), SpotKind.Chest => (150 * s.Scale, 120 * s.Scale),
         SpotKind.Totem => (200, 280), SpotKind.Hidden => (120, 170), SpotKind.Exit => (190, 260), _ => (320, 380),
     };
 
@@ -200,18 +237,21 @@ internal sealed class WalkLook
     }
 
     /// <summary>A name with a line under it, on a dark slip so it can be read over any picture.</summary>
-    private static void Name(CareerKit kit, string name, string note, double x, double y, string colour, string? edge = null, string? noteColour = null)
+    internal static void Name(CareerKit kit, string name, string note, double x, double y, string colour, string? edge = null, string? noteColour = null)
     {
+        if (kit.On is INameBoard over) { over.Hang(x, y, k => Name(k, name, note, 0, 0, colour, edge, noteColour)); return; }
         double w = Math.Max(kit.On.TextWide(name, 23), kit.On.TextWide(note, 18)) + 28, h = note.Length > 0 ? 54 : 34;
         PaperLook.Box(kit.On, x - w / 2, y - h, w, h, 9, "#2a1230d8", edge ?? "#ffffff30", edge is null ? 1.5 : 3);
         kit.Line(name, x, y - h + 24, 23, colour, .5);
         if (note.Length > 0) kit.Line(note, x, y - 9, 18, noteColour ?? edge ?? "#ffe9b0", .5);
     }
 
-    private void Thing(CareerKit kit, CareerGame game, WalkSpot spot, bool near, bool unseen)
+    internal void Thing(CareerKit kit, CareerGame game, WalkSpot spot, bool near, bool unseen)
     {
+        if (_rested is { At: < 0 } now) _rested = (now.Spot, kit.Time);
         var (world, mine, place) = (game.World, game.Mine, game.Place);
-        double t = kit.Time + spot.X;
+        // Everybody sways in a rhythm of their own. It hangs on who they are, never on where they are: a walking enemy would jump from one end of its sway to the other in every picture.
+        double t = kit.Time + spot.Number * 2.3 + (int)spot.Kind;
         switch (spot.Kind)
         {
             case SpotKind.Enemy or SpotKind.Boss when game.LeadOf(spot) is { } who:
@@ -228,7 +268,7 @@ internal sealed class WalkLook
                 break;
             }
             case SpotKind.Trainer:
-                kit.Wizard(spot.School!, string.Join('|', new[] { "hat", "robe" }.Select(s => $"gear.{s}.{spot.School}")), 0, 0, 1.3 * spot.Scale, left: game.Walker.X < spot.X, hop: Math.Abs(Math.Sin(t * 1.3)) * 3);
+                Person(kit, spot, 0, 0, PersonSize * spot.Scale, left: game.Feet.X < spot.X, hop: Math.Abs(Math.Sin(t * 1.3)) * 3);
                 if (near) Name(kit, CareerWords.Trainer(spot.School!), Palette.SchoolName(spot.School!), 0, -236, "#ffffff");
                 if (CareerSpells.Next(mine, game.Pack, spot.School!) is { WhyNot: null } && (CareerSpells.IsOwn(mine, spot.School!))) Mark(kit, 70, -205 + Math.Sin(t * 3) * 6);
                 break;
@@ -256,24 +296,54 @@ internal sealed class WalkLook
                 kit.Creature(HiddenDrawing[place.Stretch - 1], "balance", 0, 0, 1.5 * spot.Scale, hop: found ? Math.Abs(Math.Sin(t)) * 4 : 0, dim: !found, lighter: found ? 0 : near ? .15 : .45);
                 if (near) Name(kit, found ? CareerWords.Hidden[place.Stretch - 1] : "Psst!", "", 0, -100, "#ffffff");
                 break;
+            case SpotKind.SecretTrainer or SpotKind.SecretSeller:
+                kit.On.Glow(0, -130, 190, 190, "#b48aff", .35 + .1 * Math.Sin(t * 2));
+                Person(kit, spot, 0, 0, PersonSize, left: game.Feet.X < spot.X, hop: Math.Abs(Math.Sin(t * 1.3)) * 3);
+                if (near) Name(kit, CareerWords.Secret(spot), spot.Kind == SpotKind.SecretTrainer ? "Secret trainer" : "Secret seller", 0, -290, "#ffffff", "#d8b8ff");
+                break;
+            case SpotKind.Exit or SpotKind.Board when CareerWalk.Deep:
+                kit.On.Glow(0, -200, 340, 330, "#8ad8ff", .35 + .12 * Math.Sin(t * 1.6));
+                kit.Creature("place.world-door", "myth", 0, 0, DoorSize, left: false);
+                Name(kit, "World door", "", 0, -430, "#ffffff", near ? "#ffd021" : null);
+                break;
             case SpotKind.Exit:
                 Post(kit, 0, 0, "Square", left: true);
                 break;
             default:
-                string sign = spot.Kind switch { SpotKind.Board => "Islands", SpotKind.Bazaar => "Bazaar", SpotKind.Potions => "Potions", SpotKind.Decks => "Decks", SpotKind.Bets => "Bets", _ => "Library" };
-                Post(kit, 118, 6, sign, left: true);
+                Person(kit, spot, 0, 0, PersonSize, left: game.Feet.X < spot.X, hop: Math.Abs(Math.Sin(t * 1.3)) * 3);
+                Post(kit, 118, 6, SignOf(spot.Kind), left: true);
                 break;
         }
     }
+
+    /// <summary>The drawing of somebody who teaches or sells: none of them is a wizard (user, 2026-12-25). Null = there is nobody at such a thing.</summary>
+    internal static string? PersonOf(WalkSpot spot) => spot.Kind switch
+    {
+        SpotKind.Trainer => "npc." + spot.School, SpotKind.Bazaar => "npc.bazaar", SpotKind.Potions => "npc.potions", SpotKind.Decks => "npc.decks", SpotKind.Bets => "npc.bets", SpotKind.Library => "npc.library",
+        SpotKind.SecretTrainer => $"npc.secret-trainer.{spot.Number}", SpotKind.SecretSeller => $"npc.secret-seller.{spot.Number}", _ => null,
+    };
+
+    /// <summary>Draws them with their feet there; they look to the right as drawn, all in one scale.</summary>
+    internal static void Person(CareerKit kit, WalkSpot spot, double x, double y, double size, bool left, double hop)
+    {
+        if (PersonOf(spot) is not { } name) return;
+        kit.Creature(name, spot.School ?? "balance", x, y, size, left, hop);
+    }
+
+    internal static string SignOf(SpotKind kind) => kind switch { SpotKind.Exit => "Square", SpotKind.Board => "Islands", SpotKind.Bazaar => "Bazaar", SpotKind.Potions => "Potions", SpotKind.Decks => "Decks", SpotKind.Bets => "Bets", _ => "Library" };
 
     /// <summary>Who hides in each arc: one of our small drawings.</summary>
     internal static readonly IReadOnlyList<string> HiddenDrawing = new[] { "shape.candle", "minion.moth", "minion.egg", "minion.fairy", "minion.librarian" };
 
     /// <summary>A yellow mark over somebody who has something for the wizard.</summary>
-    private static void Mark(CareerKit kit, double x, double y) => kit.On.Words("!", x, y - 24, 46, Inked.Title);
+    internal static void Mark(CareerKit kit, double x, double y)
+    {
+        if (kit.On is INameBoard over) over.Hang(x, y, k => Mark(k, 0, 0));
+        else kit.On.Words("!", x, y - 24, 46, Inked.Title);
+    }
 
     /// <summary>A signpost.</summary>
-    private static void Post(CareerKit kit, double x, double y, string text, bool left)
+    internal static void Post(CareerKit kit, double x, double y, string text, bool left)
     {
         var on = kit.On;
         on.Shape(FormattableString.Invariant($"M{x - 6} {y} L{x - 5} {y - 120} L{x + 6} {y - 120} L{x + 7} {y} Z"), "#8a5a2a>#5a3416", ArtColours.WildInk, 3);

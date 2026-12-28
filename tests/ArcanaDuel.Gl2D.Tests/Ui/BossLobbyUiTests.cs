@@ -65,7 +65,8 @@ public sealed class BossLobbyUiTests : IDisposable
 
     private static void Click(UiHost host, Element e)
     {
-        var p = new Point(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        if (Seen.New) Frame(host);                 // a page that has just changed is drawn before anybody can click on it
+        var p = Seen.Middle(e);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)p.X, (int)p.Y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)p.X, (int)p.Y, Button: MouseButton.Left));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: MouseButton.Left));

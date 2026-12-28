@@ -122,6 +122,7 @@ public class CardLevelBoxTests
     {
         Sta.Run(() =>
         {
+            using var _ = Sta.OldLook();                 // the paint of its marks
             var banned = Pack.First(s => !s.AllowedInPvP);
             var card = Make(banned);
             Assert.True(card.PvpMark.Muted);

@@ -2,6 +2,7 @@ using ArcanaDuel.Art.Look;
 using ArcanaDuel.Art;
 using System;
 using System.Collections.Generic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Core;
 using ArcanaDuel.Gl2D.Sound;
@@ -305,44 +306,98 @@ public sealed class DeckButton : Tappable
     }
 }
 
-/// <summary>Says how loud the sounds or the music are and makes them louder, round and round. The Gl2D twin of the WPF <c>SoundButton</c> (through <see cref="GlSounds"/>).</summary>
+/// <summary>A slider for how loud the sounds or the music are, 0 to 100% (<see cref="VolumeSlide"/>). The Gl2D twin of the WPF <c>SoundButton</c> (through <see cref="GlSounds"/>).</summary>
 public sealed class SoundButton : ActionButton
 {
     private readonly bool music;
-    private int before;        // what it was before it was turned off with a key
+    private double before;        // what it was before it was turned off with a key
+    private bool dragged;
 
     public SoundButton(bool music = false) : base("")
     {
         this.music = music;
-        before = GlSounds.LevelOf(music ? 0.5 : 0.8);
+        before = music ? 0.5 : 0.8;
         MinWidth = 126;
-        ToolTip = music ? "How loud the music is. In a duel, N turns it off and on." : "How loud the sounds are. In a duel, M turns them off and on.";
-        Click += () => { GlSounds.Choose(Level + 1, music); Show(); };
+        ToolTip = music ? "How loud the music is: drag, or turn the mouse wheel. In a duel, N turns it off and on." : "How loud the sounds are: drag, or turn the mouse wheel. In a duel, M turns them off and on.";
         Show();
     }
 
-    private int Level => GlSounds.LevelOf(music ? GlSounds.MusicVolume : GlSounds.Volume);
+    /// <summary>The mouse let go of the knob.</summary>
+    public event Action? LetGo;
+
+    private double Volume => music ? GlSounds.MusicVolume : GlSounds.Volume;
+
+    protected override bool OwnFace => true;
 
     public void OffOrOn()
     {
-        int now = Level;
+        double now = Volume;
         if (now > 0) before = now;
-        GlSounds.Choose(now > 0 ? 0 : before, music);
+        Set(now > 0 ? 0 : before, keep: true);
+    }
+
+    private void Set(double volume, bool keep)
+    {
+        GlSounds.Set(volume, music, keep);
         Show();
     }
 
-    /// <summary>"Sound: loud".</summary>
-    public void Show()
+    /// <summary>"Sound: 80%".</summary>
+    public void Show() => Text = VolumeSlide.Words(Volume, music);
+
+    protected override Size MeasureOverride(Size available)
     {
-        string now = $"{(music ? "Music" : "Sound")}: {GlSounds.Levels[Level].Name}";
-        if (Text == now) return;
-        Text = now;
-        OwnerHost?.InvalidateLayout();
+        var board = base.MeasureOverride(available);
+        return new Size(Math.Max(110, board.Width), board.Height);
     }
 
     public override void OnRender(DrawingContext dc)
     {
         Show();         // the volume may have been changed by a key
         base.OnRender(dc);
+        var b = RenderBounds;
+        VolumeSlide.Draw(new LookBoard(dc, b), b.Width, b.Height, FontSize * .74, Volume, music, IsOver || dragged);
+    }
+
+    private void Follow(Point mouse) => Set(VolumeSlide.At(PartScale.Local(this, mouse).X - RenderBounds.X, RenderBounds.Width, RenderBounds.Height), keep: false);
+
+    public override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        if (e.Button != MouseButton.Left) return;
+        dragged = true;
+        Focus();
+        Follow(e.Position);
+        e.Handled = true;
+    }
+
+    public override void OnMouseMove(MouseEventArgs e)
+    {
+        if (!dragged) return;
+        Follow(e.Position);
+        e.Handled = true;
+    }
+
+    public override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        if (e.Button != MouseButton.Left || !dragged) return;
+        dragged = false;
+        Set(Volume, keep: true);
+        e.Handled = true;
+        LetGo?.Invoke();
+    }
+
+    public override void OnMouseLeave(MouseEventArgs e) { }        // the knob stays in the hand
+
+    public override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        Set(VolumeSlide.Turn(Volume, Math.Sign(e.Delta)), keep: true);
+        e.Handled = true;
+    }
+
+    public override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Left or Key.Right)) return;
+        Set(VolumeSlide.Turn(Volume, e.Key == Key.Right ? 1 : -1), keep: true);
+        e.Handled = true;
     }
 }

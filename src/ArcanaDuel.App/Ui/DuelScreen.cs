@@ -392,11 +392,12 @@ internal sealed class DuelScreen : Grid
         // A two-column grid, not a dock panel: the controls on the right keep their full width (so none of them is cut off at
         // 1280) and the round/turn/order block on the left takes the rest and wraps, so the order line can never run into
         // "Speed:".
-        var topBar = new Grid { Margin = new Thickness(18, 12, 18, 8) };
+        // The sheet of the new look is taller than the bare words: it stands closer to the edge, so the circle keeps its height and the wizards of 8 against 8 their size.
+        var topBar = new Grid { Margin = NewLook.On ? new Thickness(18, 4, 18, 2) : new Thickness(18, 12, 18, 8) };
         topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         speedRow.Margin = new Thickness(12, 0, 0, 0);
-        var said = LookPage.OnSheet(topLeft, PaperLook.Paper, new Thickness(14, 5, 16, 6));
+        var said = LookPage.OnSheet(topLeft, PaperLook.Paper, new Thickness(14, 2, 16, 4));
         SetColumn(said, 0);
         SetColumn(speedRow, 1);
         topBar.Children.Add(said);

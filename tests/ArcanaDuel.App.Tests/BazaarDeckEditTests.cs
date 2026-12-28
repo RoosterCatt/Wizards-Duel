@@ -52,7 +52,7 @@ public sealed class BazaarDeckEditTests : IDisposable
 
     private static ButtonBase Btn(FrameworkElement page, string id) => Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id);
 
-    private static bool Has(FrameworkElement page, string id) => Sta.Descendants(page).OfType<ButtonBase>().Any(b => AutomationProperties.GetAutomationId(b) == id);
+    private static bool Has(FrameworkElement page, string id) => Sta.Descendants(page).OfType<FrameworkElement>().Any(b => AutomationProperties.GetAutomationId(b) == id);
 
     private static void Click(FrameworkElement page, string id)
     {
@@ -67,7 +67,7 @@ public sealed class BazaarDeckEditTests : IDisposable
 
     private static void TapCard(DeckEditor editor, string spell, MouseButton button)
     {
-        Sta.Descendants(editor).OfType<TextBox>().Last().Text = Pack.Spell(spell).Name;       // the search box: so that the card is in view
+        Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = Pack.Spell(spell).Name;       // the search box: so that the card is in view
         Sta.Layout(editor, 1280, 720);
         Tap(editor.Browser.Live.Single(l => l.Spell.Id == spell).Control, button);
     }
@@ -125,7 +125,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         Assert.Equal(1, DeckRules.Copies(page.Run.Deck!, card.Id, false));
         page.ChooseSellTab(SellTab.MainDeck);
         Sta.Layout(page, 1280, 720);
-        Assert.Contains($"{card.Name} x1", Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text));       // N-bazaar item 3: a card that is only in the deck IS listed now, with how many are in the deck
+        Assert.Contains($"{card.Name} x1", Sta.Words(page));       // N-bazaar item 3: a card that is only in the deck IS listed now, with how many are in the deck
 
         // The deck is reachable from the bazaar: the Edit deck button opens the deck editor, over the page's own run (its gold after arriving, not the saved run's).
         page.ChooseBazaarTab("Cards");
@@ -148,7 +148,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         Sta.Layout(page, 1280, 720);
         int price = Bazaar.SpellSellPrice(page.Run, Pack, card);
         Assert.True(price > 0);
-        Assert.Equal($"Sell {price}", Btn(page, $"BazaarSell_{card.Id}").Content);              // rule 5, read from Bazaar
+        Assert.Equal($"Sell {price}", Sta.Said(Btn(page, $"BazaarSell_{card.Id}")));              // rule 5, read from Bazaar
 
         int gold = page.Run.Gold;
         Click(page, $"BazaarSell_{card.Id}");
@@ -216,7 +216,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         Sta.Layout(page, 1280, 720);
         int price = Bazaar.SpellSellPrice(page.Run, pack, card);
         Assert.NotEqual(Bazaar.SpellSellPrice(card), price);                                    // the file price is not the plain one, so a plain-price sale would be seen
-        Assert.Equal($"Sell {price}", Btn(page, $"BazaarSell_{card.Id}").Content);
+        Assert.Equal($"Sell {price}", Sta.Said(Btn(page, $"BazaarSell_{card.Id}")));
         int gold = page.Run.Gold;
         Click(page, $"BazaarSell_{card.Id}");
         Assert.Equal(gold + price, page.Run.Gold);
@@ -272,7 +272,7 @@ public sealed class BazaarDeckEditTests : IDisposable
         Sta.Layout(page, 1280, 720);
         var spell = Pack.Spell(id);
         int price = Bazaar.SpellSellPrice(page.Run, Pack, spell);
-        Assert.Equal($"Sell {price}", Btn(page, $"BazaarSell_{id}").Content);                  // rule 5, read from Bazaar
+        Assert.Equal($"Sell {price}", Sta.Said(Btn(page, $"BazaarSell_{id}")));                  // rule 5, read from Bazaar
         int gold = page.Run.Gold;
         Click(page, $"BazaarSell_{id}");
         Assert.Equal(gold + price, page.Run.Gold);

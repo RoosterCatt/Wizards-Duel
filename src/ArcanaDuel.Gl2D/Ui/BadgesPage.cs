@@ -80,7 +80,9 @@ public sealed class BadgesPage : ScreenPage
 
     /// <summary>The Wear boards (<c>Wear.&lt;badge id&gt;</c>, only the badges the player has) and the trim boards (<c>Trim.&lt;school&gt;.plain</c> or <c>Trim.&lt;school&gt;.&lt;look id&gt;</c>),
     /// by the names the WPF page gives them to the automation.</summary>
-    public IReadOnlyDictionary<string, PickButton> Picks => picks;
+    internal IReadOnlyDictionary<string, Element> Picks => NewLook.On
+        ? Boards.Where(b => b.Key.StartsWith("Wear.", StringComparison.Ordinal) || b.Key.StartsWith("Trim.", StringComparison.Ordinal)).ToDictionary(b => b.Key, b => (Element)b.Value)
+        : picks.ToDictionary(b => b.Key, b => (Element)b.Value);
 
     protected override void Leave() => Closed?.Invoke();
 

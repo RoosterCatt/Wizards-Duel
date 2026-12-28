@@ -31,7 +31,7 @@ public class CardBrowserTests
     /// <summary>A card of the list whose middle is inside the list as it is seen.</summary>
     private static (Spell Spell, Element Control) InView(CardBrowser b, bool last = false)
     {
-        double top = b.ScrollBar.RenderBounds.Y, bottom = b.ScrollBar.RenderBounds.Bottom;
+        double top = HoverTip.OnScreen(b.ScrollBar).Y, bottom = HoverTip.OnScreen(b.ScrollBar).Bottom;
         var seen = b.Live.Where(l => OnScreen(b, l.Control).Y > top + 5 && OnScreen(b, l.Control).Y < bottom - 5).ToList();
         return last ? seen.Last() : seen.First();
     }
@@ -71,10 +71,10 @@ public class CardBrowserTests
     private static void Wheel(UiHost host, Point p, int notches) => host.Dispatch(new WindowEvent(WindowEventKind.MouseWheel, (int)p.X, (int)p.Y, Wheel: notches));
     private static void Press(UiHost host, Key key) => host.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: key));
     private static void Type(UiHost host, string s) { foreach (char c in s) host.Dispatch(new WindowEvent(WindowEventKind.TextInput, Char: c)); }
-    private static Point Centre(Element e) => new(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+    private static Point Centre(Element e) => Seen.Middle(e);
 
-    /// <summary>Where a card of the list is on the screen: its place on the sheet less the scroll.</summary>
-    private static Point OnScreen(CardBrowser b, Element control) => new(Centre(control).X, Centre(control).Y - b.Offset);
+    /// <summary>Where a card of the list is on the screen, the scroll taken off.</summary>
+    private static Point OnScreen(CardBrowser b, Element control) => Centre(control);
 
     private static (int R, int G, int B) Px(byte[] img, int x, int y, int w = W) => (img[(y * w + x) * 4], img[(y * w + x) * 4 + 1], img[(y * w + x) * 4 + 2]);
 
@@ -187,6 +187,7 @@ public class CardBrowserTests
     {
         var browser = Browser(out _);
         double view = browser.ScrollBar.RenderBounds.Height, top = browser.ScrollBar.RenderBounds.Y;
+        double row = CardControl.CardHeight + (ArcanaDuel.Art.NewLook.On ? 34 : 18);         // with the room under a card for its badge
         foreach (double offset in new[] { 0, 700, 5000, browser.MaxOffset })
         {
             browser.ScrollBy(offset - browser.Offset);
@@ -194,7 +195,7 @@ public class CardBrowserTests
             foreach (var (spell, control) in browser.Live)
             {
                 double y = control.RenderBounds.Y - top;
-                Assert.True(y + CardControl.CardHeight > browser.Offset && y < browser.Offset + view, $"{spell.Name} at {y} while looking at {browser.Offset}..{browser.Offset + view}");
+                Assert.True(y + row > browser.Offset && y < browser.Offset + view, $"{spell.Name} at {y} while looking at {browser.Offset}..{browser.Offset + view}");
             }
             Assert.True(browser.Live.Count() >= 6, "a full row is there");
         }
@@ -337,8 +338,8 @@ public class CardBrowserTests
         browser.ShowSchools("life");
         Host(browser);
         int life = browser.Shown.Count(s => s.SchoolId == "life");
-        Assert.NotNull(Find<TextBlock>(browser, t => t.Text == $"{life} here"));
-        Assert.NotNull(Find<TextBlock>(browser, t => t.Text == "Life"));
+        Assert.Contains(Seen.Words(browser), t => t == $"{life} here");
+        Assert.Contains(Seen.Words(browser), t => t == "Life");
         Assert.Equal("1 card", CardBrowser.CountText(1));
         Assert.Equal("12 cards", CardBrowser.CountText(12));
     }
@@ -356,8 +357,8 @@ public class CardBrowserTests
         {
             browser.ScrollBy(offset - browser.Offset);
             Draw(host);
-            var live = browser.Live.Where(l => OnScreen(browser, l.Control).Y > browser.ScrollBar.RenderBounds.Y + 20
-                && OnScreen(browser, l.Control).Y < browser.ScrollBar.RenderBounds.Bottom - 20).ToList();
+            var live = browser.Live.Where(l => OnScreen(browser, l.Control).Y > HoverTip.OnScreen(browser.ScrollBar).Y + 20
+                && OnScreen(browser, l.Control).Y < HoverTip.OnScreen(browser.ScrollBar).Bottom - 20).ToList();
             Assert.NotEmpty(live);
             var (spell, control) = live[live.Count / 2];
             (left, right) = (null, null);
@@ -377,7 +378,7 @@ public class CardBrowserTests
         var at = OnScreen(browser, control);
         Assert.False(string.IsNullOrWhiteSpace(control.ToolTip as string));
         Assert.Contains(CardText.For(spell).Kind, (string)control.ToolTip!, StringComparison.Ordinal);
-        int x = (int)control.RenderBounds.X - 2, y = (int)at.Y;      // the ring stands 3 to 1 pixels outside the card's edge
+        int x = (int)HoverTip.OnScreen(control).X - 2, y = (int)at.Y;      // the ring stands 3 to 1 pixels outside the card's edge
         var before = Draw(host);
         Move(host, at);
         var over = Draw(host);
@@ -500,7 +501,7 @@ public class CardBrowserTests
         Draw(host);
         var badged = Count<TextBlock>(browser);
         Assert.True(badged > 0);
-        Assert.NotNull(Find<TextBlock>(browser, t => t.Text == "free"));
+        Assert.Contains(Seen.Words(browser), t => t == "free");
         browser.BadgeOf = null;
         browser.RefreshBadges();
         Draw(host);
@@ -539,7 +540,7 @@ public class CardBrowserTests
         }
         var img = Draw2DSurface.RenderRgba(160, 80, c => { var h = new UiHost { Root = root }; h.Layout(160, 80); h.Render(c); });
         var corner = Px(img, 20 + 1, 20 + 1, 160);              // outside the circle: still the felt
-        Assert.Equal((0x1f, 0x4a, 0x4c), corner);
+        Assert.InRange(Math.Abs(corner.Item1 - 0x1f) + Math.Abs(corner.Item2 - 0x4a) + Math.Abs(corner.Item3 - 0x4c), 0, ArcanaDuel.Art.NewLook.On ? 8 : 0);       // the soft edge of the ink reaches a little there
         int fire = 0, ring = 0;
         for (int y = 22; y < 58; y++)
             for (int x = 22; x < 58; x++) { var (r, g, b) = Px(img, x, y, 160); if (r > 150 && g < 140 && b < 120) fire++; }
@@ -634,7 +635,7 @@ public class CardBrowserTests
         output.WriteLine(page.Count);
         Assert.Equal($"{page.Browser.Total} cards, and {others} other versions of them", page.Count);
         Assert.Equal(page.Browser.Total, page.Browser.Shown.Count);
-        Assert.NotNull(Find<TextBlock>(page, t => t.Text == "All cards"));
+        Assert.Contains(Seen.Words(page), t => t == "All cards");
         Click(host, Centre(PickNamed(page, "Fire")));
         Assert.Equal($"{page.Browser.Shown.Count} of {page.Browser.Total} cards", page.Count);
         Assert.True(page.Browser.IsFocused || host.FocusedElement is not null);
@@ -679,7 +680,7 @@ public class CardBrowserTests
         Assert.True(page.LargeShown);
         Draw(host);
         Assert.NotNull(Find<TextBlock>(page, t => t.Text == CardText.For(spell).Title && t.FontSize == 32));
-        Assert.NotNull(Find<TextBlock>(page, t => t.Text == "Click or press Esc to go back to the cards."));
+        Assert.Contains(Seen.Words(page), t => t == "Click or press Esc to go back to the cards.");
         Assert.True(Count<CardControl>(page) > page.Browser.ControlCount, "the large card is a card of its own");
 
         // The list does not move behind it, and Esc takes the card away without leaving the page.
@@ -731,7 +732,8 @@ public class CardBrowserTests
         Click(host, Centre(page.SignsButton));
         Assert.True(page.LargeShown);
         Draw(host);
-        var signList = Find<SignList>(page)!;
+        if (Seen.New) Assert.Contains("What the signs on the cards mean", Seen.Words(page));
+        Element signList = Seen.New ? Seen.Parts(page).OfType<PaperView.Back>().Last(b => !b.IsList).Parent! : Find<SignList>(page)!;
         Assert.NotNull(signList);
         var seen = HoverTip.OnScreen(signList);
         output.WriteLine($"the signs at 1280x720 stand at {seen}");
@@ -758,9 +760,9 @@ public class CardBrowserTests
         int signs = Count<SignText>(list);
         output.WriteLine($"{signs} sign lines");
         Assert.True(signs >= 11 + CardSigns.Legend.Count + 7);
-        Assert.NotNull(Find<TextBlock>(list, t => t.Text == "What the signs on the cards mean"));
-        Assert.NotNull(Find<TextBlock>(list, t => t.Text == CardSigns.Legend[0].Meaning));
-        Assert.NotNull(Find<TextBlock>(list, t => t.Text == "540 Fire damage"));
+        Assert.Contains(Seen.Words(list), t => t == "What the signs on the cards mean");
+        Assert.Contains(Seen.Words(list), t => t == CardSigns.Legend[0].Meaning);
+        Assert.Contains(Seen.Words(list), t => t == "540 Fire damage");
         Assert.True(list.RenderBounds.Width > 400 && list.RenderBounds.Width < 1920, $"{list.RenderBounds}");
         Assert.True(list.RenderBounds.Height < 1080);
         var img = Draw(host);
@@ -776,6 +778,7 @@ public class CardBrowserTests
         void Walk(Element e)
         {
             if (e is TextBlock t) words.Add(t.Text);
+            if (e is PaperView.Back paper) words.AddRange(paper.Words);
             if (e is ActionButton b) words.Add(b.Text);
             if (e is PickButton p) words.Add(p.Text);
             if (e.ToolTip is string tip) words.Add(tip);

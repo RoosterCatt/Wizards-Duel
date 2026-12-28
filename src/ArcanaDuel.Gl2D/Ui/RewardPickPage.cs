@@ -32,7 +32,7 @@ internal sealed class RewardPickPage : ScreenPage
     private readonly Border _view = new();
     private readonly List<ActionButton> _takes = new();
     private readonly Dictionary<CardDestination, ActionButton> _destButtons = new();
-    private readonly Dictionary<string, ActionButton> _kindButtons = new();
+    private readonly Dictionary<string, Element> _kindButtons = new();
     private TextBlock? _whyNote;
     private PackKindOption? _chosen;         // U26: the kind of victory pack chosen so far (null = not yet); nothing is taken until "Take them all".
 
@@ -72,7 +72,7 @@ internal sealed class RewardPickPage : ScreenPage
     /// <summary>The victory-pack kind chosen so far (U26), or null.</summary>
     internal string? ChosenKind => _chosen?.Kind;
     /// <summary>The kind boards of a victory-pack choice (U26), by kind id; empty when there is no choice.</summary>
-    internal IReadOnlyDictionary<string, ActionButton> PackKindButtons => _kindButtons;
+    internal IReadOnlyDictionary<string, Element> PackKindButtons => _kindButtons;
     /// <summary>Where a taken card goes besides the collection (U36): the router reads this when <see cref="Taken"/> fires.</summary>
     internal CardDestination Destination => _dest;
     /// <summary>The three destination boards (U36), by destination; empty when the choice is not shown.</summary>
@@ -124,6 +124,7 @@ internal sealed class RewardPickPage : ScreenPage
             else if (id is "RewardTakeAll" or "RewardContinue") ContinueButton = button;
             else if (id.StartsWith("RewardDest_", StringComparison.Ordinal)) _destButtons[Enum.Parse<CardDestination>(id[11..])] = button;
         }
+        foreach (var (id, place) in made.Spots) if (id.StartsWith("RewardPack_", StringComparison.Ordinal)) _kindButtons[id[11..]] = place;
     }
 
     private void Render()

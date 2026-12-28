@@ -75,7 +75,7 @@ public sealed class GearPictureScreenTests
             Assert.Equal(expected, Of(board.BorderBrush));
             Assert.Equal(expected, Of(Assert.Single(PicturesOf(board)).Rim));
         }
-        Assert.Contains(Sta.Descendants(tip).OfType<TextBlock>(), t => t.Text.StartsWith(words, StringComparison.Ordinal));
+        Assert.Contains(Sta.Words(tip), t => t.StartsWith(words, StringComparison.Ordinal));
     });
 
     [Fact]
@@ -84,7 +84,7 @@ public sealed class GearPictureScreenTests
         var run = Runs.New(7, "fire", 2, Pack) with { GearBag = new[] { "gear.grand-cinder-helm", "gear.grand-plain-stick" } };
         var popup = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack);
         Sta.Layout(popup, 1280, 720);
-        var shown = PicturesOf(popup).Select(IdOf).ToList();
+        var shown = Sta.Pictured(popup).ToList();
         Assert.NotEmpty(run.GearWorn);
         foreach (string id in run.GearWorn.Concat(run.GearBag)) Assert.Contains(id, shown);
         Assert.Equal(run.GearWorn.Count + run.GearBag.Count, shown.Count);
@@ -93,8 +93,8 @@ public sealed class GearPictureScreenTests
         string hat = run.GearWorn.First(i => Pack.GearById(i).Slot == "hat");
         var bare = new BackpackPopup(run with { GearWorn = run.GearWorn.Where(i => i != hat).ToArray() }, PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack);
         Sta.Layout(bare, 1280, 720);
-        Assert.Equal(shown.Count - 1, PicturesOf(bare).Count);
-        Assert.DoesNotContain(hat, PicturesOf(bare).Select(IdOf));
+        Assert.Equal(shown.Count - 1, Sta.Pictured(bare).Length);
+        Assert.DoesNotContain(hat, Sta.Pictured(bare));
     });
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class GearPictureScreenTests
         Sta.Layout(page, 1280, 720);
         var picks = page.Chest!.GearPicks;
         Assert.NotEmpty(picks);
-        Assert.Equal(picks.OrderBy(i => i, StringComparer.Ordinal), PicturesOf(page).Select(IdOf).OrderBy(i => i, StringComparer.Ordinal));
+        Assert.Equal(picks.OrderBy(i => i, StringComparer.Ordinal), Sta.Pictured(page).OrderBy(i => i, StringComparer.Ordinal));
     });
 
     [Fact]
@@ -117,16 +117,16 @@ public sealed class GearPictureScreenTests
         var run = Runs.New(7, "fire", 2, pack) with { Gold = 5000, GearBag = new[] { owned } };
         var page = new RunEventPage(run, BazaarTabsScreenTests.At(), pack);
         Sta.Layout(page, 1280, 720);
-        var tiles = Sta.Descendants(page).OfType<StickerBorder>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)).ToList();
+        var tiles = Sta.Descendants(page).OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(tiles);
         foreach (var tile in tiles)
-            Assert.Equal(AutomationProperties.GetAutomationId(tile)["Gear_".Length..], IdOf(Assert.Single(PicturesOf(tile))));
+            Assert.Equal(AutomationProperties.GetAutomationId(tile)["Gear_".Length..], Assert.Single(Sta.Pictured(tile)));
 
         // The sell line of the piece in the bag has its picture too (the line is the parent of its Sell button).
         page.ChooseBazaarTab("Sell");
         Sta.Layout(page, 1280, 720);
-        var line = (DependencyObject)Btn(page, $"BazaarSellGear_{owned}").Parent;
-        Assert.Equal(owned, IdOf(Assert.Single(PicturesOf(line))));
+        var line = Sta.Part(page, $"SellPiece_{owned}") ?? Btn(page, $"BazaarSellGear_{owned}").Parent;
+        Assert.Equal(owned, Assert.Single(Sta.Pictured(line)));
     });
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class GearPictureScreenTests
         foreach (var (spell, _, piece) in editor.ItemTiles)
         {
             var tile = Sta.Descendants(editor).OfType<FrameworkElement>().First(e => AutomationProperties.GetAutomationId(e) == $"ItemCard_{spell.Id}");
-            Assert.Equal(piece.Id, IdOf(Assert.Single(PicturesOf(tile))));
+            Assert.Equal(piece.Id, Assert.Single(Sta.Pictured(tile)));
         }
     });
 
@@ -161,6 +161,7 @@ public sealed class GearPictureScreenTests
     [Fact]
     public void AGearPicture_HasTheSchoolsOwnColourInIt_AsManyPixelsAsTheGoldenTable_SoTheSchoolReads() => Sta.Run(() =>
     {
+        using var _ = Sta.OldLook();                 // its golden table counts the pixels of the old drawings
         foreach (var (id, school, expected) in Goldens)
         {
             var piece = Pack.GearById(id);
@@ -173,6 +174,7 @@ public sealed class GearPictureScreenTests
     [Fact]
     public void EveryPieceOfTheGearSheet_IsComposedFromItsLook_AndStaysInTheFrame_AndTheTwoScreensShareTheLooks() => Sta.Run(() =>
     {
+        using var _ = Sta.OldLook();                 // the drawing itself; the new pictures are kept by the store
         var pieces = GearPictures.SheetPieces();
         Assert.True(pieces.Count >= 2000);                                                                   // the card file's 876 and the default pool's custom pieces
         Assert.Equal(pieces.Count, pieces.Select(p => p.Id).Distinct().Count());                             // so the file names gear-<id>.png are all different

@@ -40,7 +40,7 @@ public sealed class RunManaScreensGlTests
             foreach (var hit in All<T>(c)) yield return hit;
     }
 
-    private static string[] Words(Element page) => All<TextBlock>(page).Select(t => t.Text).ToArray();
+    private static string[] Words(Element page) => Seen.Words(page).ToArray();
     private static void Press(RunEventPage page, string id) => page.Button(id)!.OnKeyDown(new KeyEventArgs(Key.Enter));
 
     private static WizardBadge[] Badges(ShotStates.Shot shot, int w, int h)
@@ -61,7 +61,9 @@ public sealed class RunManaScreensGlTests
     public void Every_page_of_a_run_that_names_the_health_names_the_mana() => Quiet(() =>
     {
         var run = Tired(7);
-        string now = $"Mana 7 of {RunGear.MaxMana(run, Pack)}", most = $"Mana {RunGear.MaxMana(run, Pack)} of {RunGear.MaxMana(run, Pack)}";
+        string now = $"7 of {RunGear.MaxMana(run, Pack)}", most = $"{RunGear.MaxMana(run, Pack)} of {RunGear.MaxMana(run, Pack)}";
+        // "Mana 7 of 120", or beside the bar "7 of 120 mana".
+        bool Says(Element page, string numbers) => Words(page).Any(t => t.Equals($"Mana {numbers}", StringComparison.OrdinalIgnoreCase) || Seen.New && t == $"{numbers} mana");
         foreach (var (name, make) in new (string, Func<RogueRun, Element>)[]
         {
             ("fight", r => new RunEventPage(r, At(EventKind.Dungeon), Pack)),
@@ -75,14 +77,14 @@ public sealed class RunManaScreensGlTests
             var fresh = make(run with { Mana = null });
             Lay(tired);
             Lay(fresh);
-            Assert.True(Words(tired).Contains(now), $"{name}: {string.Join(" | ", Words(tired))}");
-            Assert.True(Words(fresh).Contains(most), $"{name}, full: {string.Join(" | ", Words(fresh))}");
-            Assert.DoesNotContain(now, Words(fresh));
+            Assert.True(Says(tired, now), $"{name}: {string.Join(" | ", Words(tired))}");
+            Assert.True(Says(fresh, most), $"{name}, full: {string.Join(" | ", Words(fresh))}");
+            Assert.False(Says(fresh, now));
         }
         Assert.Equal($"Level {run.Level}, health {run.Health} of {RunGear.MaxHealth(run)}, mana 7 of {RunGear.MaxMana(run, Pack)}, 5000 gold", RunParts.Standing(run, Pack));
         var bazaar = new RunEventPage(run, At(EventKind.Bazaar), Pack);
         Lay(bazaar);
-        Assert.Contains(Words(bazaar), t => t.Contains($"mana 7 of {RunGear.MaxMana(run, Pack)}", StringComparison.Ordinal));
+        Assert.Contains(Words(bazaar), t => t.Contains($"mana 7 of {RunGear.MaxMana(run, Pack)}", Seen.New ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
         var stats = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Stats, Pack);
         Assert.Contains(("Max mana", RunGear.MaxMana(run, Pack).ToString()), stats.StatsSummary);
     });
@@ -163,7 +165,8 @@ public sealed class RunManaScreensGlTests
                 var plate = (NamePlate)badges.Single(b => b.Seat == wizard.Seat).Plate;
                 string want = wizard.Seat.Team == shot.View.Player.Seat.Team && wizard.Minion is null ? $"{wizard.Mana}/{wizard.MaxMana}" : "";      // now / most (playtest of 0.8.4.4)
                 Assert.Equal(want, plate.ManaText);
-                if (want.Length == 0) { Assert.Equal(default, plate.LineSpots); continue; }
+                if (want.Length == 0 && !Seen.New) { Assert.Equal(default, plate.LineSpots); continue; }
+                if (Seen.New) continue;          // the new plate has its own places for the words: NewLookPaintGlTests
                 var (healthEnd, from, end, next) = plate.LineSpots;
                 // Beside the health while both fit there at 90%, else on a line of its own under it (now / most is longer than the one number was).
                 Assert.True((plate.ManaBelow ? from < healthEnd : healthEnd < from) && from < end && end <= next + 0.01, $"{shot.Name} {w}x{h} {wizard.Name}: {plate.LineSpots}");
@@ -180,6 +183,7 @@ public sealed class RunManaScreensGlTests
     [Fact]
     public void The_band_of_a_wizard_behind_its_pet_shows_health_then_mana_then_pips() => Quiet(() =>
     {
+        using var look = Seen.OldLook();          // the places of its words; NewLookPaintGlTests has the new one
         foreach (var (shot, side) in new[] { (ShotStates.Pets4v4(), 4), (ShotStates.Pets8v8(), 8) })
         {
             var circle = new CircleView();

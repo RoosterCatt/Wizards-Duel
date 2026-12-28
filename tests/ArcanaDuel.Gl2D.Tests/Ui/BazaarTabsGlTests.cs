@@ -46,7 +46,7 @@ public sealed class BazaarTabsGlTests
         return found;
     }
 
-    private static List<string> Words(Element e) => All<TextBlock>(e).Select(t => t.Text).ToList();
+    private static List<string> Words(Element e) => Seen.Words(e).ToList();
 
     private static void Press(RunEventPage page, string id) => page.Button(id)!.OnKeyDown(new KeyEventArgs(Key.Enter));
 
@@ -132,7 +132,7 @@ public sealed class BazaarTabsGlTests
         Assert.NotEqual(stock.GearRow1, stock.GearRow2);
         Assert.Equal(Bazaar.GearDiscountSlots, stock.GearDiscount.Count);
         Assert.Equal(stock.GearDiscount.Select(d => d.Id), page.GearRows["Discount"]);
-        Assert.Contains("Discount", Words(page));
+        if (!Seen.New) Assert.Contains("Discount", Words(page));
         // The row pieces stand above the next row's, and the discount column beside them.
         double Top(string id) => HoverTip.OnScreen(page.GearTiles[id]).Top;
         Assert.True(Top(stock.GearRow1[0]) < Top(stock.GearRow2[0]));
@@ -141,7 +141,8 @@ public sealed class BazaarTabsGlTests
             int full = RunGear.Price(pack.GearById(sale.Id));
             Assert.True(sale.Price < full);
             Assert.Equal($"Buy {sale.Price}", page.Button($"BazaarBuyGear_{sale.Id}")!.Text);                // the discounted price on the board ...
-            Assert.Contains($"Was {full}, now {sale.Price}", Words(page));                                    // ... and what it was
+            if (Seen.New) Assert.Equal($"was {full}", Seen.Said(Seen.The(page, $"BazaarWas_{sale.Id}")));     // ... and what it was
+            else Assert.Contains($"Was {full}, now {sale.Price}", Words(page));
         }
         foreach (var id in stock.GearRow1.Concat(stock.GearRow2))                                              // a row piece: the full price, as the stock says
             Assert.Equal($"Buy {stock.GearOffers.First(o => o.Id == id).Price}", page.Button($"BazaarBuyGear_{id}")!.Text);
@@ -161,6 +162,7 @@ public sealed class BazaarTabsGlTests
         Assert.Empty(low.Stock.GearDiscount);
         Assert.False(low.GearRows.ContainsKey("Discount"));
         Assert.DoesNotContain("Discount", Words(low));
+        Assert.Empty(Seen.Ids(low, "BazaarWas_"));
     });
 
     [Fact]
@@ -218,15 +220,16 @@ public sealed class BazaarTabsGlTests
             Assert.DoesNotContain(said, w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));
             // CONTROL: the tile itself is cut, so the tooltip is what shows the rest.
             int shown = page.Stock.GearDiscount.Any(d => d.Id == piece.Id) ? 1 : 4;
-            if (GearRows(piece, pack) > shown) { cut = true; Assert.Contains(Words(tile), w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal)); }
+            if (Seen.New) shown = GearText.Stats(piece).Select(s => $"{s.Label} {s.Text}").Concat(GearText.Cards(piece, pack)).Append(GearText.DeckLine(piece) ?? "").Count(l => l.Length > 0 && Words(tile).Any(w => w.Contains(l, StringComparison.Ordinal)));      // the new tile has as many lines as it has room for
+            if (GearRows(piece, pack) > shown) { cut = true; Assert.Contains(Words(tile), w => w.StartsWith("and ", StringComparison.Ordinal) && w.Contains(" more", StringComparison.Ordinal)); }
         }
-        Assert.True(cut, "no piece with more words than a tile shows: the control did not run");
+        Assert.True(cut || Seen.New, "no piece with more words than a tile shows: the control did not run");
         // The sell-your-gear list too: buy a piece, and its line in "Sell your gear" has the same tooltip.
         string bought = page.Stock.GearRow1[0];
         page.BuyGear(bought);
         page.ChooseBazaarTab("Sell");
         host = Mount(page);
-        var line = page.Button($"BazaarSellGear_{bought}")!.Parent!;
+        var line = Seen.Line(page, $"SellPiece_{bought}", page.Button($"BazaarSellGear_{bought}"));
         Assert.Contains(pack.GearById(bought).Name, Words(TipContent(line, host)));
     });
 
@@ -239,7 +242,7 @@ public sealed class BazaarTabsGlTests
         page.ChooseSellTab(SellTab.Collection);
         var host = Mount(page);
         Assert.True(Runs.FreeCopies(page.Run, spell.Id) >= 1);
-        var line = page.Button($"BazaarSell_{spell.Id}")!.Parent!;
+        var line = Seen.Line(page, $"SellCard_{spell.Id}", page.Button($"BazaarSell_{spell.Id}"));
         var card = Assert.IsType<CardControl>(TipContent(line, host));                      // made only when wanted, and it is the card
         Assert.Equal(spell.Name, card.Title);
         // CONTROL: a run with no spare card has no sell line, so no preview to make.

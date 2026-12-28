@@ -144,6 +144,9 @@ void main()
     private int _width, _height;
     private bool _disposed;
 
+    /// <summary>The canvas goes away while its GL context is still there: whoever keeps things on the graphics card for it lets them go now.</summary>
+    public event Action? Ended;
+
     private State _s;
     private readonly Stack<State> _stack = new();
     private Style _st;
@@ -468,6 +471,7 @@ void main()
     {
         if (_disposed) return;
         _disposed = true;
+        Ended?.Invoke();
         _prog.Dispose();
         uint vao = _vao, vbo = _vbo, ramp = _ramp;
         GL.glDeleteVertexArrays(1, &vao);

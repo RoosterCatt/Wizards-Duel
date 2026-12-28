@@ -18,7 +18,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui;
 /// </summary>
 public sealed partial class RogueMultiplayerGlTests
 {
-    private static int TotalCards(RogueRun run) => run.Collection.Values.Sum();
+    private static int TotalCards(RogueRun run) => Runs.CardsOwned(run);
 
     /// <summary>Test seam: changes this computer's run session and then offers the lobby's step again (the screen hears it as it hears Play's own next step). The session's fields are private to Play.</summary>
     private static void Force(AppRouter router, Action<RogueSession> change)
@@ -281,7 +281,7 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Dungeon" }, host), $"the prize: {host.CurrentRoute}");
         RogueBoardPage Board() => (RogueBoardPage)host.Current;
         ClickElement(host, Board().Buttons[$"Pack_{prize.Packs[0].Kind}"]);
-        foreach (var list in prize.GearPicks.Where(l => l.Count > 0)) ClickElement(host, Board().Buttons[$"Gear_{list[0]}"]);
+        foreach (var list in prize.GearPicks.Where(l => l.Count > 0)) ClickElement(host, Board().Buttons[Key($"Gear_{list[0]}")]);
         Assert.Equal(before, TotalCards(session.RunOf(0)));                 // shown, not taken yet
         ClickElement(host, Board().Buttons["TakePrize"]);
         Assert.True(Pump(() => TotalCards(session.RunOf(0)) > before, host), "the prize is taken");
@@ -351,7 +351,7 @@ public sealed partial class RogueMultiplayerGlTests
         ClickButton(host, "Back to the lobby");
         Assert.True(Pump(() => host.Current is RogueLobbyScreen, host), $"{host.CurrentRoute}");
         var lobbyPage = (RogueLobbyScreen)host.Current;
-        Assert.Equal(Visibility.Visible, lobbyPage.ResumeButton.Visibility);       // a saved run is there
+        Assert.True(lobbyPage.ResumeButton!.IsEnabled);       // a saved run is there
         ClickElement(host, lobbyPage.ResumeButton);
         Assert.True(Pump(() => host.Current is RunMapPage, host), $"{host.CurrentRoute}");
         var back = host.MultiView!.Me;
@@ -371,12 +371,12 @@ public sealed partial class RogueMultiplayerGlTests
         var page = (RogueLobbyScreen)host.Current;
         page.Refresh();
         Assert.True(((HostLobby)host.Lobby!).RogueSaveExists(host.OnlineRuns));                                // the saves are there, so only the mode can hide the board
-        Assert.Equal(Visibility.Collapsed, page.ResumeButton.Visibility);                                       // competitive: no Resume (it would reset the scores and the PvP rounds)
+        Assert.Null(page.ResumeButton);                                       // competitive: no Resume (it would reset the scores and the PvP rounds)
         // CONTROL: the same saves in Co-op show the board.
         page.ModeButtons.Single(m => m.Mode == RoguelikeMode.Coop).Pick.Tap();
         Assert.True(Pump(() => host.Lobby!.State.Roguelike == RoguelikeMode.Coop, host, guest));
         ((RogueLobbyScreen)host.Current).Refresh();
-        Assert.Equal(Visibility.Visible, ((RogueLobbyScreen)host.Current).ResumeButton.Visibility);
+        Assert.True(((RogueLobbyScreen)host.Current).ResumeButton!.IsEnabled);
     }
 
     [Fact]
@@ -390,7 +390,7 @@ public sealed partial class RogueMultiplayerGlTests
         ClickButton(host, "Go");
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RogueLobby, host));
         var page = (RogueLobbyScreen)host.Current;
-        Assert.Equal(Visibility.Collapsed, page.ResumeButton.Visibility);          // nothing saved: no Resume
+        Assert.False(page.ResumeButton is { IsEnabled: true });          // nothing saved: no Resume (the new look says why)
         page.ResumeRun();                                                          // pressed anyway: Play gives the reason, the page shows it and no run begins
         Assert.NotEqual("", page.HintText);
         Assert.False(host.InMultiRun);

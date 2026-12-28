@@ -62,7 +62,7 @@ public sealed class WonCardsToDeckGlTests : IDisposable
         return found;
     }
 
-    private static string Words(Element e) => string.Join("|", All<TextBlock>(e).Select(t => t.Text));
+    private static string Words(Element e) => string.Join("|", Seen.Words(e));
 
     private AppRouter Router(string computer, bool? addWon = null, bool freshSettings = true)
     {
@@ -131,15 +131,15 @@ public sealed class WonCardsToDeckGlTests : IDisposable
         var host = Mount(popup);
         Assert.Contains("Add won cards to my deck", Words(popup));
         Assert.True(popup.AddWonToDeck);                                                              // ON by default
-        Assert.True(popup.AddWonButton(true).On);
+        Assert.True(popup.AddWonButton(true).On());
         var chosen = new List<bool>();
         popup.AddWonChosen += chosen.Add;
         popup.AddWonButton(false).Tap();
         Assert.Equal(new[] { false }, chosen);
         Frame(host);
         Assert.False(popup.AddWonToDeck);
-        Assert.True(popup.AddWonButton(false).On);                                                    // the tab is drawn again with Off picked
-        Assert.False(popup.AddWonButton(true).On);
+        Assert.True(popup.AddWonButton(false).On());                                                    // the tab is drawn again with Off picked
+        Assert.False(popup.AddWonButton(true).On());
         popup.AddWonButton(true).Tap();
         Assert.Equal(new[] { false, true }, chosen);
         Assert.True(popup.AddWonToDeck);
@@ -148,7 +148,7 @@ public sealed class WonCardsToDeckGlTests : IDisposable
         var off = new BackpackPopup(Runs.New(5, "fire", 1, Pack), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack, addWonToDeck: false);
         Mount(off);
         Assert.False(off.AddWonToDeck);
-        Assert.True(off.AddWonButton(false).On);
+        Assert.True(off.AddWonButton(false).On());
     }
 
     [Fact]
@@ -179,14 +179,14 @@ public sealed class WonCardsToDeckGlTests : IDisposable
         var router = Router("here", on);
         NewRun(router);
         var card = Fresh(router.CurrentRun!);
-        int before = DeckRules.Count(router.CurrentRun!.Deck!, false);
+        int before = DeckRules.Count(router.CurrentRun!.Deck!, false), had = DeckRules.Copies(router.CurrentRun!.Deck!, card.Id, false) + DeckRules.Copies(router.CurrentRun!.Deck!, card.Id, true);
 
         Private<object?>(router, "ShowRewards", new[] { new RewardOffer(false, new[] { card }, null) }.ToList(), 0);      // the pick the router shows after a win
         var page = Expect<RewardPickPage>(router, AppRouter.Route.RunReward);
         Click(router.Host, page.TakeButtons[0]);
 
         var run = router.CurrentRun!;
-        Assert.Equal(1, run.Collection[card.Id]);                                                     // owned either way
+        Assert.Equal(had + 1, run.Collection[card.Id]);                                                     // owned either way
         Assert.Equal(on ? 1 : 0, DeckRules.Copies(run.Deck!, card.Id, false));                         // CONTROL: flipping the setting flips where it lands
         Assert.Equal(before + (on ? 1 : 0), DeckRules.Count(run.Deck!, false));
     }
@@ -236,7 +236,7 @@ public sealed class WonCardsToDeckGlTests : IDisposable
         var node = new MapNode(99, 0, 0, EventKind.Mystery, baseLevel, Array.Empty<int>());
         Private<object?>(router, "EnterNode", node);                                                  // the real router wiring: page.Finished -> AfterStep
         var page = Expect<RunEventPage>(router, AppRouter.Route.RunEvent);
-        int baseColl = page.Run.Collection.Values.Sum();
+        int baseColl = Runs.CardsOwned(page.Run);
 
         // A fight ended inside the page, built from page.Run (mirrors PlayRunFight's `() => page.Run` base), advancing three levels -> three level-up card picks.
         var afterFight = page.Run with { Level = baseLevel + 3 };
@@ -257,10 +257,10 @@ public sealed class WonCardsToDeckGlTests : IDisposable
 
         var run = router.CurrentRun!;
         Assert.Equal(baseLevel + 3, run.Level);                               // the field adopted the post-fight run, not the stale pre-event copy
-        Assert.Equal(baseColl + 3, run.Collection.Values.Sum());             // one owned card per pick, none lost
+        Assert.Equal(baseColl + 3, Runs.CardsOwned(run));             // one owned card per pick, none lost
         Assert.True(router.Rogue.TryLoad("Tester", out var saved, out _));
         Assert.Equal(baseLevel + 3, saved!.Level);                           // the save on disk is the post-fight run with every pick
-        Assert.Equal(baseColl + 3, saved.Collection.Values.Sum());
+        Assert.Equal(baseColl + 3, Runs.CardsOwned(saved));
     }
 
     [Theory]

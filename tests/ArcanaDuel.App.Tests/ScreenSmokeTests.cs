@@ -113,11 +113,20 @@ public class ScreenSmokeTests
             });
             var page = new StatsPage(player, SampleContent.StarterPack.Spells);
             Sta.Layout(page, 1280, 720);
+            if (ArcanaDuel.Art.NewLook.On) { Sta.Tap(Sta.Part(page, "StatsAll")!); Sta.Layout(page, 1280, 720); }          // its second page has every number
             string[] Lines(string heading)
             {
+                if (ArcanaDuel.Art.NewLook.On) return NewLines(heading);
                 var title = Sta.Descendants(page).OfType<TextBlock>().Single(t => t.Text == heading);
                 return ((StackPanel)title.Parent).Children.OfType<DockPanel>()
-                    .Select(l => string.Join(" ", Sta.Descendants(l).OfType<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0).OrderBy(t => char.IsDigit(t[0]) ? 1 : 0))).ToArray();
+                    .Select(l => string.Join(" ", Sta.Words(l).Where(t => t.Length > 0).OrderBy(t => char.IsDigit(t[0]) ? 1 : 0))).ToArray();
+            }
+            // Drawn in the new look: the heads after the heading, then a place for each line.
+            string[] NewLines(string heading)
+            {
+                Assert.Contains(heading, Sta.Words(page));
+                foreach (string head in new[] { "Won", "Lost", "Drawn", "Wins" }) Assert.Contains(head, Sta.Words(page));
+                return Sta.Ids(page, $"Score_{heading}_").Select(i => Sta.Said(Sta.Part(page, i)).Replace('\n', ' ')).Prepend("Won Lost Drawn Wins").ToArray();
             }
             Assert.Equal(new[]
             {

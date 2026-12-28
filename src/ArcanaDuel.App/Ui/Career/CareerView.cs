@@ -61,9 +61,12 @@ internal sealed class CareerView : FrameworkElement
 
     protected override void OnMouseWheel(MouseWheelEventArgs e) => Page.Wheel(Math.Sign(e.Delta));
 
-    private static CareerKey? KeyOf(Key key) => key switch
+    internal static CareerKey? KeyOf(Key key) => key switch
     {
-        Key.Left or Key.A => CareerKey.Left, Key.Right or Key.D => CareerKey.Right, Key.Up or Key.W => CareerKey.Up, Key.Down or Key.S => CareerKey.Down, Key.Enter or Key.Space => CareerKey.Use, Key.Escape => CareerKey.Back, _ => null,
+        Key.Left or Key.A => CareerKey.Left, Key.Right or Key.D => CareerKey.Right, Key.Up or Key.W => CareerKey.Up, Key.Down or Key.S => CareerKey.Down, Key.X or Key.Enter or Key.Space => CareerKey.Use, Key.Escape => CareerKey.Back,
+        // As in the game they know: P the spells, C the numbers, B the backpack, N or M the map, F the friends.
+        Key.N or Key.M => CareerKey.Map, Key.F => CareerKey.Friends, Key.P => CareerKey.Spells, Key.C => CareerKey.Stats, Key.B => CareerKey.Bag,
+        Key.PageDown => CareerKey.Mark, Key.PageUp => CareerKey.Recall, Key.Home => CareerKey.Home, _ => null,
     };
 
     protected override void OnKeyDown(KeyEventArgs e)

@@ -19,7 +19,7 @@ public sealed class DuelGearGlTests : IDisposable
 
     private const int W = 1280, H = 1700;           // high enough for the whole rules page without scrolling
     private static IEnumerable<Element> All(Element e) => e.VisualChildren.SelectMany(All).Prepend(e);
-    private static string[] Texts(Element page) { Mount(page); return All(page).OfType<TextBlock>().Select(t => t.Text).ToArray(); }
+    private static string[] Texts(Element page) { Mount(page); return Seen.Words(page).ToArray(); }
 
     private static UiHost Mount(Element page)
     {
@@ -30,7 +30,7 @@ public sealed class DuelGearGlTests : IDisposable
 
     private static void Frame(UiHost ui) => Draw2DSurface.RenderRgba(W, H, c => { ui.Layout(W, H); ui.Render(c); });
 
-    private static void Click(UiHost ui, PickButton pick)
+    private static void Click(UiHost ui, Element pick)
     {
         Frame(ui);
         var r = HoverTip.OnScreen(pick);
@@ -47,7 +47,7 @@ public sealed class DuelGearGlTests : IDisposable
         var ui = Mount(page);
         Assert.Contains("Gear", Texts(page));
         Assert.Contains("Gear for computer wizards", Texts(page));
-        Assert.True(page.GearPick(on: true).On && page.ComputerGearPick(on: false).On);
+        Assert.True(page.GearPick(on: true).On() && page.ComputerGearPick(on: false).On());
         ui = Mount(page);
         Click(ui, page.GearPick(on: false));
         Click(ui, page.ComputerGearPick(on: true));
@@ -69,7 +69,7 @@ public sealed class DuelGearGlTests : IDisposable
         host.SetGameRules(host.State.Rules with { Gear = false });
         page.Refresh();
         Assert.Contains(Texts(page), t => t == "Gear is off: nobody wears any.");
-        Assert.Equal("Gear is off: nobody wears any.", page.GearText);
+        if (!Seen.New) Assert.Equal("Gear is off: nobody wears any.", page.GearText);
         host.SetTournament(new TournamentRules());
         Assert.Contains(Texts(new TournamentScreen(host, new string?[] { "fire" })), t => t == "Gear is off: nobody wears any.");
     }
@@ -89,13 +89,15 @@ public sealed class DuelGearGlTests : IDisposable
         Assert.StartsWith("Bartholomew", page.HintText);
         var picks = page.FormatPicks.Select(p => p.Pick).Concat(page.SizePicks.Select(p => p.Pick)).Concat(page.PlayPicks.Select(p => p.Pick)).ToArray();
         Assert.Equal(10, picks.Length);
-        var hint = All(page).OfType<TextBlock>().Single(t => t.Text == page.HintText);
+        if (Seen.New) Assert.Empty(Seen.NameProblems(page, new[] { page.HintText.Split(' ')[0] }));
+        var hint = Seen.New ? page.Go : (Element)All(page).OfType<TextBlock>().Single(t => t.Text == page.HintText);
         Assert.All(picks.Cast<Element>().Append(hint), e =>
         {
             var b = HoverTip.OnScreen(e);
             Assert.True(b.Left >= 16 && b.Right <= width - 16 && b.Bottom <= height - 8, $"{b}");
         });
-        if (width == 1920) Assert.Equal(1.3, HoverTip.OnScreen(picks[0]).Width / picks[0].RenderBounds.Width, 2);
+        if (Seen.New) Seen.EverythingHasItsRoom(page, width, height, "the host's lobby");
+        else if (width == 1920) Assert.Equal(1.3, HoverTip.OnScreen(picks[0]).Width / picks[0].RenderBounds.Width, 2);
     }
 
     [Fact]

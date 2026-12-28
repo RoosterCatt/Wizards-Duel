@@ -47,7 +47,7 @@ public sealed class NewCardStarScreenTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
-        var b = Sta.Descendants(page).OfType<ButtonBase>().Single(x => AutomationProperties.GetAutomationId(x) == id);
+        var b = Sta.Descendants(page).OfType<FrameworkElement>().Single(x => AutomationProperties.GetAutomationId(x) == id);
         Assert.True(b.IsEnabled, $"{id}: {b.ToolTip}");
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -79,8 +79,24 @@ public sealed class NewCardStarScreenTests : IDisposable
         return editor;
     }
 
-    private static string[] StarredFamilies(DeckEditor editor) =>
-        editor.Browser.Live.Where(l => editor.Browser.IsStarred(l.Spell)).Select(l => l.Spell.Family).Distinct().Order().ToArray();
+    private static string[] StarredFamilies(DeckEditor editor)
+    {
+        // A page of the new look is fitted to the window, so not every card is in view: those in view carry the star they should, and that is asked of all.
+        Assert.NotEmpty(editor.Browser.Live);
+        Assert.All(editor.Browser.Live.Where(l => editor.Browser.IsStarred(l.Spell)), l => Assert.True(editor.Browser.StarOf!(l.Spell)));
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            var shown = editor.Browser.Shown.Where(editor.Browser.StarOf!).ToArray();
+            if (shown.Length > 0)
+            {
+                editor.Browser.ShowSchools(shown[0].SchoolId);
+                Sta.Layout(editor, 1280, 720);
+                Assert.Contains(editor.Browser.Live, l => editor.Browser.IsStarred(l.Spell));          // and one is really drawn
+            }
+            return shown.Select(s => s.Family).Distinct().Order().ToArray();
+        }
+        return editor.Browser.Live.Where(l => editor.Browser.IsStarred(l.Spell)).Select(l => l.Spell.Family).Distinct().Order().ToArray();
+    }
 
     private static string[] FamiliesOf(IEnumerable<string> ids) => ids.Select(id => Pack.Spell(id).Family).Distinct().Order().ToArray();
 

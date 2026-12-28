@@ -45,7 +45,7 @@ public sealed class MenusC1Tests : IDisposable
     private static void Click(FrameworkElement page, string id)
     {
         Sta.Layout(page, 1280, 720);
-        var button = Sta.Descendants(page).OfType<ButtonBase>().Single(b => Id(b) == id);
+        var button = Sta.Descendants(page).OfType<FrameworkElement>().Single(b => Id(b) == id);
         Assert.True(button.IsEnabled, $"{id}: {button.ToolTip}");
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -166,15 +166,15 @@ public sealed class MenusC1Tests : IDisposable
         Sta.Layout(title, 1280, 720);
         bool wanted = false;
         title.PlayerWanted += () => wanted = true;
-        Assert.Contains(All<ButtonBase>(title), b => Id(b) == "ChangePlayer" && (string?)b.Content == "Change player");
+        Assert.Contains(All<FrameworkElement>(title), b => Id(b) == "ChangePlayer" && Sta.Said(b) == "Change player");
         Click(title, "ChangePlayer");
         Assert.True(wanted);
 
         var player = new Player("RoosterCat", DateTime.UtcNow, Array.Empty<DuelRecord>());
         var start = new StartScreen(new DuelChoices { PlayerSchool = "fire", OpponentSchool = "ice", SideSize = 2 }, player, pack: Pack);
         Sta.Layout(start, 1280, 720);
-        Assert.Contains(All<ButtonBase>(start), b => Id(b) == "Stats");              // CONTROL: the player's links are there, so the missing button is really gone
-        Assert.DoesNotContain(All<ButtonBase>(start), b => Id(b) == "ChangePlayer");
+        Assert.Contains(All<FrameworkElement>(start), b => Id(b) == "Stats");              // CONTROL: the player's links are there, so the missing button is really gone
+        Assert.DoesNotContain(All<FrameworkElement>(start), b => Id(b) == "ChangePlayer");
     });
 
     // ---------------------------------------------------------------- item 3: Sandbox Options
@@ -184,8 +184,8 @@ public sealed class MenusC1Tests : IDisposable
     {
         var title = new TitleScreen("0.8.4.1");
         Sta.Layout(title, 1280, 720);
-        Assert.DoesNotContain(All<ButtonBase>(title), b => Id(b) == "TitleSandboxOptions" || (b.Content as string) == "Sandbox Options");
-        Assert.Contains(All<ButtonBase>(title), b => Id(b) == "TitleSchools");        // CONTROL: the other main-screen buttons are still found by the same search
+        Assert.DoesNotContain(All<FrameworkElement>(title), b => Id(b) == "TitleSandboxOptions" || Sta.Said(b) == "Sandbox Options");
+        Assert.Contains(All<FrameworkElement>(title), b => Id(b) == "TitleSchools");        // CONTROL: the other main-screen buttons are still found by the same search
 
         var start = new StartScreen(new DuelChoices { PlayerSchool = "fire", SideSize = 2 }, pack: Pack);
         Sta.Layout(start, 1280, 720);
@@ -216,8 +216,8 @@ public sealed class MenusC1Tests : IDisposable
         look.Changed += changes.Add;
         Sta.Layout(look, 1280, 720);
         Assert.True(look.IsReadOnly);
-        Assert.Contains(Sta.Descendants(look).OfType<TextBlock>(), t => Id(t) == "HostSetsThese" && t.Text.Contains("host", StringComparison.OrdinalIgnoreCase));
-        Assert.True(Sta.Descendants(look).OfType<StartScreen.PickButton>().Single(p => Id(p) == "PvPSeconds45").On);           // it shows what the host chose
+        Assert.Contains(Sta.Descendants(look).OfType<FrameworkElement>(), t => Id(t) == "HostSetsThese" && Sta.Said(t).Contains("host", StringComparison.OrdinalIgnoreCase));
+        Assert.True(Sta.On(Sta.Part(look, "PvPSeconds45")));           // it shows what the host chose
         TapAll(look);
         Assert.Empty(changes);
         Assert.Equal(theirs, look.Rules);
@@ -355,7 +355,7 @@ public sealed class MenusC1Tests : IDisposable
         var guestPage = new LobbyScreen(guest);
         Sta.Layout(guestPage, 1280, 720);
         Assert.Equal(new[] { "SetComputer01", "SetComputer11" }, All<ButtonBase>(page).Select(Id).Where(i => i.StartsWith("SetComputer", StringComparison.Ordinal)).Order());
-        Assert.DoesNotContain(All<ButtonBase>(guestPage), b => Id(b).StartsWith("SetComputer", StringComparison.Ordinal));      // CONTROL: the host's page has them, the guest's does not
+        Assert.DoesNotContain(All<FrameworkElement>(guestPage), b => Id(b).StartsWith("SetComputer", StringComparison.Ordinal));      // CONTROL: the host's page has them, the guest's does not
         guestPage.EditComputer(new Seat(0, 1));
         Assert.Null(guestPage.EditingComputer);                                    // and a guest can not open the editor any other way
 
@@ -370,12 +370,14 @@ public sealed class MenusC1Tests : IDisposable
         deck.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.NotNull(host.State.Computers[0].Deck);
         page.Refresh();
-        Assert.Contains(All<TextBlock>(page), t => t.Text == "Storm computer");
+        Sta.Layout(page, 1280, 720);
+        Assert.Contains(Sta.Words(page), t => t == "Storm computer");
 
         // The guest sees what the host set.
         Assert.True(Sta.Pump(() => guest.State.Computers is { Count: 1 }, Wait), "the guest sees the computer");
         guestPage.Refresh();
-        Assert.Contains(All<TextBlock>(guestPage), t => t.Text == "Storm computer");
+        Sta.Layout(guestPage, 1280, 720);
+        Assert.Contains(Sta.Words(guestPage), t => t == "Storm computer");
 
         // Random clears the school and the deck (a deck belongs to its school), Hard off clears the rest: the place is as if never set.
         TapId(page, "ComputerRandom");
@@ -439,8 +441,8 @@ public sealed class MenusC1Tests : IDisposable
         var list = new BossList(Pack, inLobby: false);
         Sta.Layout(list, 1280, 720);
         Assert.Equal(BossFights.List.Select(f => f.Id), list.Entries.Select(e => e.Fight.Id));
-        Assert.Contains(All<TextBlock>(list), t => t.Text == BossFights.List[0].Title);
-        Assert.Equal(8, All<Border>(list).Count(b => b.ToolTip is string tip && tip.EndsWith(" boss", StringComparison.Ordinal)));     // the eight medallions
+        Assert.Contains(Sta.Words(list), t => t == BossFights.List[0].Title);
+        Assert.Equal(8, All<FrameworkElement>(list).Count(b => b.ToolTip is string tip && tip.EndsWith(" boss", StringComparison.Ordinal)));     // the eight medallions
         Assert.Empty(list.ModePicks);                                                                                                // the duel screen picks the mode on the boss page
 
         BossFightEntry? chosen = null;

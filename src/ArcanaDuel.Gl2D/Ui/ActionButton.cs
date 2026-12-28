@@ -75,6 +75,9 @@ public class ActionButton : Element
     /// <summary>True while the mouse is over it and it can be used (or <see cref="Preview"/> says so).</summary>
     protected bool IsOver => IsEnabled && (IsMouseOver || Preview != ButtonPreview.None);
 
+    /// <summary>True for a button that draws what stands on its board itself.</summary>
+    protected virtual bool OwnFace => false;
+
     private Lettering Letters => Lettering.Of(text, FontSize * 0.74, 1.15);
 
     protected override Size MeasureOverride(Size available)
@@ -108,7 +111,7 @@ public class ActionButton : Element
                 return;
             }
             DuelLook.Button(on, "", b.Width - 1, b.Height - 2, PageLook.Button(picked, chosen), true, IsOver || chosen, IsPressed, 0);
-            if (text.Length == 0) return;
+            if (text.Length == 0 || OwnFace) return;
             double size = FontSize * .74, wide = Math.Max(1, on.Wide(text, size));
             size *= Math.Min(1.12, Math.Min(Letters.Width, b.Width - 12) / wide);
             on.Words(text, (b.Width - 1 + Padding.Left - Padding.Right) / 2, (b.Height - 2 - size) / 2 + (IsPressed ? 1.5 : 0), size, PageLook.OnButton(chosen, IsOver));
@@ -133,7 +136,7 @@ public class ActionButton : Element
             dc.DrawRoundedRectangle(null, InnerPen, new Rect(r.X + t + 0.6, r.Y + t + 0.6, r.Width - 2 * t - 1.2, r.Height - 2 * t - 1.2), Math.Max(0, corner - t), Math.Max(0, corner - t));
 
         var l = Letters;
-        if (l.IsEmpty) return;
+        if (l.IsEmpty || OwnFace) return;
         var inner = new Rect(r.X + t + Padding.Left, r.Y + t + Padding.Top, r.Width - 2 * t - Padding.Horizontal, r.Height - 2 * t - Padding.Vertical);
         double x = inner.X + (inner.Width - (l.Width + 3)) / 2 + 1.5, y = inner.Y + (inner.Height - (l.Height + 3)) / 2 + 1.5;
         var ink = GlTheme.Brush(ChromeKit.LetterEdge);

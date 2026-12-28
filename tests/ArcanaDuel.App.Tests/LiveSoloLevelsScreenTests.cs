@@ -76,6 +76,14 @@ public sealed class LiveSoloLevelsScreenTests : IDisposable
         });
     }
 
+    /// <summary>What the lobby says of the player's deck, in either look.</summary>
+    private static string DeckWords(LobbyScreen page)
+    {
+        if (!ArcanaDuel.Art.NewLook.On) return page.DeckBoard.Caption;
+        Sta.Layout(page, 1280, 720);
+        return Sta.Words(page).First(w => w.StartsWith("Your deck", StringComparison.Ordinal));
+    }
+
     /// <summary>[E7c-q2] The ONLINE lobby's deck hint reads the levels the lobby really plays with (the built-in pack), not the player's LIVE solo levels. A deck that is fine under the live
     /// solo levels but over-level online must say "too few cards" in the lobby BEFORE ready-up; the control (an offline/Alone lobby built over the SOLO pack) keeps the live levels and stays quiet.</summary>
     [Fact]
@@ -108,14 +116,14 @@ public sealed class LiveSoloLevelsScreenTests : IDisposable
 
             // ONLINE (the lobby holds the built-in pack): the hint warns before anybody readies up.
             var screen = new LobbyScreen(online, decks: book);
-            Assert.Contains("too few cards", screen.DeckBoard.Caption);
+            Assert.Contains("too few cards", DeckWords(screen));
 
             // CONTROL (offline): the same book and the same rules in a lobby over the SOLO pack keep the live levels -> no warning. Also proves the deck itself is fine; only the level source differs.
             using var offline = HostLobby.Alone(solo, "Hosty", rules with { Level = 10 }, out string? whyAlone)!;
             Assert.True(offline is not null, whyAlone);
             Assert.Equal(10, offline.State.Level);
             var quiet = new LobbyScreen(offline, decks: book);
-            Assert.DoesNotContain("too few cards", quiet.DeckBoard.Caption);
+            Assert.Equal("Your deck", DeckWords(quiet));
         });
     }
 }

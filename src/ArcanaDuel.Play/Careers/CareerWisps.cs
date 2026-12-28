@@ -28,18 +28,24 @@ public sealed class CareerWisps
     public IReadOnlyList<Wisp> All => _all;
 
     /// <summary>Puts the wisps of a place out, when it is another one than before.</summary>
-    internal void In(string key, int count, int seed, bool mana)
+    internal void In(string key, int count, int seed, bool mana, string place = CareerMap.Square)
     {
         if (key == _at) return;
+        _place = place;
         _at = key;
         _all.Clear();
         _dice = new SeededRandom(seed);
-        double each = (CareerWalk.Right - 900) / Math.Max(1, count);
+        double each = (End - 900) / Math.Max(1, count);
         for (int i = 0; i < count; i++)
-            _all.Add(new Wisp { IsMana = mana && i % 2 == 1, X = 600 + (i + _dice.NextDouble()) * each, Z = AnyZ(), Time = _dice.NextDouble() * 9 });
+        {
+            double x = 600 + (i + _dice.NextDouble()) * each;
+            _all.Add(new Wisp { IsMana = mana && i % 2 == 1, X = x, Z = AnyZ(x), Time = _dice.NextDouble() * 9 });
+        }
     }
 
-    private double AnyZ() => CareerWalk.Near + _dice.NextDouble() * (CareerWalk.Far - CareerWalk.Near);
+    private string _place = CareerMap.Square;
+    private double End => CareerWalk.Deep ? PlaceLayout.Of(_place).Roads.DefaultIfEmpty().Max(r => r?.Line.Max(p => p.X) ?? CareerWalk.Right) : CareerWalk.Right;
+    private double AnyZ(double x) => CareerWalk.Deep ? PlaceLayout.Of(_place).MiddleAt(x) + (_dice.NextDouble() - .5) * PlaceLayout.RoadWide : CareerWalk.Near + _dice.NextDouble() * (CareerWalk.Far - CareerWalk.Near);
 
     /// <summary>One moment. Gives the wisps that were caught in it.</summary>
     internal IReadOnlyList<Wisp> Step(double seconds, double x, double z, bool needsHealth, bool needsMana)
@@ -51,7 +57,8 @@ public sealed class CareerWisps
             if (w.GoneFor > 0)
             {
                 if ((w.GoneFor -= seconds) > 0) continue;
-                (w.X, w.Z) = (600 + _dice.NextDouble() * (CareerWalk.Right - 900), AnyZ());
+                w.X = 600 + _dice.NextDouble() * (End - 900);
+                w.Z = AnyZ(w.X);
             }
             w.Shown = Math.Min(1, w.Shown + seconds * 2);
             w.Time += seconds;
@@ -72,7 +79,8 @@ public sealed class CareerWisps
                 }
             }
             else if (!needs && away < Notices * .75) { w.X -= dx / away * 200 * seconds; w.Z -= dz / away * 200 * seconds; }
-            w.Z = Math.Clamp(w.Z, CareerWalk.Near, CareerWalk.Far);
+            if (CareerWalk.Deep) (w.X, w.Z) = PlaceLayout.Of(_place).Hold(w.X, w.Z);
+            else w.Z = Math.Clamp(w.Z, CareerWalk.Near, CareerWalk.Far);
         }
         return caught is null ? Array.Empty<Wisp>() : caught;
     }

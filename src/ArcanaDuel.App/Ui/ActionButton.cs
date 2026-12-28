@@ -87,13 +87,20 @@ internal class ActionButton : Button
         Paint();
     }
 
-    private ControlTemplate Board()
+    /// <summary>The board of a button without anything on it.</summary>
+    protected static FrameworkElementFactory BoardOnly()
     {
         var border = new FrameworkElementFactory(typeof(StickerBorder));
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
         border.SetValue(StickerBorder.InnerLineProperty, true);
         border.SetValue(MarginProperty, new Thickness(3, 3, 4, 5));      // room for the sticker edge and the shadow
         Bind(border);
+        return border;
+    }
+
+    private ControlTemplate Board()
+    {
+        var border = BoardOnly();
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
         content.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
         content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);

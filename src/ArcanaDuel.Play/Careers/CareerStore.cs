@@ -10,7 +10,7 @@ public sealed record CareerSlot(int Number, Career? Career, string? Problem, boo
     public bool IsEmpty => Career is null && Problem is null;
 }
 
-/// <summary>The careers of a player: seven slots, a file each (<c>career-&lt;player&gt;-&lt;slot&gt;.json</c>) beside the player files. Every change is written at once through a temp file, and the save before it is kept as the
+/// <summary>The careers of a player: seven slots, a file each (<c>career-&lt;player&gt;-&lt;slot&gt;.json</c>) beside the player files. Every change is written at once, beside the game (<see cref="SaveSoon"/>), through a temp file, and the save before it is kept as the
 /// copy (<c>.bak</c>) a broken one goes back to. A broken slot never touches the other six.</summary>
 public sealed class CareerStore
 {
@@ -26,6 +26,69 @@ public sealed class CareerStore
 
     public CareerStore(string folder) => _folder = folder ?? throw new ArgumentNullException(nameof(folder));
 
+    /// <summary>For tests: called before a career goes to the disk.</summary>
+    internal Action<string>? Writing { get; init; }
+
+    // ---- beside the game ----
+
+    /// <summary>What waits to be written into one file. The newest counts: what it overtakes is never written.</summary>
+    private sealed class Line
+    {
+        public Action? Next;
+        public bool Runs;
+    }
+
+    /// <summary>One for each file, whoever writes it, so two stores of the same folder never cross.</summary>
+    private static readonly Dictionary<string, Line> Lines = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Writes the career without the game waiting for the disk. <paramref name="done"/> hears, on another thread, whether it could be written.</summary>
+    public void SaveSoon(string player, int slot, Career career, Action<bool>? done = null)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        string file = Path.GetFullPath(PathOf(player, slot));
+        lock (Lines)
+        {
+            if (!Lines.TryGetValue(file, out var line)) Lines[file] = line = new Line();
+            line.Next = () =>
+            {
+                bool saved = false;
+                try { saved = Write(player, slot, career); }
+                catch (Exception) { }           // on this thread nobody else would catch it, and the game must go on: it is told like any other failure
+                done?.Invoke(saved);
+            };
+            if (line.Runs) return;
+            line.Runs = true;
+            new Thread(() => WriteAll(line)) { Name = "Saving", IsBackground = false }.Start();        // the program does not end before it is written
+        }
+    }
+
+    private static void WriteAll(Line line)
+    {
+        while (true)
+        {
+            Action? next;
+            lock (Lines)
+            {
+                (next, line.Next) = (line.Next, null);
+                if (next is null)
+                {
+                    line.Runs = false;
+                    Monitor.PulseAll(Lines);
+                    return;
+                }
+            }
+            next();
+        }
+    }
+
+    /// <summary>Waits until everything of this slot is written.</summary>
+    public void Settle(string player, int slot)
+    {
+        string file = Path.GetFullPath(PathOf(player, slot));
+        lock (Lines)
+            while (Lines.TryGetValue(file, out var line) && line.Runs) Monitor.Wait(Lines);
+    }
+
     private string PathOf(string player, int slot) => slot is < 1 or > Slots ? throw new ArgumentOutOfRangeException(nameof(slot), slot, "There are seven slots.")
         : Path.Combine(_folder, $"career-{PlayerName.Key(player)}-{slot}.json");
 
@@ -34,6 +97,7 @@ public sealed class CareerStore
     public CareerSlot Load(string player, int slot)
     {
         string path = PathOf(player, slot);
+        Settle(player, slot);
         bool there = File.Exists(path), copy = File.Exists(path + ".bak");
         if (!there && !copy) return new CareerSlot(slot, null, null, false);
         string? problem = null;
@@ -42,13 +106,20 @@ public sealed class CareerStore
         return new CareerSlot(slot, null, problem ?? "This career is damaged (it cannot be read).", false);
     }
 
-    /// <summary>Writes the career. False when it could not be written.</summary>
+    /// <summary>Writes the career and waits for it. False when it could not be written.</summary>
     public bool Save(string player, int slot, Career career)
     {
         ArgumentNullException.ThrowIfNull(career);
+        Settle(player, slot);
+        return Write(player, slot, career);
+    }
+
+    private bool Write(string player, int slot, Career career)
+    {
         string path = PathOf(player, slot);
         try
         {
+            Writing?.Invoke(path);
             Directory.CreateDirectory(_folder);
             string temp = $"{path}.{Environment.ProcessId}.tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(career, Json));
@@ -61,6 +132,7 @@ public sealed class CareerStore
 
     public bool Delete(string player, int slot)
     {
+        Settle(player, slot);
         try
         {
             File.Delete(PathOf(player, slot));

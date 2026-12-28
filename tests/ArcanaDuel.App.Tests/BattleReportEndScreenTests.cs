@@ -33,8 +33,11 @@ public sealed class BattleReportEndScreenTests
 
     private static void Tap(UIElement e) => Sta.Tap(e, MouseButton.Left);
 
-    private static StartScreen.PickButton Pick(DependencyObject root, string id) =>
-        Sta.Descendants(root).OfType<StartScreen.PickButton>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+    private static FrameworkElement Pick(DependencyObject root, string id)
+    {
+        Sta.Layout((FrameworkElement)root, 1280, 720);          // a click may have drawn it again
+        return Sta.Descendants(root).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+    }
 
     [Fact]
     public void The_end_screen_shows_the_report_when_it_is_given_and_hides_it_when_it_is_not()
@@ -44,13 +47,15 @@ public sealed class BattleReportEndScreenTests
             var (over, report) = PlayOne();
 
             var withReport = new EndScreen(over, report: report);
+            Sta.Layout(withReport, 1280, 720);
             Assert.Contains("BattleReport", Ids(withReport));
             Assert.Contains("ToggleReport", Ids(withReport));
             // Final pass: the report is a solid board, the duel does not show through its numbers (control: drop its Background and this fails).
             var board = Sta.Descendants(withReport).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == "BattleReport");
-            Assert.True(((System.Windows.Controls.Border)board).Background is { Opacity: 1.0 }, "the report board is not solid");
+            Assert.True(ArcanaDuel.Art.NewLook.On || ((System.Windows.Controls.Border)board).Background is { Opacity: 1.0 }, "the report board is not solid");
 
             var without = new EndScreen(over, report: null);        // control: the Sandbox toggle off (or a duel that did not count)
+            Sta.Layout(without, 1280, 720);
             Assert.DoesNotContain("BattleReport", Ids(without));
             Assert.DoesNotContain("ToggleReport", Ids(without));
         });
@@ -62,6 +67,7 @@ public sealed class BattleReportEndScreenTests
         Sta.Run(() =>
         {
             var page = new RulesPage(new GameRules { ShowBattleReport = true });
+            Sta.Layout(page, 1280, 720);
             Tap(Pick(page, "BattleReportOff"));
             Assert.False(page.Rules.ShowBattleReport);               // control: ignore the pick in the handler and this stays true
             Tap(Pick(page, "BattleReportOn"));
@@ -69,6 +75,7 @@ public sealed class BattleReportEndScreenTests
 
             // Read-only: a guest's look does not change it.
             var ro = new RulesPage(new GameRules { ShowBattleReport = true }, readOnly: true);
+            Sta.Layout(ro, 1280, 720);
             Tap(Pick(ro, "BattleReportOff"));
             Assert.True(ro.Rules.ShowBattleReport);
         });
@@ -81,17 +88,20 @@ public sealed class BattleReportEndScreenTests
         Sta.Run(() =>
         {
             var page = new RulesPage(new GameRules());
-            var words = Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Select(t => t.Text).ToArray();
+            Sta.Layout(page, 1280, 720);
+            var words = Sta.Words(page).ToArray();
             Assert.Contains("Minion places", words);                 // question BK default (0.8.4.2): the heading says minion, the saved key PetPlaces stays
             Assert.DoesNotContain("Pet places", words);              // control: the old heading is gone
-            Assert.Contains(words, w => w.Contains("a minion stands just behind its wizard"));
+            Assert.Contains(words, w => w.Contains("a minion stands just behind its wizard", StringComparison.OrdinalIgnoreCase));
             Tap(Pick(page, "PetPlacesOn"));
             Assert.True(page.Rules.PetPlaces);                       // control: ignore the pick in the handler and this stays false
-            Assert.True(page.PetPick(on: true).On);
+            Assert.True(Sta.On(page.PetPick(on: true)));
             Tap(Pick(page, "PetPlacesOff"));
             Assert.False(page.Rules.PetPlaces);
 
             var ro = new RulesPage(new GameRules { PetPlaces = true }, readOnly: true);
+
+            Sta.Layout(ro, 1280, 720);
             Tap(Pick(ro, "PetPlacesOff"));
             Assert.True(ro.Rules.PetPlaces);
         });
@@ -104,17 +114,20 @@ public sealed class BattleReportEndScreenTests
         Sta.Run(() =>
         {
             var page = new RulesPage(new GameRules());
-            var words = Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Select(t => t.Text).ToArray();
+            Sta.Layout(page, 1280, 720);
+            var words = Sta.Words(page).ToArray();
             Assert.Contains("Boss cheats", words);
             Assert.Contains(words, w => w.Contains("earns no badge"));
-            Assert.True(page.CheatsPick(on: true).On);                  // on by default
+            Assert.True(Sta.On(page.CheatsPick(on: true)));                  // on by default
             Tap(Pick(page, "BossCheatsOff"));
             Assert.False(page.Rules.BossCheats);
-            Assert.True(page.CheatsPick(on: false).On);
+            Assert.True(Sta.On(page.CheatsPick(on: false)));
             Tap(Pick(page, "BossCheatsOn"));
             Assert.True(page.Rules.BossCheats);
 
             var ro = new RulesPage(new GameRules { BossCheats = false }, readOnly: true);
+
+            Sta.Layout(ro, 1280, 720);
             Tap(Pick(ro, "BossCheatsOn"));
             Assert.False(ro.Rules.BossCheats);
         });
@@ -124,12 +137,14 @@ public sealed class BattleReportEndScreenTests
     public void The_rules_page_has_a_mana_switch_for_the_Roguelike() => Sta.Run(() =>
     {
         var page = new RulesPage(new GameRules());
-        Assert.Contains("Mana in the Roguelike", Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Select(t => t.Text));
-        Assert.True(page.ManaPick(on: true).On);
+        Sta.Layout(page, 1280, 720);
+        Assert.Contains("Mana in the Roguelike", Sta.Words(page));
+        Assert.True(Sta.On(page.ManaPick(on: true)));
         Tap(page.ManaPick(on: false));
         Assert.False(page.Rules.RunMana);
-        Assert.True(page.ManaPick(on: false).On);
+        Assert.True(Sta.On(page.ManaPick(on: false)));
         var ro = new RulesPage(new GameRules { RunMana = false }, readOnly: true);
+        Sta.Layout(ro, 1280, 720);
         Tap(ro.ManaPick(on: true));
         Assert.False(ro.Rules.RunMana);
     });

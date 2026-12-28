@@ -68,7 +68,41 @@ public class DuelistAiController : IDuelController
             Enchanter.Use(cards);                                 // a treasure card may be one
             cards.ChoosePipSchool(WantedPips(cards.Hand, actor));
         }
-        return Choose(duel, actor);
+        var action = Choose(duel, actor);
+        return NeverStuck && cards is not null ? Unstuck(duel, actor, cards, action) : action;
+    }
+
+    /// <summary>An enemy that keeps doing something. On a turn it would pass, it lets go of every card it could cast now and does not want (one heal stays), so that new ones come: a hand full of cards for rare moments
+    /// else stays full to the end. And it saves pips for <see cref="MostSaved"/> turns in a row at most, then its strongest attack comes.</summary>
+    public bool NeverStuck { get; init; }
+    private const int MostSaved = 2;
+    private int _saved;
+
+    private DuelAction Unstuck(DuelState duel, Combatant actor, CardSelection cards, DuelAction action)
+    {
+        if (action.Spell is not null) { _saved = 0; return action; }
+        var enemies = EnemiesOf(duel, actor);
+        if (enemies.Count == 0) return action;
+        if (_saved >= MostSaved)
+        {
+            var hits = Options(actor).Where(o => duel.IsUsable(actor, o.Spell) && Afford(actor, o.Spell) && o.Spell.Mode is TargetMode.SingleEnemy or TargetMode.AllEnemies && DuelistPlanner.RawDamage(o.Spell) > 0)
+                .OrderByDescending(o => DuelistPlanner.RawDamage(o.Spell)).ToList();
+            if (hits.Count > 0)
+            {
+                _saved = 0;
+                return Cast(hits[0], hits[0].Spell.Mode == TargetMode.SingleEnemy ? Weakest(enemies) : null);
+            }
+        }
+        _saved++;
+        bool healer = false;
+        foreach (var card in cards.Hand.ToArray())
+        {
+            var spell = card.Spell.CastBy(actor.SchoolId);
+            if (DuelistPlanner.RawDamage(spell) > 0 || card.IsCastable && !Afford(actor, spell)) continue;
+            if (!healer && IsHealer(spell)) { healer = true; continue; }
+            cards.Discard(card);
+        }
+        return action;
     }
 
     // --- top-level decision ------------------------------------------------------------------------

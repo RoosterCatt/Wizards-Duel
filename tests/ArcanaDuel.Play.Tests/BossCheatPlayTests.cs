@@ -324,6 +324,44 @@ public sealed class BossCheatPlayTests
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
     }
 
+    /// <summary>User 2026-12-25: a run without mana earns no badge: not by its fights, not by its floors, not by a set worn in it.</summary>
+    [Fact]
+    public void A_run_without_mana_earns_no_badge()
+    {
+        var run = RunFx.RunOf("ice", 50, health: 5000, seed: 9);
+        var node = run.Map.Nodes.First(n => n.Kind == EventKind.Duel);
+        DuelRecord Record(Run r)
+        {
+            var plan = RunDuels.Duel(r, node, Pack).Plan;
+            var tally = new DuelTally(plan, new Seat(0, 0));
+            foreach (var s in AutoPlayed(plan, 5)) tally.Add(s);
+            return tally.Finished!;
+        }
+        Assert.True(Record(run with { ManaOff = true }).ManaOff);
+        Assert.False(Record(run).ManaOff);                                                   // control
+
+        var won = new DuelRecord { School = "fire", Result = DuelResult.Won, SideSize = 4, Opponent = OpponentKind.Hard, BadgeRules = 1, DamageDealt = 50_000, BiggestHit = 50_000, Knockouts = 8 };
+        Assert.Empty(Badges.EarnedBy(new Player("RoosterCat", DateTime.UtcNow, new[] { won with { ManaOff = true } })));
+        Assert.NotEmpty(Badges.EarnedBy(new Player("RoosterCat", DateTime.UtcNow, new[] { won })));
+
+        Assert.Equal((true, false, false), (run.EarnsBadges, (run with { ManaOff = true }).EarnsBadges, (run with { CheatsOff = true }).EarnsBadges));
+        Assert.DoesNotContain("EarnsBadges", System.Text.Json.JsonSerializer.Serialize(run), StringComparison.OrdinalIgnoreCase);      // worked out, not saved
+
+        string folder = Path.Combine(Path.GetTempPath(), "wizardsduel-mana-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var players = new PlayerStore(folder);
+            var player = players.SignIn("Tester", out _)!;
+            string[] slots = RunGear.Slots.Select(slot => Pack.Gear.First(g => RunGear.IsReal(g) && g.SchoolOnly && g.Level == 50 && g.School == "ice" && g.Slot == slot).Id).ToArray();
+            var wearing = run with { GearWorn = slots };
+            Assert.Same(player, RunGear.RecordSetWorn(players, player, wearing with { ManaOff = true }, Pack, out bool none));
+            Assert.False(none);
+            Assert.Contains("ice.50", RunGear.RecordSetWorn(players, player, wearing, Pack, out _).GearSetsWorn);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+        Assert.Contains("no badge", new GameRules { RunMana = false }.ManaOffWords);
+    }
+
     [Fact]
     public void A_player_of_before_keeps_the_floor_badges_of_their_floors()
     {

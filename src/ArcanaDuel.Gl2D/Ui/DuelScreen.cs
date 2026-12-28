@@ -449,8 +449,8 @@ public sealed class DuelScreen : ScreenPage
         speedRow.Children.Add(_pause);
         speedRow.Children.Add(_sound);
         speedRow.Children.Add(_music);
-        _sound.Click += Refocus;
-        _music.Click += Refocus;
+        _sound.LetGo += Refocus;
+        _music.LetGo += Refocus;
         speedRow.Children.Add(_logToggle);
         var menu = new ActionButton("Menu") { ToolTip = "Back to the main screen. You are asked first: it is fleeing the duel." };
         menu.Click += () => PageParts.GoToMenu(menu);
@@ -459,12 +459,13 @@ public sealed class DuelScreen : ScreenPage
         // A two-column grid, not a dock panel: the controls on the right keep their full width (so none of them is cut off at
         // 1280) and the round/turn/order block on the left takes the rest and wraps, so the order line can never run into
         // "Speed:".
-        var topBar = new Grid { Margin = new Thickness(18, 12, 18, 8) };
+        // The sheet of the new look is taller than the bare words: it stands closer to the edge, so the circle keeps its height and the wizards of 8 against 8 their size.
+        var topBar = new Grid { Margin = NewLook.On ? new Thickness(18, 4, 18, 2) : new Thickness(18, 12, 18, 8) };
         topBar.RowDefinitions.Add(new RowDefinition(GridLength.Auto));        // a grid with only a star row has no height of its own in the toolkit
         topBar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star()));
         topBar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         speedRow.Margin = new Thickness(12, 0, 0, 0);
-        var said = Slip.Of(topLeft, PaperLook.Paper, new Thickness(14, 5, 16, 6));
+        var said = Slip.Of(topLeft, PaperLook.Paper, new Thickness(14, 2, 16, 4));
         Grid.SetColumn(said, 0);
         Grid.SetColumn(speedRow, 1);
         topBar.Children.Add(said);

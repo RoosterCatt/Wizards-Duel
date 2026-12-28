@@ -67,7 +67,7 @@ public sealed class ClearDeckGlTests : IDisposable
         return found;
     }
 
-    private static string Words(Element e) => string.Join("|", All<TextBlock>(e).Select(t => t.Text));
+    private static string Words(Element e) => string.Join("|", Seen.Words(e));
 
     private static RogueRun Geared()
     {
@@ -242,6 +242,7 @@ public sealed class ClearDeckGlTests : IDisposable
             Assert.Single(asked);                                                                      // the Clear question
             Assert.True(Runs.DeckIsEmpty(router.CurrentRun!, Pack));
             asked.Clear();
+            router.Host.Layout(W, H);                                                                 // the page was made again
             Click(router.Host, map.Popup!.CloseButton);
             Assert.False(map.BackpackOpen);
             map.Nodes.Single(n => n.Node.Id == node.Id).Element.Tap();

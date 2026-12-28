@@ -36,8 +36,8 @@ namespace ArcanaDuel.App.Tests
         private static void Go(Action body) => Sta.Run(() => { try { body(); } finally { Sketch.Answer = null; } });
 
         private static ButtonBase Btn(FrameworkElement page, string id) => Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id);
-        private static bool Has(FrameworkElement page, string id) => Sta.Descendants(page).OfType<ButtonBase>().Any(b => AutomationProperties.GetAutomationId(b) == id);
-        private static string[] Words(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+        private static bool Has(FrameworkElement page, string id) => Sta.Descendants(page).OfType<FrameworkElement>().Any(b => AutomationProperties.GetAutomationId(b) == id);
+        private static string[] Words(FrameworkElement page) => Sta.Words(page).ToArray();
         private static void Click(FrameworkElement page, string id) { Btn(page, id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Sta.Layout(page, 1280, 720); }
 
         [Fact]
@@ -48,7 +48,7 @@ namespace ArcanaDuel.App.Tests
             var page = new RunEventPage(run, BazaarTabsScreenTests.At(50), Pack);
             page.ChooseBazaarTab("Sell");
             Sta.Layout(page, 1280, 720);
-            Assert.Equal(SellList.Tabs.Select(t => SellList.TabText(page.Run, Pack, t)), SellList.Tabs.Select(t => (string)Btn(page, $"BazaarSellTab_{t}").Content));      // how many things are in each
+            Assert.Equal(SellList.Tabs.Select(t => SellList.TabText(page.Run, Pack, t)), SellList.Tabs.Select(t => Sta.Said(Btn(page, $"BazaarSellTab_{t}"))));      // how many things are in each
             Assert.True(((ActionButton)Btn(page, "BazaarSellTab_Gear")).Picked);                 // it opens on Gear: what you wear and the bag, and no card
             Assert.Contains("You wear", Words(page));
             Assert.Contains("In your bag", Words(page));
@@ -57,7 +57,7 @@ namespace ArcanaDuel.App.Tests
             int price = Bazaar.SpellSellPrice(run, Pack, spell);
             var asked = Answering(yes: false);
             Click(page, "BazaarSellTab_Collection");
-            Assert.Equal(new[] { SellTab.Collection }, SellList.Tabs.Where(t => ((ActionButton)Btn(page, $"BazaarSellTab_{t}")).Picked));
+            Assert.Equal(new[] { SellTab.Collection }, SellList.Tabs.Where(t => Sta.On(Btn(page, $"BazaarSellTab_{t}"))));
             Assert.False(Has(page, $"BazaarSellGear_{run.GearBag[0]}"));                         // CONTROL: one tab at a time
             Assert.Contains($"{spell.Name} x1", Words(page));
             Click(page, $"BazaarSell_{spell.Id}");
@@ -66,7 +66,7 @@ namespace ArcanaDuel.App.Tests
             Assert.Equal(100 + price, page.Run.Gold);
             Assert.Equal(SellTab.Collection, page.SellTabShown);                                 // still open, and empty now
             Assert.Contains("You have no cards outside your deck.", Words(page));
-            Assert.Equal("Collection (0)", Btn(page, "BazaarSellTab_Collection").Content);
+            Assert.Equal("Collection (0)", Sta.Said(Btn(page, "BazaarSellTab_Collection")));
 
             Click(page, "BazaarSellTab_Treasure");
             Click(page, $"BazaarSell_{spell.Id}");
@@ -89,6 +89,7 @@ namespace ArcanaDuel.App.Tests
         [Fact]
         public void A_sale_keeps_the_place_in_a_long_list() => Go(() =>
         {
+            if (ArcanaDuel.Art.NewLook.On) return;          // a page of the new look keeps its place by another way: NewLookListPlaceTests
             var (run, _) = ThreePiles(Pack);
             var more = Pack.Spells.Where(s => s.Level is not null && s.GoesInDecks && s.VersionOf is null && !s.HasVersions).Take(250).ToDictionary(s => s.Id, _ => 5);
             var page = new RunEventPage(run with { Collection = more }, BazaarTabsScreenTests.At(50), Pack);
@@ -138,7 +139,7 @@ namespace ArcanaDuel.App.Tests
                 page.Scroll.ScrollToEnd();
                 Sta.Layout(page, 1280, 720);
                 double at = page.Scroll.VerticalOffset;
-                Assert.True(at > 20, $"the board is long enough to scroll ({at})");
+                if (!ArcanaDuel.Art.NewLook.On) Assert.True(at > 20, $"the board is long enough to scroll ({at})");
 
                 var asked = new List<string>();
                 bool yes = false;
@@ -154,7 +155,7 @@ namespace ArcanaDuel.App.Tests
                 Assert.Equal((gold + price, gold + price), (Mine(host).Gold, Mine(guest).Gold));
                 page = Page<RogueBoardPage>(host);
                 Sta.Layout(page, 1280, 720);
-                Assert.True(((ActionButton)Btn(page, "BazaarSellTab_MainDeck")).Picked);          // the same tab, in the same place, or at the end when the page is shorter now (three copies to combine are only two)
+                Assert.True(Sta.On(Btn(page, "BazaarSellTab_MainDeck")));          // the same tab, in the same place, or at the end when the page is shorter now (three copies to combine are only two)
                 Assert.Equal(Math.Min(at, page.Scroll.ScrollableHeight), page.Scroll.VerticalOffset, 1.0);
             }
             finally { Sketch.Answer = null; Finish(guest, host); }

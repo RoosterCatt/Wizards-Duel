@@ -35,13 +35,14 @@ public sealed class EquipNewGearScreenTests
 
     private static ButtonBase Btn(FrameworkElement page, string id) => Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id);
 
-    private static CheckBox Tick(FrameworkElement page) => Sta.Descendants(page).OfType<CheckBox>().Single(b => AutomationProperties.GetAutomationId(b) == "EquipGear");
+    /// <summary>The tick of a page: a box in the old look, an On and an Off board in the new one.</summary>
+    private static bool Ticked(FrameworkElement page) => Sta.On(Pick(page, "EquipGear"));
+    private static void Tick(FrameworkElement page, bool on) { Sta.Tick(page, "EquipGear", on); Sta.Layout(page, 1280, 720); }
 
-    private static StartScreen.PickButton Pick(FrameworkElement page, string id) =>
-        Sta.Descendants(page).OfType<StartScreen.PickButton>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+    private static FrameworkElement Pick(FrameworkElement page, string id) =>
+        Sta.Descendants(page).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == id);
 
-    private static void Tap(FrameworkElement page, string id) =>
-        Pick(page, id).RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = System.Windows.Input.Mouse.MouseDownEvent });
+    private static void Tap(FrameworkElement page, string id) => Sta.Tap(Pick(page, id));
 
     private static void Click(FrameworkElement page, string id) => Btn(page, id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
@@ -54,7 +55,7 @@ public sealed class EquipNewGearScreenTests
         page.Finished += s => step = s;
         Click(page, "ChestOpen");
         Sta.Layout(page, 1280, 720);
-        if (tick is { } on) Tick(page).IsChecked = on;
+        if (tick is { } on) Tick(page, on);
         taken = () => step;
         return page;
     }
@@ -82,9 +83,9 @@ public sealed class EquipNewGearScreenTests
         var popup = new BackpackPopup(Wizard(), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack);
         Sta.Layout(popup, 1280, 720);
         Assert.True(popup.EquipNewGear);                                                            // ON by default (the constructor's default too)
-        Assert.True(Pick(popup, "BackpackEquipGear_On").On);
-        Assert.False(Pick(popup, "BackpackEquipGear_Off").On);
-        Assert.Contains(Sta.Descendants(popup).OfType<TextBlock>(), t => t.Text == "Equip new gear");
+        Assert.True(Sta.On(Pick(popup, "BackpackEquipGear_On")));
+        Assert.False(Sta.On(Pick(popup, "BackpackEquipGear_Off")));
+        Assert.Contains(Sta.Words(popup), t => t is "Equip new gear" or "Put on new gear");
 
         var chosen = new List<bool>();
         popup.EquipGearChosen += chosen.Add;
@@ -92,12 +93,12 @@ public sealed class EquipNewGearScreenTests
         Sta.Layout(popup, 1280, 720);
         Assert.Equal(new[] { false }, chosen);
         Assert.False(popup.EquipNewGear);                                                           // the popup shows Off now
-        Assert.True(Pick(popup, "BackpackEquipGear_Off").On);
+        Assert.True(Sta.On(Pick(popup, "BackpackEquipGear_Off")));
 
         var offAtStart = new BackpackPopup(Wizard(), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack, equipNewGear: false);      // CONTROL: opened with the setting off, it starts Off
         Sta.Layout(offAtStart, 1280, 720);
         Assert.False(offAtStart.EquipNewGear);
-        Assert.True(Pick(offAtStart, "BackpackEquipGear_Off").On);
+        Assert.True(Sta.On(Pick(offAtStart, "BackpackEquipGear_Off")));
     });
 
     // ---- the chest ----
@@ -106,7 +107,7 @@ public sealed class EquipNewGearScreenTests
     public void Chest_TheEquipTick_StartsAsTheSettingSays_AndTakingThePieceWearsItWhenTicked() => Quiet(() =>
     {
         var page = OpenChest(setting: true, out var taken);
-        Assert.True(Tick(page).IsChecked);                                                          // starts as the setting says
+        Assert.True(Ticked(page));                                                          // starts as the setting says
         var piece = page.Chest!.GearPicks[0];
         Click(page, "ChestGear_0");
         var step = taken()!;
@@ -117,7 +118,7 @@ public sealed class EquipNewGearScreenTests
 
         // CONTROL: the setting off starts the tick unticked, and a take puts the piece in the bag.
         var off = OpenChest(setting: false, out var takenOff);
-        Assert.False(Tick(off).IsChecked);
+        Assert.False(Ticked(off));
         Click(off, "ChestGear_0");
         Assert.Empty(takenOff()!.Run.GearWorn);
         Assert.Equal(new[] { off.Chest!.GearPicks[0] }, takenOff()!.Run.GearBag);
@@ -148,15 +149,15 @@ public sealed class EquipNewGearScreenTests
         foreach (bool ticked in new[] { true, false })
         {
             var page = ClearedDungeon(setting: true);
-            Assert.True(Tick(page).IsChecked);
-            Tick(page).IsChecked = ticked;
+            Assert.True(Ticked(page));
+            Tick(page, ticked);
             StepResult? step = null;
             page.Finished += s => step = s;
             var picks = page.Prize!.GearPicks;
             for (int k = 0; k < picks.Count; k++) { Click(page, $"DungeonGear_{k}_{picks[k][0]}"); Sta.Layout(page, 1280, 720); }
             Click(page, $"DungeonPack_{page.Prize.Packs[0].Kind}");
             Sta.Layout(page, 1280, 720);
-            Assert.True(Tick(page).IsChecked == ticked);                                            // the page redraws with the tick as it was left
+            Assert.True(Ticked(page) == ticked);                                            // the page redraws with the tick as it was left
             Click(page, "EventTakePrize");
             var taken = picks.Select(l => l[0]).ToArray();
             if (ticked)
@@ -172,7 +173,7 @@ public sealed class EquipNewGearScreenTests
             }
             Assert.True(page.EquipNewGear);
         }
-        Assert.False(Tick(ClearedDungeon(setting: false)).IsChecked);                              // CONTROL: the setting off starts it unticked
+        Assert.False(Ticked(ClearedDungeon(setting: false)));                              // CONTROL: the setting off starts it unticked
     });
 
     // ---- the bazaar ----
@@ -182,29 +183,29 @@ public sealed class EquipNewGearScreenTests
     {
         var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack) { EquipNewGear = true };
         Sta.Layout(page, 1280, 720);
-        Assert.True(Tick(page).IsChecked);
+        Assert.True(Ticked(page));
         string id = page.Stock.Gear.First(g => RunGear.CanWear(page.Run, Pack.GearById(g)));
         page.BuyGear(id);
         Assert.Equal(new[] { id }, page.Run.GearWorn);                                              // ticked: worn at once
         Assert.Empty(page.Run.GearBag);
         Assert.Equal($"You bought {Pack.GearById(id).Name} and put it on.", page.Note);
         Sta.Layout(page, 1280, 720);
-        Assert.True(Tick(page).IsChecked);                                                          // the page was redrawn: the tick is still as it was
+        Assert.True(Ticked(page));                                                          // the page was redrawn: the tick is still as it was
 
-        Tick(page).IsChecked = false;                                                               // unticked for the next purchase only
+        Tick(page, false);                                                               // unticked for the next purchase only
         string other = page.Stock.Gear.First(g => RunGear.CanWear(page.Run, Pack.GearById(g)));
         page.BuyGear(other);
         Assert.Equal(new[] { id }, page.Run.GearWorn);                                              // unticked: the second piece did not move the first
         Assert.Equal(new[] { other }, page.Run.GearBag);
         Assert.Equal($"You bought {Pack.GearById(other).Name}.", page.Note);
         Sta.Layout(page, 1280, 720);
-        Assert.False(Tick(page).IsChecked);
+        Assert.False(Ticked(page));
         Assert.True(page.EquipNewGear);
 
         // CONTROL: the setting off starts the bazaar unticked, and a buy goes to the bag.
         var off = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack) { EquipNewGear = false };
         Sta.Layout(off, 1280, 720);
-        Assert.False(Tick(off).IsChecked);
+        Assert.False(Ticked(off));
         string third = off.Stock.Gear.First(g => RunGear.CanWear(off.Run, Pack.GearById(g)));
         off.BuyGear(third);
         Assert.Empty(off.Run.GearWorn);
@@ -245,7 +246,7 @@ public sealed class EquipNewGearWindowTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
-        var b = Sta.Descendants(page).OfType<ButtonBase>().Single(x => AutomationProperties.GetAutomationId(x) == id);
+        var b = Sta.Descendants(page).OfType<FrameworkElement>().Single(x => AutomationProperties.GetAutomationId(x) == id);
         Assert.True(b.IsEnabled, $"{id}: {b.ToolTip}");
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -276,7 +277,7 @@ public sealed class EquipNewGearWindowTests : IDisposable
         Assert.True(Settings.Load(_root).EquipNewGear);                                             // CONTROL: on before the tap
         map.OpenBackpack(BackpackPopup.Tab.Settings);
         Sta.Layout(map, 1280, 720);
-        var off = Sta.Descendants(map).OfType<StartScreen.PickButton>().Single(b => AutomationProperties.GetAutomationId(b) == "BackpackEquipGear_Off");
+        var off = Sta.Descendants(map).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == "BackpackEquipGear_Off");
         Sta.Tap(off, System.Windows.Input.MouseButton.Left);
         Assert.False(Settings.Load(_root).EquipNewGear);                                            // saved with the other settings at once
         Assert.True(Settings.Load(_root).AddWonCardsToDeck);                                        // and the neighbouring switch was not touched
@@ -285,7 +286,7 @@ public sealed class EquipNewGearWindowTests : IDisposable
         Page<RunEventPage>(window).ChooseBazaarTab("Gear");
         var shop = Page<RunEventPage>(window);
         Assert.False(shop.EquipNewGear);
-        Assert.False(Sta.Descendants(shop).OfType<CheckBox>().Single(b => AutomationProperties.GetAutomationId(b) == "EquipGear").IsChecked);
+        Assert.False(Sta.On(Sta.Part(shop, "EquipGear")));
 
         var again = Open(equip: true);                                                              // a new window reads the file (the argument is ignored: the file is there)
         if (again.Content is SignInPage)
@@ -312,6 +313,6 @@ public sealed class EquipNewGearWindowTests : IDisposable
         Page<RunEventPage>(window).ChooseBazaarTab("Gear");
         var shop = Page<RunEventPage>(window);
         Assert.True(shop.EquipNewGear);
-        Assert.True(Sta.Descendants(shop).OfType<CheckBox>().Single(b => AutomationProperties.GetAutomationId(b) == "EquipGear").IsChecked);
+        Assert.True(Sta.On(Sta.Part(shop, "EquipGear")));
     });
 }

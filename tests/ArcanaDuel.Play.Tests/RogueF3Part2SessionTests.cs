@@ -91,13 +91,13 @@ public sealed class RogueF3Part2SessionTests
         var pack = s.ViewFor(0).Rewards.SingleOrDefault(o => o.IsPack && o.PackChoices is null);
         Assert.NotNull(pack);                                               // [G1] the run opens with a flat start pack offer
         Assert.NotEmpty(pack!.Cards);
-        int before = s.RunOf(0).Collection.Values.Sum();
+        int before = Runs.CardsOwned(s.RunOf(0));
         s.PickReward(0, RogueChoiceKind.Reward, RogueSession.RewardPackAll + ":" + CardDestination.Collection);
-        int afterOne = s.RunOf(0).Collection.Values.Sum();
+        int afterOne = Runs.CardsOwned(s.RunOf(0));
         Assert.True(afterOne > before, "the start pack joined the collection");
         // CONTROL: the flat pack is a one-take — a second take adds nothing more (MF1's _tookReward guard on the pack offer).
         s.PickReward(0, RogueChoiceKind.Reward, RogueSession.RewardPackAll + ":" + CardDestination.Collection);
-        Assert.Equal(afterOne, s.RunOf(0).Collection.Values.Sum());
+        Assert.Equal(afterOne, Runs.CardsOwned(s.RunOf(0)));
     }
 
     // ---- G13: a won card goes to the destination the screen picked (Collection / main deck / treasure), not always the collection ----
@@ -134,9 +134,9 @@ public sealed class RogueF3Part2SessionTests
         var s = WalkToNode(x => x.ViewFor(0).Chest is not null && x.ViewFor(0).Rewards.Any(o => o.ForLevel is not null && o.Cards.Count > 0),
             "a treasure chest whose XP leveled the player up");
         var offer = s.ViewFor(0).Rewards.First(o => o.ForLevel is not null && o.Cards.Count > 0);
-        int before = s.RunOf(0).Collection.Values.Sum();
+        int before = Runs.CardsOwned(s.RunOf(0));
         s.PickReward(0, RogueChoiceKind.Chest, offer.Cards[0].Id);
-        Assert.True(s.RunOf(0).Collection.Values.Sum() > before, "the chest's level-up card pick landed in the collection");
+        Assert.True(Runs.CardsOwned(s.RunOf(0)) > before, "the chest's level-up card pick landed in the collection");
     }
 
     // ---- G11: a dungeon's three fights accumulate levels; the prize then offers one level-up card pick per level ----
@@ -149,9 +149,9 @@ public sealed class RogueF3Part2SessionTests
         var s = WalkToNode(x => x.ViewFor(0).DungeonPrize is not null && x.ViewFor(0).Rewards.Any(o => o.ForLevel is not null && o.Cards.Count > 0),
             "a cleared dungeon whose fights leveled the player up");
         var offer = s.ViewFor(0).Rewards.First(o => o.ForLevel is not null && o.Cards.Count > 0);
-        int before = s.RunOf(0).Collection.Values.Sum();
+        int before = Runs.CardsOwned(s.RunOf(0));
         s.PickReward(0, RogueChoiceKind.Reward, offer.Cards[0].Id);
-        Assert.True(s.RunOf(0).Collection.Values.Sum() > before, "the dungeon's accumulated level-up card pick landed in the collection");
+        Assert.True(Runs.CardsOwned(s.RunOf(0)) > before, "the dungeon's accumulated level-up card pick landed in the collection");
     }
 
     // ---- G12: the reward offers of the floor-clearing (boss/final) win survive into the cleared floor and are still pickable ----
@@ -166,9 +166,9 @@ public sealed class RogueF3Part2SessionTests
         var offers = s.ViewFor(0).Rewards;
         Assert.NotEmpty(offers);                                           // the final win's reward offers survive the end of the floor
         var card = offers.First(o => !o.IsPack && o.Cards.Count > 0);
-        int before = s.RunOf(0).Collection.Values.Sum();
+        int before = Runs.CardsOwned(s.RunOf(0));
         s.PickReward(0, RogueChoiceKind.Reward, card.Cards[0].Id + ":" + CardDestination.Collection);
-        Assert.True(s.RunOf(0).Collection.Values.Sum() > before, "a floor-clearing win's reward is pickable on the cleared floor");
+        Assert.True(Runs.CardsOwned(s.RunOf(0)) > before, "a floor-clearing win's reward is pickable on the cleared floor");
     }
 
     // ---- G15: a story that gives a pack defers to a kind choice + destination (parity with the solo RunEventPage), granting the chosen kind's cards ----
@@ -180,13 +180,13 @@ public sealed class RogueF3Part2SessionTests
     {
         var (s, offer) = WalkToStoryPackDeferred();
         var kind = offer.PackChoices![0];
-        int before = s.RunOf(0).Collection.Values.Sum();
+        int before = Runs.CardsOwned(s.RunOf(0));
         s.PickReward(0, RogueChoiceKind.Reward, kind.Kind + ":" + CardDestination.Collection);
-        Assert.Equal(before + kind.Cards.Count, s.RunOf(0).Collection.Values.Sum());   // exactly the chosen kind's cards joined the collection
+        Assert.Equal(before + kind.Cards.Count, Runs.CardsOwned(s.RunOf(0)));   // exactly the chosen kind's cards joined the collection
         // CONTROL: one pack per story — a second pack pick (same kind) adds nothing more.
-        int after = s.RunOf(0).Collection.Values.Sum();
+        int after = Runs.CardsOwned(s.RunOf(0));
         s.PickReward(0, RogueChoiceKind.Reward, kind.Kind + ":" + CardDestination.Collection);
-        Assert.Equal(after, s.RunOf(0).Collection.Values.Sum());
+        Assert.Equal(after, Runs.CardsOwned(s.RunOf(0)));
     }
 
     /// <summary>Walks a party of one to a question-mark whose story has a PACK choice, chooses it, and returns the session the instant the deferred kind-choice pack offer appears (skipping any story-pack

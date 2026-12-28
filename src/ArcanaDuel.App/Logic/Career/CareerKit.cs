@@ -228,9 +228,12 @@ internal sealed class CareerKit
         at += Words(piece.Name, left, at, room, 23);
         Line($"{GearText.KindAndSlot(piece)}, level {piece.Level}", left, at + 20, 18, Quiet, room: room);
         at = Math.Max(at + 34, y + 112);
-        var lines = GearText.Stats(piece).Select(s => (Text: $"{s.Label} {s.Text}", Colour: Ink)).Concat(GearText.DeckLine(piece) is { } deck ? new[] { (deck, Ink) } : Array.Empty<(string, string)>())
+        // Beside the worn piece: what every number becomes, better in green, worse in red (user, 2026-12-27).
+        var lines = (worn is not null ? GearText.Against(worn, piece).Select(l => (Text: l.Text, Colour: l.Way > 0 ? Good : l.Way < 0 ? Bad : Ink))
+            : GearText.Stats(piece).Select(s => (Text: $"{s.Label} {s.Text}", Colour: Ink)).Concat(GearText.DeckLine(piece) is { } deck ? new[] { (deck, Ink) } : Array.Empty<(string, string)>()))
             .Concat(GearText.Cards(piece, pack).Select(c => (c, Blue))).ToList();
-        if (worn is not null) lines.Add(($"You wear {worn.Name}, level {worn.Level}", Quiet));
+        if (worn is not null) lines.Insert(0, ($"Against {worn.Name}, level {worn.Level}:", Quiet));
+        else lines.Add(("You wear nothing in this place yet.", Quiet));
         double size = Math.Min(19, (y + h - 16 - at) / Math.Max(1, lines.Count) / 1.25);
         foreach (var (text, colour) in lines) { at += size * 1.25; Line(text, x + 20, at, size, colour, room: w - 40); }
     }

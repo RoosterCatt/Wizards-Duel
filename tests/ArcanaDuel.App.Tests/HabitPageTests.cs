@@ -33,7 +33,7 @@ public sealed class HabitPageTests : IDisposable
             var page = new StatsPage(Fresh(), SampleContent.StarterPack.Spells, store);
             Sta.Layout(page, 1280, 720);
 
-            Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text == HabitWords.Heading);
+            Assert.Contains(Sta.Words(page), t => t == HabitWords.Heading);
             var forget = Assert.IsType<ActionButton>(page.ForgetButton);
             Assert.Equal(HabitWords.ForgetLabel, forget.Content);
             Assert.Contains(forget, Sta.Descendants(page));
@@ -67,7 +67,7 @@ public sealed class HabitPageTests : IDisposable
             Sta.Layout(without, 1280, 720);
             Assert.Null(without.ForgetButton);
             Assert.Empty(without.HabitLines);
-            Assert.DoesNotContain(Sta.Descendants(without).OfType<TextBlock>(), t => t.Text == HabitWords.Heading);
+            Assert.DoesNotContain(Sta.Words(without), t => t == HabitWords.Heading);
         });
     }
 }

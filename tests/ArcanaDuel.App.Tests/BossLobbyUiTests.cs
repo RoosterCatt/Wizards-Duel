@@ -56,8 +56,9 @@ public sealed class BossLobbyUiTests
         for (int i = 0; i < 3; i++) page.AddNews(Replay.WonLine("Ben against a computer wizard with a very long name indeed", 1), ("Save replay", () => "Saved"));
         Sta.Layout(page, 1280, 720);
         var buttons = Sta.Descendants(page).OfType<System.Windows.Controls.Primitives.ButtonBase>().Where(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "NewsAction").ToArray();
-        var lines = Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Where(t => t.Text == "A computer wizard with a very long name indeed won the duel you watched.").ToArray();
-        Assert.Equal((3, 3), (buttons.Length, lines.Length));
+        const string Line = "A computer wizard with a very long name indeed won the duel you watched.";
+        var lines = Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>().Where(t => t.Text == Line).ToArray();
+        Assert.Equal((3, 3), (buttons.Length, Sta.Words(page).Count(t => t == Line)));
         Assert.All(buttons.Concat<System.Windows.FrameworkElement>(lines), e =>
         {
             Assert.Null(System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(e));
@@ -65,6 +66,9 @@ public sealed class BossLobbyUiTests
             Assert.True(at.Left > 0 && at.Right <= 1280, $"{at}");
         });
     });
+
+    /// <summary>The page is that of an ordinary duel: its rules can be changed; in the new look the places across are there to sit on.</summary>
+    private static bool Ordinary(LobbyScreen page) => ArcanaDuel.Art.NewLook.On ? Sta.Ids(page, "Place1").Length > 0 : page.OrdinaryRulesShown;
 
     [Fact]
     public void A_host_goes_to_the_Bosses_page_then_Standard_then_Challenge_then_Duel_and_the_lobby_and_screen_follow() => Sta.Run(() =>
@@ -74,14 +78,14 @@ public sealed class BossLobbyUiTests
         Sta.Layout(ordinary, 1280, 720);
         string ordinaryRules = ordinary.RulesText;                     // "PvP, 2 a side, level 20, easy computer wizards"
         Assert.Null(ordinary.OpenBossList);                            // CONTROL: the Duel page never opens the list by itself
-        Assert.True(ordinary.OrdinaryRulesShown);
+        Assert.True(Ordinary(ordinary));
 
         host.GoTo(LobbyStep.Bosses);                                   // what the host's Go on the modes page does
         var page = new LobbyScreen(host);
         Sta.Layout(page, 1280, 720);
         Assert.Null(host.State.Boss);
         Assert.NotNull(page.OpenBossList);                             // the list opens by itself on the Bosses page; opening it changes nothing yet
-        Assert.False(page.OrdinaryRulesShown);
+        if (!ArcanaDuel.Art.NewLook.On) Assert.False(Ordinary(page));               // in the new look the places are still there, under the list
         Assert.Equal("Boss fights: the host is choosing one.", page.RulesText);
         Assert.Equal("Choose a boss fight first.", page.HintText);
         Assert.Empty(page.BossSideIds);
@@ -100,7 +104,8 @@ public sealed class BossLobbyUiTests
         Assert.Equal(8, page.BossSideIds.Count);
         Assert.Equal(BossFights.Schools.Select(s => $"boss.{s}"), page.BossSideIds);
         Assert.All(page.BossSideIds, id => Assert.DoesNotContain(".challenge", id));
-        Assert.False(page.OrdinaryRulesShown);                        // the ordinary-rules groups hide
+        Sta.Layout(page, 1280, 720);
+        Assert.False(Ordinary(page));                                 // the ordinary-rules groups hide
         Assert.Equal("Nobody has joined yet.", page.HintText);        // the start hint still reads sensibly (a boss lobby needs a guest)
 
         // Challenge: the same eight, now the challenge ids.
@@ -117,7 +122,7 @@ public sealed class BossLobbyUiTests
         var again = new LobbyScreen(host);
         Sta.Layout(again, 1280, 720);
         Assert.DoesNotContain("Boss fight", again.RulesText);         // an ordinary lobby again (SetBoss(null) clears the boss but keeps PvE/4)
-        Assert.True(again.OrdinaryRulesShown);
+        Assert.True(Ordinary(again));
         Assert.Empty(again.BossSideIds);
         Assert.Null(again.OpenBossList);
 
@@ -155,8 +160,10 @@ public sealed class BossLobbyUiTests
         Sta.Layout(list, 1280, 720);
         Tap(list.ModePicks.Single(p => p.Mode == BossMode.Challenge).Pick);
         Assert.Equal(BossMode.Standard, list.Mode);                    // CONTROL: with the full pack the same tap picks Challenge (next lines)
-        Assert.True(list.ModePicks.Single(p => p.Mode == BossMode.Challenge).Pick.Opacity < 1);
+        Sta.Layout(list, 1280, 720);
+        Assert.True(list.ModePicks.Single(p => p.Mode == BossMode.Challenge).Pick is var pick && (pick.Opacity < 1 || !pick.IsEnabled));
         var whole = new BossList(Pack, inLobby: true);
+        Sta.Layout(whole, 1280, 720);
         Tap(whole.ModePicks.Single(p => p.Mode == BossMode.Challenge).Pick);
         Assert.Equal(BossMode.Challenge, whole.Mode);
     });
@@ -177,7 +184,7 @@ public sealed class BossLobbyUiTests
             Assert.NotNull(list.Blocked);
             Assert.Contains("room for 4 wizards", list.Blocked);
             Assert.Contains("5 people", list.Blocked);
-            Assert.Contains(Sta.Descendants(list).OfType<System.Windows.Controls.TextBlock>(), t => t.Text == list.Blocked);     // said plainly in the list, not only in a tip
+            Assert.Contains(Sta.Words(list), t => t == list.Blocked);     // said plainly in the list, not only in a tip
             Assert.All(list.Entries, e => Assert.False(e.Choose.IsEnabled));
             Assert.Equal(list.Blocked, Assert.Single(list.Entries).Choose.ToolTip);
             Assert.Contains("5 people are here", page.HintText);

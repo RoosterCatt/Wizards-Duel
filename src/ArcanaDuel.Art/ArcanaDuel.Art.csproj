@@ -9,6 +9,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Painting is all arithmetic: also fast in a debug build, so the tests and the pictures do not wait for it. -->
     <Optimize>true</Optimize>
+    <!-- For the floor of career mode (WalkScene.Row), which reads eight points at once. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!-- MatrixMath is shared with the canvas of Render. -->

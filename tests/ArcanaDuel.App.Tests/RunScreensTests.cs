@@ -126,7 +126,7 @@ public sealed class RunScreensTests : IDisposable
         var modes = Page<ModesPage>(window);
         modes.Select(GameModes.Roguelike);
         Assert.True(modes.IsAvailable(GameModes.Roguelike));
-        Assert.Equal("Go", modes.GoButton.Content);
+        Assert.Equal("Go", Sta.Said(modes.GoButton));
         Assert.False(window.Rogue.Exists("Tester"));
         Press(window, "ModesGo");
 
@@ -216,14 +216,14 @@ public sealed class RunScreensTests : IDisposable
         Press(window, "Backpack");
         Assert.True(map.BackpackOpen);
         var tabs = Sta.Descendants(map).OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).Where(i => i.StartsWith("BackpackTab_")).ToArray();
-        Assert.Equal(new[] { "BackpackTab_Gear", "BackpackTab_Stats", "BackpackTab_Deck", "BackpackTab_Settings", "BackpackTab_Save" }, tabs);
+        Assert.Equal(new[] { "BackpackTab_Gear", "BackpackTab_Stats", "BackpackTab_Deck", "BackpackTab_Settings", "BackpackTab_Save" }.Order(), tabs.Order());          // the open one is drawn last
         Press(window, "BackpackClose");
         Assert.False(map.BackpackOpen);
 
         EnterNode(map, First(window.CurrentRun!));
         var duel = Page<DuelScreen>(window);
         Assert.DoesNotContain(Sta.Descendants(duel).OfType<FrameworkElement>(), e => AutomationProperties.GetAutomationId(e) is "Backpack" or "Backpack_Popup" || e is BackpackPopup);
-        Assert.DoesNotContain(Sta.Descendants(duel).OfType<ActionButton>(), b => b.Content as string == "Backpack");
+        Assert.DoesNotContain(Sta.Descendants(duel).OfType<ActionButton>(), b => Sta.Said(b) == "Backpack");
     });
 
     [Fact]
@@ -247,7 +247,7 @@ public sealed class RunScreensTests : IDisposable
 
         // Continue: the Roguelike's Go says so, and it brings back the same map place.
         modes.Select(GameModes.Roguelike);
-        Assert.Equal("Continue run", modes.GoButton.Content);
+        Assert.Equal("Continue run", Sta.Said(modes.GoButton));
         Press(window, "ModesGo");
         var back = Page<RunMapPage>(window);
         var run = window.CurrentRun!;
@@ -311,7 +311,7 @@ public sealed class RunScreensTests : IDisposable
         TapId((FrameworkElement)window.Content, "BackpackTab_Deck");
         Press(window, "BackpackEditDeck");
         var editor = Page<DeckEditor>(window);
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
+        Assert.Contains(Sta.Words(editor), t => t.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
 
         TapId(editor, "ItemCard_item.myth.moral-thump");
         var run = window.CurrentRun!;
@@ -319,7 +319,7 @@ public sealed class RunScreensTests : IDisposable
         Assert.Equal(geared.GearWorn, run.GearWorn);                    // CONTROL (today's code took the stick off): worn gear and bag are as they were
         Assert.Equal(geared.GearBag, run.GearBag);
         Sta.Layout(editor, 1280, 720);
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (2)", StringComparison.Ordinal));
+        Assert.Contains(Sta.Words(editor), t => t.StartsWith("Item cards from your gear (2)", StringComparison.Ordinal));
 
         // Back to the map, Save: the file holds the switch, and a load brings it back.
         Press(window, "Done");
@@ -492,7 +492,7 @@ public sealed class RunScreensTests : IDisposable
         var modes = Page<ModesPage>(window);
         Assert.Null(window.CurrentRun);
         modes.Select(GameModes.Roguelike);
-        Assert.Equal("Continue run", modes.GoButton.Content);
+        Assert.Equal("Continue run", Sta.Said(modes.GoButton));
         Press(window, "ModesGo");
         Page<RunMapPage>(window);
         Assert.Equal((2, (int?)null), (window.CurrentRun!.Arc, window.CurrentRun.At));
@@ -523,7 +523,7 @@ public sealed class RunScreensTests : IDisposable
         ToModes(window);
         var modes = Page<ModesPage>(window);
         modes.Select(GameModes.Roguelike);
-        Assert.Equal(Visibility.Collapsed, modes.RestartButton.Visibility);       // CONTROL: no saved run, nothing to restart
+        Assert.Equal(Visibility.Collapsed, (modes.RestartButton?.Visibility ?? Visibility.Collapsed));       // CONTROL: no saved run, nothing to restart
         var old = Runs.New(11, "storm", 1) with { Level = 12, Score = new PlayerScore(Fights: 3), Stashed = 40 };
         Assert.True(window.Rogue.Save("Tester", old));
         GoRogue(window);
@@ -531,9 +531,9 @@ public sealed class RunScreensTests : IDisposable
         TapId((FrameworkElement)window.Content, "BackpackTab_Save");
         Press(window, "BackpackSaveQuit");
         modes = Page<ModesPage>(window);
-        Assert.Equal(Visibility.Visible, modes.RestartButton.Visibility);
+        Assert.Equal(Visibility.Visible, (modes.RestartButton?.Visibility ?? Visibility.Collapsed));
         modes.Select(GameModes.Duel);
-        Assert.Equal(Visibility.Collapsed, modes.RestartButton.Visibility);
+        Assert.Equal(Visibility.Collapsed, (modes.RestartButton?.Visibility ?? Visibility.Collapsed));
         modes.Select(GameModes.Roguelike);
 
         var asked = new List<string>();
@@ -701,7 +701,7 @@ public sealed class RunScreensTests : IDisposable
         chest.Finished += s => closed = s;
         Button(chest, "ChestOpen").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Sta.Layout(chest, 1280, 720);
-        Assert.Contains(Sta.Descendants(chest).OfType<TextBlock>(), t => t.Text.Contains("The chest holds gear"));      // C7: it holds two pieces now; one is taken
+        Assert.Contains(Sta.Words(chest), t => t.Contains("The chest holds gear"));      // C7: it holds two pieces now; one is taken
         Assert.Null(closed);
         Button(chest, "ChestGear_0").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Contains(40, closed!.Run.Done);
@@ -715,7 +715,7 @@ public sealed class RunScreensTests : IDisposable
         empty.Finished += s => shut = s;
         Button(empty, "ChestOpen").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Sta.Layout(empty, 1280, 720);
-        Assert.Contains(Sta.Descendants(empty).OfType<TextBlock>(), t => t.Text.Contains("The chest is empty"));
+        Assert.Contains(Sta.Words(empty), t => t.Contains("The chest is empty"));
         Button(empty, "EventContinue").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Contains(40, shut!.Run.Done);
         Assert.Empty(shut.Run.GearBag);
@@ -756,11 +756,11 @@ public sealed class RunScreensTests : IDisposable
             Assert.Equal(id, story.Id);
             Assert.Equal(MysteryKind.Story, page.Rolled!.Kind);
             // The story's own words and exactly its three choices, each on a button with the choice's own label; no way on before a choice is made.
-            Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text == story.Intro);
-            var buttons = Sta.Descendants(page).OfType<ButtonBase>().Select(b => AutomationProperties.GetAutomationId(b)).Where(a => a.StartsWith("StoryChoice_")).ToArray();
+            Assert.Contains(Sta.Words(page), t => t == story.Intro);
+            var buttons = Sta.Descendants(page).OfType<FrameworkElement>().Select(b => AutomationProperties.GetAutomationId(b)).Where(a => a.StartsWith("StoryChoice_")).ToArray();
             Assert.Equal(new[] { "StoryChoice_0", "StoryChoice_1", "StoryChoice_2" }, buttons.Order());
-            Assert.Equal(story.Choices.Select(c => c.Label), Enumerable.Range(0, 3).Select(i => ((ActionButton)Button(page, $"StoryChoice_{i}")).Content?.ToString() ?? ""));
-            Assert.DoesNotContain(Sta.Descendants(page).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b) == "EventContinue");
+            for (int i = 0; i < 3; i++) Assert.Contains(story.Choices[i].Label, Sta.Said(Button(page, $"StoryChoice_{i}")).Split('\n'));
+            Assert.DoesNotContain(Sta.Descendants(page).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b) == "EventContinue");
 
             // Each choice, on a page of its own: the run changes by that reward and nothing else (worked out here from the kind, not asked of Stories).
             for (int i = 0; i < 3; i++)
@@ -776,14 +776,14 @@ public sealed class RunScreensTests : IDisposable
                 if (choice.Reward.Kind == StoryRewardKind.Pack)
                 {
                     Assert.Null(p.StoryGave);                                              // not resolved until a kind is chosen
-                    var kindButtons = Sta.Descendants(p).OfType<ButtonBase>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("StoryPack_")).ToArray();
+                    var kindButtons = Sta.Descendants(p).OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("StoryPack_")).ToArray();
                     Assert.NotEmpty(kindButtons);
                     kindButtons[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     Sta.Layout(p, 1280, 720);
                 }
                 Assert.Null(step);                                                         // the step ends with Continue, not with the click
-                Assert.DoesNotContain(Sta.Descendants(p).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b).StartsWith("StoryChoice_"));
-                Assert.Contains(Sta.Descendants(p).OfType<TextBlock>(), t => t.Text == p.StoryGave!.Words);
+                Assert.DoesNotContain(Sta.Descendants(p).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b).StartsWith("StoryChoice_"));
+                Assert.Contains(Sta.Words(p), t => t == p.StoryGave!.Words);
                 Button(p, "EventContinue").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 var r = step!.Run;
                 string at = $"{id}/{i}";
@@ -842,7 +842,7 @@ public sealed class RunScreensTests : IDisposable
         page.Taken += c => taken = c;
         Sta.Layout(page, 1280, 720);
 
-        var kindButtons = Sta.Descendants(page).OfType<ButtonBase>().Select(b => AutomationProperties.GetAutomationId(b)).Where(a => a.StartsWith("RewardPack_")).ToArray();
+        var kindButtons = Sta.Descendants(page).OfType<FrameworkElement>().Select(b => AutomationProperties.GetAutomationId(b)).Where(a => a.StartsWith("RewardPack_")).ToArray();
         Assert.Contains("RewardPack_universal", kindButtons);                               // the Universal choice
         Assert.Contains("RewardPack_storm", kindButtons);                                   // a school of your choice (the own school is shown among the seven)
         Assert.Equal(options.Select(o => $"RewardPack_{o.Kind}").Order(), kindButtons.Order());
@@ -901,13 +901,13 @@ public sealed class RunScreensTests : IDisposable
         var run = Runs.New(5, "fire", 1);
         var popup = new BackpackPopup(run, PlaySpeed.Normal);
         Sta.Layout(popup, 1280, 720);
-        Assert.Contains(Sta.Descendants(popup).OfType<TextBlock>(), t => t.Text.StartsWith("Nothing in the bag", StringComparison.Ordinal));      // C7: a floor-1 wizard wears and carries nothing
+        Assert.Contains(Sta.Words(popup), t => t.StartsWith("Nothing in the bag", StringComparison.Ordinal));      // C7: a floor-1 wizard wears and carries nothing
         Assert.Equal(8, Sta.Descendants(popup).OfType<FrameworkElement>().Count(e => AutomationProperties.GetAutomationId(e).StartsWith("GearWorn_", StringComparison.Ordinal)));
-        Assert.All(Sta.Descendants(popup).OfType<FrameworkElement>().Where(e => AutomationProperties.GetAutomationId(e).StartsWith("GearWorn_", StringComparison.Ordinal)), e => Assert.EndsWith(": nothing", AutomationProperties.GetName(e)));
+        Assert.All(RunGear.Slots, s => Assert.EndsWith(": nothing", Sta.Worn(popup, s)));
         popup.Show(BackpackPopup.Tab.Settings);
         Sta.Layout(popup, 1280, 720);
-        var words = string.Join("|", Sta.Descendants(popup).OfType<TextBlock>().Select(t => t.Text));
-        Assert.Contains("Sandbox Options", words);                      // the note: they do not apply
+        var words = string.Join("|", Sta.Words(popup));
+        Assert.Contains("Sandbox options", words, StringComparison.OrdinalIgnoreCase);                      // the note: they do not apply
         Assert.DoesNotContain(Sta.Descendants(popup).OfType<Slider>(), _ => true);
         var speeds = new List<PlaySpeed>();
         popup.SpeedChosen += speeds.Add;
@@ -1072,6 +1072,7 @@ public sealed class RunScreensTests : IDisposable
                     Assert.True(overlap.IsEmpty || overlap.Width * overlap.Height < 1, $"{w}x{h}: nodes {i} and {j} overlap");
                 }
         }
+        if (ArcanaDuel.Art.NewLook.On) return;                 // the new map is a page: it is made smaller as a whole
         // CONTROL: in a window far narrower than the game allows the map is fitted to the width and the places shrink below the minimum, so the check does measure what is on screen.
         var squeezed = MapOf(Climbed(3), 500, 720);
         Assert.True(squeezed.NodeRect(squeezed.Nodes[0].Node.Id).Width < RunMapPage.MinNodeSize);

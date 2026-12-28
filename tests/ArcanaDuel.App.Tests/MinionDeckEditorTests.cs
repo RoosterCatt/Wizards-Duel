@@ -64,7 +64,7 @@ public sealed class MinionDeckEditorTests : IDisposable
         Sta.Layout(editor, 1280, 720);
     }
 
-    private static string[] Texts(DeckEditor editor) => Sta.Descendants(editor).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(DeckEditor editor) => Sta.Words(editor).ToArray();
 
     /// <summary>The sheet over the page that holds the cards of the minions (found from its closing words), or null when it is not up.</summary>
     private static UIElement? Sheet(DeckEditor editor)
@@ -115,7 +115,7 @@ public sealed class MinionDeckEditorTests : IDisposable
         var editor = FromBook();
         Assert.NotNull(SpellsButton(editor, Minion));                       // control: the card with minions has one
         Assert.Null(SpellsButton(editor, Plain));
-        Assert.Single(Sta.Descendants(editor).OfType<ActionButton>(), b => AutomationProperties.GetAutomationId(b) is { } id && id.StartsWith("Spells", StringComparison.Ordinal));
+        Assert.Single(Sta.Descendants(editor).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b) is { } id && id.StartsWith("Spells", StringComparison.Ordinal));
 
         editor.ShowMinions(Pack.Spell(Plain));
         Assert.False(editor.MinionsShown);

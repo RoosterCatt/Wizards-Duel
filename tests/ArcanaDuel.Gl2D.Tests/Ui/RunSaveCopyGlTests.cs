@@ -65,7 +65,7 @@ public sealed class RunSaveCopyGlTests : IDisposable
         return found;
     }
 
-    private static string Words(Element e) => string.Join("|", All<TextBlock>(e).Select(t => t.Text));
+    private static string Words(Element e) => string.Join("|", Seen.Words(e));
 
     private AppRouter Router(string computer, bool keep = false, bool freshSettings = true)
     {
@@ -145,9 +145,9 @@ public sealed class RunSaveCopyGlTests : IDisposable
     {
         var popup = new BackpackPopup(Runs.New(5, "fire", 1, Pack), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack);
         var host = Mount(popup);
-        Assert.Contains("Keep a copy of the run save at every reward pick", Words(popup));
+        Assert.Contains(Seen.New ? "Keep a copy of every save" : "Keep a copy of the run save at every reward pick", Words(popup));
         Assert.False(popup.KeepRunSaveCopies);                                                        // OFF by default
-        Assert.True(popup.KeepCopyButton(false).On);
+        Assert.True(popup.KeepCopyButton(false).On());
         Assert.True(popup.AddWonToDeck);                                                              // CONTROL: the switch beside it did not move
         var chosen = new List<bool>();
         popup.KeepCopyChosen += chosen.Add;
@@ -155,8 +155,8 @@ public sealed class RunSaveCopyGlTests : IDisposable
         Assert.Equal(new[] { true }, chosen);
         Frame(host);
         Assert.True(popup.KeepRunSaveCopies);
-        Assert.True(popup.KeepCopyButton(true).On);                                                   // the tab is drawn again with On picked
-        Assert.False(popup.KeepCopyButton(false).On);
+        Assert.True(popup.KeepCopyButton(true).On());                                                   // the tab is drawn again with On picked
+        Assert.False(popup.KeepCopyButton(false).On());
         popup.KeepCopyButton(false).Tap();
         Assert.Equal(new[] { true, false }, chosen);
         Assert.False(popup.KeepRunSaveCopies);
@@ -165,7 +165,7 @@ public sealed class RunSaveCopyGlTests : IDisposable
         var on = new BackpackPopup(Runs.New(5, "fire", 1, Pack), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack, keepRunSaveCopies: true);
         Mount(on);
         Assert.True(on.KeepRunSaveCopies);
-        Assert.True(on.KeepCopyButton(true).On);
+        Assert.True(on.KeepCopyButton(true).On());
     }
 
     [Fact]

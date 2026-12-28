@@ -123,6 +123,7 @@ public class CardLevelBoxTests
     [Fact]
     public void Card_PvPBanned_MarkDimmed()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var banned = Pack.First(s => !s.AllowedInPvP);
         var card = Make(banned);
         Assert.True(card.Card.PvpMark.Muted);
@@ -177,6 +178,7 @@ public class CardLevelBoxTests
     [Fact]
     public void Card_NoLevel_EmptyHexagon()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var none = Pack.First(s => s.Level is null && s.AllowedInPvP);
         Assert.Null(none.Level);
         var card = Make(none);

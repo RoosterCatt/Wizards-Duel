@@ -103,6 +103,14 @@ public sealed partial class RogueMultiplayerGlTests
         Mount(map);
         map.OpenBackpack(BackpackPopup.Tab.Settings);
         Mount(map);
+        if (Seen.New)          // the page is made to fit the window as a whole: nothing scrolls, everything is on it
+        {
+            Assert.Empty(All<ScrollViewer>(map.Popup!));
+            Seen.EverythingHasItsRoom(map.Popup!, W, H, "settings");
+            Assert.All(new[] { "BackpackSpeed_Normal", "BackpackAddWon_On", "BackpackEquipGear_On", "BackpackKeepCopy_On" }, id => Assert.True(HoverTip.OnScreen(Seen.The(map.Popup!, id)).Height >= 20, id));
+            Assert.Contains(Words(map.Popup!), w => w.Contains("online-runs", StringComparison.Ordinal));
+            return;
+        }
         var box = All<ScrollViewer>(map.Popup!).Single();
         Assert.True(box.RenderBounds.Bottom <= H - 30, $"{box.RenderBounds} in {map.Popup!.RenderBounds}, height {box.Height}");
         box.ScrollToVerticalOffset(9999);
@@ -136,10 +144,17 @@ public sealed partial class RogueMultiplayerGlTests
     [InlineData(true)]
     public void The_room_pictures_open_on_the_map_of_a_run_with_others(bool competitive)
     {
-        var coop = RogueShots.CoopView();
+        var coop = RogueShots.CoopView() with { Mode = competitive ? RoguelikeMode.Competitive : RoguelikeMode.Coop };
         var map = RogueShots.MapWith(coop.Me, coop, 0, competitive);
-        string kind = RunParts.KindName(EventKind.Campfire);
+        string kind = Seen.New ? "Rest or train" : RunParts.KindName(EventKind.Campfire);
         var ui = Mount(map);
+        if (Seen.New && !competitive)          // there is room for both beside the map of a party
+        {
+            Assert.Contains(kind, Words(map));
+            Assert.Null(map.PicturesButton);
+            Seen.EverythingHasItsRoom(map, W, H, "map");
+            return;
+        }
         Assert.DoesNotContain(kind, Words(map));
         Click(ui, map.PicturesButton!);
         Frame(ui);

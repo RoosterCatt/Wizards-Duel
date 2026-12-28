@@ -314,7 +314,7 @@ internal static class DuelSetup
                     if (seats[i].ReshuffleWhenEmpty && boss.Cards is { } bossPiles) bossPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
                     Ease(boss, seats[i]);
                     levels[boss] = def.Build.Level;
-                    controllers[boss] = new DuelistAiController(LegalSchoolSpells(pack, def.Build.SchoolId, plan.Format, def.Build.Level));
+                    controllers[boss] = new DuelistAiController(LegalSchoolSpells(pack, def.Build.SchoolId, plan.Format, def.Build.Level)) { NeverStuck = seats[i].NeverStuck };
                     if (team != own.Team) opponentKind = "duelist";
                     wizards.Add(boss);
                     continue;

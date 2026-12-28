@@ -39,7 +39,7 @@ public sealed class BackpackStatsTabTests
 
     private static IReadOnlyList<string> Shown(BackpackPopup popup, string school) => popup.StatsTable.Single(r => r[0] == Palette.SchoolName(school));
 
-    private static string[] TextsOf(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] TextsOf(DependencyObject root) => Sta.Words(root).ToArray();
 
     [Fact]
     public void Stats_Tab_Exists_RendersAndShowsEveryNumberOfRunStats() => Sta.Run(() =>
@@ -48,9 +48,9 @@ public sealed class BackpackStatsTabTests
         var popup = OpenStats(run);
         Assert.Equal(BackpackPopup.Tab.Stats, popup.Shown);
 
-        // The tab and its button: Gear, Stats, Deck, Settings, Save.
+        // The tab and its button: Gear, Stats, Deck, Settings, Save (the new page puts the open one on last, so that it lies in front).
         string[] ids = Sta.Descendants(popup).OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).Where(i => i.StartsWith("BackpackTab_", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(new[] { "BackpackTab_Gear", "BackpackTab_Stats", "BackpackTab_Deck", "BackpackTab_Settings", "BackpackTab_Save" }, ids);
+        Assert.Equal(new[] { "BackpackTab_Gear", "BackpackTab_Stats", "BackpackTab_Deck", "BackpackTab_Settings", "BackpackTab_Save" }.Order(), ids.Order());
 
         // What is shown is what RunStats says: the four lead numbers, then the seven schools in the duel's order, six columns each.
         var stats = RunStats.For(run, Pack);
@@ -66,10 +66,11 @@ public sealed class BackpackStatsTabTests
         // ... and it is DRAWN: every word of the summary and of each row is in a text block of the page, in its row.
         var texts = TextsOf(popup);
         foreach (var (label, text) in popup.StatsSummary) { Assert.Contains(label, texts); Assert.Contains(text, texts); }
-        foreach (string col in BackpackPopup.StatsColumns) Assert.Contains(col, texts);
+        foreach (string col in BackpackPopup.StatsColumns.Skip(ArcanaDuel.Art.NewLook.On ? 1 : 0)) Assert.Contains(col, texts);
         foreach (var s in stats.Schools)
         {
-            var rowTexts = TextsOf(Sta.Descendants(popup).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == $"StatsRow_{s.School}"));
+            var row = Sta.Descendants(popup).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == $"StatsRow_{s.School}");
+            var rowTexts = ArcanaDuel.Art.NewLook.On ? Sta.Said(row).Split('\n') : TextsOf(row);
             Assert.Equal(Cells(s), rowTexts);
         }
         Assert.True(stats.MaxHealth > 0 && stats.Level == 50, $"level {stats.Level}, health {stats.MaxHealth}");   // a real wizard, not an empty table
@@ -115,7 +116,7 @@ public sealed class BackpackStatsTabTests
     {
         var popup = new BackpackPopup(Iced() with { GearBag = new[] { Pack.Gear[0].Id, "custom.gear.gone" } }, PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack);
         Sta.Layout(popup, 1280, 720);
-        Assert.Contains("Bag (1)", TextsOf(popup));
+        Assert.Contains(ArcanaDuel.Art.NewLook.On ? "In your bag (1)" : "Bag (1)", TextsOf(popup));
     });
 
     [Fact]
@@ -124,10 +125,11 @@ public sealed class BackpackStatsTabTests
         var popup = new BackpackPopup(Iced(), PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack);
         Sta.Layout(popup, 1280, 720);
         var button = Sta.Descendants(popup).OfType<FrameworkElement>().First(e => AutomationProperties.GetAutomationId(e) == "BackpackTab_Stats");
-        button.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+        Sta.Tap(button);
         Assert.Equal(BackpackPopup.Tab.Stats, popup.Shown);
         Sta.Layout(popup, 1280, 720);
 
+        if (ArcanaDuel.Art.NewLook.On) { Sta.EverythingHasItsRoom(popup, 1280, 720, "the stats"); NoOtherGame(popup); return; }
         // Five tabs and Close, and the widest table row, lie inside the board (its 720 less the 26 of padding each side).
         var board = (FrameworkElement)popup.Children[0];
         Assert.Equal(720, board.ActualWidth, 1);
@@ -139,11 +141,16 @@ public sealed class BackpackStatsTabTests
             Assert.True(Right((FrameworkElement)row.Parent) <= inner, $"{AutomationProperties.GetAutomationId(row)} ends at {Right((FrameworkElement)row.Parent):0}");
 
         // The tab is no place for another game's name.
+        NoOtherGame(popup);
+    });
+
+    private static void NoOtherGame(BackpackPopup popup)
+    {
         string all = string.Join("|", TextsOf(popup));
         Assert.Contains("Max mana", all, StringComparison.Ordinal);      // 0.8.4.4: wizards have mana
         Assert.DoesNotContain("Wizard101", all, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("W101", all, StringComparison.OrdinalIgnoreCase);
-    });
+    }
 
     [Fact]
     public void Stats_OnTheMap_TheBackpackOpensOnTheStatsTab() => Sta.Run(() =>
@@ -194,6 +201,13 @@ public sealed class BackpackStatsTabTests
         var popup = new BackpackPopup(Runs.New(7, "fire", 2, pack) with { GearWorn = new[] { Charm.Id } }, PlaySpeed.Normal, BackpackPopup.Tab.Stats, pack);
         Sta.Layout(popup, 1280, 720);
         Assert.Equal(new[] { "Stun resist 25%", "Archmastery 152", "Shadow pip rating 140", "Balance pip conversion 1000 (63%)" }, popup.StatsExtras.Select(e => $"{e.Label} {e.Text}"));
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            var said = TextsOf(popup);
+            foreach (var (label, words) in popup.StatsExtras) { Assert.Contains(label, said); Assert.Contains(words, said); }
+            Sta.EverythingHasItsRoom(popup, 1280, 720, "the stats with one more line");
+            return;
+        }
         // Each word whole and beside the next one: a cell is a quarter of the line.
         foreach (var (label, words) in popup.StatsExtras)
             foreach (string word in new[] { label, words })

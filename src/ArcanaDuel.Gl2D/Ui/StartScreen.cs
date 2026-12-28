@@ -255,15 +255,22 @@ public sealed class StartScreen : ScreenPage
     private ActionButton? Board(string id, ActionButton? old) => _paper is null ? old : _paper.Buttons.GetValueOrDefault(id);
 
 
-    public IReadOnlyList<(string? School, SchoolTile Tile)> PlayerTiles => playerTiles;
-    public IReadOnlyList<(string? School, SchoolTile Tile)> OpponentTiles => oppTiles;
-    public IReadOnlyList<(DuelFormat Format, PickButton Pick)> FormatPicks => formatPicks;
-    public IReadOnlyList<(int Size, PickButton Pick)> SidePicks => sidePicks;
-    public IReadOnlyList<(Difficulty Difficulty, PickButton Pick)> OpponentPicks => easyPicks;
-    public IReadOnlyList<(Difficulty Difficulty, PickButton Pick)> ComputerPicks => computerPlays;
+    internal IReadOnlyList<(string? School, Element Tile)> PlayerTiles => TilesOf("Your", playerTiles);
+    internal IReadOnlyList<(string? School, Element Tile)> OpponentTiles => TilesOf("Their", oppTiles);
+    private IReadOnlyList<(string? School, Element Tile)> TilesOf(string row, List<(string? School, SchoolTile Tile)> old) => _paper is { } p
+        ? new string?[] { null }.Concat(Palette.SchoolOrder).Select(s => (s, p.Spots[row + Palette.SchoolName(s ?? RandomId)])).ToArray() : old.Select(t => (t.School, (Element)t.Tile)).ToArray();
+    /// <summary>The boards of a row; none when the page has none now.</summary>
+    private IReadOnlyList<(T Value, Element Pick)> PicksOf<T>(string row, IEnumerable<(T Value, string Name)> all, List<(T Value, PickButton Pick)> old) => _paper is { } p
+        ? all.Where(c => p.Buttons.ContainsKey(row + c.Name)).Select(c => (c.Value, (Element)p.Buttons[row + c.Name])).ToArray() : old.Select(t => (t.Value, (Element)t.Pick)).ToArray();
+    private static readonly (Difficulty, string)[] Hardness = Enum.GetValues<Difficulty>().Select(d => (d, d.ToString())).ToArray();
+    internal IReadOnlyList<(DuelFormat Format, Element Pick)> FormatPicks => PicksOf("Match", new[] { (DuelFormat.PvE, "PvE"), (DuelFormat.PvPAlternating, "PvP") }, formatPicks);
+    internal IReadOnlyList<(int Size, Element Pick)> SidePicks => PicksOf("Side", Enumerable.Range(1, DuelChoices.MaxSide).Select(n => (n, $"{n}")), sidePicks);
+    internal IReadOnlyList<(Difficulty Difficulty, Element Pick)> OpponentPicks => PicksOf("Opponent", Hardness, easyPicks);
+    internal IReadOnlyList<(Difficulty Difficulty, Element Pick)> ComputerPicks => PicksOf("Computer", Hardness, computerPlays);
+    /// <summary>[old look] As a part; what it holds is right in both.</summary>
     public LevelPick LevelPicker => level;
-    public DeckButton YourDeck => deck;
-    public DeckButton TheirDeck => computerDeck;
+    internal Element YourDeck => Board("Decks", null) ?? (Element)deck;
+    internal Element TheirDeck => Board("ComputerDeck", null) ?? (Element)computerDeck;
     public BackdropRing Scene => scene;
     public string ComputerName => computerName.Text;
     public string RightHeading => rightHeading.Text;

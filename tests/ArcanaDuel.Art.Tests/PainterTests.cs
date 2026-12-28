@@ -26,7 +26,18 @@ public class PainterTests
             catch (Exception ex) { wrong.Add($"{pick}: {ex.Message}"); }
         });
         Assert.True(wrong.IsEmpty, string.Join('\n', wrong.Take(20)));
-        Assert.Equal(1545 * 2 + 1472, all.Length);
+        Assert.Equal(1545 * 2 + 1644, all.Length);
+    }
+
+    [Fact]
+    public void A_wizard_seen_from_behind_wears_the_back_of_its_gear()
+    {
+        const string wear = "gear.hat.ice|gear.robe.life|gear.boots.storm|gear.wand.myth";
+        var own = Paint("wizard.fire.back");
+        Assert.NotEqual(own.Pixels, Paint("wizard.fire.back", wear: wear).Pixels);
+        foreach (string one in wear.Split('|')) Assert.NotEqual(own.Pixels, Paint("wizard.fire.back", wear: one).Pixels);
+        Assert.Equal(own.Pixels, Paint("wizard.fire.back", wear: "gear.hat.fire").Pixels);
+        Assert.Equal(own.Pixels, Paint("wizard.fire.back", wear: "gear.hat.nobody").Pixels);      // one without a drawing changes nothing
     }
 
     [Theory]

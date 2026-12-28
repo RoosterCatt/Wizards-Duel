@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace ArcanaDuel.Art;
 
@@ -54,6 +56,14 @@ public sealed class WalkScene
         return read.IsCompletedSuccessfully ? read.Result : null;
     }
 
+    /// <summary>The place in three dimensions has taken what it needs: the floor and the pencil pictures of the flat one (about 60 MB) are not kept.</summary>
+    public static void Forget(string id)
+    {
+        lock (Kept)
+            for (var n = Kept.First; n is not null; n = n.Next)
+                if (n.Value.Id == id) { Kept.Remove(n); return; }
+    }
+
     /// <summary>A small picture of a place for the map of the islands, 640 x 360, or null while it is made.</summary>
     public static Picture? Stamp(string id, bool pencil)
     {
@@ -80,6 +90,23 @@ public sealed class WalkScene
     }
 
     private static Stream Open(string id, string what) => typeof(WalkScene).Assembly.GetManifestResourceStream($"walk.{id}.{what}") ?? throw new InvalidOperationException($"There is no {what} of {id} to walk in.");
+
+    /// <summary>A picture made for the places in three dimensions (ground.jpg, road.jpg, round.jpg), or null when the place has none.</summary>
+    public static Picture? Extra(string id, string what) => typeof(WalkScene).Assembly.GetManifestResourceInfo($"walk.{id}.{what}") is null ? null : Photo(id, what);
+
+    /// <summary>A strip of the floor as it is seen from straight above, one point for each unit, <see cref="FloorWide"/> across: from <paramref name="near"/> to <paramref name="far"/> units away, and back again so that it repeats.</summary>
+    /// <param name="zOf">How far away a row of the floor is.</param>
+    public Picture FromAbove(double near, double far, Func<double, double> zOf)
+    {
+        int half = (int)(far - near), row = FloorHigh - 1;
+        var to = new byte[FloorWide * half * 2 * 4];
+        for (int z = 0; z < half; z++)
+        {
+            while (row > 0 && zOf(FloorTop + row + .5) < near + z) row--;
+            foreach (int at in new[] { z, 2 * half - 1 - z }) Buffer.BlockCopy(_floor[0], row * FloorWide * 4, to, at * FloorWide * 4, FloorWide * 4);
+        }
+        return new Picture(FloorWide, half * 2, to, 1, 0, 0);
+    }
 
     private static Picture Photo(string id, string what)
     {
@@ -168,33 +195,87 @@ public sealed class WalkScene
         return 0xff000000 | rb | g;
     }
 
-    /// <summary>Paints the floor as it is seen from <paramref name="camera"/>: rows <see cref="FloorTop"/> to its end of a screen this wide, blue green red alpha. Every row is only stretched.</summary>
+    /// <summary>Paints the floor as it is seen from <paramref name="camera"/>: rows <see cref="FloorTop"/> to its end of a screen this wide, blue green red alpha. Every row is only stretched. All on the thread that asks: helpers
+    /// that do not get their turn, because other programs are busy too, held up every picture.</summary>
     /// <param name="to">Room for <paramref name="wide"/> x <see cref="FloorHigh"/> points.</param>
     /// <param name="seen">How far the colours go, in units of the road.</param>
     /// <param name="size">How large a unit is on a row of the floor.</param>
     public void Floor(byte[] to, int wide, double camera, double seen, Func<double, double> size)
     {
-        Parallel.For(0, FloorHigh, row =>
+        for (int row = 0; row < FloorHigh; row++)
         {
             double k = Math.Max(.012, size(FloorTop + row + .5)), step = 1 / k, first = camera + (.5 - wide / 2.0) * step;
             int level = Math.Clamp((int)Math.Log2(step), 0, Levels), length = FloorWide >> level;
             var line = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(to.AsSpan(row * wide * 4, wide * 4));
-            var colour = _floor[level].AsSpan(row * length, length);
-            var pencil = _pencil[level].AsSpan(row * length, length);
             // Where the colours begin to fade and where they end on this row.
             int fade = (int)Math.Clamp((seen - Edge - first) * k, 0, wide), end = (int)Math.Clamp((seen - first) * k, 0, wide);
-            double at = first / (1 << level) - .5, by = step / (1 << level);
-            at -= Math.Floor(at / length) * length;
-            long u = (long)(at * 65536), d = (long)(by * 65536), all = (long)length << 16;
-            for (int x = 0; x < wide; x++)
+            Row(line, _floor[level].AsSpan(row * length, length), _pencil[level].AsSpan(row * length, length), first / (1 << level) - .5, step / (1 << level), fade, end);
+        }
+    }
+
+    /// <summary>One row: the floor from point <paramref name="at"/> of it on, <paramref name="by"/> further for each point of the line. In colour up to <paramref name="fade"/>, in pencil from <paramref name="end"/> on.</summary>
+    internal static void Row(Span<uint> line, ReadOnlySpan<uint> colour, ReadOnlySpan<uint> pencil, double at, double by, int fade, int end)
+    {
+        int length = colour.Length;
+        at -= Math.Floor(at / length) * length;
+        long u = (long)(at * 65536), d = (long)(by * 65536), all = (long)length << 16;
+        int done = Avx2.IsSupported && 8 * d < all ? Eights(line, colour, pencil, ref u, d, all, fade, end) : 0;
+        for (int x = done; x < line.Length; x++)
+        {
+            int i = (int)(u >> 16), j = i + 1 == length ? 0 : i + 1;
+            uint t = (uint)(u >> 8) & 255;
+            if (x < fade) line[x] = Mix(colour[i], colour[j], t);
+            else if (x >= end) line[x] = Mix(pencil[i], pencil[j], t);
+            else line[x] = Mix(Mix(colour[i], colour[j], t), Mix(pencil[i], pencil[j], t), (uint)((x - fade + 1) * 256L / (end - fade + 1)));
+            if ((u += d) >= all) u -= all;
+        }
+    }
+
+    /// <summary>The same for eight points at once, as far as whole eights go: one thread is as quick with it as all of them were without. Gives how many points are done.</summary>
+    private static unsafe int Eights(Span<uint> line, ReadOnlySpan<uint> colour, ReadOnlySpan<uint> pencil, ref long u, long d, long all, int fade, int end)
+    {
+        var whole = Vector256.Create((int)all);
+        var last = Vector256.Create((int)all - 1);
+        var length = Vector256.Create(colour.Length);
+        var step = Vector256.Create((int)(8 * d));
+        var at = Vector256.Create((int)u) + Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7) * (int)d;
+        at -= Avx2.CompareGreaterThan(at, last) & whole;
+        // How far each point is from colour to pencil, of 256.
+        var count = Vector256.Create(1f, 2, 3, 4, 5, 6, 7, 8) - Vector256.Create((float)fade);
+        var (steps, full) = (Vector256.Create((float)(end - fade + 1)), Vector256.Create(256f));
+        int x = 0;
+        fixed (uint* to = line, inColour = colour, inPencil = pencil)
+            for (; x + 8 <= line.Length; x += 8)
             {
-                int i = (int)(u >> 16), j = i + 1 == length ? 0 : i + 1;
-                uint t = (uint)(u >> 8) & 255;
-                if (x < fade) line[x] = Mix(colour[i], colour[j], t);
-                else if (x >= end) line[x] = Mix(pencil[i], pencil[j], t);
-                else line[x] = Mix(Mix(colour[i], colour[j], t), Mix(pencil[i], pencil[j], t), (uint)((x - fade + 1) * 256L / (end - fade + 1)));
-                if ((u += d) >= all) u -= all;
+                var i = at >>> 16;
+                var j = i + Vector256<int>.One;
+                j = Avx2.AndNot(Avx2.CompareEqual(j, length), j);
+                var t = ((at >>> 8) & Vector256.Create(255)).AsUInt32();
+                Vector256<uint> Of(uint* from) => Mix(Avx2.GatherVector256(from, i, 4), Avx2.GatherVector256(from, j, 4), t);
+                Vector256<uint> made;
+                if (x + 8 <= fade) made = Of(inColour);
+                else if (x >= end) made = Of(inPencil);
+                else
+                {
+                    var share = Vector256.ConvertToInt32(Vector256.Max(Vector256<float>.Zero, Vector256.Min(full, Vector256.Floor((count + Vector256.Create((float)x)) * full / steps)))).AsUInt32();
+                    var after = Vector256.GreaterThanOrEqual(Vector256.Create(x) + Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7), Vector256.Create(end)).AsUInt32();
+                    made = Mix(Of(inColour), Of(inPencil), Vector256.ConditionalSelect(after, Vector256.Create(256u), share));
+                }
+                made.Store(to + x);
+                at += step;
+                at -= Avx2.CompareGreaterThan(at, last) & whole;
             }
-        });
+        u = at[0];
+        return x;
+    }
+
+    private static Vector256<uint> Mix(Vector256<uint> a, Vector256<uint> b, Vector256<uint> t)
+    {
+        var two = Vector256.Create(0xff00ffu);
+        var one = Vector256.Create(0xff00u);
+        var (rb, g) = (a & two, a & one);
+        rb = ((rb << 8) + ((b & two) - rb) * t >>> 8) & two;
+        g = ((g << 8) + ((b & one) - g) * t >>> 8) & one;
+        return Vector256.Create(0xff000000u) | rb | g;
     }
 }

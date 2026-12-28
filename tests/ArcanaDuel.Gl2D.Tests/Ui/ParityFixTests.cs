@@ -36,7 +36,7 @@ public class ParityFixTests : IDisposable
     [Fact]
     public void Delete_and_Pause_are_keys_and_the_first_ten_keep_their_values()
     {
-        Assert.Equal(new[] { "Other", "Escape", "Enter", "Space", "Backspace", "Tab", "Left", "Right", "Up", "Down", "Delete", "Pause", "Shift", "W", "A", "S", "D" }, Enum.GetNames<Key>());
+        Assert.Equal(new[] { "Other", "Escape", "Enter", "Space", "Backspace", "Tab", "Left", "Right", "Up", "Down", "Delete", "Pause", "Shift", "W", "A", "S", "D", "X", "B", "C", "F", "M", "N", "P" }, Enum.GetNames<Key>());
         Assert.Equal(9, (int)Key.Down);
         Assert.Equal(10, (int)Key.Delete);
         Assert.Equal(11, (int)Key.Pause);
@@ -182,6 +182,19 @@ public class ParityFixTests : IDisposable
         host.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Left));          // x|face y
         host.Dispatch(new WindowEvent(WindowEventKind.KeyDown, Key: Key.Delete));
         Assert.Equal("xy", box.Text);
+    }
+
+    // ---------------------------------------------------------------- copy and paste (this is the Windows game since 0.8.5.2)
+
+    [Theory]
+    [InlineData("  25.12.34.56:7777\r\nsecond line", "25.12.34.56:7777")]
+    [InlineData("a\tb", "ab")]
+    [InlineData(null, "")]
+    public void Paste_types_one_clean_line(string? copied, string typed)
+    {
+        ArcanaDuel.Render.Windowing.Clipboard.Other = (() => copied, _ => false);
+        try { Assert.Equal(typed, string.Concat(ArcanaDuel.Render.Windowing.Clipboard.Typed())); }
+        finally { ArcanaDuel.Render.Windowing.Clipboard.Other = null; }
     }
 
     // ---------------------------------------------------------------- Enter on the end screen

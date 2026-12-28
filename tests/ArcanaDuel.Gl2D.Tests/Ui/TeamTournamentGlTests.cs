@@ -48,8 +48,9 @@ public sealed class TeamTournamentGlTests
     }
 
     /// <summary>The picker named by its caption on the rules board (the row of stickers under it) with this text.</summary>
-    private static PickButton Picker(TournamentScreen page, string caption, string text)
+    private static Element Picker(TournamentScreen page, string caption, string text)
     {
+        if (Seen.New) return Seen.The(page, caption == "People in a team" ? $"TeamSize{(text == "Alone" ? "1" : text)}" : caption + text);
         foreach (var t in page.Shown.OfType<TextBlock>().Where(t => t.Text == caption))
             if (t.Parent is StackPanel body)
             {
@@ -67,7 +68,7 @@ public sealed class TeamTournamentGlTests
 
     private static void Tap(TournamentScreen page, UiHost host, string caption, string text)
     {
-        Picker(page, caption, text).Tap();
+        Seen.Tap(Picker(page, caption, text));
         page.Refresh();
         Frame(host);
     }
@@ -79,6 +80,7 @@ public sealed class TeamTournamentGlTests
     {
         var host = new UiHost(Fonts) { Root = page };
         Frame(host, width, height);
+        if (Seen.New && Seen.Parts(page).OfType<PaperView.Back>().Any()) return Seen.NameProblems(page, names).Select(p => $"{where}: {p}").ToList();
         var shown = All(page).Select(e => e switch { TextBlock t => (e, t.Text), LobbyPage.Trimmed tr => (e, tr.Shown), _ => (e, "") }).Where(x => x.Item2.Length > 0).ToArray();
         var problems = new List<string>();
         foreach (string name in names)
@@ -122,7 +124,12 @@ public sealed class TeamTournamentGlTests
                 NoProblems(NameProblems(modes, w, h, names, $"modes {w}x{h}"));
                 Assert.Equal(32, modes.Plates.Count);
                 // Four columns of eight rows, not three of eleven: MEASURED the plates keep 0.60 of their size at 1280x720 (three columns shrink them to 0.44 there).
-                Assert.True(modes.PlatesScale >= 0.55, $"the 32 plates were shrunk to {modes.PlatesScale} in {w}x{h}");
+                if (Seen.New)
+                {
+                    Seen.EverythingHasItsRoom(modes, w, h, "modes");
+                    Assert.All(modes.Plates, p => Assert.True(HoverTip.OnScreen(p).Height >= 26.0 * h / 720, $"a plate is {HoverTip.OnScreen(p)} in {w}x{h}"));
+                }
+                else Assert.True(modes.PlatesScale >= 0.55, $"the 32 plates were shrunk to {modes.PlatesScale} in {w}x{h}");
 
                 var seats = new LobbyScreen(room, () => Addresses, decks);
                 seats.PickSchool("fire");

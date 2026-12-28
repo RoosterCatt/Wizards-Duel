@@ -6,13 +6,13 @@ using ArcanaDuel.Render.Gl;
 namespace ArcanaDuel.Render.Windowing;
 
 /// <summary>
-/// A hidden Win32 window plus an OpenGL 4.5 core context, made current on the
+/// A hidden Win32 window plus an OpenGL 4.5 (or else 3.3) core context, made current on the
 /// creating thread. Offscreen only: nothing is ever shown. Dispose on the same thread.
 /// </summary>
 /// <remarks>
 /// Bootstrap: a GL context is needed before <c>wglGetProcAddress</c> returns anything,
 /// so a legacy context is created first to obtain <c>wglCreateContextAttribsARB</c>,
-/// then the real 4.5 core context is created and the legacy one deleted.
+/// then the real core context is created and the legacy one deleted.
 /// </remarks>
 public sealed unsafe class GlContext : IDisposable
 {
@@ -27,6 +27,13 @@ public sealed unsafe class GlContext : IDisposable
     private const int WGL_CONTEXT_CORE_PROFILE_BIT_ARB = 0x00000001;
     private const int WGL_CONTEXT_DEBUG_BIT_ARB = 0x00000001;
     private const int WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB = 0x00000002;
+
+    /// <summary>What is asked for, the best first. The 2D game and the walk of career mode need no more than 3.3 (their shaders are all 330); a laptop with an older card has no 4.5.</summary>
+    private static readonly (int Major, int Minor)[] Versions = { (4, 5), (3, 3) };
+
+    /// <summary>For trying it out: versions that are taken as missing on this thread. The variable WIZARDSDUEL_GL33 does the same for the whole program.</summary>
+    [ThreadStatic] internal static Func<(int Major, int Minor), bool>? Lacks;
+    private static readonly bool Only33 = Environment.GetEnvironmentVariable("WIZARDSDUEL_GL33") == "1";
 
     private nint _hwnd;
     private nint _hdc;
@@ -67,7 +74,7 @@ public sealed unsafe class GlContext : IDisposable
     }
 
     /// <summary>
-    /// Make a 4.5 core context on <paramref name="hdc"/> (whose pixel format is set) and make it current.
+    /// Make a 4.5 core context, or else a 3.3 one, on <paramref name="hdc"/> (whose pixel format is set) and make it current.
     /// A legacy context is made first, only to get <c>wglCreateContextAttribsARB</c>. Used by the hidden
     /// context here and by the visible <see cref="Win32Window"/>.
     /// </summary>
@@ -80,12 +87,12 @@ public sealed unsafe class GlContext : IDisposable
             throw new InvalidOperationException("wglMakeCurrent on the legacy context failed.");
 
         nint createAttribsPtr = Win32.wglGetProcAddress("wglCreateContextAttribsARB");
+        string has = $"This computer has: {Said(Gl.Gl.RENDERER)}, OpenGL {Said(Gl.Gl.VERSION)}. A newer graphics driver from the maker of the card or the laptop may help.";
         if (createAttribsPtr == 0)
         {
             Win32.wglMakeCurrent(0, 0);
             Win32.wglDeleteContext(legacy);
-            throw new InvalidOperationException(
-                "wglCreateContextAttribsARB is not available: the driver does not expose a modern GL context.");
+            throw new InvalidOperationException("OpenGL 3.3 is needed, and the graphics driver gives no modern OpenGL at all (no wglCreateContextAttribsARB). " + has);
         }
 
         var createAttribs = (delegate* unmanaged[Stdcall]<nint, nint, int*, nint>)createAttribsPtr;
@@ -95,22 +102,36 @@ public sealed unsafe class GlContext : IDisposable
 
         int* attribs = stackalloc int[]
         {
-            WGL_CONTEXT_MAJOR_VERSION_ARB, 4,
-            WGL_CONTEXT_MINOR_VERSION_ARB, 5,
+            WGL_CONTEXT_MAJOR_VERSION_ARB, 0,
+            WGL_CONTEXT_MINOR_VERSION_ARB, 0,
             WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
             WGL_CONTEXT_FLAGS_ARB, flags,
             0
         };
 
-        nint hglrc = createAttribs(hdc, 0, attribs);
+        nint hglrc = 0;
+        foreach (var version in Versions)
+        {
+            if (Lacks?.Invoke(version) == true || Only33 && version.Major > 3) continue;
+            (attribs[1], attribs[3]) = version;
+            hglrc = createAttribs(hdc, 0, attribs);
+            if (hglrc != 0) break;
+        }
         Win32.wglMakeCurrent(0, 0);
         Win32.wglDeleteContext(legacy);
 
         if (hglrc == 0)
-            throw new InvalidOperationException("wglCreateContextAttribsARB failed to create a 4.5 core context.");
+            throw new InvalidOperationException("OpenGL 3.3 is needed, and the graphics driver gives neither 4.5 nor 3.3. " + has);
         if (!Win32.wglMakeCurrent(hdc, hglrc))
-            throw new InvalidOperationException("wglMakeCurrent on the 4.5 core context failed.");
+            throw new InvalidOperationException("wglMakeCurrent on the core context failed.");
         return hglrc;
+    }
+
+    /// <summary>What the driver says about itself, before any function of it is loaded: glGetString is in opengl32.dll itself.</summary>
+    private static string Said(uint what)
+    {
+        nint dll = Win32.LoadLibraryW("opengl32.dll"), get = dll == 0 ? 0 : Win32.GetProcAddress(dll, "glGetString");
+        return get == 0 ? "?" : Marshal.PtrToStringAnsi(((delegate* unmanaged[Stdcall]<uint, nint>)get)(what)) ?? "?";
     }
 
     /// <summary>

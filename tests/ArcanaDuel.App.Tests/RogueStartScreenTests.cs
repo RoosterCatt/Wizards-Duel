@@ -57,7 +57,7 @@ public sealed partial class RogueMultiplayerScreenTests
             page.PickFloor(3);
             Assert.Equal(2, host.Lobby!.State.StartFloor);
             Assert.True(Sta.Pump(() => guest.Lobby!.State.StartFloor == 2, Wait));
-            Assert.True(Sta.Pump(() => Page<RogueLobbyScreen>(guest).FloorButtons[1].Pick.On, Wait), "the guest sees the floor");
+            Assert.True(Sta.Pump(() => Sta.On(Page<RogueLobbyScreen>(guest).FloorButtons[1].Pick), Wait), "the guest sees the floor");
             Assert.All(Page<RogueLobbyScreen>(guest).FloorButtons, f => Assert.False(f.Pick.IsEnabled));          // and only looks
 
             // Ben buys all, RoosterCat the cards.
@@ -152,6 +152,13 @@ public sealed partial class RogueMultiplayerScreenTests
             {
                 var page = new RogueLobbyScreen(lobby);
                 page.ShowPurse((300, 0));
+                if (ArcanaDuel.Art.NewLook.On)
+                {
+                    Sta.Layout(page, 1280, 720);
+                    Assert.Equal(plays, Sta.Ids(page, "RunUpgrade").Length > 0);
+                    Assert.Equal(!plays, Sta.Words(page).Contains(RunBankText.SitsOut));
+                    continue;
+                }
                 Assert.Equal(plays ? Visibility.Visible : Visibility.Collapsed, page.Upgrades.Visibility);
                 Assert.Equal(!plays, All<TextBlock>(page).Single(t => t.Text == RunBankText.SitsOut).Visibility == Visibility.Visible);
             }

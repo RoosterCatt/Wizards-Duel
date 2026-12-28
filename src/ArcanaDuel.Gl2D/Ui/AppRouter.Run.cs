@@ -411,7 +411,7 @@ public sealed partial class AppRouter
     {
         var finished = run!;
         string name = player!.Name;
-        if (cleared) player = players.SetRogueFloors(player, finished.Arc, out _, forBadges: !finished.CheatsOff);
+        if (cleared) player = players.SetRogueFloors(player, finished.Arc, out _, forBadges: finished.EarnsBadges);
         player = players.Add(player, RunRecord.Of(finished, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         run = cleared ? Runs.NextFloor(finished) : null;
         bool saved = run is null || SaveRun();

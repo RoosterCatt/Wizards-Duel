@@ -34,21 +34,25 @@ public sealed class DeckPageTests : IDisposable
     }
 
     private static void Press(FrameworkElement page, string id) =>
-        All<ActionButton>(page).Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        All<FrameworkElement>(page).Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
-    private static bool Has(FrameworkElement page, string id) => All<ActionButton>(page).Any(b => AutomationProperties.GetAutomationId(b) == id);
+    private static bool Has(FrameworkElement page, string id) => All<FrameworkElement>(page).Any(b => AutomationProperties.GetAutomationId(b) == id);
 
     private static void Tap(UIElement element, MouseButton button = MouseButton.Left) =>
         Sta.Tap(element, button);
 
     private static void TapCard(DeckEditor editor, string spell, MouseButton button = MouseButton.Left)
     {
-        Sta.Descendants(editor).OfType<TextBox>().Last().Text = Pack.Spell(spell).Name;       // the search box: so that the card is in view
+        Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = Pack.Spell(spell).Name;       // the search box: so that the card is in view
         Sta.Layout(editor, 1280, 720);
         Tap(editor.Browser.Live.Single(l => l.Spell.Id == spell).Control, button);
     }
 
-    private static string[] Texts(FrameworkElement page) => All<TextBlock>(page).Select(t => t.Text).ToArray();
+    private static string[] Texts(FrameworkElement page) => Sta.Words(page).ToArray();
+
+    /// <summary>The decks of the list, in either look.</summary>
+    private static (string Id, FrameworkElement Row)[] Rows(DeckPage page) => ArcanaDuel.Art.NewLook.On
+        ? Sta.Ids(Open(page), "Deck_").Select(i => (i["Deck_".Length..], Sta.Part(page, i)!)).ToArray() : All<DeckPage.DeckRow>(page).Select(r => (r.Deck.Id, (FrameworkElement)r)).ToArray();
 
     [Fact]
     public void The_list_shows_the_ready_made_decks_and_a_click_picks_one()
@@ -57,15 +61,15 @@ public sealed class DeckPageTests : IDisposable
         {
             var book = Book();
             var page = Open(new DeckPage(book, Pack, "ice", 50));
-            Assert.Equal(book.Ready("ice").Select(d => d.Id), All<DeckPage.DeckRow>(page).Select(r => r.Deck.Id));
-            Tap(All<DeckPage.DeckRow>(page).Single(r => r.Deck.Name == "Big Cold Cat"));
+            Assert.Equal(book.Ready("ice").Select(d => d.Id), Rows(page).Select(r => r.Id));
+            Tap(Rows(page).Single(r => r.Id == book.Ready("ice").Single(d => d.Name == "Big Cold Cat").Id).Row);
             Assert.Equal("Big Cold Cat", page.Picked.Name);
             Assert.Equal("Big Cold Cat", Book().Chosen("ice").Name);
             Assert.Contains("Patient and well padded, with a lion at the end.", Texts(page));
             Assert.Contains(Texts(page), t => t.EndsWith("A PvP duel leaves them out."));
             Assert.False(Has(page, "DeleteDeck"));                      // nobody can delete a ready-made one
 
-            Tap(All<StartScreen.PickButton>(page).Single(p => AutomationProperties.GetAutomationId(p) == "DecksStorm"));
+            Tap(All<FrameworkElement>(page).Single(p => AutomationProperties.GetAutomationId(p) == "DecksStorm"));
             Assert.Equal(book.Ready("storm")[0].Id, page.Picked.Id);
         });
     }
@@ -84,18 +88,18 @@ public sealed class DeckPageTests : IDisposable
             Assert.Equal(wanted.Id, book.Chosen("fire").Id);
 
             page = Open(new DeckPage(book, Pack, "fire", 50));
-            Assert.Equal(11, All<DeckPage.DeckRow>(page).Count());
+            Assert.Equal(11, Rows(page).Length);
             Press(page, "DeleteDeck");
             Assert.Single(book.Own("fire"));                            // the first click only asks
             Press(page, "DeleteDeck");
             Assert.Empty(Book().Own("fire"));
             Assert.Equal("Hearth and Havoc", page.Picked.Name);
-            Assert.Equal(10, All<DeckPage.DeckRow>(page).Count());
+            Assert.Equal(10, Rows(page).Length);
         });
     }
 
-    private static StartScreen.PickButton SchoolPick(DeckEditor editor, string school) =>
-        All<StartScreen.PickButton>(editor).Single(p => AutomationProperties.GetAutomationId(p) == $"WizardSchool{school}");
+    private static FrameworkElement SchoolPick(DeckEditor editor, string school) =>
+        All<FrameworkElement>(editor).Single(p => AutomationProperties.GetAutomationId(p) == $"WizardSchool{school}");
 
     [Fact]
     public void An_own_deck_changes_its_school_with_the_school_buttons()
@@ -111,8 +115,8 @@ public sealed class DeckPageTests : IDisposable
             var ice = Pack.Spells.First(s => s.SchoolId == "ice" && s.GoesInDecks && editor.Browser.VersionsOf(s).Count == 1);
             editor.Click(ice);                                             // not in view: the filter shows fire
             Assert.Equal("Your wizard: Fire. 6 of 7 cards are Fire.", Texts(editor).First(t => t.StartsWith("Your wizard", StringComparison.Ordinal)));
-            Assert.True(SchoolPick(editor, "fire").On);
-            Assert.Equal(7, All<StartScreen.PickButton>(editor).Count(p => AutomationProperties.GetAutomationId(p).StartsWith("WizardSchool", StringComparison.Ordinal)));
+            Assert.True(Sta.On(SchoolPick(editor, "fire")));
+            Assert.Equal(7, All<FrameworkElement>(editor).Count(p => AutomationProperties.GetAutomationId(p).StartsWith("WizardSchool", StringComparison.Ordinal)));
 
             Tap(SchoolPick(editor, "ice"));
             Sta.Layout(editor, 1280, 720);
@@ -125,8 +129,8 @@ public sealed class DeckPageTests : IDisposable
             Assert.Equal((DeckRules.MaxCopies, 1), (DeckRules.Copies(kept, "fire.greasy-beetle", false), DeckRules.Copies(kept, ice.Id, false)));
             Assert.Equal("2 copies taken out: a card of another school goes in 4 times at most.", editor.Hint);
             Assert.Equal("Your wizard: Ice. 1 of 5 cards are Ice.", Texts(editor).First(t => t.StartsWith("Your wizard", StringComparison.Ordinal)));
-            Assert.True(SchoolPick(editor, "ice").On);
-            Assert.False(SchoolPick(editor, "fire").On);
+            Assert.True(Sta.On(SchoolPick(editor, "ice")));
+            Assert.False(Sta.On(SchoolPick(editor, "fire")));
             Assert.Equal(deck.Id, Book().Chosen("ice").Id);              // the deck in use went along
 
             // The cards on the left: the fusions of ice now, and ice picked in the filter.
@@ -147,7 +151,7 @@ public sealed class DeckPageTests : IDisposable
         {
             var book = Book();
             var editor = Open(new DeckEditor(book, Pack, book.Ready("fire")[0], 50));
-            Assert.DoesNotContain(All<StartScreen.PickButton>(editor), p => AutomationProperties.GetAutomationId(p).StartsWith("WizardSchool", StringComparison.Ordinal));
+            Assert.DoesNotContain(All<FrameworkElement>(editor), p => AutomationProperties.GetAutomationId(p).StartsWith("WizardSchool", StringComparison.Ordinal));
             Assert.DoesNotContain(Texts(editor), t => t.StartsWith("Your wizard", StringComparison.Ordinal));
             editor.ChangeSchool("ice");                                    // nothing: it is nobody's to change
             Assert.Equal("fire", editor.Deck.School);
@@ -181,7 +185,7 @@ public sealed class DeckPageTests : IDisposable
             Assert.Equal(4, DeckRules.Copies(Kept(), "fire.greasy-beetle", false));
 
             // Clicks now go to the treasure cards.
-            Tap(All<StartScreen.PickButton>(editor).Single(p => AutomationProperties.GetAutomationId(p) == "TreasureCards"));
+            Tap(All<FrameworkElement>(editor).Single(p => AutomationProperties.GetAutomationId(p) == "TreasureCards"));
             TapCard(editor, "fire.hot-wire-edge");
             Assert.Equal((4, 1), (DeckRules.Count(Kept(), false), DeckRules.Count(Kept(), true)));
             Assert.Contains("1 of 25 treasure cards", Texts(editor));
@@ -209,7 +213,8 @@ public sealed class DeckPageTests : IDisposable
                     book.Choose(deck);
                     var page = Open(new DeckPage(book, Pack, school, 50), w, h);
                     var editor = Open(new DeckEditor(book, Pack, book.Copy(deck), 50), w, h);
-                    foreach (var button in All<ActionButton>(page).Concat(All<ActionButton>(editor).Where(b => !AutomationProperties.GetAutomationId(b).Contains('.'))))
+                    var listed = new[] { (FrameworkElement)page, editor }.SelectMany(All<ScrollViewer>).SelectMany(Sta.Descendants).ToHashSet();       // what a list does not show yet can be scrolled to
+                    foreach (var button in All<ButtonBase>(page).Concat(All<ButtonBase>(editor).Where(b => !AutomationProperties.GetAutomationId(b).Contains('.'))).Where(b => !listed.Contains(b)))
                     {
                         var root = Sta.Descendants(page).Contains(button) ? (FrameworkElement)page : editor;
                         var at = button.TransformToAncestor(root).TransformBounds(new Rect(button.RenderSize));
@@ -235,7 +240,7 @@ public sealed class DeckPageTests : IDisposable
             packs.RaiseEvent(Wheel(-120));
             Assert.Equal(4, packs.Value);
             Assert.Equal(0, changes);                        // the wheel did nothing
-            Tap(All<StartScreen.PickButton>(packs).Single(b => AutomationProperties.GetAutomationId(b) == "PacksHigher"));
+            Tap(All<FrameworkElement>(packs).Single(b => AutomationProperties.GetAutomationId(b) == "PacksHigher"));
             Assert.Equal(5, packs.Value);                    // the control: the + button still steps it, so a wheel step would have shown
 
             var level = Open(new StartScreen.LevelPick { Level = 50 });
@@ -245,7 +250,7 @@ public sealed class DeckPageTests : IDisposable
             level.RaiseEvent(Wheel(-120));
             Assert.Equal(50, level.Level);
             Assert.Equal(0, levelChanges);
-            Tap(All<StartScreen.PickButton>(level).Single(b => AutomationProperties.GetAutomationId(b) == "LevelHigher"));
+            Tap(All<FrameworkElement>(level).Single(b => AutomationProperties.GetAutomationId(b) == "LevelHigher"));
             Assert.NotEqual(50, level.Level);                // the control
         });
     }
@@ -261,10 +266,10 @@ public sealed class DeckPageTests : IDisposable
             Assert.True(editor.GrantsSchoolPips);            // level 50 grants school pips
             Assert.Null(editor.Deck.FirstPipSchool);
 
-            Tap(All<StartScreen.PickButton>(editor).Single(p => AutomationProperties.GetAutomationId(p) == "PipSchoolice"));
+            Tap(All<FrameworkElement>(editor).Single(p => AutomationProperties.GetAutomationId(p) == "PipSchoolice"));
             Assert.Equal("ice", editor.Deck.FirstPipSchool);
             // Clicking the chosen one again clears it (the control: the toggle is live, so the set above was real).
-            Tap(All<StartScreen.PickButton>(editor).Single(p => AutomationProperties.GetAutomationId(p) == "PipSchoolice"));
+            Tap(All<FrameworkElement>(editor).Single(p => AutomationProperties.GetAutomationId(p) == "PipSchoolice"));
             Assert.Null(editor.Deck.FirstPipSchool);
         });
     }

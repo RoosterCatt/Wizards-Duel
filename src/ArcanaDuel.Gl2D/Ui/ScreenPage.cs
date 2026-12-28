@@ -36,6 +36,9 @@ public abstract class ScreenPage : Border
     /// <summary>What Esc does where nobody listens to <see cref="MenuWanted"/> (a page shown alone).</summary>
     protected virtual void Leave() { }
 
+    /// <summary>Esc closes the page as its own way back does, and never goes to the main screen: a page over career mode (user, 2026-12-25).</summary>
+    public bool EscapeLeaves { get; set; }
+
     /// <summary>Asks to go to the main screen; false when nobody is there to take it.</summary>
     internal bool GoToMenu()
     {
@@ -48,7 +51,7 @@ public abstract class ScreenPage : Border
     {
         if (e.Key != Key.Escape) return;
         e.Handled = true;
-        if (!GoToMenu()) Leave();
+        if (EscapeLeaves || !GoToMenu()) Leave();
     }
 
     public override void OnRender(DrawingContext dc)

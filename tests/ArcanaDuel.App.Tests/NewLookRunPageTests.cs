@@ -12,7 +12,8 @@ namespace ArcanaDuel.App.Tests;
 /// <summary>What a page of a run remembers, in the new look: it is drawn once before the window has told it the player's settings.</summary>
 public sealed class NewLookRunPageTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public NewLookRunPageTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Sta.AsStarted();
 
     private static ContentPack Pack => SampleContent.StarterPack;
     private static MapNode At(EventKind kind) => new(40, 5, 2, kind, 12, Array.Empty<int>());

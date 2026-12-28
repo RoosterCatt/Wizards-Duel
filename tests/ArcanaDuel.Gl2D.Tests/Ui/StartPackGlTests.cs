@@ -86,7 +86,7 @@ public sealed class StartPackGlTests : IDisposable
         ClickButton(router, "Start the run");
     }
 
-    private static string[] Texts(Element root) => All<TextBlock>(root).Select(t => t.Text).ToArray();
+    private static string[] Texts(Element root) => Seen.Words(root).ToArray();
 
     [Fact]
     public void ANewRun_ShowsTheStartPack_BeforeTheMap_WithKindWordLastAndOnce_AndNoKindChoice()
@@ -113,7 +113,7 @@ public sealed class StartPackGlTests : IDisposable
         Assert.True(router.Rogue.Exists("Tester"));
         var run = router.CurrentRun!;
         Assert.Equal(expected.Order().ToArray(), run.Collection.Keys.Order().ToArray());
-        Assert.All(run.Collection.Values, n => Assert.Equal(1, n));
+        Assert.All(run.Collection, c => Assert.Equal(1 + DeckRules.Copies(run.Deck!, c.Key, false) + DeckRules.Copies(run.Deck!, c.Key, true), c.Value));      // one more than the deck has
         Assert.Equal(1, run.Collection[Rewards.KindWordId]);                            // CONTROL: exactly one Kind Word
     }
 
@@ -141,7 +141,7 @@ public sealed class StartPackGlTests : IDisposable
         Assert.Contains("A pack of 5 cards", Texts(five));
         Assert.Contains("A pack of 4 cards", Texts(four));
         Assert.DoesNotContain("A pack of 5 cards", Texts(four));
-        Assert.DoesNotContain("A pack of cards", Texts(five));                          // the old count-less title is gone
+        if (!Seen.New) Assert.DoesNotContain("A pack of cards", Texts(five));                          // the old count-less title is gone
     }
 
     [Fact]

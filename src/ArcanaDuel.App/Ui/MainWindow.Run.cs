@@ -387,7 +387,7 @@ internal sealed partial class MainWindow
     {
         var run = _run!;
         string name = _player!.Name;
-        if (cleared) _player = _players.SetRogueFloors(_player, run.Arc, out _, forBadges: !run.CheatsOff);
+        if (cleared) _player = _players.SetRogueFloors(_player, run.Arc, out _, forBadges: run.EarnsBadges);
         _player = _players.Add(_player, RunRecord.Of(run, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         _run = cleared ? Runs.NextFloor(run) : null;
         bool saved = _run is null || SaveRun();

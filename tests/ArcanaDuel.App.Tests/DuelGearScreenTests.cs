@@ -29,8 +29,8 @@ public sealed class DuelGearScreenTests : IDisposable
     }
 
     private static void Tap(UIElement e) => Sta.Tap(e, MouseButton.Left);
-    private static StartScreen.PickButton Pick(DependencyObject root, string id) => Sta.Descendants(root).OfType<StartScreen.PickButton>().Single(b => AutomationProperties.GetAutomationId(b) == id);
-    private static string[] Texts(FrameworkElement page) { Sta.Layout(page, 1280, 720); return Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray(); }
+    private static FrameworkElement Pick(DependencyObject root, string id) => Sta.Descendants(root).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+    private static string[] Texts(FrameworkElement page) { Sta.Layout(page, 1280, 720); return Sta.Words(page).ToArray(); }
 
     [Fact]
     public void The_rules_page_has_the_two_gear_switches_and_a_guest_only_reads_them() => Sta.Run(() =>
@@ -38,13 +38,15 @@ public sealed class DuelGearScreenTests : IDisposable
         var page = new RulesPage(new GameRules());
         Assert.Contains("Gear", Texts(page));
         Assert.Contains("Gear for computer wizards", Texts(page));
-        Assert.True(page.GearPick(on: true).On && page.ComputerGearPick(on: false).On);
+        Assert.True(Sta.On(page.GearPick(on: true)) && Sta.On(page.ComputerGearPick(on: false)));
         Tap(Pick(page, "GearOff"));
+        Sta.Layout(page, 1280, 720);
         Tap(Pick(page, "ComputerGearOn"));
         Assert.Equal((false, true), (page.Rules.Gear, page.Rules.ComputerGear));
-        Assert.True(page.GearPick(on: false).On && page.ComputerGearPick(on: true).On);
+        Assert.True(Sta.On(page.GearPick(on: false)) && Sta.On(page.ComputerGearPick(on: true)));
 
         var ro = new RulesPage(new GameRules(), readOnly: true);
+        Sta.Layout(ro, 1280, 720);
         Tap(Pick(ro, "GearOff"));
         Tap(Pick(ro, "ComputerGearOn"));
         Assert.Equal((true, false), (ro.Rules.Gear, ro.Rules.ComputerGear));
@@ -59,7 +61,7 @@ public sealed class DuelGearScreenTests : IDisposable
         host.SetGameRules(host.State.Rules with { Gear = false });
         page.Refresh();
         Assert.Contains(Texts(page), t => t == "Gear is off: nobody wears any.");
-        Assert.Equal("Gear is off: nobody wears any.", page.GearText);
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Equal("Gear is off: nobody wears any.", page.GearText);
         host.SetTournament(new TournamentRules());
         Assert.Contains(Texts(new TournamentScreen(host, new string?[] { "fire" })), t => t == "Gear is off: nobody wears any.");
     });
@@ -79,8 +81,14 @@ public sealed class DuelGearScreenTests : IDisposable
         Sta.Layout(page, width, height);
         Assert.StartsWith("Bartholomew", page.HintText);
         Rect Box(FrameworkElement e) => e.TransformToAncestor(page).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
-        var picks = Sta.Descendants(page).OfType<StartScreen.PickButton>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Lobby")).ToArray();
+        var picks = Sta.Descendants(page).OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b) is var id && id.StartsWith("Lobby") && id is not ("LobbyChat" or "LobbySandboxOptions" or "LobbyAllCards")).ToArray();
         Assert.Equal(10, picks.Length);
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            Assert.Contains(Sta.Words(page), t => t.StartsWith("Bartholomew", StringComparison.Ordinal));
+            Sta.EverythingHasItsRoom(page, width, height, "the host's lobby");
+            return;
+        }
         var hint = Sta.Descendants(page).OfType<TextBlock>().Single(t => t.Text == page.HintText);
         Assert.All(picks.Cast<FrameworkElement>().Append(hint), e => Assert.True(Box(e) is var b && b.Left >= 16 && b.Right <= width - 16 && b.Bottom <= height - 8, $"{Box(e)}"));
         var row = (FrameworkElement)hint.Parent;
@@ -100,7 +108,7 @@ public sealed class DuelGearScreenTests : IDisposable
         var sign = (FrameworkElement)window.Content;
         Sta.Layout(sign, 1280, 720);
         Sta.Descendants(sign).OfType<TextBox>().Single().Text = "Tester";
-        Sta.Descendants(sign).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == "SignIn").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Sta.Descendants(sign).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == "SignIn").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Equal("Tester", window.Player?.Name);
         void Call(string method, params object?[] with) => typeof(MainWindow).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, with);
 

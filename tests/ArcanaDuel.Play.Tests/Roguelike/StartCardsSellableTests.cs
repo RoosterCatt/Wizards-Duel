@@ -56,6 +56,35 @@ public sealed class StartCardsSellableTests : IDisposable
         Assert.Equal(0, Runs.FreeCopies(again, id));
     }
 
+    /// <summary>[E4e-b, user 2026-12-25] The start deck holds a card and another copy is won: the player owns the deck's copies AND the new one, wherever it goes and whatever is done first.</summary>
+    [Theory]
+    [InlineData(CardDestination.Collection)]
+    [InlineData(CardDestination.MainDeck)]
+    [InlineData(CardDestination.Treasure)]
+    public void AWonCopyOfAStartCard_IsOneMoreThanTheDeckHeld(CardDestination dest)
+    {
+        var run = Runs.New(3, "fire", 1, Pack);
+        string id = run.Deck!.Cards[0].SpellId;
+        int copies = InDeck(run, id);
+        var card = Pack.Spell(id);
+
+        var won = Runs.GainCards(run, new[] { card }, Pack, dest);
+        Assert.Equal(copies + 1, Owned(won, id));
+        Assert.Equal(copies + 1 - InDeck(won, id), Runs.FreeCopies(won, id));                 // the copy that is not in the deck is free to sell
+        if (dest == CardDestination.Collection) Assert.Equal((copies, 1), (InDeck(won, id), Runs.FreeCopies(won, id)));
+        Assert.Equal(copies + 2, Owned(Runs.GainCards(won, new[] { card }, Pack, dest), id));  // and the next one again just one more
+        Assert.Equal(copies + 2, Owned(Runs.GainCards(run, new[] { card, card }, Pack, dest), id));
+        Assert.Equal(copies + 1, Owned(Runs.WithDeck(won, won.Deck!), id));                    // saving the deck adds nothing
+        Assert.Equal(copies + 1, Runs.ClearDeck(won, Pack).Collection[id]);
+
+        Assert.Equal((9 + 5, 9 + 5 + 1), (Runs.CardsOwned(run), Runs.CardsOwned(won)));        // the 9 main and 5 treasure cards of the start deck: what the pages of a run say
+
+        // CONTROL: a card the deck does not hold counts from none, and the other start cards are left as they were.
+        var other = Pack.Spells.First(s => s.Level is not null && InDeck(run, s.Id) == 0);
+        Assert.Equal(1, Runs.GainCards(run, new[] { other }, Pack, CardDestination.Collection).Collection[other.Id]);
+        Assert.Equal(new[] { id }, won.Collection.Keys);
+    }
+
     [Fact]
     public void OutBackInAndOutAgain_AndSavingTwice_NeverMakesAnExtraCopy()
     {

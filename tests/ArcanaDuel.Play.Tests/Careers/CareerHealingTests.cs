@@ -141,6 +141,7 @@ public sealed class CareerHealingTests : IDisposable
             for (int spot = 0; spot < 3; spot++)
             {
                 var c = CareerRules.Enter(New(12, seed), "toaster-peak");
+                c = c.With("toaster-peak", c.StateOf("toaster-peak") with { Level = 12 });        // there is no gear for level 1
                 var (plain, wild) = (Path(c, none, spot), Path(c, all, spot));
                 Assert.Equal("fire", plain.Duel.Plan.SideB[0].School);
                     Assert.True(wild.Duel.Plan.SideB[0].School != "fire" || wild.Elite);

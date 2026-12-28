@@ -20,7 +20,7 @@ public sealed class BossScreenTests
     }
 
     private static void Press(FrameworkElement page, string id) =>
-        All<ActionButton>(page).Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        All<FrameworkElement>(page).Single(b => AutomationProperties.GetAutomationId(b) == id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
     private static void Tap(UIElement element) =>
         Sta.Tap(element, MouseButton.Left);
@@ -46,9 +46,9 @@ public sealed class BossScreenTests
         // The list has the 4 against 8 fight; choosing it goes on to the boss page.
         Press(start, "ModesGo");
         Sta.Layout(start, 1280, 720);
-        var entries = All<ActionButton>(start).Where(b => AutomationProperties.GetAutomationId(b).StartsWith("BossListChoose", StringComparison.Ordinal)).ToArray();
+        var entries = All<FrameworkElement>(start).Where(b => AutomationProperties.GetAutomationId(b).StartsWith("BossListChoose", StringComparison.Ordinal)).ToArray();
         Assert.Equal(BossFights.List.Select(f => $"BossListChoose{f.Id}"), entries.Select(b => AutomationProperties.GetAutomationId(b)));
-        Assert.DoesNotContain(All<StartScreen.PickButton>(start), p => AutomationProperties.GetAutomationId(p).StartsWith("BossList", StringComparison.Ordinal));     // no Standard/Challenge here: the boss page has them
+        Assert.DoesNotContain(All<FrameworkElement>(start), p => AutomationProperties.GetAutomationId(p).StartsWith("BossList", StringComparison.Ordinal) && p is not BossList && AutomationProperties.GetAutomationId(p) is not "BossListClose" && !AutomationProperties.GetAutomationId(p).StartsWith("BossListChoose", StringComparison.Ordinal));     // no Standard/Challenge here: the boss page has them
         Press(start, "BossListChoose4v8");
         Assert.True(wanted);
         Assert.False(start.BossListOpen);
@@ -61,20 +61,34 @@ public sealed class BossScreenTests
         {
             var page = new BossPage(Pack, new BossChoices { School = "fire" });
             Sta.Layout(page, w, h);
+            if (ArcanaDuel.Art.NewLook.On)          // each boss with its name, and all eight in the ring
+            {
+                var said = Sta.Words(page).Select(t => t.Replace("\n", " ")).ToArray();
+                foreach (string s in BossFights.Schools)
+                {
+                    Assert.Contains(Pack.Characters.First(c => c.Id == $"boss.{s}").Build.Name, said);
+                    Assert.Contains(said, t => t.StartsWith($"{ArcanaDuel.App.Logic.Palette.SchoolName(s)} boss", StringComparison.Ordinal));
+                }
+                Sta.EverythingHasItsRoom(page, w, h, "the boss page");
+            }
+            else
+            {
             var figures = All<WizardFigure>(page).Where(f => f.Parent is System.Windows.Controls.StackPanel).ToArray();      // the eight tiles, not those of the helpers' ring
             Assert.Equal(BossFights.Schools.Select(s => $"boss.{s}"), figures.Select(f => f.Minion));
             Assert.All(figures, f => Assert.True(f.IsShape));
+            }
             Assert.Equal((BossMode.Standard, "fire"), (page.Mode, page.School));
 
-            Tap(All<StartScreen.PickButton>(page).Single(p => AutomationProperties.GetAutomationId(p) == "BossChallenge"));
-            Tap(All<StartScreen.SchoolTile>(page).First(t => AutomationProperties.GetName(t) == "Ice"));     // the player's row comes first; the helpers' panel has an Ice too
+            Tap(All<FrameworkElement>(page).Single(p => AutomationProperties.GetAutomationId(p) == "BossChallenge"));
+            Sta.Layout(page, w, h);
+            Tap(ArcanaDuel.Art.NewLook.On ? Sta.Part(page, "BossSchoolice")! : All<StartScreen.SchoolTile>(page).First(t => AutomationProperties.GetName(t) == "Ice"));     // the player's row comes first; the helpers' panel has an Ice too
             BossChoices? started = null;
             page.Started += c => started = c;
             Press(page, "BossFight");
             Assert.Equal((BossMode.Challenge, "ice"), (started!.Mode, started.School));
 
             // The Fight button is on the screen without scrolling, at both sizes.
-            var fight = All<ActionButton>(page).Single(b => AutomationProperties.GetAutomationId(b) == "BossFight");
+            var fight = All<FrameworkElement>(page).Single(b => AutomationProperties.GetAutomationId(b) == "BossFight");
             var at = fight.TransformToAncestor(page).Transform(new Point(0, fight.ActualHeight));
             Assert.True(at.Y <= h, $"Fight ends at {at.Y} of {h}");
         }

@@ -25,7 +25,10 @@ the Roguelike, cards and decks, drafts, stats, badges, schools, sandbox options,
      - on the start screen press "Enter the duel" and play a WHOLE duel against the computer
        (click a card, then a glowing wizard; or Pass; the speed buttons at the top are Normal, Fast, Instant).
        At the end screen press "Play again" once, and try "Save replay",
-     - Career: start one, walk around, touch an enemy and play the fight, look into the shops,
+     - Career, this is the biggest change, it is 3D now: walk with W, A, S and D, hold the left or right
+       mouse button to look around, hold both to run. Walk into a house, color a grey road, touch an enemy
+       and play the fight, open the map (N) and the deck page (P). Is it smooth? Does the mouse pointer
+       come back to its place when you let go of the button?
      - Boss fights: pick a boss and play a bit,
      - Roguelike: start a run, play a few rooms, look in the backpack, save and quit, then go on with it,
      - All cards: scroll the whole list (is it smooth?), use the filters, click a card,

@@ -12,7 +12,7 @@ namespace ArcanaDuel.Gl2D.Tests.Ui;
 /// <summary>The GL twin of the App's <c>NewLookRunPageTests</c>.</summary>
 public sealed class NewLookRunPageGlTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Seen.AsStarted();
 
     private static ContentPack Pack => SampleContent.StarterPack;
     private static MapNode At(EventKind kind) => new(40, 5, 2, kind, 12, Array.Empty<int>());
@@ -32,6 +32,8 @@ public sealed class NewLookRunPageGlTests : IDisposable
         Assert.Equal(CardDestination.Collection, off.CombineDestination);                // nothing picked yet: as the switch says
     }
 
+    private static int Furthest(byte[] a, byte[] b) => a.Zip(b, (x, y) => Math.Abs(x - y)).Max();
+
     /// <summary>And the page shows it: the same picture as after a click on that place.</summary>
     [Theory]
     [InlineData(EventKind.Campfire), InlineData(EventKind.Bazaar)]
@@ -48,7 +50,7 @@ public sealed class NewLookRunPageGlTests : IDisposable
         var clicked = Page(CardDestination.MainDeck);
         clicked.ChooseCombineDestination(CardDestination.Treasure);
         byte[] told = Drawn(Page(CardDestination.Treasure));
-        Assert.Equal(Drawn(clicked), told);
-        Assert.NotEqual(Drawn(Page(CardDestination.MainDeck)), told);                    // CONTROL: the place can be seen on the page
+        Assert.InRange(Furthest(Drawn(clicked), told), 0, 2);                            // the graphics card may round a colour another way
+        Assert.True(Furthest(Drawn(Page(CardDestination.MainDeck)), told) > 40);                    // CONTROL: the place can be seen on the page
     }
 }

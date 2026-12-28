@@ -69,6 +69,7 @@ public sealed class PageRoomGlTests
 
     private static void EverythingHasItsRoom(Element page, double w, double h, string what, IReadOnlyDictionary<string, Element>? tiles = null)
     {
+        if (Seen.New) { Seen.EverythingHasItsRoom(page, w, h, what); return; }
         var board = All<StickerBorder>(page).Single(b => b.Width == RunParts.StageWidth && b.Height == RunParts.StageHeight);
         var parts = Parts(board, tiles);
         var inside = Box(board);
@@ -99,7 +100,7 @@ public sealed class PageRoomGlTests
         foreach (string kind in offer.PackChoices!.Select(o => o.Kind).ToArray())
         {
             Mount(page, w, h);
-            page.PackKindButtons[kind].OnKeyDown(new KeyEventArgs(ArcanaDuel.Render.Windowing.Key.Enter));
+            page.PackKindButtons[kind].Tap();
             Assert.Equal(kind, page.ChosenKind);
             foreach (var to in Enum.GetValues<CardDestination>())
             {
@@ -159,6 +160,12 @@ public sealed class PageRoomGlTests
             seen++;
             var page = RogueScreens.CoopFight(view, 0, lobby, cards);
             Mount(page, w, h);
+            if (Seen.New && page.List is null)            // everybody has room on this page
+            {
+                Assert.True(page.Buttons.ContainsKey("EventFight"));
+                Seen.EverythingHasItsRoom(page, w, h, name);
+                continue;
+            }
             var fight = Box(page.Buttons["EventFight"]);
             var seats = Box(page.Scroll);
             Assert.True(Holds(new Rect(0, 0, w, h), fight) && Holds(new Rect(0, 0, w, h), seats), $"{name}: the button {fight} or the list {seats} is outside the window");
@@ -234,18 +241,19 @@ public sealed class PageRoomGlTests
     [Fact]
     public void The_page_of_a_lost_run_shows_no_health_left_and_that_of_a_cleared_floor_what_there_is() => Quiet(() =>
     {
-        string[] Words(Element page) { Mount(page, 1280, 720); return All<TextBlock>(page).SelectMany(t => t.Text.Split('\n')).ToArray(); }
+        string[] Words(Element page) { Mount(page, 1280, 720); return Seen.Words(page).SelectMany(t => t.Split('\n')).ToArray(); }
         RogueRun run = Runs.New(7, "fire", 1);
         int max = RunGear.MaxHealth(run);
-        Assert.Contains($"Health 0 of {max}", Words(new RunOverPage(run, cleared: false, floorsCleared: 0)));
-        Assert.Contains($"Health {run.Health} of {max}", Words(new RunOverPage(run, cleared: true, floorsCleared: 1)));
+        string Health(int now, int most) => Seen.New ? $"{now:N0} of {most:N0}" : $"Health {now} of {most}";       // the new page has it beside the red bar
+        Assert.Contains(Health(0, max), Words(new RunOverPage(run, cleared: false, floorsCleared: 0)));
+        Assert.Contains(Health(run.Health, max), Words(new RunOverPage(run, cleared: true, floorsCleared: 1)));
 
         var view = RogueShots.CoopView() with { Phase = RoguePhase.Over };
-        string mine = $"Health {view.Me.Health} of {RunGear.MaxHealth(view.Me)}", gone = $"Health 0 of {RunGear.MaxHealth(view.Me)}";
+        string end = Seen.New ? " health" : "", mine = Health(view.Me.Health, RunGear.MaxHealth(view.Me)) + end, gone = Health(0, RunGear.MaxHealth(view.Me)) + end;
         var fell = Words(RogueScreens.CoopOver(view with { Fell = true }, 0, () => { }));
         Assert.Contains(gone, fell);
         Assert.DoesNotContain(mine, fell);
-        Assert.All(view.Party, m => Assert.DoesNotContain(fell, t => t.StartsWith($"Health {m.MaxHealth} of", StringComparison.Ordinal)));
+        Assert.All(view.Party, m => Assert.DoesNotContain(fell, t => t.StartsWith(Seen.New ? $"{m.MaxHealth:N0} of" : $"Health {m.MaxHealth} of", StringComparison.Ordinal)));
         Assert.DoesNotContain(fell, t => t.Contains("back after the next win", StringComparison.Ordinal));
         Assert.Contains(mine, Words(RogueScreens.CoopOver(view with { Cleared = true }, 0, () => { })));
     });
@@ -269,8 +277,18 @@ public sealed class PageRoomGlTests
         {
             Assert.True(editor.Browser.IsStarred(spell));
             var star = Box(All<Element>(tile).Single(e => e.GetType().Name == "StarGlyph"));
-            var name = Box(All<OutlineText>(tile).Single(t => t.Text == spell.Name));
-            Assert.False(Meet(star, name), $"the star {star} is on the name {name} of {spell.Name}");
+            var names = new List<Rect>();
+            if (Seen.New)                 // the lines of the name as the new card draws them
+            {
+                star = new(star.X + star.Width * .18, star.Y, star.Width * .82, star.Height);      // as low as a name only its leg reaches, and that begins there
+                var card = Box(All<CardControl>(tile).Single());
+                double k = card.Width / CardControl.CardWidth;
+                var board = new LookBoard(null!);
+                foreach (var (text, y, size) in ArcanaDuel.Art.Look.CardLook.NameLines(board, spell.Name))
+                    names.Add(new Rect(card.X + (CardControl.CardWidth - board.Wide(text, size)) / 2 * k, card.Y + y * k, board.Wide(text, size) * k, size * k));
+            }
+            else names.Add(Box(All<OutlineText>(tile).Single(t => t.Text == spell.Name)));
+            Assert.All(names, name => Assert.False(Meet(star, name), $"the star {star} is on the name {name} of {spell.Name}"));
             seen++;
         }
         Assert.True(seen >= 12);
@@ -285,6 +303,18 @@ public sealed class PageRoomGlTests
         foreach (var (spell, _) in editor.Listed)
             if (editor.SpellsButtonOf(spell.Id) is { } button)
             {
+                if (Seen.New)
+                {
+                    // The name is cut before the board: what is drawn of it ends there, on the same line.
+                    var line = Seen.The(editor, "Listed" + spell.Id);
+                    Assert.True(Box(button).Left > Box(line).Left + 60 && Holds(Box(line), Box(button)), $"{spell.Name}: the board {Box(button)} is not at the end of its line {Box(line)}");
+                    string shown = Seen.Words(line).Single(t => t.StartsWith(spell.Name[..3], StringComparison.Ordinal));
+                    double k = Box(line).Width / line.Width, from = Box(line).Left + 84 * k;
+                    double wide = Math.Min(line.Width - 88 - 216, Fonts.Atlas(true, 22).Measure(shown, kern: true).Width);        // longer names are drawn smaller
+                    Assert.True(from + wide * k <= Box(button).Left + 1, $"'{shown}' runs into the board of {spell.Name}");
+                    seen++;
+                    continue;
+                }
                 var name = ((DockPanel)button.Parent!).Children.OfType<DeckPage.Trimmed>().Single();
                 Assert.True(Box(name).Right + 4 <= Box(button).Left, $"'{name.Shown}' ends at {Box(name).Right:0.#}, the button begins at {Box(button).Left:0.#}");
                 seen++;

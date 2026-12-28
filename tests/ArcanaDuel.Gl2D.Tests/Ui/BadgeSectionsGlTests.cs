@@ -35,13 +35,27 @@ public sealed class BadgeSectionsGlTests
             foreach (var d in Walk(c)) yield return d;
     }
 
-    private static List<string> Texts(Element page) => Walk(page).OfType<TextBlock>().Select(t => t.Text).ToList();
+    private static List<string> Texts(Element page) => Seen.Words(page).ToList();
+
+    private static string? Ink(Element page, string name) => Seen.Ink(page, name);
+    private static void Locked(Element page, string name, bool locked)
+    {
+        if (Seen.New) Assert.Equal(locked ? "#6a5a6a" : ArcanaDuel.App.Logic.Pages.Paper.Ink, Ink(page, name));
+        else Assert.Equal(locked ? Grey : Gold, NameColour(page, name));
+    }
+    /// <summary>How many badges the player has, as the page tells it.</summary>
+    private static void SaysHave(int n, List<string> texts)
+    {
+        Assert.Contains(Seen.New ? $"{n} of {Badges.All.Count} badges" : $"You have {n} of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
+        Assert.Contains(texts, t => t.EndsWith("The one you wear shows under your name in every duel, for everybody.", StringComparison.Ordinal));
+    }
 
     private static Color NameColour(Element page, string name) => ((SolidColorBrush)Walk(page).OfType<TextBlock>().First(t => t.Text == name).Foreground).Color;
 
     private static void Click(UiHost host, Element e)
     {
-        var p = new Point(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        if (Seen.New) { Show(host); Seen.Reach(e); Show(host); }              // the badges stand in a list that scrolls
+        var p = Seen.Middle(e);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)p.X, (int)p.Y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)p.X, (int)p.Y, Button: MouseButton.Left));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: MouseButton.Left));
@@ -68,13 +82,13 @@ public sealed class BadgeSectionsGlTests
         foreach (var badge in Rogue.Concat(Gear)) Assert.Contains(badge.Name, texts);          // every tile is there, earned or not
 
         Assert.Equal(new[] { "Wear.gear.fire.50", "Wear.rogue.arc.1", "Wear.rogue.arc.2" }, MyBoards(page));
-        Assert.Equal(Gold, NameColour(page, Badges.Find("rogue.arc.2")!.Name));
-        Assert.Equal(Gold, NameColour(page, Badges.Find("gear.fire.50")!.Name));
-        Assert.Equal(Grey, NameColour(page, Badges.Find("rogue.arc.3")!.Name));
-        Assert.Equal(Grey, NameColour(page, Badges.Find("rogue.run")!.Name));
-        Assert.Equal(Grey, NameColour(page, Badges.Find("gear.ice.50")!.Name));           // another school's set
-        Assert.Equal(Grey, NameColour(page, Badges.Find("gear.fire.100")!.Name));         // a level that has no gear yet
-        Assert.Contains($"You have 3 of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
+        Locked(page, Badges.Find("rogue.arc.2")!.Name, false);
+        Locked(page, Badges.Find("gear.fire.50")!.Name, false);
+        Locked(page, Badges.Find("rogue.arc.3")!.Name, true);
+        Locked(page, Badges.Find("rogue.run")!.Name, true);
+        Locked(page, Badges.Find("gear.ice.50")!.Name, true);           // another school's set
+        Locked(page, Badges.Find("gear.fire.100")!.Name, true);         // a level that has no gear yet
+        SaysHave(3, texts);
     }
 
     [Fact]
@@ -88,10 +102,10 @@ public sealed class BadgeSectionsGlTests
         foreach (var badge in Rogue.Concat(Gear))
         {
             Assert.Contains(badge.Name, texts);
-            Assert.Equal(Grey, NameColour(page, badge.Name));
+            Locked(page, badge.Name, true);
         }
         Assert.Empty(MyBoards(page));
-        Assert.Contains($"You have 0 of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
+        SaysHave(0, texts);
     }
 
     [Fact]
@@ -104,7 +118,7 @@ public sealed class BadgeSectionsGlTests
         Show(host);
         Assert.Equal("rogue.arc.1", page.Player.Badge);
         Assert.Equal("You wear: Cellar Crawler", page.Wearing);
-        Assert.Equal("Wearing", page.Picks["Wear.rogue.arc.1"].Text);
+        Assert.Equal(Seen.New ? "Worn" : "Wearing", Seen.Said(page.Picks["Wear.rogue.arc.1"]));
         Click(host, page.Picks["Wear.gear.fire.50"]);                         // another badge takes its place
         Show(host);
         Assert.Equal("gear.fire.50", page.Player.Badge);
@@ -122,6 +136,8 @@ public sealed class BadgeSectionsGlTests
     {
         var page = new BadgesPage(Fresh() with { RogueFloorsCleared = 5 }, Dressed);
         var host = Host(page);
+        void Edges(BadgesPage of, UiHost on) { if (Seen.New) { Click(on, of.Boards["BadgesEdges"]); Show(on); } }        // they have a leaf of their own
+        Edges(page, host);
         foreach (var school in Palette.SchoolOrder) Assert.Contains($"Trim.{school}.look.run", page.Picks.Keys);
         Click(host, page.Picks["Trim.fire.look.run"]);
         Show(host);
@@ -131,10 +147,12 @@ public sealed class BadgeSectionsGlTests
 
         // CONTROL: four floors cleared is four arcs and no run badge, so no trim.
         var four = new BadgesPage(Fresh() with { RogueFloorsCleared = 4 }, Dressed);
-        Host(four);
-        Assert.DoesNotContain(four.Picks.Keys, k => k.EndsWith(".look.run", StringComparison.Ordinal));
+        var fourHost = Host(four);
         Assert.Contains("Wear.rogue.arc.4", four.Picks.Keys);
         Assert.DoesNotContain("Wear.rogue.run", four.Picks.Keys);
+        Edges(four, fourHost);
+        Assert.Contains("Trim.fire.plain", four.Picks.Keys);
+        Assert.DoesNotContain(four.Picks.Keys, k => k.EndsWith(".look.run", StringComparison.Ordinal));
     }
 
     // ---- the name plate (2b.2): no change to it, a roguelike badge and the Delver's edge show ----

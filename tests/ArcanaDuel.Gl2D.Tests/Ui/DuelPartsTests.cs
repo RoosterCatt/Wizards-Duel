@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
@@ -339,6 +340,7 @@ public class DuelPartsTests
     [Fact]
     public void LogPanel_colours_and_weights_follow_the_role()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var (panel, host) = Log(w: 360, h: 120);
         panel.Append(new[]
         {
@@ -399,16 +401,17 @@ public class DuelPartsTests
     [Fact]
     public void LogPanel_a_scrollbar_shows_only_when_the_lines_do_not_fit()
     {
+        string thumb = NewLook.On ? PageLook.Grip : "#9c8248";
         var (panel, host) = Log(w: 300, h: 160);
         panel.Append(Enumerable.Range(1, 40).Select(i => LogLine.Plain($"Round line {i}")).ToArray());
         var img = Render(host, 340, 200);
-        Assert.True(Near(img, 340, 200, "#9c8248", 8) > 40, "the thumb of the scrollbar is drawn");
+        Assert.True(Near(img, 340, 200, thumb, 8) > 40, "the thumb of the scrollbar is drawn");
         var (short1, host1) = Log(w: 300, h: 160);
         short1.Append(new[] { LogLine.Plain("Only line") });
         var img1 = Render(host1, 340, 200);
-        Assert.Equal(0, Near(img1, 340, 200, "#9c8248", 8));
+        Assert.Equal(0, Near(img1, 340, 200, thumb, 8));
         // The header "Duel log" is gold.
-        Assert.True(Near(img1, 340, 200, "#f2cf63", 24, 0, 0, 340, 40) > 20);
+        if (!NewLook.On) Assert.True(Near(img1, 340, 200, "#f2cf63", 24, 0, 0, 340, 40) > 20);
     }
 
     [Fact]
@@ -448,16 +451,17 @@ public class DuelPartsTests
     [Fact]
     public void LogPanel_a_spell_name_has_its_own_ground()
     {
+        string yellow = NewLook.On ? PageLook.SpellGround : "#3d3417";
         var spell = Spells.First(s => s.SchoolId == "fire");
         var (panel, host) = Log(w: 300, h: 80);
         panel.Append(new[] { new LogLine(new[] { new LogPart("Aric casts ", LogRole.Plain), new LogPart(spell.Name, LogRole.Spell) { Card = spell } }) });
         var img = Render(host, 340, 120);
-        int ground = Near(img, 340, 120, "#3d3417", 6);
+        int ground = Near(img, 340, 120, yellow, 6);
         output.WriteLine($"spell ground {ground} px");
         Assert.True(ground > 200);
         var (p2, h2) = Log(w: 300, h: 80);
         p2.Append(new[] { new LogLine(new[] { new LogPart("Aric casts ", LogRole.Plain), new LogPart(spell.Name, LogRole.Plain) }) });
-        Assert.Equal(0, Near(Render(h2, 340, 120), 340, 120, "#3d3417", 6));
+        Assert.Equal(0, Near(Render(h2, 340, 120), 340, 120, yellow, 6));
     }
 
     [Fact]
@@ -508,7 +512,8 @@ public class DuelPartsTests
     {
         var (screen, _) = End(Over(winner, fled: fled));
         Assert.Equal(headline, screen.Headline);
-        Assert.Contains(Walk(screen).OfType<TextBlock>(), t => t.Text == headline && t.FontSize == 40);
+        Assert.Contains(headline, Seen.Words(screen));
+        if (!NewLook.On) Assert.Contains(Walk(screen).OfType<TextBlock>(), t => t.Text == headline && t.FontSize == 40);
     }
 
     [Fact]
@@ -529,9 +534,9 @@ public class DuelPartsTests
         Assert.Equal(new[] { "after 1 round" }, End(Over(0, rounds: 1)).Screen.Lines);
         Assert.Equal(new[] { "after 5 rounds", "A gold star for you." }, End(Over(0), note: "A gold star for you.").Screen.Lines);
         var (screen, _) = End(Over(0), note: "A gold star for you.");
-        Assert.Contains(Walk(screen).OfType<TextBlock>(), t => t.Text == "A gold star for you." && t.FontSize == 18);
+        Assert.Contains("A gold star for you.", Seen.Words(screen));
         // Control: without a note there is no such line.
-        Assert.DoesNotContain(Walk(End(Over(0)).Screen).OfType<TextBlock>(), t => t.Text.Contains("gold star", StringComparison.Ordinal));
+        Assert.DoesNotContain(Seen.Words(End(Over(0)).Screen), t => t.Contains("gold star", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -571,6 +576,7 @@ public class DuelPartsTests
     [Fact]
     public void EndScreen_lays_out_banner_stage_and_a_strip_of_boards_at_the_bottom()
     {
+        using var look = Seen.OldLook();          // the parts of the old page; its twin for the new one is below
         var (screen, host) = End(Over(0));
         var plate = Walk(screen).OfType<StickerBorder>().First();
         Assert.InRange(plate.RenderBounds.X + plate.RenderBounds.Width / 2, 640 - 2, 640 + 2);
@@ -594,7 +600,7 @@ public class DuelPartsTests
     {
         var (screen, _) = End(Over(0, team: true));
         Assert.Equal(new[] { ("Your side", 2), ("Other side", 2) }, screen.Sides);
-        var texts = Walk(screen).OfType<TextBlock>().Select(t => t.Text).ToArray();
+        var texts = Seen.Words(screen).ToArray();
         Assert.Contains("Aric Emberkin", texts);
         Assert.Contains("Fenn Grimmel", texts);
         Assert.Equal(2, texts.Count(t => t == "Still standing"));
@@ -612,6 +618,7 @@ public class DuelPartsTests
     [Fact]
     public void EndScreen_draws_the_banner_in_its_colour_and_the_scene_slot_shows_behind_the_columns()
     {
+        using var look = Seen.OldLook();          // the new look has no banner: big letters in the air
         var win = Render(End(Over(0)).Host, 1280, 720);
         var lose = Render(End(Over(1)).Host, 1280, 720);
         int green = Near(win, 1280, 720, "#2f7a39", 8, 400, 0, 880, 140), red = Near(lose, 1280, 720, "#8f2415", 8, 400, 0, 880, 140);
@@ -795,11 +802,15 @@ public class DuelPartsTests
         Assert.Equal(new[] { spells[1].Id }, picked);
         Assert.Equal(new[] { spells[2].Id }, right);
         Assert.True(choice.IsOpen);
-        // Beside the cards but on the panel: still open (the panel takes it). The words line is on the panel.
-        var panel = Walk(choice).OfType<Border>().First(b => b.GetType().Name == "Sink");
-        Click(host, new Point(panel.RenderBounds.X + 6, panel.RenderBounds.Y + 6));
-        Assert.True(choice.IsOpen);
-        Assert.Single(picked);
+        // Beside the cards but on the panel: still open (the panel takes it). The words line is on the panel. The new look has none, and says that a click beside the cards goes back.
+        if (NewLook.On) Assert.Contains("Click beside the cards to go back.", Seen.Words(choice));
+        else
+        {
+            var panel = Walk(choice).OfType<Border>().First(b => b.GetType().Name == "Sink");
+            Click(host, new Point(panel.RenderBounds.X + 6, panel.RenderBounds.Y + 6));
+            Assert.True(choice.IsOpen);
+            Assert.Single(picked);
+        }
         // Beside the panel: closes, picks nothing.
         Click(host, new Point(8, 8));
         Assert.False(choice.IsOpen);
@@ -852,6 +863,7 @@ public class DuelPartsTests
     [Fact]
     public void VersionChoice_dims_what_is_behind_and_draws_the_felt_panel()
     {
+        using var look = Seen.OldLook();          // the new look has no panel: the cards stand in the air
         var (choice, host) = Versions(800, 600);
         choice.Open(ThreeSpells, "Fire Cat", "words", 50);
         var img = Render(host, 800, 600);
@@ -888,7 +900,7 @@ public class DuelPartsTests
         Assert.NotNull(panel);
         var host = new UiHost { Root = new Canvas { Children = { panel } } };
         host.Layout(1400, 900);
-        var texts = Walk(panel).OfType<TextBlock>().Select(t => t.Text).ToArray();
+        var texts = Seen.Words(panel).ToArray();
         foreach (var kind in kinds)
         {
             Assert.Contains(MinionText.Who(kind), texts);
@@ -906,9 +918,11 @@ public class DuelPartsTests
         var canvas = new Canvas { Children = { big } };
         new UiHost { Root = canvas }.Layout(1400, 900);
         Assert.True(big.RenderBounds.Width > panel.RenderBounds.Width || big.RenderBounds.Height > panel.RenderBounds.Height);
-        // The panel is drawn (felt with a rim, cards on it).
+        // The panel is drawn (felt with a rim, or paper), not only the cards on it.
         var img = Render(host, 1400, 900);
-        Assert.True(Near(img, 1400, 900, "#3a6e6f", 12) > 200);
+        var corner = panel.RenderBounds;
+        if (!NewLook.On) Assert.True(Near(img, 1400, 900, "#3a6e6f", 12) > 200);
+        else Assert.NotEqual(Px(img, 1400, 1398, 898), Px(img, 1400, (int)(corner.X + corner.Width / 2), (int)corner.Y + 9));
     }
 
     [Fact]
@@ -977,7 +991,10 @@ public class DuelPartsTests
             // No room on the left of a box at x=20: it stands on the right of it, and not off the top.
             Assert.Equal(120, tip.Content!.RenderBounds.X);
             Assert.True(tip.Content.RenderBounds.Y >= 0);
-            Assert.True(Near(img, 800, 600, "#aa2222", 4, 120, 0, 330, 140) > 20000);
+            target.ToolTip = null;
+            host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, 700, 500));
+            var bare = Render(host, 800, 600);
+            Assert.True(Enumerable.Range(0, 140 * 210).Count(i => Px(img, 800, 120 + i % 210, i / 210) != Px(bare, 800, 120 + i % 210, i / 210)) > 20000);       // drawn, in either look
         }
         finally { HoverTip.TestClock = null; }
     }

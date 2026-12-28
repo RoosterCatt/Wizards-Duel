@@ -61,7 +61,7 @@ public sealed class RunSaveCopyScreenTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
-        var b = Sta.Descendants(page).OfType<ButtonBase>().Single(x => AutomationProperties.GetAutomationId(x) == id);
+        var b = Sta.Descendants(page).OfType<FrameworkElement>().Single(x => AutomationProperties.GetAutomationId(x) == id);
         Assert.True(b.IsEnabled, $"{id}: {b.ToolTip}");
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -107,7 +107,7 @@ public sealed class RunSaveCopyScreenTests : IDisposable
     {
         var popup = new BackpackPopup(Runs.New(5, "fire", 1, Pack), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack);
         Sta.Layout(popup, 1280, 720);
-        Assert.Contains("Keep a copy of the run save at every reward pick", string.Join("|", Sta.Descendants(popup).OfType<TextBlock>().Select(t => t.Text)));
+        Assert.Contains(ArcanaDuel.Art.NewLook.On ? "Keep a copy of every save" : "Keep a copy of the run save at every reward pick", string.Join("|", Sta.Words(popup)));
         Assert.False(popup.KeepRunSaveCopies);                                                              // OFF by default
         Assert.True(popup.AddWonToDeck);                                                                    // CONTROL: the switch beside it did not move
         var chosen = new List<bool>();

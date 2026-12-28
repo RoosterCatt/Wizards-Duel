@@ -47,6 +47,7 @@ internal static class Program
             if (Flag(args, "--autoplay") is { } autoIndex)
                 return Autoplay(autoIndex + 1 < args.Length ? args[autoIndex + 1] : null);
 
+            Ahead.OfOtherPrograms();
             Sound.Sounds.TurnOn();
             ArcanaDuel.Play.Net.NetLog.Shared.TurnOn(AppPaths.ConnectionLog, $"Wizard's Duel {AppVersions.Of(typeof(Program).Assembly)}, Windows");
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };

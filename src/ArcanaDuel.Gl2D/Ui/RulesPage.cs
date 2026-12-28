@@ -70,10 +70,10 @@ public sealed class RulesPage : ScreenPage
         head.Children.Add(PageParts.Heading("Sandbox Options", 28));        // gold with a shadow: WPF PageParts.Text turns a bold paper-coloured 26 or more into the title
         if (readOnly)
         {
-            HostSays = PageParts.Text("The host sets these. You can look, not change.", 17, "#ffe7a6");
-            HostSays.VerticalAlignment = VerticalAlignment.Center;
-            HostSays.Margin = new Thickness(22, 4, 0, 0);
-            head.Children.Add(HostSays);
+            hostSays = PageParts.Text("The host sets these. You can look, not change.", 17, "#ffe7a6");
+            hostSays.VerticalAlignment = VerticalAlignment.Center;
+            hostSays.Margin = new Thickness(22, 4, 0, 0);
+            head.Children.Add(hostSays);
         }
         Body.Children.Add(head);
 
@@ -133,7 +133,8 @@ public sealed class RulesPage : ScreenPage
     internal IReadOnlyDictionary<string, ActionButton> Boards => paper!.Buttons;
 
     /// <summary>The line "The host sets these..." of a read-only page; null when the page can be changed.</summary>
-    internal TextBlock? HostSays { get; }
+    internal string? HostSays => paper is not null ? paper.Said.FirstOrDefault(s => s.StartsWith("The host sets these", StringComparison.Ordinal)) : hostSays?.Text;
+    private readonly TextBlock? hostSays;
 
     /// <summary>A guest's look at the host's rules: nothing on it changes anything.</summary>
     internal bool IsReadOnly => readOnly;
@@ -147,8 +148,8 @@ public sealed class RulesPage : ScreenPage
     internal bool ShowingStats => paper is null ? statsTab.On : stats;
 
     /// <summary>The two tabs of the bag.</summary>
-    internal BackpackTab RulesTab => rulesTab;
-    internal BackpackTab StatsTab => statsTab;
+    internal Element RulesTab => paper?.Buttons["RulesTab"] ?? (Element)rulesTab;
+    internal Element StatsTab => paper?.Buttons["StatsTab"] ?? (Element)statsTab;
 
     /// <summary>The bag, and the scale it is shown at (1 unless the window is too small for it).</summary>
     internal StickerBorder Bag => bag;
@@ -158,26 +159,26 @@ public sealed class RulesPage : ScreenPage
     internal StatSlider SliderFor(string id) => sliders.Single(s => s.Stat.Id == id);
 
     /// <summary>The choice of seconds in a row (PvE or PvP).</summary>
-    internal PickButton SecondsPick(bool pve, int seconds) => picks.Single(p => p.Pve == pve && p.Seconds == seconds).Pick;
+    internal Element SecondsPick(bool pve, int seconds) => paper?.Buttons[$"{(pve ? "PvE" : "PvP")}Seconds{seconds}"] ?? (Element)picks.Single(p => p.Pve == pve && p.Seconds == seconds).Pick;
 
     /// <summary>The On or Off board of Fast PvP.</summary>
-    internal PickButton FastPick(bool on) => fast.Single(f => f.On == on).Pick;
+    internal Element FastPick(bool on) => paper?.Buttons["FastPvP" + (on ? "On" : "Off")] ?? (Element)fast.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the battle report (0.8.4.1, item 10a).</summary>
-    internal PickButton ReportPick(bool on) => report.Single(f => f.On == on).Pick;
+    internal Element ReportPick(bool on) => paper?.Buttons["BattleReport" + (on ? "On" : "Off")] ?? (Element)report.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the pet places (0.8.4.1, item 8a).</summary>
-    internal PickButton PetPick(bool on) => pets.Single(f => f.On == on).Pick;
+    internal Element PetPick(bool on) => paper?.Buttons["PetPlaces" + (on ? "On" : "Off")] ?? (Element)pets.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of "Gear" and of "Gear for computer wizards" (task 6.4).</summary>
-    internal PickButton GearPick(bool on) => gear.Single(f => f.On == on).Pick;
-    internal PickButton ComputerGearPick(bool on) => computerGear.Single(f => f.On == on).Pick;
+    internal Element GearPick(bool on) => paper?.Buttons["Gear" + (on ? "On" : "Off")] ?? (Element)gear.Single(f => f.On == on).Pick;
+    internal Element ComputerGearPick(bool on) => paper?.Buttons["ComputerGear" + (on ? "On" : "Off")] ?? (Element)computerGear.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the mana of the Roguelike (user 2026-12-22).</summary>
-    internal PickButton ManaPick(bool on) => mana.Single(f => f.On == on).Pick;
+    internal Element ManaPick(bool on) => paper?.Buttons["RunMana" + (on ? "On" : "Off")] ?? (Element)mana.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the boss cheats (task 5.5).</summary>
-    internal PickButton CheatsPick(bool on) => cheats.Single(f => f.On == on).Pick;
+    internal Element CheatsPick(bool on) => paper?.Buttons["BossCheats" + (on ? "On" : "Off")] ?? (Element)cheats.Single(f => f.On == on).Pick;
 
     protected override void Leave() => Closed?.Invoke();
 
@@ -348,8 +349,8 @@ public sealed class RulesPage : ScreenPage
             gear, "People wear their gearsets.", "Nobody wears gear.", (r, on) => r with { Gear = on });
         AddSwitch(cells[5], "Gear for computer wizards", "Computer wizards wear gear too: a drawn set for the level of the duel, never of a higher level than the best piece you have found. The bosses keep what they have.",
             computerGear, "Computer wizards wear gear too.", "Computer wizards wear no gear.", (r, on) => r with { ComputerGear = on });
-        AddSwitch(cells[6], "Mana in the Roguelike", "You start with full mana in the Roguelike and every spell takes some of it. With this off spells cost no mana there. A run keeps what it started with.",
-            mana, "Spells cost mana in the Roguelike.", "Spells cost no mana in the Roguelike.", (r, on) => r with { RunMana = on });
+        AddSwitch(cells[6], "Mana in the Roguelike", "You start with full mana in the Roguelike and every spell takes some of it. With this off spells cost no mana there, but that run earns no badge. A run keeps what it started with.",
+            mana, "Spells cost mana in the Roguelike.", "Spells cost no mana in the Roguelike, and no badge for that run.", (r, on) => r with { RunMana = on });
         return body;
     }
 

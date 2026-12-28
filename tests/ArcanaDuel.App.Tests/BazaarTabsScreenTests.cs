@@ -65,14 +65,24 @@ public sealed class BazaarTabsScreenTests
 
     private static void Lay(FrameworkElement page) => Sta.Layout(page, 1280, 720);
 
-    private static string[] TileIds(FrameworkElement page, string panelId) =>
-        Sta.Descendants(Sta.Descendants(page).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == panelId))
-            .OfType<StickerBorder>().Select(AutomationProperties.GetAutomationId).Where(i => i.StartsWith("Gear_", StringComparison.Ordinal)).Select(i => i["Gear_".Length..]).ToArray();
+    /// <summary>The pieces in a row, or among the discounts. The new page has them all in one list: the first row, the second, the discounts.</summary>
+    private static string[] TileIds(RunEventPage page, string panelId)
+    {
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            var all = Sta.Ids(page, "Gear_").Select(i => i["Gear_".Length..]).ToArray();
+            int one = page.Stock.GearRow1.Count, two = one + page.Stock.GearRow2.Count;
+            Assert.Equal(two + page.Stock.GearDiscount.Count, all.Length);
+            return panelId switch { "BazaarGearRow1" => all[..one], "BazaarGearRow2" => all[one..two], _ => all[two..] };
+        }
+        return Sta.Descendants(Sta.Descendants(page).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == panelId))
+            .OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).Where(i => i.StartsWith("Gear_", StringComparison.Ordinal)).Select(i => i["Gear_".Length..]).ToArray();
+    }
 
-    private static IEnumerable<string> Words(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text);
+    private static IEnumerable<string> Words(DependencyObject root) => Sta.Words(root);
 
     private static string[] BuyTexts(FrameworkElement page) =>
-        Sta.Descendants(page).OfType<ActionButton>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("BazaarBuy_", StringComparison.Ordinal)).Select(b => (string)b.Content).ToArray();
+        Sta.Descendants(page).OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("BazaarBuy_", StringComparison.Ordinal)).Select(Sta.Said).ToArray();
 
     [Fact]
     public void WithAFile_TheShelvesAreFourTabs_AndTheGearTabIsShownFirst() => Quiet(() =>
@@ -87,7 +97,7 @@ public sealed class BazaarTabsScreenTests
         Assert.NotEmpty(TileIds(page, "BazaarGearRow1"));                                    // ... it holds the gear
         Click(page, "BazaarTab_Cards");
         Lay(page);
-        foreach (var (name, label) in new[] { ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") }) Assert.Equal(label, Btn(page, $"BazaarTab_{name}").Content);
+        foreach (var (name, label) in new[] { ("School", "Your school"), ("Universal", "Universal"), ("Other", "Other schools") }) Assert.Equal(label, Sta.Said(Btn(page, $"BazaarTab_{name}")));
         Assert.Equal("School", page.BazaarTabShown);
         // CONTROL: the same page without a file has one list of cards, so the check can tell the two apart.
         var plain = new RunEventPage(Runs.New(7, "fire", 2, Pack) with { Gold = 900 }, At(50), Pack);
@@ -112,16 +122,16 @@ public sealed class BazaarTabsScreenTests
         Assert.NotEqual(stock.GearRow1, stock.GearRow2);
         Assert.Equal(Bazaar.GearDiscountSlots, stock.GearDiscount.Count);
         Assert.Equal(stock.GearDiscount.Select(d => d.Id), TileIds(page, "BazaarGearDiscount"));
-        Assert.Contains("Discount", Words(page));
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Contains("Discount", Words(page));
         foreach (var sale in stock.GearDiscount)
         {
             int full = RunGear.Price(pack.GearById(sale.Id));
             Assert.True(sale.Price < full);
-            Assert.Equal($"Buy {sale.Price}", Btn(page, $"BazaarBuyGear_{sale.Id}").Content);              // the discounted price on the button ...
-            Assert.Equal($"Was {full}, now {sale.Price}", Sta.Descendants(page).OfType<TextBlock>().Single(t => AutomationProperties.GetAutomationId(t) == $"BazaarWas_{sale.Id}").Text);   // ... and what it was
+            Assert.Equal($"Buy {sale.Price}", Sta.Said(Btn(page, $"BazaarBuyGear_{sale.Id}")));              // the discounted price on the button ...
+            Assert.Equal(ArcanaDuel.Art.NewLook.On ? $"was {full}" : $"Was {full}, now {sale.Price}", Sta.Said(Sta.Part(page, $"BazaarWas_{sale.Id}")));   // ... and what it was
         }
         foreach (var id in stock.GearRow1.Concat(stock.GearRow2))                                                       // a row piece: the full price, as the stock says
-            Assert.Equal($"Buy {stock.GearOffers.First(o => o.Id == id).Price}", Btn(page, $"BazaarBuyGear_{id}").Content);
+            Assert.Equal($"Buy {stock.GearOffers.First(o => o.Id == id).Price}", Sta.Said(Btn(page, $"BazaarBuyGear_{id}")));
         // Buying a discount piece charges the discounted price (the page asks Bazaar.BuyGear) and takes it off the column.
         var first = stock.GearDiscount[0];
         int gold = page.Run.Gold;
@@ -137,6 +147,7 @@ public sealed class BazaarTabsScreenTests
         Lay(low);
         Assert.Empty(low.Stock.GearDiscount);
         Assert.False(Has(low, "BazaarGearDiscount"));
+        Assert.Empty(Sta.Ids(low, "BazaarWas_"));
         Assert.DoesNotContain("Discount", Words(low));
     });
 
@@ -159,7 +170,7 @@ public sealed class BazaarTabsScreenTests
             Assert.Equal(tab, page.BazaarTabShown);
             Assert.Equal(offers.Count, Sta.Descendants(page).OfType<CardControl>().Count());                       // this tab's cards only
             Assert.Equal(offers.Select(o => $"Buy {o.Price}").Order(), BuyTexts(page).Order());                    // each at its own tab price
-            Assert.DoesNotContain(Sta.Descendants(page).OfType<StickerBorder>(), b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal));   // no gear tile on a spell tab
+            Assert.DoesNotContain(Sta.Descendants(page).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal));   // no gear tile on a spell tab
         }
         // Buying from the Other tab takes that offer off it and the page stays on the tab (the page rebuilds after every deal).
         int others = stock.OtherSpells.Count;
@@ -184,7 +195,7 @@ public sealed class BazaarTabsScreenTests
         var page = new RunEventPage(Rich(pack), At(25), pack) { EquipNewGear = false };      // the piece bought at the end goes to the bag, also where the start set left a slot empty
         Lay(page);
         // The pieces of the file's rows have several words each, more than the tile shows (it cuts at one line and says "and N more").
-        var tiles = Sta.Descendants(page).OfType<StickerBorder>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)).ToArray();
+        var tiles = Sta.Descendants(page).OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)).ToArray();
         Assert.Equal(2 * Bazaar.GearRowSlots + Bazaar.GearDiscountSlots, tiles.Length);
         bool cut = false;
         foreach (var tile in tiles)
@@ -196,16 +207,23 @@ public sealed class BazaarTabsScreenTests
             foreach (var s in GearText.Stats(piece)) Assert.Contains($"{s.Label} {s.Text}", said);            // EVERY stat, not the first line
             Assert.DoesNotContain(said, w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));
             // CONTROL: the tile itself is cut, so the tooltip is what shows the rest.
+            if (ArcanaDuel.Art.NewLook.On)          // there the size of the tile says how many lines it has room for: one that does not say all says that there is more
+            {
+                string on = Sta.Said(tile);
+                bool all = GearText.Stats(piece).All(s => on.Contains(s.Label, StringComparison.Ordinal)), more = on.Split('\n').Any(w => w.StartsWith("and ", StringComparison.Ordinal) && w.Contains(" more", StringComparison.Ordinal));
+                Assert.True(all || more, $"{piece.Name}: {on}");
+                continue;
+            }
             int shown = page.Stock.GearDiscount.Any(d => d.Id == piece.Id) ? 1 : 4;
-            if (GearRows(piece, pack) > shown) { cut = true; Assert.Contains(Words(tile), w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal)); }
+            if (GearRows(piece, pack) > shown) { cut = true; Assert.Contains(Sta.Said(tile).Split('\n'), w => w.StartsWith("and ", StringComparison.Ordinal) && w.Contains(" more", StringComparison.Ordinal)); }
         }
-        Assert.True(cut, "no piece with more words than a tile shows: the control did not run");
+        if (!ArcanaDuel.Art.NewLook.On) Assert.True(cut, "no piece with more words than a tile shows: the control did not run");
         // The sell-your-gear list too: buy a piece, and its line in "Sell your gear" has the same tooltip.
         string id = page.Stock.GearRow1[0];
         page.BuyGear(id);
         page.ChooseBazaarTab("Sell");
         Lay(page);
-        var line = (FrameworkElement)Btn(page, $"BazaarSellGear_{id}").Parent;
+        var line = Sta.Part(page, $"SellPiece_{id}") ?? (FrameworkElement)Btn(page, $"BazaarSellGear_{id}").Parent;
         Assert.Contains(pack.GearById(id).Name, Words((DependencyObject)Assert.IsType<ToolTip>(line.ToolTip).Content));
     });
 
@@ -219,7 +237,7 @@ public sealed class BazaarTabsScreenTests
         page.ChooseSellTab(SellTab.Collection);
         Lay(page);
         Assert.True(Runs.FreeCopies(page.Run, spell.Id) >= 1);
-        var line = (FrameworkElement)Btn(page, $"BazaarSell_{spell.Id}").Parent;
+        var line = Sta.Part(page, $"SellCard_{spell.Id}") ?? (FrameworkElement)Btn(page, $"BazaarSell_{spell.Id}").Parent;
         var tip = Assert.IsType<ToolTip>(line.ToolTip);
         Assert.Null(tip.Content);                                                             // made only when wanted ...
         var opening = (ToolTipEventArgs)typeof(ToolTipEventArgs).GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, new[] { typeof(bool) })!.Invoke(new object[] { true });

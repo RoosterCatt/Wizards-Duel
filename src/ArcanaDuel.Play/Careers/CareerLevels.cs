@@ -2,13 +2,14 @@ using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play.Careers;
 
-public enum PartyLevel { Average, Host }
-
 /// <summary>Levels and experience of career mode (docs/new-look-career-plan.md, C1).</summary>
 public static class CareerLevels
 {
     /// <summary>The spots of enemies on an island's paths, the fights of its dungeon, and its boss: fifteen fights.</summary>
     public const int PathSpots = 11, DungeonRooms = 3, Fights = PathSpots + DungeonRooms + 1;
+    /// <summary>The enemies on the street of an arc, two before each of its dungeons (user, 2026-12-27). Nobody has to beat them to go on.</summary>
+    public const int ArcSpots = 6;
+    public static int SpotsOf(PlaceKind kind) => kind switch { PlaceKind.Square => 0, PlaceKind.Arc => ArcSpots, _ => PathSpots };
     public const int BossWorth = 3;
     /// <summary>From so many levels above an enemy it lets the wizard walk past.</summary>
     public const int WalkPastFrom = 20;
@@ -23,14 +24,6 @@ public static class CareerLevels
 
     /// <summary>No enemy of an island is above the boss of the next arc the wizard has to clear.</summary>
     public static int Limit(Career career) => BossLevel(CareerMap.NextArc(career));
-
-    /// <summary>The level of an island at its first visit: the wizard's; with friends the average of all or the host's (first in the list). Never above <paramref name="limit"/>.</summary>
-    public static int IslandLevel(IReadOnlyList<int> party, PartyLevel choice, int limit)
-    {
-        if (party.Count == 0) throw new ArgumentException("Nobody is there.", nameof(party));
-        int level = choice == PartyLevel.Host ? party[0] : (2 * party.Sum() + party.Count) / (2 * party.Count);      // rounded half up
-        return Math.Clamp(level, 1, limit);
-    }
 
     /// <summary>The level of fight <paramref name="fight"/> (0 the first enemy of the path, <see cref="Fights"/> - 1 the boss) on an island that starts at <paramref name="start"/>.</summary>
     public static int EnemyLevel(int start, int stretch, int limit, int fight) =>

@@ -38,7 +38,7 @@ public sealed class GearHoverScreenTests
 
     private static FrameworkElement ById(FrameworkElement page, string id) => Sta.Descendants(page).OfType<FrameworkElement>().First(e => AutomationProperties.GetAutomationId(e) == id);
 
-    private static IEnumerable<string> Words(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text);
+    private static IEnumerable<string> Words(DependencyObject root) => Sta.Words(root);
 
     private static BackpackPopup OpenGear(Run run)
     {
@@ -69,8 +69,8 @@ public sealed class GearHoverScreenTests
         Assert.DoesNotContain(said, w => w.StartsWith("and ", StringComparison.Ordinal) && w.EndsWith(" more", StringComparison.Ordinal));
     }
 
-    private static IEnumerable<StickerBorder> GearTilesOf(FrameworkElement page) =>
-        Sta.Descendants(page).OfType<StickerBorder>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal));
+    private static IEnumerable<FrameworkElement> GearTilesOf(FrameworkElement page) =>
+        Sta.Descendants(page).OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal));
 
     [Fact]
     public void TheBackpack_WornRowsAndBagRows_ShowAPiecesStatsOnHover_AnEmptySlotShowsNone() => Quiet(() =>

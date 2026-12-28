@@ -32,7 +32,7 @@ public sealed class BazaarPlacesScreenTests
         ("Gear", new[] { "BazaarBuyGear_" }), ("Cards", new[] { "BazaarTab_School", "BazaarEditDeck" }), ("Potions", new[] { "BazaarFill" }), ("Sell", new[] { "BazaarSellTab_Gear" }), ("Stash", new[] { "StashPut_10", "StashBack" }),
     };
 
-    private static void EachPlaceHoldsItsOwn(FrameworkElement page, params string[] always)
+    private static void EachPlaceHoldsItsOwn(FrameworkElement page, string reroll, string leave)
     {
         Sta.Layout(page, 1280, 720);
         Assert.Contains(Ids(page), i => i.StartsWith("BazaarBuyGear_", StringComparison.Ordinal));          // the gear comes first
@@ -43,8 +43,10 @@ public sealed class BazaarPlacesScreenTests
             foreach (var place in Places)
                 foreach (string id in place.Holds)
                     Assert.True(here.Any(i => i.StartsWith(id, StringComparison.Ordinal)) == (place.Tab == tab), $"{id} while {tab} is open");
-            foreach (string id in always.Concat(Places.Select(p => $"BazaarTab_{p.Tab}"))) Assert.Contains(id, here);
-            Assert.Equal(new[] { $"BazaarTab_{tab}" }, Places.Select(p => $"BazaarTab_{p.Tab}").Where(i => ((ActionButton)Btn(page, i)).Picked));
+            foreach (string id in Places.Select(p => $"BazaarTab_{p.Tab}").Append(leave)) Assert.Contains(id, here);
+            Assert.Equal(!ArcanaDuel.Art.NewLook.On || tab is "Gear" or "Cards", here.Contains(reroll));        // the new page has it where there are goods to change
+            if (!ArcanaDuel.Art.NewLook.On) Assert.Contains("BazaarNote", here);
+            Assert.Equal(new[] { $"BazaarTab_{tab}" }, Places.Select(p => $"BazaarTab_{p.Tab}").Where(i => Sta.On(Btn(page, i))));
         }
     }
 
@@ -53,12 +55,14 @@ public sealed class BazaarPlacesScreenTests
     {
         var (pack, _, _, _) = BazaarTabsScreenTests.FilePack();
         var page = new RunEventPage(Runs.New(7, "fire", 2, pack) with { Gold = 5000 }, BazaarTabsScreenTests.At(), pack, stash: true);
-        EachPlaceHoldsItsOwn(page, "BazaarReroll", "BazaarLeave", "BazaarNote");
+        EachPlaceHoldsItsOwn(page, "BazaarReroll", "BazaarLeave");
         Click(page, "StashPut_10");
         Assert.Equal((10, 4990), (page.Run.Stashed, page.Run.Gold));
-        Assert.True(((ActionButton)Btn(page, "BazaarTab_Stash")).Picked);
+        Assert.True(Sta.On(Btn(page, "BazaarTab_Stash")));
+        string open = ArcanaDuel.Art.NewLook.On ? "BazaarTab_Cards" : "BazaarTab_Stash";
+        Click(page, open);
         Click(page, "BazaarReroll");
-        Assert.True(((ActionButton)Btn(page, "BazaarTab_Stash")).Picked);
+        Assert.True(Sta.On(Btn(page, open)));
         // CONTROL: a bazaar without a stash has no place for it.
         var none = new RunEventPage(Runs.New(7, "fire", 2, pack), BazaarTabsScreenTests.At(), pack);
         Sta.Layout(none, 1280, 720);
@@ -76,14 +80,15 @@ public sealed class BazaarPlacesScreenTests
         var view = coop with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(me, node, pack) };
         var ui = new CoopNodeState();
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
-        EachPlaceHoldsItsOwn(page, "RerollShelves", "NodeLeave", "BazaarNote");
+        EachPlaceHoldsItsOwn(page, "RerollShelves", "NodeLeave");
         var again = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(again, 1280, 720);
         Assert.Contains("StashPut_10", Ids(again));
         Click(again, "BazaarTab_Cards");
         Click(again, "BazaarTab_Other");
-        Assert.Contains("BazaarShelf_Other", Ids(again));
-        Assert.DoesNotContain("BazaarShelf_School", Ids(again));
+        string Shelf(string name, IReadOnlyList<BazaarOffer> offers) => ArcanaDuel.Art.NewLook.On ? $"Buy_{offers[0].Spell.Id}" : $"BazaarShelf_{name}";
+        Assert.Contains(Shelf("Other", view.Shop!.OtherSpells), Ids(again));
+        Assert.DoesNotContain(Shelf("School", view.Shop!.SchoolSpells), Ids(again));
     });
 
     // ---- Shift ----
@@ -98,7 +103,7 @@ public sealed class BazaarPlacesScreenTests
         finally { RunParts.ShiftDown = null; }
     }
 
-    private static string[] Lines(DependencyObject card) => Sta.Descendants(card).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Lines(DependencyObject card) => Sta.Words(card).ToArray();
 
     [Fact]
     public void Shift_shows_the_worn_piece_beside_the_other_with_better_numbers_green_and_worse_red() => Sta.Run(() => WithShift(shift =>
@@ -127,7 +132,8 @@ public sealed class BazaarPlacesScreenTests
         foreach (var line in against)
         {
             var text = Sta.Descendants(both).OfType<TextBlock>().First(t => t.Text == line.Text);
-            Assert.Equal(line.Way > 0 ? PageParts.Good : line.Way < 0 ? PageParts.Bad : Palette.Paper, "#" + ((SolidColorBrush)text.Foreground).Color.ToString()[3..].ToLowerInvariant());
+            string colour = line.Way > 0 ? PageParts.Good : line.Way < 0 ? PageParts.Bad : Palette.Paper;
+            Assert.Equal(ArcanaDuel.Art.NewLook.On ? ArcanaDuel.App.Logic.PageLook.OnPaper(colour) : colour, "#" + ((SolidColorBrush)text.Foreground).Color.ToString()[3..].ToLowerInvariant());
         }
 
         // CONTROL: the piece they wear has nothing to be compared with: no hint, and Shift changes nothing.
@@ -184,7 +190,8 @@ public sealed class BazaarPlacesScreenTests
         {
             Sta.Layout(page, 1280, 720);
             var piece = pack.GearById(id);
-            var row = Sta.Descendants(page).OfType<FrameworkElement>().First(e => e.ToolTip is ToolTip && (Id(e) == rowId || Sta.Descendants(e).Any(d => Id(d) == rowId)));
+            string placeId = ArcanaDuel.Art.NewLook.On ? (rowId.StartsWith("BazaarSell", StringComparison.Ordinal) ? "SellPiece_" : "Gear_") + id : rowId;            // the new page has the tip on the whole line
+            var row = Sta.Descendants(page).OfType<FrameworkElement>().First(e => e.ToolTip is ToolTip && (Id(e) == rowId || Id(e) == placeId || Sta.Descendants(e).Any(d => Id(d) == rowId)));
             Assert.Equal(RunGear.WornFor(run, pack, piece) is not null, Lines((DependencyObject)((ToolTip)row.ToolTip).Content).Contains(GearText.YouWear));
         }
         var shop = new RunEventPage(run, BazaarTabsScreenTests.At(), pack);

@@ -20,10 +20,13 @@ public static class CareerRules
     /// <summary>Why the place can not be entered, or null.</summary>
     public static string? WhyNotEnter(Career career, string place) => CareerMap.Missing(career, place) is { Count: > 0 } missing ? $"Clear {And(missing.Select(m => m.Name))} first." : null;
 
-    /// <summary>What to ask before an arc is entered below its level, or null.</summary>
+    /// <summary>So many levels below an island nobody is asked: one comes from the island before a little early.</summary>
+    public const int NearEnough = 3;
+
+    /// <summary>What to ask before a place is entered below its level, or null.</summary>
     public static string? Warning(Career career, string place) =>
-        CareerMap.For(place) is { Kind: PlaceKind.Arc } arc && career.Level < CareerLevels.BossLevel(arc.Stretch)
-            ? $"{arc.Name} is made for level {CareerLevels.BossLevel(arc.Stretch)} and you are level {career.Level}. Go in anyway?" : null;
+        CareerMap.For(place) is { Kind: not PlaceKind.Square } at && career.Level < at.Level - (at.Kind == PlaceKind.Arc ? 0 : NearEnough)
+            ? $"{at.Name} is made for level {at.Level} and you are level {career.Level}. Go in anyway?" : null;
 
     /// <summary>What to say to somebody who joins a world that is further along than their own, or null.</summary>
     public static string? JoinWarning(Career mine, Career world, string place)
@@ -33,14 +36,13 @@ public static class CareerRules
         return $"This world is further along than yours. You keep the XP, gold and items you earn, but {name} won't be cleared in your own world. You still have to clear {And(CareerMap.Missing(mine, place).Select(m => m.Name))} there.";
     }
 
-    /// <summary>The world after its owner walked into a place: a new visit, with everybody back on the paths. The first visit sets the island's level by <paramref name="party"/> (the owner first).</summary>
-    public static Career Enter(Career world, string place, IReadOnlyList<int>? party = null, PartyLevel choice = PartyLevel.Average)
+    /// <summary>The world after its owner walked into a place: a new visit, with everybody back on the paths. It has its set level, or the one it was raised to.</summary>
+    public static Career Enter(Career world, string place)
     {
         if (place == CareerMap.Square) return ToSquare(world);
         if (WhyNotEnter(world, place) is { } why) throw new InvalidOperationException(why);
         var state = world.StateOf(place);
-        int level = state.Level > 0 ? state.Level : CareerMap.For(place).Kind == PlaceKind.Arc ? CareerLevels.BossLevel(CareerMap.For(place).Stretch)
-            : CareerLevels.IslandLevel(party ?? new[] { world.Level }, choice, CareerLevels.Limit(world));
+        int level = state.Cleared ? Math.Max(state.Level, CareerMap.For(place).Level) : CareerMap.For(place).Level;
         return (world with { At = place, Trips = world.Trips + 1, Rerolls = 0, X = 0, Z = 0 }).With(place, state with { Level = level, Visit = state.Visit + 1, Beaten = Array.Empty<int>(), Rooms = 0 });
     }
 
@@ -56,9 +58,12 @@ public static class CareerRules
     public static bool IsClear(Career world, int wizardLevel, string place, int spot) =>
         IsBeaten(world, place, spot) || CareerLevels.WalksPast(wizardLevel, CareerDuels.LevelOf(world, place, CareerFightKind.Path, spot));
 
-    /// <summary>True when nobody stands on the way to the dungeon. An arc has no road.</summary>
-    public static bool RoadIsClear(Career world, int wizardLevel, string place) => CareerMap.For(place).Kind == PlaceKind.Arc
-        || Enumerable.Range(0, CareerLevels.PathSpots).All(s => CareerDuels.Branches.Contains(s) || IsClear(world, wizardLevel, place, s));
+    /// <summary>The last enemies of an island's road, where the colours of the dungeon's part begin: only they keep its door (user, 2026-12-27: "you just have to clear like the 3 or 4 enemies ... from the dungeon area and on").</summary>
+    public static readonly IReadOnlyList<int> Guards = new[] { 7, 8, 10 };
+
+    /// <summary>The guards of the dungeon who still stand. The dungeons of an arc have none.</summary>
+    public static IReadOnlyList<int> StillThere(Career world, int wizardLevel, string place) => CareerMap.For(place).Kind == PlaceKind.Arc
+        ? Array.Empty<int>() : Guards.Where(s => !IsClear(world, wizardLevel, place, s)).ToArray();
 
     /// <summary>In <see cref="PlaceState.Beaten"/>: the boss was beaten in this visit.</summary>
     public const int BossSpot = 200;
@@ -97,19 +102,19 @@ public static class CareerRules
     }
 
     /// <summary>Why this fight can not start, or null.</summary>
-    public static string? WhyNotFight(Career world, int wizardLevel, string place, CareerFightKind kind, int number)
+    /// <param name="who">The name of who stands on a spot, so that it can be said who keeps the dungeon.</param>
+    public static string? WhyNotFight(Career world, int wizardLevel, string place, CareerFightKind kind, int number, Func<int, string?>? who = null)
     {
         var state = world.StateOf(place);
         var at = CareerMap.For(place).Kind;
         if (at == PlaceKind.Square) return "Nobody is there.";
-        bool island = at != PlaceKind.Arc;
         switch (kind)
         {
             case CareerFightKind.Path:
-                return !island || number is < 0 or >= CareerLevels.PathSpots ? "Nobody is there." : IsBeaten(world, place, number) ? "They are beaten already." : null;
+                return number < 0 || number >= CareerLevels.SpotsOf(at) ? "Nobody is there." : IsBeaten(world, place, number) ? "They are beaten already." : null;
             case CareerFightKind.Room:
                 if (number != state.Rooms) return number < state.Rooms ? "This room is empty." : "The room before it comes first.";
-                return RoadIsClear(world, wizardLevel, place) ? null : "Somebody still stands on the road.";
+                return StillThere(world, wizardLevel, place) is not { Count: > 0 } there ? null : $"Still in front of the dungeon: {And(there.Select(s => who?.Invoke(s) ?? "somebody"))}.";
             case CareerFightKind.Boss:
                 return state.Rooms < CareerLevels.DungeonRooms ? "Clear the dungeon first." : IsBeaten(world, place, BossSpot) ? "They are beaten already." : null;
             default:

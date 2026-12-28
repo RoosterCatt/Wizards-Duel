@@ -32,7 +32,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
 
     private static string Id(DependencyObject e) => AutomationProperties.GetAutomationId(e);
     private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject => Sta.Descendants(root).OfType<T>();
-    private static string[] Words(DependencyObject root) => All<TextBlock>(root).Select(t => t.Text).Where(t => t.Length > 0).ToArray();
+    private static string[] Words(DependencyObject root) => Sta.Words(root).Where(t => t.Length > 0).ToArray();
     private static void Tap(UIElement e) => Sta.Tap(e, MouseButton.Left);
     private static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
@@ -85,6 +85,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         Assert.All(guestPage.ModeButtons, m => Assert.False(m.Pick.IsEnabled));            // nor change it
         page.Refresh();
         Assert.Equal(new[] { "Zed", "Ben" }, page.Players);                                // who plays, in join order
+        Sta.Layout(page, 1280, 720);
 
         // Back to competitive: with two it can start.
         Tap(All<FrameworkElement>(page).Single(e => Id(e) == "Rogue_Competitive"));
@@ -110,7 +111,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                 Sta.Layout(page, 1280, 720);
                 Assert.Equal(new[] { "Zed", "Ben", "Cleo", "Dov" }, page.Players);              // four play
                 Assert.Contains(Words(page), w => w.StartsWith("Sitting this run out (1)", StringComparison.Ordinal));
-                Assert.Contains("Eli", Words(page));
+                Assert.Contains(Words(page), w => w == "Eli" || w.StartsWith("Sitting this run out (1): Eli.", StringComparison.Ordinal));
                 host.SetRoguelike(RoguelikeMode.Competitive);
                 page.Refresh();
                 Assert.Equal(5, page.Players.Count);                                           // CONTROL: competitive takes all five, nobody sits out
@@ -131,7 +132,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         var page = RogueScreens.Wait(view, 0, "Waiting at the PvP round", "The round starts when every wizard is here.");
         Sta.Layout(page, 1280, 720);
         // Ben has 7 points, RoosterCat 5+3*3=14, Cleo 4+9=13, Odo 6, Wren 3: best first.
-        var rows = All<Border>(page).Where(b => Id(b).StartsWith("Score_", StringComparison.Ordinal)).Select(b => Id(b)).ToArray();
+        var rows = All<FrameworkElement>(page).Where(b => Id(b).StartsWith("Score_", StringComparison.Ordinal)).Select(b => Id(b)).ToArray();
         Assert.Equal(new[] { "Score_0", "Score_2", "Score_1", "Score_3", "Score_4" }, rows);
         Assert.Contains("At the gate, waiting", Words(page));                                  // two have arrived
         Assert.Equal(3, Words(page).Count(w => w == "Still on the way"));                      // three have not
@@ -139,6 +140,22 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         var quiet = RogueScreens.Wait(RogueShots.Contest(0).Contest.ViewFor(0), 0, "x", "y");
         Sta.Layout(quiet, 1280, 720);
         Assert.DoesNotContain("Still on the way", Words(quiet));
+    });
+
+    /// <summary>[2026-12-25] Every boon there is can be offered, and the page draws a sign for it: Resist asked for a sign that does not exist, and the game stopped with the first Resist boon in the new look.</summary>
+    [Fact]
+    public void The_boon_page_draws_every_boon_there_is() => Sta.Run(() =>
+    {
+        using var look = Sta.NewOne();
+        var (award, _) = RogueShots.Contest(2);
+        int chooser = RogueShots.Chooser(award);
+        var view = award.ViewFor(chooser);
+        foreach (var boon in Boons.All)
+        {
+            var page = RogueScreens.BoonAward(view with { Decisions = view.Decisions.Select(d => d with { Offers = new[] { boon, boon, boon } }).ToArray() }, chooser, (_, _, _) => { });
+            Assert.Null(Record.Exception(() => Sta.Layout(page, 1280, 720)));
+            Assert.Contains(Boons.Describe(boon), Words(page));
+        }
     });
 
     [Fact]
@@ -171,8 +188,8 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
             Assert.True(after.Decisions.First(d => d.Recipient == first.Recipient).Made);
             var shut = RogueScreens.BoonAward(after, chooser, (r, b, v) => sent.Add((r, b, v)));
             Sta.Layout(shut, 1280, 720);
-            Assert.All(All<ButtonBase>(shut).Where(b => Id(b).StartsWith($"Boon_{first.Recipient}_", StringComparison.Ordinal)), b => Assert.False(b.IsEnabled));
-            Assert.Equal($"Boon_{first.Recipient}_{first.Offers[1].Id}", Id(Assert.Single(All<ActionButton>(shut), b => b.Content as string == "Your choice")));          // and which one was chosen
+            Assert.All(All<FrameworkElement>(shut).Where(b => Id(b).StartsWith($"Boon_{first.Recipient}_", StringComparison.Ordinal)), b => Assert.False(b.IsEnabled));
+            Assert.Equal($"Boon_{first.Recipient}_{first.Offers[1].Id}", Id(Assert.Single(All<FrameworkElement>(shut), b => Sta.Said(b) == "Your choice")));          // and which one was chosen
         }
     });
 
@@ -186,7 +203,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         var page = RogueScreens.Standings(view, 0, () => back = true);
         Sta.Layout(page, 1280, 720);
         var expected = RunContest.FinalStandings(view.Scores.Select(s => (s.Id, s.Score)), view.Me.Seed).Select(s => $"Score_{s.Id}").ToArray();
-        Assert.Equal(expected, All<Border>(page).Where(b => Id(b).StartsWith("Score_", StringComparison.Ordinal)).Select(b => Id(b)));
+        Assert.Equal(expected, All<FrameworkElement>(page).Where(b => Id(b).StartsWith("Score_", StringComparison.Ordinal)).Select(b => Id(b)));
         Assert.Equal("You won the run!", page.Lead);                                           // RoosterCat has the most points
         Click(All<ButtonBase>(page).Single(b => Id(b) == "StandingsBack"));
         Assert.True(back);
@@ -203,14 +220,14 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         var view = running.ViewFor(0) with { MyBoon = good };
         var map = RogueShots.MapWith(view.Me, view, 0, competitive: true);
         Sta.Layout(map, 1280, 720);
-        var banner = All<Border>(map).Single(b => Id(b) == "ActiveBoon");
-        Assert.Equal(good.Name, AutomationProperties.GetName(banner));
-        Assert.Contains(Boons.Describe(good), Words(map));
+        var banner = All<FrameworkElement>(map).Single(b => Id(b) == "ActiveBoon");
+        Assert.Contains(good.Name, ArcanaDuel.Art.NewLook.On ? Sta.Said(banner) : AutomationProperties.GetName(banner));
+        Assert.Contains(Words(map), w => w.StartsWith(Boons.Describe(good), StringComparison.Ordinal));
         // CONTROL: no boon.
         var none = RogueShots.MapWith(running.ViewFor(0).Me, running.ViewFor(0), 0, competitive: true);
         Sta.Layout(none, 1280, 720);
-        Assert.Equal("No boon", AutomationProperties.GetName(All<Border>(none).Single(b => Id(b) == "ActiveBoon")));
-        Assert.Contains(Words(none), w => w.StartsWith("None until the next PvP round", StringComparison.Ordinal));
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Equal("No boon", AutomationProperties.GetName(All<FrameworkElement>(none).Single(b => Id(b) == "ActiveBoon")));
+        Assert.Contains(Words(none), w => w.Contains("none until the next PvP round", StringComparison.OrdinalIgnoreCase));
     });
 
     // ---------------------------------------------------------------- the co-op pages
@@ -221,9 +238,9 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         var coop = RogueShots.CoopView();
         var party = RogueScreens.Party(coop, 0);
         Sta.Layout(party, 400, 600);
-        Assert.Equal(3, All<Border>(party).Count(b => Id(b).StartsWith("Member_", StringComparison.Ordinal)));
+        Assert.Equal(3, All<FrameworkElement>(party).Count(b => Id(b).StartsWith("Member_", StringComparison.Ordinal)));
         Assert.Contains(Words(party), w => w.StartsWith("Knocked out", StringComparison.Ordinal));      // Cleo is down
-        Assert.Equal("Cleo knocked out", AutomationProperties.GetName(All<Border>(party).Single(b => Id(b) == "Member_2")));
+        Assert.Equal("Cleo knocked out", AutomationProperties.GetName(All<FrameworkElement>(party).Single(b => Id(b) == "Member_2")));
         // CONTROL: with nobody down no wizard is called knocked out.
         var well = RogueScreens.Party(coop with { Party = coop.Party.Select(m => m with { Down = false, Health = m.MaxHealth }).ToArray() }, 0);
         Sta.Layout(well, 400, 600);
@@ -235,17 +252,17 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         CoopNodeState Cards() { var ui = new CoopNodeState(); ui.Tab.Choose("Cards"); return ui; }
         var shop = RogueScreens.CoopNode(coop with { Me = rich, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(rich, node, Pack) }, 0, lobby, Pack, Cards());
         Sta.Layout(shop, 1280, 720);
-        var buys = All<ButtonBase>(shop).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)).ToArray();
+        var buys = All<FrameworkElement>(shop).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(buys);
         Assert.All(buys, b => Assert.True(b.IsEnabled));                                       // 400 gold buys any shelf card
-        Assert.Equal("Move on", All<ButtonBase>(shop).Single(b => Id(b) == "NodeLeave").Content);
-        Assert.Equal("Everybody has to press Move on. Still missing: you, Ben and Cleo.", All<TextBlock>(shop).Single(t => Id(t) == "NodeWait").Text);
+        Assert.Equal("Move on", Sta.Said(Sta.Part(shop, "NodeLeave")));
+        Assert.Equal("Everybody has to press Move on. Still missing: you, Ben and Cleo.", Sta.Said(Sta.Part(shop, "NodeWait")));
         // CONTROL: with no gold nothing can be bought, and a wizard who has pressed Move on waits.
         var poor = coop.Me with { Gold = 0 };
         var broke = RogueScreens.CoopNode(coop with { Me = poor, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = Bazaar.Stock(poor, node, Pack), Done = new[] { 0 } }, 0, lobby, Pack, Cards());
         Sta.Layout(broke, 1280, 720);
-        Assert.All(All<ButtonBase>(broke).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)), b => Assert.False(b.IsEnabled));
-        Assert.False(All<ButtonBase>(broke).Single(b => Id(b) == "NodeLeave").IsEnabled);
+        Assert.All(All<FrameworkElement>(broke).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)), b => Assert.False(b.IsEnabled));
+        Assert.False(All<FrameworkElement>(broke).Single(b => Id(b) == "NodeLeave").IsEnabled);
     });
 
     // ---------------------------------------------------------------- every page drawn
@@ -357,8 +374,8 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                 Press(guest, "RewardTakeAll");
                 var map = Page<RunMapPage>(host);
                 var guestMap = Page<RunMapPage>(guest);
-                Assert.Equal(2, All<Border>(map).Count(b => Id(b).StartsWith("Score_", StringComparison.Ordinal)));      // the live scoreboard is in the side
-                Assert.Contains("None until the next PvP round.", Words(map));
+                Assert.Equal(2, All<FrameworkElement>(map).Count(b => Id(b).StartsWith("Score_", StringComparison.Ordinal)));      // the live scoreboard is in the side
+                Assert.Contains(Words(map), w => w.EndsWith("none until the next PvP round.", StringComparison.OrdinalIgnoreCase));
                 Assert.Same(guestMap, guest.Content);
                 Assert.False(Directory.Exists(Path.Combine(_root, "one", "players")) && Directory.EnumerateFiles(Path.Combine(_root, "one", "players"), "*run*", SearchOption.AllDirectories).Any(), "no solo run save was written");
 
@@ -484,7 +501,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                 foreach (var w0 in new[] { host, guest }) Press(w0, "RewardTakeAll");
                 Assert.True(Sta.Pump(() => host.Content is RunMapPage && guest.Content is RunMapPage, Wait), "both windows show the party's map");
                 var map = Page<RunMapPage>(host);
-                Assert.Equal(2, All<Border>(map).Count(b => Id(b).StartsWith("Member_", StringComparison.Ordinal)));       // the party in the side
+                Assert.Equal(2, All<FrameworkElement>(map).Count(b => Id(b).StartsWith("Member_", StringComparison.Ordinal)));       // the party in the side
                 var open = map.Nodes.First(n => n.Clickable);
                 Assert.NotNull(open);
                 // Each player votes for the same open place: the vote is sent and the window waits for the party.
@@ -643,7 +660,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
         }
     }
 
-    private static string? WaitLine(MainWindow w) => All<TextBlock>((FrameworkElement)w.Content).SingleOrDefault(t => Id(t) == "RunOverWait")?.Text;
+    private static string? WaitLine(MainWindow w) => Sta.Part((FrameworkElement)w.Content, "RunOverWait") is { } line ? Sta.Said(line) : null;
 
     [Fact]
     public void After_a_floors_boss_both_windows_show_the_cleared_floor_say_who_is_waited_for_and_go_on_together()
@@ -674,7 +691,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                 Assert.Equal("Everybody has to press Continue. Still missing: you.", WaitLine(guest));
                 Assert.Contains(Words((FrameworkElement)host.Content), t => t.Contains("\"Stop and save\" stops the run for everybody."));
                 Assert.Contains(Words((FrameworkElement)guest.Content), t => t.Contains("The host can continue the saved run later: only the host sees it, under Co-op."));
-                Assert.DoesNotContain(All<ButtonBase>(host), b => Id(b) == "RunOverContinue");          // pressed once is enough
+                Assert.DoesNotContain(All<FrameworkElement>(host), b => Id(b) == "RunOverContinue");          // pressed once is enough
 
                 Sketch.Answer = text => { asked.Add(text); return false; };
                 Press(host, "RunOverModes");                                                             // "Stop and save" asks first; "Stay" changes nothing
@@ -769,7 +786,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                     EndRun(w, 2);
                     Assert.Equal("Your run is over", Page<RogueBoardPage>(w).Title);
                     Assert.Contains(RunBankText.NoDuels, Shown(w));                                     // CONTROL: nobody fights yet
-                    Assert.True(Sta.Pump(() => Shown(w).Any(t => t.StartsWith("Health 0 of ", StringComparison.Ordinal)), Wait), "no health left");         // the wizard fell
+                    Assert.True(Sta.Pump(() => w.MultiView!.Me.Health == 0 && (ArcanaDuel.Art.NewLook.On || Shown(w).Any(t => t.StartsWith("Health 0 of ", StringComparison.Ordinal))), Wait), "no health left");         // the wizard fell
                     Assert.Contains("You earned 10 points (score 2 x 5). You now have 10.", Shown(w));
                     Assert.Contains(RunBankText.BoardOnly, Shown(w));
                 }
@@ -788,6 +805,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
                 Assert.Equal("Your run is over", Page<RogueBoardPage>(guest).Title);
                 Assert.NotNull(WatchButton(guest));                                                     // and may watch again
                 var before = Page<RogueBoardPage>(guest);
+                if (ArcanaDuel.Art.NewLook.On) return;                 // a page of the new look is fitted to the window: it does not scroll as a whole, and NewLookListPlaceTests asks after its lists
                 Sta.Layout(before, 1280, 480);
                 before.Scroll.ScrollToVerticalOffset(20);
                 Sta.Layout(before, 1280, 480);

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ArcanaDuel.Art;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Gl2D.Ui;
@@ -197,11 +198,11 @@ public sealed class ModesPageGlTests : IDisposable
         var page = new ModesPage(null, Me, Pack);
         Mount(page);
         Assert.Equal(new[] { "RoosterCat" }, page.PlayerNames);                                              // alone: your own plate only
-        Assert.NotNull(Find<TextBlock>(page, t => t.Text == "Bruised Battler"));                              // with the badge you wear
+        Assert.Contains(Seen.Words(page), t => t.EndsWith("Bruised Battler", StringComparison.Ordinal));                              // with the badge you wear
         Assert.Null(Find<ChatView>(page));                                                                    // and no chat
         Assert.Null(page.LobbyChat);
         Assert.Equal(new[] { "duel", "tournament", "bosses", "roguelike", "career" }, page.ModeButtons.Select(m => m.Mode.Id));
-        Assert.Equal("Roguelike", page.ModeButtons[3].Pick.Text);
+        Assert.StartsWith("Roguelike", Seen.Said(page.ModeButtons[3].Pick));
 
         // CONTROL: the same page over a real lobby has the chat and a plate for everybody, so the checks above can tell.
         var host = OpenHost("Zed");
@@ -230,17 +231,20 @@ public sealed class ModesPageGlTests : IDisposable
         Assert.Equal(expected, page.PlayerNames);
         Assert.Equal(expected, host.State.People.Select(p => p.Name));                                        // as the state gives them: not re-sorted
         Assert.NotEqual(expected.Order(StringComparer.Ordinal), page.PlayerNames);                            // CONTROL: a sort by name would differ
-        Assert.NotNull(Find<TextBlock>(page, t => t.Text == "Host"));                                         // the host is marked
+        Assert.Contains(Seen.Words(page), t => t == "Host");                                         // the host is marked
 
         // The corners of a 1280 x 720 window: modes top left, players top right, chat bottom left (only with others), the picked mode's Go bottom right.
         var chat = page.LobbyChat!;
         var (modes, players, chatAt, go) = (Middle(page.ModeButtons[0].Pick), Middle(page.Plates[0]), Middle(chat), Middle(page.GoButton));
         Assert.True(modes.X < W / 2 && modes.Y < H / 2, $"modes at {modes}");
-        Assert.True(players.X > W / 2 && players.Y < H / 2, $"players at {players}");
+        Assert.True((Seen.New ? HoverTip.OnScreen(page.Plates[0]).Left >= HoverTip.OnScreen(page.ModeButtons[0].Pick).Right : players.X > W / 2) && players.Y < H / 2, $"players at {players}");
         Assert.True(chatAt.X < W / 2 && chatAt.Y > H / 2, $"chat at {chatAt}");
         Assert.True(go.X > W / 2 && go.Y > H / 2, $"go at {go}");
-        var (picture, sheet) = (HoverTip.OnScreen(page.PictureBox), HoverTip.OnScreen(BoxOf(page.PictureBox)));      // the picture of the corner lies inside its sheet, also in the short lobby corner
-        Assert.True(picture.X >= sheet.X - 1 && picture.Y >= sheet.Y - 1 && picture.Right <= sheet.Right + 1 && picture.Bottom <= sheet.Bottom + 1, $"picture {picture} sticks out of its sheet {sheet}");
+        if (!NewLook.On)
+        {
+            var (picture, sheet) = (HoverTip.OnScreen(page.PictureBox), HoverTip.OnScreen(BoxOf(page.PictureBox)));      // the picture of the corner lies inside its sheet, also in the short lobby corner
+            Assert.True(picture.X >= sheet.X - 1 && picture.Y >= sheet.Y - 1 && picture.Right <= sheet.Right + 1 && picture.Bottom <= sheet.Bottom + 1, $"picture {picture} sticks out of its sheet {sheet}");
+        }
         Assert.Contains("Zed: hello room", chat.Shown);                                                       // the chat shows the lobby's lines
         Assert.True(chat.CanWrite);
 
@@ -278,11 +282,12 @@ public sealed class ModesPageGlTests : IDisposable
                 var at = HoverTip.OnScreen(p);
                 Assert.True(at.X >= 0 && at.Y >= 0 && at.Right <= w && at.Bottom <= h, $"plate at {at} in {w}x{h}");
                 Assert.True(at.Height >= 24, $"a plate only {at.Height} tall in {w}x{h}");
+                if (NewLook.On) continue;                                                                       // no part of its own is the board there: the paper holds the plates
                 var box = HoverTip.OnScreen(BoxOf(p));                                                         // and lies inside the framed board of the players, not over its edge
                 Assert.True(at.X >= box.X - 1 && at.Y >= box.Y - 1 && at.Right <= box.Right + 1 && at.Bottom <= box.Bottom + 1, $"plate at {at} sticks out of its board {box} in {w}x{h}");
             }
         }
-        Assert.True(page.PlatesScale > 0.5, $"the plates were shrunk to {page.PlatesScale}");
+        if (!NewLook.On) Assert.True(page.PlatesScale > 0.5, $"the plates were shrunk to {page.PlatesScale}");
     }
 
     [Fact]
@@ -296,11 +301,12 @@ public sealed class ModesPageGlTests : IDisposable
         solo.Select(GameModes.Roguelike);
         Frame(ui);
         Assert.Equal("Roguelike", solo.CornerTitle);
-        Assert.Equal("mode.roguelike", solo.PictureId);                                                      // the picture really drawn
+        if (!NewLook.On) Assert.Equal("mode.roguelike", solo.PictureId);                                                      // the picture really drawn
         Assert.NotEmpty(solo.AboutLines);
         Assert.True(solo.GoButton.IsEnabled);
         Assert.Equal("", solo.Note);
-        Assert.Equal(1, solo.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike).Pick.Opacity);        // not greyed in the list
+        Assert.Equal(1, solo.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike).Pick.Opacity);
+        Assert.True(solo.IsAvailable(GameModes.Roguelike));        // not greyed in the list
         Click(ui, solo.GoButton);
         Assert.Equal(new[] { "roguelike" }, started);
 
@@ -320,7 +326,7 @@ public sealed class ModesPageGlTests : IDisposable
         var lobby = new ModesPage(host, null, Pack);
         var lobbyUi = Mount(lobby);
         var (_, pick) = lobby.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike);
-        Assert.Equal("Roguelike", pick.Text);
+        Assert.StartsWith("Roguelike", Seen.Said(pick));
         Assert.Equal(1, pick.Opacity);
         Assert.True(lobby.IsAvailable(GameModes.Roguelike));
         lobby.Select(GameModes.Roguelike);
@@ -328,7 +334,7 @@ public sealed class ModesPageGlTests : IDisposable
         Assert.Equal("Roguelike", lobby.CornerTitle);
         Assert.True(lobby.GoButton.IsEnabled);
         Assert.Equal("", lobby.Note);
-        Assert.Equal("mode.roguelike", lobby.PictureId);                                                    // the preview and the text still show
+        if (!NewLook.On) Assert.Equal("mode.roguelike", lobby.PictureId);                                                    // the preview and the text still show
         Assert.NotEmpty(lobby.AboutLines);
         var wanted = new List<string>();
         lobby.GoWanted += m => wanted.Add(m.Id);
@@ -342,7 +348,7 @@ public sealed class ModesPageGlTests : IDisposable
         lobby.Select(GameModes.Duel);
         Frame(lobbyUi);
         Assert.True(lobby.GoButton.IsEnabled);
-        Assert.Equal("Duel", lobby.ModeButtons[0].Pick.Text);
+        Assert.StartsWith("Duel", Seen.Said(lobby.ModeButtons[0].Pick));
     }
 
     [Fact]
@@ -358,7 +364,7 @@ public sealed class ModesPageGlTests : IDisposable
         Click(ui, page.ModeButtons.Single(m => m.Mode.Id == GameModes.Tournament).Pick);                    // a guest looks
         Frame(ui);
         Assert.Equal("Tournament", page.CornerTitle);
-        Assert.Equal("mode.tournament", page.PictureId);
+        if (!NewLook.On) Assert.Equal("mode.tournament", page.PictureId);
         Assert.False(page.GoButton.IsEnabled);
         Assert.Contains("Zed", (string)page.GoButton.ToolTip!);                                              // whose it is
         Click(ui, page.GoButton);

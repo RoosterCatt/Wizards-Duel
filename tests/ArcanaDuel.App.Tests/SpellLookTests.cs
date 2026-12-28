@@ -13,7 +13,8 @@ namespace ArcanaDuel.App.Tests;
 /// <summary>Spells, numbers and words of a fight in the new look (user 2026-12-24: "some of the pages are still missing and look like the old game").</summary>
 public class SpellLookTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public SpellLookTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Sta.AsStarted();
 
     /// <summary>Writes down what is drawn on it.</summary>
     private sealed class Notes : IBoard

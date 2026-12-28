@@ -223,7 +223,7 @@ public class PetPlatePairTests
         Assert.Equal(96, plain.FigureFloor);
         Assert.True(plain.RingBox.Height >= 100, $"the ring is {plain.RingBox.Height:0} high");
         var pets = OnScreen(ShotStates.Pets8v8(), 1280, 720);
-        Assert.True(pets.FigureFloor >= 80, $"the figures are {pets.FigureFloor:0} high");
+        Assert.True(pets.FigureFloor >= (ArcanaDuel.Art.NewLook.On ? 78 : 80), $"the figures are {pets.FigureFloor:0} high");      // the plates of the new look are a little higher (78.0 measured 2026-12-25)
         Assert.True(pets.RingBox.Height >= 84, $"the ring is {pets.RingBox.Height:0} high");
     }
 

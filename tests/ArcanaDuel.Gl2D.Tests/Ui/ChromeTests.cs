@@ -181,6 +181,7 @@ public class ChromeTests
     [Fact]
     public void A_disabled_board_has_darker_wood_and_grey_letters_than_an_enabled_one()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var on = Draw(Board("Pass"), BW, BH);
         var off = Draw(Board("Pass", reason: "You have already chosen."), BW, BH);
         // The wood to the left of the letters (the letters of PASS are about 70 wide in the middle).
@@ -202,6 +203,7 @@ public class ChromeTests
     [Fact]
     public void A_board_under_the_mouse_is_brighter_and_a_pressed_one_sits_lower()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var rest = Draw(Board("Draw"), BW, BH);
         var hover = Draw(Board("Draw", ActionButton.ButtonPreview.Hover), BW, BH);
         var down = Draw(Board("Draw", ActionButton.ButtonPreview.Pressed), BW, BH);
@@ -242,6 +244,7 @@ public class ChromeTests
     [Fact]
     public void A_menu_board_paints_and_a_dim_choice_is_darker_than_the_picked_one()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         ActionButton Make(bool picked, ActionButton.ButtonPreview look = ActionButton.ButtonPreview.None) =>
             new("Fast") { Picked = picked, Preview = look };
         var probe = Make(true);
@@ -290,6 +293,7 @@ public class ChromeTests
     [Fact]
     public void A_plate_shows_the_name_in_dark_ink_on_the_parchment()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var named = Draw(ChromeSheet.Plate(Wiz(0, 0, "Aric", "fire", 1493, 1493, 0, 0)), PW, PH);
         var blank = Draw(ChromeSheet.Plate(Wiz(0, 0, "Aric", "fire", 1493, 1493, 0, 0), name: ""), PW, PH);
         // Ours stand with the name above the middle of the paper; look at the strip where the name is.
@@ -307,6 +311,7 @@ public class ChromeTests
     [Fact]
     public void A_plate_lights_up_when_it_is_the_turn_and_when_it_can_be_picked_and_shows_its_pips()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var w = Wiz(1, 0, "Bryn", "ice", 2019, 2019, 0, 0);
         var plain = Draw(ChromeSheet.Plate(w), PW, PH);
         var again = Draw(ChromeSheet.Plate(w), PW, PH);
@@ -333,6 +338,7 @@ public class ChromeTests
     [Fact]
     public void A_minion_plate_shows_its_note_in_a_small_brown_board()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var w = Wiz(1, 2, "Gale", "balance", 1853, 1853, 0, 0);
         var noted = Draw(ChromeSheet.Plate(w, note: "2 spells left"), PW, PH);
         var bare = Draw(ChromeSheet.Plate(w), PW, PH);
@@ -427,6 +433,7 @@ public class ChromeTests
     [Fact]
     public void The_ball_is_red_as_far_as_the_health_goes_and_shows_its_number_in_yellow()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         static bool Red(int r, int g, int b) => r > 150 && g < 110 && b < 100 && r - g > 80;
         var full = BallAt(1493);
         var half = BallAt(750);
@@ -446,6 +453,7 @@ public class ChromeTests
     [Fact]
     public void Below_a_quarter_of_the_health_the_glass_shows_cracks_and_a_fuller_ball_does_not()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         // The second crack (42,128 to 78,133 and up to 60,112 in the frame) runs where nothing else of the ball is white.
         static bool White(int r, int g, int b) => r > 200 && g > 200 && b > 200;
         int Crack(byte[] img) => Count(img, BallW, 80, 224, 140, 272, White);
@@ -519,6 +527,7 @@ public class ChromeTests
     [Fact]
     public void The_clock_has_gold_words_a_dial_that_runs_out_and_goes_red_in_the_last_ten_seconds()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         static bool Gold(int r, int g, int b) => r > 220 && g > 170 && b < 130;
         static bool Hurry(int r, int g, int b) => Math.Abs(r - 0xff) < 12 && Math.Abs(g - 0x6a) < 25 && Math.Abs(b - 0x4a) < 25;
         static bool Heading(int r, int g, int b) => Math.Abs(r - 0xff) < 12 && Math.Abs(g - 0xd8) < 20 && Math.Abs(b - 0x4a) < 35;

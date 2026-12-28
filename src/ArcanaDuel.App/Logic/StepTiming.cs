@@ -5,7 +5,8 @@ namespace ArcanaDuel.App.Logic;
 
 /// <summary>
 /// How long the screen lingers on each kind of step. Normal pace from app2d-spec §2: a cast 3.3 s (its number included; 2.2 s until 0.8.2, when the user
-/// found it too fast "even in normal mode"), a pip or draw 0.25 s, an over-time tick 0.7 s, a pass 0.8 s. Fast is three times quicker, a cast two and a half;
+/// found it too fast "even in normal mode"), a pip or draw 0.25 s, an over-time tick 0.7 s, a pass 0.8 s; all of it an eighth quicker since
+/// 2026-12-25 (<see cref="Normal"/>; "just a tiny bit"). Fast is three times quicker, a cast two and a half;
 /// Instant shows no motion. The end of a duel always stays 1.5 s, so the last hit can be seen (user, 2026-12-05). The opening of a duel takes no time:
 /// it starts with the first turn (<see cref="IsOpening"/>).
 /// A <see cref="DuelStep.ChoosePrompt"/> has no delay: it flips the input gate on at once and then the screen waits for a
@@ -22,6 +23,7 @@ public static class StepTiming
         if (step is DuelStep.DuelOver) return TimeSpan.FromMilliseconds(EndMilliseconds);
         if (speed == PlaySpeed.Instant) return TimeSpan.Zero;
         double ms = BaseMilliseconds(step);
+        ms *= speed == PlaySpeed.Normal ? Normal : 1;
         if (speed == PlaySpeed.Fast) ms /= step switch { DuelStep.Cast => 2.5, DuelStep.Planned => 2.0, _ => 3.0 };
         return TimeSpan.FromMilliseconds(ms);
     }
@@ -47,7 +49,10 @@ public static class StepTiming
         return TimeSpan.FromMilliseconds(speed == PlaySpeed.Fast ? ms * 2 / 3 : ms);
     }
 
-    /// <summary>The normal-speed base, in milliseconds.</summary>
+    /// <summary>The part of the base times that Normal takes. Fast goes by the base times as before.</summary>
+    public const double Normal = .88;
+
+    /// <summary>The base, in milliseconds.</summary>
     public static double BaseMilliseconds(DuelStep step) => step switch
     {
         DuelStep.ChoosePrompt => 0,

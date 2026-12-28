@@ -55,12 +55,12 @@ public sealed class MinionDeckEditorTests : IDisposable
             foreach (var d in Walk(c)) yield return d;
     }
 
-    private static List<string> Texts(Element page) => Walk(page).OfType<TextBlock>().Select(t => t.Text).ToList();
+    private static List<string> Texts(Element page) => Seen.Words(page).ToList();
 
     private static void Click(UiHost host, Element e, MouseButton button = MouseButton.Left)
     {
         Draw(host);
-        var p = new Point(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        var p = Seen.Middle(e);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)p.X, (int)p.Y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)p.X, (int)p.Y, Button: button));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: button));

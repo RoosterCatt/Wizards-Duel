@@ -10,15 +10,15 @@ using ArcanaDuel.Play.Sound;
 namespace ArcanaDuel.App.Logic.Career;
 
 /// <summary>What of the game's other pages career mode opens.</summary>
-public enum CareerDoor { Bazaar, Potions, Deck, Backpack, Menu }
+public enum CareerDoor { Bazaar, Potions, Deck, Backpack, Menu, Stats, Settings, MainMenu, QuitGame, Map }
 
 /// <summary>Walking in a place, with what stands along the way: the map of the islands, trainers, library, bets, totems, chests, gear to pick, and what a fight gave.</summary>
 internal sealed class CareerWorld : CareerPage
 {
-    private enum Page { None, Friends, Board, Trainer, Library, Market, Bet, Hidden, Ask, Gear, Won, Chest }
+    private enum Page { None, Friends, Board, Trainer, Library, Market, Bet, Hidden, Ask, Gear, Won, Chest, Here, Doors, Secret }
 
     private readonly CareerGame _game;
-    private readonly WalkLook _look = new();
+    private readonly IWalkLook _look;
     private readonly Queue<IReadOnlyList<string>> _picks = new();
     private readonly double _speed;
     private Page _page;
@@ -34,30 +34,34 @@ internal sealed class CareerWorld : CareerPage
     public event Action<CareerDoor>? DoorWanted;
     /// <summary>What is heard.</summary>
     public event Action<Sfx>? Sound;
+    /// <summary>A moment went by: how long, and whether one is in the place (nothing lies over it).</summary>
+    public event Action<double, bool>? Went;
     /// <summary>The wizard came to another place of the map.</summary>
     public event Action? Moved;
 
-    public CareerWorld(CareerGame game, double speed = 1)
+    public CareerWorld(CareerGame game, double speed = 1, IWalkLook? look = null)
     {
-        (_game, _speed) = (game, speed);
+        (_game, _speed, _look) = (game, speed, look ?? new WalkLook());
         game.Caught += mana =>
         {
             Say(CareerWords.WispCaught(mana, game.Numbers), 2.5);
             Heard(mana ? Sfx.ManaWispCaught : Sfx.WispCaught);
         };
         if (game.Trouble is { } trouble) Say(trouble, 9);
-        else if (game.Mine.Fights == 0 && game.Mine.At == CareerMap.Square) Say(CareerWords.WalkHelp, 12);
+        else if (game.Mine.Fights == 0 && game.Mine.At == CareerMap.Square) Say(CareerWalk.Deep ? CareerWords.DeepWalkHelp : CareerWords.WalkHelp, 12);
     }
 
     public CareerGame Game => _game;
     /// <summary>Something lies over the place, so nobody walks.</summary>
     public bool IsBusy => _page != Page.None;
+    /// <summary>The wizard can walk: nothing lies over the place, or only the map (user, 2026-12-27: "You should also be able to move with the map open").</summary>
+    public bool CanWalk => _page == Page.None || CareerWalk.Deep && (_page is Page.Here or Page.Board);
     /// <summary>Another page of the game lies over this one.</summary>
     public bool Paused { get; set; }
     public bool Equip { get; set; } = true;
     internal string Note => _noteLeft > 0 ? _note : "";
     internal string Shown => _page.ToString();
-    internal WalkLook Look => _look;
+    internal IWalkLook Look => _look;
 
     public void Say(string text, double seconds = 5) => (_note, _noteLeft) = (text, seconds);
 
@@ -69,21 +73,127 @@ internal sealed class CareerWorld : CareerPage
         _noteLeft -= seconds;
         _titleLeft -= seconds;
         if (_game.Trouble is { } trouble) { Say(trouble, 9); _game.Trouble = null; }
-        _game.Busy = IsBusy || Paused;
+        _game.Busy = !CanWalk || Paused;
         string at = _game.World.At;
         if (at != _stands) { _stands = at; Moved?.Invoke(); }
         WalkSpot? met = null;
-        if (!IsBusy && !Paused)
+        bool passing = Passing(seconds), casting = Casting(seconds);
+        if (CanWalk && !Paused && !passing && !casting)
         {
-            int right = (Holds(CareerKey.Right) ? 1 : 0) - (Holds(CareerKey.Left) ? 1 : 0), down = (Holds(CareerKey.Down) ? 1 : 0) - (Holds(CareerKey.Up) ? 1 : 0);
+            int right = (Holds(CareerKey.Right) ? 1 : 0) - (Holds(CareerKey.Left) ? 1 : 0), down = BothDown ? -1 : (Holds(CareerKey.Down) ? 1 : 0) - (Holds(CareerKey.Up) ? 1 : 0);
             met = _game.Step(seconds * _speed, right, down);
             if (_game.Walker.Walks && (_walk += seconds) > 6) { _walk = 0; _game.Keep(); }
+            if (met is null && down != 0 && _game.AtDoor) { if (IsBusy) Close(); _door = 0; Once?.Invoke("door open"); }
         }
-        _look.Follow(Kit, at, _game.Walker, seconds);
+        _look.Follow(Kit, _game.Room?.Place ?? at, _game.Feet, seconds);
+        Went?.Invoke(seconds, CanWalk && !Paused);
         // Whoever stands in the way is touched once; walking away and back touches them again.
         if (met is null) { if (_touched is not null && _game.Walker.Away(_touched.X, _touched.Z) > CareerWalk.Touch + 40) _touched = null; }
-        else if (!ReferenceEquals(met, _touched)) { _touched = met; Use(met); }
+        else if (!CareerPeople.Same(met, _touched)) { _touched = met; if (IsBusy) Close(); Use(met); }
         return true;
+    }
+
+    // ---- through a door, and the spell that colours
+
+    /// <summary>What is heard once while walking: "door open", "door shut", "colour".</summary>
+    public event Action<string>? Once;
+    /// <summary>Recall is a spell, not a door: one is gone at half a second and there again at 0.7, as it sounds.</summary>
+    private double DoorTakes => _quiet ? 1.2 : .9;
+    private double _door = -1;
+    private ColourWave? _wave;
+
+    /// <summary>The way through a door: the picture goes to the colour of paper, the wizard is on the other side, and it comes back.</summary>
+    private bool Passing(double seconds)
+    {
+        if (_door < 0) return false;
+        double was = _door;
+        _door += seconds;
+        if (was < DoorTakes / 2 && _door >= DoorTakes / 2)
+        {
+            var spell = _spell;
+            _spell = null;
+            if (IsBusy || Paused) { }
+            else if (spell is not null) spell();
+            else _game.Pass();
+        }
+        if (_door < DoorTakes) return true;
+        _door = -1;
+        if (_quiet) _quiet = false;
+        else Once?.Invoke("door shut");
+        return false;
+    }
+
+    /// <summary>The spell runs: the wizard turns to where the road goes and holds up its wand.</summary>
+    private bool Casting(double seconds)
+    {
+        if (_wave is not { } wave) return false;
+        wave = wave with { Time = wave.Time + seconds };
+        _look.Wave = _wave = wave.Time < ColourWave.Takes ? wave : null;
+        _game.Walker.TurnTo(_face, 200 * seconds);
+        return _wave is not null;
+    }
+
+    /// <summary>Colours the next part of the place, when the wizard stands where the colours end.</summary>
+    internal bool Colour()
+    {
+        if (_wave is not null || IsBusy || Paused || _game.Colour() is not { } part) return false;
+        LetGo();
+        var laid = PlaceLayout.Of(_game.World.At);
+        var me = _game.Walker;
+        _look.Wave = _wave = new ColourWave(part.From, Math.Min(part.To, laid.MaxX + 1500), 0);
+        double ahead = Math.Min(me.X + 1500, laid.MaxX - 600);
+        _face = me.Turn;
+        if (ahead > me.X + 200) _face = Math.Atan2(laid.MiddleAt(ahead) - me.Z, ahead - me.X) * 180 / Math.PI;
+        Once?.Invoke("colour");
+        return true;
+    }
+    private double _face;
+
+    // ---- mark and recall (user, 2026-12-27)
+
+    private Action? _spell;            // what happens when the picture is all paper
+    private bool _quiet;               // that is no door
+
+    internal void Mark()
+    {
+        if (!CanWalk || Paused || _door >= 0 || _wave is not null) return;
+        if (_game.SetMark() is { } why) { Say(why); return; }
+        Once?.Invoke("mark");
+        Say(CareerWords.Marked);
+    }
+
+    internal void Recall(bool home)
+    {
+        if (!CanWalk || Paused || _door >= 0 || _wave is not null) return;
+        if (_game.WhyNotRecall(home) is { } why) { Say(why); return; }
+        Close();
+        LetGo();
+        Once?.Invoke("recall");
+        (_door, _quiet, _spell) = (0, true, () =>
+        {
+            string from = _game.World.At;
+            if (_game.Recall(home) is { } no) { Say(no); return; }
+            _touched = null;
+            if (_game.World.At != from) _titleLeft = 3.4;
+        });
+    }
+
+    /// <summary>The three boards of these spells, under the wizard's plate.</summary>
+    private void Spells(double y)
+    {
+        var (mine, pack) = (_game.Mine, _game.Pack);
+        string Cost(int percent) => CareerRecall.Cost(mine, percent, pack) is > 0 and var cost ? $" It costs {cost} mana." : "";
+        double x = 20;
+        foreach (var (id, text, act, why, tip) in new (string, string, Action, string?, string)[]
+        {
+            ("Mark", "Mark", () => Mark(), CareerRecall.WhyNotPay(mine, CareerRecall.MarkPercent, pack), "Remember this spot (Page Down)." + Cost(CareerRecall.MarkPercent)),
+            ("Recall", "Recall", () => Recall(false), _game.WhyNotRecall(false), $"Back to the spot you marked{(mine.Mark is { } m && CareerMap.Knows(m.Place) ? " in " + CareerMap.For(m.Place).Name : "")} (Page Up).{Cost(CareerRecall.RecallPercent)}"),
+            ("Home", "Home", () => Recall(true), _game.WhyNotRecall(true), $"Back to Inkwell Square (Home key).{Cost(CareerRecall.RecallPercent)}"),
+        })
+        {
+            Kit.Button(id, text, x, y, 132, 46, act, why, PaperLook.Blue, tip: tip);
+            x += 140;
+        }
     }
 
     // ---- using things
@@ -93,13 +203,14 @@ internal sealed class CareerWorld : CareerPage
     {
         LetGo();
         var (world, mine, place) = (_game.World, _game.Mine, _game.Place);
+        if (CareerWalk.Deep && WalkLook.PersonOf(spot) is { } person) Once?.Invoke("hello:" + person);
         switch (spot.Kind)
         {
             case SpotKind.Enemy: Fight(spot); break;
             case SpotKind.Boss or SpotKind.Door:
                 var (kind, number) = CareerWalk.FightOf(world, spot)!.Value;
                 if (spot.Kind == SpotKind.Door && world.StateOf(place.Id).Rooms >= CareerLevels.DungeonRooms) Say("The dungeon is cleared. The boss waits.");
-                else if (CareerRules.WhyNotFight(world, mine.Level, place.Id, kind, number) is { } why) Say(why);
+                else if (CareerRules.WhyNotFight(world, mine.Level, place.Id, kind, number, _game.NameAt) is { } why) Say(why);
                 else Fight(spot);
                 break;
             case SpotKind.Chest:
@@ -115,6 +226,7 @@ internal sealed class CareerWorld : CareerPage
                 _look.Rested(spot);
                 Heard(Sfx.TotemRest);
                 break;
+            case SpotKind.Exit or SpotKind.Board when CareerWalk.Deep: OpenDoors(); break;
             case SpotKind.Exit: Travel(CareerMap.Square); break;
             case SpotKind.Hidden:
                 if (!mine.Found.Contains(place.Stretch)) { _game.Find(place.Stretch); Heard(Sfx.Treasure); }
@@ -127,6 +239,7 @@ internal sealed class CareerWorld : CareerPage
             case SpotKind.Bets: _bet = Math.Min(50, CareerDuels.MostBet(mine)); Open(Page.Bet); break;
             case SpotKind.Library: _shelf = CareerSpells.Shelves[0]; Open(Page.Library); break;
             case SpotKind.Trainer: _shelf = spot.School!; Open(Page.Trainer); break;
+            case SpotKind.SecretTrainer or SpotKind.SecretSeller: _spot = spot; Open(Page.Secret); break;
         }
     }
 
@@ -155,7 +268,9 @@ internal sealed class CareerWorld : CareerPage
     private void Go(string place)
     {
         (_page, _ask, _touched) = (Page.None, null, null);
+        (_wave, _look.Wave, _door) = (null, null, -1);
         if (_game.Travel(place) is { } why) { Say(why); return; }
+        if (CareerWalk.Deep) Once?.Invoke("world door");
         _titleLeft = 3.4;
     }
 
@@ -174,15 +289,30 @@ internal sealed class CareerWorld : CareerPage
     protected override void Draw()
     {
         var near = IsBusy ? null : _game.Near;
-        _look.Paint(Kit, _game, near, spot => { if (!Paused) _game.Walker.GoTo(spot); });
+        _look.Paint(Kit, _game, near, spot =>
+        {
+            if (Paused) return;
+            if (!CareerWalk.Deep) _game.Walker.GoTo(spot);
+            else if (spot == near) Use(spot);              // a click uses what is in reach, it never walks there
+        });
         Plate();
         Corner();
         if (_titleLeft > 0) Title();
         Foot(near);
+        if (_door >= 0)
+        {
+            double share = 1 - Math.Abs(_door / DoorTakes * 2 - 1);
+            Kit.On.Push(0, 0, 1, 0, Math.Clamp(share * 1.6, 0, 1));
+            Kit.On.Shape(FormattableString.Invariant($"M0 0 H{Kit.W:0} V{Kit.H:0} H0 Z"), "#2a1a14");
+            Kit.On.Pop();
+        }
         switch (_page)
         {
             case Page.Friends: Shade(); Friends(); break;
             case Page.Board: Shade(); Board(); break;
+            case Page.Here: if (!CareerWalk.Deep) Shade(); Here(); break;         // one walks on under it
+            case Page.Doors: Shade(); Doors(); break;
+            case Page.Secret: Shade(); Secret(); break;
             case Page.Trainer: Shade(); Trainer(); break;
             case Page.Library: Shade(); Library(); break;
             case Page.Market: Shade(); Market(); break;
@@ -227,6 +357,8 @@ internal sealed class CareerWorld : CareerPage
             y += 28;
         }
 
+        Spells(18 + h + 12);
+
         // The bottles hang beside the plate.
         double px = 20 + w + 14;
         string? why = RunPotion.WhyNot(run, _game.Pack);
@@ -245,7 +377,7 @@ internal sealed class CareerWorld : CareerPage
         double x = Kit.W - 20, w = 190, h = 58;
         foreach (var (id, text, colour, act) in new (string, string, string, Action)[]
         {
-            ("Menu", "Menu", PaperLook.Purple, Menu), ("Map", "Islands", PaperLook.Blue, () => { _place = _game.World.At; Open(Page.Board); }), ("Backpack", "Backpack", PaperLook.Green, () => DoorWanted?.Invoke(CareerDoor.Backpack)),
+            ("Menu", "Menu", PaperLook.Purple, () => Menu()), ("Map", "Map", PaperLook.Blue, () => OpenMap()), ("Backpack", "Backpack", PaperLook.Green, () => DoorWanted?.Invoke(CareerDoor.Backpack)),
         })
         {
             x -= w;
@@ -265,24 +397,28 @@ internal sealed class CareerWorld : CareerPage
         }
     }
 
-    private void Menu()
+    /// <summary>Leaves the world; with friends in it that is asked first.</summary>
+    internal void Menu(CareerDoor to = CareerDoor.Menu)
     {
-        if (_game is not HostCareer || _game.Friends.Count == 0) { DoorWanted?.Invoke(CareerDoor.Menu); return; }
-        _ask = ("Close your world?", CareerWords.FriendsLeave, "Close it", () => DoorWanted?.Invoke(CareerDoor.Menu));
+        if (_game is not HostCareer || _game.Friends.Count == 0) { DoorWanted?.Invoke(to); return; }
+        _ask = ("Close your world?", CareerWords.FriendsLeave, "Close it", () => DoorWanted?.Invoke(to));
         Open(Page.Ask);
     }
 
     public void ShowFriends() => Open(Page.Friends);
 
     private IReadOnlyList<string>? _addresses;
+    private string? _copied;
+    /// <summary>Copies an address for a friend; false when that did not work, null where the version can not.</summary>
+    internal static Func<string, bool>? TakeAlong { get; set; }
     /// <summary>For pictures and tests: the addresses to show instead of this computer's.</summary>
     internal static IReadOnlyList<string>? AddressesForTest { get; set; }
 
-    /// <summary>Who is in this world; the host also sees the address for the others, and chooses which level new islands get.</summary>
+    /// <summary>Who is in this world; the host also sees the address for the others.</summary>
     private void Friends()
     {
         var host = _game as HostCareer;
-        var (x, y, w, h) = Paper(1060, host is null ? 560 : 860);
+        var (x, y, w, h) = Paper(1060, host is null ? 560 : 740);
         Kit.Heading(host is null ? "Friends" : "Your world is open", x + 48, y + 34, 38, room: w - 300);
         double at = y + 110;
         if (host is not null)
@@ -294,14 +430,14 @@ internal sealed class CareerWorld : CareerPage
             {
                 Kit.Sheet(x + 50, at, w - 100, 62, i == 0 ? "#ffe06a" : "#fffaf0", lift: 3);
                 Kit.On.Words(_addresses[i], x + w / 2, at + 14, 30, Inked.Title);
+                if (TakeAlong is { } take)
+                {
+                    string address = _addresses[i];
+                    Kit.Button($"CopyAddress{i}", _copied == address ? "Copied" : "Copy", x + w - 200, at + 6, 140, 50, () => { if (take(address.Split(' ')[^1])) _copied = address; }, colour: PaperLook.Blue);
+                }
                 at += 72;
             }
             at += 12;
-            at += Kit.Words(CareerWords.LevelLead, x + 50, at, w - 100, 25) + 10;
-            double half = (w - 112) / 2;
-            Kit.Button("LevelAverage", "Average of everybody", x + 50, at, half, 56, () => host.Choice = PartyLevel.Average, colour: host.Choice == PartyLevel.Average ? "#d8432a" : "#8d8a99");
-            Kit.Button("LevelHost", "My level", x + 62 + half, at, half, 56, () => host.Choice = PartyLevel.Host, colour: host.Choice == PartyLevel.Host ? "#d8432a" : "#8d8a99");
-            at += 84;
         }
         else if (_game is GuestCareer guest) at += Kit.Words(CareerWords.GuestLead(guest.Host), x + 50, at, w - 100, 25) + 20;
         var friends = _game.Friends;
@@ -333,17 +469,23 @@ internal sealed class CareerWorld : CareerPage
     private void Foot(WalkSpot? near)
     {
         string? tip = Kit.Over is { Tip: { Length: > 0 } t } ? t : null;
-        string? offer = near is null ? null : CareerWords.Offer(_game.World, _game.Mine, near, _game.LeadOf(near), _game.Numbers);
-        string? text = Note.Length > 0 ? Note : tip ?? offer;
+        string? offer = near is null ? null : CareerWords.Offer(_game.World, _game.Mine, near, _game.LeadOf(near), _game.Numbers, _game.NameAt);
+        bool colour = offer is null && !IsBusy && _wave is null && _game.CanColour;
+        if (colour) offer = CareerWords.ColourOffer;
+        // The help of the first seconds makes room for what one can do here.
+        string note = near is not null && _note is (CareerWords.DeepWalkHelp or CareerWords.WalkHelp) ? "" : Note;
+        string? text = colour ? tip ?? offer : note.Length > 0 ? note : tip ?? offer;          // the way on is told before anything else
         if (text is null) return;
-        bool use = Note.Length == 0 && tip is null && near is not null;
+        bool use = (colour || note.Length == 0) && (tip is null || colour && Kit.Over?.Id == "Colour") && (near is not null || colour);
+        if (use) text = offer!;
         const double size = 28;
         double w = Math.Min(Kit.W - 80, Kit.On.TextWide(text, size) + (use ? 216 : 70)), x = (Kit.W - w) / 2, room = w - (use ? 210 : 60);
         var lines = Kit.Wrap(text, room, size);
         double h = 34 + lines.Count * size * 1.3, y = Kit.H - h - 24;
         Kit.Sheet(x, y, w, h, "#fff6dc", lift: 8);
         Kit.Words(text, x + 30, y + 15, room, size, align: use ? 0 : .5);
-        if (use) Kit.Button("Use", "Enter", x + w - 164, y + (h - 52) / 2, 140, 52, () => Use(near!), colour: PaperLook.Green);
+        if (use && colour) Kit.Button("Colour", "X", x + w - 164, y + (h - 52) / 2, 140, 52, () => Colour(), colour: PaperLook.Green);
+        else if (use) Kit.Button("Use", "X", x + w - 164, y + (h - 52) / 2, 140, 52, () => Use(near!), colour: PaperLook.Green);
     }
 
     // ---- the sheets
@@ -361,10 +503,10 @@ internal sealed class CareerWorld : CareerPage
         _game.Walker.Stop();
     }
 
-    private (double X, double Y, double W, double H) Paper(double w, double h, string colour = PaperLook.Paper, bool cross = true)
+    private (double X, double Y, double W, double H) Paper(double w, double h, string colour = PaperLook.Paper, bool cross = true, bool aside = false)
     {
         (w, h) = (Math.Min(w, Kit.W - 40), Math.Min(h, Kit.H - 40));
-        double x = (Kit.W - w) / 2, y = (Kit.H - h) / 2;
+        double x = aside ? Kit.W - w - 20 : (Kit.W - w) / 2, y = (Kit.H - h) / 2;
         Kit.Sheet(x, y, w, h, colour, tape: 2, lift: 14);
         Kit.Spot("Paper", x, y, w, h, () => { });
         if (cross) Kit.Button("Close", "Close", x + w - 190, y + 26, 160, 54, Close, colour: PaperLook.Purple);
@@ -376,7 +518,8 @@ internal sealed class CareerWorld : CareerPage
     {
         var world = _game.World;
         var (x, y, w, h) = Paper(1620, 1010, "#f4e2b8");
-        Kit.Heading("The islands", x + 46, y + 32, 38);
+        Kit.Heading(CareerWalk.Deep ? "All worlds" : "The islands", x + 46, y + 32, 38);
+        if (CareerWalk.Deep) Kit.Button("MapHere", "This place", x + w - 420, y + 26, 210, 54, () => _page = Page.Here, colour: PaperLook.Blue);
         double side = 380, mx = x + 40, my = y + 100, mw = w - side - 90, mh = h - 140;
         Kit.Sheet(mx, my, mw, mh, "#bfe3ee", lift: 0);
         (double X, double Y) At(CareerPlace p) => (mx + 70 + p.X * (mw - 140), my + 50 + p.Y * (mh - 110));
@@ -423,7 +566,9 @@ internal sealed class CareerWorld : CareerPage
             Kit.Creature(drawing, boss.Build.SchoolId, sx + sw / 2, sy + mh - 128, Math.Min(1.7, (sy + mh - 128 - at) / 90), dim: !CareerMap.IsOpen(world, place.Id));
         }
         string? why = place.Id == world.At ? "You are here." : CareerRules.WhyNotEnter(world, place.Id);
-        Kit.Button("Go", place.Id == world.At ? "Here" : "Go there", sx + 40, sy + mh - 96, sw - 80, 70, () => Travel(place.Id), why);
+        // In three dimensions one goes there through a world door.
+        if (CareerWalk.Deep) Kit.Words(place.Id == world.At ? "You are here." : why ?? "A world door takes you there.", sx + 24, sy + mh - 84, sw - 48, 22, CareerKit.Blue, .5);
+        else Kit.Button("Go", place.Id == world.At ? "Here" : "Go there", sx + 40, sy + mh - 96, sw - 80, 70, () => Travel(place.Id), why);
     }
 
     private void Road(double ax, double ay, double bx, double by, string colour, double wide)
@@ -443,7 +588,7 @@ internal sealed class CareerWorld : CareerPage
     {
         var (x, y, w, h) = Paper(1660, 960);
         Kit.On.Glow(x + 170, y + h - 270, 210, 260, Palette.SchoolColour(_shelf), .45);
-        Kit.Wizard(_shelf, $"gear.hat.{_shelf}|gear.robe.{_shelf}", x + 176, y + h - 130, 2.4, hop: Math.Abs(Math.Sin(Kit.Time * 1.5)) * 4);
+        WalkLook.Person(Kit, new WalkSpot(SpotKind.Trainer, 0, 0, 0, School: _shelf), x + 176, y + h - 160, 3.2, left: false, hop: Math.Abs(Math.Sin(Kit.Time * 1.5)) * 4);
         Kit.Heading(CareerWords.Trainer(_shelf), x + 48, y + 34, 38, room: w - 300);
         Kit.Words(CareerWords.TrainerLead(_game.Mine, _shelf), x + 50, y + 96, w - 330, 24, CareerKit.Quiet);
         Levels(x + 40, y + h - 108, 280);
@@ -500,15 +645,14 @@ internal sealed class CareerWorld : CareerPage
             int col = i % across, row = (i % page) / across;
             double cx = x + col * (cw + Math.Min(gap, 60)), cy = y + row * rowHigh;
             bool learned = CareerSpells.IsTrained(mine, spell.Id);
-            var next = CareerSpells.Next(mine, pack, shelf);
-            bool can = next is { WhyNot: null } && next.Spell.Id == spell.Id;
+            bool can = CareerSpells.LessonOf(mine, pack, spell) is { WhyNot: null };
             Kit.Card(spell, cx, cy, k, dim: !learned && !can, chosen: can);
             string words = CareerWords.OnCard(mine, pack, shelf, spell);
-            if (can) Kit.Button($"Learn_{spell.Id}", words, cx - 4, cy + ch + 9, cw + 8, 48, () => { _game.Change(CareerSpells.Learn(_game.Mine, pack, shelf)); Heard(Sfx.Enchanted); Say($"You learned {spell.Name}. Put it in your deck."); }, colour: PaperLook.Green);
+            if (can) Kit.Button($"Learn_{spell.Id}", words, cx - 4, cy + ch + 9, cw + 8, 48, () => { _game.Change(CareerSpells.LearnThis(_game.Mine, pack, spell)); Heard(Sfx.Enchanted); Say($"You learned {spell.Name}. Put it in your deck."); }, colour: PaperLook.Green);
             else
             {
                 Kit.Sheet(cx + 8, cy + ch + 11, cw - 16, 40, learned ? "#cfe8c4" : "#eee2cc", lift: 0);
-                Kit.Line(next is { WhyNot: { } why } && next.Spell.Id == spell.Id && spell.Level <= mine.Level ? "1 point needed" : words, cx + cw / 2, cy + ch + 38, 20, learned ? CareerKit.Good : CareerKit.Quiet, .5, room: cw - 32);
+                Kit.Line(words, cx + cw / 2, cy + ch + 38, 20, learned ? CareerKit.Good : CareerKit.Quiet, .5, room: cw - 32);
             }
         }
         double fy = y + h - 52;
@@ -521,6 +665,211 @@ internal sealed class CareerWorld : CareerPage
         if (CareerSpells.IsOwn(mine, shelf) && CareerSpells.Next(mine, pack, shelf) is { WhyNot: null })
             Kit.Button("LearnAll", "Learn all you can", x, fy, 330, 50, () => { _game.Change(CareerSpells.LearnAllOwn(_game.Mine, pack)); Heard(Sfx.Enchanted); Say("You learned all your trainer can teach you now. Put the new spells in your deck."); }, colour: PaperLook.Green);
         Kit.Button("ToDeck", "My deck", x + 342, fy, 170, 50, () => DoorWanted?.Invoke(CareerDoor.Deck), colour: PaperLook.Blue);
+    }
+
+    /// <summary>The map (N or M): in three dimensions the place one is in, seen from above, and the sheet of all worlds; in the flat place that sheet, from which one also travels.</summary>
+    internal void OpenMap(bool all = false)
+    {
+        _place = _game.World.At;
+        Open(CareerWalk.Deep && !all ? Page.Here : Page.Board);
+    }
+
+    /// <summary>The place from above: its roads as far as they have colours, houses with light in them, world doors, shops, the boss, friends and the own wizard.</summary>
+    private void Here()
+    {
+        var (world, place, me) = (_game.World, _game.Place, _game.Walker);
+        var laid = PlaceLayout.Of(world.At);
+        // On a wide screen it lies beside the wizard, who can be seen walking.
+        double beside = Kit.W / 2 - 120;
+        bool aside = CareerWalk.Deep && beside >= 1000;
+        var (x, y, w, h) = Paper(aside ? Math.Min(1620, beside) : 1620, aside ? 860 : 1010, "#f4e2b8", aside: aside);
+        Kit.Heading(place.Name, x + 46, y + 32, 38, room: w - 620);
+        Kit.Button("MapAll", "All worlds", x + w - 420, y + 26, 210, 54, () => _page = Page.Board, colour: PaperLook.Blue);
+        double mx = x + 40, my = y + 100, mw = w - 80, mh = h - 140, seen = CareerWalk.Coloured(world);
+        Kit.Sheet(mx, my, mw, mh, "#fffaf0", lift: 0);
+        var ends = laid.Roads.SelectMany(r => r.Line.Select(p => (p.X, p.Z, r.Half))).Concat(laid.Rounds.Select(r => (r.X, r.Z, Half: r.R))).ToArray();
+        double x0 = ends.Min(e => e.X - e.Half) - 500, x1 = ends.Max(e => e.X + e.Half) + 500, z0 = ends.Min(e => e.Z - e.Half) - 900, z1 = ends.Max(e => e.Z + e.Half) + 900;
+        double k = Math.Min((mw - 40) / (x1 - x0), (mh - 40) / (z1 - z0)), left = mx + (mw - (x1 - x0) * k) / 2, top = my + (mh - (z1 - z0) * k) / 2;
+        (double X, double Y) At(double px, double pz) => (left + (px - x0) * k, top + (pz - z0) * k);
+
+        void Ground(double wider, string colour)
+        {
+            foreach (var r in laid.Roads)
+            {
+                var path = new System.Text.StringBuilder();
+                for (int i = 0; i < r.Line.Count; i++)
+                {
+                    var (px, py) = At(r.Line[i].X, r.Line[i].Z);
+                    path.Append(System.Globalization.CultureInfo.InvariantCulture, $"{(i == 0 ? 'M' : 'L')}{px:0.0} {py:0.0} ");
+                    PaperLook.Disc(Kit.On, px, py, r.Half * k + wider, colour);
+                }
+                if (r.Line.Count > 1) Kit.On.Shape(path.ToString(), null, colour, 2 * (r.Half * k + wider));
+            }
+            foreach (var r in laid.Rounds) { var (px, py) = At(r.X, r.Z); PaperLook.Disc(Kit.On, px, py, r.R * k + wider, colour); }
+        }
+        // In pencil where nobody has been.
+        Ground(3, "#8d8a99");
+        Ground(0, "#efe8d8");
+        double colours = Math.Clamp(left + (seen - x0) * k, mx, mx + mw);
+        Kit.On.Clip(mx, my, colours - mx, mh);
+        Ground(4, ArtColours.WildInk);
+        Ground(0, "#ffd98a");
+        Kit.On.Pop();
+
+        foreach (var t in laid.Things.Where(t => (t.Inside is not null || t.Shut) && t.X < seen))
+        {
+            var (px, py) = At(t.X, t.Z);
+            double s = Math.Clamp(420 * k, 11, 26);
+            PaperLook.Box(Kit.On, px - s / 2, py - s / 2, s, s, 3, t.Inside is not null ? "#ffe14a" : "#a59aa8", ArtColours.WildInk, 2);
+        }
+        var names = new List<(double X, double Y, double W)>();
+        void Mark(double px, double pz, string text, string colour, string? school = null)
+        {
+            var (ax, ay) = At(px, pz);
+            double tw = Kit.On.TextWide(text, 17) + 16;
+            if (school is not null) DuelLook.Medal(Kit.On, school, ax, ay, 15);
+            else { PaperLook.Disc(Kit.On, ax, ay, 11, colour, ArtColours.WildInk, 2.4); }
+            // Under its dot, or where no other name lies.
+            var (nx, ny) = new[] { (ax - tw / 2, ay + 15), (ax - tw / 2, ay - 39), (ax + 16, ay - 12), (ax - tw - 16, ay - 12), (ax - tw / 2, ay + 41) }
+                .Cast<(double X, double Y)?>().FirstOrDefault(p => names.All(n => p!.Value.X + tw < n.X || n.X + n.W < p.Value.X || p.Value.Y + 24 < n.Y || n.Y + 24 < p.Value.Y)) ?? (ax - tw / 2, ay + 15);
+            names.Add((nx, ny, tw));
+            PaperLook.Box(Kit.On, nx, ny, tw, 24, 7, "#fffaf0e8", ArtColours.WildInk, 1.4);
+            Kit.Line(text, nx + tw / 2, ny + 17, 17, align: .5);
+        }
+        foreach (var t in laid.Things.Where(t => t.X < seen))
+            if (t.Home == "world-door") Mark(t.X, t.Z, "World door", "#7a5ae0");
+            else if (CareerPeople.Of(t.Home) is { Kind: SpotKind.Trainer or SpotKind.Library or SpotKind.Decks or SpotKind.Potions } who)
+                Mark(t.X, t.Z, who.Kind == SpotKind.Trainer ? CareerWords.ShelfName(who.School!) : WalkLook.SignOf(who.Kind), "#5a9ae0", who.School);
+        if (_game.Mine.Mark is { } mark && mark.Place == world.At) Mark(mark.X, mark.Z, "Your mark", "#3a7ad8");
+        var keep = place.Kind == PlaceKind.Square ? Array.Empty<int>() : CareerRules.StillThere(world, _game.Mine.Level, world.At);         // who keeps the dungeon
+        foreach (var s in _game.Spots.Where(s => CareerWalk.IsThere(world, _game.Mine, s) && s.X < seen))
+            if (s.Kind is SpotKind.Exit or SpotKind.Board) Mark(s.X, s.Z, "World door", "#7a5ae0");
+            else if (s.Kind is SpotKind.Bazaar or SpotKind.Potions or SpotKind.Bets or SpotKind.Library or SpotKind.Decks) Mark(s.X, s.Z, WalkLook.SignOf(s.Kind), "#3f9e49");
+            else if (s.Kind == SpotKind.Boss) Mark(s.X, s.Z, "Boss", "#d8432a");
+            else if (s.Kind == SpotKind.Door) Mark(s.X, s.Z, "Dungeon", "#b0702a");
+            else if (s.Kind == SpotKind.Enemy && keep.Contains(s.Number)) Mark(s.X, s.Z, _game.NameAt(s.Number) ?? "Enemy", "#ff6a4a");
+            else if (s.Kind == SpotKind.Totem) Mark(s.X, s.Z, "Totem", "#5ad0a0");
+        foreach (var f in _game.Friends.Where(f => f.At == world.At)) Mark(f.X, f.Z, f.Name, "#ffffff", f.School);
+
+        // The own wizard: an arrow that points where it looks.
+        var (wx, wy) = At(me.X, me.Z);
+        Kit.On.Push(wx, wy, 1 + .08 * Math.Sin(Kit.Time * 4), me.Turn);
+        Kit.On.Shape("M24 0 L-15 -15 L-7 0 L-15 15 Z", "#e0452c", "#ffffff", 7);
+        Kit.On.Shape("M24 0 L-15 -15 L-7 0 L-15 15 Z", "#e0452c", ArtColours.WildInk, 3);
+        Kit.On.Pop();
+        Kit.Line("Yellow houses are open, grey ones are dark. Whoever stands in front of a dungeon has a red mark. You can walk on with the map open.", x + w / 2, y + h - 14, 20, CareerKit.Quiet, .5, room: w - 80);
+    }
+
+    /// <summary>The world door: a photo of every world, the open ones in colour. The arrows choose, X goes.</summary>
+    private void Doors()
+    {
+        var world = _game.World;
+        var (x, y, w, h) = Paper(1700, 1010, "#f4e2b8");
+        Kit.Heading("Where to?", x + 46, y + 32, 38);
+        const int across = DoorsAcross;
+        double gap = 16, tw = (w - 80 - gap * (across - 1)) / across, ph = tw * 9 / 16, th = ph + 58, top = y + 104;
+        int i = 0;
+        foreach (var p in CareerMap.All)
+        {
+            double tx = x + 40 + i % across * (tw + gap), ty = top + i / across * (th + gap);
+            i++;
+            bool open = CareerRules.WhyNotEnter(world, p.Id) is null, here = p.Id == world.At, chosen = p.Id == _place, over = Kit.IsOver(tx, ty, tw, th);
+            if (chosen) Kit.On.Glow(tx + tw / 2, ty + th / 2, tw * .62, th * .72, "#ffe27a", 1);
+            Kit.Sheet(tx, ty, tw, th, here ? "#ffe06a" : chosen || over ? "#fff6c8" : "#fffaf0", edge: chosen ? PageLook.PosterChosen : null, lift: chosen ? 9 : 4);
+            if (WalkScene.Stamp(WalkLook.PictureOf(p.Id), pencil: !open) is { } photo) Kit.On.Photo(photo, tx + 8, ty + 8, tw - 16, (tw - 16) * 9 / 16, open ? 1 : .55);
+            Kit.Line(p.Name, tx + tw / 2, ty + ph + 20, 21, open ? CareerKit.Ink : CareerKit.Quiet, .5, room: tw - 20);
+            string note = here ? "You are here" : !open ? "Still closed" : world.IsCleared(p.Id) ? "Cleared" : p.Kind == PlaceKind.Square ? "Home" : world.StateOf(p.Id).Level is var level && level == 0 ? $"New, level {p.Level}" : $"Level {level}";
+            Kit.Line(note, tx + tw / 2, ty + ph + 44, 17, note.StartsWith("New", StringComparison.Ordinal) ? CareerKit.Good : CareerKit.Quiet, .5, room: tw - 20);
+            Kit.Spot($"World_{p.Id}", tx, ty, tw, th, () => _place = p.Id);
+        }
+        var to = CareerMap.For(_place);
+        double sy = top + (i + across - 1) / across * (th + gap) + 6, sh = y + h - sy - 30;
+        Kit.Sheet(x + 40, sy, w - 80, sh, "#fffaf0", lift: 4);
+        Kit.Heading(to.Name, x + 66, sy + 16, 30, room: w - 480);
+        Kit.Line(CareerWords.KindOf(to), x + 68, sy + 76, 21, CareerKit.Quiet);
+        Kit.Words(CareerWords.About(world, to.Id), x + 68, sy + 86, w - 470, 22);
+        Kit.Button("WorldGo", "Go through", x + w - 360, sy + (sh - 74) / 2, 290, 74, () => Travel(_place), WhyNotThrough(), PaperLook.Green);
+    }
+    private const int DoorsAcross = 6;
+    private string? WhyNotThrough() => _place == _game.World.At ? "You are here." : CareerRules.WhyNotEnter(_game.World, _place);
+
+    /// <summary>At the world door the next world that waits for this wizard is chosen already; on an island whose boss still stands, the way home.</summary>
+    private void OpenDoors()
+    {
+        var world = _game.World;
+        var next = CareerMap.All.FirstOrDefault(p => p.Kind != PlaceKind.Square && p.Id != world.At && !p.Optional && CareerRules.WhyNotEnter(world, p.Id) is null && !world.IsCleared(p.Id));
+        _place = world.At == CareerMap.Square || world.IsCleared(world.At) ? next?.Id ?? CareerMap.Square : CareerMap.Square;
+        Open(Page.Doors);
+    }
+
+    /// <summary>The arrow keys choose a world.</summary>
+    private void ChooseWorld(int step)
+    {
+        int now = CareerMap.All.TakeWhile(p => p.Id != _place).Count(), to = now + step;
+        if (to >= 0 && to < CareerMap.All.Count) _place = CareerMap.All[to].Id;
+    }
+
+    /// <summary>A secret trainer or seller: cards with a board under each.</summary>
+    private void Secret()
+    {
+        var (mine, pack, who) = (_game.Mine, _game.Pack, _spot!);
+        bool sells = who.Kind == SpotKind.SecretSeller;
+        var (x, y, w, h) = Paper(1660, 960, "#e9ddf4");
+        Kit.On.Glow(x + 180, y + h - 330, 210, 260, "#b48aff", .5);
+        WalkLook.Person(Kit, who, x + 180, y + h - 170, 3.2, left: false, hop: Math.Abs(Math.Sin(Kit.Time * 1.5)) * 4);
+        Kit.Heading(CareerWords.Secret(who), x + 48, y + 34, 38, room: w - 300);
+        Kit.Words(sells ? CareerWords.SecretSellerLead : CareerWords.SecretTrainerLead, x + 50, y + 96, w - 330, 24, CareerKit.Quiet);
+        if (sells)
+        {
+            Kit.Sheet(x + 40, y + h - 108, 280, 78, "#ffe9a8", lift: 3);
+            Kit.Line($"{mine.Wizard.Gold} gold", x + 180, y + h - 58, 30, "#8a5a00", .5);
+        }
+        else Levels(x + 40, y + h - 108, 280);
+        var goods = new List<Good>();
+        if (sells)
+            foreach (var offer in CareerSecrets.Offers(mine, pack, who.Number))
+                goods.Add(new($"BuyCard_{offer.Slot}", offer.Spell, offer.Spell.FullName, $"Buy for {offer.Price}", CareerMarket.WhyNotPay(mine, offer.Price), () => Bought(_game.Buy(offer), $"{offer.Spell.FullName} is yours. Put it in your deck.")));
+        else
+            foreach (var lesson in CareerSecrets.Lessons(mine, pack, who.Number))
+            {
+                bool known = CareerSpells.IsTrained(mine, lesson.Spell.Id);
+                goods.Add(new($"Learn_{lesson.Spell.Id}", lesson.Spell, lesson.Spell.FullName, known ? "Learned" : $"Learn: {lesson.Points} point", lesson.WhyNot,
+                    () => { _game.Change(CareerSecrets.Learn(_game.Mine, pack, who.Number, lesson.Spell.Id)); Heard(Sfx.Enchanted); Say($"You learned {lesson.Spell.FullName}. Put it in your deck."); }));
+            }
+        Goods(goods, x + 356, y + 150, w - 396, h - 174, y + h - 76, x + w, PaperLook.Green, sells ? "Everything is sold. Come back after your next trip." : CareerWords.NoSecretLessons);
+    }
+
+    private sealed record Good(string Id, Spell Spell, string Note, string Button, string? WhyNot, Action Do);
+
+    private void Bought(string? why, string done)
+    {
+        Say(why ?? done);
+        if (why is null) Heard(Sfx.Treasure);
+    }
+
+    /// <summary>Cards in rows with a board under each, and pages when there are many.</summary>
+    private void Goods(List<Good> goods, double gx, double gy, double gw, double gh, double fy, double right, string colour, string empty)
+    {
+        if (goods.Count == 0) Kit.Words(empty, gx, gy + 40, gw, 27, CareerKit.Quiet);
+        const double k = .92, cw = CareerKit.CardW * k, ch = CareerKit.CardH * k, rowHigh = ch + 100;
+        int across = Math.Max(1, (int)((gw + 26) / (cw + 26))), down = Math.Max(1, (int)((gh - 56) / rowHigh)), page = across * down, pages = Math.Max(1, (goods.Count + page - 1) / page), now = (int)Math.Clamp(_scroll, 1, pages);
+        _scroll = now;
+        double gap = across > 1 ? Math.Min(60, (gw - across * cw) / (across - 1)) : 0;
+        for (int i = (now - 1) * page; i < Math.Min(goods.Count, now * page); i++)
+        {
+            var g = goods[i];
+            double cx = gx + i % across * (cw + gap), cy = gy + i % page / across * rowHigh;
+            Kit.Card(g.Spell, cx, cy, k, dim: g.WhyNot is not null);
+            if (g.Note.Length > 0) Kit.Line(g.Note, cx + cw / 2, cy + ch + 30, 19, CareerKit.Quiet, .5, room: cw);
+            Kit.Button(g.Id, g.Button, cx - 4, cy + ch + 38, cw + 8, 46, g.Do, g.WhyNot, colour);
+        }
+        if (pages > 1)
+        {
+            Kit.Button("PageBack", "Before", right - 500, fy, 150, 50, () => _scroll = now - 1, now > 1 ? null : "This is the first page.", PaperLook.Purple);
+            Kit.Line($"{now} of {pages}", right - 272, fy + 34, 24, align: .5);
+            Kit.Button("PageOn", "More", right - 190, fy, 150, 50, () => _scroll = now + 1, now < pages ? null : "This is the last page.", PaperLook.Purple);
+        }
+        Kit.Button("ToDeck", "My deck", gx, fy, 170, 50, () => DoorWanted?.Invoke(CareerDoor.Deck), colour: PaperLook.Blue);
     }
 
     /// <summary>The bazaar: spell cards to buy and to sell, and the door to gear and potions.</summary>
@@ -542,54 +891,30 @@ internal sealed class CareerWorld : CareerPage
         Kit.Sheet(x + 40, y + h - 108, 280, 78, "#ffe9a8", lift: 3);
         Kit.Line($"{mine.Wizard.Gold} gold", x + 180, y + h - 58, 30, "#8a5a00", .5);
 
-        var goods = new List<(string Id, Spell Spell, string Note, string Button, string? WhyNot, Action Do)>();
-        void Said(string? why, string done)
-        {
-            Say(why ?? done);
-            if (why is null) Heard(Sfx.Treasure);
-        }
+        var goods = new List<Good>();
         if (_selling)
             foreach (var (spell, copies) in CareerMarket.Own(mine, pack))
-                goods.Add(($"SellCard_{spell.Id}", spell, copies == 1 ? "You have 1" : $"You have {copies}", $"Sell for {CareerMarket.SellPrice(mine, pack, spell)}", CareerMarket.WhyNotSell(mine, spell.Id, pack),
-                    () => { int price = CareerMarket.SellPrice(_game.Mine, pack, spell); Said(_game.Sell(spell.Id), $"You sold {spell.Name} for {price} gold. It lies in the bazaar now."); }));
+                goods.Add(new($"SellCard_{spell.Id}", spell, copies == 1 ? "You have 1" : $"You have {copies}", $"Sell for {CareerMarket.SellPrice(mine, pack, spell)}", CareerMarket.WhyNotSell(mine, spell.Id, pack),
+                    () => { int price = CareerMarket.SellPrice(_game.Mine, pack, spell); Bought(_game.Sell(spell.Id), $"You sold {spell.Name} for {price} gold. It lies in the bazaar now."); }));
         else
         {
             foreach (var card in _game.Market.Reverse())
             {
                 var spell = pack.AnySpell(card.Spell)!;
                 int price = CareerMarket.BuyPrice(mine, pack, spell);
-                goods.Add(($"BuySold_{card.Id}", spell, $"From {card.Seller}", $"Buy for {price}", CareerMarket.WhyNotPay(mine, price), () => Said(_game.Buy(card), $"{spell.Name} is yours. Put it in your deck.")));
+                goods.Add(new($"BuySold_{card.Id}", spell, $"From {card.Seller}", $"Buy for {price}", CareerMarket.WhyNotPay(mine, price), () => Bought(_game.Buy(card), $"{spell.Name} is yours. Put it in your deck.")));
             }
             foreach (var offer in CareerMarket.Offers(mine, pack))
-                goods.Add(($"BuyCard_{offer.Slot}", offer.Spell, offer.Spell.Level > mine.Level ? $"Level {offer.Spell.Level}" : "", $"Buy for {offer.Price}", CareerMarket.WhyNotPay(mine, offer.Price), () => Said(_game.Buy(offer), $"{offer.Spell.Name} is yours. Put it in your deck.")));
+                goods.Add(new($"BuyCard_{offer.Slot}", offer.Spell, offer.Spell.Level > mine.Level ? $"Level {offer.Spell.Level}" : "", $"Buy for {offer.Price}", CareerMarket.WhyNotPay(mine, offer.Price), () => Bought(_game.Buy(offer), $"{offer.Spell.Name} is yours. Put it in your deck.")));
         }
-        double gx = x + 356, gy = y + 150, gw = w - 396, gh = h - 174;
-        if (goods.Count == 0) Kit.Words(_selling ? "You have no cards to sell. Enemies drop one now and then, and you can buy some here." : "Everything is sold. New cards come after your next trip.", gx, gy + 40, gw, 27, CareerKit.Quiet);
-        const double k = .92, cw = CareerKit.CardW * k, ch = CareerKit.CardH * k, rowHigh = ch + 100;
-        int across = Math.Max(1, (int)((gw + 26) / (cw + 26))), down = Math.Max(1, (int)((gh - 56) / rowHigh)), page = across * down, pages = Math.Max(1, (goods.Count + page - 1) / page), now = (int)Math.Clamp(_scroll, 1, pages);
-        _scroll = now;
-        double gap = across > 1 ? Math.Min(60, (gw - across * cw) / (across - 1)) : 0;
-        for (int i = (now - 1) * page; i < Math.Min(goods.Count, now * page); i++)
-        {
-            var g = goods[i];
-            double cx = gx + i % across * (cw + gap), cy = gy + i % page / across * rowHigh;
-            Kit.Card(g.Spell, cx, cy, k, dim: g.WhyNot is not null);
-            if (g.Note.Length > 0) Kit.Line(g.Note, cx + cw / 2, cy + ch + 30, 19, CareerKit.Quiet, .5, room: cw);
-            Kit.Button(g.Id, g.Button, cx - 4, cy + ch + 38, cw + 8, 46, g.Do, g.WhyNot, _selling ? "#e0762c" : PaperLook.Green);
-        }
-        double fy = y + h - 76;
-        if (pages > 1)
-        {
-            Kit.Button("PageBack", "Before", x + w - 500, fy, 150, 50, () => _scroll = now - 1, now > 1 ? null : "This is the first page.", PaperLook.Purple);
-            Kit.Line($"{now} of {pages}", x + w - 272, fy + 34, 24, align: .5);
-            Kit.Button("PageOn", "More", x + w - 190, fy, 150, 50, () => _scroll = now + 1, now < pages ? null : "This is the last page.", PaperLook.Purple);
-        }
-        Kit.Button("ToDeck", "My deck", gx, fy, 170, 50, () => DoorWanted?.Invoke(CareerDoor.Deck), colour: PaperLook.Blue);
+        Goods(goods, x + 356, y + 150, w - 396, h - 174, y + h - 76, x + w, _selling ? "#e0762c" : PaperLook.Green,
+            _selling ? "You have no cards to sell. Enemies drop one now and then, and you can buy some here." : "Everything is sold. New cards come after your next trip.");
     }
 
     public override void Wheel(int notches)
     {
-        if (_page is Page.Trainer or Page.Library or Page.Market) _scroll = Math.Max(1, _scroll - Math.Sign(notches));
+        if (_page is Page.Trainer or Page.Library or Page.Market or Page.Secret) _scroll = Math.Max(1, _scroll - Math.Sign(notches));
+        else if (!IsBusy && !Paused) _look.Zoom(notches);
     }
 
     private void Bet()
@@ -635,7 +960,7 @@ internal sealed class CareerWorld : CareerPage
             Kit.Sheet(x + 40, at, w - 80, 84, "#fffaf0", lift: 3);
             Kit.Line(p.Name, x + 66, at + 36, 26);
             var state = mine.StateOf(p.Id);
-            Kit.Line(state.Level == 0 ? "Not visited" : $"Level {state.Level}{(state.Cleared ? ", cleared" : "")}", x + 66, at + 66, 20, CareerKit.Quiet);
+            Kit.Line(state.Level == 0 ? $"Level {p.Level}, not visited" : $"Level {state.Level}{(state.Cleared ? ", cleared" : "")}", x + 66, at + 66, 20, CareerKit.Quiet);
             string? why = _game.OwnsWorld ? CareerRules.WhyNotRaise(mine, p.Id) : CareerWords.HostOnly;
             if (why is not null) Kit.Line(why, x + w - 330, at + 52, 20, CareerKit.Quiet, 1, room: 380);
             Kit.Button($"Raise_{p.Id}", "Raise it", x + w - 300, at + 12, 230, 60, () => { _game.Change(CareerRules.Raise(_game.Mine, p.Id)); Heard(Sfx.Enchanted); Say($"{p.Name} is level {_game.Mine.StateOf(p.Id).Level} now."); }, why, PaperLook.Green);
@@ -664,7 +989,7 @@ internal sealed class CareerWorld : CareerPage
     }
 
     /// <summary>After what was won come the picks, one after the other.</summary>
-    private void Next()
+    internal void Next()
     {
         _won = null;
         _page = _picks.Count > 0 ? Page.Gear : Page.None;
@@ -674,16 +999,16 @@ internal sealed class CareerWorld : CareerPage
     {
         var ids = _picks.Peek();
         bool chest = _page == Page.Chest;
-        double tw = 400, w = Math.Max(720, 90 + ids.Count * (tw + 24));
-        var (x, y, pw, h) = Paper(w, 760, cross: false);
+        double tw = 470, high = Math.Min(620, Kit.H - 40 - 330), w = Math.Max(720, 90 + ids.Count * (tw + 24));
+        var (x, y, pw, h) = Paper(w, high + 330, cross: false);
         Kit.Heading(chest ? "In the chest" : ids.Count > 1 ? "Take one" : "They dropped something", x + pw / 2, y + 40, 40, .5);
         if (ids.Count > 1) Kit.Line("Choose one piece. Better pieces are put on at once, others go in your bag.", x + pw / 2, y + 122, 23, CareerKit.Quiet, .5, room: pw - 80);
         double left = x + (pw - ids.Count * tw - (ids.Count - 1) * 24) / 2;
         foreach (string id in ids)
         {
             var piece = _game.Pack.GearById(id);
-            Kit.Gear(piece, _game.Pack, left, y + 146, tw, 430, RunGear.WornFor(_game.Mine.Wizard, _game.Pack, piece));
-            Kit.Button($"Take_{id}", "Take", left + 60, y + 590, tw - 120, 60, () => Take(id), colour: PaperLook.Green);
+            Kit.Gear(piece, _game.Pack, left, y + 146, tw, high, RunGear.WornFor(_game.Mine.Wizard, _game.Pack, piece));
+            Kit.Button($"Take_{id}", "Take", left + 60, y + 160 + high, tw - 120, 60, () => Take(id), colour: PaperLook.Green);
             left += tw + 24;
         }
         Kit.Button("TakeNone", "Leave it", x + pw / 2 - 120, y + h - 84, 240, 56, () => Take(null), colour: PaperLook.Purple);
@@ -707,21 +1032,58 @@ internal sealed class CareerWorld : CareerPage
 
     protected override void PressedNothing(double x, double y)
     {
-        if (!IsBusy && !Paused) _game.Walker.GoTo(_look.Ground(x, y).X, _look.Ground(x, y).Z);
+        if (!IsBusy && !Paused && !CareerWalk.Deep) _game.Walker.GoTo(_look.Ground(x, y).X, _look.Ground(x, y).Z);
     }
+
+    public override void Drag(double right, double down)
+    {
+        if (!CanWalk || Paused || !CareerWalk.Deep) return;
+        if (_wave is null) _game.Feet.Look(right * .22);
+        _look.Tilt(down);
+    }
+
+    /// <summary>The mouse goes over the ground with its left button down: the view turns round the wizard, who stays as it is.</summary>
+    public override bool Orbit(double right, double down)
+    {
+        if (IsBusy || Paused || !CareerWalk.Deep) return false;
+        _look.Orbit(right * .25);
+        _look.Tilt(down);
+        return true;
+    }
+
+    public override bool Orbiting { set => _look.Orbiting = value; }
 
     protected override void KeyPressed(CareerKey key)
     {
         if (Paused) return;
+        // The keys of the books, over everything that can be closed.
+        if (key is CareerKey.Mark) { Mark(); return; }
+        if (key is CareerKey.Recall or CareerKey.Home) { Recall(key == CareerKey.Home); return; }
+        if (key >= CareerKey.Map)
+        {
+            if (_page is Page.Won or Page.Gear or Page.Chest or Page.Ask || _door >= 0) return;
+            bool was = key == CareerKey.Map ? _page is Page.Here or Page.Board : key == CareerKey.Friends && _page == Page.Friends;
+            Close();
+            if (was) return;
+            if (key == CareerKey.Map) OpenMap();
+            else if (key != CareerKey.Friends) DoorWanted?.Invoke(key switch { CareerKey.Spells => CareerDoor.Deck, CareerKey.Stats => CareerDoor.Stats, _ => CareerDoor.Backpack });
+            else if (_game is HostCareer or GuestCareer) { _addresses = null; Open(Page.Friends); }
+            return;
+        }
         switch (key)
         {
-            case CareerKey.Use when _page == Page.None: if (_game.Near is { } near) Use(near); break;
+            case CareerKey.Use when _page == Page.Doors: if (WhyNotThrough() is { } shut) { Say(shut); if (_place != _game.World.At) Once?.Invoke("door locked"); } else Travel(_place); break;
+            case CareerKey.Left when _page == Page.Doors: ChooseWorld(-1); break;
+            case CareerKey.Right when _page == Page.Doors: ChooseWorld(1); break;
+            case CareerKey.Up when _page == Page.Doors: ChooseWorld(-DoorsAcross); break;
+            case CareerKey.Down when _page == Page.Doors: ChooseWorld(DoorsAcross); break;
+            case CareerKey.Use when _page == Page.None: if (_wave is null && _door < 0) { if (_game.Near is { } near) Use(near); else Colour(); } break;
             case CareerKey.Use when _page == Page.Won: Next(); break;
             case CareerKey.Use when _page == Page.Ask: _ask?.Do(); break;
-            case CareerKey.Back when _page == Page.None: DoorWanted?.Invoke(CareerDoor.Menu); break;
+            case CareerKey.Back when _page == Page.None: DoorWanted?.Invoke(CareerDoor.Settings); break;
             case CareerKey.Back when _page is not (Page.Won or Page.Gear or Page.Chest): Close(); break;
-            case CareerKey.Left when _page is Page.Trainer or Page.Library or Page.Market: _scroll = Math.Max(1, _scroll - 1); break;
-            case CareerKey.Right when _page is Page.Trainer or Page.Library or Page.Market: _scroll++; break;
+            case CareerKey.Left when _page is Page.Trainer or Page.Library or Page.Market or Page.Secret: _scroll = Math.Max(1, _scroll - 1); break;
+            case CareerKey.Right when _page is Page.Trainer or Page.Library or Page.Market or Page.Secret: _scroll++; break;
         }
     }
 }

@@ -24,7 +24,10 @@ internal sealed class RogueBoardPage : ScreenPage
     /// <summary>The boards of the page that act, by the key the screen gave them ("Buy_x", "Boon_0_id", "NodeLeave" ...), for a test.</summary>
     public IReadOnlyDictionary<string, ActionButton> Buttons { get; private set; } = new Dictionary<string, ActionButton>();
     /// <summary>[Task 7.1] The scrolled part of the right-hand board.</summary>
-    internal ScrollViewer Scroll { get; }
+    internal ScrollViewer Scroll => List ?? throw new InvalidOperationException("no list on the page");
+    /// <summary>The same; null on a page of the new look on which all has its place.</summary>
+    internal ScrollViewer? List => _laid is null ? _scroll : PaperView.ListIn(_laid);
+    private readonly ScrollViewer? _scroll;
 
     /// <summary>What draws the party list of this page again from a newer view; null = the page has none that can change by itself.</summary>
     internal Action<RogueView>? ShowParty { get; init; }
@@ -32,7 +35,7 @@ internal sealed class RogueBoardPage : ScreenPage
     /// <summary>[new look] The page as it was drawn (<see cref="RunOthers"/>, <see cref="RunStops"/>).</summary>
     public RogueBoardPage(string title, string lead, Action<Paper> fill, Action? escape = null, PageGround? ground = null)
     {
-        (Title, Lead, _fill, _escape, Scroll) = (title, lead, fill, escape, new ScrollViewer());
+        (Title, Lead, _fill, _escape) = (title, lead, fill, escape);
         Background = LookPage.Of(ground ?? PageGrounds.OfRun(title));
         Again();
     }
@@ -75,7 +78,7 @@ internal sealed class RogueBoardPage : ScreenPage
             DockPanel.SetDock(actions, Dock.Bottom);
             dock.Children.Add(actions);
         }
-        dock.Children.Add(Scroll = new ScrollViewer { Content = right, ClipHitTest = true });          // what scrolls out of sight must not take the clicks meant for the board's own button under it (Move on) — the always-shown combine board makes a campfire tall enough to reach it
+        dock.Children.Add(_scroll = new ScrollViewer { Content = right, ClipHitTest = true });          // what scrolls out of sight must not take the clicks meant for the board's own button under it (Move on) — the always-shown combine board makes a campfire tall enough to reach it
         var board = RunParts.Board(dock, new Thickness(8, 4, 8, 4));
         Grid.SetColumn(board, 1);
         body.Children.Add(board);
@@ -561,7 +564,7 @@ internal static partial class RogueScreens
                 PrizeCards(view, prize, pack, state, redraw, stack, Key);          // under the gear, whose Take buttons all stay in view in the smallest window
                 break;
             case EventKind.Campfire:
-                lead = "You rest at the fire. Choose one of the three.";
+                lead = RunWords.FireLead(state.Chosen.GetValueOrDefault("campfire"));
                 CoopCampfire(view, lobby, pack, state, redraw, stack, Key);
                 break;
             default:
@@ -595,7 +598,7 @@ internal static partial class RogueScreens
         {
             ShowParty = newer => { party.Child = Party(newer, myId, 292); SayMissing(newer); },
         };
-        page.Scroll.ScrollToVerticalOffset(state.Page?.Scroll.VerticalOffset ?? 0);
+        page.Scroll.ScrollToVerticalOffset(state.Page?.List?.VerticalOffset ?? 0);
         state.Page = page;
         AskAgain(state);
         return page;

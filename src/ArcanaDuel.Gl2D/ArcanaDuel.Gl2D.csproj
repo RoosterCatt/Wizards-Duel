@@ -3,13 +3,15 @@
   <!-- The 2D game drawn through our own OpenGL engine: the Linux version (also runs on Windows, to try it here). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- The published Windows program opens no black window of its own. -->
+    <OutputType Condition="'$(RuntimeIdentifier)' == 'win-x64'">WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>WizardsDuelGL</AssemblyName>
     <RootNamespace>ArcanaDuel.Gl2D</RootNamespace>
     <!-- The name of the release is GameVersion (up to 5 numbers). <Version> is the build number: a .NET version holds 4 numbers, so it is the first four of GameVersion. -->
     <ApplicationIcon>..\ArcanaDuel.App\Art\WizardsDuel.ico</ApplicationIcon>
-    <GameVersion>0.8.5.1</GameVersion>
-    <Version>0.8.5.1</Version>
+    <GameVersion>0.8.5.2</GameVersion>
+    <Version>0.8.5.2</Version>
     <InformationalVersion>$(GameVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -75,6 +77,12 @@
   <!-- The songs (made in Soundscape), from the Sounds folder. Without that folder the game plays the tune it makes itself (Play/Sound/Music.cs). -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\Sounds\**\*.ogg" LogicalName="song/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Steps, things and the air of the places for walking in 3D (Play/Sound/WalkSounds.cs). Without that folder walking is silent. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\SoundsWalk\*.ogg" LogicalName="walk-sound/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\SoundsWalk\Songs\*.ogg" LogicalName="song/Walk/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

@@ -123,6 +123,15 @@ internal static unsafe partial class X11
     [LibraryImport(Lib)] public static partial int XSetWMProtocols(nint display, nuint window, nuint* protocols, int count);
     /// <summary>A key held down then comes as presses only, as on Windows, not as releases and presses in turn.</summary>
     [LibraryImport(Lib)] public static partial int XkbSetDetectableAutoRepeat(nint display, int detectable, int* supported);
+    [LibraryImport(Lib)] public static partial nuint XCreateBitmapFromData(nint display, nuint drawable, byte* data, uint width, uint height);
+    [LibraryImport(Lib)] public static partial int XFreePixmap(nint display, nuint pixmap);
+    /// <param name="foreground">An <c>XColor</c> (16 bytes): not looked at when the mask is empty.</param>
+    [LibraryImport(Lib)] public static partial nuint XCreatePixmapCursor(nint display, nuint source, nuint mask, void* foreground, void* background, uint x, uint y);
+    [LibraryImport(Lib)] public static partial int XFreeCursor(nint display, nuint cursor);
+    [LibraryImport(Lib)] public static partial int XDefineCursor(nint display, nuint window, nuint cursor);
+    [LibraryImport(Lib)] public static partial int XUndefineCursor(nint display, nuint window);
+    [LibraryImport(Lib)] public static partial int XWarpPointer(nint display, nuint from, nuint to, int fromX, int fromY, uint fromWidth, uint fromHeight, int x, int y);
+    [LibraryImport(Lib)] public static partial int XQueryPointer(nint display, nuint window, nuint* root, nuint* child, int* rootX, int* rootY, int* x, int* y, uint* mask);
     [LibraryImport(Lib)] public static partial int XPending(nint display);
     [LibraryImport(Lib)] public static partial int XNextEvent(nint display, XEvent* ev);
     [LibraryImport(Lib)] public static partial nuint XLookupKeysym(XEvent* keyEvent, int index);

@@ -11,12 +11,16 @@ internal sealed class UpgradePanel : Border
     private int _points, _stashGold, _floor = 1;
     internal TextBlock PointsWords { get; } = RunParts.Words("", 16, Palette.Paper, 6);
     private readonly bool _narrow;
-    internal PickButton GearPick { get; } = new(RunBankText.GearName, 170, null);
-    internal PickButton CardsPick { get; } = new(RunBankText.CardsName, 170, null);
+    private readonly PickButton _gear = new(RunBankText.GearName, 170, null), _cards = new(RunBankText.CardsName, 170, null);
+    private readonly ActionButton _less, _more, _most;
+    /// <summary>[new look] The boards of the page that shows this choice instead of the panel, by their ids.</summary>
+    internal Func<string, Element>? OnPage { get; set; }
+    internal Element GearPick => OnPage?.Invoke("RunUpgradeGear") ?? _gear;
+    internal Element CardsPick => OnPage?.Invoke("RunUpgradeCards") ?? _cards;
     private readonly TextBlock _gearWords = Side(), _goldWords = Side(), _taken = PageParts.Text("", 18, Palette.Gold, 0, bold: true), _note = RunParts.Words("", 16, Palette.Gold, 0);
-    internal ActionButton GoldLess { get; }
-    internal ActionButton GoldMore { get; }
-    internal ActionButton GoldMost { get; }
+    internal Element GoldLess => OnPage?.Invoke("RunGoldLess") ?? _less;
+    internal Element GoldMore => OnPage?.Invoke("RunGoldMore") ?? _more;
+    internal Element GoldMost => OnPage?.Invoke("RunGoldMost") ?? _most;
 
     /// <param name="narrow">The column of a lobby: shorter words, the line of the stash under its boards and less space.</param>
     public UpgradePanel(bool narrow = false)
@@ -36,13 +40,13 @@ internal sealed class UpgradePanel : Border
             column.Children.Add(title);
             column.Children.Add(PointsWords);
         }
-        GearPick.Tapped += () => Want(Upgrades with { Gear = !Upgrades.Gear });
-        CardsPick.Tapped += () => Want(Upgrades with { Cards = !Upgrades.Cards });
-        if (narrow) (GearPick.MinWidth, CardsPick.MinWidth, GearPick.Padding, CardsPick.Padding) = (140, 140, new Thickness(8, 4, 8, 5), new Thickness(8, 4, 8, 5));
+        _gear.Tapped += () => Want(Upgrades with { Gear = !Upgrades.Gear });
+        _cards.Tapped += () => Want(Upgrades with { Cards = !Upgrades.Cards });
+        if (narrow) (_gear.MinWidth, _cards.MinWidth, _gear.Padding, _cards.Padding) = (140, 140, new Thickness(8, 4, 8, 5), new Thickness(8, 4, 8, 5));
         var cardsWords = Side(RunBankText.CardsDo);
         if (narrow) (_gearWords.FontSize, cardsWords.FontSize) = (15 * PageParts.TextScale, 15 * PageParts.TextScale);
-        column.Children.Add(Row(gap, GearPick, _gearWords));
-        column.Children.Add(Row(gap, CardsPick, cardsWords));
+        column.Children.Add(Row(gap, _gear, _gearWords));
+        column.Children.Add(Row(gap, _cards, cardsWords));
         ActionButton Gold(string text, Func<int> to)
         {
             var b = PageParts.Button(text, () => Want(Upgrades with { Gold = Math.Clamp(to(), 0, RunBank.MaxGold(_stashGold, _floor)) }));
@@ -51,11 +55,11 @@ internal sealed class UpgradePanel : Border
             b.Margin = new Thickness(0, 0, 8, 0);
             return b;
         }
-        GoldLess = Gold("- 25", () => Upgrades.Gold - 25);
-        GoldMore = Gold("+ 25", () => Upgrades.Gold + 25);
-        GoldMost = Gold("Most", () => int.MaxValue);
+        _less = Gold("- 25", () => Upgrades.Gold - 25);
+        _more = Gold("+ 25", () => Upgrades.Gold + 25);
+        _most = Gold("Most", () => int.MaxValue);
         (_taken.VerticalAlignment, _taken.Margin, _taken.MinWidth) = (VerticalAlignment.Center, new Thickness(0, 0, 10, 0), 120);
-        var gold = Row(0, _taken, GoldLess, GoldMore, GoldMost);
+        var gold = Row(0, _taken, _less, _more, _most);
         gold.Margin = new Thickness(0, narrow ? 0 : 2, 0, narrow ? 2 : 4);
         gold.LastChildFill = !narrow;
         if (!narrow) gold.Children.Add(_goldWords);
@@ -116,11 +120,11 @@ internal sealed class UpgradePanel : Border
     private void Redraw()
     {
         PageParts.Say(PointsWords, _narrow ? RunBankText.YouHave(_points) : $"{RunBankText.YouHave(_points)} {RunBankText.HowEarned}");
-        (GearPick.On, CardsPick.On) = (Upgrades.Gear, Upgrades.Cards);
+        (_gear.On, _cards.On) = (Upgrades.Gear, Upgrades.Cards);
         PageParts.Say(_gearWords, RunBankText.GearDoes(_floor));
         PageParts.Say(_goldWords, RunBankText.GoldLine(_stashGold, _floor));
         PageParts.Say(_taken, $"Take {Upgrades.Gold} gold");
-        GoldLess.IsEnabled = Upgrades.Gold > 0;
-        GoldMore.IsEnabled = GoldMost.IsEnabled = Upgrades.Gold < RunBank.MaxGold(_stashGold, _floor);
+        _less.IsEnabled = Upgrades.Gold > 0;
+        _more.IsEnabled = _most.IsEnabled = Upgrades.Gold < RunBank.MaxGold(_stashGold, _floor);
     }
 }

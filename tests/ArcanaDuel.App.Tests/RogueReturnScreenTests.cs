@@ -229,10 +229,10 @@ public sealed partial class RogueMultiplayerScreenTests
             Press(guest, "ComeBack");
             Assert.True(Sta.Pump(() => Page<LineLostPage>(guest).Words.StartsWith("The run is over", StringComparison.Ordinal), Wait), Page<LineLostPage>(guest).Words);
             Assert.Contains("RoosterCat's game is not open any more, so the run is over.", Page<LineLostPage>(guest).Words);
-            Assert.Equal(Visibility.Collapsed, All<Button>(Page<LineLostPage>(guest)).Single(b => Id(b) == "ComeBack").Visibility);
+            Assert.False(Sta.Part(Page<LineLostPage>(guest), "ComeBack") is { Visibility: Visibility.Visible });
             Press(guest, "LineLostMenu");
             Press(guest, "PlayWithOthers");
-            Assert.DoesNotContain(All<Button>(Page<OthersPage>(guest)), b => Id(b) == "GoBackToRun");
+            Assert.DoesNotContain(All<FrameworkElement>(Page<OthersPage>(guest)), b => Id(b) == "GoBackToRun");
         }
         finally { guest.SaveAndClose(); }
     });

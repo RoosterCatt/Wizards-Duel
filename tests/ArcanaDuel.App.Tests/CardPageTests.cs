@@ -225,7 +225,7 @@ public class CardPageTests
             page.UpdateLayout();
             Assert.Empty(page.Browser.Live);
             Assert.True(Says(page, "No card fits all of that."));
-            var show = Sta.Descendants(page).OfType<ActionButton>().Single(b => (string)b.Content == "Show all cards");
+            var show = Sta.Descendants(page).OfType<ActionButton>().Single(b => Sta.Said(b) == "Show all cards");
             show.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             page.UpdateLayout();
             Assert.Equal("", search.Text);

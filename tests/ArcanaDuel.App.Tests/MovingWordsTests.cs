@@ -13,7 +13,8 @@ namespace ArcanaDuel.App.Tests;
 /// <summary>The signs round the wizards never stand still, so their numbers are pictures that are moved: cut out anew in every frame they cost a big duel its 60 frames a second.</summary>
 public class MovingWordsTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public MovingWordsTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Sta.AsStarted();
 
     private static IEnumerable<Drawing> All(Drawing? d) => d switch { null => [], DrawingGroup g => g.Children.SelectMany(All), _ => [d] };
 

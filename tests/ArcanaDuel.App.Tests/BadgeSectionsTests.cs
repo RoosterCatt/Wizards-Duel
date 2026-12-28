@@ -28,7 +28,7 @@ public sealed class BadgeSectionsTests
         return page;
     }
 
-    private static string[] Texts(DependencyObject page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(DependencyObject page) => Sta.Words(page).ToArray();
 
     private static string[] Ids(DependencyObject page) =>
         Sta.Descendants(page).OfType<FrameworkElement>().Select(AutomationProperties.GetAutomationId).Where(i => i.Length > 0).ToArray();
@@ -36,9 +36,19 @@ public sealed class BadgeSectionsTests
     private static string Colour(DependencyObject page, string text) =>
         ((SolidColorBrush)Sta.Descendants(page).OfType<TextBlock>().First(t => t.Text == text).Foreground).Color.ToString();
 
-    private static void Tap(DependencyObject page, string id) =>
-        Sta.Descendants(page).OfType<FrameworkElement>().First(e => AutomationProperties.GetAutomationId(e) == id)
-            .RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+    private static void Tap(DependencyObject page, string id)
+    {
+        Sta.Tap(Sta.Part(page, id)!);
+        Sta.Layout((FrameworkElement)page, 1280, 720);          // it may have been drawn again
+    }
+
+    /// <summary>How many badges the player has, as the page tells it.</summary>
+    private static void SaysHave(int n, string[] texts)
+    {
+        if (ArcanaDuel.Art.NewLook.On) Assert.Contains($"{n} of {Badges.All.Count} badges", texts);
+        else Assert.Contains($"You have {n} of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
+        Assert.Contains(texts, t => t.EndsWith("The one you wear shows under your name in every duel, for everybody.", StringComparison.Ordinal));
+    }
 
     private static IEnumerable<Badge> Rogue => Badges.All.Where(b => b.Id.StartsWith("rogue.", StringComparison.Ordinal));
     private static IEnumerable<Badge> Gear => Badges.All.Where(b => b.Id.StartsWith("gear.", StringComparison.Ordinal));
@@ -60,13 +70,14 @@ public sealed class BadgeSectionsTests
 
         // Earned: two arcs and the fire set at level 50 (a Wear board and the gold name); the rest are locked tiles (grey name, no board).
         Assert.Equal(new[] { "Wear.gear.fire.50", "Wear.rogue.arc.1", "Wear.rogue.arc.2" }, ids.Where(i => i.StartsWith("Wear.rogue.", StringComparison.Ordinal) || i.StartsWith("Wear.gear.", StringComparison.Ordinal)).Order());
+        SaysHave(3, texts);
+        if (ArcanaDuel.Art.NewLook.On) return;                 // the colours of the old names
         Assert.Equal("#FFFFE7A6", Colour(page, Badges.Find("rogue.arc.2")!.Name));
         Assert.Equal("#FFFFE7A6", Colour(page, Badges.Find("gear.fire.50")!.Name));
         Assert.Equal("#FF8FA6A0", Colour(page, Badges.Find("rogue.arc.3")!.Name));
         Assert.Equal("#FF8FA6A0", Colour(page, Badges.Find("rogue.run")!.Name));
         Assert.Equal("#FF8FA6A0", Colour(page, Badges.Find("gear.ice.50")!.Name));           // another school's set
         Assert.Equal("#FF8FA6A0", Colour(page, Badges.Find("gear.fire.100")!.Name));         // a level that has no gear yet
-        Assert.Contains($"You have 3 of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
     });
 
     [Fact]
@@ -79,10 +90,10 @@ public sealed class BadgeSectionsTests
         foreach (var badge in Rogue.Concat(Gear))
         {
             Assert.Contains(badge.Name, texts);
-            Assert.Equal("#FF8FA6A0", Colour(page, badge.Name));
+            if (!ArcanaDuel.Art.NewLook.On) Assert.Equal("#FF8FA6A0", Colour(page, badge.Name));
         }
         Assert.DoesNotContain(Ids(page), i => i.StartsWith("Wear.rogue.", StringComparison.Ordinal) || i.StartsWith("Wear.gear.", StringComparison.Ordinal));
-        Assert.Contains($"You have 0 of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
+        SaysHave(0, texts);
     });
 
     [Fact]
@@ -93,7 +104,7 @@ public sealed class BadgeSectionsTests
         Tap(page, "Wear.rogue.arc.1");
         Assert.Equal("rogue.arc.1", page.Player.Badge);
         Assert.Equal("Cellar Crawler", Badges.Worn(page.Player)!.Name);
-        Assert.Contains("You wear: Cellar Crawler", Texts(page));
+        Assert.Contains(Texts(page), t => t.StartsWith("You wear: Cellar Crawler", StringComparison.Ordinal));
         Tap(page, "Wear.gear.fire.50");                                       // another badge takes its place
         Assert.Equal("gear.fire.50", page.Player.Badge);
         Tap(page, "Wear.gear.fire.50");                                       // the same board again takes it off
@@ -110,6 +121,7 @@ public sealed class BadgeSectionsTests
         var calls = new List<IReadOnlyDictionary<string, string>?>();
         var page = Page(Fresh() with { RogueFloorsCleared = 5 }, (p, b, l) => { calls.Add(l); return p with { Badge = b, Looks = l }; });
         Assert.Contains("Unlocks the delver's edge for every school.", Texts(page));
+        if (ArcanaDuel.Art.NewLook.On) { Tap(page, "BadgesEdges"); page.UpdateLayout(); }          // the edges have a page of their own
         foreach (var school in Palette.SchoolOrder) Assert.Contains($"Trim.{school}.look.run", Ids(page));
         Tap(page, "Trim.fire.look.run");
         Assert.Equal("look.run", page.Player.Looks!["fire"]);
@@ -118,9 +130,10 @@ public sealed class BadgeSectionsTests
 
         // CONTROL: four floors cleared is four arcs and no run badge, so no trim.
         var four = Page(Fresh() with { RogueFloorsCleared = 4 });
-        Assert.DoesNotContain(Ids(four), i => i.EndsWith(".look.run", StringComparison.Ordinal));
         Assert.Contains("Wear.rogue.arc.4", Ids(four));
         Assert.DoesNotContain("Wear.rogue.run", Ids(four));
+        if (ArcanaDuel.Art.NewLook.On) { Tap(four, "BadgesEdges"); four.UpdateLayout(); Assert.Contains("Trim.fire.plain", Ids(four)); }
+        Assert.DoesNotContain(Ids(four), i => i.StartsWith("Trim.", StringComparison.Ordinal) && i.EndsWith(".look.run", StringComparison.Ordinal));
     });
 
     // ---- the name plate (2b.2): no change to it, a roguelike badge and the Delver's edge show ----

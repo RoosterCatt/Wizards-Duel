@@ -55,6 +55,7 @@ public sealed class RogueLobbyScreen : LobbyPage
         if (NewLook.On)
         {
             Layers(_lobby, _findAddresses);
+            _upgrades.OnPage = id => Boards[id];
             _upgrades.Picked += () => _lobby.SetUpgrades(_upgrades.Upgrades);
         }
         else Build();
@@ -191,7 +192,8 @@ public sealed class RogueLobbyScreen : LobbyPage
 
     /// <summary>[task 7.8] The host's pick of the floor; a guest only looks, and a closed floor does nothing.</summary>
     internal void PickFloor(int floor) { if (!_lobby.State.RulesLocked) _host?.SetStartFloor(floor); }
-    internal IReadOnlyList<(int Floor, PickButton Pick)> FloorButtons => _floors;
+    internal IReadOnlyList<(int Floor, Element Pick)> FloorButtons =>
+        NewLook.On ? Arcs.All.Select(a => (a.Number, (Element)Boards[$"RogueFloor_{a.Number}"])).ToArray() : _floors.Select(f => (f.Floor, (Element)f.Pick)).ToArray();
     internal string FloorLine => _floorLine.Text;
     /// <summary>What this player buys for the next run.</summary>
     internal UpgradePanel Upgrades => _upgrades;
@@ -201,14 +203,13 @@ public sealed class RogueLobbyScreen : LobbyPage
     internal string HintText => _hint.Text;
     internal string AboutText => _about.Text;
     internal string LimitText => _limit.Text;
-    internal ActionButton GoButton => _go;
-    /// <summary>[F3/G20] The host's "Resume the saved run" board: shown only in Co-op and only when every seated wizard has a saved run (<see cref="HostLobby.RogueSaveExists"/>).</summary>
-    internal ActionButton ResumeButton => _resume;
+    internal ActionButton GoButton => NewLook.On ? Boards[_host is null ? "RogueReady" : "StartRun"] : _go;
+    /// <summary>[F3/G20] The host's "Resume the saved run" board: shown only in Co-op, and to be used only when every seated wizard has a saved run (<see cref="HostLobby.RogueSaveExists"/>). Null: not on the page.</summary>
+    internal ActionButton? ResumeButton => NewLook.On ? Boards.GetValueOrDefault("ResumeRun") : _resume.Visibility == Visibility.Visible ? _resume : null;
     /// <summary>The names of the wizards who will play, in the order shown.</summary>
     internal IReadOnlyList<string> Players => _names;
-    internal IReadOnlyList<(RoguelikeMode Mode, PickButton Pick)> ModeButtons => _modes;
-    /// <summary>The school tiles of the strip, for a test (null = random).</summary>
-    internal IReadOnlyList<(string? School, SchoolTile Tile)> SchoolTiles => _schools;
+    internal IReadOnlyList<(RoguelikeMode Mode, Element Pick)> ModeButtons =>
+        NewLook.On ? new[] { RoguelikeMode.Competitive, RoguelikeMode.Coop }.Select(m => (m, (Element)Boards[$"Rogue_{m}"])).ToArray() : _modes.Select(m => (m.Mode, (Element)m.Pick)).ToArray();
 
     /// <summary>[new look] The page as it was drawn: laid out in <see cref="LobbyPages"/>, for both versions.</summary>
     /// <param name="said">What the last click came to, instead of the hint.</param>
@@ -232,10 +233,6 @@ public sealed class RogueLobbyScreen : LobbyPage
         bool resume = _host is not null && _saves is not null && mode == RoguelikeMode.Coop;          // co-op only (see Resume)
         string title = _host is not null ? "Your lobby: Roguelike" : $"{host}'s lobby: Roguelike";
         string? whyNotResume = resume && !_host!.RogueSaveExists(_saves!) ? "There is no saved run for everyone seated." : null;
-        _resume.Visibility = resume ? Visibility.Visible : Visibility.Collapsed;
-        _resume.SetReason(whyNotResume);
-        _go.Text = _host is null ? "Waiting for the host" : "Start the run";
-        _go.SetReason(_host is null ? $"Only {host} starts the run." : why);
         Lay(p => LobbyPages.Rogue(p, new LobbyPages.RogueLobby(_lobby, TopOf(title, _lobby), mode, _about.Text, _limit.Text, $"Wizards in the run ({roster.Count})", _purse.Points, _purse.StashGold, _upgrades.Upgrades, _upgrades.Note,
                 to => { _upgrades.Want(to); LayRogue(); }, PickSchool, PickFloor, _host is null ? "Waiting for the host" : "Start the run", _host is null ? () => { } : Start, _host is null ? $"Only {host} starts the run." : why, _hint.Text,
                 resume ? ResumeRun : null, whyNotResume)));

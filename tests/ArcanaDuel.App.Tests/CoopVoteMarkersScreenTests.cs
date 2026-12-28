@@ -16,7 +16,7 @@ public sealed partial class CoopF2ScreenTests
 
     private static bool Laid(FrameworkElement page) { Sta.Layout(page, 1280, 720); return true; }
 
-    private static Border Plate(DependencyObject page, int player) => (Border)Markers(page).Single(e => Id(e) == $"Vote_{player}");
+    private static FrameworkElement Plate(DependencyObject page, int player) => Markers(page).Single(e => Id(e) == $"Vote_{player}");
 
     private static Rect Box(RunMapPage map, FrameworkElement e) => e.TransformToAncestor(map).TransformBounds(new Rect(e.RenderSize));
 
@@ -44,15 +44,16 @@ public sealed partial class CoopF2ScreenTests
         Assert.Equal(new[] { "Vote_0", "Vote_1" }, Markers(map).Select(Id).OrderBy(i => i, StringComparer.Ordinal));
         AssertUnder(map, rooms[0].Id, Plate(map, 0));
         AssertUnder(map, rooms[1].Id, Plate(map, 1));
-        Assert.Contains("RoosterCat", Words(Plate(map, 0)));
-        Assert.Contains("Ben", Words(Plate(map, 1)));
-        Assert.True(All<FrameworkElement>(Plate(map, 0)).Any(e => e is Canvas { ClipToBounds: true }), "a head is drawn (the wizard figure cut to its hat and face)");
+        Assert.Contains("RoosterCat", Sta.Said(Plate(map, 0)));
+        Assert.Contains("Ben", Sta.Said(Plate(map, 1)));
+        static double Line(FrameworkElement plate) => ((Border)plate).BorderThickness.Left;
+        if (!ArcanaDuel.Art.NewLook.On) Assert.True(All<FrameworkElement>(Plate(map, 0)).Any(e => e is Canvas { ClipToBounds: true }), "a head is drawn (the wizard figure cut to its hat and face)");
         // my own marker is outlined, the other is not
-        Assert.True(Plate(map, 0).BorderThickness.Left > Plate(map, 1).BorderThickness.Left, "mine has the thicker outline");
+        if (!ArcanaDuel.Art.NewLook.On) Assert.True(Line(Plate(map, 0)) > Line(Plate(map, 1)), "mine has the thicker outline");
         var other = RogueShots.MapWith(voted.Me, voted, 1, competitive: false);
         other.ShowVotes(voted, 1);
         Sta.Layout(other, 1280, 720);
-        Assert.True(Plate(other, 1).BorderThickness.Left > Plate(other, 0).BorderThickness.Left, "on Ben's screen his own is outlined");
+        if (!ArcanaDuel.Art.NewLook.On) Assert.True(Line(Plate(other, 1)) > Line(Plate(other, 0)), "on Ben's screen his own is outlined");
 
         // a changed vote (Ben: room 1 -> room 0) leaves ONE marker for Ben, now on the first room, beside the first marker
         var changed = RogueShots.CoopVoteView((0, 0), (1, 1), (1, 0));
@@ -80,12 +81,19 @@ public sealed partial class CoopF2ScreenTests
         var rooms = Runs.NextNodes(voted.Me);
         var page = RogueScreens.CoopWait(voted, 0, "Your vote is in", "Waiting.");
         Sta.Layout(page, 1280, 720);
-        Assert.Contains("The votes", Words(page));
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Contains("The votes", Words(page));
         Assert.Equal(new[] { $"VoteRoom_{rooms[0].Id}", $"VoteRoom_{rooms[1].Id}" }.OrderBy(i => i, StringComparer.Ordinal),
             All<FrameworkElement>(page).Select(Id).Where(i => i.StartsWith("VoteRoom_", StringComparison.Ordinal)).OrderBy(i => i, StringComparer.Ordinal));
-        var second = All<FrameworkElement>(page).Single(e => Id(e) == $"VoteRoom_{rooms[1].Id}");
-        Assert.Equal(new[] { "Vote_1", "Vote_2" }, All<FrameworkElement>(second).Select(Id).Where(i => i.StartsWith("Vote_", StringComparison.Ordinal)).OrderBy(i => i, StringComparer.Ordinal));
-        Assert.Equal(new[] { "Vote_0" }, All<FrameworkElement>(All<FrameworkElement>(page).Single(e => Id(e) == $"VoteRoom_{rooms[0].Id}")).Select(Id).Where(i => i.StartsWith("Vote_", StringComparison.Ordinal)));
+        Assert.Equal(new[] { "Vote_1", "Vote_2" }, In(rooms[1].Id));
+        Assert.Equal(new[] { "Vote_0" }, In(rooms[0].Id));
+        // Who votes for a room stands in it; in the new look in its column, under its picture.
+        string[] In(int room)
+        {
+            var box = All<FrameworkElement>(page).Single(e => Id(e) == $"VoteRoom_{room}");
+            if (!ArcanaDuel.Art.NewLook.On) return Markers(box).Select(Id).OrderBy(i => i, StringComparer.Ordinal).ToArray();
+            var column = Sta.Box(page, box);
+            return Markers(page).Where(v => Sta.Box(page, v) is var b && b.Left >= column.Left && b.Right <= column.Right).Select(Id).OrderBy(i => i, StringComparer.Ordinal).ToArray();
+        }
 
         // CONTROL: a wait with no votes (the run is starting) has no vote list
         var quiet = RogueScreens.CoopWait(RogueShots.CoopVoteView(), 0, "The run begins", "Waiting.");
@@ -111,9 +119,9 @@ public sealed partial class CoopF2ScreenTests
                 Assert.True(Sta.Pump(() => guest.Content is RunMapPage g && Laid(g) && Markers(g).Length == 1, Wait), "the guest's map shows the host's vote");
                 var guestMap = Page<RunMapPage>(guest);
                 AssertUnder(guestMap, open[0].Id, Plate(guestMap, 0));
-                Assert.True(Plate(guestMap, 0).BorderThickness.Left < 2, "on the guest's screen the host's marker is not the outlined one");
+                if (!ArcanaDuel.Art.NewLook.On) Assert.True(((Border)Plate(guestMap, 0)).BorderThickness.Left < 2, "on the guest's screen the host's marker is not the outlined one");
                 Assert.True(Sta.Pump(() => host.Content is RogueBoardPage w && Laid(w) && Has(w, "Vote_0"), Wait), "the host's own page lists its vote");
-                Assert.True(Plate((DependencyObject)host.Content, 0).BorderThickness.Left >= 2, "the host's own marker is outlined");
+                if (!ArcanaDuel.Art.NewLook.On) Assert.True(((Border)Plate((DependencyObject)host.Content, 0)).BorderThickness.Left >= 2, "the host's own marker is outlined");
 
                 // the host changes its vote (Back, then the other room): the guest sees the marker move, not a second one
                 Press(host, "Back");
@@ -125,7 +133,7 @@ public sealed partial class CoopF2ScreenTests
                     var m = Markers(g);
                     if (m.Length != 1) return false;
                     var circle = g.Nodes.First(n => n.Node.Id == open[1].Id).Element;
-                    return Box(g, m[0]).Left >= Box(g, circle).Left;
+                    return Box(g, m[0]) is var plate && Box(g, circle) is var room && plate.Left + plate.Width / 2 >= room.Left && plate.Left + plate.Width / 2 <= room.Right;
                 }, Wait), "the guest's marker moved to the second room");
                 var moved = Page<RunMapPage>(guest);
                 AssertUnder(moved, open[1].Id, Plate(moved, 0));

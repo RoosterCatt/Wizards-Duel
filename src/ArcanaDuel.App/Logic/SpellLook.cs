@@ -375,6 +375,9 @@ internal static class SpellLook
         _ => new(ArtColours.Mix(ArtColours.Fresh(colour), "#ffffff", .3), ArtColours.Mix(ArtColours.Fresh(colour), "#ffffff", .65), ArtColours.Fresh(colour), Halo: ArtColours.Halo),
     };
 
+    /// <summary>From line to line of words to be read, in letter sizes: tight, so that three of them fit above each other in the smallest window.</summary>
+    private const double SayPitch = 1.2;
+
     /// <summary>How words over a wizard are shown: short ones are cut out, what somebody says (or a name we have no letters for) is printed on paper.</summary>
     /// <param name="lasts">Above 0: they are there to be read.</param>
     /// <param name="most">How wide a line on paper may be.</param>
@@ -390,7 +393,7 @@ internal static class SpellLook
         foreach (string word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             if (lines.Count > 0 && on.TextWide(lines[^1] + " " + word, size) <= most) lines[^1] += " " + word;
             else lines.Add(word);
-        return new(text, (lines.Count == 0 ? 0 : lines.Max(l => on.TextWide(l, size))) + 30, lines.Count * size * 1.25 + 18, size, lines);
+        return new(text, (lines.Count == 0 ? 0 : lines.Max(l => on.TextWide(l, size))) + 30, lines.Count * size * SayPitch + 15, size, lines);
     }
 
     /// <summary>Draws them with their corner at 0 0.</summary>
@@ -402,7 +405,7 @@ internal static class SpellLook
             return;
         }
         PaperLook.Sheet(on, 3, 3, said.Wide - 9, said.High - 9, new SheetOf(PaperLook.Pale, Ink: 2.6, Edge: ArtColours.Fresh(colour), Lift: 4));
-        for (int i = 0; i < lines.Count; i++) on.Text(lines[i], said.Wide / 2 - 1, 5 + said.Size * (1.02 + i * 1.25), said.Size, PaperLook.Ink, .5);
+        for (int i = 0; i < lines.Count; i++) on.Text(lines[i], said.Wide / 2 - 1, 5 + said.Size * (1.02 + i * SayPitch), said.Size, PaperLook.Ink, .5);
     }
 
     /// <summary>The words of Fast PvP over the ring, their middle at 0 0.</summary>

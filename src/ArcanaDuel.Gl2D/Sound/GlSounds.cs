@@ -12,9 +12,6 @@ namespace ArcanaDuel.Gl2D.Sound;
 /// </summary>
 public static class GlSounds
 {
-    /// <summary>What the sound button goes through.</summary>
-    public static readonly (string Name, double Volume)[] Levels = { ("off", 0), ("quiet", 0.25), ("medium", 0.5), ("loud", 0.8) };
-
     private static readonly object CastTag = new();
     private static Mixer? _mixer;
     private static Action<Clip, double, double, double, object?>? _play;
@@ -23,6 +20,9 @@ public static class GlSounds
 
     /// <summary>Picks the songs for the page that is on. Null while there is no sound.</summary>
     public static Jukebox? Jukebox { get; private set; }
+
+    /// <summary>How walking in 3D sounds: the walking screen calls its <c>Tick</c> for every picture and its <c>Stop</c> when it goes. Null while there is no sound.</summary>
+    public static WalkSounds? Walk { get; private set; }
 
     /// <summary>For tests: hears everything that would be played.</summary>
     public static Action<SoundCue>? Heard { get; set; }
@@ -55,14 +55,17 @@ public static class GlSounds
         }
     }
 
-    public static int LevelOf(double volume) => Enumerable.Range(0, Levels.Length).MinBy(i => Math.Abs(Levels[i].Volume - volume));
-
-    public static void Choose(int level, bool music = false)
+    /// <summary>The sliders: heard at once, and told to the settings (<paramref name="keep"/>) when the mouse lets go.</summary>
+    public static void Set(double volume, bool music, bool keep)
     {
-        double volume = Levels[level % Levels.Length].Volume;
-        if (music) MusicVolumeChosen?.Invoke(MusicVolume = volume);
-        else VolumeChosen?.Invoke(Volume = volume);
-        Play(Sfx.Click);
+        if (music) MusicVolume = volume; else Volume = volume;
+        if (!keep) return;
+        if (music) MusicVolumeChosen?.Invoke(MusicVolume);
+        else
+        {
+            VolumeChosen?.Invoke(Volume);
+            Play(Sfx.Click);        // so one hears how loud it is now
+        }
     }
 
     /// <summary>Starts the speaker, the sounds and the music. Only the real game calls this, and only once.</summary>
@@ -87,6 +90,7 @@ public static class GlSounds
         _mixer.Volume = _volume;
         new Thread(() => SoundBook.MakeAll()) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making sounds" }.Start();
         Jukebox = new Jukebox(typeof(GlSounds).Assembly, _mixer, () => _setMusicVolume(_musicVolume), SongChoice.DefaultFolder);
+        Walk = new WalkSounds(_mixer, WalkBook.In(typeof(GlSounds).Assembly).Get, () => _setMusicVolume(_musicVolume));
     }
 
     public static void Play(Sfx what, double gain = 1) => Play(new SoundCue(new SoundId(what), gain));

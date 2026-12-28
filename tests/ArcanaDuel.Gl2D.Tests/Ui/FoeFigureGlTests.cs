@@ -51,7 +51,13 @@ public class FoeFigureGlTests
         Assert.NotEqual(Hash(Figure("ice", "foe.honking-bugle")), Hash(Figure("myth", "foe.honking-bugle")));    // its own school's colours
 
         var tile = RunParts.FoeTile(RunFoes.Foes(new RunDuelPlan(plan, new[] { false, false, false }), Pack)[0], 214, "Regular");
-        Assert.Same(CardArt.For("foe.honking-bugle", Palette.SchoolColour("ice")), Assert.Single(All<CardPicture>(tile)).Doodle);
+        var picture = Assert.Single(All<CardPicture>(tile));
+        if (ArcanaDuel.Art.NewLook.On)          // painted anew each time: the pictures are the same, not the drawing
+        {
+            Assert.Equal(Painted(CardArt.For("foe.honking-bugle", Palette.SchoolColour("ice"))), Painted(picture.Doodle!));
+            Assert.NotEqual(Painted(CardArt.For("foe.honking-bugle", Palette.SchoolColour("myth"))), Painted(picture.Doodle!));       // CONTROL
+        }
+        else Assert.Same(CardArt.For("foe.honking-bugle", Palette.SchoolColour("ice")), picture.Doodle);
     }
 
     [Fact]
@@ -60,13 +66,14 @@ public class FoeFigureGlTests
         Assert.Equal(Hash(Figure("storm", "foe.nobody-at-all")), Hash(Figure("storm", null)));
         Assert.NotEqual(Hash(Figure("storm", "foe.nutcracker-crab")), Hash(Figure("storm", null)));     // CONTROL
         var tile = RunParts.FoeTile(new FightSeatInfo("storm", 120, "Somebody", "rogue.nobody-at-all", RoguelikeKind.Regular, false), 214, "Regular");
-        Assert.Empty(All<CardPicture>(tile));
+        if (!Seen.New) Assert.Empty(All<CardPicture>(tile));          // the new look paints the plain wizard of its school there
     }
 
     /// <summary>Every school in both facings and the four poses, pinned before task 5.2.</summary>
     [Fact]
     public void A_wizard_looks_exactly_as_before()
     {
+        using var look = Seen.OldLook();          // the old drawings, pinned to the pixel
         var sb = new System.Text.StringBuilder();
         foreach (string school in Palette.SchoolOrder)
             foreach (var facing in new[] { Facing.Toward, Facing.Away })
@@ -82,6 +89,15 @@ public class FoeFigureGlTests
         var root = new Canvas { Width = 100, Height = 160 };
         root.Children.Add(fig);
         return FigureSheet.Render(root, 100, 160);
+    }
+
+    private static string Painted(CardDrawing drawing)
+    {
+        var picture = new CardPicture { Width = 120, Height = 90 };
+        picture.Set(drawing);
+        var root = new Canvas { Width = 120, Height = 90 };
+        root.Children.Add(picture);
+        return Hash(FigureSheet.Render(root, 120, 90));
     }
 
     private static string Hash(byte[] px) => Convert.ToHexString(SHA256.HashData(px));

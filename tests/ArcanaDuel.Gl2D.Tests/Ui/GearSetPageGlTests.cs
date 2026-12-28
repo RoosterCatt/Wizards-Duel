@@ -45,7 +45,7 @@ public sealed class GearSetPageGlTests : IDisposable
     {
         Assert.NotNull(e);
         Draw(host);
-        int x = (int)(e.RenderBounds.X + e.RenderBounds.Width / 2), y = (int)(e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        var (x, y) = ((int)Seen.Middle(e).X, (int)Seen.Middle(e).Y);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, x, y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, x, y, Button: MouseButton.Left));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, x, y, Button: MouseButton.Left));
@@ -53,8 +53,8 @@ public sealed class GearSetPageGlTests : IDisposable
     }
 
     private static IEnumerable<Element> Walk(Element e) => e.VisualChildren.SelectMany(Walk).Prepend(e);
-    private static List<string> Texts(Element page) => Walk(page).OfType<TextBlock>().Select(t => t.Text).ToList();
-    private static int[] Marked(GearSetPage page) => page.LevelPicks.Where(l => l.Mark.Visibility == Visibility.Visible).Select(l => l.Level).ToArray();
+    private static List<string> Texts(Element page) => Seen.Words(page).ToList();
+    private static int[] Marked(GearSetPage page) => page.LevelPicks.Where(l => l.Marked).Select(l => l.Level).ToArray();
     private static Element Level(GearSetPage page, int level) => page.LevelPicks.Single(l => l.Level == level).Pick;
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class GearSetPageGlTests : IDisposable
         Assert.Equal(new[] { Ring50.Id }, page.PieceRows.Keys);
         Click(host, page.PieceRows[Ring50.Id]);
         Assert.Null(page.OffButton("hat"));
-        Click(host, page.SlotRows["ring"].Child is DockPanel line ? line.Children[1] : null);     // a click on a slot (beside its board) only opens it
+        Click(host, Seen.New ? page.SlotRows["ring"] : ((Border)page.SlotRows["ring"]).Child is DockPanel line ? line.Children[1] : null);     // a click on a slot (beside its board) only opens it
         Assert.False(Saved.GearSets.Single().IsEmpty);
         Click(host, page.OffButton("ring"));
         Assert.True(Saved.GearSets.Single().IsEmpty);
@@ -164,7 +164,7 @@ public sealed class GearSetPageGlTests : IDisposable
         List<string> Tip(Gear piece)
         {
             Draw(host);
-            var at = page.PieceRows[piece.Id].RenderBounds;
+            var at = HoverTip.OnScreen(page.PieceRows[piece.Id]);
             host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, 1, 1, Shift: host.ShiftHeld));
             host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)at.X + 60, (int)at.Y + 20, Shift: host.ShiftHeld));
             host.Tick(5);
@@ -218,7 +218,7 @@ public sealed class GearSetPageGlTests : IDisposable
         var (page, host) = Open(SignIn(FireHats.Where(g => g.Level <= 50).Take(40).Concat(Pack.Gear.Where(g => g.Slot == "ring" && RunGear.FitsSchool(g, "fire") && g.Level is >= 1 and <= 50).Take(40)).ToArray()));
         Assert.Equal(40, page.PieceRows.Count);
         var list = page.FoundList;
-        host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)list.RenderBounds.X + 50, (int)list.RenderBounds.Y + 50));
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)HoverTip.OnScreen(list).X + 50, (int)HoverTip.OnScreen(list).Y + 50));
         list.OnMouseWheel(new MouseWheelEventArgs(new Point(0, 0), -100));
         host.Layout(1280, 720);
         double at = list.VerticalOffset;
@@ -242,7 +242,7 @@ public sealed class GearSetPageGlTests : IDisposable
         try
         {
             router.Host.Layout(1280, 720);
-            Click(router.Host, Walk(router.Root).OfType<DeckButton>().First());
+            Click(router.Host, Seen.Or(router.Root, "Decks", () => Walk(router.Root).OfType<DeckButton>().First()));
             var decks = Assert.IsType<DeckPage>(router.Current);
             Click(router.Host, decks.SchoolPicks.Single(s => s.School == "ice").Pick);
             Click(router.Host, decks.GearSetsButton);

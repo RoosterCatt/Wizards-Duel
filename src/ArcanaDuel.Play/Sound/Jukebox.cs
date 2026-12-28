@@ -19,7 +19,7 @@ public sealed record SongScene(SongPlace Place, int Arc = 0, EventKind? Room = n
         "RunMapPage" or "RewardPickPage" or "StartGearPage" => new(SongPlace.Explore, Math.Max(1, arc)),
         "RunEventPage" or "RogueBoardPage" => new(SongPlace.Explore, Math.Max(1, arc), room is EventKind.Bazaar or EventKind.Campfire ? room : null),
         "LobbyScreen" or "RogueLobbyScreen" or "TournamentScreen" or "OthersPage" or "DraftPage" => new(SongPlace.Lobby),
-        "DeckEditor" or "DeckPage" or "CardPage" or "GearSetPage" or "LineLostPage" => null,       // opened from everywhere: whatever plays there goes on
+        "DeckEditor" or "CareerDeckPage" or "DeckPage" or "CardPage" or "GearSetPage" or "LineLostPage" => null,       // opened from everywhere: whatever plays there goes on
         _ => new(SongPlace.Menu),
     };
 
@@ -90,9 +90,13 @@ public sealed class Jukebox
         IEnumerable<string> Of(int arc, string kind) => songs.Where(s => s.StartsWith($"Arc {arc} - ", StringComparison.Ordinal) && s.Contains($"/{kind} ", StringComparison.Ordinal));
         int most = Enumerable.Range(1, 20).LastOrDefault(a => Of(a, "Combat").Any());
         int arc = Math.Min(scene.Arc <= 0 ? most : scene.Arc, most);      // an arc that has no songs yet has those of the last one that does
+        // The 3D walking has songs of its own beside the others (SoundsWalk/Songs): for the square and for the islands. A program without them never looks for them.
+        IEnumerable<string> Walk(PlaceKind? kind, string what) => scene.At is { } at && (CareerMap.For(at).Kind is var here && (kind is null ? here is PlaceKind.School or PlaceKind.Universal : here == kind))
+            ? songs.Where(s => s.StartsWith($"Walk/{what} ", StringComparison.Ordinal)) : Array.Empty<string>();
         return (scene.Place switch
         {
-            SongPlace.Explore => Of(arc, "Explore"),
+            SongPlace.Explore => Walk(null, "Island").Concat(Of(arc, "Explore")),
+            SongPlace.Lobby when Walk(PlaceKind.Square, "Square").Any() => Walk(PlaceKind.Square, "Square").Concat(songs.Where(s => s.StartsWith("Menu/", StringComparison.Ordinal))),
             SongPlace.Fight => scene.Arc > 0 ? Of(arc, "Combat") : Enumerable.Range(1, most).SelectMany(a => Of(a, "Combat")),       // a duel outside a run: any arc's
             SongPlace.Lobby => songs.Where(s => s.StartsWith("Menu/", StringComparison.Ordinal)).OrderBy(s => !s.Contains("Friends", StringComparison.Ordinal)),
             _ => songs.Where(s => s.StartsWith("Menu/", StringComparison.Ordinal)),

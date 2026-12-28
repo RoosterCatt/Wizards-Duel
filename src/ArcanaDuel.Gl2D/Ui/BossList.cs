@@ -78,10 +78,11 @@ internal sealed class BossList : Border
     internal BossMode Mode => _mode;
 
     /// <summary>Standard and Challenge, for a test (empty when the list has none).</summary>
-    internal IReadOnlyList<(BossMode Mode, PickButton Pick)> ModePicks => _modePicks;
+    internal IReadOnlyList<(BossMode Mode, Element Pick)> ModePicks => Made is null ? _modePicks.Select(m => (m.Mode, (Element)m.Pick)).ToArray()
+        : new[] { BossMode.Standard, BossMode.Challenge }.Where(m => Made.Buttons.ContainsKey($"BossList{m}")).Select(m => (m, (Element)Made.Buttons[$"BossList{m}"])).ToArray();
 
     /// <summary>The Choose board of each fight, for a test.</summary>
-    internal IReadOnlyList<(BossFightEntry Fight, ActionButton Choose)> Entries => _entries;
+    internal IReadOnlyList<(BossFightEntry Fight, ActionButton Choose)> Entries => Made is null ? _entries : BossFights.List.Select(f => (f, Made.Buttons[$"BossListChoose{f.Id}"])).ToArray();
 
     private Element Entry(BossFightEntry fight, bool inLobby)
     {

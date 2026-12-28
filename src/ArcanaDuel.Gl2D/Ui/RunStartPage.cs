@@ -110,6 +110,8 @@ internal sealed class RunStartPage : ScreenPage
         if (NewLook.On) Paint();
     }
 
+    private PaperView? _laid;
+
     /// <summary>[new look] The page as it was drawn (<see cref="RunGifts.Begin"/>).</summary>
     private void Paint()
     {
@@ -117,7 +119,9 @@ internal sealed class RunStartPage : ScreenPage
         {
             ChooseSchool = ChooseSchool, ChooseFloor = ChooseFloor, Want = Want, Go = () => Started?.Invoke(_school, _floor), Back = () => Closed?.Invoke(),
         };
-        StartButton = PaperView.Fill(this, Body, PageGrounds.Road, p => RunGifts.Begin(p, start)).Buttons["RunStart"];
+        _laid = PaperView.Fill(this, Body, PageGrounds.Road, p => RunGifts.Begin(p, start));
+        _upgrades.OnPage = id => _laid.Buttons[id];
+        StartButton = _laid.Buttons["RunStart"];
     }
 
     /// <summary>The "Start the run" board.</summary>
@@ -126,13 +130,15 @@ internal sealed class RunStartPage : ScreenPage
     internal string School => _school;
     internal int Floor => _floor;
     /// <summary>[V11] The "Random" mark beside the seven schools (not in <see cref="SchoolTiles"/>).</summary>
-    internal SchoolTile RandomTile => randomTile;
+    internal Element RandomTile => _laid?.Spots["RunSchool_random"] ?? randomTile;
+    /// <summary>Which mark is lit: a school, or <see cref="RandomChoice"/>.</summary>
+    internal IEnumerable<string> Lit => _laid is not null ? new[] { _school } : _schoolTiles.Where(t => t.Tile.On).Select(t => t.School).Concat(randomTile.On ? new[] { RandomChoice } : Array.Empty<string>());
     /// <summary>The floors that are offered.</summary>
     internal IReadOnlyList<int> Floors => _floorPicks.Select(f => f.Floor).ToArray();
     /// <summary>The school marks, in the order of the schools.</summary>
-    internal IReadOnlyList<(string School, SchoolTile Tile)> SchoolTiles => _schoolTiles;
+    internal IReadOnlyList<(string School, Element Tile)> SchoolTiles => _schoolTiles.Select(t => (t.School, _laid?.Spots[$"RunSchool_{t.School}"] ?? t.Tile)).ToArray();
     /// <summary>The floor boards, in order.</summary>
-    internal IReadOnlyList<(int Floor, PickButton Pick)> FloorPicks => _floorPicks;
+    internal IReadOnlyList<(int Floor, Element Pick)> FloorPicks => _floorPicks.Select(f => (f.Floor, _laid?.Spots[$"RunFloor_{f.Floor}"] ?? f.Pick)).ToArray();
     /// <summary>What it says about the floor picked.</summary>
     internal string FloorWords => _floorWords.Text;
 

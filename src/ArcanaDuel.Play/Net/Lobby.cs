@@ -601,7 +601,7 @@ public abstract class Lobby : IDisposable, ISpeedVotes
             me = RunGear.RecordSetWorn(players, me, run, pack, out _);
             me = RunGear.RecordFound(players, me, run, out _);          // [task 6.1] the gear this player found in it, also what they sold again
             int cleared = Runs.IsFloorCleared(run) ? run.Arc : run.FloorsBefore > 0 ? run.Arc - 1 : 0;      // [task 7.2] on a later floor the one before counts, also when the party went on before this was read
-            if (cleared > 0) me = players.SetRogueFloors(me, cleared, out _, forBadges: !run.CheatsOff);
+            if (cleared > 0) me = players.SetRogueFloors(me, cleared, out _, forBadges: run.EarnsBadges);
             return me;
         }
     }

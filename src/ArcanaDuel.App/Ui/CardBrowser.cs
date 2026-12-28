@@ -577,7 +577,8 @@ internal sealed class CardBrowser : Grid
         private readonly System.Windows.Shapes.Path _star = new()
         {
             Data = StarShape, Fill = Theme.Brush("#ffd23f"), Stroke = Theme.Brush("#7a5a00"), StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round, Stretch = Stretch.Uniform,
-            Width = 26, Height = 26, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -16, -12, 0),
+            Width = 26, Height = 26, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Margin = ArcanaDuel.Art.NewLook.On ? new Thickness(0, -19, -14, 0) : new Thickness(0, -16, -12, 0),       // a name of the new look is wider: its last letter stays clear of the leg
             IsHitTestVisible = false, Visibility = Visibility.Collapsed,
         };
 

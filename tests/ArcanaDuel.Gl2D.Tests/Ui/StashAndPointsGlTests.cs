@@ -71,7 +71,7 @@ public sealed class StashAndPointsGlTests : IDisposable
         return found;
     }
 
-    private static string Words(Element e) => string.Join("|", All<TextBlock>(e).Select(t => t.Text));
+    private static string Words(Element e) => string.Join("|", Seen.Words(e));
 
     private static void ClickElement(AppRouter router, Element e)
     {
@@ -164,7 +164,7 @@ public sealed class StashAndPointsGlTests : IDisposable
     {
         var router = Router();
         var start = StartWith(router, fights: 47, gold: 90);                    // 235 points
-        Assert.Contains("You have 235 points", start.UpgradesPanel.PointsWords.Text);
+        Assert.Contains("You have 235 points", string.Join("\n", Seen.Words(start)));
         start.ChooseSchool("ice");
         start.UpgradesPanel.GearPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
         start.UpgradesPanel.CardsPick.Tap();              // a tap: a board gets its colours when drawn, and these tests only lay out
@@ -188,7 +188,7 @@ public sealed class StashAndPointsGlTests : IDisposable
         Assert.True(router.Rogue.TryLoad("Tester", out var run, out _));
         Assert.Equal((1, 50), (run!.Level, run.Gold));
         Assert.Contains(piece, run.GearWorn);                                   // a level 5 piece on a level 1 wizard
-        Assert.Equal(bought + started, run.Collection.Values.Sum());
+        Assert.Equal(bought + started, Runs.CardsOwned(run) - DeckRules.Count(run.Deck!, false) - DeckRules.Count(run.Deck!, true));          // beside the deck it starts with
         EnterNode(map, First(run));
         Assert.Equal(WizardLevels.Exact("ice", 1).Health + Pack.GearById(piece).MaxHealth, router.Session!.View.Player.MaxHealth);
     });
@@ -321,7 +321,7 @@ public sealed class StashAndPointsGlTests : IDisposable
 
         typeof(AppRouter).GetField("run", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(router, dying with { Seed = 12 });
         typeof(AppRouter).GetMethod("AbandonRun", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(router, null);
-        Assert.Contains("You have 30 points", Expect<RunStartPage>(router, AppRouter.Route.RunStart).UpgradesPanel.PointsWords.Text);
+        Assert.Contains("You have 30 points", string.Join("\n", Seen.Words(Expect<RunStartPage>(router, AppRouter.Route.RunStart))));
         Assert.Equal((30, 160), (Saved.RunPoints, Saved.StashGold));            // a run ended from the backpack pays the same way
     });
 }

@@ -228,7 +228,7 @@ public sealed class CareerScreenGlTests : IDisposable
         Assert.True(game.Mine.Wizard.Gold > 900 - offer.Price);
         CareerShots.After(page, "MarketGear");
         Assert.Equal(AppRouter.Route.RunEvent, router.CurrentRoute);
-        Click(router, "Leave the bazaar");
+        Click(router, Seen.New ? "Leave" : "Leave the bazaar");
         Assert.False(World(router).World.Paused);
     }
 
@@ -311,16 +311,16 @@ public sealed class CareerScreenGlTests : IDisposable
 
         world.World.Use(CareerWalk.Spots("square").First(s => s.Kind == SpotKind.Potions));
         Assert.Equal(AppRouter.Route.RunEvent, router.CurrentRoute);
-        Click(router, "Leave the bazaar");
+        Click(router, Seen.New ? "Leave" : "Leave the bazaar");
         world = World(router);
         world.OpenBackpack(BackpackPopup.Tab.Gear);
         Assert.True(world.World.Paused);
         Click(router, "Close");
         Assert.False(world.World.Paused);
         world.OpenBackpack(BackpackPopup.Tab.Deck);
-        Click(router, "Edit deck");
+        Click(router, Seen.New ? "Change the deck" : "Edit deck");
         Assert.Equal(AppRouter.Route.DeckEditor, router.CurrentRoute);
-        Click(router, "Done");
+        CareerShots.After(Assert.IsType<CareerDeckPage>(router.Current).Book, "Done");
         Assert.False(World(router).World.Paused);
     }
 }

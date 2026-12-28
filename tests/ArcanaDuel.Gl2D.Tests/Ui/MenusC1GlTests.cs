@@ -71,9 +71,18 @@ public sealed class MenusC1GlTests : IDisposable
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, x, y, Button: MouseButton.Left));
     }
 
+    /// <summary>The disc of a place of the ring where it is seen: the ring may be drawn smaller than it was laid out.</summary>
+    private static Rect Disc(BackdropRing ring, Seat seat)
+    {
+        var (d, laid, seen) = (ring.DiscOf(seat), ring.RenderBounds, HoverTip.OnScreen(ring));
+        double k = seen.Width / laid.Width;
+        return new Rect(seen.X + (d.X - laid.X) * k, seen.Y + (d.Y - laid.Y) * k, d.Width * k, d.Height * k);
+    }
+
     private static string[] Words(Element root) => All(root).SelectMany(e => e switch
     {
         TextBlock t => new[] { t.Text },
+        PaperView.Back paper => paper.Words.ToArray(),
         ActionButton b => new[] { b.Text },
         PickButton p => new[] { p.Text },
         _ => Array.Empty<string>(),
@@ -228,10 +237,10 @@ public sealed class MenusC1GlTests : IDisposable
         page.Changed += seen.Add;
         var host = Mount(page);
         Assert.True(page.IsReadOnly);
-        Assert.Equal("The host sets these. You can look, not change.", page.HostSays!.Text);
-        Assert.True(page.SecondsPick(pve: false, 45).On);                           // it shows the host's pick
-        Assert.True(page.SecondsPick(pve: true, 0).On);
-        Assert.True(page.FastPick(on: true).On);
+        Assert.Equal("The host sets these. You can look, not change.", page.HostSays);
+        Assert.True(page.SecondsPick(pve: false, 45).On());                           // it shows the host's pick
+        Assert.True(page.SecondsPick(pve: true, 0).On());
+        Assert.True(page.FastPick(on: true).On());
         Click(host, page.SecondsPick(pve: true, 30));
         Click(host, page.FastPick(on: false));
         page.ShowTab(stats: true);
@@ -243,11 +252,14 @@ public sealed class MenusC1GlTests : IDisposable
         slider.Nudge(+1);
         slider.Move(150);
         page.ResetStats();
-        Assert.Equal(Visibility.Collapsed, page.ResetButton.Visibility);
+        if (Seen.New) Assert.Null(Seen.Part(page, "ResetStats"));
+        else Assert.Equal(Visibility.Collapsed, page.ResetButton.Visibility);
         Assert.Empty(seen);
         Assert.Equal(rules, page.Rules);
-        Assert.True(page.SecondsPick(pve: true, 0).On);                             // and still shows the host's rules
-        Assert.True(page.FastPick(on: true).On);
+        page.ShowTab(stats: false);
+        Frame(host);
+        Assert.True(page.SecondsPick(pve: true, 0).On());                             // and still shows the host's rules
+        Assert.True(page.FastPick(on: true).On());
         Assert.Equal(120, slider.Value);
     }
 
@@ -290,8 +302,8 @@ public sealed class MenusC1GlTests : IDisposable
         ClickElement(guest, guestPage.RulesButton);
         var look = Expect<RulesPage>(guest, AppRouter.Route.Rules);
         Assert.True(look.IsReadOnly);
-        Assert.True(look.SecondsPick(pve: true, 45).On);                            // it shows the host's rules
-        Assert.True(look.FastPick(on: true).On);
+        Assert.True(look.SecondsPick(pve: true, 45).On());                            // it shows the host's rules
+        Assert.True(look.FastPick(on: true).On());
         ClickElement(guest, look.SecondsPick(pve: true, 10));
         ClickElement(guest, look.FastPick(on: false));
         Pump(() => false, 0.3, host, guest);
@@ -317,12 +329,13 @@ public sealed class MenusC1GlTests : IDisposable
         var words = Words(duelScreen);
         Assert.Contains(BossFights.List[0].Title, words);
         Assert.Contains(BossFights.List[0].About, words);
-        Assert.Equal(8, All(duelScreen).OfType<Border>().Count(b => b.ToolTip is string t && t.EndsWith(" boss", StringComparison.Ordinal)));      // the eight medallions
+        if (Seen.New) Assert.Equal(8, Seen.Ids(duelScreen, "BossOf").Count(i => Seen.The(duelScreen, i).ToolTip is string t && t.EndsWith(" boss", StringComparison.Ordinal)));
+        else Assert.Equal(8, All(duelScreen).OfType<Border>().Count(b => b.ToolTip is string t && t.EndsWith(" boss", StringComparison.Ordinal)));      // the eight medallions
 
         var lobby = new BossList(Pack, inLobby: true, BossMode.Challenge);
         Mount(lobby);
         Assert.Equal(new[] { BossMode.Standard, BossMode.Challenge }, lobby.ModePicks.Select(m => m.Mode));
-        Assert.True(lobby.ModePicks.Single(m => m.Mode == BossMode.Challenge).Pick.On);
+        Assert.True(lobby.ModePicks.Single(m => m.Mode == BossMode.Challenge).Pick.On());
         Assert.Equal("Fight this together", lobby.Entries.Single().Choose.Text);
         Assert.Equal(BossMode.Challenge, lobby.Mode);
         var chosen = new List<(string, BossMode)>();
@@ -351,7 +364,7 @@ public sealed class MenusC1GlTests : IDisposable
         var host = Mount(lacking);
         Click(host, lacking.ModePicks.Single(m => m.Mode == BossMode.Challenge).Pick);
         Assert.Equal(BossMode.Standard, lacking.Mode);                               // the click was not taken
-        Assert.True(lacking.ModePicks.Single(m => m.Mode == BossMode.Standard).Pick.On);
+        Assert.True(lacking.ModePicks.Single(m => m.Mode == BossMode.Standard).Pick.On());
     }
 
     [Fact]
@@ -398,10 +411,10 @@ public sealed class MenusC1GlTests : IDisposable
 
         // A real click on a helper's disc in the ring chooses it; your own wizard and a boss do nothing.
         Frame(ui, 1280, 1500);
-        ClickAt(ui, page.Ring.DiscOf(new Seat(0, 2)));
+        ClickAt(ui, Disc(page.Ring, new Seat(0, 2)));
         Assert.Equal(new Seat(0, 2), page.ChosenHelper);
-        ClickAt(ui, page.Ring.DiscOf(new Seat(0, 0)));
-        ClickAt(ui, page.Ring.DiscOf(new Seat(1, 3)));
+        ClickAt(ui, Disc(page.Ring, new Seat(0, 0)));
+        ClickAt(ui, Disc(page.Ring, new Seat(1, 3)));
         page.Choose(new Seat(1, 5));
         Assert.Equal(new Seat(0, 2), page.ChosenHelper);                            // CONTROL: those did nothing, the first one did
         Assert.Equal("Helper 2", page.HelperPanel.Who);

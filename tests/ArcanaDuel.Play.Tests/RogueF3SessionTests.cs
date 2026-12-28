@@ -102,7 +102,7 @@ public sealed class RogueF3SessionTests
         int count = offers.Count;
         // The offer sitting at index 1 now, identified by its own fields (offers may repeat a card id, so compare ForLevel + the id).
         (int? Lvl, string Id) idx1 = (offers[1].ForLevel, offers[1].Cards[0].Id);
-        int totalBefore = s.RunOf(0).Collection.Values.Sum();
+        int totalBefore = Runs.CardsOwned(s.RunOf(0));
 
         // Pick the card of the offer at index 0.
         s.PickReward(0, RogueChoiceKind.Reward, offers[0].Cards[0].Id);
@@ -113,12 +113,12 @@ public sealed class RogueF3SessionTests
 
         // Every offer is takeable in index order: picking each one's card in turn gains exactly one card per offer (robust to repeated card ids — TakeOfferedCard consumes the first untaken offer of that id).
         for (int i = 1; i < count; i++) s.PickReward(0, RogueChoiceKind.Reward, s.ViewFor(0).Rewards[i].Cards[0].Id);
-        Assert.Equal(totalBefore + count, s.RunOf(0).Collection.Values.Sum());
+        Assert.Equal(totalBefore + count, Runs.CardsOwned(s.RunOf(0)));
 
         // One-take guard: every offer is now taken, so re-picking any offer's card adds nothing more.
-        int after = s.RunOf(0).Collection.Values.Sum();
+        int after = Runs.CardsOwned(s.RunOf(0));
         s.PickReward(0, RogueChoiceKind.Reward, offers[0].Cards[0].Id);
-        Assert.Equal(after, s.RunOf(0).Collection.Values.Sum());
+        Assert.Equal(after, Runs.CardsOwned(s.RunOf(0)));
     }
 
     // ---- MF2: a run-changing choice relayed while this computer is still Fighting is queued, then replayed after the fight step, so two computers converge ----
@@ -352,19 +352,19 @@ public sealed class RogueF3SessionTests
         var prize = s.ViewFor(0).DungeonPrize!;
         Assert.NotEmpty(prize.Packs);
         string kind = prize.Packs[0].Kind;
-        int before = s.RunOf(0).Collection.Values.Sum();
+        int before = Runs.CardsOwned(s.RunOf(0));
 
         s.PickReward(0, RogueChoiceKind.Reward, kind);                       // first take: the pack lands
-        int afterOne = s.RunOf(0).Collection.Values.Sum();
+        int afterOne = Runs.CardsOwned(s.RunOf(0));
         Assert.True(afterOne > before, "the first pack take gained cards");
 
         s.PickReward(0, RogueChoiceKind.Reward, kind);                       // same kind again: nothing more
-        Assert.Equal(afterOne, s.RunOf(0).Collection.Values.Sum());
+        Assert.Equal(afterOne, Runs.CardsOwned(s.RunOf(0)));
 
         if (prize.Packs.Count > 1)                                           // a different offered kind: still nothing more (one pack per prize)
         {
             s.PickReward(0, RogueChoiceKind.Reward, prize.Packs[1].Kind);
-            Assert.Equal(afterOne, s.RunOf(0).Collection.Values.Sum());
+            Assert.Equal(afterOne, Runs.CardsOwned(s.RunOf(0)));
         }
     }
 }

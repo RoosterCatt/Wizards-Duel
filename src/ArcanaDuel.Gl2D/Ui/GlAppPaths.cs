@@ -9,13 +9,38 @@ namespace ArcanaDuel.Gl2D.Ui;
 /// </summary>
 public static class GlAppPaths
 {
-    public static string Folder
+    public static string Folder => Path.Combine(Local, s_name);
+
+    private static string s_name = "WizardsDuel";
+    private static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    /// <summary>The test program is known by its name; the released game uses the player's real saves.</summary>
+    internal static bool IsTest(string? program) => Path.GetFileName(program)?.Contains("3D test", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>The test program of the 3D career mode writes into a folder of its own, so the player's real saves stay as they are. The first time it takes a copy of them along.</summary>
+    public static void UseTestFolder()
     {
-        get
-        {
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(local, "WizardsDuel");
-        }
+        string own = Path.Combine(Local, "WizardsDuel 3D test");
+        if (!Directory.Exists(own)) CopyFirst(Path.Combine(Local, "WizardsDuel"), own);
+        s_name = "WizardsDuel 3D test";
+    }
+
+    /// <summary>Copies the settings and the players. All of it or nothing: it is put in its place when it is complete.</summary>
+    internal static void CopyFirst(string from, string to)
+    {
+        string half = to + ".new";
+        if (Directory.Exists(half)) Directory.Delete(half, true);           // only ever ours: a copy that was cut off
+        Directory.CreateDirectory(half);
+        if (File.Exists(Path.Combine(from, "settings.json"))) File.Copy(Path.Combine(from, "settings.json"), Path.Combine(half, "settings.json"));
+        string players = Path.Combine(from, "players");
+        if (Directory.Exists(players))
+            foreach (string file in Directory.EnumerateFiles(players, "*", SearchOption.AllDirectories))
+            {
+                string at = Path.Combine(half, "players", Path.GetRelativePath(players, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+                File.Copy(file, at);
+            }
+        Directory.Move(half, to);
     }
 
     public static string ErrorLog => Path.Combine(Folder, "error.log");

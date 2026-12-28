@@ -17,7 +17,8 @@ namespace ArcanaDuel.Gl2D.Tests.Ui;
 public sealed class CombineGlTests
 {
     private const string A = "fire.spark", B = "fire.spark.b", C = "fire.spark.c";
-    private const string ExplainLine = "3 copies of the same card (A) combine into its B or C version.", NoCopiesLine = "You have no 3 copies yet.";
+    private static string ExplainLine => Seen.New ? "Free. 3 copies of one card (A) become its B or C version." : "3 copies of the same card (A) combine into its B or C version.";
+    private const string NoCopiesLine = "You have no 3 copies yet.";
     private static readonly UiFonts Fonts = UiFonts.Lato();
     private static ContentPack Pack => SampleContent.StarterPack;
 
@@ -56,7 +57,7 @@ public sealed class CombineGlTests
         return found;
     }
 
-    private static List<string> Words(Element e) => All<TextBlock>(e).Select(t => t.Text).ToList();
+    private static List<string> Words(Element e) => Seen.Words(e).ToList();
 
     private static string[] Ids(RunEventPage page) => page.ButtonIds.Where(id => id.StartsWith("Combine", StringComparison.Ordinal)).ToArray();
 
@@ -131,7 +132,7 @@ public sealed class CombineGlTests
         var letters = new List<string?>();
         foreach (var id in new[] { B, C })
         {
-            var line = page.Button($"Combine_{id}")!.Parent!;
+            var line = Seen.Line(page, $"CombineCard_{id}", page.Button($"Combine_{id}"));
             var tip = Assert.IsType<HoverTip>(line.ToolTip);
             Assert.Null(tip.Content);                                             // made only when wanted ...
             tip.OwnerHost = host;

@@ -43,11 +43,11 @@ public class LaneVPagesTests
             foreach (var d in Walk(c)) yield return d;
     }
 
-    private static List<string> Texts(Element page) => Walk(page).OfType<TextBlock>().Select(t => t.Text).ToList();
+    private static List<string> Texts(Element page) => Seen.Words(page).ToList();
 
     private static void Click(UiHost host, Element e)
     {
-        var p = new Point(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        var p = Seen.Middle(e);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)p.X, (int)p.Y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)p.X, (int)p.Y, Button: MouseButton.Left));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: MouseButton.Left));
@@ -133,6 +133,7 @@ public class LaneVPagesTests
     {
         var player = Veteran();
         var s = player.Stats;
+        if (Seen.New) { TheNewStatsSayAll(player, s); return; }
         var texts = Texts(new StatsPage(player, Spells));
 
         Assert.Contains("RoosterCat", texts);
@@ -152,10 +153,36 @@ public class LaneVPagesTests
         Assert.Contains(PageParts.Count(s.FastestWin!.Rounds, "round"), texts);
     }
 
+    /// <summary>The second leaf of the new page: every number.</summary>
+    private static StatsPage EveryNumber(Player player)
+    {
+        var page = new StatsPage(player, Spells);
+        var host = Host(page);
+        Click(host, Seen.The(page, "StatsAll"));
+        Show(host);
+        return page;
+    }
+
+    /// <summary>The page of the new look has two leaves: what matters most, and every number. Together they say what the old page says.</summary>
+    private static void TheNewStatsSayAll(Player player, PlayerStats s)
+    {
+        var first = new StatsPage(player, Spells);
+        Host(first);
+        var all = Texts(first).Concat(Texts(EveryNumber(player))).ToList();
+        Assert.Contains("RoosterCat", all);
+        Assert.Contains(all, t => t.StartsWith("Hot Hand", StringComparison.Ordinal));
+        foreach (string number in new[] { N(s.All.Duels), N(s.All.Won), $"{s.All.WinPercent}%", N(s.BestStreak) }) Assert.Contains(all, t => t == number || t.StartsWith(number + " ", StringComparison.Ordinal));
+        Assert.Contains("1 of 2 tournaments won", all);
+        foreach (string heading in new[] { "Your schools", "Your decks", "Against schools", "Last duels", "Against players", "Kinds of duels" }) Assert.Contains(heading, all);
+        Assert.Contains("All schools", all);
+        Assert.Contains(all, t => t.StartsWith(N(s.BiggestHit!.BiggestHit), StringComparison.Ordinal));
+        Assert.Contains(all, t => t.Contains(PageParts.Count(s.FastestWin!.Rounds, "round"), StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Stats_page_lists_every_school_in_the_school_panels()
     {
-        var texts = Texts(new StatsPage(Veteran(), Spells));
+        var texts = Texts(Seen.New ? EveryNumber(Veteran()) : new StatsPage(Veteran(), Spells));
         foreach (var id in Palette.SchoolOrder)
             Assert.True(texts.Count(t => t == Palette.SchoolName(id)) >= 2, $"{id}: in 'Your schools' and in 'Against schools'");
     }
@@ -163,6 +190,7 @@ public class LaneVPagesTests
     [Fact]
     public void Stats_page_cuts_a_long_deck_name_with_dots_inside_its_panel()
     {
+        using var look = Seen.OldLook();          // the new page makes long words narrower where they are drawn (Paper.Line)
         var page = new StatsPage(Veteran(), Spells);
         Host(page);
         var cut = Walk(page).OfType<TextBlock>().Where(t => t.Text.StartsWith("The Extremely", StringComparison.Ordinal)).ToList();
@@ -179,8 +207,8 @@ public class LaneVPagesTests
     [Fact]
     public void Stats_page_tiles_and_lines_carry_their_tips()
     {
-        var page = new StatsPage(Veteran(), Spells);
-        var tips = Walk(page).Select(e => e.ToolTip).OfType<string>().ToList();
+        var page = Seen.New ? EveryNumber(Veteran()) : new StatsPage(Veteran(), Spells);
+        var tips = Walk(page).Concat(Walk(new StatsPage(Veteran(), Spells))).Select(e => e.ToolTip).OfType<string>().ToList();
         Assert.Contains(tips, t => t.EndsWith("of them by fleeing", StringComparison.Ordinal));
         Assert.Contains(tips, t => t.StartsWith("With random wizards: 1 of 1 won", StringComparison.Ordinal));
         Assert.Contains(tips, t => t.StartsWith("All schools: 40 duels", StringComparison.Ordinal));
@@ -231,6 +259,26 @@ public class LaneVPagesTests
         }
     }
 
+    /// <summary>How many badges the player has, as the page tells it.</summary>
+    private static void SaysHave(int n, List<string> texts)
+    {
+        Assert.Contains(Seen.New ? $"{n} of {Badges.All.Count} badges" : $"You have {n} of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
+        Assert.Contains(texts, t => t.EndsWith("The one you wear shows under your name in every duel, for everybody.", StringComparison.Ordinal));
+    }
+
+    /// <summary>The board of the badge that is worn says so.</summary>
+    private static bool Worn(BadgesPage page, string badge) => Seen.New ? Seen.Said(page.Picks[$"Wear.{badge}"]) == "Worn" : page.Picks[$"Wear.{badge}"].On();
+
+    private static bool NoEdge(BadgesPage page, string school) => Seen.New ? Seen.Said(page.Picks[$"Trim.{school}.plain"]) == "No edge" : page.Picks[$"Trim.{school}.plain"].On();
+
+    /// <summary>The edges have a leaf of their own in the new look.</summary>
+    private static void OpenEdges(UiHost host, BadgesPage page)
+    {
+        if (!Seen.New) return;
+        Click(host, page.Boards["BadgesEdges"]);
+        Show(host);
+    }
+
     [Fact]
     public void Badges_page_has_a_tile_for_every_badge_and_a_wear_board_for_each_one_the_player_has()
     {
@@ -240,21 +288,21 @@ public class LaneVPagesTests
         var texts = Texts(page);
         var earned = Badges.EarnedBy(player);
         foreach (var badge in Badges.All) Assert.Contains(badge.Name, texts);
-        Assert.Contains($"You have {earned.Count} of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
+        SaysHave(earned.Count, texts);
         Assert.Equal("You wear: Hot Hand", page.Wearing);
         Assert.True(earned.Count > 3);
         Assert.Equal(earned.Select(b => $"Wear.{b.Id}").OrderBy(x => x), page.Picks.Keys.Where(k => k.StartsWith("Wear.", StringComparison.Ordinal)).OrderBy(x => x));
-        Assert.True(page.Picks["Wear.streak.fire.5"].On);
-        Assert.Equal("Wearing", page.Picks["Wear.streak.fire.5"].Text);
-        Assert.False(page.Picks["Wear.rank.1"].On);
-        Assert.Equal("Wear", page.Picks["Wear.rank.1"].Text);
+        Assert.True(Worn(page, "streak.fire.5"));
+        Assert.Equal(Seen.New ? "Worn" : "Wearing", Seen.Said(page.Picks["Wear.streak.fire.5"]));
+        Assert.False(Worn(page, "rank.1"));
+        Assert.Equal("Wear", Seen.Said(page.Picks["Wear.rank.1"]));
         Assert.DoesNotContain("Wear.streak.ice.5", page.Picks.Keys);            // not earned
-        foreach (var school in Palette.SchoolOrder) Assert.Contains(texts, t => t.StartsWith($"{Palette.SchoolName(school)} streaks (best so far: ", StringComparison.Ordinal));
+        foreach (var school in Palette.SchoolOrder) Assert.Contains(texts, t => t.StartsWith($"{Palette.SchoolName(school)} streaks" + (Seen.New ? "" : " (best so far: "), StringComparison.Ordinal));
         Assert.Contains("Unlocks the silver edge for every school.", texts);
         // Update 0.8.4.1, items 4 and 4a: which duels count, the damage and healing ladders, and how rare their trims are.
         Assert.Contains(BadgesPage.BadgeRulesText, texts);
-        Assert.Contains(texts, t => t.StartsWith("Damage (biggest hit: ", StringComparison.Ordinal));
-        Assert.Contains(texts, t => t.StartsWith("Healing (biggest heal: ", StringComparison.Ordinal));
+        Assert.Contains(texts, t => t.StartsWith(Seen.New ? "biggest hit: " : "Damage (biggest hit: ", StringComparison.Ordinal));
+        Assert.Contains(texts, t => t.StartsWith(Seen.New ? "biggest heal: " : "Healing (biggest heal: ", StringComparison.Ordinal));
         Assert.Contains("Unlocks the ember edge, a common trim, for every school.", texts);
         Assert.Contains("Unlocks the radiant edge, a rare trim, for every school.", texts);
         Assert.Contains("Unlocks the bloom edge, an uncommon trim, for every school.", texts);
@@ -273,14 +321,14 @@ public class LaneVPagesTests
         Assert.Equal(new string?[] { "rank.10" }, calls);
         Assert.Equal("rank.10", page.Player.Badge);
         Assert.Equal("You wear: Ring Regular", page.Wearing);
-        Assert.True(page.Picks["Wear.rank.10"].On);
-        Assert.Equal("Wearing", page.Picks["Wear.rank.10"].Text);
+        Assert.True(Worn(page, "rank.10"));
+        Assert.Equal(Seen.New ? "Worn" : "Wearing", Seen.Said(page.Picks["Wear.rank.10"]));
 
         Click(host, page.Picks["Wear.rank.10"]);                              // the same board again takes it off
         Show(host);
         Assert.Equal(new string?[] { "rank.10", null }, calls);
         Assert.Equal("You wear no badge. Pick one you have.", page.Wearing);
-        Assert.False(page.Picks["Wear.rank.10"].On);
+        Assert.False(Worn(page, "rank.10"));
     }
 
     [Fact]
@@ -289,9 +337,11 @@ public class LaneVPagesTests
         IReadOnlyDictionary<string, string>? last = null;
         var page = new BadgesPage(Veteran() with { Looks = null }, (p, badge, looks) => { last = looks; return Dressed(p, badge, looks); });
         var host = Host(page);
+        OpenEdges(host, page);
         var texts = Texts(page);
-        Assert.Contains("Plate trims", texts);
-        Assert.True(page.Picks["Trim.fire.plain"].On);
+        Assert.Contains(Seen.New ? "Edges for your name plate" : "Plate trims", texts);
+        if (Seen.New) Assert.Single(texts, t => t == Badges.FindLook("look.silver")!.Name);          // among all the edges; the school that wears it says it a second time
+        Assert.True(NoEdge(page, "fire"));
         Assert.Contains("Trim.fire.look.silver", page.Picks.Keys);              // the rank that gives the silver edge is reached (30 wins)
         Assert.DoesNotContain("Trim.fire.look.gold", page.Picks.Keys);          // 100 wins are not
         Assert.DoesNotContain("No trims yet.", texts);                            // the silver edge is for every school
@@ -299,9 +349,9 @@ public class LaneVPagesTests
         Click(host, page.Picks["Trim.ice.look.silver"]);
         Show(host);
         Assert.Equal("look.silver", last!["ice"]);
-        Assert.True(page.Picks["Trim.ice.look.silver"].On);
-        Assert.False(page.Picks["Trim.ice.plain"].On);
-        Assert.True(page.Picks["Trim.fire.plain"].On);                            // the other schools are as they were
+        Assert.True(Seen.New ? Texts(page).Count(t => t == Badges.FindLook("look.silver")!.Name) == 2 : page.Picks["Trim.ice.look.silver"].On());
+        Assert.False(NoEdge(page, "ice"));
+        Assert.True(NoEdge(page, "fire"));                            // the other schools are as they were
 
         Click(host, page.Picks["Trim.ice.plain"]);
         Show(host);
@@ -312,11 +362,13 @@ public class LaneVPagesTests
     public void Badges_page_of_a_newcomer_has_nothing_to_wear()
     {
         var page = new BadgesPage(Newcomer(), Dressed);
-        Host(page);
+        var host = Host(page);
         var texts = Texts(page);
-        Assert.Contains($"You have 0 of {Badges.All.Count}. The one you wear shows under your name in every duel, for everybody.", texts);
+        SaysHave(0, texts);
         Assert.DoesNotContain(page.Picks.Keys, k => k.StartsWith("Wear.", StringComparison.Ordinal));
-        Assert.Equal(Palette.SchoolOrder.Count, texts.Count(t => t == "No trims yet."));
+        OpenEdges(host, page);
+        if (Seen.New) foreach (var school in Palette.SchoolOrder) Assert.StartsWith("No edges yet for this school.", Assert.IsType<string>(page.Picks[$"Trim.{school}.plain"].ToolTip));
+        else Assert.Equal(Palette.SchoolOrder.Count, texts.Count(t => t == "No trims yet."));
         Assert.Equal(Palette.SchoolOrder.Count, page.Picks.Keys.Count(k => k.EndsWith(".plain", StringComparison.Ordinal)));
         Assert.True(Drawn(page, 1280, 720) > 5000);
     }
@@ -363,17 +415,19 @@ public class LaneVPagesTests
         {
             Assert.Contains(Palette.SchoolName(id), texts);
             Assert.Contains(SchoolsPage.Identity[id], texts);
-            Assert.Contains(N(WizardLevels.Health(id, level)), texts);
-            Assert.Contains($"{Math.Round(SchoolsPage.Accuracy(pack, id) * 100)} in 100", texts);
+            Assert.Contains((Seen.New ? "Health " : "") + N(WizardLevels.Health(id, level)), texts);
+            Assert.Contains((Seen.New ? "Hits land " : "") + $"{Math.Round(SchoolsPage.Accuracy(pack, id) * 100)} in 100", texts);
         }
-        Assert.Equal(Palette.SchoolOrder.Count, texts.Count(t => t == "Health"));
-        Assert.Equal(Palette.SchoolOrder.Count, texts.Count(t => t == "Hits land"));
+        Assert.Equal(Palette.SchoolOrder.Count, texts.Count(t => t == "Health" || t.StartsWith("Health ", StringComparison.Ordinal)));
+        Assert.Equal(Palette.SchoolOrder.Count, texts.Count(t => t == "Hits land" || t.StartsWith("Hits land ", StringComparison.Ordinal)));
         Assert.Equal(pack.Schools.Count(s => s.Opposes is not null && Palette.SchoolOrder.Contains(s.Id)), texts.Count(t => t.StartsWith("Opposite school: ", StringComparison.Ordinal)));
         Assert.Contains("The seven schools", texts);
         Assert.Contains("at level", texts);
         Assert.Contains(level.ToString(CultureInfo.InvariantCulture), texts);
-        Assert.Contains($"At level {level} it is a power pip {(int)Math.Round(WizardLevels.PowerPipChance(level) * 100)} times in 100", page.PipsText);
+        Assert.Contains($"At level {level} it is a power pip {(int)Math.Round(WizardLevels.PowerPipChance(level) * 100)} times in 100", Pips(page));
     }
+
+    private static string Pips(SchoolsPage page) => Seen.New ? string.Join(" ", Texts(page)) : page.PipsText;
 
     [Fact]
     public void Schools_page_follows_the_level_picked_with_the_buttons_and_the_wheel_changes_nothing()
@@ -384,22 +438,24 @@ public class LaneVPagesTests
         int up = WizardLevels.Fit(before + WizardLevels.Step);
         Assert.NotEqual(before, up);
 
-        Click(host, page.LevelPicker.Higher);
+        Click(host, Seen.New ? page.Boards["LevelHigher"] : page.LevelPicker.Higher);
         Show(host);
-        Assert.Equal(up, page.LevelPicker.Level);
-        Assert.Contains($"At level {up} it is a power pip", page.PipsText);
+        Assert.Equal(up, Level());
+        Assert.Contains($"At level {up} it is a power pip", Pips(page));
         var texts = Texts(page);
-        foreach (var id in Palette.SchoolOrder) Assert.Contains(N(WizardLevels.Health(id, up)), texts);
+        foreach (var id in Palette.SchoolOrder) Assert.Contains((Seen.New ? "Health " : "") + N(WizardLevels.Health(id, up)), texts);
+        int Level() => Seen.New ? new[] { before, up }.Single(l => Texts(page).Contains(l.ToString(CultureInfo.InvariantCulture))) : page.LevelPicker.Level;
 
         // The wheel only scrolls (user, 0.8.4.1, item 13): it never changes the level. CONTROL: put LevelPick.OnMouseWheel back and the level falls to `before` here.
-        host.Dispatch(new WindowEvent(WindowEventKind.MouseWheel, (int)page.LevelPicker.RenderBounds.X + 5, (int)page.LevelPicker.RenderBounds.Y + 5, Wheel: -1));
+        var over = Seen.New ? Seen.Middle(page.Boards["LevelHigher"]) : new Point(page.LevelPicker.RenderBounds.X + 5, page.LevelPicker.RenderBounds.Y + 5);
+        host.Dispatch(new WindowEvent(WindowEventKind.MouseWheel, (int)over.X, (int)over.Y, Wheel: -1));
         Show(host);
-        Assert.Equal(up, page.LevelPicker.Level);
-        Assert.Contains($"At level {up} it is a power pip", page.PipsText);
-        Click(host, page.LevelPicker.Lower);                         // the round board still steps it
+        Assert.Equal(up, Level());
+        Assert.Contains($"At level {up} it is a power pip", Pips(page));
+        Click(host, Seen.New ? page.Boards["LevelLower"] : page.LevelPicker.Lower);                         // the round board still steps it
         Show(host);
-        Assert.Equal(before, page.LevelPicker.Level);
-        Assert.Contains($"At level {before} it is a power pip", page.PipsText);
+        Assert.Equal(before, Level());
+        Assert.Contains($"At level {before} it is a power pip", Pips(page));
     }
 
     [Fact]

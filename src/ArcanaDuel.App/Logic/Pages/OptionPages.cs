@@ -30,8 +30,8 @@ internal static class OptionPages
             "Gear", r.Gear, on => r with { Gear = on }, "People wear their gearsets.", "Nobody wears gear.");
         Switch(7, "Gear for computer wizards", "They wear a drawn set for the level of the duel, never of a higher level than the best piece you have found. The bosses keep what they have.",
             "ComputerGear", r.ComputerGear, on => r with { ComputerGear = on }, "Computer wizards wear gear too.", "Computer wizards wear no gear.");
-        Switch(8, "Mana in the Roguelike", "You start with full mana and every spell takes some of it. Off: spells cost no mana there. A run keeps what it started with.",
-            "RunMana", r.RunMana, on => r with { RunMana = on }, "Spells cost mana in the Roguelike.", "Spells cost no mana in the Roguelike.");
+        Switch(8, "Mana in the Roguelike", "You start with full mana and every spell takes some of it. Off: spells cost no mana there, but that run earns no badge. A run keeps what it started with.",
+            "RunMana", r.RunMana, on => r with { RunMana = on }, "Spells cost mana in the Roguelike.", "Spells cost no mana in the Roguelike, and no badge for that run.");
 
         Choice[] Seconds(string id, int now, Func<int, GameRules> then) => GameRules.TurnChoices
             .Select(s => new Choice($"{id}Seconds{s}", s == 0 ? "No limit" : $"{s} s", s == 0 ? "Take as long as you like." : $"{s} seconds to choose a card.", s == now, then(s))).ToArray();

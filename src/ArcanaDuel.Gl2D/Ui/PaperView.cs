@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
@@ -14,6 +15,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 internal sealed class PaperView : Paper
 {
     private readonly Canvas canvas = new() { Width = W, Height = H };
+    private bool inside;
 
     private PaperView() => canvas.Children.Add(new Back(this));
 
@@ -21,6 +23,8 @@ internal sealed class PaperView : Paper
     public Dictionary<string, ActionButton> Buttons { get; } = new();
     /// <summary>The places and cards of the page that can be clicked, by the same ids.</summary>
     public Dictionary<string, Action> Clicks { get; } = new();
+    /// <summary>All places and cards of the page with an id, those with nothing to click too.</summary>
+    public Dictionary<string, Element> Spots { get; } = new();
 
     /// <summary>The whole of a page: everything on it goes, the paper comes. It can be called again when the page shows something else.</summary>
     public static PaperView Fill(ScreenPage page, Grid body, PageGround ground, Action<Paper> fill)
@@ -46,10 +50,23 @@ internal sealed class PaperView : Paper
 
     private static double Ratio(double room, double size) => double.IsInfinity(room) ? 1 : room / size;
 
-    private sealed class Back : Element
+    /// <summary>What is drawn. <see cref="Words"/>: all words of the page, for the tests; a list inside has said its own to the page around it.</summary>
+    internal sealed class Back : Element
     {
         private readonly PaperView page;
         public Back(PaperView page) => (this.page, IsHitTestVisible) = (page, false);
+        public PaperView Page => page;
+        public bool IsList => page.inside;
+        public IReadOnlyList<string> Words => page.inside ? Array.Empty<string>() : page.Said;
+        public IReadOnlyList<string> WordsIn(Element part) => page.SaidIn(Canvas.GetLeft(part), Canvas.GetTop(part), part.Width, part.Height);
+        public IReadOnlyList<string> PiecesIn(Element part) => page.PiecesIn(Canvas.GetLeft(part), Canvas.GetTop(part), part.Width, part.Height);
+        /// <summary>Whether a place is the chosen one of its row; null for a place that is not one of a row.</summary>
+        public bool? IsOn(Element part)
+        {
+            string? id = page.Spots.FirstOrDefault(s => s.Value == part).Key;
+            foreach (var (place, on) in page.ChosenPlaces) if (page.Name(place) == id) return on;
+            return null;
+        }
         public override void OnRender(DrawingContext dc) => page.Paint(new LookBoard(dc, new Rect(RenderBounds.X, RenderBounds.Y, 0, 0)));
     }
 
@@ -89,7 +106,9 @@ internal sealed class PaperView : Paper
         if (click is not null) card.Picked += _ => click();
         if (id is not null && click is not null) Clicks[id] = click;
         double k = w / CardControl.CardWidth;
-        At(new PartScale(card, PartScale.Fixed(k)), x - w / 2, y - CardControl.CardHeight * k / 2);
+        var scaled = new PartScale(card, PartScale.Fixed(k));
+        if (id is not null) Spots[id] = scaled;
+        At(scaled, x - w / 2, y - CardControl.CardHeight * k / 2);
     }
 
     public override void Put(object part, double x, double y, double w = double.NaN, double h = double.NaN, double scale = 1)
@@ -117,6 +136,7 @@ internal sealed class PaperView : Paper
     private PaperSpot Spotted(string id, double x, double y, double w, double h, Action? click)
     {
         var spot = new PaperSpot(click) { Width = w, Height = h };
+        Spots[Name(id)] = spot;
         if (click is not null) Clicks[Name(id)] = click;
         At(spot, x, y);
         return spot;
@@ -132,19 +152,26 @@ internal sealed class PaperView : Paper
 
     public override void Scroll(double x, double y, double w, double h, Func<Paper, double> fill, double at = 0, Action<double>? moved = null)
     {
-        var inside = new PaperView { Lists = Lists };
-        double high = fill(inside);
-        (inside.canvas.Width, inside.canvas.Height) = (w - 22, Math.Max(high, 1));
-        inside.canvas.HorizontalAlignment = HorizontalAlignment.Left;
-        inside.canvas.VerticalAlignment = VerticalAlignment.Top;
-        Said.AddRange(inside.Said);
-        foreach (var (id, b) in inside.Buttons) Buttons[id] = b;
-        foreach (var (id, c) in inside.Clicks) Clicks[id] = c;
-        var scroll = new ScrollViewer { Width = w, Height = h, BarWidth = 18, Content = inside.canvas, ClipHitTest = true };
+        var list = new PaperView { Lists = Lists, inside = true };
+        double high = fill(list);
+        (list.canvas.Width, list.canvas.Height) = (w - 22, Math.Max(high, 1));
+        list.canvas.HorizontalAlignment = HorizontalAlignment.Left;
+        list.canvas.VerticalAlignment = VerticalAlignment.Top;
+        Said.AddRange(list.Said);
+        foreach (var (id, b) in list.Buttons) Buttons[id] = b;
+        foreach (var (id, c) in list.Clicks) Clicks[id] = c;
+        foreach (var (id, s) in list.Spots) Spots[id] = s;
+        var scroll = new ScrollViewer { Width = w, Height = h, BarWidth = 18, Content = list.canvas, ClipHitTest = true };
         if (at > 0) scroll.ScrollToVerticalOffset(at);
         if (moved is not null) scroll.Scrolled += moved;
         At(scroll, x, y);
     }
+
+    /// <summary>What is said in a place of a page, for a test.</summary>
+    internal static IReadOnlyList<string> WordsOn(Element spot) => ((Back)((Canvas)spot.Parent!).Children[0]).WordsIn(spot);
+
+    /// <summary>The first list that can be scrolled below a part, for a test.</summary>
+    internal static ScrollViewer? ListIn(Element root) => root as ScrollViewer ?? root.VisualChildren.Select(ListIn).FirstOrDefault(l => l is not null);
 }
 
 /// <summary>Nothing to see, but what lies on it takes the ink for paper.</summary>
@@ -157,6 +184,13 @@ internal sealed class OnPaperBrush : PaintBrush
 internal sealed class PaperSpot(Action? click) : Element
 {
     private bool pressed;
+
+    /// <summary>Whether it is the chosen one of its row; null for a place that is not one of a row.</summary>
+    public bool? On => Parent is Canvas { Children: [PaperView.Back paper, ..] } ? paper.IsOn(this) : null;
+    /// <summary>A click on it does something.</summary>
+    public bool Works => click is not null;
+    /// <summary>Does what a click on it does, for a test.</summary>
+    internal void Tap() => click?.Invoke();
 
     public override void OnMouseDown(MouseButtonEventArgs e)
     {
@@ -189,6 +223,9 @@ internal sealed class PaperButton : ActionButton
         Margin = Padding = new Thickness(0);
         Picked = chosen || openTab is null;
     }
+
+    /// <summary>The one that is chosen, or the open tab.</summary>
+    public bool On => openTab ?? chosen;
 
     /// <summary>The board says by itself that it is off.</summary>
     public override void SetReason(string? reason)

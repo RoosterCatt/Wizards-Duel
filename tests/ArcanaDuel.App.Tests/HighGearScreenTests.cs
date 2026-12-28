@@ -59,6 +59,16 @@ public sealed class HighGearScreenTests
         Sta.Layout(popup, 1280, 720);
         Look(popup, "backpack-compare");
         // More lines than the window has room for: the panel ends inside the board and scrolls to its last line.
+        if (ArcanaDuel.Art.NewLook.On)          // a panel of its own on the page: every line is in its list, and the list goes on under its foot
+        {
+            var list = Sta.Descendants(popup).OfType<ScrollViewer>().Where(v => !Sta.Descendants(v).OfType<PaperButton>().Any()).MaxBy(v => Sta.Box(popup, v).Top)!;          // the one under the pieces of the bag
+            var said = Sta.Words(popup).ToArray();
+            foreach (var c in GearText.Compare(worn, bag)) { Assert.Contains(c.Label, said); Assert.Contains($"{c.BeforeText} to {c.AfterText}", said); }
+            foreach (string card in GearText.Cards(bag, Pack)) Assert.Contains($"Item card: {card}", said);
+            Assert.True(Sta.Box(popup, list).Bottom <= 720);
+            Assert.True(list.ScrollableHeight > 0, $"{worn.Id} against {bag.Id}");
+            return;
+        }
         var last = Sta.Descendants(popup).OfType<TextBlock>().Last(t => t.Text == popup.CompareLines[^1]);
         var box = Sta.Descendants(popup).OfType<ScrollViewer>().Single(v => Sta.Descendants(v).Contains(last));
         double Bottom(FrameworkElement e) => e.TransformToAncestor(popup).TransformBounds(new Rect(e.RenderSize)).Bottom;
@@ -78,7 +88,7 @@ public sealed class HighGearScreenTests
         Look(new RunEventPage(run, new MapNode(40, 5, 2, EventKind.Bazaar, 180, Array.Empty<int>()), Pack), "bazaar");
         var chest = new RunEventPage(run, new MapNode(40, 5, 2, EventKind.Treasure, 180, Array.Empty<int>()), Pack);
         Sta.Layout(chest, 1280, 720);
-        Sta.Descendants(chest).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == "ChestOpen").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Sta.Descendants(chest).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == "ChestOpen").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Look(chest, "chest");
         foreach (int floor in new[] { 2, 5 }) Look(new BackpackPopup(Runs.New(7, "fire", floor, Pack), PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack), $"start-floor{floor}");
     });

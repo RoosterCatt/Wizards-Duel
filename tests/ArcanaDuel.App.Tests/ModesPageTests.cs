@@ -49,7 +49,7 @@ public sealed class ModesPageTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
-        var button = Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+        var button = Sta.Descendants(page).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == id);
         Assert.True(button.IsEnabled, $"{id}: {button.ToolTip}");
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -136,7 +136,7 @@ public sealed class ModesPageTests : IDisposable
         var page = new ModesPage(null, Me, Pack);
         Sta.Layout(page, 1280, 720);
         Assert.Equal(new[] { "RoosterCat" }, page.PlayerNames);                                     // alone: your own plate only
-        Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text == "Bruised Battler");   // with the badge you wear
+        Assert.Contains(Sta.Words(page), t => t.EndsWith("Bruised Battler", StringComparison.Ordinal));   // with the badge you wear
         Assert.Empty(Sta.Descendants(page).OfType<ChatView>());                                     // and no chat
         Assert.Null(page.LobbyChat);
         Assert.Equal(new[] { "duel", "tournament", "bosses", "roguelike", "career" }, page.ModeButtons.Select(m => m.Mode.Id));
@@ -170,14 +170,24 @@ public sealed class ModesPageTests : IDisposable
             Assert.Equal(expected, page.PlayerNames);
             Assert.Equal(expected, host.State.People.Select(p => p.Name));                           // as the state gives them: not re-sorted
             Assert.NotEqual(expected.Order(StringComparer.Ordinal), page.PlayerNames);               // CONTROL: a sort by name would differ
-            Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text == "Host");       // the host is marked
+            Assert.Contains(Sta.Words(page), t => t == "Host");       // the host is marked
 
             // The corners: modes top left, players top right, chat bottom left (only with others), the picked mode's name bottom right.
             var chat = Sta.Descendants(page).OfType<ChatView>().Single();
-            Assert.Equal((0, 1), CellOf(chat));
-            Assert.Equal((0, 0), CellOf(page.ModeButtons[0].Pick));
-            Assert.Equal((1, 0), CellOf(Sta.Descendants(page).OfType<UniformGrid>().Single()));
-            Assert.Equal((1, 1), CellOf(page.GoButton));
+            if (ArcanaDuel.Art.NewLook.On)
+            {
+                var (modes, players, chatAt, go) = (Sta.Box(page, page.ModeButtons[0].Pick), Sta.Box(page, Sta.Part(page, Sta.Ids(page, "Player")[0])!), Sta.Box(page, chat), Sta.Box(page, page.GoButton));
+                Assert.True(modes.Right <= players.Left && modes.Top < 360 && players.Bottom < 360, $"modes at {modes}, players at {players}");
+                Assert.True(chatAt.Top + chatAt.Height / 2 > 360 && chatAt.Right <= go.Left && go.Top > 360, $"chat at {chatAt}, go at {go}");
+                Sta.EverythingHasItsRoom(page, 1280, 720, "the modes of a lobby");
+            }
+            else
+            {
+                Assert.Equal((0, 1), CellOf(chat));
+                Assert.Equal((0, 0), CellOf(page.ModeButtons[0].Pick));
+                Assert.Equal((1, 0), CellOf(Sta.Descendants(page).OfType<UniformGrid>().Single()));
+                Assert.Equal((1, 1), CellOf(page.GoButton));
+            }
             Assert.Contains("Zed: hello room", chat.Shown);                                           // the chat shows the lobby's lines
             Assert.True(chat.CanWrite);
 
@@ -212,7 +222,7 @@ public sealed class ModesPageTests : IDisposable
 
             // The Send button goes through Send as well.
             chat.Type("again");
-            var send = Sta.Descendants(chat).OfType<ActionButton>().Single(b => AutomationProperties.GetAutomationId(b) == "ChatLobbySend");
+            var send = Sta.Descendants(chat).OfType<FrameworkElement>().Single(b => AutomationProperties.GetAutomationId(b) == "ChatLobbySend");
             send.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Assert.Equal(new[] { Sfx.ChatSent, Sfx.ChatSent }, heard);
 
@@ -243,7 +253,7 @@ public sealed class ModesPageTests : IDisposable
             foreach (var (w, h) in new[] { (960, 600), (1280, 720), (2560, 1040) })
             {
                 Sta.Layout(page, w, h);
-                var plates = Sta.Descendants(page).OfType<Border>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Player", StringComparison.Ordinal)).ToArray();
+                var plates = Sta.Descendants(page).OfType<FrameworkElement>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Player", StringComparison.Ordinal)).ToArray();
                 Assert.Equal(16, plates.Length);
                 Assert.Equal(Enumerable.Range(1, 16).Select(i => $"Player{i}"), plates.Select(b => AutomationProperties.GetAutomationId(b)));
                 // Nothing is cut off: every plate lies inside the box of the players, which lies inside the window.
@@ -279,16 +289,16 @@ public sealed class ModesPageTests : IDisposable
         // With a saved run the same Go says "Continue run"; the other modes keep "Go".
         var saved = new ModesPage(null, Me, Pack, runSaved: true);
         saved.Select(GameModes.Roguelike);
-        Assert.Equal("Continue run", saved.GoButton.Content);
+        Assert.Equal("Continue run", Sta.Said(saved.GoButton));
         saved.Select(GameModes.Duel);
-        Assert.Equal("Go", saved.GoButton.Content);
+        Assert.Equal("Go", Sta.Said(saved.GoButton));
 
         // In a lobby (E9, P5b): the plain name "Roguelike" (no "coming soon"), not greyed, and the host's Go is ON; it asks the window to take everybody to the roguelike page.
         using var host = HostLobbyNamed("Zed");
         var lobby = new ModesPage(host, null, Pack);
         Sta.Layout(lobby, 1280, 720);
         var (rogue, pick) = lobby.ModeButtons.Single(m => m.Mode.Id == GameModes.Roguelike);
-        Assert.Equal("Roguelike", pick.Text);
+        if (ArcanaDuel.Art.NewLook.On) Assert.StartsWith("Roguelike", Sta.Said(pick)); else Assert.Equal("Roguelike", AutomationProperties.GetName(pick));
         Assert.Equal(1, pick.Opacity);
         Assert.True(lobby.IsAvailable(GameModes.Roguelike));
         lobby.Select(GameModes.Roguelike);
@@ -308,7 +318,7 @@ public sealed class ModesPageTests : IDisposable
         // CONTROL: the Duel of the same lobby can be started by the host, and shows its plain name.
         lobby.Select(GameModes.Duel);
         Assert.True(lobby.GoButton.IsEnabled);
-        Assert.Equal("Duel", lobby.ModeButtons[0].Pick.Text);
+        if (ArcanaDuel.Art.NewLook.On) Assert.StartsWith("Duel", Sta.Said(lobby.ModeButtons[0].Pick)); else Assert.Equal("Duel", AutomationProperties.GetName(lobby.ModeButtons[0].Pick));
     });
 
     [Fact]

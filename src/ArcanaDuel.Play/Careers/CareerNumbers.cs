@@ -16,7 +16,7 @@ public sealed record ArcHealth(int Path, int Room, int Boss, int ArcRoom, int Ar
 /// <summary>[user 2026-12-23: "arc 2 should be a bit easier, but it should overall get progressively harder until arc 5 is the hardest"] Career mode's own numbers: the roguelike's <see cref="SmallPartyHelp"/> has no say here (user, the same day). Set by what the computer wins alone (docs/career-mode/build-plan.md).</summary>
 public sealed record CareerHealth(ArcHealth Arc1, ArcHealth Arc2, ArcHealth Arc3, ArcHealth Arc4, ArcHealth Arc5)
 {
-    public static readonly CareerHealth BuiltIn = new(new(45, 47, 50, 35, 53), new(60, 25, 20, 25, 40), new(80, 55, 70, 55, 40), new(45, 35, 47, 35, 40), new(100, 85, 90, 85, 100));
+    public static readonly CareerHealth BuiltIn = new(new(60, 60, 60, 60, 60), new(60, 25, 20, 25, 40), new(80, 55, 70, 55, 40), new(45, 35, 47, 35, 40), new(100, 85, 90, 85, 100));
 
     /// <summary>How much of a lone wizard's help two and three get, in percent; four get none.</summary>
     public int Two { get; init; } = 50;

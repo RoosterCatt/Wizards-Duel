@@ -16,7 +16,7 @@ public sealed class FightScreenGlTests
     private static ContentPack Pack => SampleContent.StarterPack;
 
     private static IEnumerable<Element> All(Element e) => e.VisualChildren.SelectMany(All).Prepend(e);
-    private static string[] Texts(Element root) => All(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(Element root) => Seen.Words(root).ToArray();
 
     // ---- signs ----
 
@@ -48,6 +48,7 @@ public sealed class FightScreenGlTests
     [Fact]
     public void An_item_card_is_one_plain_colour_whatever_its_school_and_says_so()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         foreach (string id in new[] { "fire.spark", "star.too-much-coffee" })
         {
             var spell = Pack.Spell(id);

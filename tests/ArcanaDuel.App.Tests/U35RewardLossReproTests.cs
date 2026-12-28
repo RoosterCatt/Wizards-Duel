@@ -47,7 +47,7 @@ public sealed class U35RewardLossReproTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
-        var b = Sta.Descendants(page).OfType<ButtonBase>().Single(x => AutomationProperties.GetAutomationId(x) == id);
+        var b = Sta.Descendants(page).OfType<FrameworkElement>().Single(x => AutomationProperties.GetAutomationId(x) == id);
         Assert.True(b.IsEnabled, $"{id}: {b.ToolTip}");
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }

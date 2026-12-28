@@ -105,6 +105,7 @@ internal static class DeckEditorPages
                 if (string.Equals(s, chosen, StringComparison.OrdinalIgnoreCase)) p.Draw(on => PaperLook.Disc(on, x, at + 28, 27, "#ffcf3f", Paper.Ink, 3));
                 p.Medal(s, x, at + 28, 21);
                 p.Spot(id + s, x - step / 2 + 3, at, step - 6, 56, () => pick(s), tip(s));
+                p.ChosenPlaces.Add((id + s, string.Equals(s, chosen, StringComparison.OrdinalIgnoreCase)));
             }
         }
 

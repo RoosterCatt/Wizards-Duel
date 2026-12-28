@@ -71,7 +71,7 @@ public sealed class ClearDeckScreenTests : IDisposable
             var saved = new List<Deck>();
             var editor = new DeckEditor(Pack, deck, 50, Runs.DeckPool(Geared(), deck), saved.Add);     // a saved deck: no gear, no run
             Sta.Layout(editor, 1280, 720);
-            Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text == $"{DeckRules.Count(deck, false)} of {DeckRules.MaxCards} cards");
+            Assert.Contains(Sta.Words(editor), t => t == $"{DeckRules.Count(deck, false)} of {DeckRules.MaxCards} cards");
             Assert.True(Btn(editor, "ClearDeck").IsEnabled);                                           // CONTROL: cards to clear
 
             Click(editor, "ClearDeck");                                                                // "Keep it"
@@ -155,7 +155,7 @@ public sealed class ClearDeckScreenTests : IDisposable
             Assert.True(Runs.DeckIsEmpty(after, Pack) && !Runs.DeckIsEmpty(run, Pack));
             Sta.Layout(popup, 1280, 720);
             Assert.False(Btn(popup, "BackpackClearDeck").IsEnabled);                                   // shown again, empty: nothing to clear
-            Assert.Contains(Sta.Descendants(popup).OfType<TextBlock>(), t => t.Text.StartsWith("Your deck is empty", StringComparison.Ordinal));
+            Assert.Contains(Sta.Words(popup), t => t.StartsWith("Your deck is empty", StringComparison.Ordinal));
         });
     }
 

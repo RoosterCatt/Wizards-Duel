@@ -27,6 +27,8 @@ public static class CareerMarket
     public static int SellPrice(Career mine, ContentPack pack, Spell spell) => Bazaar.SpellSellPrice(mine.Wizard, pack, spell);
 
     private static int Key(Career mine, int slot) => mine.Trips * 100 + slot;
+    /// <summary>The card of this place was bought since the last trip.</summary>
+    internal static bool IsBought(Career mine, int slot) => mine.Bought.Contains(Key(mine, slot));
 
     /// <summary>The bazaar's own cards since the last trip: of any shelf a trainer or the library has, none above the wizard's level. Each can be bought once.</summary>
     public static IReadOnlyList<MarketOffer> Offers(Career mine, ContentPack pack)
@@ -38,7 +40,7 @@ public static class CareerMarket
         {
             var spell = all[(int)(dice.NextDouble() * all.Count)];
             all.Remove(spell);
-            if (!mine.Bought.Contains(Key(mine, slot))) offers.Add(new MarketOffer(slot, spell, BuyPrice(mine, pack, spell)));
+            if (!IsBought(mine, slot)) offers.Add(new MarketOffer(slot, spell, BuyPrice(mine, pack, spell)));
         }
         return offers;
     }

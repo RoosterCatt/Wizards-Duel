@@ -56,6 +56,7 @@ public sealed class DuelsWithOthersGlTests : IDisposable
     private static string[] Words(Element root) => All(root).SelectMany(e => e switch
     {
         TextBlock t => new[] { t.Text },
+        PaperView.Back paper => paper.Words.ToArray(),
         ActionButton b => new[] { b.Text },
         PickButton p => new[] { p.Text },
         _ => Array.Empty<string>(),
@@ -211,18 +212,21 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         Assert.True(end.ReportShown);
         Assert.Contains("Battle report", Words(end));
         var top = report.Wizards.First(w => w.Seat == report.MostDamage);
-        Assert.Contains($"{top.Name} did the most damage ({top.DamageDealt}).", Words(end));
-        Assert.Equal(report.Wizards.Count, end.ReportRows.Count);                   // one row for each wizard of both sides
-        foreach (var w in report.Wizards)
+        Assert.Contains(Seen.New ? $"{top.Name} did the most damage: {top.DamageDealt:N0}." : $"{top.Name} did the most damage ({top.DamageDealt}).", Words(end));
+        if (Seen.New) Assert.All(report.Wizards, w => Assert.All(new[] { w.Name, w.DamageDealt.ToString("N0"), w.DamageTaken.ToString("N0"), w.Healing.ToString("N0") }, text => Assert.Contains(text, Words(end))));
+        else Assert.Equal(report.Wizards.Count, end.ReportRows.Count);                   // one row for each wizard of both sides
+        if (!Seen.New) foreach (var w in report.Wizards)
         {
             string row = end.ReportRows.Single(r => r.Contains($"| {w.DamageDealt} | {w.DamageTaken} | {w.Healing} | {w.Casts} | {w.Knockouts} |", StringComparison.Ordinal) && r.StartsWith(w.Name[..Math.Min(w.Name.Length, 20)], StringComparison.Ordinal));
             Assert.NotNull(row);
         }
-        Assert.True(end.Report!.RenderBounds.Width > 600 && end.Report.RenderBounds.Height > 150);      // it is drawn over the stage
+        var place = HoverTip.OnScreen(Seen.Or(end, "BattleReport", () => end.Report!));
+        Assert.True(place.Width > (Seen.New ? 400 : 600) && place.Height > 150);      // it is drawn over the stage
 
         Assert.Equal("Hide report", end.ReportToggle!.Text);
         Click(ui, end.ReportToggle);
         Assert.False(end.ReportShown);
+        if (Seen.New) Assert.Null(Seen.Part(end, "BattleReport"));
         Assert.Equal("Show report", end.ReportToggle.Text);
         Click(ui, end.ReportToggle);
         Assert.True(end.ReportShown);
@@ -240,10 +244,10 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         page.Changed += raised.Add;
         var ui = Mount(page);
         Assert.Contains("Battle report", Words(page));
-        Assert.True(page.ReportPick(on: true).On);
+        Assert.True(page.ReportPick(on: true).On());
         Click(ui, page.ReportPick(on: false));
         Assert.False(page.Rules.ShowBattleReport);
-        Assert.True(page.ReportPick(on: false).On);
+        Assert.True(page.ReportPick(on: false).On());
         var change = Assert.Single(raised);
         Assert.False(change.ShowBattleReport);
         Click(ui, page.ReportPick(on: true));
@@ -253,7 +257,7 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         var seen = new List<GameRules>();
         look.Changed += seen.Add;
         var host = Mount(look);
-        Assert.True(look.ReportPick(on: false).On);                                 // it shows the host's pick ...
+        Assert.True(look.ReportPick(on: false).On());                                 // it shows the host's pick ...
         Click(host, look.ReportPick(on: true));                                     // ... and a click changes nothing
         Assert.False(look.Rules.ShowBattleReport);
         Assert.Empty(seen);
@@ -270,17 +274,17 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         var ui = Mount(page);
         Assert.Contains("Minion places", Words(page));                              // question BK default (0.8.4.2): the heading says minion; the saved key PetPlaces stays
         Assert.DoesNotContain("Pet places", Words(page));                           // control: the old heading is gone
-        Assert.True(page.PetPick(on: false).On);
+        Assert.True(page.PetPick(on: false).On());
         Click(ui, page.PetPick(on: true));
         Assert.True(page.Rules.PetPlaces);
-        Assert.True(page.PetPick(on: true).On);
+        Assert.True(page.PetPick(on: true).On());
         Assert.True(Assert.Single(raised).PetPlaces);
 
         var look = new RulesPage(new GameRules { PetPlaces = true }, readOnly: true);
         var seen = new List<GameRules>();
         look.Changed += seen.Add;
         var host = Mount(look);
-        Assert.True(look.PetPick(on: true).On);
+        Assert.True(look.PetPick(on: true).On());
         Click(host, look.PetPick(on: false));
         Assert.True(look.Rules.PetPlaces);
         Assert.Empty(seen);
@@ -295,17 +299,17 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         page.Changed += raised.Add;
         var ui = Mount(page);
         Assert.Contains("Boss cheats", Words(page));
-        Assert.True(page.CheatsPick(on: true).On);                                  // on by default
+        Assert.True(page.CheatsPick(on: true).On());                                  // on by default
         Click(ui, page.CheatsPick(on: false));
         Assert.False(page.Rules.BossCheats);
-        Assert.True(page.CheatsPick(on: false).On);
+        Assert.True(page.CheatsPick(on: false).On());
         Assert.False(Assert.Single(raised).BossCheats);
 
         var look = new RulesPage(new GameRules { BossCheats = false }, readOnly: true);
         var seen = new List<GameRules>();
         look.Changed += seen.Add;
         var host = Mount(look);
-        Assert.True(look.CheatsPick(on: false).On);
+        Assert.True(look.CheatsPick(on: false).On());
         Click(host, look.CheatsPick(on: true));
         Assert.False(look.Rules.BossCheats);
         Assert.Empty(seen);
@@ -317,10 +321,10 @@ public sealed class DuelsWithOthersGlTests : IDisposable
         var page = new RulesPage(new GameRules());
         var ui = Mount(page);
         Assert.Contains("Mana in the Roguelike", Words(page));
-        Assert.True(page.ManaPick(on: true).On);
+        Assert.True(page.ManaPick(on: true).On());
         Click(ui, page.ManaPick(on: false));
         Assert.False(page.Rules.RunMana);
-        Assert.True(page.ManaPick(on: false).On);
+        Assert.True(page.ManaPick(on: false).On());
         var look = new RulesPage(new GameRules { RunMana = false }, readOnly: true);
         Click(Mount(look), look.ManaPick(on: true));
         Assert.False(look.Rules.RunMana);

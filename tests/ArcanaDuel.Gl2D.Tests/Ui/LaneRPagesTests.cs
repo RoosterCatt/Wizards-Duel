@@ -38,7 +38,7 @@ public class LaneRPagesTests
             foreach (var d in Walk(c)) yield return d;
     }
 
-    private static List<string> Texts(Element page) => Walk(page).OfType<TextBlock>().Select(t => t.Text).ToList();
+    private static List<string> Texts(Element page) => Seen.Words(page).ToList();
 
     private static (int X, int Y) Centre(Element e)
     {
@@ -66,7 +66,7 @@ public class LaneRPagesTests
     {
         var r = HoverTip.OnScreen(s.TrackElement);
         double k = r.Width / s.TrackElement.RenderBounds.Width;
-        double left = 10.5 * k, right = r.Width - 10.5 * k;
+        double beside = Seen.New ? ArcanaDuel.App.Logic.Pages.OptionPages.Beside : 10.5, left = beside * k, right = r.Width - left;
         return (int)Math.Round(r.X + left + (right - left) * fraction);
     }
 
@@ -104,18 +104,20 @@ public class LaneRPagesTests
 
     // ================================================================ the rules page
 
+    private static string Word(Element tab) => tab is RulesPage.BackpackTab b ? b.Word : Seen.Said(tab);
+
     [Fact]
     public void The_rules_page_has_both_tabs_and_shows_one_at_a_time()
     {
         var page = new RulesPage(new GameRules());
         var host = Host(page);
         var texts = Texts(page);
-        Assert.Contains("Sandbox Options", texts);
-        Assert.Contains("Time to choose", texts);
+        Assert.Contains(Seen.New ? "Sandbox options" : "Sandbox Options", texts);
+        foreach (string t in Seen.New ? new[] { "Time to choose, in PvE", "Time to choose, in PvP" } : new[] { "Time to choose" }) Assert.Contains(t, texts);
         Assert.Contains("Fast PvP", texts);
         Assert.Contains("Wizard stats", texts);
-        Assert.Equal("Rules", page.RulesTab.Word);
-        Assert.Equal("Wizard stats", page.StatsTab.Word);
+        Assert.Equal("Rules", Word(page.RulesTab));
+        Assert.Equal("Wizard stats", Word(page.StatsTab));
 
         // The rules are shown first; the stats are in the bag, hidden, and take no mouse.
         Assert.False(page.ShowingStats);
@@ -127,8 +129,8 @@ public class LaneRPagesTests
 
         Click(host, page.StatsTab);
         Assert.True(page.ShowingStats);
-        Assert.True(page.StatsTab.On);
-        Assert.False(page.RulesTab.On);
+        Assert.True(page.StatsTab.On());
+        Assert.False(page.RulesTab.On());
         var track = page.SliderFor("Health").TrackElement;
         var (tx, ty) = Centre(track);
         Assert.Same(track, host.HitAt(new Point(tx, ty)));
@@ -144,6 +146,17 @@ public class LaneRPagesTests
         var page = new RulesPage(new GameRules());
         var host = Host(page);
         Show(host);       // C3: a second pass, as every frame of the real window is one; the rules tab (now with the Battle report) is the taller of the two once its text has its width
+        if (Seen.New)
+        {
+            var (on, off) = (HoverTip.OnScreen(page.RulesTab), HoverTip.OnScreen(page.StatsTab));
+            Assert.True(on.Height > off.Height + 10 && on.Bottom > off.Bottom + 5, $"the open tab {on} is no taller than {off}");
+            Seen.EverythingHasItsRoom(page, 1920, 1080, "the rules");
+            Click(host, page.StatsTab);
+            Seen.EverythingHasItsRoom(page, 1920, 1080, "the stats");
+            var (rules, stats) = (HoverTip.OnScreen(page.RulesTab), HoverTip.OnScreen(page.StatsTab));
+            Assert.Equal((on.X, off.X, on.Height, off.Height, on.Y, off.Y), (rules.X, stats.X, stats.Height, rules.Height, stats.Y, rules.Y));       // nothing jumps
+            return;
+        }
         var bag1 = page.Bag.RenderBounds;
         var rulesTabOn = page.RulesTab.RenderBounds;
         var statsTabOff = page.StatsTab.RenderBounds;
@@ -167,10 +180,10 @@ public class LaneRPagesTests
         page.Changed += told.Add;
 
         // The picked one of each row is bright: the defaults are 30 s and 20 s, Fast PvP off.
-        Assert.True(page.SecondsPick(true, 30).On);
-        Assert.True(page.SecondsPick(false, 20).On);
-        Assert.True(page.FastPick(false).On);
-        Assert.False(page.FastPick(true).On);
+        Assert.True(page.SecondsPick(true, 30).On());
+        Assert.True(page.SecondsPick(false, 20).On());
+        Assert.True(page.FastPick(false).On());
+        Assert.False(page.FastPick(true).On());
 
         Click(host, page.SecondsPick(false, 45));
         Click(host, page.SecondsPick(true, 0));
@@ -181,22 +194,22 @@ public class LaneRPagesTests
         Assert.Equal(new GameRules { PvPSeconds = 45 }, told[0]);
         Assert.Equal(new GameRules { PvPSeconds = 45, PvESeconds = 0 }, told[1]);
         Assert.Equal(page.Rules, told[2]);
-        Assert.True(page.SecondsPick(false, 45).On);
-        Assert.False(page.SecondsPick(false, 20).On);
-        Assert.True(page.SecondsPick(true, 0).On);
-        Assert.False(page.SecondsPick(true, 30).On);
-        Assert.True(page.FastPick(true).On);
-        Assert.False(page.FastPick(false).On);
+        Assert.True(page.SecondsPick(false, 45).On());
+        Assert.False(page.SecondsPick(false, 20).On());
+        Assert.True(page.SecondsPick(true, 0).On());
+        Assert.False(page.SecondsPick(true, 30).On());
+        Assert.True(page.FastPick(true).On());
+        Assert.False(page.FastPick(false).On());
 
         // Every choice of the game is a board, in both rows.
         foreach (int s in GameRules.TurnChoices) { Assert.NotNull(page.SecondsPick(true, s)); Assert.NotNull(page.SecondsPick(false, s)); }
 
         // A page opened with other rules starts on them (control: nothing is pinned to the defaults).
         var other = new RulesPage(new GameRules { PvESeconds = 10, PvPSeconds = 60, FastPvP = true });
-        Assert.True(other.SecondsPick(true, 10).On);
-        Assert.True(other.SecondsPick(false, 60).On);
-        Assert.True(other.FastPick(true).On);
-        Assert.False(other.SecondsPick(true, 30).On);
+        Assert.True(other.SecondsPick(true, 10).On());
+        Assert.True(other.SecondsPick(false, 60).On());
+        Assert.True(other.FastPick(true).On());
+        Assert.False(other.SecondsPick(true, 30).On());
     }
 
     [Fact]
@@ -447,9 +460,13 @@ public class LaneRPagesTests
         var page = new RulesPage(new GameRules());
         var host = Host(page, 900, 520);
         Click(host, page.StatsTab, 900, 520);
-        Assert.True(page.BagScale < 0.95, $"the bag is shrunk to fit ({page.BagScale:0.00})");
-        var screen = HoverTip.OnScreen(page.Bag);
-        Assert.True(screen.Right <= 900 + 0.5 && screen.Bottom <= 520 + 0.5, $"the bag is in the window: {screen}");
+        if (Seen.New) Seen.EverythingHasItsRoom(page, 900, 520, "the stats");
+        else
+        {
+            Assert.True(page.BagScale < 0.95, $"the bag is shrunk to fit ({page.BagScale:0.00})");
+            var screen = HoverTip.OnScreen(page.Bag);
+            Assert.True(screen.Right <= 900 + 0.5 && screen.Bottom <= 520 + 0.5, $"the bag is in the window: {screen}");
+        }
 
         var health = page.SliderFor("Health");
         int y = TrackY(health);
@@ -461,6 +478,7 @@ public class LaneRPagesTests
             Assert.Equal(0, (health.Value - 50) % 10);                  // a step of its own
             Assert.True(Math.Abs(health.Value - exact) <= 5 + 2, $"f={f}: the knob ({health.Value}) is where the mouse is ({exact}); a shrunken bag would put it far off");
         }
+        if (Seen.New) return;
         output.WriteLine($"bag scale at 900x520 = {page.BagScale:0.000}");
 
         // A big window leaves it at its own size (never larger: a Viewbox that is DownOnly).
@@ -782,6 +800,12 @@ public class LaneRPagesTests
             var host = Host(page, 1280, 720);
             Assert.Equal(1, page.Count);
             // The title block never asks for more than the room beside the buttons, so the row stays inside the panel.
+            if (Seen.New)              // written smaller until it fits
+            {
+                Assert.Contains(Texts(page), t => t.Contains("Somebody With A Rather Long Name and Somebody", StringComparison.Ordinal) && t.EndsWith(" against Aric", StringComparison.Ordinal));
+                Seen.EverythingHasItsRoom(page, 1280, 720, "the replays");
+                return;
+            }
             var panel = Walk(page).OfType<StickerBorder>().First(b => b.Width == 820);
             var screen = HoverTip.OnScreen(panel);
             foreach (var e in Walk(panel)) Assert.True(e.RenderBounds.Right <= screen.Right + 0.5, $"{e.GetType().Name} stays inside the panel ({e.RenderBounds.Right} > {screen.Right})");

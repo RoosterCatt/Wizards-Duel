@@ -36,9 +36,9 @@ public sealed class BazaarSellDeckAndWornScreenTests
     }
 
     private static ButtonBase Btn(FrameworkElement page, string id) => Sta.Descendants(page).OfType<ButtonBase>().Single(b => AutomationProperties.GetAutomationId(b) == id);
-    private static bool Has(FrameworkElement page, string id) => Sta.Descendants(page).OfType<ButtonBase>().Any(b => AutomationProperties.GetAutomationId(b) == id);
+    private static bool Has(FrameworkElement page, string id) => Sta.Descendants(page).OfType<FrameworkElement>().Any(b => AutomationProperties.GetAutomationId(b) == id);
     private static void Click(FrameworkElement page, string id) { Sta.Layout(page, 1280, 720); Btn(page, id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
-    private static IEnumerable<string> Words(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text);
+    private static IEnumerable<string> Words(FrameworkElement page) => Sta.Words(page);
 
     private static RunEventPage Page(Run run, int level = 50, string place = "Sell")
     {
@@ -66,7 +66,7 @@ public sealed class BazaarSellDeckAndWornScreenTests
         Sta.Layout(page, 1280, 720);
         Assert.Contains($"{spell.Name} x{copies}", Words(page));          // the label: owned, and how many of them are in the deck
         int price = Bazaar.SpellSellPrice(run, Pack, spell);
-        Assert.Equal($"Sell {price}", Btn(page, $"BazaarSell_{id}").Content);                  // the existing price
+        Assert.Equal($"Sell {price}", Sta.Said(Btn(page, $"BazaarSell_{id}")));                  // the existing price
 
         var asked = Answering(yes: false);
         Click(page, $"BazaarSell_{id}");
@@ -131,8 +131,8 @@ public sealed class BazaarSellDeckAndWornScreenTests
         foreach (var piece in worn)
         {
             var sell = Btn(page, $"BazaarSellWorn_{piece.Id}");
-            Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", sell.Content);
-            var line = Assert.IsAssignableFrom<FrameworkElement>(((FrameworkElement)sell).Parent);           // the row (a DockPanel) holds the hover
+            Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(piece))}", Sta.Said(sell));
+            var line = ArcanaDuel.Art.NewLook.On ? Sta.Part(page, $"SellPiece_{piece.Id}")! : Assert.IsAssignableFrom<FrameworkElement>(((FrameworkElement)sell).Parent);           // the row (a DockPanel) holds the hover
             var tip = Assert.IsType<ToolTip>(line.ToolTip);
             Assert.Equal($"GearTip_{piece.Id}", AutomationProperties.GetAutomationId((UIElement)tip.Content));   // the same tip the other gear rows use
         }

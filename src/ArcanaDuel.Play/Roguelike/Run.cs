@@ -75,13 +75,16 @@ public sealed record Run(
     /// still gives the mana the wizard has; null = none. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public ManaShare? ManaShare { get; init; }
 
-    /// <summary>[user 2026-12-22] "Mana" was off when the run started (<see cref="GameRules.RunMana"/>; online the host's): spells cost none, in no fight of the run, and nothing speaks of it. A run keeps what it
+    /// <summary>[user 2026-12-22] "Mana" was off when the run started (<see cref="GameRules.RunMana"/>; online the host's): spells cost none, in no fight of the run, nothing speaks of it, and it earns no badge (<see cref="EarnsBadges"/>). A run keeps what it
     /// started with. false = every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool ManaOff { get; init; }
 
     /// <summary>[user 2026-12-22, plan "Decks"] The deck starts with room for 30 cards and grows with the worn deck piece (<see cref="RunGear.Limits"/>). Every new run has it (<see cref="Runs.New"/>);
     /// false = a save from before the rule, which keeps room for 60. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool GrowingDeck { get; init; }
+
+    /// <summary>[user 2026-12-25] The wizard of a career: its deck has the copies of <see cref="ArcanaDuel.Play.Careers.CareerGear"/>. false = a roguelike run, and a career from before the rule until it is opened.</summary>
+    public bool Career { get; init; }
 
     /// <summary>[user 2026-12-22] The bottles of the purple potion, and how many of them are full (<see cref="RunPotion"/>). A save from before it has one full bottle. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public int Bottles { get; init; } = 1;
@@ -90,6 +93,10 @@ public sealed record Run(
     /// <summary>[task 5.5] "Boss cheats" was off when the run started (<see cref="GameRules.BossCheats"/>; online the host's): its bosses do not cheat and it earns no badge, also on its
     /// later floors and after a save. A run keeps what it started with. false = cheats on, as every save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>
     public bool CheatsOff { get; init; }
+
+    /// <summary>Whether its floors and gear sets count for badges: not with "Boss cheats" off (task 5.5), nor without mana (user 2026-12-25). Its fights say it themselves (<see cref="DuelRecord"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool EarnsBadges => !CheatsOff && !ManaOff;
 
     /// <summary>[user 2026-12-21] A co-op run: what each floor cleared before this one paid. Each player's own computer writes these too (<see cref="RunBank.Record(PlayerStore, Player, Net.RogueView)"/>), each once,
     /// so somebody whose line was lost when a boss fell is paid when the run is resumed. Empty in every other run and in a save from before this field. Not part of the save <see cref="CurrentVersion"/>.</summary>

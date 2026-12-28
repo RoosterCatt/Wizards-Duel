@@ -7,7 +7,8 @@ namespace ArcanaDuel.Gl2D.Tests.Ui;
 /// <summary>The GL twin of the App's <c>NewLookTests</c>.</summary>
 public class NewLookGlTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public NewLookGlTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Seen.AsStarted();
 
     private static byte[] Figure(string? minion, Facing facing = Facing.Away, Pose pose = Pose.Stand)
     {

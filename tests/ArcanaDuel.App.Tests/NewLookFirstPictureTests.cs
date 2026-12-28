@@ -14,7 +14,8 @@ namespace ArcanaDuel.App.Tests;
 /// <summary>The first picture of a page is the right one: the old drawings are never seen while the new ones are painted (user 2026-12-24).</summary>
 public class NewLookFirstPictureTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public NewLookFirstPictureTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Sta.AsStarted();
 
     private static byte[] Pixels(FrameworkElement e)
     {

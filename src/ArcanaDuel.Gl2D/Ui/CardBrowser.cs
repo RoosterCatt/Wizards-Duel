@@ -843,7 +843,7 @@ public sealed class CardBrowser : Border, ITickable
             Height = 26;
             HorizontalAlignment = HorizontalAlignment.Right;
             VerticalAlignment = VerticalAlignment.Top;
-            Margin = new Thickness(0, -16, -12, 0);
+            Margin = NewLook.On ? new Thickness(0, -19, -14, 0) : new Thickness(0, -16, -12, 0);       // a name of the new look is wider: its last letter stays clear of the leg
             IsHitTestVisible = false;
             Visibility = Visibility.Hidden;
         }

@@ -1,3 +1,4 @@
+using ArcanaDuel.Art;
 using ArcanaDuel.Core;
 using ArcanaDuel.Gl2D.Ui;
 using ArcanaDuel.Play;
@@ -53,13 +54,13 @@ public sealed partial class RogueMultiplayerGlTests
         LobbyOf(host).FloorButtons[1].Pick.Tap();
         LobbyOf(host).FloorButtons[2].Pick.Tap();
         Assert.Equal(2, host.Lobby!.State.StartFloor);
-        Assert.True(Pump(() => LobbyOf(guest).FloorButtons[1].Pick.On && LobbyOf(host).FloorButtons[1].Pick.On, host, guest), "the guest sees the floor");
+        Assert.True(Pump(() => LobbyOf(guest).FloorButtons[1].Pick.On() && LobbyOf(host).FloorButtons[1].Pick.On(), host, guest), "the guest sees the floor");
         LobbyOf(guest).FloorButtons[0].Pick.Tap();          // and only looks
         Pump(() => false, 0.2, host, guest);
         Assert.Equal((2, 2), (host.Lobby.State.StartFloor, guest.Lobby!.State.StartFloor));
 
         // Ben buys all, RoosterCat the cards.
-        Assert.Equal("You have 300 points.", LobbyOf(guest).Upgrades.PointsWords.Text);
+        Assert.Contains("You have 300 points.", Words(LobbyOf(guest)));
         LobbyOf(guest).Upgrades.GearPick.Tap();
         LobbyOf(guest).Upgrades.CardsPick.Tap();
         ClickElement(guest, LobbyOf(guest).Upgrades.GoldMost);
@@ -123,7 +124,7 @@ public sealed partial class RogueMultiplayerGlTests
         ClickButton(host, "Start the run");
         Assert.True(Pump(() => who.Lobby!.Me.Take is null && (hosts || told.Count == 2) && !LobbyOf(who).Upgrades.Upgrades.Gear, host, guest));
         Pump(() => false, 0.2, host, guest);
-        Assert.Equal("You have 0 points.", LobbyOf(who).Upgrades.PointsWords.Text);
+        Assert.Contains("You have 0 points.", Words(LobbyOf(who)));
         if (hosts) Assert.Contains(RunBankText.YouCanNotPay, Words(LobbyOf(host)));
         else Assert.True(told.Any(t => t.Contains(RunBankText.YouCanNotPay)) && told.Any(t => t.Contains(RunBankText.CanNotPay("Ben"))), string.Join(" | ", told));
         Assert.Equal((0, 0), Has(computer, name));
@@ -144,6 +145,12 @@ public sealed partial class RogueMultiplayerGlTests
             {
                 var page = new RogueLobbyScreen(lobby);
                 page.ShowPurse((300, 0));
+                if (NewLook.On)
+                {
+                    Assert.Equal(plays, page.Boards.ContainsKey("RunUpgradeGear"));
+                    Assert.Equal(!plays, Words(page).Contains(RunBankText.SitsOut));
+                    continue;
+                }
                 Assert.Equal(plays ? Visibility.Visible : Visibility.Collapsed, page.Upgrades.Visibility);
                 Assert.Equal(!plays, All<TextBlock>(page).Single(t => t.Text == RunBankText.SitsOut).Visibility == Visibility.Visible);
             }
@@ -182,7 +189,7 @@ public sealed partial class RogueMultiplayerGlTests
             int at = Enumerable.Range(0, offers.Count).First(i => MainCopies(s.RunOf(0), offers[i].Spell.Id) == 0);
             var card = offers[at].Spell;
             page = Page(out ui, deck);
-            Press(ui, page, $"Buy_school_{at}");
+            Press(ui, page, Buys("school", at, offers));
             Assert.Equal(deck ? 1 : 0, MainCopies(s.RunOf(0), card.Id));
             Assert.Equal(1, s.RunOf(0).Collection.GetValueOrDefault(card.Id));
             Assert.Contains(Words(Page(out ui, deck)), w => w.Contains(card.Name));
@@ -207,7 +214,7 @@ public sealed partial class RogueMultiplayerGlTests
         Sketch.Answer = text => { asked.Add(text); return sell; };
         var state = new CoopNodeState();
         var page = Shown(out var ui, lobby, s, state, equipDefault: tick);
-        Press(ui, page, $"BuyGear_{offer.Id}");
+        Press(ui, page, Key($"BuyGear_{offer.Id}"));
         Assert.Equal(tick ? 1 : 0, asked.Count(t => t.Contains(old.Name)));
         Assert.Equal(tick, s.RunOf(0).GearWorn.Contains(offer.Id));
         Assert.Equal(tick && !sell, s.RunOf(0).GearBag.Contains(old.Id));

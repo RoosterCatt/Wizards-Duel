@@ -66,12 +66,12 @@ public sealed class TeamTournamentScreenTests
     private static void Tap(TournamentScreen page, string id)
     {
         Sta.Layout(page, 1280, 720);
-        Find(page, id).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+        Sta.Tap(Find(page, id));
         page.Refresh();
         Sta.Layout(page, 1280, 720);
     }
 
-    private static IEnumerable<string> Texts(DependencyObject page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text);
+    private static IEnumerable<string> Texts(DependencyObject page) => Sta.Words(page);
 
     // ---------------------------------------------------------------- T1: 32 names fit
 
@@ -81,6 +81,12 @@ public sealed class TeamTournamentScreenTests
     {
         Sta.Layout(page, width, height);
         var problems = new List<string>();
+        if (ArcanaDuel.Art.NewLook.On && Sta.Descendants(page).OfType<PaperView.Back>().Any())          // drawn words are fitted to their place: what is asked is whether each name is there, whole
+        {
+            var said = Sta.Words(page).ToArray();
+            foreach (string name in names) if (!said.Any(s => s.Contains(name, StringComparison.Ordinal))) problems.Add($"{where}: '{name}' is not on the page");
+            return problems;
+        }
         var texts = Sta.Descendants(page).OfType<TextBlock>().Where(t => t.ActualWidth > 0).ToArray();
         foreach (string name in names)
         {
@@ -206,10 +212,10 @@ public sealed class TeamTournamentScreenTests
 
                 Press(page, "Team2Pick");                                                                  // Join
                 Assert.Equal(1, host.Me.Team);                                                             // CONTROL: a Join that does nothing leaves this null
-                Assert.Equal("Leave", ((ActionButton)Find(page, "Team2Pick")).Content?.ToString());
+                Assert.Equal("Leave", Sta.Said(Find(page, "Team2Pick")));
                 Press(page, "Team2Pick");                                                                  // Leave
                 Assert.Null(host.Me.Team);
-                Assert.Equal("Join", ((ActionButton)Find(page, "Team2Pick")).Content?.ToString());
+                Assert.Equal("Join", Sta.Said(Find(page, "Team2Pick")));
             }
             finally { foreach (var g in guests) g.Dispose(); }
         });

@@ -39,6 +39,9 @@ public sealed record Career(int Version, Guid Id, Run Wizard, string At, IReadOn
     /// <summary>Spell cards that were found or bought, one by one: they go into the deck without being learned, and can be sold.</summary>
     public IReadOnlyDictionary<string, int> Cards { get; init; } = new Dictionary<string, int>();
 
+    /// <summary>The place this wizard has marked, or null (<see cref="CareerRecall"/>).</summary>
+    public CareerMark? Mark { get; init; }
+
     public string School => Wizard.School;
     public int Level => Wizard.Level;
 
@@ -49,9 +52,9 @@ public sealed record Career(int Version, Guid Id, Run Wizard, string At, IReadOn
     /// <summary>A new wizard of level 1 in Inkwell Square, with the school's start deck (its cards are trained already), one full bottle and full health.</summary>
     public static Career New(Guid id, int seed, string school, ContentPack pack)
     {
-        var run = Runs.New(seed, school, 1, pack) with { Map = OnePlace };
+        var run = Runs.New(seed, school, 1, pack) with { Map = OnePlace, Career = true };
         var known = (run.Deck?.Cards ?? Array.Empty<DeckCard>()).Select(c => c.SpellId).Distinct().ToArray();
-        return new Career(CurrentVersion, id, run, CareerMap.Square, new Dictionary<string, PlaceState>(), known, 0);
+        return CareerSpells.WithFree(new Career(CurrentVersion, id, run, CareerMap.Square, new Dictionary<string, PlaceState>(), known, 0), pack);
     }
 
     /// <summary>The map of a <see cref="Run"/> that walks no run's map: a save needs one room.</summary>

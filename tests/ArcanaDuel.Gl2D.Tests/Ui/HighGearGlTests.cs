@@ -52,6 +52,16 @@ public sealed class HighGearGlTests
         var popup = new BackpackPopup(run, PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack);
         popup.Select(bag.Id);
         Show(popup, "backpack-compare");
+        if (Seen.New)          // a panel of its own on the page: every line is in its list, and the list goes on under its foot
+        {
+            var list = Seen.Parts(popup).OfType<ScrollViewer>().Where(v => !Seen.Parts(v).OfType<PaperButton>().Any()).MaxBy(v => HoverTip.OnScreen(v).Y)!;          // the one under the pieces of the bag
+            var said = Seen.Words(popup).ToArray();
+            foreach (var c in GearText.Compare(worn, bag)) { Assert.Contains(c.Label, said); Assert.Contains($"{c.BeforeText} to {c.AfterText}", said); }
+            foreach (string card in GearText.Cards(bag, Pack)) Assert.Contains($"Item card: {card}", said);
+            Assert.True(HoverTip.OnScreen(list).Bottom <= 720);
+            Assert.True(list.VisualChildren.Sum(c => c.DesiredSize.Height) > list.RenderBounds.Height, $"{worn.Id} against {bag.Id}");
+            return;
+        }
         // More lines than the window has room for: the panel ends inside the board and scrolls to its last line.
         var last = Texts(popup).Last(t => t.Text == popup.CompareLines[^1]);
         var box = (ScrollViewer)last.Parent!.Parent!;

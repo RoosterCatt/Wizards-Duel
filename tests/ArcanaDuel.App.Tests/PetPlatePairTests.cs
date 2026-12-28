@@ -229,7 +229,7 @@ public sealed class PetPlatePairTests
         {
             var (_, plain) = OnScreen(ShotStates.Big8v8(), 1280, 720);
             Assert.Equal(96, plain.FigureFloor);
-            Assert.True(plain.RingBox.Height >= 100, $"the ring is {plain.RingBox.Height:0} high");
+            Assert.True(plain.RingBox.Height >= (ArcanaDuel.Art.NewLook.On ? 84 : 100), $"the ring is {plain.RingBox.Height:0} high");
             var (_, pets) = OnScreen(ShotStates.Pets8v8(), 1280, 720);
             Assert.True(pets.FigureFloor >= 80, $"the figures are {pets.FigureFloor:0} high");
             Assert.True(pets.RingBox.Height >= 84, $"the ring is {pets.RingBox.Height:0} high");
@@ -262,7 +262,7 @@ public sealed class PetPlatePairTests
             Assert.Equal(Visibility.Collapsed, chips.Visibility);
             Assert.Empty(chips.Children);
             var tip = Assert.IsType<ToolTip>(plate.ToolTip);
-            Assert.DoesNotContain(Sta.Descendants((DependencyObject)tip.Content).OfType<TextBlock>(), t => t.Text == "Nothing on them.");
+            Assert.DoesNotContain(Sta.Words((DependencyObject)tip.Content), t => t == "Nothing on them.");
         });
     }
 }

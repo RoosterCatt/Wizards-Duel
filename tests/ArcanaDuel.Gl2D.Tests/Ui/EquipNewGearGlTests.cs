@@ -66,6 +66,16 @@ public sealed class EquipNewGearGlTests : IDisposable
         return found;
     }
 
+    /// <summary>The tick of a page: a box in the old look, an On and an Off board in the new one.</summary>
+    private static bool Ticked(RunEventPage page) => Seen.New ? page.Button("EquipGear")!.On() : page.EquipBox!.IsOn;
+
+    private static void Tick(RunEventPage page, UiHost host, bool on)
+    {
+        if (!Seen.New) page.EquipBox!.IsOn = on;
+        else page.Button(on ? "EquipGear" : "EquipGearOff")!.Tap();
+        Frame(host);
+    }
+
     /// <summary>An opened chest page on a host. <paramref name="taken"/> gives the step once a piece is taken.</summary>
     private static (RunEventPage Page, UiHost Host) OpenChest(bool setting, out Func<StepResult?> taken, bool? tick = null)
     {
@@ -75,7 +85,7 @@ public sealed class EquipNewGearGlTests : IDisposable
         page.Finished += s => step = s;
         Click(host, page.Button("ChestOpen")!);
         Frame(host);
-        if (tick is { } on) page.EquipBox!.IsOn = on;
+        if (tick is { } on) Tick(page, host, on);
         taken = () => step;
         return (page, host);
     }
@@ -104,9 +114,9 @@ public sealed class EquipNewGearGlTests : IDisposable
         var popup = new BackpackPopup(Wizard(), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack);
         var host = Mount(popup);
         Assert.True(popup.EquipNewGear);                                                            // ON by default (the constructor's default too)
-        Assert.True(popup.EquipGearButton(true).On);
-        Assert.False(popup.EquipGearButton(false).On);
-        Assert.Contains("Equip new gear", All<TextBlock>(popup).Select(t => t.Text));
+        Assert.True(popup.EquipGearButton(true).On());
+        Assert.False(popup.EquipGearButton(false).On());
+        Assert.Contains(Seen.New ? "Put on new gear" : "Equip new gear", Seen.Words(popup));
 
         var chosen = new List<bool>();
         popup.EquipGearChosen += chosen.Add;
@@ -114,13 +124,13 @@ public sealed class EquipNewGearGlTests : IDisposable
         Assert.Equal(new[] { false }, chosen);
         Frame(host);
         Assert.False(popup.EquipNewGear);
-        Assert.True(popup.EquipGearButton(false).On);                                               // the tab is drawn again with Off picked
-        Assert.False(popup.EquipGearButton(true).On);
+        Assert.True(popup.EquipGearButton(false).On());                                               // the tab is drawn again with Off picked
+        Assert.False(popup.EquipGearButton(true).On());
 
         var offAtStart = new BackpackPopup(Wizard(), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack, equipNewGear: false);      // CONTROL: opened with the setting off, it starts Off
         Mount(offAtStart);
         Assert.False(offAtStart.EquipNewGear);
-        Assert.True(offAtStart.EquipGearButton(false).On);
+        Assert.True(offAtStart.EquipGearButton(false).On());
     }
 
     // ---- the chest ----
@@ -129,7 +139,7 @@ public sealed class EquipNewGearGlTests : IDisposable
     public void Chest_TheEquipTick_StartsAsTheSettingSays_AndTakingThePieceWearsItWhenTicked()
     {
         var (page, host) = OpenChest(setting: true, out var taken);
-        Assert.True(page.EquipBox!.IsOn);                                                           // starts as the setting says
+        Assert.True(Ticked(page));                                                           // starts as the setting says
         var piece = page.Chest!.GearPicks[0];
         Click(host, page.Button("ChestGear_0")!);
         var step = taken()!;
@@ -140,7 +150,7 @@ public sealed class EquipNewGearGlTests : IDisposable
 
         // CONTROL: the setting off starts the tick unticked, and a take puts the piece in the bag.
         var (off, offHost) = OpenChest(setting: false, out var takenOff);
-        Assert.False(off.EquipBox!.IsOn);
+        Assert.False(Ticked(off));
         Click(offHost, off.Button("ChestGear_0")!);
         Assert.Empty(takenOff()!.Run.GearWorn);
         Assert.Equal(new[] { off.Chest!.GearPicks[0] }, takenOff()!.Run.GearBag);
@@ -171,15 +181,15 @@ public sealed class EquipNewGearGlTests : IDisposable
         foreach (bool ticked in new[] { true, false })
         {
             var (page, host) = ClearedDungeon(setting: true);
-            Assert.True(page.EquipBox!.IsOn);
-            page.EquipBox!.IsOn = ticked;
+            Assert.True(Ticked(page));
+            Tick(page, host, ticked);
             StepResult? step = null;
             page.Finished += s => step = s;
             var picks = page.Prize!.GearPicks;
             for (int k = 0; k < picks.Count; k++) { Click(host, page.Button($"DungeonGear_{k}_{picks[k][0]}")!); Frame(host); }
             Click(host, page.Button($"DungeonPack_{page.Prize.Packs[0].Kind}")!);
             Frame(host);
-            Assert.Equal(ticked, page.EquipBox!.IsOn);                                              // the page redraws with the tick as it was left
+            Assert.Equal(ticked, Ticked(page));                                              // the page redraws with the tick as it was left
             Click(host, page.Button("EventTakePrize")!);
             var taken = picks.Select(l => l[0]).ToArray();
             if (ticked)
@@ -195,7 +205,7 @@ public sealed class EquipNewGearGlTests : IDisposable
             }
             Assert.True(page.EquipNewGear);
         }
-        Assert.False(ClearedDungeon(setting: false).Page.EquipBox!.IsOn);                          // CONTROL: the setting off starts it unticked
+        Assert.False(Ticked(ClearedDungeon(setting: false).Page));                          // CONTROL: the setting off starts it unticked
     }
 
     // ---- the bazaar ----
@@ -205,29 +215,29 @@ public sealed class EquipNewGearGlTests : IDisposable
     {
         var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack) { EquipNewGear = true };
         var host = Mount(page);
-        Assert.True(page.EquipBox!.IsOn);
+        Assert.True(Ticked(page));
         string id = page.Stock.Gear.First(g => RunGear.CanWear(page.Run, Pack.GearById(g)));
         page.BuyGear(id);
         Assert.Equal(new[] { id }, page.Run.GearWorn);                                              // ticked: worn at once
         Assert.Empty(page.Run.GearBag);
         Assert.Equal($"You bought {Pack.GearById(id).Name} and put it on.", page.Note);
         Frame(host);
-        Assert.True(page.EquipBox!.IsOn);                                                           // the page was redrawn: the tick is still as it was
+        Assert.True(Ticked(page));                                                           // the page was redrawn: the tick is still as it was
 
-        page.EquipBox!.IsOn = false;                                                                // unticked for the next purchase only
+        Tick(page, host, false);                                                                // unticked for the next purchase only
         string other = page.Stock.Gear.First(g => RunGear.CanWear(page.Run, Pack.GearById(g)));
         page.BuyGear(other);
         Assert.Equal(new[] { id }, page.Run.GearWorn);                                              // unticked: the second piece did not move the first
         Assert.Equal(new[] { other }, page.Run.GearBag);
         Assert.Equal($"You bought {Pack.GearById(other).Name}.", page.Note);
         Frame(host);
-        Assert.False(page.EquipBox!.IsOn);
+        Assert.False(Ticked(page));
         Assert.True(page.EquipNewGear);
 
         // CONTROL: the setting off starts the bazaar unticked, and a buy goes to the bag.
         var off = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack) { EquipNewGear = false };
         Mount(off);
-        Assert.False(off.EquipBox!.IsOn);
+        Assert.False(Ticked(off));
         string third = off.Stock.Gear.First(g => RunGear.CanWear(off.Run, Pack.GearById(g)));
         off.BuyGear(third);
         Assert.Empty(off.Run.GearWorn);
@@ -303,7 +313,7 @@ public sealed class EquipNewGearGlTests : IDisposable
         shop.ChooseBazaarTab("Gear");
         router.Host.Layout(W, H);
         Assert.False(shop.EquipNewGear);
-        Assert.False(shop.EquipBox!.IsOn);
+        Assert.False(Ticked(shop));
 
         var again = Router("here", equip: true, freshSettings: false);                              // a new router on the same folder reads it back (the argument is ignored)
         ToRoguelike(again);
@@ -323,6 +333,6 @@ public sealed class EquipNewGearGlTests : IDisposable
         shop.ChooseBazaarTab("Gear");
         router.Host.Layout(W, H);
         Assert.True(shop.EquipNewGear);
-        Assert.True(shop.EquipBox!.IsOn);
+        Assert.True(Ticked(shop));
     }
 }

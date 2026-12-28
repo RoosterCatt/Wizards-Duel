@@ -61,7 +61,14 @@ public sealed class GearPictureGlTests
     /// <summary>The drawing of a piece's own picture: the one cached drawing of its look.</summary>
     private static CardDrawing Look(Gear piece) => CardArt.GearFor(GearPictures.PartsOf(piece));
 
-    private static bool HasPictureOf(Element on, Gear piece) => All<CardPicture>(on).Any(p => ReferenceEquals(p.Doodle, Look(piece)));
+    private static bool HasPictureOf(Element on, Gear piece) => on is PaperSpot ? Seen.Pieces(on).SequenceEqual(new[] { piece.Id }) : All<CardPicture>(on).Any(p => p.Doodle is { } has && Same(has, Look(piece)));
+
+    /// <summary>The same drawing; in the new look it is made anew each time, so it is told by its paint.</summary>
+    private static bool Same(CardDrawing one, CardDrawing other) => Seen.New ? Seen.Painted(one) == Seen.Painted(other) : ReferenceEquals(one, other);
+
+    /// <summary>How many pictures of gear a page shows, and how many of this piece.</summary>
+    private static int Pictures(Element page) => Seen.New ? Seen.AllPieces(page).Count : All<CardPicture>(page).Count(p => p.Doodle is not null);
+    private static int PicturesOf(Element page, Gear piece) => Seen.New ? Seen.AllPieces(page).Count(id => id == piece.Id) : All<CardPicture>(page).Count(p => ReferenceEquals(p.Doodle, Look(piece)));
 
     /// <summary>One real piece of each slot (the first in the card file).</summary>
     private static IEnumerable<Gear> OnePerSlot() => Pack.Gear.Where(RunGear.IsReal).GroupBy(g => g.Slot).Select(g => g.First());
@@ -71,14 +78,14 @@ public sealed class GearPictureGlTests
     {
         var pieces = OnePerSlot().ToList();
         Assert.Equal(8, pieces.Count);
-        Assert.Equal(8, pieces.Select(Look).Distinct().Count());                                  // CONTROL: the eight pieces have eight different pictures, so "its own" can be told
+        Assert.Equal(8, Seen.New ? pieces.Select(p => Seen.Painted(Look(p))).Distinct().Count() : pieces.Select(Look).Distinct().Count());                                  // CONTROL: the eight pieces have eight different pictures, so "its own" can be told
         foreach (var piece in pieces)
             foreach (double text in new[] { 1.0, 1.5 })
             {
                 var tile = RunParts.GearTile(piece, Pack, null, width: 215 * text, text: text);
                 Mount(tile);
                 var picture = Assert.Single(All<CardPicture>(tile));
-                Assert.Same(Look(piece), picture.Doodle);
+                Assert.True(Same(Look(piece), picture.Doodle!), piece.Id);
                 Assert.Equal(58 * text, picture.RenderBounds.Width, 3);
                 Assert.Equal(58 * text * 0.75, picture.RenderBounds.Height, 3);
             }
@@ -101,7 +108,7 @@ public sealed class GearPictureGlTests
             Assert.Equal(GlTheme.Brush(colour), board.BorderBrush);
             Assert.Equal(GlTheme.Brush(colour), Assert.Single(All<CardPicture>(board)).Rim);
         }
-        Assert.Contains(All<TextBlock>(tip), t => t.Text.StartsWith(words, StringComparison.Ordinal));
+        Assert.Contains(Seen.Words(tip), t => t.StartsWith(words, StringComparison.Ordinal));
     });
 
     [Fact]
@@ -113,14 +120,15 @@ public sealed class GearPictureGlTests
         Assert.NotEmpty(run.GearWorn);
         foreach (string id in run.GearWorn) Assert.True(HasPictureOf(popup.WornLines[Pack.GearById(id).Slot].Row, Pack.GearById(id)), id);
         foreach (string id in run.GearBag) Assert.True(HasPictureOf(popup.BagLines[id].Row, Pack.GearById(id)), id);
-        Assert.Equal(run.GearWorn.Count + run.GearBag.Count, All<CardPicture>(popup).Count(p => p.Doodle is not null));
+        Assert.Equal(run.GearWorn.Count + run.GearBag.Count, Pictures(popup));
 
         // CONTROL: with the hat taken off, its row holds no picture.
         string hat = run.GearWorn.First(i => Pack.GearById(i).Slot == "hat");
         var bare = new BackpackPopup(run with { GearWorn = run.GearWorn.Where(i => i != hat).ToArray() }, PlaySpeed.Normal, BackpackPopup.Tab.Gear, Pack);
         Mount(bare);
         Assert.Empty(All<CardPicture>(bare.WornLines["hat"].Row));
-        Assert.Equal(run.GearWorn.Count + run.GearBag.Count - 1, All<CardPicture>(bare).Count(p => p.Doodle is not null));
+        Assert.Empty(Seen.Pieces(bare.WornLines["hat"].Row));
+        Assert.Equal(run.GearWorn.Count + run.GearBag.Count - 1, Pictures(bare));
     });
 
     [Fact]
@@ -154,8 +162,8 @@ public sealed class GearPictureGlTests
         Mount(page);
         Mount(page0);
         // The sell line of the piece in the bag: its picture is on the page, once (it is on no tile, and the control page has none).
-        Assert.Equal(1, All<CardPicture>(page).Count(p => ReferenceEquals(p.Doodle, CardArt.GearFor(GearPictures.PartsOf(pack.GearById(owned))))));
-        Assert.Equal(0, All<CardPicture>(page0).Count(p => ReferenceEquals(p.Doodle, CardArt.GearFor(GearPictures.PartsOf(pack.GearById(owned))))));
+        Assert.Equal(1, PicturesOf(page, pack.GearById(owned)));
+        Assert.Equal(0, PicturesOf(page0, pack.GearById(owned)));
     });
 
     [Fact]
@@ -186,6 +194,7 @@ public sealed class GearPictureGlTests
     [Fact]
     public void AGearPicture_HasTheSchoolsOwnColourInIt_AsManyPixelsAsTheWpfGoldenTable_SoTheSchoolReads() => Quiet(() =>
     {
+        using var look = Seen.OldLook();          // its golden table counts the pixels of the old drawings
         foreach (var (id, school, expected) in Goldens)
         {
             var piece = Pack.GearById(id);
@@ -206,7 +215,8 @@ public sealed class GearPictureGlTests
         {
             var look = GearPictures.PartsOf(piece);
             Assert.Equal(GearLooks.Parts(piece.Id, piece.Slot, piece.School), look);                  // the one shared call (the WPF screen reads the same file)
-            Assert.Same(CardArt.GearFor(look), CardArt.GearFor(look));                                // made once, then cached
+            if (!Seen.New) Assert.Same(CardArt.GearFor(look), CardArt.GearFor(look));                 // made once, then cached (the new look keeps the painted picture instead, PictureStore)
+            else Assert.Equal(GearPictures.PaintedName(look), GearPictures.PaintedName(GearPictures.PartsOf(piece)));
         }
         // A piece of each slot really drawn: something is on the clear ground.
         foreach (var piece in OnePerSlot())

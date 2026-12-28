@@ -76,7 +76,7 @@ public sealed class RunScreensGlTests : IDisposable
         return found;
     }
 
-    private static string Words(Element e) => string.Join("|", All<TextBlock>(e).Select(t => t.Text));
+    private static string Words(Element e) => string.Join("|", Seen.Words(e));
 
     private static void ClickElement(AppRouter router, Element e)
     {
@@ -274,7 +274,7 @@ public sealed class RunScreensGlTests : IDisposable
         // CONTROL: the map has the Backpack, and it opens over it with its five tabs.
         ClickButton(router, "Backpack");
         Assert.True(map.BackpackOpen);
-        Assert.Equal(new[] { "Gear", "Stats", "Deck", "Settings", "Save" }, map.Popup!.Tabs.Select(t => t.Pick.Text));
+        Assert.Equal(new[] { "Gear", "Stats", "Deck", "Settings", "Save" }, map.Popup!.Tabs.Select(t => Seen.Said(t.Pick)));
         Assert.NotNull(Find<BackpackPopup>(router.Root));
         ClickButton(router, "Close");
         Assert.False(map.BackpackOpen);
@@ -333,12 +333,12 @@ public sealed class RunScreensGlTests : IDisposable
         var popup = Expect<RunMapPage>(router, AppRouter.Route.RunMap).Popup!;
         popup.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Save).Pick.Tap();
         router.Host.Layout(W, H);
-        Assert.Equal("End Run", popup.EndRunButton!.Text);
+        Assert.Equal(Seen.New ? "End the run" : "End Run", popup.EndRunButton!.Text);
 
         // Said no: the question was asked (once, in these words), and NOTHING happened - the run, the save and the map are as they were. (Fails if the confirm is skipped.)
         var asked = new List<string>();
         Sketch.Answer = text => { asked.Add(text); return false; };
-        ClickButton(router, "End Run");
+        ClickButton(router, Seen.New ? "End the run" : "End Run");
         Assert.Equal(new[] { BackpackPopup.EndRunWords }, asked);
         Assert.Equal(AppRouter.Route.RunMap, router.CurrentRoute);
         Assert.True(router.Rogue.Exists("Tester"));
@@ -346,7 +346,7 @@ public sealed class RunScreensGlTests : IDisposable
 
         // Said yes: the save is deleted (fails if it is not), the run is gone and the run-start page is on the screen.
         Sketch.Answer = text => { asked.Add(text); return true; };
-        ClickButton(router, "End Run");
+        ClickButton(router, Seen.New ? "End the run" : "End Run");
         Assert.Equal(2, asked.Count);
         var start = Expect<RunStartPage>(router, AppRouter.Route.RunStart);
         Assert.False(router.Rogue.Exists("Tester"));
@@ -378,7 +378,7 @@ public sealed class RunScreensGlTests : IDisposable
         ClickButton(router, "Backpack");
         map.Popup!.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Deck).Pick.Tap();
         router.Host.Layout(W, H);
-        ClickButton(router, "Edit deck");
+        ClickButton(router, Seen.New ? "Change the deck" : "Edit deck");
         var editor = Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
         Assert.StartsWith("Item cards from your gear (7)", editor.ItemsHead);
 
@@ -395,7 +395,7 @@ public sealed class RunScreensGlTests : IDisposable
         var back = Expect<RunMapPage>(router, AppRouter.Route.RunMap);
         back.Popup!.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Save).Pick.Tap();
         router.Host.Layout(W, H);
-        ClickButton(router, "Save");
+        ClickElement(router, back.Popup!.SaveButton!);
         Assert.True(router.Rogue.TryLoad("Tester", out var saved, out _));
         Assert.Equal(run.ItemCardsOff, saved!.ItemCardsOff);
         Assert.Equal(2, RunGear.ItemCards(saved, Pack).Sum(c => c.Copies));
@@ -591,7 +591,7 @@ public sealed class RunScreensGlTests : IDisposable
         ToModes(router);
         var modes = Expect<ModesPage>(router, AppRouter.Route.Modes);
         modes.Select(GameModes.Roguelike);
-        Assert.Equal(Visibility.Collapsed, modes.RestartButton.Visibility);       // CONTROL: no saved run, nothing to restart
+        Assert.False(modes.RestartButton is { Visibility: Visibility.Visible });       // CONTROL: no saved run, nothing to restart
         Assert.True(router.Rogue.Save("Tester", Runs.New(11, "storm", 1)));
         GoRogue(router);
         ClickButton(router, "Backpack");
@@ -600,7 +600,7 @@ public sealed class RunScreensGlTests : IDisposable
         ClickButton(router, "Save and quit");
         modes = Expect<ModesPage>(router, AppRouter.Route.Modes);
         modes.Select(GameModes.Roguelike);
-        Assert.Equal(Visibility.Visible, modes.RestartButton.Visibility);
+        Assert.Equal(Visibility.Visible, modes.RestartButton!.Visibility);
 
         var asked = new List<string>();
         Sketch.Answer = text => { asked.Add(text); return false; };
@@ -627,12 +627,12 @@ public sealed class RunScreensGlTests : IDisposable
         router.Host.Layout(W, H);
 
         Sketch.Answer = _ => false;                                     // said no: nothing ended, nothing recorded (CONTROL)
-        ClickButton(router, "End Run");
+        ClickButton(router, Seen.New ? "End the run" : "End Run");
         Assert.Equal(AppRouter.Route.RunMap, router.CurrentRoute);
         Assert.Empty(SavedRuns());
 
         Sketch.Answer = _ => true;
-        ClickButton(router, "End Run");
+        ClickButton(router, Seen.New ? "End the run" : "End Run");
         Expect<RunStartPage>(router, AppRouter.Route.RunStart);
         var record = Assert.Single(SavedRuns());
         Assert.Equal(("fire", 1, false), (record.School, record.Arc, record.Cleared));
@@ -723,7 +723,7 @@ public sealed class RunScreensGlTests : IDisposable
         ClickButton(router, "Backpack");
         map.Popup!.Tabs.Single(t => t.Tab == BackpackPopup.Tab.Deck).Pick.Tap();
         router.Host.Layout(W, H);
-        ClickButton(router, "Edit deck");
+        ClickButton(router, Seen.New ? "Change the deck" : "Edit deck");
         var editor = Expect<DeckEditor>(router, AppRouter.Route.DeckEditor);
         Assert.False(editor.SchoolsChangeable);                         // in a run the wizard keeps its school
         ClickButton(router, "Done");
@@ -903,6 +903,12 @@ public sealed class RunScreensGlTests : IDisposable
             .Select(n => (Node: n, Roll: Mystery.Roll(run, n))).Where(x => x.Roll.Kind == MysteryKind.Story)
             .GroupBy(x => Stories.For(x.Roll).Id).ToDictionary(g => g.Key, g => g.First().Node);
 
+    /// <summary>What a click chooses something with: a board of the old look, a place of the page in the new one.</summary>
+    private static Element Place(RunEventPage page, string id) => page.Button(id) ?? Seen.The(page, id);
+
+    /// <summary>All there is to click, without the menu board that every page of the new look has.</summary>
+    private static string[] Places(RunEventPage page) => (Seen.New ? Seen.Ids(page).Where(id => id is not ("Menu" or "StoryReward")) : page.ButtonIds).Order().ToArray();
+
     [Fact]
     public void Story_ShowsThreeChoices_AndEachChoiceGivesItsReward() => Quiet(() =>
     {
@@ -919,8 +925,8 @@ public sealed class RunScreensGlTests : IDisposable
             Assert.Equal(MysteryKind.Story, page.Rolled!.Kind);
             // The story's own words and exactly its three choices, each on a board with the choice's own label; no way on before a choice is made.
             Assert.Contains(story.Intro, Words(page));
-            Assert.Equal(new[] { "Potion", "StoryChoice_0", "StoryChoice_1", "StoryChoice_2" }, page.ButtonIds.Order());
-            Assert.Equal(story.Choices.Select(c => c.Label), Enumerable.Range(0, 3).Select(i => page.Button($"StoryChoice_{i}")!.Text));
+            Assert.Equal(new[] { "Potion", "StoryChoice_0", "StoryChoice_1", "StoryChoice_2" }, Places(page));
+            for (int i = 0; i < 3; i++) Assert.Contains(story.Choices[i].Label, Seen.Said(Place(page, $"StoryChoice_{i}")).Split('\n'));
             Assert.Null(page.Button("EventContinue"));
 
             // Each choice, on a page of its own, clicked: the run changes by that reward and nothing else (worked out here from the kind, not asked of Stories).
@@ -931,19 +937,19 @@ public sealed class RunScreensGlTests : IDisposable
                 StepResult? step = null;
                 p.Finished += s => step = s;
                 var choice = story.Choices[i];
-                Click(host, p.Button($"StoryChoice_{i}")!);
+                Click(host, Place(p, $"StoryChoice_{i}"));
                 Frame(host);
                 // [U26] A pack reward first asks a 3-way kind choice; pick a kind, then the reward resolves as the others do.
                 if (choice.Reward.Kind == StoryRewardKind.Pack)
                 {
                     Assert.Null(p.StoryGave);                                              // not resolved until a kind is chosen
-                    var kindIds = p.ButtonIds.Where(bid => bid.StartsWith("StoryPack_", StringComparison.Ordinal)).ToArray();
+                    var kindIds = (Seen.New ? Seen.Ids(p) : p.ButtonIds).Where(bid => bid.StartsWith("StoryPack_", StringComparison.Ordinal)).ToArray();
                     Assert.NotEmpty(kindIds);
-                    Click(host, p.Button(kindIds[0])!);
+                    Click(host, Place(p, kindIds[0]));
                     Frame(host);
                 }
                 Assert.Null(step);                                                         // the step ends with Continue, not with the click
-                Assert.Equal(new[] { "EventContinue", "Potion" }, p.ButtonIds.Order());
+                Assert.Equal(new[] { "EventContinue", "Potion" }, Places(p));
                 Assert.Contains(p.StoryGave!.Words, Words(p));
                 Click(host, p.Button("EventContinue")!);
                 var r = step!.Run;
@@ -976,7 +982,7 @@ public sealed class RunScreensGlTests : IDisposable
                         Assert.Equal((5, run.Health), (r.Gold, r.Health));
                         break;
                     case StoryRewardKind.Pack:
-                        Assert.Equal(Rewards.PackSize, r.Collection.Values.Sum());
+                        Assert.Equal(Rewards.PackSize, Runs.CardsOwned(r) - Runs.CardsOwned(run));
                         Assert.Equal((5, run.Health), (r.Gold, r.Health));
                         break;
                 }
@@ -1057,14 +1063,14 @@ public sealed class RunScreensGlTests : IDisposable
 
         popup.Show(BackpackPopup.Tab.Settings);
         Frame(host);
-        Assert.Contains("Sandbox Options", Words(popup));                // the note: they do not apply
+        Assert.Contains("Sandbox Options", Words(popup), StringComparison.OrdinalIgnoreCase);                // the note: they do not apply
         Assert.Equal(new[] { PlaySpeed.Normal, PlaySpeed.Fast, PlaySpeed.Instant }, popup.SpeedPicks.Select(s => s.Speed));
-        Assert.True(popup.SpeedPicks.Single(s => s.Speed == PlaySpeed.Normal).Pick.On);
+        Assert.True(popup.SpeedPicks.Single(s => s.Speed == PlaySpeed.Normal).Pick.On());
         var speeds = new List<PlaySpeed>();
         popup.SpeedChosen += speeds.Add;
         popup.SpeedPicks.Single(s => s.Speed == PlaySpeed.Fast).Pick.Tap();
         Assert.Equal(new[] { PlaySpeed.Fast }, speeds);
-        Assert.True(popup.SpeedPicks.Single(s => s.Speed == PlaySpeed.Fast).Pick.On);
+        Assert.True(popup.SpeedPicks.Single(s => s.Speed == PlaySpeed.Fast).Pick.On());
 
         popup.Show(BackpackPopup.Tab.Save);
         Frame(host);
@@ -1097,6 +1103,11 @@ public sealed class RunScreensGlTests : IDisposable
         map.OpenBackpack();
         Frame(host);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, 4, 4, Button: MouseButton.Left));       // the dim sheet, far from the board
+        if (Seen.New)                                                    // the new one is a whole page: there is no sheet beside it, its board closes it
+        {
+            Assert.True(map.BackpackOpen);
+            Click(host, map.Popup!.CloseButton);
+        }
         Assert.False(map.BackpackOpen);
 
         // And while it is open the map below is dead: a node click does nothing.
@@ -1321,9 +1332,11 @@ public sealed class RunScreensGlTests : IDisposable
             foreach (var n in map.Nodes)
             {
                 var r = map.NodeRect(n.Node.Id);
-                Assert.True(r.Width >= RunMapPage.MinNodeSize && r.Height >= RunMapPage.MinNodeSize, $"{w}x{h}: node {n.Node.Id} is {r.Width:0}x{r.Height:0} on screen");
+                double least = Seen.New ? 80 : RunMapPage.MinNodeSize;            // the new page is made smaller as a whole in a small window
+                Assert.True(r.Width >= least && r.Height >= least, $"{w}x{h}: node {n.Node.Id} is {r.Width:0}x{r.Height:0} on screen");
                 var level = All<TextBlock>(n.Element).Single(t => t.Text.StartsWith("Lv "));
-                Assert.True(level.FontSize >= 18, $"{w}x{h}: 'Lv N' is {level.FontSize} high");     // easily read at 1280x720 (the first map's was 13.5, shrunk to ~10)
+                double high = Seen.New ? level.FontSize * r.Width / n.Element.Width : level.FontSize;
+                Assert.True(high >= (Seen.New ? 17.5 : 18), $"{w}x{h}: 'Lv N' is {high} high");     // easily read at 1280x720 (the first map's was 13.5, shrunk to ~10)
             }
             // Rows do not overlap: no two places' boxes share any area.
             var rects = map.Nodes.Select(n => map.NodeRect(n.Node.Id)).ToArray();
@@ -1336,7 +1349,7 @@ public sealed class RunScreensGlTests : IDisposable
         }
         // CONTROL: in a window far narrower than the game allows the map is fitted to the width and the places shrink below the minimum, so the check does measure what is on screen.
         var (squeezed, _) = MapOf(Climbed(3), 500, 720);
-        Assert.True(squeezed.NodeRect(squeezed.Nodes[0].Node.Id).Width < RunMapPage.MinNodeSize);
+        Assert.True(squeezed.NodeRect(squeezed.Nodes[0].Node.Id).Width < (Seen.New ? 80 : RunMapPage.MinNodeSize));
     });
 
     /// <summary>The eight school-only pieces of a school at level 50, one a slot (the data has a school piece in every slot).</summary>

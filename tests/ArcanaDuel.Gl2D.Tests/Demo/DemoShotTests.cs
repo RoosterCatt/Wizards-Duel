@@ -17,8 +17,15 @@ public class DemoShotTests
     public DemoShotTests(ITestOutputHelper output) => this.output = output;
 
     // One render each (a GL context per render is slow); both are read-only after.
-    private static readonly Lazy<(byte[] Rgba, DemoPage Page)> Plain = new(() => DemoPage.Shoot(W, H, tooltip: false));
-    private static readonly Lazy<(byte[] Rgba, DemoPage Page)> Tipped = new(() => DemoPage.Shoot(W, H, tooltip: true));
+    private static readonly Lazy<(byte[] Rgba, DemoPage Page)> Plain = new(() => Shoot(tooltip: false));
+    private static readonly Lazy<(byte[] Rgba, DemoPage Page)> Tipped = new(() => Shoot(tooltip: true));
+
+    /// <summary>The page shows the parts of the toolkit in the plain colours of the old look.</summary>
+    private static (byte[] Rgba, DemoPage Page) Shoot(bool tooltip)
+    {
+        using var look = ArcanaDuel.Gl2D.Tests.Ui.Seen.OldLook();
+        return DemoPage.Shoot(W, H, tooltip);
+    }
 
     private static (int R, int G, int B, int A) Px(byte[] img, double x, double y)
     {

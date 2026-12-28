@@ -142,6 +142,11 @@ public sealed class VersionChoice : Border
     {
         private readonly TextBlock badgeText = new() { FontSize = 14, FontWeight = FontWeight.Bold, Foreground = GlTheme.Paper };
         private readonly Border badge;
+        /// <summary>The ring that shows under the mouse: 2 wide, from 1 to 3 outside the card. Over it, for a card of the new look has a pale edge of its own there.</summary>
+        private readonly Border ring = new()
+        {
+            BorderBrush = GlTheme.Paper, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(14), IsHitTestVisible = false, Visibility = Visibility.Hidden,
+        };
 
         public Place(Spell spell, int level)
         {
@@ -156,6 +161,7 @@ public sealed class VersionChoice : Border
                 Padding = new Thickness(9, 0, 9, 2), IsHitTestVisible = false, Visibility = Visibility.Collapsed,
             };
             AddChild(Card);
+            AddChild(ring);
             AddChild(badge);
         }
 
@@ -178,6 +184,7 @@ public sealed class VersionChoice : Border
         {
             Card.Measure(new Size(CardControl.CardWidth, CardControl.CardHeight));
             badge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            ring.Measure(new Size(CardControl.CardWidth + 6, CardControl.CardHeight + 6));
             return new Size(CardControl.CardWidth, CardControl.CardHeight);
         }
 
@@ -185,18 +192,14 @@ public sealed class VersionChoice : Border
         {
             var b = RenderBounds;
             Card.Arrange(b);
+            ring.Arrange(new Rect(b.X - 3, b.Y - 3, b.Width + 6, b.Height + 6));
             var d = badge.DesiredSize;
             badge.Arrange(new Rect(b.X + (b.Width - d.Width) / 2, b.Bottom + 14 - d.Height, d.Width, d.Height));       // the bottom edge 14 under the card's
             return finalSize;
         }
 
-        public override void OnRender(DrawingContext dc)
-        {
-            if (!IsMouseOver) return;
-            // The ring that shows under the mouse: 2 wide, from 1 to 3 outside the card.
-            var b = RenderBounds;
-            dc.DrawRoundedRectangle(null, new Pen(GlTheme.Paper, 2), new Rect(b.X - 2, b.Y - 2, b.Width + 4, b.Height + 4), 13, 13);
-        }
+        public override void OnMouseEnter(MouseEventArgs e) => ring.Visibility = Visibility.Visible;
+        public override void OnMouseLeave(MouseEventArgs e) => ring.Visibility = Visibility.Hidden;
 
         public override void OnMouseDown(MouseButtonEventArgs e)
         {

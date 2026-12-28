@@ -10,7 +10,8 @@ namespace ArcanaDuel.App.Tests;
 /// <summary>The places behind a duel and the paper of the pages.</summary>
 public class NewLookPageTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public NewLookPageTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Sta.AsStarted();
 
     [Fact]
     public void Our_reader_sees_every_place_as_Windows_does() => Sta.Run(() =>

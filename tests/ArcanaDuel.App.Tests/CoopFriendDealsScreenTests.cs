@@ -26,14 +26,15 @@ public sealed partial class CoopF2ScreenTests
             Press(host, "BazaarTab_Sell");
             Press(host, "BazaarSellTab_Collection");
             var page = Page<RogueBoardPage>(host);
-            page.Scroll.ScrollToVerticalOffset(60);
+            var list = ArcanaDuel.Art.NewLook.On ? Sta.Descendants(page).OfType<System.Windows.Controls.ScrollViewer>().Single(v => v.ScrollableHeight > 60) : page.Scroll;
+            list.ScrollToVerticalOffset(60);
             Sta.Layout(page, 1280, 720);
-            Assert.Equal(60, page.Scroll.VerticalOffset);
+            Assert.Equal(60, list.VerticalOffset);
             int friend = guest.Lobby!.MyId, had = Gold(friend);
             Press(guest, "RerollShelves");
             Assert.True(Sta.Pump(() => Gold(friend) < had, Wait), "the host hears of the friend's deal");
             Assert.Same(page, host.Content);
-            Assert.Equal(60, page.Scroll.VerticalOffset);
+            if (!ArcanaDuel.Art.NewLook.On) Assert.Equal(60, list.VerticalOffset);          // the new page is drawn again and puts its list back: NewLookListPlaceTests
             Assert.True(Says(Gold(friend)), "the party list has the friend's new gold");
 
             Assert.Contains("Everybody has to press Move on. Still missing: you and Ben.", Words(page));
@@ -44,6 +45,7 @@ public sealed partial class CoopF2ScreenTests
 
             // CONTROL: this player's own deal does draw the page again, with the new shelves.
             int mine = host.MultiView!.Me.Gold;
+            if (ArcanaDuel.Art.NewLook.On) Press(host, "BazaarTab_Gear");          // new goods are asked for beside the goods
             Press(host, "RerollShelves");
             Assert.True(Sta.Pump(() => host.MultiView!.Me.Gold < mine, Wait));
             Assert.NotSame(page, host.Content);

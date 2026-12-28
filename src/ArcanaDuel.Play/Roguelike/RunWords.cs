@@ -11,6 +11,15 @@ public static class RunWords
     /// <summary>The same for the player of a run with others.</summary>
     public static string Mana(Net.RogueView view) => view.Me.ManaOff ? "" : $"Mana {view.Mana} of {view.MaxMana}";
 
+    /// <summary>The line at the top of a campfire: the offer, or what was chosen here ("rest", "fill" or "strengthen").</summary>
+    public static string FireLead(string? chosen) => chosen switch
+    {
+        "rest" => "You chose: Rest.",
+        "fill" => "You chose: Fill potion.",
+        "strengthen" => "You chose: Strengthen.",
+        _ => "You rest at the fire. Choose one of the three.",
+    };
+
     /// <summary>What a campfire's rest does.</summary>
     public static string RestLead(Run run) => $"Sit by the fire and mend: {RunEvents.RestHeal:P0} of your maximum health comes back, never above the maximum{(run.ManaOff ? "" : ", and all your mana")}.";
 

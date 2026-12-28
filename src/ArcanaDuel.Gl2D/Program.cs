@@ -30,7 +30,7 @@ public static class Program
         bool check = args.Contains("--check"), shot = args.Contains("--shot");
         // --old-look: every screen as it was before 0.8.5. The commands that take pictures wait for every one.
         ArcanaDuel.Art.NewLook.On = !args.Contains("--old-look");
-        ArcanaDuel.Art.NewLook.Wait = shot || args.Any(a => a is "--cardsheet" or "--gearsheet" or "--figuresheet" or "--chromesheet" or "--signsheet");
+        ArcanaDuel.Art.NewLook.Wait = shot || args.Any(a => a is "--deepshot" or "--deepfilm" or "--cardsheet" or "--gearsheet" or "--figuresheet" or "--chromesheet" or "--signsheet");
         try
         {
             if (Flag(args, "--cardsheet") is { } cardAt)
@@ -41,6 +41,10 @@ public static class Program
                 return Ui.FigureSheet.Run(SheetFolder(args, figAt));
             if (Flag(args, "--chromesheet") is { } chromeAt)
                 return Ui.ChromeSheet.Run(SheetFolder(args, chromeAt));
+            if (Flag(args, "--deepfilm") is { } filmAt)
+                return DeepFilm.Run(SheetFolder(args, filmAt), filmAt + 2 < args.Length && double.TryParse(args[filmAt + 2], out double long1) ? long1 : 9, filmAt + 3 < args.Length && !args[filmAt + 3].StartsWith("--") ? args[filmAt + 3] : null);
+            if (Flag(args, "--deepshot") is { } deepAt)
+                return DeepShots(SheetFolder(args, deepAt), deepAt + 2 < args.Length && !args[deepAt + 2].StartsWith("--") ? args[deepAt + 2] : "", args.Contains("--large"));
             if (Flag(args, "--signsheet") is { } signAt)
                 return Ui.SignSheet.Run(SheetFolder(args, signAt));
             if (Flag(args, "--autoplay") is { } autoAt)
@@ -60,11 +64,17 @@ public static class Program
     /// <summary>The live window: the pages of the game (<see cref="AppRouter"/>) on the felt of the screens, with sound. Ends when the player quits or closes the window.</summary>
     private static int Run()
     {
-        using var window = GameWindow.Open($"Wizard's Duel {Version}", 1280, 720);
+        ArcanaDuel.Play.Ahead.OfOtherPrograms();
+        // Career mode is walked in three dimensions (user, 2026-12-27). --flat: as it was. Only the test program has saves of its own.
+        bool deep = ArcanaDuel.Play.Careers.CareerWalk.Deep = !Environment.GetCommandLineArgs().Contains("--flat");
+        bool test = GlAppPaths.IsTest(Environment.ProcessPath);
+        if (Clipboard.Works) ArcanaDuel.App.Logic.Career.CareerWorld.TakeAlong = Clipboard.Put;
+        if (test) GlAppPaths.UseTestFolder();
+        using var window = GameWindow.Open($"Wizard's Duel {Version}{(deep && test ? ", 3D career test" : "")}", 1280, 720);
         using var canvas = new Canvas2D(window.Width, window.Height); // disposed before the window (declared after it)
         var router = new AppRouter(version: Version);   // before the sound: it sets the volumes the player chose
         GlSounds.TurnOn();                              // only here: tests, --shot and --autoplay stay silent
-        ArcanaDuel.Play.Net.NetLog.Shared.TurnOn(Ui.GlAppPaths.ConnectionLog, $"Wizard's Duel {Version}, {(OperatingSystem.IsLinux() ? "Linux" : "the Linux version on Windows")}");
+        ArcanaDuel.Play.Net.NetLog.Shared.TurnOn(Ui.GlAppPaths.ConnectionLog, $"Wizard's Duel {Version}, {(OperatingSystem.IsLinux() ? "Linux" : "Windows, OpenGL")}");
         var events = new List<WindowEvent>();
         var clock = Stopwatch.StartNew();
         var frame = Stopwatch.StartNew();
@@ -81,6 +91,7 @@ public static class Program
                 }
                 router.Dispatch(e);
             }
+            window.PointerHidden = router.Host.PointerHidden;
             router.Tick(Math.Min(frame.Elapsed.TotalSeconds, 0.1));
             frame.Restart();
 
@@ -90,6 +101,21 @@ public static class Program
             KeepPace(clock);
         }
         router.SaveAndClose(window.Width, window.Height);
+        return 0;
+    }
+
+    /// <summary><c>--deepshot &lt;folder&gt; [pattern]</c>: the places of career mode in three dimensions.</summary>
+    private static int DeepShots(string folder, string only, bool large)
+    {
+        ArcanaDuel.Play.Careers.CareerWalk.Deep = true;
+        Directory.CreateDirectory(folder);
+        var (w, h) = large ? (2560, 1080) : (1280, 720);
+        foreach (var (name, page) in ArcanaDuel.App.Logic.Career.CareerShots.Decks().Concat(only.StartsWith("^deck", StringComparison.Ordinal) ? [] : ArcanaDuel.App.Logic.Career.CareerShots.Deep(() => new DeepLook())).Where(p => System.Text.RegularExpressions.Regex.IsMatch(p.Name, only)))
+        {
+            var watch = Stopwatch.StartNew();
+            ArcanaDuel.Render.Png.PngWriter.WriteFile(Path.Combine(folder, $"{name}.png"), ChromeSheet.Render(new CareerView(page), w, h), w, h);
+            Console.WriteLine($"{name}: {watch.ElapsedMilliseconds} ms, {((page as ArcanaDuel.App.Logic.Career.CareerWorld)?.Look as DeepLook)?.Drawn} cut-outs");
+        }
         return 0;
     }
 

@@ -71,15 +71,22 @@ public sealed class RunGearScreensTests
         var popup = OpenGear(run);
         var changed = new List<Run>();
         popup.RunChanged += changed.Add;
-        Assert.Equal("Hat: Grand Plain Helm", Said(popup, "GearWorn_hat"));
+        Assert.Equal("Hat: Grand Plain Helm", Sta.Worn(popup, "hat"));
         Assert.Equal(8, Sta.Descendants(popup).OfType<FrameworkElement>().Count(e => AutomationProperties.GetAutomationId(e).StartsWith("GearWorn_", StringComparison.Ordinal)));   // one line a slot
 
         // The compare: Plain Helm gives death resist 24%; Cinder Helm gives health 180 and fire critical rating 24 (the file). In the order of the listing: health, critical, resist.
         popup.Select(CinderHelm);
         Sta.Layout(popup, 1280, 720);
-        var lines = popup.CompareLines.ToList();
+        var lines = (ArcanaDuel.Art.NewLook.On ? Sta.Words(popup).ToArray() : popup.CompareLines).ToList();
+        if (ArcanaDuel.Art.NewLook.On)
+            foreach (var (what, change) in new[] { ("Health", "0 to 180"), ("Fire critical rating", "0 to 24"), ("Death resist", "24% to 0%") })
+                Assert.Contains(change, lines.Skip(1 + lines.LastIndexOf(what)).Take(1));          // its change stands right behind its name
+        else ShowsThem();
+        void ShowsThem()
+        {
         int health = lines.IndexOf("Health  0 to 180  (+180)"), crit = lines.IndexOf("Fire critical rating  0 to 24  (+24)"), resist = lines.IndexOf("Death resist  24% to 0%  (−24%)");
         Assert.True(health >= 0 && crit > health && resist > crit, string.Join(" | ", lines));
+        }
 
         Click(popup, $"GearEquip_{CinderHelm}");
         Assert.Contains(CinderHelm, popup.Run.GearWorn);
@@ -88,7 +95,7 @@ public sealed class RunGearScreensTests
         Assert.Equal(run.GearHealth + 180, popup.Run.GearHealth);                   // +180 maximum health
         Assert.Equal(run.Health + 180, popup.Run.Health);                           // and the wizard is as hurt as before: full stays full
         Sta.Layout(popup, 1280, 720);
-        Assert.Equal("Hat: Grand Cinder Helm", Said(popup, "GearWorn_hat"));
+        Assert.Equal("Hat: Grand Cinder Helm", Sta.Worn(popup, "hat"));
         Assert.Single(changed);                                                      // the window is told once, with the run as it now stands
         Assert.Same(popup.Run, changed[0]);
 
@@ -96,7 +103,7 @@ public sealed class RunGearScreensTests
         popup.Equip(PlainHelm);
         Sta.Layout(popup, 1280, 720);
         Assert.Equal(run.GearHealth, popup.Run.GearHealth);
-        Assert.Equal("Hat: Grand Plain Helm", Said(popup, "GearWorn_hat"));
+        Assert.Equal("Hat: Grand Plain Helm", Sta.Worn(popup, "hat"));
     });
 
     [Fact]
@@ -127,11 +134,11 @@ public sealed class RunGearScreensTests
         popup.Equip(Circlet);
         Assert.Equal(436, popup.Run.GearHealth);
         Sta.Layout(popup, 1280, 720);
-        Assert.Equal("Ring: Prized Plain Circlet", Said(popup, "GearWorn_ring"));
+        Assert.Equal("Ring: Prized Plain Circlet", Sta.Worn(popup, "ring"));
         Click(popup, "GearTakeOff_ring");
         Assert.Equal(260, popup.Run.GearHealth);
         Sta.Layout(popup, 1280, 720);
-        Assert.Equal("Ring: nothing", Said(popup, "GearWorn_ring"));
+        Assert.Equal("Ring: nothing", Sta.Worn(popup, "ring"));
         Assert.Contains(Circlet, popup.Run.GearBag);
         Assert.False(Has(popup, "GearTakeOff_ring"));                                // CONTROL: nothing worn there, nothing to take off
     });
@@ -173,14 +180,14 @@ public sealed class RunGearScreensTests
             popup.Select(CinderStick);
             Sta.Layout(popup, w, h);
             Rect Box(FrameworkElement e) => e.TransformToAncestor(popup).TransformBounds(new Rect(e.RenderSize));
-            var board = Box(Sta.Descendants(popup).OfType<StickerBorder>().First());
+            var board = ArcanaDuel.Art.NewLook.On ? new Rect(0, 0, w, h) : Box(Sta.Descendants(popup).OfType<StickerBorder>().First());
             Assert.True(board.Left >= 0 && board.Right <= w && board.Top >= 0 && board.Bottom <= h, $"{w}x{h}: board {board}");
-            var figure = Box(ById(popup, "GearWizard"));
+            var figure = ArcanaDuel.Art.NewLook.On ? Rect.Empty : Box(ById(popup, "GearWizard"));          // there the wizard is painted on the page itself
             var rows = Sta.Descendants(popup).OfType<FrameworkElement>().Where(e => AutomationProperties.GetAutomationId(e).StartsWith("GearWorn_", StringComparison.Ordinal)).Select(Box).ToArray();
             var bag = Sta.Descendants(popup).OfType<FrameworkElement>().Where(e => AutomationProperties.GetAutomationId(e).StartsWith("GearBag_", StringComparison.Ordinal)).Select(Box).ToArray();
             Assert.Equal(8, rows.Length);
             Assert.Equal(3, bag.Length);
-            Assert.All(rows.Concat(bag).Append(figure), r => Assert.True(board.Contains(r), $"{w}x{h}: {r} outside the board {board}"));
+            Assert.All(rows.Concat(bag).Concat(figure.IsEmpty ? Array.Empty<Rect>() : new[] { figure }), r => Assert.True(board.Contains(r), $"{w}x{h}: {r} outside the board {board}"));
             Assert.All(rows, r => Assert.False(r.IntersectsWith(figure) || bag.Any(b => b.IntersectsWith(r)), $"{w}x{h}: the worn lines overlap the figure or the bag"));
         }
     });
@@ -205,12 +212,12 @@ public sealed class RunGearScreensTests
         Assert.All(editor.ItemTiles.Select(t => t.Spell.Id), id => Assert.True(Has(editor, $"ItemCard_{id}"), id));
         int inDeck = DeckRules.Count(deck, false);
         string size = $"{inDeck} of {DeckRules.MaxCards} cards";
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text == size);          // the size counts the deck's own cards only: 7 more did not move it
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
+        Assert.Contains(Sta.Words(editor), t => t == size);          // the size counts the deck's own cards only: 7 more did not move it
+        Assert.Contains(Sta.Words(editor), t => t.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
 
         // U11: the head says what a click does now (the old words "take off the piece that brings it" are gone).
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.EndsWith("Click one to take it out of the deck (the gear stays on); click it again to put it back.", StringComparison.Ordinal));
-        Assert.DoesNotContain(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.Contains("take off the piece", StringComparison.Ordinal));
+        Assert.Contains(Sta.Words(editor), t => t.EndsWith("Click one to take it out of the deck (the gear stays on); click it again to put it back.", StringComparison.Ordinal));
+        Assert.DoesNotContain(Sta.Words(editor), t => t.Contains("take off the piece", StringComparison.Ordinal));
         var worn = current.GearWorn.ToArray();
         int maxHealth = RunGear.MaxHealth(current);
 
@@ -224,20 +231,30 @@ public sealed class RunGearScreensTests
         Sta.Layout(editor, 1280, 720);
         Assert.Equal(7, editor.ItemTiles.Sum(t => t.Copies));            // the row still lists all three tiles...
         Assert.Equal(2, RunGear.ItemCards(current, Pack).Sum(c => c.Copies));      // ...but only 2 cards are in the deck now
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (2)", StringComparison.Ordinal));
-        Assert.Equal(0.45, ById(editor, "ItemCard_item.myth.moral-thump").Opacity);
-        Assert.EndsWith(", out of the deck", Said(editor, "ItemCard_item.myth.moral-thump"));
-        Assert.Equal(1.0, ById(editor, "ItemCard_item.myth.story-time").Opacity);       // CONTROL: another tile is untouched
+        Assert.Contains(Sta.Words(editor), t => t.StartsWith("Item cards from your gear (2)", StringComparison.Ordinal));
+        Assert.True(Out("item.myth.moral-thump"));
+        Assert.False(Out("item.myth.story-time"));       // CONTROL: another tile is untouched
         Assert.Same(deck, editor.Deck);
         Assert.Equal(inDeck, DeckRules.Count(editor.Deck, false));
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text == size);
+        Assert.Contains(Sta.Words(editor), t => t == size);
 
         // A second click puts it back.
         Tap(ById(editor, "ItemCard_item.myth.moral-thump"));
         Assert.Empty(current.ItemCardsOff);
         Sta.Layout(editor, 1280, 720);
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
-        Assert.Equal(1.0, ById(editor, "ItemCard_item.myth.moral-thump").Opacity);
+        Assert.Contains(Sta.Words(editor), t => t.StartsWith("Item cards from your gear (7)", StringComparison.Ordinal));
+        Assert.False(Out("item.myth.moral-thump"));
+
+        // The tile of a card that is out says so: dimmed, and in its name; in the new look in its words.
+        bool Out(string card)
+        {
+            var tile = ById(editor, "ItemCard_" + card);
+            if (ArcanaDuel.Art.NewLook.On) return Sta.Said(tile).Contains("Out of the deck.", StringComparison.Ordinal);
+            bool dim = tile.Opacity == 0.45;
+            Assert.Equal(dim ? 0.45 : 1.0, tile.Opacity);
+            Assert.Equal(dim, AutomationProperties.GetName(tile).EndsWith(", out of the deck", StringComparison.Ordinal));
+            return dim;
+        }
     });
 
     [Fact]
@@ -253,7 +270,7 @@ public sealed class RunGearScreensTests
         editor.Click(one[1]);
         Assert.Equal(2, DeckRules.Count(editor.Deck, false));
         Assert.Equal("The deck is full with 2 cards.", editor.Hint);
-        Assert.Contains(Sta.Descendants(editor).OfType<TextBlock>(), t => t.Text == "2 of 2 cards");
+        Assert.Contains(Sta.Words(editor), t => t == "2 of 2 cards");
         // CONTROL: the same deck with today's limits takes the third card.
         var plain = new DeckEditor(Pack, tiny, 50, pool, _ => { }, schoolLocked: true, gear: new DeckGear(() => DeckLimits.Standard, () => Array.Empty<(Spell, int, Gear)>(), (_, _) => { }));
         Sta.Layout(plain, 1280, 720);
@@ -262,8 +279,9 @@ public sealed class RunGearScreensTests
         // And the editor of a deck with no gear (the draft's, the player's own) has no bottom row at all.
         var none = new DeckEditor(Pack, tiny, 50, pool, _ => { }, schoolLocked: true);
         Sta.Layout(none, 1280, 720);
-        Assert.False(Has(none, "ItemCards"));
-        Assert.True(Has(editor, "ItemCards"));
+        Assert.False(Row(none));
+        Assert.True(Row(editor));
+        static bool Row(FrameworkElement e) => ArcanaDuel.Art.NewLook.On ? Sta.Words(e).Any(w => w.StartsWith("Item cards from your gear", StringComparison.Ordinal)) : Has(e, "ItemCards");
     });
 
     // ---- the wizard in gear ----
@@ -281,9 +299,24 @@ public sealed class RunGearScreensTests
         return pixels;
     }
 
+    /// <summary>A painted wizard stands there in the clothes of its school, so what changes it is a piece of another one.</summary>
+    [Fact]
+    public void The_new_figure_wears_the_hat_robe_boots_and_wand_and_the_other_four_slots_change_nothing() => Quiet(() =>
+    {
+        using var _ = Sta.NewOne();
+        var bare = Draw(null);
+        foreach (string look in new[] { "gear.hat.ice", "gear.robe.ice", "gear.boots.ice", "gear.wand.ice", "gear.hat.universal" })
+            Assert.False(bare.SequenceEqual(Draw(new[] { look })), $"{look} changes the picture");
+        Assert.True(bare.SequenceEqual(Draw(new[] { "gear.athame.ice", "gear.amulet.ice", "gear.ring.ice", "gear.deck.ice" })));
+        Assert.True(bare.SequenceEqual(Draw(new[] { "gear.hat.nonexistent" })));
+        foreach (var pose in new[] { Pose.Cast, Pose.Hit, Pose.Down })
+            Assert.False(Draw(null, pose: pose).SequenceEqual(Draw(new[] { "gear.hat.ice", "gear.robe.ice", "gear.boots.ice" }, pose: pose)), pose.ToString());
+    });
+
     [Fact]
     public void Figure_DrawsTheHatRobeBootsAndWand_AndTheOtherFourSlotsChangeNothing() => Quiet(() =>
     {
+        using var _ = Sta.OldLook();                 // the old figure stands bare; the next test looks at the new one
         var bare = Draw(null);
         foreach (string look in new[] { "gear.hat.fire", "gear.robe.fire", "gear.boots.fire", "gear.wand.fire", "gear.hat.universal" })
             Assert.False(bare.SequenceEqual(Draw(new[] { look })), $"{look} changes the picture");
@@ -355,7 +388,7 @@ public sealed class RunGearScreensTests
         var page = new RunEventPage(Wizard(1000), Node(EventKind.Bazaar), Pack) { EquipNewGear = false };      // U38: this test is the bag path (Equip off); the Equip-on path has its own tests
         Sta.Layout(page, 1280, 720);
         Assert.Equal(8, page.Stock.Gear.Count);                                       // E4b (was "user: 6 pieces"): two rows of 4; no file, so no discount pieces
-        Assert.Equal(8, Sta.Descendants(page).OfType<StickerBorder>().Count(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)));
+        Assert.Equal(8, Sta.Descendants(page).OfType<FrameworkElement>().Count(b => AutomationProperties.GetAutomationId(b).StartsWith("Gear_", StringComparison.Ordinal)));
         Assert.All(page.Stock.Gear, id => Assert.True(Has(page, $"BazaarBuyGear_{id}"), id));
 
         string id = page.Stock.Gear[0];
@@ -369,7 +402,7 @@ public sealed class RunGearScreensTests
         Assert.Equal(7, page.Stock.Gear.Count);                                       // off the shelf
         Sta.Layout(page, 1280, 720);
         // The two rows draw independently, so the same piece may stand in both (a copy of it then stays); the control is on how many copies were there.
-        Assert.Equal(copies - 1, Sta.Descendants(page).OfType<ButtonBase>().Count(b => AutomationProperties.GetAutomationId(b) == $"BazaarBuyGear_{id}"));
+        Assert.Equal(copies - 1, Sta.Descendants(page).OfType<FrameworkElement>().Count(b => AutomationProperties.GetAutomationId(b) == $"BazaarBuyGear_{id}"));
         Assert.Equal($"You bought {piece.Name}.", page.Note);
 
         // It is for sale again in the "Sell your gear" list, for 30% of its price: 14 of 46, 18 of 59.
@@ -432,7 +465,7 @@ public sealed class RunGearScreensTests
             Sta.Layout(page, 1280, 720);
             Click(page, "ChestOpen");
             Sta.Layout(page, 1280, 720);
-            return string.Join("|", Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text));
+            return string.Join("|", Sta.Words(page));
         }
         // Built in (no pools on the pack: what online play has): both levels bring a pick -> "card picks come after the gear".
         var builtIn = ChestWords(Pack);
@@ -470,12 +503,12 @@ public sealed class RunGearScreensTests
         var node = Node(EventKind.Treasure);
         var page = new RunEventPage(Wizard(50), node, Pack);
         Sta.Layout(page, 1280, 720);
-        Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text.Contains("It also gives you 2571 XP"));
+        Assert.Contains(Sta.Words(page), t => t.Contains("It also gives you 2571 XP"));
         StepResult? step = null;
         page.Finished += s => step = s;
         Click(page, "ChestOpen");
         Sta.Layout(page, 1280, 720);
-        Assert.Contains(Sta.Descendants(page).OfType<TextBlock>(), t => t.Text.Contains("You gain 2571 XP") && t.Text.Contains("You reach level 13"));
+        Assert.Contains(Sta.Words(page), t => t.Contains("You gain 2571 XP") && t.Contains("You reach level 13"));
         Click(page, "ChestGear_0");
         Assert.Equal((13, 316L), (step!.Run.Level, step.Run.Xp));
         Assert.Equal(new[] { 13 }, step.LevelsReached);                                // the gear step carries the level on (the control: it used to drop it)
@@ -567,7 +600,7 @@ public sealed class RunGearScreensTests
         // [U26] The choice is Universal, the seven schools, and one seeded "other": eight kinds when the "other" is a school (already shown), nine when it is Enchant/Support.
         Assert.True(prize.Packs.Count is 8 or 9, $"offered {string.Join(",", prize.Packs.Select(p => p.Kind))}");
         Assert.Contains("universal", prize.Packs.Select(p => p.Kind));
-        Assert.Equal(prize.Packs.Select(p => $"DungeonPack_{p.Kind}"), Sta.Descendants(page).OfType<ButtonBase>().Select(b => AutomationProperties.GetAutomationId(b)).Where(i => i.StartsWith("DungeonPack_", StringComparison.Ordinal)));
+        Assert.Equal(prize.Packs.Select(p => $"DungeonPack_{p.Kind}"), Sta.Descendants(page).OfType<FrameworkElement>().Select(b => AutomationProperties.GetAutomationId(b)).Where(i => i.StartsWith("DungeonPack_", StringComparison.Ordinal)));
         Assert.Null(page.PackChosen);
         Assert.Single(Sta.Descendants(page).OfType<CardControl>());                  // before the choice only the school spell is shown
 
@@ -582,8 +615,8 @@ public sealed class RunGearScreensTests
         Click(page, "DungeonPack_myth");
         Sta.Layout(page, 1280, 720);
         Assert.Equal("myth", page.PackChosen);
-        Assert.True(((ActionButton)Btn(page, "DungeonPack_myth")).Picked);
-        Assert.False(((ActionButton)Btn(page, "DungeonPack_ice")).Picked);
+        Assert.True(Sta.On(Btn(page, "DungeonPack_myth")));
+        Assert.False(Sta.On(Btn(page, "DungeonPack_ice")));
         var myth = prize.Packs.Single(p => p.Kind == "myth");
         Assert.Equal(6, Sta.Descendants(page).OfType<CardControl>().Count());         // the school spell and the 5 cards of the kind
         Assert.All(myth.Cards, s => Assert.Equal("myth", s.SchoolId));

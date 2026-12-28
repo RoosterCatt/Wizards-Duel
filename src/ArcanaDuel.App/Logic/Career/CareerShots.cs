@@ -17,13 +17,14 @@ internal static class CareerShots
         public override Play.Careers.Career World => Mine;
         public override bool OwnsWorld => true;
         public override IReadOnlyList<CareerFriend> Friends => friends ?? base.Friends;
-        public override string? Travel(string place) { Mine = CareerRules.Enter(Mine, place); return null; }
+        public override string? Travel(string place) { Mine = CareerRules.Enter(Mine, place); PutIn(place, through: true); return null; }
         public override string? Fight(WalkSpot spot) => null;
         public override string? Bet(int gold, bool hard) => null;
         public override string? Buy(MarketCard card) => null;
         public override string? Sell(string spell) => null;
         public override void Change(Play.Careers.Career mine) => Mine = mine;
         public override void Keep() { }
+        protected override void SeenTo(double x) => Mine = Mine.With(Mine.At, Mine.StateOf(Mine.At) with { Seen = x });
     }
 
     private static readonly Guid Id = new(9, 9, 9, new byte[8]);
@@ -38,6 +39,204 @@ internal static class CareerShots
         var run = c.Wizard with { Level = level, GearWorn = worn, Gold = 340 + 9 * level, Bottles = Math.Min(4, stretch), FullBottles = 1, Xp = RunLevels.XpFor(level) * 2 / 5 };
         run = run with { Health = RunGear.MaxHealth(run) - 60 };
         return CareerSpells.LearnAllOwn(c with { Wizard = run }, pack);
+    }
+
+    /// <summary>The places in three dimensions: each from its start, and some of what stands in them. <see cref="CareerWalk.Deep"/> has to be on.</summary>
+    public static IEnumerable<(string Name, CareerPage Page)> Deep(Func<IWalkLook> look)
+    {
+        var pack = RunPools.FromBytes(SampleContent.DefaultRoguePoolBytes)!.Value.RunPack;
+        CareerWorld At3(string school, string place, int beaten, double share, double turn = 0, double off = 0, SpotKind? before = null, IReadOnlyList<CareerFriend>? friends = null, IReadOnlyList<RunningFight>? fights = null)
+        {
+            var laid = PlaceLayout.Of(place);
+            var c = At(school, 34, 2, pack);
+            foreach (string need in CareerMap.For(place).Needs) c = c.With(need, c.StateOf(need) with { Level = Math.Max(1, c.StateOf(need).Level), Cleared = true });
+            if (place != CareerMap.Square) c = CareerRules.Enter(c, place);
+            var ahead = CareerWalk.Spots(place).Where(s => s.Kind == SpotKind.Enemy).OrderBy(s => s.X).Take(beaten).ToArray();
+            c = c.With(place, c.StateOf(place) with { Beaten = ahead.Select(s => s.Number).Where(n => !CareerDuels.Branches.Contains(n)).ToArray(), Rooms = beaten > 9 ? 3 : 0, Seen = beaten > 9 ? 1e6 : ahead.Length == 0 ? 2600 : ahead[^1].X + 700 });
+            var game = new Still(c, pack, friends, fights);
+            double x = laid.Start.X + (laid.MaxX - 2600 - laid.Start.X) * share;
+            if (share == 0) game.Walker.PutDeep(place); else game.Walker.PutDeep(place, x, laid.MiddleAt(x) + off);
+            if (before is { } kind) { game.Walker.PutBefore(place, kind); game.Walker.Look(180); }
+            game.Walker.Look(turn);
+            var page = new CareerWorld(game, look: look());
+            for (int i = 0; i < 90; i++) page.Tick(.05);
+            return page;
+        }
+        foreach (var p in CareerMap.All) yield return ($"deep-{p.Id}", At3("fire", p.Id, 0, 0));
+        foreach (var p in CareerMap.All) yield return ($"deep-{p.Id}-middle", At3("storm", p.Id, 5, .45, 25));
+        foreach (string id in new[] { CareerMap.Square, "toaster-peak", "bathtub-bay", "snoozing-hollow", "arc-1" }) yield return ($"film-{id}", At3("fire", id, 11, 0));
+        yield return ("deep-shop", At3("fire", CareerMap.Square, 0, .2, before: SpotKind.Bazaar));
+        // Everybody who lives in a house, the map, the world door and what the secret ones have.
+        foreach (var place in CareerMap.All)
+            foreach (var home in PlaceLayout.Of(place.Id).Things.Where(t => t.Home is not null))
+            {
+                var page = At3("fire", place.Id, 11, .5);
+                page.Game.Walker.PutDeep(place.Id, home.Before(20).X, home.Before(20).Z);
+                page.Game.Pass();
+                var who = page.Game.Resident!;
+                page.Game.Room!.PutDeep(home.Inside!, who.X - 330, who.Z + 90);
+                for (int i = 0; i < 90; i++) page.Tick(.05);
+                yield return ($"person-{home.Home}", page);
+                if (who.Kind is not (SpotKind.SecretTrainer or SpotKind.SecretSeller or SpotKind.Trainer) || who.Number > 1) continue;
+                page = At3("fire", place.Id, 11, .5);
+                var mine = page.Game.Mine;
+                page.Game.Change(mine with { Trained = mine.Trained.Concat(pack.Spells.Where(s => s.VersionOf is null && s.Level is > 0 and < 60).Select(s => s.Id)).Distinct().ToArray(), Wizard = mine.Wizard with { Level = 60, Gold = 900 } });
+                page.Use(who);
+                yield return ($"page-{home.Home}", page);
+            }
+        foreach (string id in new[] { CareerMap.Square, "toaster-peak", "bathtub-bay", "arc-1" })
+        {
+            var page = At3("fire", id, 5, .45, 25);
+            page.OpenMap();
+            yield return ($"map-{id}", page);
+        }
+        var library = At3("fire", CareerMap.Square, 0, 0);
+        library.Use(new WalkSpot(SpotKind.Library, 0, 0, 0));
+        yield return ("page-library", library);
+        var picks = At3("fire", "bathtub-bay", 11, .5);
+        var own = picks.Game.Mine;
+        var dressed = pack.Gear.Where(g => RunGear.IsReal(g) && g.Level is >= 10 and <= 24 && RunGear.FitsSchool(g, "fire")).DistinctBy(g => g.Slot).Select(g => g.Id).ToArray();
+        picks.Game.Change(own with { Wizard = own.Wizard with { GearWorn = dressed } });
+        var chest = pack.Gear.Where(g => RunGear.IsReal(g) && g.Level is >= 28 and <= 35 && RunGear.FitsSchool(g, "fire")).DistinctBy(g => g.Slot).Take(3).Select(g => g.Id).ToArray();
+        picks.Finished(new CareerResult(picks.Game.Mine, true, 4200, 131, Array.Empty<int>(), Array.Empty<CareerPlace>(), new IReadOnlyList<string>[] { chest }, true, false),
+            CareerDuels.Fight(picks.Game.World, new[] { new CoopPlayer(picks.Game.Mine.Wizard, "Sam") }, "bathtub-bay", CareerFightKind.Boss, 0, pack));
+        picks.Next();
+        yield return ("page-pick", picks);
+        var all = At3("fire", "toaster-peak", 11, .5);
+        all.OpenMap(all: true);
+        yield return ("map-all", all);
+        var doors = At3("fire", "toaster-peak", 11, .5);
+        doors.Use(new WalkSpot(SpotKind.Exit, 0, 0, 0));
+        yield return ("page-doors", doors);
+        foreach (string id in CareerMap.All.Select(p => p.Id))
+        {
+            var page = At3("fire", id, 11, .5);
+            var hall = PlaceLayout.Of(id).Things.First(t => t.Home == "world-door");
+            double a = hall.Turn * Math.PI / 180;
+            page.Game.Walker.PutDeep(id, hall.X + Math.Cos(a) * 2300, hall.Z + Math.Sin(a) * 2300);
+            page.Game.Walker.TurnTo(hall.Turn + 180, 360);
+            for (int i = 0; i < 90; i++) page.Tick(.05);
+            yield return ($"door-{id}", page);
+        }
+        // A walk along every road of every place, all of it in colour: the way ahead every few steps, and a look back from the end.
+        foreach (var place in CareerMap.All)
+        {
+            int n = 0;
+            foreach (var road in PlaceLayout.Of(place.Id).Roads)
+            {
+                double gone = 1e9;
+                for (int i = 1; i < road.Line.Count; i++)
+                {
+                    var (was, now) = (road.Line[i - 1], road.Line[i]);
+                    gone += Math.Sqrt((now.X - was.X) * (now.X - was.X) + (now.Z - was.Z) * (now.Z - was.Z));
+                    bool last = i == road.Line.Count - 1;
+                    if (gone < 2600 && !last) continue;
+                    gone = 0;
+                    var page = At3("fire", place.Id, 11, .5);
+                    page.Game.Walker.PutDeep(place.Id, was.X, was.Z);
+                    page.Game.Walker.TurnTo(Math.Atan2(now.Z - was.Z, now.X - was.X) * 180 / Math.PI + (last ? 180 : 0), 360);
+                    for (int k = 0; k < 40; k++) page.Tick(.05);
+                    yield return ($"tour-{place.Id}-{n++:00}", page);
+                }
+            }
+        }
+        // The yards of the schools, and every school tree in its pond.
+        foreach (var (name, x, z, turn) in new[] { ("yard-south", 6750.0, 2650.0, 90.0), ("yard-north", 6750, -2650, 270), ("yard-middle", 5900, -350, 32) })
+        {
+            var page = At3("fire", CareerMap.Square, 0, .2);
+            page.Game.Walker.PutDeep(CareerMap.Square, x, z);
+            page.Game.Walker.TurnTo(turn, 360);
+            for (int i = 0; i < 90; i++) page.Tick(.05);
+            yield return (name, page);
+        }
+        foreach (var pond in PlaceLayout.Of(CareerMap.Square).Things.Where(t => t.Name.StartsWith("pond_", StringComparison.Ordinal)))
+        {
+            var page = At3("fire", CareerMap.Square, 0, .2);
+            var house = PlaceLayout.Of(CareerMap.Square).Things.First(t => t.Home == "trainer-" + pond.Name[5..]);
+            var (hx, hz) = house.Before(900);
+            page.Game.Walker.PutDeep(CareerMap.Square, hx, hz);
+            page.Game.Walker.TurnTo(Math.Atan2((pond.Z + house.Z) / 2 - hz, (pond.X + house.X) / 2 - hx) * 180 / Math.PI, 360);
+            for (int i = 0; i < 90; i++) page.Tick(.05);
+            yield return (pond.Name, page);
+        }
+        // The own trainer's window: blue before, yellow after.
+        foreach (bool blue in new[] { true, false })
+        {
+            var page = At3("fire", CareerMap.Square, 0, .2);
+            if (blue) page.Game.Change(page.Game.Mine with { Trained = Array.Empty<string>() });
+            var house = PlaceLayout.Of(CareerMap.Square).Things.First(t => t.Home == "trainer-fire");
+            page.Game.Walker.PutDeep(CareerMap.Square, house.Before(700).X, house.Before(700).Z);
+            page.Game.Walker.TurnTo(house.Turn + 180, 360);
+            for (int i = 0; i < 90; i++) page.Tick(.05);
+            yield return (blue ? "window-blue" : "window-yellow", page);
+        }
+        foreach (int degrees in new[] { 60, 120, 180 })
+        {
+            var page = At3("fire", "toaster-peak", 11, .3);
+            page.Look.Orbit(degrees);
+            page.Tick(.05);
+            yield return ($"front-{degrees}", page);
+        }
+        yield return ("deep-boss", At3("life", "bathtub-bay", 11, .5, before: SpotKind.Boss));
+        yield return ("deep-back", At3("myth", "salad-garden", 11, .6, 180));
+        // Round a house of every kind, in every room, and the spell that colours.
+        CareerWorld Round(LaidThing house, string place, double degrees, double far = 1150)
+        {
+            var page = At3("fire", place, 11, .5);
+            double a = (house.Turn + degrees) * Math.PI / 180;
+            page.Game.Walker.PutDeep(place, house.X + Math.Cos(a) * far, house.Z + Math.Sin(a) * far);
+            page.Game.Walker.TurnTo(house.Turn + degrees + 180, 360);
+            for (int i = 0; i < 90; i++) page.Tick(.05);
+            return page;
+        }
+        // A dark house shows its kind as well as an open one: barns and manors are all dark (user, 2026-12-26).
+        string Kind(LaidThing t) => t.Inside ?? (t.Shut ? "in-" + new string(t.Name.TakeWhile(char.IsAsciiLetterLower).ToArray()) is var k && k.StartsWith("in-hat", StringComparison.Ordinal) ? "in-hat" : k : "stall");
+        var houses = CareerMap.All.SelectMany(p => PlaceLayout.Of(p.Id).Things.Where(t => t.Inside is not null || t.Shut).Select(t => (Place: p.Id, House: t))).GroupBy(h => Kind(h.House)).Select(g => g.OrderBy(h => h.House.Shut).First()).ToList();
+        if (CareerMap.All.SelectMany(p => PlaceLayout.Of(p.Id).Things.Where(t => t.Name.StartsWith("stall", StringComparison.Ordinal)).Select(t => (p.Id, t))).FirstOrDefault() is { t: not null } stall) houses.Add((stall.Id, stall.t));
+        foreach (var (place, house) in houses)
+            foreach (int degrees in new[] { 0, 50, 95, 180 }) yield return ($"house-{Kind(house)}-{degrees}", Round(house, place, degrees));
+        foreach (var (place, house) in houses.Where(h => h.House.Inside is not null))
+            foreach (int turn in new[] { 0, 130 })
+            {
+                var page = Round(house, place, 0);
+                var (x, z) = house.Before(20);
+                page.Game.Walker.PutDeep(place, x, z);
+                page.Game.Pass();
+                page.Game.Feet.Look(turn);
+                for (int i = 0; i < 90; i++) page.Tick(.05);
+                yield return ($"room-{house.Inside}-{turn}", page);
+            }
+        // What one sees on arriving, and the landmark with the world door inside.
+        foreach (var place in CareerMap.All)
+        {
+            var laid = PlaceLayout.Of(place.Id);
+            var page = At3("fire", place.Id, 11, .5);
+            page.Game.Walker.PutDeep(place.Id, laid.Start.X, laid.Start.Z);
+            page.Game.Walker.TurnTo(laid.Start.Turn, 360);
+            for (int i = 0; i < 90; i++) page.Tick(.05);
+            yield return ($"start-{place.Id}", page);
+            foreach (var hall in laid.Things.Where(t => t.Home == "world-door"))
+                foreach (int degrees in new[] { 0, 60, 180 }) yield return ($"landmark-{place.Id}-{degrees}", Round(hall, place.Id, degrees, 2300));
+        }
+        foreach (string place in new[] { "toaster-peak", "snoozing-hollow" })
+            foreach (int tenths in new[] { 0, 4, 8, 13, 40 })
+            {
+                var c = At("fire", 34, 2, pack);
+                foreach (string need in CareerMap.For(place).Needs) c = c.With(need, c.StateOf(need) with { Level = Math.Max(1, c.StateOf(need).Level), Cleared = true });
+                c = CareerRules.Enter(c, place);
+                c = c.With(place, c.StateOf(place) with { Beaten = Array.Empty<int>(), Cleared = false, Seen = 0 });
+                var game = new Still(c, pack);
+                double stop = PlaceLayout.Of(place).Parts[0] - CareerWalk.Before;
+                game.Walker.PutDeep(place, stop, PlaceLayout.Of(place).MiddleAt(stop));
+                var page = new CareerWorld(game, look: look());
+                for (int i = 0; i < 90; i++) page.Tick(.05);
+                if (tenths > 0) page.Colour();
+                for (int i = 0; i < tenths * 2; i++) page.Tick(.05);
+                yield return ($"colour-{place}-{tenths:00}", page);
+            }
+        var enemy = CareerWalk.Spots("bathtub-bay").Where(s => s.Kind == SpotKind.Enemy).OrderBy(s => s.X).ElementAt(3);
+        yield return ("deep-friends", At3("ice", "bathtub-bay", 3, .3, friends: new[] { new CareerFriend(1, "Ben", "storm", 22, "bathtub-bay", enemy.X - 160, enemy.Z, false, false, true, Array.Empty<string>()), new CareerFriend(2, "Mira", "life", 20, "bathtub-bay", enemy.X - 700, enemy.Z + 260, true, false, false, Array.Empty<string>()) },
+            fights: new[] { new RunningFight(1, "bathtub-bay", enemy.X, enemy.Z, new[] { "Ben" }, true) }));
     }
 
     public static IEnumerable<(string Name, CareerPage Page)> Pages(string folder)
@@ -137,6 +336,30 @@ internal static class CareerShots
         var lost = World(some, 520);
         lost.Finished(new CareerResult(some, false, 0, 0, Array.Empty<int>(), Array.Empty<CareerPlace>(), Array.Empty<IReadOnlyList<string>>(), false, true), fight);
         yield return ("career-lost", lost);
+    }
+
+    /// <summary>The spell deck: a new storm wizard's, one of level 34 with gear, its treasure cards, a school's own cards, and the most a deck can hold.</summary>
+    internal static IEnumerable<(string Name, CareerPage Page)> Decks()
+    {
+        var pack = CareerGear.Packed(RunPools.FromBytes(SampleContent.DefaultRoguePoolBytes)!.Value.RunPack);
+        CareerDeck Book(string school, int level, int stretch, int fill = 0)
+        {
+            var deck = new CareerDeck(new Still(At(school, level, stretch, pack), pack));
+            for (int round = 0; round < fill; round++) foreach (var spell in deck.Shown) deck.PutIn(spell);
+            if (fill > 0) deck.OpenTab(CareerDeck.All);
+            return deck;
+        }
+        yield return ("deck-new", Book("storm", 1, 1));
+        yield return ("deck-34", Book("ice", 34, 2, 2));
+        yield return ("deck-34-school", After(Book("ice", 34, 2, 1), "Tab_ice", "PageOn"));
+        yield return ("deck-34-treasure", After(Book("ice", 34, 2), "Treasure"));
+        yield return ("deck-180", Book("fire", 180, 5, 4));
+        yield return ("deck-clear", After(Book("life", 34, 2), "Clear"));
+        var over = Book("storm", 34, 2, 1);
+        over.Paint(NoBoard.Only, 2560, 1080);
+        var square = over.Kit.Hots.First(h => h.Id == "Square_10");
+        over.Move(square.X + 20, square.Y + 20);
+        yield return ("deck-over", over);
     }
 
     /// <summary>The page after something on it was clicked; it has to be drawn once before, so it is drawn on nothing.</summary>

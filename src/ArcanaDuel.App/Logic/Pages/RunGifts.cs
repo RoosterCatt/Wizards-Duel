@@ -39,6 +39,7 @@ internal static class RunGifts
             string name = gift.Kind?.Name ?? "?";
             string? school = gift.Kind is { IsSchool: true } k ? k.Kind : null;
             RunPages.Pack(p, name, school, 136, 270, 360, 470);
+            if (who is not null) p.Title($"Your {Palette.SchoolName(who.Run.School)} wizard", 316, 776, 38, .5, 540);
         }
         else p.Confetti(316, 300, 520, 160, none ? 0 : 40);
 

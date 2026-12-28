@@ -109,10 +109,16 @@ public sealed class DeckPage : ScreenPage
     internal ActionButton GearSetsButton { get; private set; } = null!;
 
     /// <summary>The boards of the head, one per school, in the order of <see cref="Palette.SchoolOrder"/>.</summary>
-    internal IReadOnlyList<(string School, PickButton Pick)> SchoolPicks => _schools;
+    internal IReadOnlyList<(string School, Element Pick)> SchoolPicks => NewLook.On
+        ? Palette.SchoolOrder.Select(s => (s, (Element)Boards["Decks" + Palette.SchoolName(s)])).ToArray() : _schools.Select(s => (s.School, (Element)s.Pick)).ToArray();
 
     /// <summary>The decks of the list, the player's own first, then the ready-made ones.</summary>
-    internal IEnumerable<DeckRow> Rows => _list.Children.OfType<DeckRow>();
+    internal IReadOnlyList<Listed> Rows => _made is null
+        ? _list.Children.OfType<DeckRow>().Select(r => new Listed(r.Deck, r, r.Words.ToArray(), r.BorderThickness.Left == 3)).ToArray()
+        : _book.Own(_school).Concat(_book.Ready(_school)).Select(d => new Listed(d, _made.Spots["Deck_" + d.Id], PaperView.WordsOn(_made.Spots["Deck_" + d.Id]), d.Id == Picked.Id)).ToArray();
+
+    /// <summary>A deck of the list, the place to click, what is said there, and whether it is the picked one.</summary>
+    internal sealed record Listed(Deck Deck, Element Row, IReadOnlyList<string> Words, bool On);
 
     /// <summary>The boards of the list and of the picked deck: null where the page has none now (a ready-made deck has no Copy and no Delete).</summary>
     internal ActionButton? NewDeckButton { get; private set; }
@@ -124,7 +130,7 @@ public sealed class DeckPage : ScreenPage
     internal CardBrowser? Cards => _cards ?? _view.Children.OfType<CardBrowser>().FirstOrDefault();
 
     /// <summary>The words under the name of the picked deck, in order.</summary>
-    internal IEnumerable<string> DeckWords => _view.Children.OfType<DockPanel>().SelectMany(d => d.Children).OfType<StackPanel>()
+    internal IEnumerable<string> DeckWords => _made is not null ? _made.Said : _view.Children.OfType<DockPanel>().SelectMany(d => d.Children).OfType<StackPanel>()
         .SelectMany(p => p.Children).OfType<TextBlock>().Select(t => t.Text);
 
     protected override void Leave() => Closed?.Invoke();
@@ -134,6 +140,7 @@ public sealed class DeckPage : ScreenPage
     private bool _sure;             // Delete was clicked once
     private double _at;             // how far the list of decks is scrolled
     private CardBrowser? _cards;
+    private PaperView? _made;
 
     /// <summary>[new look] The boards that are on the page, by their WPF automation ids.</summary>
     internal IReadOnlyDictionary<string, ActionButton> Boards { get; private set; } = new Dictionary<string, ActionButton>();
@@ -149,7 +156,7 @@ public sealed class DeckPage : ScreenPage
             new(() => Closed?.Invoke(), s => Again(() => (_school, _at) = (s, 0)), () => GearSetsWanted?.Invoke(_school), d => Again(() => _book.Choose(d)),
                 () => Change(_book.Create(_school, $"My {Palette.SchoolName(_school)} deck")), () => Change(deck), () => Change(_book.Copy(deck)),
                 () => { if (_sure) Again(() => _book.Delete(deck)); else { _sure = true; Lay(); } }, at => _at = at)), out var made));
-        Boards = made.Buttons;
+        (_made, Boards) = (made, made.Buttons);
         (BackButton, GearSetsButton) = (made.Buttons["Back"], made.Buttons["GearSets"]);
         (NewDeckButton, ChangeButton, CopyButton, DeleteButton) = (made.Buttons.GetValueOrDefault("NewDeck"), made.Buttons.GetValueOrDefault("ChangeDeck"), made.Buttons.GetValueOrDefault("CopyDeck"), made.Buttons.GetValueOrDefault("DeleteDeck"));
         OwnerHost?.InvalidateLayout();

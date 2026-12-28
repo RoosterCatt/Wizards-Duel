@@ -68,7 +68,7 @@ public sealed class GearHoverGlTests
         return found;
     }
 
-    private static List<string> Words(Element e) => All<TextBlock>(e).Select(t => t.Text).ToList();
+    private static List<string> Words(Element e) => Seen.Words(e).ToList();
 
     /// <summary>Makes the tip of an element as the host does at its first draw, and returns what it holds.</summary>
     private static Element TipContent(Element on, UiHost host)

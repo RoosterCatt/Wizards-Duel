@@ -114,13 +114,14 @@ public static class Runs
         return run.FloorsBefore > 0 && run.At is null && run.Done.Count == 0 && run.FightTries.Count == 0;
     }
 
-    /// <summary>The run with one copy of each of these cards added to its collection (a card pick, a pack, a dungeon's prize).</summary>
+    /// <summary>The run with one copy of each of these cards added to its collection (a card pick, a pack, a dungeon's prize). [E4e-b, user 2026-12-25] A copy more than the player owns: the start
+    /// deck's cards are in the deck only, so the deck's copies of that card are written down with it (as <see cref="DeckPool"/> counts them), else the new copy would hide behind them.</summary>
     public static Run WithCards(Run run, IEnumerable<Spell> cards)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(cards);
         var collection = new Dictionary<string, int>(run.Collection);
-        foreach (var card in cards) collection[card.Id] = collection.GetValueOrDefault(card.Id) + 1;
+        foreach (var card in cards) collection[card.Id] = Math.Max(collection.GetValueOrDefault(card.Id), InDeck(run, card.Id)) + 1;
         return run with { Collection = collection };
     }
 
@@ -270,13 +271,23 @@ public static class Runs
         return pool;
     }
 
+    /// <summary>How many cards the run owns, the deck's and the others (<see cref="DeckPool"/>): what its pages say.</summary>
+    public static int CardsOwned(Run run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return (run.Deck is { } deck ? DeckPool(run, deck) : run.Collection).Values.Sum();
+    }
+
     /// <summary>How many copies of a card the player owns that are not in the deck (main and treasure cards both): the copies that may be sold.</summary>
     public static int FreeCopies(Run run, string spellId)
     {
         ArgumentNullException.ThrowIfNull(run);
-        int inDeck = run.Deck is null ? 0 : DeckRules.Copies(run.Deck, spellId, false) + DeckRules.Copies(run.Deck, spellId, true);
-        return Math.Max(0, run.Collection.GetValueOrDefault(spellId) - inDeck);
+        return Math.Max(0, run.Collection.GetValueOrDefault(spellId) - InDeck(run, spellId));
     }
+
+    /// <summary>The copies of a card in the run's deck, main and treasure cards both.</summary>
+    private static int InDeck(Run run, string spellId) =>
+        run.Deck is null ? 0 : DeckRules.Copies(run.Deck, spellId, false) + DeckRules.Copies(run.Deck, spellId, true);
 
     // ---- XP of a fight: content (C6) ----
     // Every number here is [ours] and a first pass for the balance stop (C8): the research (docs/w101-reference/roguelike-progression.md) has the XP a level needs

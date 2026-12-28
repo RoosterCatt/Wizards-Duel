@@ -22,7 +22,7 @@ public class CareerRulesTests
     private static Career Clear(Career c, string place)
     {
         c = CareerRules.Enter(c, place);
-        var steps = Enumerable.Range(0, CareerMap.For(place).Kind == PlaceKind.Arc ? 0 : CareerLevels.PathSpots).Select(i => (CareerFightKind.Path, i))
+        var steps = Enumerable.Range(0, CareerLevels.SpotsOf(CareerMap.For(place).Kind)).Select(i => (CareerFightKind.Path, i))
             .Concat(Enumerable.Range(0, CareerLevels.DungeonRooms).Select(i => (CareerFightKind.Room, i))).Append((CareerFightKind.Boss, 0));
         foreach (var (kind, number) in steps)
         {
@@ -82,8 +82,8 @@ public class CareerRulesTests
     }
 
     [Theory]
-    [InlineData(false, 45, 97, 126, 165, 178)]
-    [InlineData(true, 45, 105, 135, 174, 180)]
+    [InlineData(false, 45, 97, 125, 165, 178)]
+    [InlineData(true, 45, 105, 134, 174, 180)]
     public void Nobody_is_far_above_an_arc_and_every_arc_ends_at_its_level_with_one_more_bottle(bool optional, params int[] expected)
     {
         var c = New("storm");
@@ -103,26 +103,46 @@ public class CareerRulesTests
     }
 
     [Fact]
-    public void The_limit_holds_an_island_down_until_the_next_arc_is_cleared()
+    public void The_limit_holds_a_raised_island_down_until_the_next_arc_is_cleared()
     {
-        var c = CareerRules.Enter(AtLevel(New(), 61), "toaster-peak");
+        var c = AtLevel(Cleared("toaster-peak"), 61) with { Found = new[] { 1 } };
+        c = CareerRules.Enter(CareerRules.Raise(c with { Wizard = c.Wizard with { Gold = 1000 } }, "toaster-peak"), "toaster-peak");
         Assert.Equal(45, c.StateOf("toaster-peak").Level);
         Assert.Equal(45, CareerDuels.LevelOf(c, "toaster-peak", CareerFightKind.Boss, 0));
     }
 
     [Fact]
-    public void An_island_keeps_the_level_of_its_first_visit()
+    public void An_island_has_its_set_level_whoever_comes()          // user, 2026-12-27: "if I choose an island, this should just be a set level instead"
     {
-        var c = CareerRules.Enter(AtLevel(New(), 5), "toaster-peak");
-        c = CareerRules.Enter(AtLevel(CareerRules.ToSquare(c), 30), "toaster-peak");
-        Assert.Equal(5, c.StateOf("toaster-peak").Level);
-        Assert.Equal(2, c.StateOf("toaster-peak").Visit);
+        foreach (int wizard in new[] { 1, 5, 40 })
+        {
+            var c = CareerRules.Enter(AtLevel(New(), wizard), "freezer-fjord");
+            Assert.Equal((23, 23, 44), (c.StateOf("freezer-fjord").Level, CareerDuels.LevelOf(c, "freezer-fjord", CareerFightKind.Path, 0), CareerDuels.LevelOf(c, "freezer-fjord", CareerFightKind.Boss, 0)));
+        }
+        // A career from before, where the island had taken the level of its wizard: the set one from the next visit on.
+        var old = New().With("freezer-fjord", PlaceState.New with { Level = 7, Visit = 1 });
+        old = CareerRules.Enter(old, "freezer-fjord");
+        Assert.Equal((23, 2), (old.StateOf("freezer-fjord").Level, old.StateOf("freezer-fjord").Visit));
     }
 
-    [Theory]
-    [InlineData(PartyLevel.Average, 20)]     // (10 + 20 + 31) / 3 = 20.33
-    [InlineData(PartyLevel.Host, 10)]
-    public void Friends_of_different_levels(PartyLevel choice, int expected) => Assert.Equal(expected, CareerLevels.IslandLevel(new[] { 10, 20, 31 }, choice, 45));
+    [Fact]
+    public void The_set_levels_climb_with_the_way_through_the_map()
+    {
+        Assert.Equal(new[] { 1, 23, 45, 50, 74, 97, 97, 100, 112, 125, 125, 130, 147, 165, 165, 170, 178 }, CareerMap.All.Where(p => p.Kind != PlaceKind.Square).Select(p => p.Level));
+        Assert.All(CareerMap.All, p => Assert.True(p.Kind == PlaceKind.Square || p.Level <= CareerLevels.BossLevel(p.Stretch)));
+        Assert.Equal("Level 1 to 22.", CareerWords.About(New(), "toaster-peak"));
+        Assert.Equal("Level 23 to 44.", CareerWords.About(New(), "freezer-fjord"));
+    }
+
+    [Fact]
+    public void Below_the_level_of_an_island_it_is_asked_first()
+    {
+        Assert.Null(CareerRules.Warning(New(), "toaster-peak"));
+        Assert.Equal("Freezer Fjord is made for level 23 and you are level 1. Go in anyway?", CareerRules.Warning(New(), "freezer-fjord"));
+        Assert.NotNull(CareerRules.Warning(AtLevel(New(), 19), "freezer-fjord"));
+        Assert.Null(CareerRules.Warning(AtLevel(New(), 20), "freezer-fjord"));
+        Assert.Null(CareerRules.Warning(New(), CareerMap.Square));
+    }
 
     [Theory]
     [InlineData(20, 10), InlineData(21, 9), InlineData(25, 5), InlineData(29, 1), InlineData(30, 0), InlineData(60, 0)]
@@ -140,7 +160,8 @@ public class CareerRulesTests
         var fight = Fight(c, "toaster-peak", CareerFightKind.Path, 0);
         c = CareerRules.Beat(c, fight);
         Assert.Equal("They are beaten already.", CareerRules.WhyNotFight(c, 1, "toaster-peak", CareerFightKind.Path, 0));
-        Assert.Equal("Somebody still stands on the road.", CareerRules.WhyNotFight(c, 1, "toaster-peak", CareerFightKind.Room, 0));
+        Assert.Equal("Still in front of the dungeon: somebody, somebody and somebody.", CareerRules.WhyNotFight(c, 1, "toaster-peak", CareerFightKind.Room, 0));
+        Assert.Equal("Still in front of the dungeon: E7, E8 and E10.", CareerRules.WhyNotFight(c, 1, "toaster-peak", CareerFightKind.Room, 0, s => $"E{s}"));
         Assert.Equal("Clear the dungeon first.", CareerRules.WhyNotFight(c, 1, "toaster-peak", CareerFightKind.Boss, 0));
         c = CareerRules.Enter(CareerRules.ToSquare(c), "toaster-peak");
         Assert.Null(CareerRules.WhyNotFight(c, 1, "toaster-peak", CareerFightKind.Path, 0));
@@ -210,7 +231,7 @@ public class CareerRulesTests
         Assert.Equal(2, CareerSpells.PointsLeft(c));
         Assert.All(CareerSpells.Shelf(Pack, "fire").Where(s => s.Level <= 10), s => Assert.True(CareerSpells.IsTrained(c, s.Id)));
         Assert.Matches("^You can learn this at level \\d+\\.$", CareerSpells.Next(c, Pack, "fire")!.WhyNot!);
-        var first = CareerSpells.Shelf(Pack, "ice").Where(s => !CareerSpells.IsTrained(c, s.Id)).Take(2).Select(s => s.Id).ToArray();
+        var first = CareerSpells.Shelf(Pack, "ice").Where(s => !CareerSpells.IsTrained(c, s.Id) && !CareerSpells.AnyTime(c, Pack, s)).Take(2).Select(s => s.Id).ToArray();
         c = CareerSpells.Learn(CareerSpells.Learn(c, Pack, "ice"), Pack, "ice");
         Assert.Equal(first, c.Trained.TakeLast(2));
         Assert.Equal(0, CareerSpells.PointsLeft(c));
@@ -228,6 +249,95 @@ public class CareerRulesTests
         for (int i = 0; i < 20; i++) deck = DeckRules.Add(deck, spell, false, limits);
         Assert.Equal(DeckRules.CopyLimit(deck, spell, limits), DeckRules.Copies(deck, spell.Id, false));
         Assert.True(pool[spell.Id] >= DeckRules.Copies(deck, spell.Id, false));
+    }
+
+    private static readonly ContentPack Pooled = CareerGear.Packed(WithPools());
+    private static ContentPack WithPools()
+    {
+        var pools = RunPools.Parse(System.Text.Encoding.UTF8.GetString(SampleContent.DefaultRoguePoolBytes))!;
+        return RunPools.Apply(SampleContent.PackWithLanes(pools.CardLanes()), pools);
+    }
+    private static Career Pooling(string school) => Career.New(new Guid(1, 2, 3, new byte[8]), 7, school, Pooled);
+
+    [Fact]
+    public void Spells_of_no_school_and_of_every_school_take_a_point_and_nothing_else()
+    {
+        // User, 2026-12-27: "if I wanted to, I could train just the accuracy or just the damage boosts", "Universal spells should be learnable at any time ... they could just use a spell point".
+        var c = AtLevel(Pooling("fire"), 10);
+        foreach (string id in new[] { CareerSpells.Shelf(Pooled, "sun")[^1].Id, "life.pocket-nurse" })
+        {
+            var spell = Pooled.Spell(id);
+            Assert.True(CareerSpells.AnyTime(c, Pooled, spell));
+            Assert.Equal((1, null), (CareerSpells.LessonOf(c, Pooled, spell)!.Points, CareerSpells.LessonOf(c, Pooled, spell)!.WhyNot));
+            c = CareerSpells.LearnThis(c, Pooled, spell);
+            Assert.True(CareerSpells.IsTrained(c, id));
+        }
+        Assert.Equal((2, 0), (c.PointsSpent, CareerSpells.PointsLeft(c)));
+        var next = CareerSpells.Shelf(Pooled, "sun")[0];
+        Assert.Contains("spell point", CareerSpells.LessonOf(c, Pooled, next)!.WhyNot);
+        Assert.Same(c, CareerSpells.LearnThis(c, Pooled, next));
+    }
+
+    [Fact]
+    public void The_spells_of_a_school_still_come_in_their_order()
+    {
+        var c = AtLevel(Pooling("fire"), 40);
+        var ice = CareerSpells.Shelf(Pooled, "ice").Where(s => !CareerSpells.IsTrained(c, s.Id) && !CareerSpells.AnyTime(c, Pooled, s)).ToArray();
+        Assert.Equal($"{ice[0].Name} comes first.", CareerSpells.LessonOf(c, Pooled, ice[1])!.WhyNot);
+        Assert.Same(c, CareerSpells.LearnThis(c, Pooled, ice[1]));
+        // The own school costs nothing, so its own spells keep their levels, also those every school may use.
+        var own = CareerSpells.Shelf(Pooled, "life").First(s => s.Id == "life.pocket-nurse");
+        Assert.False(CareerSpells.AnyTime(Pooling("life"), Pooled, own));
+    }
+
+    [Fact]
+    public void Only_the_last_enemies_of_the_road_keep_the_dungeon()
+    {
+        var c = CareerRules.Enter(New(), "toaster-peak");
+        Assert.Equal(CareerRules.Guards, CareerRules.StillThere(c, 1, "toaster-peak"));
+        c = c.With("toaster-peak", c.StateOf("toaster-peak") with { Beaten = new[] { 7, 8 } });
+        Assert.Equal(new[] { 10 }, CareerRules.StillThere(c, 1, "toaster-peak"));
+        Assert.NotNull(CareerRules.WhyNotFight(c, 1, "toaster-peak", CareerFightKind.Room, 0));
+        c = c.With("toaster-peak", c.StateOf("toaster-peak") with { Beaten = new[] { 7, 8, 10 } });
+        Assert.Null(CareerRules.WhyNotFight(c, 1, "toaster-peak", CareerFightKind.Room, 0));
+        // They stand in the last part that gets its colours before the dungeon, or right at its beginning.
+        foreach (var p in CareerMap.All.Where(p => p.Kind is PlaceKind.School or PlaceKind.Universal))
+        {
+            var laid = PlaceLayout.Of(p.Id);
+            double door = laid.Spots.Single(s => s.Kind == SpotKind.Door).X;
+            var road = laid.Spots.Where(s => s.Kind == SpotKind.Enemy && !CareerDuels.Branches.Contains(s.Number) && s.X < door).OrderBy(s => s.X).Select(s => s.Number).ToArray();
+            Assert.Equal(CareerRules.Guards, road[^3..]);
+        }
+    }
+
+    [Fact]
+    public void The_street_of_an_arc_has_enemies_nobody_has_to_beat()
+    {
+        for (int arc = 1; arc <= 5; arc++)
+        {
+            var c = AtLevel(New() with { }, CareerLevels.BossLevel(arc));
+            string place = CareerMap.ArcId(arc);
+            c = c with { At = place };
+            c = c.With(place, PlaceState.New with { Level = CareerLevels.BossLevel(arc), Visit = 1 });
+            var spots = PlaceLayout.Of(place).Spots.Where(s => s.Kind == SpotKind.Enemy).OrderBy(s => s.Number).ToArray();
+            Assert.Equal(Enumerable.Range(0, CareerLevels.ArcSpots), spots.Select(s => s.Number));
+            Assert.Null(CareerRules.WhyNotFight(c, c.Level, place, CareerFightKind.Room, 0));
+            int before = 0;
+            foreach (var spot in spots)
+            {
+                var (kind, number) = CareerWalk.FightOf(c, spot)!.Value;
+                Assert.Null(CareerRules.WhyNotFight(c, c.Level, place, kind, number));
+                Assert.True(CareerWalk.Blocks(c, c, spot));
+                var fight = Fight(c, place, kind, number);
+                Assert.Equal(CareerDuels.Lead(c, place, number, Pack).CharacterId, fight.Duel.Plan.SideB[0].Character);
+                Assert.InRange(fight.Level, Math.Max(before, CareerLevels.BossLevel(arc) - 10), CareerLevels.BossLevel(arc) - 1);
+                before = fight.Level;
+                var won = CareerRules.After(CareerRules.Beat(c, fight), fight, true, null, null, Pack);
+                Assert.True(won.Xp > 0 && won.Gold > 0 && !won.Cleared);
+                Assert.Equal("They are beaten already.", CareerRules.WhyNotFight(won.Career, c.Level, place, kind, number));
+            }
+            Assert.Equal("Nobody is there.", CareerRules.WhyNotFight(c, c.Level, place, CareerFightKind.Path, CareerLevels.ArcSpots));
+        }
     }
 
     // ---- enemies ----

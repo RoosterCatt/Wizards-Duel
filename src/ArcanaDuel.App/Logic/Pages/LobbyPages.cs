@@ -202,7 +202,7 @@ internal static class LobbyPages
         double foot = d.Gear is null ? 0 : 1;
         if (d.Host is { } host && boss is null && !d.ChoosingBoss)
         {
-            void Rules(DuelFormat? format = null, int? size = null, Difficulty? difficulty = null, int? level = null) => host.SetRules(format ?? state.Format, size ?? state.SideSize, difficulty ?? state.Difficulty, level);
+            void Rules(DuelFormat? format = null, int? size = null, Difficulty? difficulty = null, int? level = null) => host.SetRules(format ?? host.State.Format, size ?? host.State.SideSize, difficulty ?? host.State.Difficulty, level);      // as they are now, not as they were drawn
             double y = 968, h = foot > 0 ? 46 : 56;
             PagePieces.Row(p, "Match", [new("PvE", "LobbyPvE", "Each side takes its turns together.", state.Format == DuelFormat.PvE, () => Rules(DuelFormat.PvE)), new("PvP", "LobbyPvP", "Turns alternate between the sides.", state.Format != DuelFormat.PvE, () => Rules(DuelFormat.PvPAlternating))], 62, y, 96, 300, h);
             PagePieces.Row(p, "Wizards a side", new[] { 1, 2, 3, 4, DuelChoices.MaxSide }.Select(n => new Choice($"{n}", $"Lobby{n}", $"{n} a side", n == state.SideSize, () => Rules(size: n), 2 * n < state.People.Count ? "Too many people are here." : null)).ToArray(), 290, y, 68, 400, h);

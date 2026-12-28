@@ -1,4 +1,5 @@
 using ArcanaDuel.App.Logic;
+using ArcanaDuel.App.Logic.Pages;
 using ArcanaDuel.Content;
 using ArcanaDuel.Gl2D.Sound;
 using ArcanaDuel.Gl2D.Ui;
@@ -42,7 +43,7 @@ public class PageSpineTests : IDisposable
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: MouseButton.Left));
     }
 
-    private static Point Centre(Element e) => new(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+    private static Point Centre(Element e) => Seen.Middle(e);
 
     /// <summary>Where an element is drawn: its laid-out box carried through every scale box above it (a column shrunk by a short window).</summary>
     private static Rect OnScreen(Element e)
@@ -54,7 +55,7 @@ public class PageSpineTests : IDisposable
     }
 
     /// <summary>The middle of where an element is drawn.</summary>
-    private static Point At(Element e) => Centre(OnScreen(e));
+    private static Point At(Element e) => Seen.New ? Centre(e) : Centre(OnScreen(e));
 
     private static void Type(UiHost host, string s)
     {
@@ -89,6 +90,7 @@ public class PageSpineTests : IDisposable
     [Fact]
     public void Title_builds_and_draws_gold_letters_over_the_ring_and_the_seven_medallions()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var title = new TitleScreen("1.2.3");
         var img = Draw(Host(title));
         // The big gold words stand in the middle top (pixels that are yellow: red and green high, blue low).
@@ -133,6 +135,7 @@ public class PageSpineTests : IDisposable
         void Walk(Element e)
         {
             if (e is TextBlock t) words.Add(t.Text);
+            if (e is PaperView.Back paper) words.AddRange(paper.Words);
             if (e is ActionButton b) words.Add(b.Text);
             foreach (var c in e.VisualChildren) Walk(c);
         }
@@ -176,6 +179,19 @@ public class PageSpineTests : IDisposable
         Assert.False(string.IsNullOrEmpty(page.Problem));
         output.WriteLine($"problem: {page.Problem}");
         var shown = Draw(host);
+        if (Seen.New)
+        {
+            Assert.Contains(page.Problem, Seen.Words(page));
+            Assert.Equal(Paper.Bad, Seen.Ink(page, page.Problem));
+            var line = new Rect(560 * 2 / 3.0, 536 * 2 / 3.0, 800 * 2 / 3.0, 32 * 2 / 3.0);         // where the page says it, at two thirds of its size
+            int changed = 0;
+            for (int y = (int)line.Top; y < line.Bottom; y++) for (int x = (int)line.Left; x < line.Right; x++) if (Px(shown, x, y) != Px(before, x, y)) changed++;
+            Assert.True(changed > 150, $"problem words drawn: {changed}");
+            Type(host, "y");
+            Assert.Equal("", page.Problem);
+            Assert.DoesNotContain(Seen.Words(page), w => w.Contains("letters", StringComparison.Ordinal));
+            return;
+        }
         var words = Find<TextBlock>(page, t => ReferenceEquals(t.Foreground, GlTheme.Brush(PageParts.Bad)))!;
         var box = new Rect(words.RenderBounds.X - 40, words.RenderBounds.Y, words.RenderBounds.Width + 80, words.RenderBounds.Height);
         int marks = Marks(shown, box) - Marks(before, box);
@@ -238,6 +254,7 @@ public class PageSpineTests : IDisposable
     [Fact]
     public void ComingSoon_names_its_page_draws_parchment_and_goes_back()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var page = new ComingSoon("All cards");
         var host = Host(page);
         var img = Draw(host);
@@ -269,13 +286,14 @@ public class PageSpineTests : IDisposable
         Assert.Equal(ArcanaDuel.Core.DuelFormat.PvPAlternating, c.Format);
         Assert.Equal(Difficulty.Easy, c.Difficulty);
         Assert.Null(c.Computers);
-        Assert.Equal("70", start.LevelPicker.Shown);
+        if (Seen.New) Assert.Contains("70", Seen.Words(Seen.The(start, "LevelNumber")));
+        else Assert.Equal("70", start.LevelPicker.Shown);
         // The marks of the controls say the same.
-        Assert.Equal("fire", start.PlayerTiles.Single(t => t.Tile.On).School);
-        Assert.Equal("ice", start.OpponentTiles.Single(t => t.Tile.On).School);
-        Assert.Equal(4, start.SidePicks.Single(p => p.Pick.On).Size);
-        Assert.Equal(ArcanaDuel.Core.DuelFormat.PvPAlternating, start.FormatPicks.Single(p => p.Pick.On).Format);
-        Assert.Equal(Difficulty.Easy, start.OpponentPicks.Single(p => p.Pick.On).Difficulty);
+        Assert.Equal("fire", start.PlayerTiles.Single(t => t.Tile.On()).School);
+        Assert.Equal("ice", start.OpponentTiles.Single(t => t.Tile.On()).School);
+        Assert.Equal(4, start.SidePicks.Single(p => p.Pick.On()).Size);
+        Assert.Equal(ArcanaDuel.Core.DuelFormat.PvPAlternating, start.FormatPicks.Single(p => p.Pick.On()).Format);
+        Assert.Equal(Difficulty.Easy, start.OpponentPicks.Single(p => p.Pick.On()).Difficulty);
     }
 
     [Fact]
@@ -284,20 +302,31 @@ public class PageSpineTests : IDisposable
         var start = new StartScreen(new DuelChoices());
         var host = Host(start);
         Draw(host);
-        Click(host, At(start.PlayerTiles.Single(t => t.School == "storm").Tile));
-        Click(host, At(start.OpponentTiles.Single(t => t.School == "death").Tile));
-        Click(host, At(start.SidePicks.Single(p => p.Size == 3).Pick));
-        Click(host, At(start.FormatPicks.Single(p => p.Format == ArcanaDuel.Core.DuelFormat.PvPAlternating).Pick));
-        Click(host, At(start.OpponentPicks.Single(p => p.Difficulty == Difficulty.Medium).Pick));
-        Click(host, At(start.LevelPicker.Higher));
-        Click(host, At(start.LevelPicker.Higher));
+        void Pick(Func<Element> part) { Draw(host); Click(host, At(part())); }              // the page may be another one after each click
+        Element Higher() => Seen.Or(start, "LevelHigher", () => start.LevelPicker.Higher);
+        Pick(() => start.PlayerTiles.Single(t => t.School == "storm").Tile);
+        Pick(() => start.OpponentTiles.Single(t => t.School == "death").Tile);
+        Pick(() => start.SidePicks.Single(p => p.Size == 3).Pick);
+        Pick(() => start.FormatPicks.Single(p => p.Format == ArcanaDuel.Core.DuelFormat.PvPAlternating).Pick);
+        Pick(() => start.OpponentPicks.Single(p => p.Difficulty == Difficulty.Medium).Pick);
+        Pick(Higher);
+        Pick(Higher);
         Draw(host);                                              // the circle follows the picks
         var c = start.Choices();
         Assert.Equal(("storm", "death", 3, ArcanaDuel.Core.DuelFormat.PvPAlternating, Difficulty.Medium, 70), (c.PlayerSchool, c.OpponentSchool, c.SideSize, c.Format, c.Difficulty, c.Level));
+        if (Seen.New)
+        {
+            Assert.Equal(new[] { "Seat01", "Seat02", "Seat10", "Seat11", "Seat12" }, Seen.Ids(start, "Seat").OrderBy(s => s));        // five computers to click
+            var drawn = Seen.Drawn(start).Where(d => !d.How.Dim).Select(d => d.Name).Where(n => n.Contains("wizard", StringComparison.OrdinalIgnoreCase)).ToArray();
+            Assert.True(drawn.Count(n => n.Contains("storm")) == 1 && drawn.Count(n => n.Contains("death")) == 1, string.Join(", ", drawn));       // the two that are picked stand there
+        }
+        else
+        {
         Assert.Equal(6, start.Scene.Seats.Count);
         Assert.Equal("storm", start.Scene.Seats.Single(s => s.Seat == new Seat(0, 0)).School);
         Assert.Equal("death", start.Scene.Seats.Single(s => s.Seat == new Seat(1, 0)).School);
         Assert.Equal("random", start.Scene.Seats.Single(s => s.Seat == new Seat(1, 2)).School);       // a random pick is a plain grey wizard
+        }
 
         DuelChoices? started = null;
         start.Started += x => started = x;
@@ -307,7 +336,7 @@ public class PageSpineTests : IDisposable
         Press(host, Key.Enter);                                  // Enter is the default board
         Assert.Equal(3, started?.SideSize);
         // Lower goes down a step and stops at the lowest.
-        for (int i = 0; i < 30; i++) Click(host, At(start.LevelPicker.Lower));
+        for (int i = 0; i < 30; i++) Pick(() => Seen.Or(start, "LevelLower", () => start.LevelPicker.Lower));
         Assert.Equal(WizardLevels.Lowest, start.Choices().Level);
     }
 
@@ -349,7 +378,8 @@ public class PageSpineTests : IDisposable
         Assert.Equal(new Seat(1, 0), start.ChosenComputer);
         Assert.Equal("Computer 1", start.ComputerName);
 
-        Click(host, Centre(new Rect(start.Scene.DiscOf(new Seat(1, 1)).X, start.Scene.DiscOf(new Seat(1, 1)).Y, start.Scene.DiscOf(new Seat(1, 1)).Width, start.Scene.DiscOf(new Seat(1, 1)).Height)));
+        Point Wizard(Seat seat) => Seen.New ? Centre(Seen.The(start, $"Seat{seat.Team}{seat.Position}")) : Centre(start.Scene.DiscOf(seat));
+        Click(host, Wizard(new Seat(1, 1)));
         Draw(host);
         Assert.Equal(new Seat(1, 1), start.ChosenComputer);
         Assert.Equal("Computer 2", start.ComputerName);
@@ -360,28 +390,38 @@ public class PageSpineTests : IDisposable
         Assert.Equal("ice", start.Choices().OpponentSchool);       // the first of them keeps its own school
 
         // A teammate (your own side, place 2) is set the same way and the heading says so.
-        Click(host, Centre(start.Scene.DiscOf(new Seat(0, 1))));
+        Draw(host);
+        Click(host, Wizard(new Seat(0, 1)));
         Draw(host);
         Assert.Equal("Computer 3", start.ComputerName);          // the other side first, then your helpers
         Assert.Equal("Teammate's school", start.RightHeading);
 
-        Click(host, Centre(start.Scene.DiscOf(new Seat(1, 1))));
+        Click(host, Wizard(new Seat(1, 1)));
         Draw(host);
         Click(host, At(start.TheirDeck));
         Draw(host);
         Assert.True(start.DeckListOpen);
+        if (Seen.New)
+        {
+            var first = HoverTip.OnScreen(Seen.The(start, "ComputerDeckRandom"));
+            Assert.True(first.Right < HoverTip.OnScreen(start.TheirDeck).X, "the list opens to the left of the button");
+        }
+        else
+        {
         var popup = Find<Border>(start, b => b.Background is SolidColorBrush s && s.Color == Color.Parse("#1d4547"))!;
         Assert.True(popup.RenderBounds.Right < start.TheirDeck.RenderBounds.X + 6, "the list opens to the left of the button");
+        }
         Click(host, new Point(640, 330));                        // outside, on the circle: it shuts
         Assert.False(start.DeckListOpen);
 
+        Draw(host);
         Click(host, At(start.TheirDeck));
         Draw(host);
-        var choices = start.ComputerDeckChoices();
+        var choices = Seen.New ? Seen.Ids(start, "ComputerDeck").Where(i => i != "ComputerDeck").Select(i => (ActionButton)Seen.The(start, i)).ToArray() : start.ComputerDeckChoices();
         Assert.True(choices.Count >= 2, $"{choices.Count} choices");
         Draw(host);
         Assert.True(choices[1].RenderBounds.Width > 40, $"a deck button is {choices[1].RenderBounds.Width} wide");
-        Assert.True(choices[0].Picked);                          // "A random one" is the one in force
+        Assert.True(choices[0].On());                          // "A random one" is the one in force
         Click(host, At(choices[1]));
         Assert.False(start.DeckListOpen);
         var deckPick = start.Choices().Computers!.Single(p => p.Seat == new Seat(1, 1));
@@ -397,22 +437,22 @@ public class PageSpineTests : IDisposable
         var host = Host(start);
         Draw(host, w, h);
         var tile = start.OpponentTiles.Single(t => t.School == "myth").Tile;
-        var fit = tile.Parent!; while (fit is not ScaleBox) fit = fit.Parent!;
-        var scale = ((ScaleBox)fit).Scale;
+        var fit = tile.Parent!; while (fit is not (ScaleBox or PartScale)) fit = fit.Parent!;
+        var scale = fit is PartScale page ? page.Factor : ((ScaleBox)fit).Scale;
         output.WriteLine($"column scale at {w}x{h}: {scale:0.000}");
         Assert.InRange(scale, 0.4, 0.99);
-        var on = OnScreen(tile);
+        var on = HoverTip.OnScreen(tile);
         Assert.True(on.Width < tile.RenderBounds.Width, "the tile is drawn smaller than it was laid out");
-        var laid = Centre(tile);
+        var laid = Centre(tile.RenderBounds);
         Click(host, new Point(on.X + on.Width / 2, on.Y + on.Height / 2));
         Assert.Equal("myth", start.Choices().OpponentSchool);
         // Where the unscaled layout puts it is another place now: a click there is not on this tile.
-        Assert.NotSame(tile, host.HitAt(laid) is { } hit ? Up<SchoolTile>(hit) : null);
+        Assert.NotSame(tile, host.HitAt(laid) is { } hit ? Up(hit, tile) : null);
     }
 
-    private static T? Up<T>(Element e) where T : Element
+    private static Element? Up(Element e, Element to)
     {
-        for (var p = e; p is not null; p = p.Parent) if (p is T t) return t;
+        for (var p = e; p is not null; p = p.Parent) if (ReferenceEquals(p, to)) return p;
         return null;
     }
 
@@ -521,6 +561,7 @@ public class PageSpineTests : IDisposable
 
     private static void ClickButton(AppRouter router, string text)
     {
+        if (Seen.New) Frame(router);               // a page that has just changed is drawn before anybody can click on it
         var b = Find<ActionButton>(router.Root, x => x.Text == text) ?? throw new InvalidOperationException($"no board '{text}' on {router.CurrentRoute}");
         Click(router.Host, Centre(b));
         Frame(router);
@@ -610,6 +651,7 @@ public class PageSpineTests : IDisposable
         Frame(router);
         var start = (StartScreen)router.Current;
         Click(router.Host, At(start.PlayerTiles.Single(t => t.School == "myth").Tile));
+        Frame(router);
         Click(router.Host, At(start.SidePicks.Single(p => p.Size == 2).Pick));
         Frame(router);
         ClickButton(router, "Enter the duel");
@@ -642,7 +684,7 @@ public class PageSpineTests : IDisposable
         ClickButton(router, "Stats");                            // leaving the page keeps what was picked
         Assert.Equal("life", router.LastChoices.OpponentSchool);
         ClickButton(router, "Back");
-        GlSounds.Choose(1);                                // the sound board: quiet
+        GlSounds.Set(.25, music: false, keep: true);        // the sound slider
         Frame(router, 1100, 650);                          // the window is the size it was last drawn at
         router.SaveAndClose();
         var read = Settings.Load(folder);

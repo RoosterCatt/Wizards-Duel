@@ -263,9 +263,9 @@ public sealed partial class AppRouter
         if (mView!.Contest == ContestPhase.Over) ShowStandings();
         else ShowMulti(() =>
         {
-            var at = (mShown as RogueBoardPage)?.Scroll.VerticalOffset ?? 0;          // the page is built again with every report of the others: it stays where the player scrolled to
+            var at = (mShown as RogueBoardPage)?.List?.VerticalOffset ?? 0;          // the page is built again with every report of the others: it stays where the player scrolled to
             var page = RogueScreens.Spectator(mView!, MyId, lobby!, lobby!.State, mEnd.Title, mEnd.Lead, Paid(mRun!), news, LeaveMultiRun);
-            page.Scroll.ScrollToVerticalOffset(at);
+            page.List?.ScrollToVerticalOffset(at);
             return page;
         });
     }

@@ -126,9 +126,9 @@ internal sealed class RunStartPage : Grid
     /// <summary>The floors that are offered.</summary>
     internal IReadOnlyList<int> Floors => _floorPicks.Select(f => f.Floor).ToArray();
     /// <summary>[V11] The "Random" mark beside the seven schools.</summary>
-    internal StartScreen.SchoolTile RandomTile => _randomTile;
+    internal FrameworkElement RandomTile => NewLook.On ? PaperHost.Find(this, $"RunSchool_{RandomChoice}")! : _randomTile;
     /// <summary>The seven school marks, in the order of the schools (Random is <see cref="RandomTile"/>).</summary>
-    internal IReadOnlyList<(string School, StartScreen.SchoolTile Tile)> SchoolTiles => _schoolTiles;
+    internal IReadOnlyList<(string School, FrameworkElement Tile)> SchoolTiles => _schoolTiles.Select(t => (t.School, NewLook.On ? PaperHost.Find(this, $"RunSchool_{t.School}")! : (FrameworkElement)t.Tile)).ToArray();
 
     /// <summary>Picks a school, or <see cref="RandomChoice"/>; anything else does nothing.</summary>
     internal void ChooseSchool(string school) { if (school == RandomChoice || Palette.IsMainSchool(school)) { _school = school; Refresh(); } }

@@ -22,7 +22,7 @@ public sealed class SplitScreenTests
     private static WizardBadge Plate(DuelScreen screen, Seat seat) => Sta.Descendants(screen).OfType<WizardBadge>().Single(b => b.Seat == seat);
     private static CombatButton CastButton(DuelScreen screen) =>
         Sta.Descendants(screen).OfType<CombatButton>().Single(b => b.Text.StartsWith("Cast", StringComparison.Ordinal));
-    private static string[] Texts(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(DependencyObject root) => Sta.Words(root).ToArray();
 
     private static void Play(int enemies, int seed, Action<DuelSession, DuelScreen> then) => Sta.Run(() =>
     {

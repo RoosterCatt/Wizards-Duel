@@ -215,7 +215,7 @@ public class HudTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void The_sound_and_the_music_button_go_round_and_both_volumes_are_remembered(bool music)
+    public void The_sound_and_the_music_slider_are_heard_and_both_volumes_are_remembered(bool music)
     {
         string word = music ? "Music" : "Sound";
         double Kept(string from) => music ? Settings.Load(from).MusicVolume : Settings.Load(from).Volume;
@@ -230,11 +230,12 @@ public class HudTests
                 var start = (FrameworkElement)window.Content;
                 Sta.Layout(start, 1280, 720);
                 var button = Sta.Descendants(start).OfType<SoundButton>().Single(b => ((string)b.Content).StartsWith(word, StringComparison.Ordinal));
-                Assert.Equal($"{word}: medium", button.Content);
-                foreach (var (name, volume) in new[] { ("loud", 0.8), ("off", 0.0), ("quiet", 0.25), ("medium", 0.5) })
+                Assert.Equal($"{word}: 50%", button.Content);
+                foreach (var (turn, volume) in new[] { (120, 0.55), (120, 0.6), (-120, 0.55), (-120, 0.5) })
                 {
-                    button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                    Assert.Equal(($"{word}: {name}", volume), ((string)button.Content, Kept(folder)));
+                    button.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, turn) { RoutedEvent = UIElement.MouseWheelEvent });
+                    Assert.Equal($"{word}: {volume * 100:0}%", button.Content);
+                    Assert.Equal(volume, Kept(folder), 6);
                 }
                 button.OffOrOn();
                 Assert.Equal(0, Kept(folder));

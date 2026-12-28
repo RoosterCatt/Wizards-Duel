@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace ArcanaDuel.Render.Windowing;
 
 /// <summary>
-/// A visible Win32 window with a 4.5 core GL context (made as in <see cref="GlContext"/>).
+/// A visible Win32 window with a 4.5 core GL context, or 3.3 on an older card (made as in <see cref="GlContext"/>).
 /// Lets the GL 2D game run and be tried on Windows; Linux has <see cref="Linux.X11Window"/>.
 /// </summary>
 internal sealed unsafe class Win32Window : IGameWindow
@@ -28,6 +28,32 @@ internal sealed unsafe class Win32Window : IGameWindow
     public int Height { get; private set; }
     public bool IsOpen { get; private set; } = true;
     public string Kind => "Win32 + WGL";
+
+    private HeldPointer? _held;           // in pixels of the screen
+    public bool PointerHidden
+    {
+        get => _held is not null;
+        set
+        {
+            if (value == PointerHidden) return;
+            if (value)
+            {
+                Win32.GetCursorPos(out var at);
+                _held = new HeldPointer(at.x, at.y);
+                Win32.SetCapture(_hwnd);                 // the button is heard wherever it is let go
+                Win32.SetCursor(0);
+                return;
+            }
+            var was = _held!.At;
+            _held = null;
+            Win32.SetCursorPos(was.X, was.Y);
+            Win32.ReleaseCapture();
+            Win32.SetCursor(Win32.LoadCursorW(0, Win32.IDC_ARROW));
+            var here = new Win32.POINT { x = was.X, y = was.Y };
+            Win32.ScreenToClient(_hwnd, ref here);
+            _pending.Add(new WindowEvent(WindowEventKind.MouseMove, here.x, here.y));
+        }
+    }
 
     public Win32Window(string title, int width, int height)
     {
@@ -70,6 +96,13 @@ internal sealed unsafe class Win32Window : IGameWindow
             Win32.TranslateMessage(in msg);
             Win32.DispatchMessageW(in msg);
         }
+        if (_held is { } held && Win32.GetCursorPos(out var now) && held.Moved(now.x, now.y) is { } to)
+        {
+            var at = new Win32.POINT { x = to.X, y = to.Y };
+            Win32.ScreenToClient(_hwnd, ref at);
+            _pending.Add(new WindowEvent(WindowEventKind.MouseMove, at.x, at.y));
+            Win32.SetCursorPos(held.At.X, held.At.Y);
+        }
         into.AddRange(_pending);
         _pending.Clear();
     }
@@ -99,6 +132,7 @@ internal sealed unsafe class Win32Window : IGameWindow
             case Win32.WM_CHAR:
                 // wParam is one UTF-16 code unit. Control characters (below space, and DEL) are skipped: Backspace,
                 // Enter, Tab and Escape already arrive as KeyDown, and Ctrl+letter would only add noise.
+                if (wParam == 0x16) foreach (char c in Clipboard.Typed()) _pending.Add(new WindowEvent(WindowEventKind.TextInput, Char: c));       // Ctrl+V types what was copied
                 if (wParam >= 0x20 && wParam != 0x7F)
                     _pending.Add(new WindowEvent(WindowEventKind.TextInput, Char: (char)(wParam & 0xFFFF)));
                 return 0;
@@ -108,6 +142,11 @@ internal sealed unsafe class Win32Window : IGameWindow
                 Win32.ScreenToClient(_hwnd, ref point);
                 _pending.Add(new WindowEvent(WindowEventKind.MouseWheel, point.x, point.y, Wheel: WheelNotches(wParam)));
                 return 0;
+            case Win32.WM_KILLFOCUS when _held is not null:           // another window came to the front with the button down
+                PointerHidden = false;
+                _pending.Add(new WindowEvent(WindowEventKind.MouseUp, lo, hi, Button: MouseButton.Right));
+                break;
+            case Win32.WM_MOUSEMOVE when _held is not null: return 0;       // told once in every look, see PollEvents
             case Win32.WM_MOUSEMOVE:
                 _pending.Add(new WindowEvent(WindowEventKind.MouseMove, lo, hi, Shift: (wParam & 0x4) != 0));
                 return 0;
@@ -147,6 +186,8 @@ internal sealed unsafe class Win32Window : IGameWindow
         0x13 => Key.Pause,       // VK_PAUSE
         0x10 => Key.Shift,       // VK_SHIFT, both
         0x57 => Key.W, 0x41 => Key.A, 0x53 => Key.S, 0x44 => Key.D,      // the letters of walking
+        0x58 => Key.X, 0x42 => Key.B, 0x43 => Key.C, 0x46 => Key.F, 0x4D => Key.M, 0x4E => Key.N, 0x50 => Key.P,      // and of the books
+        0x21 => Key.PageUp, 0x22 => Key.PageDown, 0x24 => Key.Home,
         _ => Key.Other,
     };
 

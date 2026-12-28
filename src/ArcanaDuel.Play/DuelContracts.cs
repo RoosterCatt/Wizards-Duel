@@ -131,6 +131,10 @@ public sealed record SeatPlan(string? School, string? Person = null, Difficulty 
     /// <summary>[user 2026-12-19] The mana this wizard starts the duel with, from 0 to its most (what earlier fights of a run left). null = all of it, as before (every other seat, every older plan or replay).
     /// A new field goes at the end: the plan travels.</summary>
     public int? StartMana { get; init; }
+
+    /// <summary>[career mode, user 2026-12-27] An enemy that does not sit still: it lets go of cards it has no use for, so new ones come, and does not save pips for long (<see cref="Core.DuelistAiController"/>).
+    /// false (every other seat, every older plan or replay) = as before. A new field goes at the end: the plan travels.</summary>
+    public bool NeverStuck { get; init; }
 }
 
 /// <summary>Somebody who comes into a running PvE duel (career mode, user 2026-12-23): from which round on, on which place of side A, and the enemy that comes with them, if any. It is the same on every

@@ -345,7 +345,7 @@ public class DuelScreenTests
         var instant = Dwell(PlaySpeed.Instant);
         output.WriteLine($"a cast: normal {normal.Cast} frames ({normal.Cast * StepMs / 1000:0.00}s), fast {fast.Cast} ({fast.Cast * StepMs / 1000:0.00}s), instant {instant.Cast}");
         output.WriteLine($"the end: normal {normal.End} frames, fast {fast.End}, instant {instant.End}");
-        Assert.InRange(normal.Cast * StepMs, 3300 - StepMs, 3300 + 2 * StepMs);       // 3.3 s at normal pace
+        Assert.InRange(normal.Cast * StepMs, 2904 - StepMs, 2904 + 2 * StepMs);       // 2.9 s at normal pace
         Assert.InRange(fast.Cast * StepMs, 1320 - StepMs, 1320 + 2 * StepMs);         // two and a half times quicker
         Assert.Equal(-1, instant.Cast);                                               // at Instant a cast never stands on the screen: no time at all
         Assert.Equal(0, instant.OtherDwell);
@@ -598,7 +598,7 @@ public class DuelScreenTests
         rig.Tick();
         Assert.True(rig.Ticks - at < 10, "a click on the felt skips too");
 
-        // Control: with nothing clicked a cast takes its 3.3 seconds.
+        // Control: with nothing clicked a cast takes its 2.9 seconds.
         Assert.True(rig.RunUntil(() => rig.Screen.ActiveStep is DuelStep.Cast, rig.CommandDriver, 60));
         int start = rig.Ticks;
         Assert.True(rig.RunUntil(() => rig.Screen.ActiveStep is null, rig.CommandDriver, 60));

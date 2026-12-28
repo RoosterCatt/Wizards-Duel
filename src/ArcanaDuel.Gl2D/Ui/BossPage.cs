@@ -349,18 +349,20 @@ public sealed class BossPage : ScreenPage
     public ActionButton BackButton { get; private set; }
 
     /// <summary>The Fight board.</summary>
-    public ActionButton FightButton => _fight;
+    public ActionButton FightButton => Made?.Buttons["BossFight"] ?? _fight;
 
     /// <summary>The deck board: a click goes to the decks of the picked school.</summary>
-    public DeckButton DeckPick => _deck;
+    internal Element DeckPick => Made?.Buttons["BossDeck"] ?? (Element)_deck;
 
     /// <summary>Standard and Challenge.</summary>
-    public IReadOnlyList<(BossMode Mode, PickButton Pick)> ModePicks => _modePicks;
+    internal IReadOnlyList<(BossMode Mode, Element Pick)> ModePicks => Made is { } made ? Enum.GetValues<BossMode>().Where(m => made.Buttons.ContainsKey($"Boss{m}")).Select(m => (m, (Element)made.Buttons[$"Boss{m}"])).ToArray()
+        : _modePicks.Select(m => (m.Mode, (Element)m.Pick)).ToArray();
 
     /// <summary>The seven schools to fight as.</summary>
-    public IReadOnlyList<(string School, SchoolTile Tile)> SchoolTiles => _schoolTiles;
+    internal IReadOnlyList<(string School, Element Tile)> SchoolTiles => Made is { } made ? Palette.SchoolOrder.Where(s => made.Spots.ContainsKey($"BossSchool{s}")).Select(s => (s, made.Spots[$"BossSchool{s}"])).ToArray()
+        : _schoolTiles.Select(t => (t.School, (Element)t.Tile)).ToArray();
 
-    /// <summary>The eight bosses in their places: the first team, then the second.</summary>
+    /// <summary>[old look] The eight bosses in their places: the first team, then the second.</summary>
     internal IReadOnlyList<(string School, Element Tile)> BossTiles => _bossTiles;
 
     /// <summary>The ring of the helpers and the bosses.</summary>

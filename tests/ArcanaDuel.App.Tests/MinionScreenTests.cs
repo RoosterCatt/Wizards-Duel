@@ -21,7 +21,7 @@ public sealed class MinionScreenTests
     private static CardControl Card(DuelScreen screen, DuelSession s, string id) =>
         Sta.Descendants(screen).OfType<CardControl>().First(c => c.CardId == s.View.Hand.First(h => h.Spell.Id == id).Id);
 
-    private static string[] Texts(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(DependencyObject root) => Sta.Words(root).ToArray();
 
     private static void Play((string Id, int Copies)[] cards, Action<DuelSession, DuelScreen> then) => Sta.Run(() =>
     {
@@ -201,6 +201,7 @@ public sealed class MinionScreenTests
         void Walk(object node)
         {
             if (node is TextBlock t) all.Add(t.Text);
+            if (node is PaperView.Back paper) all.AddRange(paper.Words);
             if (node is DependencyObject d) foreach (var child in LogicalTreeHelper.GetChildren(d)) Walk(child);
         }
         if (tip is ToolTip { Content: { } content }) Walk(content);

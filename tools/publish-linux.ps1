@@ -100,7 +100,7 @@ try {
         '-c', 'Release', '-r', 'linux-x64', '--self-contained', 'true',
         '-o', $out,
         '--artifacts-path', (Join-Path $work 'artifacts'),
-        '-p:DebugType=none', '-p:DebugSymbols=false', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
+        '-p:DebugType=none', '-p:DebugSymbols=false', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:PublishReadyToRun=true',
         '-v', 'minimal', '-nologo'
     )
     Write-Host ("dotnet " + ($flags -join ' '))

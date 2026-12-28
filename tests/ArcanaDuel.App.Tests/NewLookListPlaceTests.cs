@@ -17,7 +17,7 @@ public sealed class NewLookListPlaceTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "wizardsduel-listplace-" + Guid.NewGuid().ToString("N"));
     public NewLookListPlaceTests() => NewLook.On = true;
-    public void Dispose() { NewLook.On = false; if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true); }
+    public void Dispose() { Sta.AsStarted(); if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true); }
 
     private static ContentPack Pack => SampleContent.StarterPack;
 

@@ -17,7 +17,7 @@ public sealed class NewLookListPlaceGlTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "wizardsduel-listplace-" + Guid.NewGuid().ToString("N"));
     public NewLookListPlaceGlTests() => NewLook.On = true;
-    public void Dispose() { NewLook.On = false; if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true); }
+    public void Dispose() { Seen.AsStarted(); if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true); }
 
     private static ContentPack Pack => SampleContent.StarterPack;
 
@@ -125,6 +125,25 @@ public sealed class NewLookListPlaceGlTests : IDisposable
         var page = new LobbyScreen(host);
         for (int i = 0; i < 3; i++) page.AddNews(Replay.WonLine("Ben against a computer wizard with a very long name indeed", 1), ("Save replay", () => "Saved"));
         Check(page, page.Refresh);
+    }
+
+    [Fact]
+    public void The_address_of_a_lobby_can_be_copied()
+    {
+        string? taken = null;
+        ArcanaDuel.Render.Windowing.Clipboard.Other = (() => null, text => { taken = text; return true; });
+        try
+        {
+            using var host = HostLobby.Open(Pack, "Hosty", new DuelChoices { Format = DuelFormat.PvPAlternating, SideSize = 2, Difficulty = Difficulty.Easy, PlayerSchool = "fire" }, out string? why, port: 0)
+                ?? throw new InvalidOperationException(why);
+            var page = new LobbyScreen(host, findAddresses: () => new[] { new LocalAddress("25.12.34.56", true, "Hamachi") });
+            var drawn = new UiHost(UiFonts.Lato()) { Root = page };
+            Draw2DSurface.RenderRgba(1280, 720, c => { drawn.Layout(1280, 720); drawn.Render(c); });
+            var copy = Seen.The(page, "CopyAddress0");
+            copy.OnKeyDown(new KeyEventArgs(Key.Enter));
+            Assert.Equal($"25.12.34.56:{host.Port}", taken);
+        }
+        finally { ArcanaDuel.Render.Windowing.Clipboard.Other = null; }
     }
 
     private static Player Played() => new("RoosterCat", new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc), Enumerable.Range(0, 14).Select(i => new DuelRecord

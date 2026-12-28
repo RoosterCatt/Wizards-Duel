@@ -44,7 +44,7 @@ internal static class RunRoad
         p.Page(1490, 120, 394, 928, top: 420);
         string name = Palette.SchoolName(run.School);
         p.Title($"{name} wizard", 1520, 144, 38, room: 340);
-        p.Text($"Level {run.Level}, {run.Collection.Values.Sum()} cards", 1520, 224, 25, room: 336, lines: 1);
+        p.Text($"Level {run.Level}, {Runs.CardsOwned(run)} cards", 1520, 224, 25, room: 336, lines: 1);
         int max = RunGear.MaxHealth(run);
         p.Text($"health {Many(run.Health)} of {Many(max)}", 1520, 262, 22, bold: false);
         p.Bar(1522, 276, 330, max <= 0 ? 0 : (double)run.Health / max, PageGrounds.Health);

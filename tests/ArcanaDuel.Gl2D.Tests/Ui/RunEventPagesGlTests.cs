@@ -56,7 +56,7 @@ public sealed class RunEventPagesGlTests
         return found;
     }
 
-    private static List<string> Words(Element e) => All<TextBlock>(e).Select(t => t.Text).ToList();
+    private static List<string> Words(Element e) => Seen.Words(e).ToList();
 
     private static MapNode Mystery(RogueRun run, Func<MysteryOutcome, bool> kind) =>
         Enumerable.Range(41, 800).Select(i => At(EventKind.Mystery, 12, i)).First(n => ArcanaDuel.Play.Roguelike.Mystery.Roll(run, n) is { } o && kind(o));
@@ -84,9 +84,29 @@ public sealed class RunEventPagesGlTests
 
     private static readonly string[] BoardNames = { "run-event", "run-reward", "run-over", "run-floor-cleared" };
 
+    /// <summary>The same pages in the new look: every part to click is whole on the page and none covers another.</summary>
+    [Fact]
+    public void Every_new_event_reward_and_run_end_page_has_all_its_boards_on_it_and_apart() => Quiet(() =>
+    {
+        using var look = Seen.NewOne();
+        int count = 0;
+        foreach (var (name, page) in RunShots.Pages().Where(p => BoardNames.Any(b => p.Name.StartsWith(b, StringComparison.Ordinal))))
+        {
+            count++;
+            foreach (var (w, h) in Sizes)
+            {
+                Mount(page, w, h);
+                Assert.True(Seen.Ids(page).Length > 0, $"{name}: no board to go on");
+                Seen.EverythingHasItsRoom(page, w, h, name);
+            }
+        }
+        Assert.True(count >= 20, $"only {count} board pages");
+    });
+
     [Fact]
     public void EveryEventRewardAndRunEndPage_IsOneBoardThatFillsTheWindow_AtThreeSizes() => Quiet(() =>
     {
+        using var look = Seen.OldLook();          // the board of each page; the next test looks at the new pages
         string? folder = Environment.GetEnvironmentVariable("WIZARDSDUEL_RUN_SHOTS");
         if (folder is not null) Directory.CreateDirectory(folder);
         int count = 0;
@@ -168,7 +188,7 @@ public sealed class RunEventPagesGlTests
         for (int i = 0; i < foes.Count; i++)
         {
             Assert.Contains(RunParts.NameOf(foes[i]), Words(tiles[i].Value));
-            Assert.Contains($"Level {foes[i].Level}", Words(tiles[i].Value));
+            Assert.Contains(Seen.New ? $"Level {foes[i].Level}, {RunParts.TagOf(foes[i]).ToLowerInvariant()}" : $"Level {foes[i].Level}", Words(tiles[i].Value));
         }
         Assert.DoesNotContain(page.SeatTiles.Keys, k => k.StartsWith("Mate_", StringComparison.Ordinal));      // a lone player has no side to show
 
@@ -183,7 +203,7 @@ public sealed class RunEventPagesGlTests
         var other = new RunEventPage(run, Mystery(run, o => o.Kind == MysteryKind.Miniboss), Pack);
         Mount(other);
         Assert.Single(other.SeatTiles.Keys, k => k.StartsWith("Foe_", StringComparison.Ordinal));
-        Assert.Contains("Miniboss", Words(other));
+        Assert.Contains(Seen.New ? "miniboss" : "Miniboss", Words(other));
     });
 
     [Fact]
@@ -280,11 +300,13 @@ public sealed class RunEventPagesGlTests
         var run = RunAt(12, 0);
         var page = new RunEventPage(run, Mystery(run, o => o.Kind == MysteryKind.Story), Pack);
         Mount(page);
-        for (int i = 0; i < 3; i++) Assert.NotNull(page.Button($"StoryChoice_{i}"));
-        Assert.Null(page.RewardText);
+        for (int i = 0; i < 3; i++) Assert.True(Seen.New ? Seen.The(page, $"StoryChoice_{i}").Works() : page.Button($"StoryChoice_{i}") is not null);
+        Assert.Null(Seen.New ? Seen.Part(page, "StoryReward") : page.RewardText);
         Assert.DoesNotContain(page.Words(), t => t.StartsWith("Reward", StringComparison.Ordinal));       // C6: a choice does not say what it gives
         page.Choose(1);
         Mount(page);
-        Assert.Equal(page.TheStory!.Choices[1].Reward.Name, page.RewardText!.Text);
+        string reward = page.TheStory!.Choices[1].Reward.Name;
+        if (Seen.New) Assert.Equal($"Reward: {reward}", Seen.Said(Seen.The(page, "StoryReward")));
+        else Assert.Equal(reward, page.RewardText!.Text);
     });
 }

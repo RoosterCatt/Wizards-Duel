@@ -3,7 +3,7 @@ using System;
 namespace ArcanaDuel.Render.Gl;
 
 /// <summary>
-/// Thin binding to the OpenGL 4.5 core entry points this engine needs.
+/// Thin binding to the OpenGL core entry points this engine needs (the game itself: 3.3).
 /// Entry points are loaded by name through a resolver (wglGetProcAddress with an
 /// opengl32.dll fallback for the GL 1.1 names) as <c>delegate* unmanaged</c> pointers.
 /// A missing entry point throws, naming it.
@@ -102,6 +102,14 @@ internal static unsafe class Gl
     public const uint RED = 0x1903;
     public const uint DYNAMIC_DRAW = 0x88E8;
 
+    // ---- the paper world of career mode in three dimensions ----
+    public const uint LINEAR_MIPMAP_LINEAR = 0x2703;
+    public const uint REPEAT = 0x2901;
+    public const uint MIRRORED_REPEAT = 0x8370;
+    public const uint TEXTURE_MAX_ANISOTROPY = 0x84FE;
+    public const uint FRAMEBUFFER_BINDING = 0x8CA6;
+    public const uint R32F = 0x822E;
+
     // ---- function pointers ----
     public static delegate* unmanaged<uint, uint> glCreateShader;
     public static delegate* unmanaged<uint, int, byte**, int*, void> glShaderSource;
@@ -196,6 +204,10 @@ internal static unsafe class Gl
     public static delegate* unmanaged<uint, nint, nint, void*, void> glBufferSubData;
     public static delegate* unmanaged<uint, int, int, int, int, int, uint, uint, void*, void> glTexSubImage2D;
 
+    public static delegate* unmanaged<uint, void> glGenerateMipmap;
+    public static delegate* unmanaged<uint, int*, void> glGetIntegerv;
+    public static delegate* unmanaged<byte, void> glDepthMask;
+
     private static bool _loaded;
 
     /// <summary>Load all M1 entry points through the given resolver. Idempotent.</summary>
@@ -278,8 +290,8 @@ internal static unsafe class Gl
         glFrontFace = (delegate* unmanaged<uint, void>)R(getProc, "glFrontFace");
         glDepthFunc = (delegate* unmanaged<uint, void>)R(getProc, "glDepthFunc");
 
-        glDebugMessageCallback = (delegate* unmanaged<nint, void*, void>)R(getProc, "glDebugMessageCallback");
-        glDebugMessageControl = (delegate* unmanaged<uint, uint, uint, int, uint*, byte, void>)R(getProc, "glDebugMessageControl");
+        glDebugMessageCallback = (delegate* unmanaged<nint, void*, void>)Find(getProc, "glDebugMessageCallback");
+        glDebugMessageControl = (delegate* unmanaged<uint, uint, uint, int, uint*, byte, void>)Find(getProc, "glDebugMessageControl");
 
         glRenderbufferStorageMultisample = (delegate* unmanaged<uint, int, uint, int, int, void>)R(getProc, "glRenderbufferStorageMultisample");
         glBlitFramebuffer = (delegate* unmanaged<int, int, int, int, int, int, int, int, uint, uint, void>)R(getProc, "glBlitFramebuffer");
@@ -294,13 +306,20 @@ internal static unsafe class Gl
         glBufferSubData = (delegate* unmanaged<uint, nint, nint, void*, void>)R(getProc, "glBufferSubData");
         glTexSubImage2D = (delegate* unmanaged<uint, int, int, int, int, int, uint, uint, void*, void>)R(getProc, "glTexSubImage2D");
 
+        glGenerateMipmap = (delegate* unmanaged<uint, void>)R(getProc, "glGenerateMipmap");
+        glGetIntegerv = (delegate* unmanaged<uint, int*, void>)R(getProc, "glGetIntegerv");
+        glDepthMask = (delegate* unmanaged<byte, void>)R(getProc, "glDepthMask");
+
         _loaded = true;
     }
 
-    private static nint R(Func<string, nint> getProc, string name)
+    private static nint R(Func<string, nint> getProc, string name) => Find(getProc, name);
+
+    /// <summary>Where a function of the driver is. The two of the debug output came with OpenGL 4.3 and are only for our tests: 0 without them.</summary>
+    internal static nint Find(Func<string, nint> getProc, string name)
     {
         nint p = getProc(name);
-        if (p == 0)
+        if (p == 0 && !name.StartsWith("glDebug", StringComparison.Ordinal))
             throw new InvalidOperationException($"OpenGL entry point not found: {name}");
         return p;
     }

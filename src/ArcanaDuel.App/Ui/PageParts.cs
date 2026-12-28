@@ -100,6 +100,11 @@ internal static class PageParts
         return true;
     }
 
+    /// <summary>Esc closes this page as its own way back does, and never goes to the main screen: a page over career mode (user, 2026-12-25).</summary>
+    public static void EscapeLeaves(DependencyObject page) => page.SetValue(LeavesProperty, true);
+    internal static bool Leaves(DependencyObject page) => (bool)page.GetValue(LeavesProperty);
+    private static readonly DependencyProperty LeavesProperty = DependencyProperty.RegisterAttached("Leaves", typeof(bool), typeof(PageParts), new PropertyMetadata(false));
+
     /// <summary>Esc goes to the main screen (or runs <paramref name="leave"/> when the page is shown alone), and the page gets the keys
     /// when it opens.</summary>
     public static void LeaveOnEscape(Panel page, Action leave)
@@ -111,7 +116,7 @@ internal static class PageParts
         {
             if (e.Key != Key.Escape) return;
             e.Handled = true;
-            if (!GoToMenu(page)) leave();
+            if (Leaves(page) || !GoToMenu(page)) leave();
         };
     }
 

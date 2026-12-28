@@ -15,6 +15,7 @@ namespace ArcanaDuel.App.Ui;
 internal sealed class PaperView : Paper
 {
     private readonly Canvas _canvas = new() { Width = W, Height = H };
+    private bool _inside;
 
     public PaperView() => _canvas.Children.Add(new Back(this));
 
@@ -36,10 +37,16 @@ internal sealed class PaperView : Paper
         return new Viewbox { Stretch = Stretch.Uniform, Focusable = false, Child = made._canvas };
     }
 
-    private sealed class Back : FrameworkElement
+    /// <summary>What is drawn. <see cref="Words"/>: all words of the page, for the tests; a list inside has said its own to the page around it.</summary>
+    internal sealed class Back : FrameworkElement
     {
         private readonly PaperView _page;
         public Back(PaperView page) => (_page, IsHitTestVisible) = (page, false);
+        public IReadOnlyList<string> Words => _page._inside ? Array.Empty<string>() : _page.Said;
+        public IReadOnlyList<string> WordsIn(FrameworkElement part) => _page.SaidIn(Canvas.GetLeft(part), Canvas.GetTop(part), part.Width, part.Height);
+        public IReadOnlyList<string> PiecesIn(FrameworkElement part) => _page.PiecesIn(Canvas.GetLeft(part), Canvas.GetTop(part), part.Width, part.Height);
+        public IReadOnlyList<string> Pieces => _page.PiecesIn(double.MinValue / 4, double.MinValue / 4, double.MaxValue / 2, double.MaxValue / 2);
+        public bool? IsOn(string id) => _page.ChosenPlaces.Where(c => c.Id == id).Select(c => (bool?)c.On).FirstOrDefault();
         protected override Size MeasureOverride(Size available) => new(0, 0);
         protected override void OnRender(DrawingContext dc) => _page.Paint(new LookBoard(dc, this));
     }
@@ -123,7 +130,7 @@ internal sealed class PaperView : Paper
 
     public override void Scroll(double x, double y, double w, double h, Func<Paper, double> fill, double at = 0, Action<double>? moved = null)
     {
-        var inside = new PaperView { Lists = Lists };
+        var inside = new PaperView { Lists = Lists, _inside = true };
         double high = fill(inside);
         (inside._canvas.Width, inside._canvas.Height) = (w - 22, Math.Max(high, 1));
         inside._canvas.HorizontalAlignment = HorizontalAlignment.Left;
@@ -151,6 +158,9 @@ internal sealed class PaperSpot : Button
         clear.SetValue(Border.BackgroundProperty, Brushes.Transparent);
         Template = new ControlTemplate(typeof(PaperSpot)) { VisualTree = clear };
     }
+
+    /// <summary>Whether it is the chosen one of its row; null for a place that is not one of a row.</summary>
+    public bool? On => Parent is Canvas { Children: [PaperView.Back paper, ..] } ? paper.IsOn(AutomationProperties.GetAutomationId(this)) : null;
 }
 
 /// <summary>A board of a page with a size of its own, or one of its tabs.</summary>
@@ -172,9 +182,13 @@ internal sealed class PaperButton : ActionButton
         ToolTipService.SetShowOnDisabled(this, true);
         IsEnabledChanged += (_, _) => _face.InvalidateVisual();
         Picked = chosen || openTab is null;
+        On = openTab ?? chosen;
     }
 
     public string Text { get; }
+
+    /// <summary>The one that is chosen, or the open tab.</summary>
+    public bool On { get; }
 
     /// <summary>The board says by itself that it is off.</summary>
     public override void SetReason(string? reason)

@@ -35,6 +35,19 @@ internal abstract class Paper
     /// <summary>All words on the page, for the tests.</summary>
     public List<string> Said { get; } = new();
 
+    /// <summary>The words drawn on this paper itself and where they stand, for the tests: what a place of the page says (<see cref="SaidIn"/>).</summary>
+    private readonly List<(string Text, double X, double Y)> _saidAt = new();
+
+    /// <summary>The places of which one is chosen, with whether they are it, for the tests: a board knows it by itself.</summary>
+    public List<(string Id, bool On)> ChosenPlaces { get; } = new();
+
+    /// <summary>The pictures of gear on this paper: whose and where, for the tests.</summary>
+    private readonly List<(string Id, double X, double Y)> _pieces = new();
+    public IReadOnlyList<string> PiecesIn(double x, double y, double w, double h) => _pieces.Where(s => s.X >= x && s.X <= x + w && s.Y >= y && s.Y <= y + h).Select(s => s.Id).ToArray();
+
+    /// <summary>The words drawn inside a part of this paper.</summary>
+    public IReadOnlyList<string> SaidIn(double x, double y, double w, double h) => _saidAt.Where(s => s.X >= x && s.X <= x + w && s.Y >= y && s.Y <= y + h).Select(s => s.Text).ToArray();
+
     /// <summary>A page that has the parts of another one under names of its own gives them here.</summary>
     public Func<string, string> Name { get; set; } = id => id;
 
@@ -103,6 +116,7 @@ internal abstract class Paper
     public void Title(string text, double x, double y, double size, double align = 0, double room = 0, bool halo = true, Inked? ink = null)
     {
         Said.Add(text);
+        _saidAt.Add((text, x, y));
         var paint = ink ?? (halo ? Inked.Title : Inked.Gold);
         Under.Add(on =>
         {
@@ -117,6 +131,7 @@ internal abstract class Paper
     {
         if (text.Length == 0) return y;
         Said.Add(text);
+        _saidAt.Add((text, x, y));
         var rows = Wrap(text, size, bold, room);
         while (lines > 0 && rows.Count > lines && size > 11) rows = Wrap(text, size -= .5, bold, room);
         double step = size * 1.32;
@@ -196,6 +211,7 @@ internal abstract class Paper
     /// <summary>The picture of a piece of gear.</summary>
     public void Piece(Gear piece, double x, double foot, double w, double h)
     {
+        _pieces.Add((piece.Id, x, foot - h / 2));
         var look = GearPictures.PartsOf(piece);
         Art(GearPictures.PaintedName(look), look.BaseColour, x, foot, w, h);
     }
@@ -293,6 +309,7 @@ internal abstract class Paper
             Medal(s, left + w / 2, top + h * .4, Math.Min(w, h) * .26);
             Line(name, left + w / 2, top + h - 12, 20, w - 10, on ? "#ffffff" : Ink, align: .5);
             Spot(id(s), left, top, w, h, () => click(s));
+            ChosenPlaces.Add((id(s), on));
         }
     }
 }

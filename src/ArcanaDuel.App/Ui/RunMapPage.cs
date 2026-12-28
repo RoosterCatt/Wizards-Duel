@@ -253,7 +253,7 @@ internal sealed class RunMapPage : Grid
         if (!_run.ManaOff) lines.Children.Add(RunParts.Words(RunParts.Mana(_run, _pack), 18, Palette.Paper, 2));
         lines.Children.Add(RunParts.Words($"{_run.Gold} gold", 18, Palette.Paper, 2));
         stack.Children.Add(RunParts.Beside(lines, RunParts.Potion(_run, _pack, DrinkPotion)));
-        stack.Children.Add(RunParts.Words($"{_run.Collection.Values.Sum()} cards in your collection", 16, PageParts.Quiet, 14));
+        stack.Children.Add(RunParts.Words($"{Runs.CardsOwned(_run)} cards in your collection", 16, PageParts.Quiet, 14));
 
         var pack = PageParts.Button("Backpack", "Backpack", OpenBackpack, primary: true);
         pack.HorizontalAlignment = HorizontalAlignment.Left;

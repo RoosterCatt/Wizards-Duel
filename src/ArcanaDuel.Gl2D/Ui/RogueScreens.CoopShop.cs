@@ -52,7 +52,7 @@ internal static partial class RogueScreens
         bar.Children.Add(BazaarParts.Tabs(state.Tab, stash: true, cards: true, name =>
         {
             if (!state.Tab.Choose(name)) return;
-            state.Page?.Scroll.ScrollToVerticalOffset(0);
+            state.Page?.List?.ScrollToVerticalOffset(0);
             redraw?.Invoke();
         }, Keep, narrow: true));
         top.Children.Add(bar);

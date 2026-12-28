@@ -233,6 +233,13 @@ public sealed class RunPools
         return merged;
     }
 
+    /// <summary>A pack made out of another one keeps its pools.</summary>
+    internal static ContentPack Carry(ContentPack from, ContentPack to)
+    {
+        if (Of(from) is { } pools) Attached.AddOrUpdate(to, pools);
+        return to;
+    }
+
     /// <summary>The pools applied to this pack, or null when the pack carries none (no file).</summary>
     public static RunPools? Of(ContentPack pack) => pack is not null && Attached.TryGetValue(pack, out var p) ? p : null;
 

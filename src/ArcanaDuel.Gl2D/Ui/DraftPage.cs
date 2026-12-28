@@ -69,8 +69,8 @@ public sealed class DraftPage : ScreenPage
     internal string ClockWords => _clock.Text;
 
     /// <summary>The boards of the schools on the packs page (a pick builds a deck of that school), in the order of the schools.</summary>
-    internal IReadOnlyList<(string School, PickButton Pick)> SchoolPicks => _schoolPicks;
-    private readonly List<(string School, PickButton Pick)> _schoolPicks = new();
+    internal IReadOnlyList<(string School, Element Pick)> SchoolPicks => _schoolPicks;
+    private readonly List<(string School, Element Pick)> _schoolPicks = new();
 
     /// <summary>The "Done" or "Create deck" board; null once the deck is locked (item 7a).</summary>
     internal ActionButton DoneButton { get; private set; } = null!;
@@ -81,7 +81,7 @@ public sealed class DraftPage : ScreenPage
     /// <summary>The Back board of the packs page.</summary>
     internal ActionButton BackButton { get; private set; } = null!;
 
-    /// <summary>The cards of the packs on the page, in order.</summary>
+    /// <summary>[old look] The cards of the packs on the page, in order.</summary>
     internal IReadOnlyList<ScaledCard> Cards => _cards;
     private readonly List<ScaledCard> _cards = new();
 
@@ -157,6 +157,12 @@ public sealed class DraftPage : ScreenPage
 
     private readonly ListPlaces _lists = new();
 
+    private PackArt PutArt(PackArt art)
+    {
+        _packArts.Add(art);
+        return art;
+    }
+
     private Element Packs()
     {
         _schoolPicks.Clear();
@@ -168,10 +174,11 @@ public sealed class DraftPage : ScreenPage
             LobbyPage.Loose(_clock);
             ShowClock();
             page.Children.Add(PaperView.Of(p => TournamentPages.Packs(p, new TournamentPages.PacksView(_pack, _level, _work.Kinds, _work.Packs, s => _work.Pool.Where(c => _pack.Spell(c.Key).SchoolId == s).Sum(c => c.Value), _work.Deck, _work.Done, _clock,
-                (kind, _, scale, _) => new PackArt(kind, scale), () => Closed?.Invoke(), Build, CreateDeck, OnDone)), out var made, _lists));
+                (kind, _, scale, _) => PutArt(new PackArt(kind, scale)), () => Closed?.Invoke(), Build, CreateDeck, OnDone)), out var made, _lists));
             BackButton = made.Buttons["Back"];
             if (made.Buttons.TryGetValue("DraftDone", out var done)) DoneButton = done;
             EditButton = made.Buttons.GetValueOrDefault("DraftEdit");
+            foreach (string s in Palette.SchoolOrder) if (made.Spots.TryGetValue($"DraftSchool{s}", out var tile)) _schoolPicks.Add((s, tile));
             return page;
         }
         page.RowDefinitions.Add(new RowDefinition(GridLength.Auto));

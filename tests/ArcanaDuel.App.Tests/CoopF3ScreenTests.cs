@@ -36,6 +36,13 @@ public sealed partial class CoopF2ScreenTests
 
     // ---------------------------------------------------------------- G2 + V6: the Gear tab
 
+    /// <summary>The board to combine says that it is free and what it does.</summary>
+    private static void AssertCombineHead(string[] words)
+    {
+        Assert.Contains(ArcanaDuel.Art.NewLook.On ? "Combine cards" : "Combine cards (free)", words);
+        Assert.Contains(ArcanaDuel.Art.NewLook.On ? "Free. 3 copies of one card (A) become its B or C version." : "3 copies of the same card (A) combine into its B or C version.", words);
+    }
+
     [Fact]
     public void G2_the_bazaar_has_a_Gear_tab_that_draws_every_offer_with_its_price_and_its_discount_and_each_Buy_is_wired_and_V6_a_level_6_bazaar_shows_the_level_5_row() => Sta.Run(() =>
     {
@@ -49,21 +56,22 @@ public sealed partial class CoopF2ScreenTests
         Assert.DoesNotContain(Words(page), w => w.Contains("not bought in a party run", StringComparison.Ordinal));
         Assert.DoesNotContain(Words(page), w => w.Contains("not sold in a party run", StringComparison.Ordinal));
         // The rows hold exactly the pieces Play put in each row, in order, and every offer has its Buy at Play's price.
-        foreach (var (rowId, ids) in new[] { ("BazaarGearRow1", shop.GearRow1), ("BazaarGearRow2", shop.GearRow2) })
+        if (ArcanaDuel.Art.NewLook.On) Assert.Equal(shop.GearRow1.Concat(shop.GearRow2).Concat(shop.GearDiscount.Select(d => d.Id)), Sta.Ids(page, "Gear_").Select(i => i["Gear_".Length..]));
+        else foreach (var (rowId, ids) in new[] { ("BazaarGearRow1", shop.GearRow1), ("BazaarGearRow2", shop.GearRow2) })
         {
             if (ids.Count == 0) continue;
-            var row = All<WrapPanel>(page).Single(w => Id(w) == rowId);
+            var row = All<FrameworkElement>(page).Single(w => Id(w) == rowId);
             Assert.Equal(ids, All<StickerBorder>(row).Select(Id).Where(i => i.StartsWith("Gear_", StringComparison.Ordinal)).Select(i => i["Gear_".Length..]));
         }
         foreach (var offer in shop.GearOffers)
         {
             var buy = Ids(page, $"BazaarBuyGear_{offer.Id}").ToArray();
             Assert.NotEmpty(buy);
-            Assert.All(All<ButtonBase>(page).Where(b => Id(b) == $"BazaarBuyGear_{offer.Id}"), b => { Assert.Equal($"Buy {offer.Price}", b.Content); Assert.True(b.IsEnabled); });
+            Assert.All(All<FrameworkElement>(page).Where(b => Id(b) == $"BazaarBuyGear_{offer.Id}"), b => { Assert.Equal($"Buy {offer.Price}", Sta.Said(b)); Assert.True(b.IsEnabled); });
         }
         foreach (var sale in shop.GearDiscount)
-            Assert.Contains($"Was {RunGear.Price(pack.GearById(sale.Id))}, now {sale.Price}", Words(page));
-        AssertTip(All<StickerBorder>(page).First(x => Id(x) == $"Gear_{shop.GearRow1[0]}"), shop.GearRow1[0], pack);       // the whole gear card on hover, as the solo bazaar shows it
+            Assert.Contains(ArcanaDuel.Art.NewLook.On ? $"was {RunGear.Price(pack.GearById(sale.Id))}" : $"Was {RunGear.Price(pack.GearById(sale.Id))}, now {sale.Price}", Words(page));
+        AssertTip(All<FrameworkElement>(page).First(x => Id(x) == $"Gear_{shop.GearRow1[0]}"), shop.GearRow1[0], pack);       // the whole gear card on hover, as the solo bazaar shows it
         // The gear is the place on show; the cards have their own.
         Assert.False(Has(page, "BazaarShelf_School"));
 
@@ -75,7 +83,7 @@ public sealed partial class CoopF2ScreenTests
         Assert.All(six.Shop.GearRow1, id => Assert.Contains(id, rows[5]));
         var page6 = RogueScreens.CoopNode(six, 0, lobby, pack6, new CoopNodeState());
         Sta.Layout(page6, 1280, 720);
-        var drawn = All<StickerBorder>(All<WrapPanel>(page6).Single(w => Id(w) == "BazaarGearRow1")).Select(Id).Where(i => i.StartsWith("Gear_", StringComparison.Ordinal)).Select(i => i["Gear_".Length..]).ToArray();
+        var drawn = ArcanaDuel.Art.NewLook.On ? Sta.Ids(page6, "Gear_").Take(six.Shop.GearRow1.Count).Select(i => i["Gear_".Length..]).ToArray() : All<FrameworkElement>(All<FrameworkElement>(page6).Single(w => Id(w) == "BazaarGearRow1")).Select(Id).Where(i => i.StartsWith("Gear_", StringComparison.Ordinal)).Select(i => i["Gear_".Length..]).ToArray();
         Assert.Equal(six.Shop.GearRow1, drawn);
         Assert.All(drawn, id => Assert.Contains("-l5", id));                                  // the level-5 band, on the screen
         // CONTROL: a level-20 node shows the level-20 band, not the level-5 one (the check can fail).
@@ -85,7 +93,7 @@ public sealed partial class CoopF2ScreenTests
         var (poor, _, _) = PooledBazaar(20, 0);
         var broke = RogueScreens.CoopNode(poor, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(broke, 1280, 720);
-        var any = All<ButtonBase>(broke).First(b => Id(b).StartsWith("BazaarBuyGear_", StringComparison.Ordinal));
+        var any = All<FrameworkElement>(broke).First(b => Id(b).StartsWith("BazaarBuyGear_", StringComparison.Ordinal));
         Assert.False(any.IsEnabled);
         Assert.Contains("gold", (string)any.ToolTip);
     });
@@ -123,7 +131,7 @@ public sealed partial class CoopF2ScreenTests
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, Ui("Potions"));
         Sta.Layout(page, 1280, 720);
         // Every bottle is full: the button says so and is off.
-        Assert.Equal(RunWords.FillButton(RunPotion.FillPrice(6)), Btn(page, "BazaarFill").Content);
+        Assert.Equal(ArcanaDuel.Art.NewLook.On ? $"Fill one: {RunPotion.FillPrice(6)} gold" : RunWords.FillButton(RunPotion.FillPrice(6)), Sta.Said(Btn(page, "BazaarFill")));
         Assert.False(Btn(page, "BazaarFill").IsEnabled);
         var empty = RogueScreens.CoopNode(view with { Me = view.Me with { FullBottles = 0 } }, 0, lobby, pack, Ui("Potions"));
         Sta.Layout(empty, 1280, 720);
@@ -137,10 +145,12 @@ public sealed partial class CoopF2ScreenTests
         // G5: the reroll price is Bazaar.RerollPrice(view.Rerolls); the page's own clicks are not counted (a CoopNodeState that has "seen" nothing still prices from the view).
         var (third, _, _) = PooledBazaar(6, 9000, rerolls: 2);
         var thirdPage = RogueScreens.CoopNode(third, 0, lobby, pack, new CoopNodeState());
+        var goods = RogueScreens.CoopNode(view, 0, lobby, pack, new CoopNodeState());
+        Sta.Layout(goods, 1280, 720);
         Sta.Layout(thirdPage, 1280, 720);
-        Assert.Contains($"({Bazaar.RerollPrice(2)} gold)", (string)Btn(thirdPage, "RerollShelves").Content);
+        Assert.Contains($"{Bazaar.RerollPrice(2)} gold", Sta.Said(Btn(thirdPage, "RerollShelves")));
         // CONTROL: the first visit says the first price.
-        Assert.Contains($"({Bazaar.RerollPrice(0)} gold)", (string)Btn(page, "RerollShelves").Content);
+        Assert.Contains($"{Bazaar.RerollPrice(0)} gold", Sta.Said(Btn(goods, "RerollShelves")));
         Assert.NotEqual(Bazaar.RerollPrice(0), Bazaar.RerollPrice(2));
     });
 
@@ -166,26 +176,27 @@ public sealed partial class CoopF2ScreenTests
         Assert.NotNull(found);
         var view = coop with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Bazaar, Shop = found, Rerolls = rerolls - 1 };
         var lists = new (string Tab, string Shelf, IReadOnlyList<BazaarOffer> Offers)[] { ("school", "School", found!.SchoolSpells), ("universal", "Universal", found.UniversalSpells), ("other", "Other", found.OtherSpells) };
-        var every = new List<ButtonBase>();
+        var every = new List<FrameworkElement>();
         foreach (var (tab, shelf, offers) in lists)
         {
             var page = RogueScreens.CoopNode(view, 0, lobby, pack, Ui(shelf));
             Sta.Layout(page, 1280, 720);
-            var buys = All<ButtonBase>(All<WrapPanel>(page).Single(w => Id(w) == $"BazaarShelf_{shelf}")).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)).ToArray();
+            var buys = All<FrameworkElement>(ArcanaDuel.Art.NewLook.On ? page : All<FrameworkElement>(page).Single(w => Id(w) == $"BazaarShelf_{shelf}")).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)).ToArray();
             Assert.Equal(offers.Count, buys.Length);
             every.AddRange(buys);
             for (int i = 0; i < offers.Count; i++)
             {
-                Assert.Equal($"{tab}:{i}", AutomationProperties.GetHelpText(buys[i]));      // the seam call: Lobby.BuySpell(tab, i)
-                Assert.Equal($"Buy {offers[i].Price}", buys[i].Content);                     // and the price on the button is that tile's own
+                if (!ArcanaDuel.Art.NewLook.On) Assert.Equal($"{tab}:{i}", AutomationProperties.GetHelpText(buys[i]));      // the seam call: Lobby.BuySpell(tab, i); in the new look the real bazaar below clicks it
+                Assert.Equal($"Buy_{offers[i].Spell.Id}", Id(buys[i]));
+                Assert.Equal($"Buy {offers[i].Price}", Sta.Said(buys[i]));                     // and the price on the button is that tile's own
             }
         }
         // CONTROL: a card on two tabs has two buttons whose seam calls differ (id alone could not tell them apart) and whose prices differ.
         var twice = found.SchoolSpells.Concat(found.UniversalSpells).Concat(found.OtherSpells).GroupBy(o => o.Spell.Id).First(g => g.Select(o => o.Price).Distinct().Count() > 1).Key;
         var twin = every.Where(b => Id(b) == $"Buy_{twice}").ToArray();
         Assert.True(twin.Length >= 2);
-        Assert.Equal(twin.Length, twin.Select(b => AutomationProperties.GetHelpText(b)).Distinct().Count());
-        Assert.True(twin.Select(b => (string)b.Content).Distinct().Count() >= 2);
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Equal(twin.Length, twin.Select(b => AutomationProperties.GetHelpText(b)).Distinct().Count());
+        Assert.True(twin.Select(b => Sta.Said(b)).Distinct().Count() >= 2);
     });
 
     // ---------------------------------------------------------------- G16 + G17 + G19: the dungeon prize and the chest
@@ -206,22 +217,29 @@ public sealed partial class CoopF2ScreenTests
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(page, 1280, 720);
         var leave = Btn(page, "TakePrize");
+        void Again() { Sta.Layout(page, 1280, 720); leave = Btn(page, "TakePrize"); }          // a page of the new look is drawn again by a click
         Assert.False(leave.IsEnabled);                                                    // nothing taken yet
         Assert.NotNull(leave.ToolTip);
         Click(Btn(page, $"TakeGear_{lists[0][0]}"));
+        Again();
         Assert.False(leave.IsEnabled);                                                    // one list of two: still shut
         Click(Btn(page, $"TakeGear_{lists[1][0]}"));
+        Again();
         Assert.False(leave.IsEnabled);                                                    // both lists taken, no pack: still shut (CONTROL: pieces alone do not open it)
         Click(Btn(page, $"Pack_{prize.Packs[0].Kind}"));
+        Again();
         Assert.True(leave.IsEnabled, $"{leave.ToolTip}");                                // CONTROL: everything taken opens it
-        Assert.Null(leave.ToolTip);
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Null(leave.ToolTip);
         // CONTROL: a pack taken but a list of gear still untaken is shut too (each of the two conditions can fail on its own).
         var packFirst = RogueScreens.CoopNode(view, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(packFirst, 1280, 720);
         Click(Btn(packFirst, $"Pack_{prize.Packs[0].Kind}"));
+        Sta.Layout(packFirst, 1280, 720);
         Click(Btn(packFirst, $"TakeGear_{lists[0][0]}"));
+        Sta.Layout(packFirst, 1280, 720);
         Assert.False(Btn(packFirst, "TakePrize").IsEnabled);
         Click(Btn(packFirst, $"TakeGear_{lists[1][0]}"));
+        Sta.Layout(packFirst, 1280, 720);
         Assert.True(Btn(packFirst, "TakePrize").IsEnabled);
         // The page built again from a newer view keeps it open (what was taken is remembered).
         var again = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
@@ -253,12 +271,12 @@ public sealed partial class CoopF2ScreenTests
         var page = RogueScreens.CoopNode(view, 0, lobby, pack, ui);
         Sta.Layout(page, 1280, 720);
         Assert.All(chest.GearPicks, id => Assert.True(Btn(page, $"TakeGear_{id}").IsEnabled));
-        var tick = All<CheckBox>(page).Single(c => Id(c) == "EquipGear");
-        Assert.True(tick.IsChecked);                                                     // the setting's default: on
+        Assert.True(Sta.On(Sta.Part(page, "EquipGear")));                                                     // the setting's default: on
         string took = chest.GearPicks[0];
         Click(Btn(page, $"TakeGear_{took}"));
+        Sta.Layout(page, 1280, 720);
         Assert.False(Btn(page, $"TakeGear_{took}").IsEnabled);                           // the taken one can not be clicked again
-        Assert.Equal("Taken", Btn(page, $"TakeGear_{took}").Content);
+        Assert.Equal("Taken", Sta.Said(Btn(page, $"TakeGear_{took}")));
         Assert.All(chest.GearPicks.Skip(1), id => Assert.False(Btn(page, $"TakeGear_{id}").IsEnabled));
         // CONTROL: before any take every button was on (above); a fresh page of the same chest is on again.
         var fresh = RogueScreens.CoopNode(view, 0, lobby, pack, new CoopNodeState());
@@ -268,11 +286,11 @@ public sealed partial class CoopF2ScreenTests
         var kept = new CoopNodeState();
         var first = RogueScreens.CoopNode(view, 0, lobby, pack, kept);
         Sta.Layout(first, 1280, 720);
-        All<CheckBox>(first).Single(c => Id(c) == "EquipGear").IsChecked = false;
+        Sta.Tick(first, "EquipGear", false);
         var second = RogueScreens.CoopNode(view, 0, lobby, pack, kept);
         Sta.Layout(second, 1280, 720);
-        Assert.False(All<CheckBox>(second).Single(c => Id(c) == "EquipGear").IsChecked);
-        Assert.True(All<CheckBox>(page).Single(c => Id(c) == "EquipGear").IsChecked);        // CONTROL: the page of the other state still has it on
+        Assert.False(Sta.On(Sta.Part(second, "EquipGear")));
+        Assert.True(Sta.On(Sta.Part(page, "EquipGear")));        // CONTROL: the page of the other state still has it on
     });
 
     // ---------------------------------------------------------------- G9: the campfire
@@ -297,6 +315,8 @@ public sealed partial class CoopF2ScreenTests
         var again = RogueScreens.CoopNode(view, 0, lobby, Pack, ui);
         Sta.Layout(again, 1280, 720);
         Assert.False(Btn(again, "CampStrengthen").IsEnabled);
+        Assert.Contains(Words(again), w => w.Contains("You chose: Rest", StringComparison.Ordinal));
+        Assert.DoesNotContain(Words(again), w => w.Contains("Choose one of the three", StringComparison.Ordinal));
         var fresh = RogueScreens.CoopNode(view, 0, lobby, Pack, new CoopNodeState());
         Sta.Layout(fresh, 1280, 720);
         Assert.True(Btn(fresh, "CampStrengthen").IsEnabled);
@@ -365,9 +385,9 @@ public sealed partial class CoopF2ScreenTests
         var page = RogueScreens.CoopNode(full, 0, lobby, pack, Ui("Cards"));
         Sta.Layout(page, 1280, 720);
         var sell = Btn(cards, $"BazaarSell_{a.Id}");
-        Assert.Equal($"Sell {Bazaar.SpellSellPrice(me, pack, a)}", sell.Content);          // the price is Play's, for this wizard
+        Assert.Equal($"Sell {Bazaar.SpellSellPrice(me, pack, a)}", Sta.Said(sell));          // the price is Play's, for this wizard
         Assert.True(Has(gear, $"BazaarSellGear_{piece}"));
-        Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(pack.GearById(piece)))}", Btn(gear, $"BazaarSellGear_{piece}").Content);
+        Assert.Equal($"Sell {Bazaar.GearSellPrice(RunGear.Price(pack.GearById(piece)))}", Sta.Said(Btn(gear, $"BazaarSellGear_{piece}")));
         Assert.NotEmpty(Bazaar.CombineOptions(me, pack));
         foreach (var option in Bazaar.CombineOptions(me, pack)) Assert.True(Has(page, $"Combine_{option.Upgrade.Id}"));
         foreach (var dest in new[] { "Collection", "MainDeck", "Treasure" }) Assert.True(Has(page, $"CombineDest_{dest}"));
@@ -375,7 +395,7 @@ public sealed partial class CoopF2ScreenTests
         // Item 9: each Combine line shows the upgrade card it gives on hover, exactly as the sell rows do (the card is only made when the mouse rests on the line).
         foreach (var option in Bazaar.CombineOptions(me, pack))
         {
-            var line = (FrameworkElement)Btn(page, $"Combine_{option.Upgrade.Id}").Parent;
+            var line = Sta.Part(page, $"CombineCard_{option.Upgrade.Id}") ?? (FrameworkElement)Btn(page, $"Combine_{option.Upgrade.Id}").Parent;
             var tip = Assert.IsType<ToolTip>(line.ToolTip);
             Assert.Null(tip.Content);
             var opening = (ToolTipEventArgs)typeof(ToolTipEventArgs).GetConstructor(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, new[] { typeof(bool) })!.Invoke(new object[] { true });
@@ -393,14 +413,13 @@ public sealed partial class CoopF2ScreenTests
         Sta.Layout(none, 1280, 720);
         Assert.Empty(Ids(none, "Combine_"));
         Assert.Empty(Ids(none, "CombineDest_"));
-        Assert.Contains("Combine cards (free)", Words(none));
-        Assert.Contains("3 copies of the same card (A) combine into its B or C version.", Words(none));
+        AssertCombineHead(Words(none));
         Assert.Contains("You have no 3 copies yet.", Words(none));
         // The campfire has the combine panel too (and no sell panel), empty or not.
         var campNone = RogueScreens.CoopNode(bare with { NodeKind = EventKind.Campfire, Node = Runs.NextNodes(bare.Me)[0], Shop = null, Me = bare.Me with { Collection = new Dictionary<string, int>() } }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(campNone, 1280, 720);
         Assert.Empty(Ids(campNone, "Combine_"));
-        Assert.Contains("Combine cards (free)", Words(campNone));
+        AssertCombineHead(Words(campNone));
         Assert.Contains("You have no 3 copies yet.", Words(campNone));
         var camp = RogueScreens.CoopNode(full with { NodeKind = EventKind.Campfire, Node = Runs.NextNodes(bare.Me)[0], Shop = null }, 0, lobby, pack, new CoopNodeState());
         Sta.Layout(camp, 1280, 720);
@@ -434,7 +453,7 @@ public sealed partial class CoopF2ScreenTests
                 var pack = host.MultiPack;
                 Run Run0() => host.Lobby!.RogueState!.RunOf(0);
                 Run There() => guest.Lobby!.RogueState!.RunOf(0);
-                string Line() { var page = Page<RogueBoardPage>(host); return All<TextBlock>(page).Single(b => Id(b) == "BazaarNote").Text; }
+                string Line() { var page = Page<RogueBoardPage>(host); return Sta.Said(Sta.Part(page, "BazaarNote")); }
 
                 // The stash: put in, all, back again.
                 int purse = Run0().Gold;
@@ -442,7 +461,7 @@ public sealed partial class CoopF2ScreenTests
                 Press(host, "StashPut_50");
                 Assert.True(Sta.Pump(() => Run0().Stashed == 50 && There().Stashed == 50, Wait));
                 Assert.True(Sta.Pump(() => Line() == "You put 50 gold in your stash.", Wait), Line());
-                Assert.Equal("Stashed this run: 50 gold", All<TextBlock>(Page<RogueBoardPage>(host)).Single(b => Id(b) == "StashLine").Text);
+                Assert.Equal("Stashed this run: 50 gold", Sta.Said(Sta.Part(Page<RogueBoardPage>(host), "StashLine")));
                 Press(host, "StashBack");
                 Assert.True(Sta.Pump(() => There().Stashed == 0 && There().Gold == purse, Wait));
                 Assert.True(Sta.Pump(() => !BtnIn(Page<RogueBoardPage>(host), "StashBack").IsEnabled, Wait), "nothing left to take back");
@@ -463,7 +482,8 @@ public sealed partial class CoopF2ScreenTests
                 int at = Enumerable.Range(0, stock.SchoolSpells.Count).First(i => DeckRules.Copies(Run0().Deck!, stock.SchoolSpells[i].Spell.Id, false) == 0);
                 var card = stock.SchoolSpells[at].Spell;
                 Press(host, "BazaarTab_Cards");
-                Click(All<ButtonBase>(Page<RogueBoardPage>(host)).Single(b => AutomationProperties.GetHelpText(b) == $"school:{at}"));
+                if (ArcanaDuel.Art.NewLook.On) Click(All<ButtonBase>(Page<RogueBoardPage>(host)).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)).ElementAt(at));
+                else Click(All<ButtonBase>(Page<RogueBoardPage>(host)).Single(b => AutomationProperties.GetHelpText(b) == $"school:{at}"));
                 Assert.True(Sta.Pump(() => DeckRules.Copies(There().Deck!, card.Id, false) == 1, Wait), "the card is in the main deck");
                 Assert.True(Sta.Pump(() => Line().Contains(card.Name), Wait), Line());
             }
@@ -537,7 +557,7 @@ public sealed partial class CoopF2ScreenTests
             }
             host.Lobby!.PutInStash(10);          // the page is told of it
             Assert.True(Sta.Pump(() => host.MultiView!.Me.GearWorn.Contains(hats[0].Id), Wait));
-            All<CheckBox>(Page<RogueBoardPage>(host)).Single(c => Id(c) == "EquipGear").IsChecked = equip;
+            Sta.Tick(Page<RogueBoardPage>(host), "EquipGear", equip);
             Sketch.Answer = _ => true;
             Press(host, "BazaarTab_Sell");
             Press(host, $"BazaarSellWorn_{hats[0].Id}");
@@ -574,7 +594,7 @@ public sealed partial class CoopF2ScreenTests
                 // G2: with the Equip tick off a gear Buy puts that piece in the bag and charges the offer's price, on the guest's computer too.
                 var offer = shop.GearOffers[0];
                 int gold = run0().Gold;
-                All<CheckBox>(Page<RogueBoardPage>(host)).Single(c => Id(c) == "EquipGear").IsChecked = false;
+                Sta.Tick(Page<RogueBoardPage>(host), "EquipGear", false);
                 Press(host, $"BazaarBuyGear_{offer.Id}");
                 Assert.True(Sta.Pump(() => run0().GearBag.Contains(offer.Id) && guest.Lobby!.RogueState!.RunOf(0).GearBag.Contains(offer.Id), Wait), "the gear is in the bag on both");
                 Assert.Equal(gold - offer.Price, run0().Gold);
@@ -588,9 +608,9 @@ public sealed partial class CoopF2ScreenTests
                 Press(host, "BazaarTab_Cards");
                 Press(host, $"BazaarTab_{tab}");
                 Page<RogueBoardPage>(host);
-                var shelf = All<WrapPanel>((DependencyObject)host.Content).Single(w => Id(w) == $"BazaarShelf_{tab}");
+                var shelf = ArcanaDuel.Art.NewLook.On ? Page<RogueBoardPage>(host) : All<FrameworkElement>((DependencyObject)host.Content).Single(w => Id(w) == $"BazaarShelf_{tab}");
                 var tile = All<ButtonBase>(shelf).Where(b => Id(b).StartsWith("Buy_", StringComparison.Ordinal)).ToArray()[list.Count - 1];
-                Assert.Equal($"{tab.ToLowerInvariant()}:{list.Count - 1}", AutomationProperties.GetHelpText(tile));
+                if (!ArcanaDuel.Art.NewLook.On) Assert.Equal($"{tab.ToLowerInvariant()}:{list.Count - 1}", AutomationProperties.GetHelpText(tile));
                 Click(tile);
                 Assert.True(Sta.Pump(() => run0().Collection.GetValueOrDefault(pick.Spell.Id) > had, Wait), "the clicked tile's spell was bought");
                 Assert.Equal(gold - pick.Price, run0().Gold);
@@ -705,7 +725,7 @@ public sealed partial class CoopF2ScreenTests
                 Assert.True(Sta.Pump(() => OnPage(host, "Chest") && OnPage(guest, "Chest"), Wait), "both windows are at the chest");
                 // The host leaves the tick on (the default): TakeGearEquipped puts the piece on. The guest turns it off: TakeGear keeps it in the bag.
                 string hostPiece = host.MultiView!.Chest!.GearPicks[0], guestPiece = guest.MultiView!.Chest!.GearPicks[0];
-                All<CheckBox>(Page<RogueBoardPage>(guest)).Single(c => Id(c) == "EquipGear").IsChecked = false;
+                Sta.Tick(Page<RogueBoardPage>(guest), "EquipGear", false);
                 Click(Btn(Page<RogueBoardPage>(host), $"TakeGear_{hostPiece}"));
                 Click(Btn(Page<RogueBoardPage>(guest), $"TakeGear_{guestPiece}"));
                 Assert.True(Sta.Pump(() => host.Lobby!.RogueState!.RunOf(0).GearWorn.Contains(hostPiece) && guest.Lobby!.RogueState!.RunOf(0).GearWorn.Contains(hostPiece), Wait), "worn on both computers");
@@ -739,7 +759,7 @@ public sealed partial class CoopF2ScreenTests
                 // Take one card out of the main deck (the editor works on the run's own deck; the ready-made deck of a new wizard is its start).
                 var deck = host.MultiView!.Me.Deck ?? DeckRules.Ready(host.MultiPack, host.MultiView.Me.School, DuelFormat.PvE, host.MultiView.Me.Level).First();
                 string card = DeckRules.Pile(deck, false).First(c => c?.SpellId is not null).SpellId!;
-                Sta.Descendants(editor).OfType<TextBox>().Last().Text = host.MultiPack.Spell(card).Name;
+                Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = host.MultiPack.Spell(card).Name;
                 Sta.Layout(editor, 1280, 720);
                 var live = editor.Browser.Live.Single(l => l.Spell.Id == card).Control;
                 live.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Right) { RoutedEvent = System.Windows.Input.Mouse.MouseDownEvent });

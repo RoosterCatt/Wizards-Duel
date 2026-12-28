@@ -13,7 +13,8 @@ namespace ArcanaDuel.App.Tests;
 /// step: up to 100 ms in 8 against 8. The picture must still be the one of a ring that is made anew.</summary>
 public class RedrawTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public RedrawTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Sta.AsStarted();
 
     private const double W = 1920, H = 700;
     private static readonly FieldInfo Drawn = typeof(UIElement).GetField("_drawingContent", BindingFlags.NonPublic | BindingFlags.Instance)!;

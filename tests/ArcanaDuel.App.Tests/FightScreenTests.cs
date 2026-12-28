@@ -20,7 +20,7 @@ public sealed class FightScreenTests
     private static void Click(UIElement element) =>
         Sta.Tap(element, MouseButton.Left);
 
-    private static string[] Texts(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(DependencyObject root) => Sta.Words(root).ToArray();
     private static WizardBadge Plate(DuelScreen screen, Seat seat) => Sta.Descendants(screen).OfType<WizardBadge>().Single(b => b.Seat == seat);
 
     private static void Play(DuelChoices choices, Action<DuelSession, DuelScreen> then) => Sta.Run(() =>
@@ -66,6 +66,7 @@ public sealed class FightScreenTests
     [Fact]
     public void An_item_card_is_one_plain_colour_whatever_its_school_and_says_so() => Sta.Run(() =>
     {
+        using var _ = Sta.OldLook();                 // the brush behind the card
         foreach (string id in new[] { "fire.spark", "star.too-much-coffee" })
         {
             var spell = Pack.Spell(id);

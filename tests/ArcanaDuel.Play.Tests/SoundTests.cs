@@ -110,7 +110,7 @@ public class SoundTests
         var view = Views.Duel();
         var step = new DuelStep.Cast(new Seat(0, 0), Views.Spell("fire"), false, CastOutcome.Resolved, Array.Empty<CastHit>(), 0) { Before = view, After = view };
         double landing = StepTiming.Duration(step, speed).TotalSeconds * StepTiming.Contact;
-        Assert.InRange(landing, fast ? 0.75 : 1.9, fast ? 0.82 : 2.05);        // 3.3 s casts since 0.8.2
+        Assert.InRange(landing, fast ? 0.75 : 1.7, fast ? 0.82 : 1.8);        // 2.9 s casts since 2026-12-25
         var clip = SoundBook.Get(new(Sfx.Cast, "storm", fast));
         int loudest = Enumerable.Range(0, clip.Left.Length / 2205).MaxBy(i => clip.Left.Skip(i * 2205).Take(2205).Sum(x => x * x));
         double waits = DuelSounds.CastWaits(step, speed);

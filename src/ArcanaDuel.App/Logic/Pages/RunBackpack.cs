@@ -9,6 +9,9 @@ namespace ArcanaDuel.App.Logic.Pages;
 /// <summary>What the backpack shows and what its boards do; the window that has it decides everything.</summary>
 internal sealed record Bag(Run Run, ContentPack Pack, int Tab, Action<int> Open, Action Close)
 {
+    /// <summary>Career mode: opens the map. Null = there is none.</summary>
+    public Action? Map { get; init; }
+
     // the gear
     public string Note { get; init; } = "";
     public Gear? Selected { get; init; }
@@ -39,6 +42,9 @@ internal sealed record Bag(Run Run, ContentPack Pack, int Tab, Action<int> Open,
     /// <summary>Null in a party: the host's game keeps the one save.</summary>
     public Action<bool>? ChooseKeepCopy { get; init; }
 
+    /// <summary>Career mode: the ways out of the game, on the page Esc opens (user, 2026-12-25).</summary>
+    public (Action ToMenu, Action Quit)? WaysOut { get; init; }
+
     // saving
     /// <summary>A run with others says this and has one way out.</summary>
     public string? Online { get; init; }
@@ -61,6 +67,7 @@ internal static class RunBackpack
     {
         p.Head("Backpack");
         p.Button("BackpackClose", "Close", 1690, 24, 190, 62, b.Close, 30);
+        if (b.Map is { } map) p.Button("BackpackMap", "Map", 1484, 24, 190, 62, map, 30);
         p.Tabs(Places.Select(t => ($"BackpackTab_{t}", t, Colours[Array.IndexOf(Places, t)])).ToArray(), b.Tab, b.Open);
         switch (b.Tab)
         {
@@ -232,7 +239,7 @@ internal static class RunBackpack
         }
         p.Sheet(1440, 214, 404, 796, Paper.White, line: 4);
         p.Title("Collection", 1470, 238, 40);
-        p.Text($"{Many(run.Collection.Values.Sum())} cards. You build the deck from them, at level {run.Level}.", 1470, 322, 24, bold: false, room: 350, lines: 3);
+        p.Text($"{Many(Runs.CardsOwned(run))} cards. You build the deck from them, at level {run.Level}.", 1470, 322, 24, bold: false, room: 350, lines: 3);
         p.Button("BackpackEditDeck", "Change the deck", 1470, 430, 344, 100, b.EditDeck, 32);
         p.Button("BackpackClearDeck", "Clear", 1470, 550, 344, 76, b.ClearDeck, 32, Paper.Purple, empty ? "There is nothing in the deck to clear." : null);
         p.Text("Clear empties the deck and turns the item cards off. The cards go back to your collection, your gear stays on.", 1470, 680, 23, bold: false, room: 350);
@@ -249,12 +256,22 @@ internal static class RunBackpack
             p.Text(words, 118, y + 88, 22, bold: false, room: 1090, lines: 2);
             return y + 36;
         }
-        b.SoundButtons(p, 1810 - 520, Sheet("Sound and music", "The Sandbox options (wizard numbers, Fast PvP, the timer) do not count in a run.", "#ffe0d0"), 250, 74);
+        b.SoundButtons(p, 1810 - 520, Sheet("Sound and music", b.WaysOut is null ? "The Sandbox options (wizard numbers, Fast PvP, the timer) do not count in a run." : "How loud the game and its music are.", "#ffe0d0"), 250, 74);
         PlaySpeed[] speeds = [PlaySpeed.Normal, PlaySpeed.Fast, PlaySpeed.Instant];
         p.Pick(speeds, s => s.ToString(), s => $"BackpackSpeed_{s}", s => s == b.Speed, b.ChooseSpeed, 1810 - 528, Sheet("Speed of a fight", "How fast the spells play.", "#fff0b8"), 166, 74, 10, 30);
-        OnOff("BackpackAddWon", b.AddWon, b.ChooseAddWon, Sheet("Add won cards to my deck", "A card you win or buy goes into your deck when it has room, and always into your collection. Off: only into your collection.", "#e4f4d8"));
+        if (b.WaysOut is null) OnOff("BackpackAddWon", b.AddWon, b.ChooseAddWon, Sheet("Add won cards to my deck", "A card you win or buy goes into your deck when it has room, and always into your collection. Off: only into your collection.", "#e4f4d8"));
         OnOff("BackpackEquipGear", b.Equip, b.ChooseEquip, Sheet("Put on new gear", "A piece you win or buy goes on when you can wear it and its place is empty, or it is of the same level or higher. Off: every piece goes to your bag.", "#e0ecff"));
-        if (b.ChooseKeepCopy is { } keep)
+        if (b.WaysOut is { } ways)
+        {
+            double y = 212 + i * 162;
+            p.Sheet(80, y, 1764, 262, "#e8dcf8", lift: 6);
+            p.Title("Leave the game", 116, y + 20, 36, room: 1000);
+            p.Text("Your career is saved as you go. It goes on where you leave it.", 118, y + 82, 22, bold: false, room: 1690);
+            p.Button("BackpackKeepPlaying", "Keep playing", 116, y + 136, 550, 92, b.Close, 36, Paper.Green);
+            p.Button("BackpackQuitMenu", "Quit to main menu", 687, y + 136, 550, 92, ways.ToMenu, 36, Paper.Blue);
+            p.Button("BackpackQuitGame", "Quit game", 1258, y + 136, 550, 92, ways.Quit, 36, Paper.Red);
+        }
+        else if (b.ChooseKeepCopy is { } keep)
             OnOff("BackpackKeepCopy", b.KeepCopy, keep, Sheet("Keep a copy of every save", $"The game writes a copy each time you pick a reward, in {(b.Online is null ? "run-copies beside your saved run" : "online-runs\\run-copies")}. It keeps the newest 20.", "#e8dcf8"));
         void OnOff(string id, bool on, Action<bool> choose, double y) =>
             p.Pick([true, false], v => v ? "On" : "Off", v => $"{id}_{(v ? "On" : "Off")}", v => v == on, choose, 1810 - 250, y, 120, 74, 10, 30);

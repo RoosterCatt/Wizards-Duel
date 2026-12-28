@@ -20,6 +20,78 @@ public sealed class Mixer
         public bool Pushed;                 // there were too many: it is on its way out
     }
 
+    /// <summary>A sound that goes round and round (or once) at a place in the world (<see cref="Keep"/>). It never jumps: it slides to where <see cref="To"/> wants it.</summary>
+    public sealed class Stay
+    {
+        private readonly object _lock;
+        private readonly Clip _clip;
+        private int _at;
+        private float _left, _right, _open = 1, _wantLeft, _wantRight, _wantOpen = 1, _softLeft, _softRight;
+        private readonly bool _once;
+        private bool _ends, _placed;
+
+        internal Stay(object gate, Clip clip, double from, bool once) => (_lock, _clip, _at, _once) = (gate, clip, (int)(Math.Clamp(from, 0, 0.999) * clip.Left.Length), once);
+
+        /// <summary>It has been heard to its end, or it was told to go.</summary>
+        public bool Done { get { lock (_lock) return _ends; } }
+
+        /// <param name="pan">-1 = left, 1 = right.</param>
+        /// <param name="open">1 = as it is, near 0 = dull, as from far away or from behind.</param>
+        public void To(double gain, double pan = 0, double open = 1)
+        {
+            double side = (Math.Clamp(pan, -1, 1) + 1) * Math.PI / 4;
+            lock (_lock)
+            {
+                if (_ends) return;
+                (_wantLeft, _wantRight, _wantOpen) = ((float)(gain * Math.Cos(side) * Math.Sqrt(2)), (float)(gain * Math.Sin(side) * Math.Sqrt(2)), (float)Math.Clamp(open, 0.02, 1));
+                if (_once && !_placed) (_left, _right, _open) = (_wantLeft, _wantRight, _wantOpen);      // what comes once begins with nothing of its own: it must not lose its beginning
+                _placed = true;
+            }
+        }
+
+        /// <summary>It fades out and is gone.</summary>
+        public void End() { lock (_lock) (_wantLeft, _wantRight, _ends) = (0, 0, true); }
+
+        internal bool Silent => _wantLeft + _wantRight <= 0 && _left + _right < 0.0005f;
+        internal bool Over => _ends && Silent;
+
+        internal void Add(float[] mix)
+        {
+            const float slide = 1f / (0.12f * Clip.Rate);
+            for (int i = 0; i < mix.Length; i += 2)
+            {
+                _left += (_wantLeft - _left) * slide;
+                _right += (_wantRight - _right) * slide;
+                _open += (_wantOpen - _open) * slide;
+                _softLeft += (_clip.Left[_at] - _softLeft) * _open;
+                _softRight += (_clip.Right[_at] - _softRight) * _open;
+                mix[i] += _softLeft * _left;
+                mix[i + 1] += _softRight * _right;
+                if (++_at < _clip.Left.Length) continue;
+                _at = 0;
+                if (!_once) continue;
+                (_ends, _left, _right, _wantLeft, _wantRight) = (true, 0, 0, 0, 0);
+                return;
+            }
+        }
+    }
+
+    private readonly List<Stay> _stays = new();
+
+    /// <summary>Begins a sound that goes round until <see cref="Stay.End"/>. It is silent until <see cref="Stay.To"/> is called.</summary>
+    /// <param name="from">Where in the clip it begins, 0 to 1: two of the same clip must not run side by side.</param>
+    /// <param name="once">It is heard once and then over, but moves like the others until then.</param>
+    public Stay Keep(Clip clip, double from = 0, bool once = false)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        if (clip.Left.Length == 0) throw new ArgumentException("There is nothing on it.", nameof(clip));
+        var stay = new Stay(_lock, clip, from, once);
+        lock (_lock) _stays.Add(stay);
+        return stay;
+    }
+
+    private bool StaysAreHeard => _volume > 0 && _stays.Any(s => !s.Silent);
+
     private readonly object _lock = new();
     private readonly List<Voice> _voices = new();
     private double _volume = 0.8;
@@ -83,11 +155,15 @@ public sealed class Mixer
     }
 
     private readonly Round _music = new(), _air = new();
+    private double _share = 1;
     private int _hush;
     private double _musicVolume;
 
     /// <summary>0 (off) to 1 (full). It goes there slowly, so the music never begins or ends with a jump.</summary>
     public double MusicVolume { get { lock (_lock) return _musicVolume; } set { lock (_lock) _musicVolume = Math.Clamp(value, 0, 1); } }
+
+    /// <summary>How much of its volume the music has now, 0 to 1: a little less leaves room for a world with sounds of its own. It goes there slowly.</summary>
+    public double MusicShare { get { lock (_lock) return _share; } set { lock (_lock) _share = Math.Clamp(value, 0, 1); } }
 
     /// <param name="loop">Left and right by turns. It starts with nothing and gets louder.</param>
     public void SetMusic(short[]? loop) { lock (_lock) _music.Set(loop); }
@@ -116,7 +192,7 @@ public sealed class Mixer
     private bool MusicIsOn => _music.IsOn(_musicVolume) || _air.IsOn(_musicVolume);
 
     /// <summary>True when the next piece is silence.</summary>
-    public bool Quiet { get { lock (_lock) return _voices.Count == 0 && !MusicIsOn; } }
+    public bool Quiet { get { lock (_lock) return _voices.Count == 0 && !StaysAreHeard && !MusicIsOn; } }
 
     /// <param name="pan">-1 = left, 1 = right.</param>
     /// <param name="after">Seconds to wait first.</param>
@@ -152,7 +228,7 @@ public sealed class Mixer
         else (v.Pushed, v.FadeBy) = (true, Math.Max(v.FadeBy, 1f / (Clip.Rate / 100)));
     }
 
-    /// <summary>Ends every sound. The music stays.</summary>
+    /// <summary>Ends every sound that is not going round. The music stays.</summary>
     public void Silence() { lock (_lock) _voices.Clear(); }
 
     /// <summary>The next piece, left and right by turns. False = nothing is playing, so it is silence.</summary>
@@ -163,10 +239,11 @@ public sealed class Mixer
         var mix = new float[frames * 2];
         lock (_lock)
         {
-            if (_voices.Count == 0 && !MusicIsOn) { Array.Clear(into); return false; }
+            _stays.RemoveAll(s => s.Over);
+            if (_voices.Count == 0 && !StaysAreHeard && !MusicIsOn) { Array.Clear(into); return false; }
             int heard = _voices.Count(v => !v.Pushed && v.Wait < frames);
             float goal = (float)(_volume * Math.Sqrt(Math.Min(1, AsLoudAsEver / (double)Math.Max(1, heard))));
-            float gain = _voices.Any(v => v.At > 0) ? _gain : goal;      // over one piece, or it clicks
+            float gain = _voices.Any(v => v.At > 0) || _stays.Count > 0 ? _gain : goal;      // over one piece, or it clicks
             _gain = goal;
             foreach (var v in _voices)
             {
@@ -180,6 +257,7 @@ public sealed class Mixer
                 }
             }
             _voices.RemoveAll(v => v.At >= v.Clip.Left.Length || v.Fade <= 0);
+            foreach (var s in _stays) s.Add(mix);
             for (int i = 0; i < mix.Length; i++) mix[i] *= gain == goal ? goal : gain + (goal - gain) * (i / 2 + 1) / frames;
             AddMusic(mix);
         }
@@ -192,7 +270,7 @@ public sealed class Mixer
         if (!MusicIsOn) return;
         for (int i = 0; i < mix.Length; i += 2)
         {
-            double goal = _hush > 0 ? _musicVolume * 0.15 : _musicVolume;
+            double goal = _musicVolume * (_hush > 0 ? 0.15 : _share);
             if (_hush > 0) _hush--;
             _music.Add(mix, i, goal);
             _air.Add(mix, i, _musicVolume);

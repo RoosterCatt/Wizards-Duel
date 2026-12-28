@@ -44,7 +44,7 @@ public sealed class WonCardsToDeckScreenTests : IDisposable
 
     private static void Click(FrameworkElement page, string id)
     {
-        var b = Sta.Descendants(page).OfType<ButtonBase>().Single(x => AutomationProperties.GetAutomationId(x) == id);
+        var b = Sta.Descendants(page).OfType<FrameworkElement>().Single(x => AutomationProperties.GetAutomationId(x) == id);
         Assert.True(b.IsEnabled, $"{id}: {b.ToolTip}");
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -114,7 +114,7 @@ public sealed class WonCardsToDeckScreenTests : IDisposable
         {
             var popup = new BackpackPopup(Runs.New(5, "fire", 1, Pack), PlaySpeed.Normal, BackpackPopup.Tab.Settings, Pack);
             Sta.Layout(popup, 1280, 720);
-            Assert.Contains("Add won cards to my deck", string.Join("|", Sta.Descendants(popup).OfType<TextBlock>().Select(t => t.Text)));
+            Assert.Contains("Add won cards to my deck", string.Join("|", Sta.Words(popup)));
             Assert.True(popup.AddWonToDeck);                                                                   // ON by default
             var chosen = new List<bool>();
             popup.AddWonChosen += chosen.Add;
@@ -164,13 +164,13 @@ public sealed class WonCardsToDeckScreenTests : IDisposable
             var window = Open(addWon: on);
             NewRun(window);
             var card = Fresh(window.CurrentRun!);
-            int before = DeckRules.Count(window.CurrentRun!.Deck!, false);
+            int before = DeckRules.Count(window.CurrentRun!.Deck!, false), held = window.CurrentRun!.Collection.GetValueOrDefault(card.Id, DeckRules.Copies(window.CurrentRun!.Deck!, card.Id, false) + DeckRules.Copies(window.CurrentRun!.Deck!, card.Id, true));
 
             Private<object?>(window, "ShowRewards", new[] { new RewardOffer(false, new[] { card }, null) }.ToList(), 0);      // the pick the window shows after a win
             Press(window, "RewardTake_0");
 
             var run = window.CurrentRun!;
-            Assert.Equal(1, run.Collection[card.Id]);                                                          // owned either way
+            Assert.Equal(held + 1, run.Collection[card.Id]);                                                          // owned either way
             Assert.Equal(on ? 1 : 0, DeckRules.Copies(run.Deck!, card.Id, false));                              // CONTROL: flipping the setting flips where it lands
             Assert.Equal(before + (on ? 1 : 0), DeckRules.Count(run.Deck!, false));
         });

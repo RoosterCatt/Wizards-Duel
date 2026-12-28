@@ -39,6 +39,30 @@ public sealed class RunHistoryTests
         Assert.Single(RunHistoryStats.Of(new[] { R("Fire", 1, 1, false), R("fire", 1, 1, false) }).Schools);      // a school's case makes no difference
     }
 
+    /// <summary>User 2026-12-25: one run through several floors writes a record a floor and counts as ONE run, cleared when its last floor was.</summary>
+    [Fact]
+    public void A_run_through_several_floors_is_one_run()
+    {
+        RunRecord Floor(int seed, string school, int arc, bool cleared) => R(school, arc, arc * 30, cleared) with { Seed = seed };
+        var whole = Enumerable.Range(1, 5).Select(a => Floor(7, "fire", a, true)).ToArray();
+        var s = RunHistoryStats.Of(whole);
+        Assert.Equal((1, 1, 5, 150), (s.Runs, s.Cleared, s.BestFloor, s.BestLevel));
+        Assert.Equal(("fire", 1, 1), s.Schools.Select(x => (x.School, x.Runs, x.Cleared)).Single());
+
+        // Fallen on the third floor: one run, not cleared. Another run played in between does not cut it in two.
+        s = RunHistoryStats.Of(new[] { Floor(7, "fire", 1, true), Floor(8, "ice", 1, true), Floor(7, "Fire", 2, true), Floor(7, "fire", 3, false) });
+        Assert.Equal((2, 1, 3), (s.Runs, s.Cleared, s.BestFloor));
+        Assert.Equal(new[] { ("fire", 1, 0), ("ice", 1, 1) }, s.Schools.Select(x => (x.School.ToLowerInvariant(), x.Runs, x.Cleared)));
+
+        // CONTROLS, all two runs: another seed; another school; the same floor again; a floor that was lost is not gone on from; records of before the seed was kept.
+        foreach (var two in new[]
+        {
+            new[] { Floor(7, "fire", 1, true), Floor(8, "fire", 2, true) }, new[] { Floor(7, "fire", 1, true), Floor(7, "ice", 2, true) }, new[] { Floor(7, "fire", 1, true), Floor(7, "fire", 1, true) },
+            new[] { Floor(7, "fire", 1, false), Floor(7, "fire", 2, true) }, new[] { R("fire", 1, 30, true), R("fire", 2, 60, true) },
+        })
+            Assert.Equal(2, RunHistoryStats.Of(two).Runs);
+    }
+
     [Fact]
     public void A_record_of_a_run_that_ends_keeps_where_it_got_to()
     {

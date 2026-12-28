@@ -44,6 +44,7 @@ internal static class PagePieces
             }
             p.Line(NameOf(s), left + w / 2, y + h - (h < 100 ? 8 : 12), h > 100 ? 21 : 18, w - 8, on ? "#ffffff" : Paper.Ink, align: .5);
             p.Spot(id(s), left, y, w, h, () => click(s), tip is not null ? tip(s!) : s is null ? "A school and one of its decks, ready-made or your own, picked at random when the duel starts." : $"{NameOf(s)} school");
+            p.ChosenPlaces.Add((id(s), on));
         }
     }
 

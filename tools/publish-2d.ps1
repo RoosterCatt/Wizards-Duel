@@ -21,6 +21,9 @@
 .PARAMETER SkipSmokeTest
   Do not start the published program to check it.
 
+.PARAMETER OpenGL
+  Publish the OpenGL version (ArcanaDuel.Gl2D, career mode in 3D) as the Windows game instead of the WPF one.
+
 .PARAMETER WhatIf
   Only print the version and the file name that would be made, then exit 0. Builds and writes nothing.
 
@@ -33,6 +36,7 @@ param(
     [string]$OutputDir,
     [switch]$Replace,
     [switch]$SkipSmokeTest,
+    [switch]$OpenGL,
     [switch]$WhatIf
 )
 
@@ -40,6 +44,8 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\ArcanaDuel.App\ArcanaDuel.App.csproj'
+$program = 'WizardsDuel.exe'
+if ($OpenGL) { $project = Join-Path $root 'src\ArcanaDuel.Gl2D\ArcanaDuel.Gl2D.csproj'; $program = 'WizardsDuelGL.exe' }
 if (-not $OutputDir) { $OutputDir = Join-Path $root 'dist\WizardsDuel' }
 $OutputDir = [System.IO.Path]::GetFullPath($OutputDir)
 
@@ -75,14 +81,14 @@ function Invoke-Publish {
         '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
         '-o', $out,
         '--artifacts-path', (Join-Path $work 'artifacts'),
-        '-p:DebugType=none', '-p:DebugSymbols=false', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
+        '-p:DebugType=none', '-p:DebugSymbols=false', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:PublishReadyToRun=true',
         '-v', 'minimal', '-nologo'
     )
     Write-Host ("dotnet " + ($flags -join ' '))
     & dotnet @flags | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)." }
     $files = @(Get-ChildItem -LiteralPath $out -Recurse -File)
-    if ($files.Count -ne 1 -or $files[0].Name -ne 'WizardsDuel.exe') { throw "Expected only WizardsDuel.exe in $out, found: $($files.Name -join ', ')" }
+    if ($files.Count -ne 1 -or $files[0].Name -ne $program) { throw "Expected only $program in $out, found: $($files.Name -join ', ')" }
     return $files[0].FullName
 }
 

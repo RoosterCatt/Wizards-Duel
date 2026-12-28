@@ -199,7 +199,9 @@ internal sealed class RogueLobbyScreen : LobbyPage
 
     /// <summary>[task 7.8] The host's pick of the floor; a guest only looks, and a closed floor does nothing.</summary>
     internal void PickFloor(int floor) { if (!_lobby.State.RulesLocked) _host?.SetStartFloor(floor); }
-    internal IReadOnlyList<(int Floor, StartScreen.PickButton Pick)> FloorButtons => _floors;
+    internal IReadOnlyList<(int Floor, FrameworkElement Pick)> FloorButtons => NewLook.On ? Arcs.All.Select(a => (a.Number, Shown($"RogueFloor_{a.Number}")!)).ToArray() : _floors.Select(f => (f.Floor, (FrameworkElement)f.Pick)).ToArray();
+    /// <summary>[new look] A board of the page as it is drawn now.</summary>
+    private FrameworkElement? Shown(string id) => PaperHost.Find(this, id);
     internal string FloorLine => _floorLine.Text;
     /// <summary>What this player buys for the next run.</summary>
     internal UpgradePanel Upgrades => _upgrades;
@@ -209,12 +211,13 @@ internal sealed class RogueLobbyScreen : LobbyPage
     internal string HintText => _hint.Text;
     internal string AboutText => _about.Text;
     internal string LimitText => _limit.Text;
-    internal ActionButton GoButton => _go;
+    internal ActionButton GoButton => NewLook.On ? (ActionButton)Shown(_host is null ? "RogueReady" : "StartRun")! : _go;
     /// <summary>[F3/G20] The Resume button (host with a store only), for a test; null for a guest or a screen with no store.</summary>
     internal ActionButton? ResumeButton => _resume;
     /// <summary>The names of the wizards who will play, in the order shown.</summary>
     internal IReadOnlyList<string> Players => _names;
-    internal IReadOnlyList<(RoguelikeMode Mode, StartScreen.PickButton Pick)> ModeButtons => _modes;
+    internal IReadOnlyList<(RoguelikeMode Mode, FrameworkElement Pick)> ModeButtons => NewLook.On
+        ? new[] { RoguelikeMode.Competitive, RoguelikeMode.Coop }.Select(m => (m, Shown($"Rogue_{m}")!)).ToArray() : _modes.Select(m => (m.Mode, (FrameworkElement)m.Pick)).ToArray();
 
     /// <summary>[new look] The page as it was drawn: laid out in <see cref="LobbyPages"/>, for both versions.</summary>
     /// <param name="said">What the last click came to, instead of the hint.</param>

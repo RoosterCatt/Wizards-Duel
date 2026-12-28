@@ -104,13 +104,13 @@ public sealed class LiveSoloLevelsGlTests : IDisposable
 
         // ONLINE (the lobby holds the built-in pack): the hint warns before anybody readies up.
         var screen = new LobbyScreen(online, decks: book);
-        Assert.Contains("too few cards", screen.DeckBoard.Caption);
+        Assert.Contains("too few cards", screen.DeckCaption);
 
         // CONTROL (offline): the same book and the same rules in a lobby over the SOLO pack keep the live levels -> no warning. Also proves the deck itself is fine; only the level source differs.
         using var offline = HostLobby.Alone(solo, "Hosty", rules, out string? whyAlone)!;
         Assert.True(offline is not null, whyAlone);
         Assert.Equal(10, offline.State.Level);
         var quiet = new LobbyScreen(offline, decks: book);
-        Assert.DoesNotContain("too few cards", quiet.DeckBoard.Caption);
+        Assert.Equal("Your deck", quiet.DeckCaption);
     }
 }

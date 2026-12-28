@@ -37,12 +37,12 @@ public sealed class LaneBBossDraftTests : IDisposable
             foreach (var d in Walk(c)) yield return d;
     }
 
-    private static List<string> Texts(Element page) => Walk(page).OfType<TextBlock>().Select(t => t.Text).ToList();
+    private static List<string> Texts(Element page) => Seen.Words(page).ToList();
 
     private static void Click(UiHost host, Element e, int w = 1280, int h = 720)
     {
         host.Layout(w, h);
-        var p = new Point(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        var p = Seen.Middle(e);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)p.X, (int)p.Y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)p.X, (int)p.Y, Button: MouseButton.Left));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: MouseButton.Left));
@@ -82,11 +82,25 @@ public sealed class LaneBBossDraftTests : IDisposable
 
         Assert.Equal(new[] { BossMode.Standard, BossMode.Challenge }, page.ModePicks.Select(m => m.Mode));
         Assert.Equal(Palette.SchoolOrder, page.SchoolTiles.Select(t => t.School));
+        if (Seen.New)
+        {
+            // Each boss with its name, its school and when its team casts: the first four in odd rounds, the others in even ones.
+            var said = Texts(page);
+            for (int i = 0; i < BossFights.Schools.Count; i++)
+            {
+                string s = BossFights.Schools[i], name = Pack.Characters.First(c => c.Id == $"boss.{s}").Build.Name;
+                Assert.Contains(said, t => t.Replace("\n", " ") == name);
+                Assert.Single(said, $"{Palette.SchoolName(s)} boss, {(i < DuelState.SplitSize ? "odd" : "even")} rounds");
+            }
+            Assert.Empty(Seen.NameProblems(page, BossFights.Schools.Select(s => $"{Palette.SchoolName(s)} boss")));
+            Assert.Equal(8, page.Ring.Seats.Count(s => s.Seat.Team == 1));               // and they stand in the ring
+            Seen.EverythingHasItsRoom(page, 1280, 720, "the boss page");
+        }
+        else
+        {
         Assert.Equal(BossFights.Schools, page.BossTiles.Select(b => b.School));          // the first team of four, then the second
         Assert.Equal(8, page.BossTiles.Count);
         Assert.Equal(8, page.BossTiles.SelectMany(b => Walk(b.Tile).OfType<WizardFigure>()).Count());      // one figure under each boss (the ring of the helpers has its own)
-        Assert.Equal(BossMode.Standard, page.Mode);
-        Assert.Equal(Palette.SchoolOrder[0], page.School);
         // Each boss is under its own name (the character of the card file), every line of it in the middle of the tile.
         foreach (var (school, tile) in page.BossTiles)
         {
@@ -98,11 +112,14 @@ public sealed class LaneBBossDraftTests : IDisposable
         }
         Assert.Contains("First team, casts in odd rounds", Texts(page));
         Assert.Contains("Second team, casts in even rounds", Texts(page));
+        }
         Assert.Contains(Texts(page), t => t.StartsWith("Standard: the bosses have ordinary numbers"));
         Assert.True(BossFights.IsReady(Pack, BossMode.Standard));
         Assert.True(page.FightButton.IsEnabled);
-        Assert.Single(page.ModePicks, m => m.Pick.On);
-        Assert.Single(page.SchoolTiles, t => t.Tile.On);
+        Assert.Equal(BossMode.Standard, page.Mode);
+        Assert.Equal(Palette.SchoolOrder[0], page.School);
+        Assert.Single(page.ModePicks, m => m.Pick.On());
+        Assert.Single(page.SchoolTiles, t => t.Tile.On());
         Shot("laneB-boss.png", host);
     }
 
@@ -133,8 +150,8 @@ public sealed class LaneBBossDraftTests : IDisposable
         var after = page.Choices();
         Assert.Equal(("ice", BossMode.Challenge), (after.School, after.Mode));
         Assert.NotEqual(before, after);                                                  // the control: a pick that set nothing would leave this equal
-        Assert.Equal(BossMode.Challenge, page.ModePicks.Single(m => m.Pick.On).Mode);
-        Assert.Equal("ice", page.SchoolTiles.Single(t => t.Tile.On).School);
+        Assert.Equal(BossMode.Challenge, page.ModePicks.Single(m => m.Pick.On()).Mode);
+        Assert.Equal("ice", page.SchoolTiles.Single(t => t.Tile.On()).School);
         Assert.Contains(Texts(page), t => t.StartsWith("Challenge: the bosses have much more health"));
 
         Click(host, page.FightButton);
@@ -157,7 +174,8 @@ public sealed class LaneBBossDraftTests : IDisposable
 
         Assert.Equal(book.Chosen("fire").Name, page.Choices().Deck!.Name);
         string name = book.Chosen("fire").Name;
-        Assert.Equal(name.Length > 18 ? name[..17] + "…" : name, page.DeckPick.Shown);         // a long name is cut short with dots
+        if (Seen.New) Assert.Equal(name, Seen.Said(page.DeckPick));
+        else Assert.Equal(name.Length > 18 ? name[..17] + "…" : name, ((DeckButton)page.DeckPick).Shown);         // a long name is cut short with dots
 
         Click(host, page.SchoolTiles.Single(t => t.School == "ice").Tile);
         Assert.Equal(book.Chosen("ice").Id, page.Choices().Deck!.Id);                    // the deck follows the school
@@ -262,7 +280,8 @@ public sealed class LaneBBossDraftTests : IDisposable
             byte[] a = Render(whole), b = Render(top);
             int tear = (int)(PackArt.PackHeight * 1.6 * PackArt.TearShare);
             int worst = 0, seen = 0, off = 0;
-            for (int y = 4; y < tear - 3; y++)
+            // [new look] The torn edge has a line of its own, and a pale one round it.
+            for (int y = 4; y < tear - (Seen.New ? 7 : 3); y++)
                 for (int x = 6; x < (int)(PackArt.PackWidth * 1.6) - 6; x++)
                 {
                     int i = (y * 300 + x) * 4;
@@ -277,7 +296,7 @@ public sealed class LaneBBossDraftTests : IDisposable
             Assert.True(off < seen / 100, $"{kind.Name}: {off} of {seen} pixels of the top differ from the pack's top");
             Assert.True(worst <= 14, $"{kind.Name}: the top differs from the pack's top by {worst}");
             // Nothing of the top is below the tear.
-            Assert.Equal(0, Lit(b, 300, 0, tear + 3, 300, 300));
+            Assert.Equal(0, Lit(b, 300, 0, tear + (Seen.New ? 10 : 3), 300, 300));
         }
 
         static byte[] Render(Element e)
@@ -422,6 +441,9 @@ public sealed class LaneBBossDraftTests : IDisposable
         Assert.Equal(3 * Draft.CardsInPack, one.Pool.Values.Sum());
     }
 
+    /// <summary>The cards of the packs on the page, by name.</summary>
+    private static string[] CardsOn(DraftPage page) => (Seen.New ? page.Editor is null ? Walk(page).OfType<CardControl>().Select(c => c.Title) : [] : page.Cards.Select(c => c.Spell.Name)).ToArray();
+
     [Fact]
     public void The_draft_page_shows_every_pack_with_all_its_cards_and_tears_them_open_once()
     {
@@ -431,15 +453,19 @@ public sealed class LaneBBossDraftTests : IDisposable
         Assert.NotNull(page.Rip);
         Assert.Equal(work.Kinds.Select(k => k.Name), page.PackArts.Select(p => p.Kind.Name));
         // The cards on the page are the cards of the packs, in order: the pool the player builds from.
-        Assert.Equal(work.Packs.SelectMany(p => p).Select(s => s.Id), page.Cards.Select(c => c.Spell.Id));
-        Assert.Equal(work.Pool.Values.Sum(), page.Cards.Count);
+        Assert.Equal(work.Packs.SelectMany(p => p).Select(s => s.Name), CardsOn(page));
+        Assert.Equal(work.Pool.Values.Sum(), CardsOn(page).Length);
 
         var host = Open(page);
         Assert.Contains("3 packs of 7 cards, all yours.", string.Join(" ", Texts(page)).Replace("\n", " ").Substring(string.Join(" ", Texts(page)).IndexOf("3 packs", StringComparison.Ordinal), 30));
         Assert.Contains("6:00 left", page.ClockWords);                                    // four of ten minutes gone
         Assert.Equal(Palette.SchoolOrder, page.SchoolPicks.Select(s => s.School));
         foreach (var (school, pick) in page.SchoolPicks)
-            Assert.Contains($"({work.Pool.Where(p => Pack.Spell(p.Key).SchoolId == school).Sum(p => p.Value)})", pick.Text);
+        {
+            int own = work.Pool.Where(p => Pack.Spell(p.Key).SchoolId == school).Sum(p => p.Value);
+            if (Seen.New) Assert.Contains($"{own}", Seen.Words(pick));
+            else Assert.Contains($"({own})", Seen.Said(pick));
+        }
         Assert.Equal("Create deck", page.DoneButton.Text);
         Assert.Null(page.EditButton);
 
@@ -450,7 +476,7 @@ public sealed class LaneBBossDraftTests : IDisposable
         // The rip ends by itself (the host runs it) and leaves the cards.
         host.Tick(2.5);
         Assert.Null(page.Rip);
-        Assert.Equal(work.Pool.Values.Sum(), page.Cards.Count);
+        Assert.Equal(work.Pool.Values.Sum(), CardsOn(page).Length);
         Draw(host);
         Shot("laneB-draft.png", host);
     }
@@ -469,7 +495,8 @@ public sealed class LaneBBossDraftTests : IDisposable
         var editor = Assert.IsType<DeckEditor>(page.Editor);
         Assert.Equal("ice", editor.Deck.School);
         Assert.Equal("9:00 left", editor.Clock);                                          // the editor shows the clock too
-        Assert.DoesNotContain(Walk(page), e => e is ScaledCard);                          // the packs are not on the page now: the editor is
+        Assert.DoesNotContain(Walk(page), e => e is ScaledCard);
+        Assert.Null(Seen.Part(page, "DraftCard0_0"));                                     // the packs are not on the page now: the editor is
 
         // A card of the pool put in the deck is kept in the work.
         var spell = Pack.Spell(work.Pool.Keys.First(id => Pack.Spell(id).GoesInDecks));
@@ -479,12 +506,12 @@ public sealed class LaneBBossDraftTests : IDisposable
         Click(host, editor.DoneButton);
         Assert.Null(page.Editor);
         Draw(host);                                                                       // a board takes the mouse once it has been drawn
-        Assert.NotEmpty(page.Cards);
+        Assert.Equal(work.Pool.Values.Sum(), CardsOn(page).Length);
         Assert.NotNull(page.EditButton);
         Assert.Equal("Done, enter with this deck", page.DoneButton.Text);
         Assert.StartsWith("Change your deck (Ice wizard, 1 cards)", page.EditButton!.Text);
-        Assert.Single(page.SchoolPicks, s => s.Pick.On);
-        Assert.Equal("ice", page.SchoolPicks.Single(s => s.Pick.On).School);
+        Assert.Single(page.SchoolPicks, s => s.Pick.On());
+        Assert.Equal("ice", page.SchoolPicks.Single(s => s.Pick.On()).School);
 
         // Another school keeps the cards in the deck and changes who the wizard is.
         Click(host, page.SchoolPicks.Single(s => s.School == "storm").Pick);

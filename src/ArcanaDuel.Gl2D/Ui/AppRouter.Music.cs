@@ -9,6 +9,7 @@ public sealed partial class AppRouter
 {
     private void FollowWithMusic(ScreenPage page, ScreenPage? before)
     {
+        if (page is not CareerScreen) GlSounds.Walk?.Stop();
         if (GlSounds.Jukebox is { } jukebox && SceneOf(page, before) is { } scene) jukebox.Go(scene);
         if (page is CareerScreen walk) walk.World.Moved += () => { if (ReferenceEquals(current, walk) && SceneOf(walk) is { } there) GlSounds.Jukebox?.Go(there); };
     }

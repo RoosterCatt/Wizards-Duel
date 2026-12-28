@@ -260,7 +260,7 @@ internal sealed class RunMapPage : ScreenPage
         if (!_run.ManaOff) lines.Children.Add(RunParts.Words(RunParts.Mana(_run, _pack), 18, Palette.Paper, 2));
         lines.Children.Add(RunParts.Words($"{_run.Gold} gold", 18, Palette.Paper, 2));
         stack.Children.Add(RunParts.Beside(lines, PotionButton = RunParts.Potion(_run, _pack, DrinkPotion)));
-        stack.Children.Add(RunParts.Words($"{_run.Collection.Values.Sum()} cards in your collection", 16, PageParts.Quiet, 14));
+        stack.Children.Add(RunParts.Words($"{Runs.CardsOwned(_run)} cards in your collection", 16, PageParts.Quiet, 14));
 
         BackpackButton = PageParts.Button("Backpack", OpenBackpack, primary: true);
         BackpackButton.HorizontalAlignment = HorizontalAlignment.Left;
@@ -301,9 +301,17 @@ internal sealed class RunMapPage : ScreenPage
     /// <summary>The furthest the map scrolls (the bottom of the map in view).</summary>
     internal double ScrollMost => _view.Most;
     /// <summary>The thumb of the bar on the screen, as last drawn (empty before the first frame, or when the map fits).</summary>
-    internal Rect BarThumb => _view.ThumbRect;
+    internal Rect BarThumb => _view.ThumbRect.IsEmpty ? _view.ThumbRect : Seen(_view.ThumbRect);
     /// <summary>The window onto the map, on the screen (the same coordinates as <see cref="NodeRect"/>).</summary>
-    internal Rect ViewRect => _view.Viewport;
+    internal Rect ViewRect => Seen(_view.Viewport);
+
+    /// <summary>A place in the view as it is on the screen: the page around it may be made smaller.</summary>
+    private Rect Seen(Rect r)
+    {
+        var (all, own) = (HoverTip.OnScreen(_view), _view.RenderBounds);
+        double k = own.Width > 0 ? all.Width / own.Width : 1;
+        return new Rect(all.X + (r.X - own.X) * k, all.Y + (r.Y - own.Y) * k, r.Width * k, r.Height * k);
+    }
     /// <summary>Where a place is on the screen: in view when it lies inside <see cref="ViewRect"/>.</summary>
     internal Rect NodeRect(int nodeId) => HoverTip.OnScreen(_nodes.First(n => n.Node.Id == nodeId).Element);
     /// <summary>True when the whole of the place is in the window onto the map.</summary>

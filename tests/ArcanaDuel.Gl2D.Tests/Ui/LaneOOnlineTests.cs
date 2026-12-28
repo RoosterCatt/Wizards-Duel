@@ -81,11 +81,12 @@ public sealed class LaneOOnlineTests : IDisposable
             foreach (var d in Walk(c)) yield return d;
     }
 
-    private static List<string> Texts(Element page) => Walk(page).OfType<TextBlock>().Select(t => t.Text).ToList();
+    private static List<string> Texts(Element page) => Seen.Words(page).ToList();
 
     private static void Click(UiHost host, Element e)
     {
-        var p = new Point(e.RenderBounds.X + e.RenderBounds.Width / 2, e.RenderBounds.Y + e.RenderBounds.Height / 2);
+        if (Seen.New) Frame(host);                 // a page that has just changed is drawn before anybody can click on it
+        var p = Seen.Middle(e);
         host.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)p.X, (int)p.Y));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseDown, (int)p.X, (int)p.Y, Button: MouseButton.Left));
         host.Dispatch(new WindowEvent(WindowEventKind.MouseUp, (int)p.X, (int)p.Y, Button: MouseButton.Left));
@@ -100,7 +101,21 @@ public sealed class LaneOOnlineTests : IDisposable
 
     private static ActionButton Board(Element page, string words) => Walk(page).OfType<ActionButton>().First(b => b.Text == words);
 
-    private static PickButton PickOf(Element page, string words) => Walk(page).OfType<PickButton>().First(b => b.Text == words);
+    private static Element PickOf(Element page, string words) => Walk(page).First(e => e is PickButton pick ? pick.Text == words : Seen.New && e is PaperButton board && board.Text == words);
+
+    /// <summary>The tile of a school (null = random) for one of the player's wizards on the page of a tournament.</summary>
+    private static Element WizardTile(TournamentScreen page, int wizard, string? school) =>
+        Seen.Or(page, $"Wizard{wizard + 1}{(school is null ? "Random" : Palette.SchoolName(school))}", () => page.WizardTiles[wizard].First(t => t.School == school).Tile);
+
+    /// <summary>Somebody is named: alone, or in the new look with what they are behind the name.</summary>
+    private static void Names(IReadOnlyList<string> words, string who, string what = "") =>
+        Assert.Contains(words, w => w == who || Seen.New && w.StartsWith(who + ",", StringComparison.Ordinal) && w.EndsWith(what, StringComparison.Ordinal));
+
+    private static void NoEndBoard(TournamentScreen page)
+    {
+        if (Seen.New) Assert.Null(Seen.Part(page, "EndTournament"));
+        else Assert.Equal(Visibility.Collapsed, page.EndButton.Visibility);
+    }
 
     private static string? Picture(string name)
     {
@@ -509,12 +524,12 @@ public sealed class LaneOOnlineTests : IDisposable
         await Until(() => host.State.People.First(p => !p.IsHost).School == "myth", "Ben is myth");
         guestPage.Refresh();
         Frame(guestUi);
-        Assert.True(guestPage.SchoolTiles.First(t => t.School == "myth").Tile.On);
-        Assert.False(guestPage.SchoolTiles.First(t => t.School == "ice").Tile.On);
+        Assert.True(guestPage.SchoolTiles.First(t => t.School == "myth").Tile.On());
+        Assert.False(guestPage.SchoolTiles.First(t => t.School == "ice").Tile.On());
 
         // He sits down at another free place (his side is on the left of his screen).
         var free = guestPage.Places.First(p => p.Who is null && p.Place == new Seat(1, 1));
-        Click(guestUi, free);
+        Click(guestUi, free.Part);
         await Until(() => guest.Me.Place == new Seat(1, 1), "Ben moved");
         await Until(() => host.State.People.First(p => !p.IsHost).Place == new Seat(1, 1), "the host sees Ben move");
 
@@ -543,10 +558,14 @@ public sealed class LaneOOnlineTests : IDisposable
         var ui = Mount(page);
         var one = page.SizePicks.First(s => s.Size == 1).Pick;
         var two = page.SizePicks.First(s => s.Size == 2).Pick;
-        Assert.False(one.IsHitTestVisible);
-        Assert.Equal(0.45, one.Opacity);
-        Assert.True(two.IsHitTestVisible);
-        Assert.True(two.On);
+        if (Seen.New) Assert.Equal((false, true), (one.Works(), two.Works()));
+        else
+        {
+            Assert.False(one.IsHitTestVisible);
+            Assert.Equal(0.45, one.Opacity);
+            Assert.True(two.IsHitTestVisible);
+        }
+        Assert.True(two.On());
         Click(ui, one);
         Assert.Equal(2, host.State.SideSize);                     // nothing changed
     }
@@ -629,12 +648,23 @@ public sealed class LaneOOnlineTests : IDisposable
         Frame(guestUi);
         guestPage.ShowChat(true);
         Frame(guestUi);
-        Assert.Same(guestPage.ChatPanel, ((Panel)guestPage.ChatPanel.Parent!).Children.Last());
+        if (Seen.New) Assert.Contains("Lobby chat", Seen.Words(Seen.Parts(guestPage).OfType<PaperLayer>().Last(l => l.Visibility == Visibility.Visible)));
+        else Assert.Same(guestPage.ChatPanel, ((Panel)guestPage.ChatPanel.Parent!).Children.Last());
 
         // The host's head shows the addresses to join with (and has no Copy board: the toolkit has no clipboard).
-        Assert.Contains("Others join with this address:", hostPage.AddressWords);
-        Assert.Contains(hostPage.AddressWords, w => w.StartsWith("25.12.34.56", StringComparison.Ordinal) && w.EndsWith("Hamachi", StringComparison.Ordinal) && w.Contains(":" + host.Port, StringComparison.Ordinal));
-        Assert.Contains(hostPage.AddressWords, w => w.StartsWith("In your own home network: 192.168.1.5", StringComparison.Ordinal));
+        var address = Seen.New ? Texts(hostPage) : hostPage.AddressWords;
+        if (Seen.New)
+        {
+            Assert.Contains(address, w => w.StartsWith("Others join with", StringComparison.Ordinal));
+            Assert.Contains($"25.12.34.56:{host.Port}", address);
+            Assert.DoesNotContain(Texts(guestPage), w => w.StartsWith("Others join with", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Contains("Others join with this address:", address);
+            Assert.Contains(address, w => w.StartsWith("25.12.34.56", StringComparison.Ordinal) && w.EndsWith("Hamachi", StringComparison.Ordinal) && w.Contains(":" + host.Port, StringComparison.Ordinal));
+        }
+        Assert.Contains(address, w => w.StartsWith("In your own home network: 192.168.1.5", StringComparison.Ordinal));
         Assert.DoesNotContain(Walk(hostPage).OfType<ActionButton>(), b => b.Text == "Copy");
         Assert.Empty(guestPage.AddressWords);                      // a guest has none
 
@@ -645,18 +675,20 @@ public sealed class LaneOOnlineTests : IDisposable
         guestPage.AddNews("four", ("Save replay", () => "Saved"));
         Assert.Equal(new[] { "two", "three", "four" }, guestPage.News);
         Frame(guestUi);
-        var save = guestPage.NewsActions.Single();
-        var hit = guestUi.HitAt(new Point(save.RenderBounds.X + save.RenderBounds.Width / 2, save.RenderBounds.Y + save.RenderBounds.Height / 2));
+        ActionButton[] Actions() => Seen.New ? Walk(guestPage).OfType<ActionButton>().Where(b => b.Text is "Save replay" or "Saved").ToArray() : guestPage.NewsActions.ToArray();
+        var save = Actions().Single();
+        var hit = guestUi.HitAt(Seen.Middle(save));
         Assert.True(ReferenceEquals(hit, save), $"hit {hit?.GetType().Name} at {save.RenderBounds}; chain " + string.Join(" < ", ChainOf(save)));
         Click(guestUi, save);
+        save = Actions().Single();
         Assert.Equal("Saved", save.Text);
         Assert.False(save.IsEnabled);
 
         // [0.8.4.4] A long line wraps beside its board: neither ends outside the window.
         foreach (int i in new[] { 1, 2, 3 }) guestPage.AddNews($"{i} A computer wizard with a very long name indeed won the duel you watched.", ("Save replay", () => "Saved"));
         Frame(guestUi);
-        Assert.Equal(3, guestPage.NewsActions.Count());
-        Assert.All(guestPage.NewsActions, b => Assert.True(b.RenderBounds.X > 0 && b.RenderBounds.Right <= 1280 && b.RenderBounds.Width > 60, $"{b.RenderBounds}"));
+        Assert.Equal(3, Actions().Length);
+        Assert.All(Actions().Select(HoverTip.OnScreen), b => Assert.True(b.X > 0 && b.Right <= 1280 && b.Width > 60, $"{b}"));
     }
 
     /// <summary>The addresses a host page shows in the tests: never this computer's own.</summary>
@@ -719,16 +751,16 @@ public sealed class LaneOOnlineTests : IDisposable
         Assert.Contains("Lives", words);
         Assert.Contains("Wizards", words);
         Assert.Contains("Your wizard", words);
-        Assert.Contains("Hosty", words);
+        Names(words, "Hosty");
         Assert.Contains("Computer", words);
         Assert.Contains("Tournament", Texts(page));
         Assert.Null(page.ChatButton);                              // nobody to talk to
         Assert.Empty(page.AddressWords);
         Assert.Equal("Start the tournament", page.GoButton.Text);
         Assert.True(page.GoButton.IsEnabled);
-        Assert.Equal(Visibility.Collapsed, page.EndButton.Visibility);
+        NoEndBoard(page);
         Assert.Equal(new string?[] { "ice", null, null }, page.Schools);
-        Assert.True(page.WizardTiles[0].First(t => t.School == "ice").Tile.On);
+        Assert.True(WizardTile(page, 0, "ice").On());
     }
 
     [Fact]
@@ -744,7 +776,8 @@ public sealed class LaneOOnlineTests : IDisposable
         page.Refresh();
         Frame(ui);
         Assert.Contains("Your three wizards", page.PageWords);
-        Assert.Equal(3, page.WizardTiles.Count);
+        if (Seen.New) Assert.All(new[] { 0, 1, 2 }, i => Assert.True(WizardTile(page, i, null).On()));
+        else Assert.Equal(3, page.WizardTiles.Count);
 
         Click(ui, PickOf(page, "Random"));
         Assert.True(host.State.Tournament!.RandomWizards);
@@ -758,9 +791,10 @@ public sealed class LaneOOnlineTests : IDisposable
         Frame(ui);
         Assert.Contains("Your draft", page.PageWords);
         Assert.Contains("Packs each", page.PageWords);
-        Assert.Equal(6, page.PackCount!.Value);
+        if (Seen.New) Assert.Contains("6", Seen.Words(Seen.The(page, "PacksNow")));
+        else Assert.Equal(6, page.PackCount!.Value);
 
-        Click(ui, page.PackCount.Higher);
+        Click(ui, Seen.Or(page, "PacksHigher", () => page.PackCount!.Higher));
         Assert.Equal(7, host.State.Tournament!.Draft!.Packs);
         page.Refresh();
         Frame(ui);
@@ -777,7 +811,7 @@ public sealed class LaneOOnlineTests : IDisposable
         host.SetTournament(new TournamentRules(1));
         var page = new TournamentScreen(host, None, Fixed);
         var ui = Mount(page);
-        Click(ui, page.WizardTiles[0].First(t => t.School == "storm").Tile);
+        Click(ui, WizardTile(page, 0, "storm"));
         Assert.Equal("storm", page.Schools[0]);
         Assert.Equal("storm", host.MyWizards[0].School);
     }
@@ -906,7 +940,7 @@ public sealed class LaneOOnlineTests : IDisposable
 
         page.Refresh();
         Frame(ui);
-        Assert.Contains("How they stand", page.PageWords);
+        Assert.Contains(Seen.New ? "How they stood" : "How they stand", page.PageWords);
         Assert.Contains("Round 1", page.PageWords);
         Assert.Contains(page.PageWords, w => w is "beat" or "lost to");
         Assert.Contains(page.PageWords, w => w == "You win the tournament!" || w.EndsWith(" wins the tournament!", StringComparison.Ordinal));
@@ -943,7 +977,7 @@ public sealed class LaneOOnlineTests : IDisposable
         Assert.Contains("Round 1", words);
         Assert.Contains("Round 2", words);
         Assert.Contains("beat", words);
-        Assert.Contains("fights", words);
+        Assert.Contains(Seen.New ? "vs" : "fights", words);
         Assert.Contains("Hosty", words);
         Assert.Contains("Ben", words);
         Assert.True(words.Count(w => w.EndsWith("lost", StringComparison.Ordinal) || w.Contains(" won, ", StringComparison.Ordinal)) >= 4);
@@ -966,7 +1000,7 @@ public sealed class LaneOOnlineTests : IDisposable
         Assert.Contains("Hosty's tournament", Texts(page));
         Assert.Equal("I am ready", page.GoButton.Text);
         Assert.Equal("Say when you are ready.", page.HintText);
-        Assert.Equal(Visibility.Collapsed, page.EndButton.Visibility);
+        NoEndBoard(page);
         Click(ui, page.GoButton);
         await Until(() => host.State.People.First(p => !p.IsHost).Ready, "the host hears that Ben is ready");
         guest.State.People.ToString();
@@ -978,7 +1012,8 @@ public sealed class LaneOOnlineTests : IDisposable
         // The host's page: Ben is in the list of players, ready.
         var hostPage = new TournamentScreen(host, None, Fixed);
         Mount(hostPage);
-        Assert.Contains("ready", hostPage.PageWords);
+        if (Seen.New) Names(hostPage.PageWords, "Ben", "ready");
+        else Assert.Contains("ready", hostPage.PageWords);
         Assert.Equal("Everybody is ready.", hostPage.HintText);
         Assert.NotNull(hostPage.ChatButton);
         Assert.Contains("Others join with this address:", hostPage.AddressWords.Concat(new[] { "Others join with this address:" }));

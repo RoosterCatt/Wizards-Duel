@@ -970,6 +970,7 @@ internal sealed class RunEventPage : Grid
             dests.Children.Add(b);
         }
         panel.Children.Add(dests);
+        var list = new StackPanel();
         foreach (var option in options)
         {
             var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
@@ -981,10 +982,26 @@ internal sealed class RunEventPage : Grid
             line.Children.Add(btn);
             line.Children.Add(PageParts.Text(option.Upgrade.FullName, 16, Palette.Paper).With(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; t.TextWrapping = TextWrapping.NoWrap; }));
             CardBrowser.ShowCardOnHover(line, option.Upgrade, _run.Level);          // the card you will get, whole, while the mouse rests on the line
-            panel.Children.Add(line);
+            list.Children.Add(line);
         }
-        if (withNote) panel.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0).With(t => AutomationProperties.SetAutomationId(t, "CombineNote")));
-        return panel;
+        if (!withNote)
+        {
+            panel.Children.Add(list);
+            return panel;
+        }
+        // The board of a campfire is wide and low: what can be made stands beside the words, and a longer list scrolls.
+        var made = new StackPanel { Margin = new Thickness(16, 0, 0, 0) };
+        made.Children.Add(new ScrollViewer { Content = list, MaxHeight = 84, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+        made.Children.Add(RunParts.Words(_note, 15, Palette.Gold, 0).With(t => AutomationProperties.SetAutomationId(t, "CombineNote")));
+        var wide = new Grid();
+        wide.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        wide.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(made, 1);
+        wide.Children.Add(panel);
+        wide.Children.Add(made);
+        var whole = new StackPanel();
+        whole.Children.Add(wide);
+        return whole;
     }
 
     internal void Leave() => Finished?.Invoke(Done(RunEvents.Finished(_run, _node)));

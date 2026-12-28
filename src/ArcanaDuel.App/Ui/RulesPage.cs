@@ -33,17 +33,17 @@ internal sealed class RulesPage : Grid
     private readonly List<(bool On, StartScreen.PickButton Pick)> _gear = new(), _computerGear = new();
 
     /// <summary>The On or Off board of "Gear" and of "Gear for computer wizards" (task 6.4).</summary>
-    internal StartScreen.PickButton GearPick(bool on) => _gear.Single(f => f.On == on).Pick;
-    internal StartScreen.PickButton ComputerGearPick(bool on) => _computerGear.Single(f => f.On == on).Pick;
+    internal FrameworkElement GearPick(bool on) => _paper?.Find("Gear" + (on ? "On" : "Off")) ?? _gear.Single(f => f.On == on).Pick;
+    internal FrameworkElement ComputerGearPick(bool on) => _paper?.Find("ComputerGear" + (on ? "On" : "Off")) ?? _computerGear.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the mana of the Roguelike (user 2026-12-22).</summary>
-    internal StartScreen.PickButton ManaPick(bool on) => _mana.Single(f => f.On == on).Pick;
+    internal FrameworkElement ManaPick(bool on) => _paper?.Find("RunMana" + (on ? "On" : "Off")) ?? _mana.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the boss cheats (task 5.5).</summary>
-    internal StartScreen.PickButton CheatsPick(bool on) => _cheats.Single(f => f.On == on).Pick;
+    internal FrameworkElement CheatsPick(bool on) => _paper?.Find("BossCheats" + (on ? "On" : "Off")) ?? _cheats.Single(f => f.On == on).Pick;
 
     /// <summary>The On or Off board of the pet places (0.8.4.1, item 8a).</summary>
-    internal StartScreen.PickButton PetPick(bool on) => _pets.Single(f => f.On == on).Pick;
+    internal FrameworkElement PetPick(bool on) => _paper?.Find("PetPlaces" + (on ? "On" : "Off")) ?? _pets.Single(f => f.On == on).Pick;
     private readonly BackpackTab _rulesTab = null!, _statsTab = null!;
     private readonly StickerBorder _bag = null!;
     private readonly FrameworkElement _rulesBody = null!, _statsBody = null!;
@@ -304,8 +304,8 @@ internal sealed class RulesPage : Grid
             "Gear", _gear, "People wear their gearsets.", "Nobody wears gear.", (r, on) => r with { Gear = on });
         AddSwitch(cells[5], "Gear for computer wizards", "Computer wizards wear gear too: a drawn set for the level of the duel, never of a higher level than the best piece you have found. The bosses keep what they have.",
             "ComputerGear", _computerGear, "Computer wizards wear gear too.", "Computer wizards wear no gear.", (r, on) => r with { ComputerGear = on });
-        AddSwitch(cells[6], "Mana in the Roguelike", "You start with full mana in the Roguelike and every spell takes some of it. With this off spells cost no mana there. A run keeps what it started with.",
-            "RunMana", _mana, "Spells cost mana in the Roguelike.", "Spells cost no mana in the Roguelike.", (r, on) => r with { RunMana = on });
+        AddSwitch(cells[6], "Mana in the Roguelike", "You start with full mana in the Roguelike and every spell takes some of it. With this off spells cost no mana there, but that run earns no badge. A run keeps what it started with.",
+            "RunMana", _mana, "Spells cost mana in the Roguelike.", "Spells cost no mana in the Roguelike, and no badge for that run.", (r, on) => r with { RunMana = on });
         return body;
     }
 

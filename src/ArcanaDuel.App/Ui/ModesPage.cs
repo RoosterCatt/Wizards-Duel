@@ -258,12 +258,12 @@ internal sealed class ModesPage : LobbyPage
     private bool Available(GameMode mode) => InLobby ? mode.InLobby : mode.Solo;
 
     /// <summary>The list as buttons, for a test: the mode, its button, and whether it is shown as playable.</summary>
-    internal IReadOnlyList<(GameMode Mode, StartScreen.PickButton Pick)> ModeButtons => _picks;
+    internal IReadOnlyList<(GameMode Mode, FrameworkElement Pick)> ModeButtons => _picks.Select(m => (m.Mode, _paper?.Find($"Mode_{m.Mode.Id}") ?? (FrameworkElement)m.Pick)).ToArray();
 
     internal bool IsAvailable(string id) => Available(GameModes.Find(id)!);
 
     internal ActionButton GoButton => _paper is null ? _go : (ActionButton)_paper.Find("ModesGo")!;
-    internal ActionButton RestartButton => _paper is null ? _restart : (ActionButton)_paper.Find("ModesRestartRun")!;
+    internal ActionButton? RestartButton => _paper is null ? _restart : (ActionButton?)_paper.Find("ModesRestartRun");
 
     /// <summary>The words in the corner (the mode's name), its preview drawing id and the lines about it.</summary>
     internal string CornerTitle => _cornerTitle.Text;

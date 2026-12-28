@@ -25,7 +25,7 @@ public sealed class VersionScreenTests : IDisposable
     private static void Click(UIElement element, MouseButton button = MouseButton.Left) =>
         Sta.Tap(element, button);
 
-    private static string[] Texts(DependencyObject root) => Sta.Descendants(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(DependencyObject root) => Sta.Words(root).ToArray();
 
     private static FrameworkElement Version(DependencyObject root, string letter) =>
         Sta.Descendants(root).OfType<FrameworkElement>().Single(e => AutomationProperties.GetAutomationId(e) == $"Version{letter}");
@@ -60,7 +60,7 @@ public sealed class VersionScreenTests : IDisposable
             Sta.Layout(editor, w, h);
             then(editor, name =>
             {
-                Sta.Descendants(editor).OfType<TextBox>().Last().Text = name;
+                Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = name;
                 Sta.Layout(editor, w, h);
                 var live = editor.Browser.Live.Single(l => l.Spell.Name == name);
                 return new CardBrowserPlace(live.Spell, live.Control);

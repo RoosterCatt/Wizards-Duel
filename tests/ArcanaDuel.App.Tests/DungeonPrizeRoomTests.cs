@@ -34,7 +34,7 @@ public sealed class DungeonPrizeRoomTests
         for (int fight = 0; fight < 3; fight++)
         {
             Sta.Layout(page, 1280, 720);
-            Sta.Descendants(page).OfType<ButtonBase>().Single(b => Id(b) == "EventFight").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Sta.Descendants(page).OfType<FrameworkElement>().Single(b => Id(b) == "EventFight").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             page.FightEnded(new StepResult(run, RunOver: false, OffersReward: true));
         }
         return page;
@@ -43,8 +43,10 @@ public sealed class DungeonPrizeRoomTests
     /// <summary>Every Take button lies whole inside <paramref name="box"/>, and there are six.</summary>
     private static string? Cut(FrameworkElement page, string prefix, Rect box)
     {
-        var buttons = Sta.Descendants(page).OfType<ButtonBase>().Where(b => Id(b).StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+        var buttons = Sta.Descendants(page).OfType<FrameworkElement>().Where(b => Id(b).StartsWith(prefix, StringComparison.Ordinal)).ToArray();
         Assert.Equal(6, buttons.Length);
+        for (int i = 0; i < buttons.Length; i++)
+            for (int j = i + 1; j < buttons.Length; j++) Assert.False(On(buttons[i], page) is var a && a.IntersectsWith(On(buttons[j], page)), $"{Id(buttons[i])} covers {Id(buttons[j])}");
         double low = buttons.Max(b => On(b, page).Bottom), right = buttons.Max(b => On(b, page).Right);
         return low <= box.Bottom && right <= box.Right ? null : $"{low:0} of {box.Bottom:0}, {right:0} of {box.Right:0}";
     }
@@ -64,9 +66,13 @@ public sealed class DungeonPrizeRoomTests
                 void Check(string state)
                 {
                     Sta.Layout(page, 1280, 720);
-                    var board = Sta.Descendants(page).OfType<StickerBorder>().First(b => b.Width == 1480);
-                    var box = On(board, page);
-                    box.Height -= 22 * box.Height / 780;             // its padding
+                    Rect box;
+                    if (ArcanaDuel.Art.NewLook.On) box = On(page, page);          // the page is the board
+                    else
+                    {
+                        box = On(Sta.Descendants(page).OfType<StickerBorder>().First(b => b.Width == 1480), page);
+                        box.Height -= 22 * box.Height / 780;             // its padding
+                    }
                     if (Cut(page, "DungeonGear_", box) is { } cut) wrong.Add($"{school} {seed} {state}: {cut}");
                 }
                 Check("new");
@@ -97,12 +103,12 @@ public sealed class DungeonPrizeRoomTests
                 var view = RogueShots.CoopView() with { Me = me, Phase = RoguePhase.AtNode, NodeKind = EventKind.Dungeon, DungeonPrize = RunEvents.DungeonRewards(me, Node(level), Pack) };
                 var page = RogueScreens.CoopNode(view, 0, lobby, Pack, new CoopNodeState());
                 Sta.Layout(page, 1280, 720);
-                var scroll = Sta.Descendants(page).OfType<System.Windows.Controls.ScrollViewer>().Single(s => Sta.Descendants(s).OfType<ButtonBase>().Any(b => Id(b).StartsWith("TakeGear_", StringComparison.Ordinal)));
+                FrameworkElement scroll = ArcanaDuel.Art.NewLook.On ? page : Sta.Descendants(page).OfType<System.Windows.Controls.ScrollViewer>().Single(s => Sta.Descendants(s).OfType<ButtonBase>().Any(b => Id(b).StartsWith("TakeGear_", StringComparison.Ordinal)));
                 if (Cut(page, "TakeGear_", On(scroll, page)) is { } cut) wrong.Add($"{school} {seed}: {cut}");
                 if (seed == 1 && school == "fire") Look(page, $"dungeon-coop-l{level}");
                 // "Take the prize" stands where Move on comes later: nobody is told to press a button that is not there.
-                Assert.Contains(Sta.Descendants(page).OfType<ButtonBase>(), b => Id(b) == "TakePrize");
-                Assert.DoesNotContain(Sta.Descendants(page).OfType<System.Windows.Controls.TextBlock>(), t => t.Text.Contains("press Move on", StringComparison.Ordinal));
+                Assert.Contains(Sta.Descendants(page).OfType<FrameworkElement>(), b => Id(b) == "TakePrize");
+                Assert.DoesNotContain(Sta.Words(page), t => t.Contains("press Move on", StringComparison.Ordinal));
             }
         Assert.True(wrong.Count == 0, $"{wrong.Count}: {string.Join("\n", wrong)}");
     });

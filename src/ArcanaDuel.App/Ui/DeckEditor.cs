@@ -173,7 +173,7 @@ internal sealed class DeckEditor : Grid
             if (e.Key != Key.Escape) return;
             e.Handled = true;
             if (_versions.IsOpen) { _versions.Close(); return; }
-            if (!PageParts.GoToMenu(this)) Closed?.Invoke();
+            if (PageParts.Leaves(this) || !PageParts.GoToMenu(this)) Closed?.Invoke();
         };
     }
 

@@ -95,11 +95,11 @@ public sealed class TournamentScreen : LobbyPage
     internal double ScrollOffset => _scroll.VerticalOffset;
 
     /// <summary>The Start / Ready / Next round board, and the End board.</summary>
-    internal ActionButton GoButton => _go;
-    internal ActionButton EndButton => _end;
+    internal ActionButton GoButton => Boards.GetValueOrDefault("TournamentGo") ?? _go;
+    internal ActionButton EndButton => Boards.GetValueOrDefault("EndTournament") ?? _end;
 
     /// <summary>Everything the page shows now, as words (for tests).</summary>
-    internal IReadOnlyList<string> PageWords => Words(_body).ToArray();
+    internal IReadOnlyList<string> PageWords => NewLook.On ? SaidNow : Words(_body).ToArray();
 
     private static IEnumerable<string> Words(Element e)
     {
@@ -112,7 +112,7 @@ public sealed class TournamentScreen : LobbyPage
     }
 
     /// <summary>Every element the page shows now (for tests).</summary>
-    internal IEnumerable<Element> Shown => Walk(_body);
+    internal IEnumerable<Element> Shown => Walk(NewLook.On ? LaidNow : _body);
 
     private static IEnumerable<Element> Walk(Element e)
     {
@@ -278,6 +278,9 @@ public sealed class TournamentScreen : LobbyPage
             PutBack = at => { if (at >= DraftPicks.Count) return; DraftPicks.RemoveAt(at); Picked(); },
         };
         Lay(p => { if (state.Standing is { } standing) TournamentPages.Standings(p, View(), standing); else TournamentPages.Before(p, View(), rules); });
+        (ShuffleBoard, OpenPacks, DraftReadyBoard) = (Boards.GetValueOrDefault("ShuffleTeams"), Boards.GetValueOrDefault("OpenPacks"), Boards.GetValueOrDefault("DraftReady"));
+        TeamBoards.Clear();
+        for (int i = 0; Boards.TryGetValue($"Team{i + 1}Pick", out var board); i++) TeamBoards.Add((i, board));
     }
 
     private readonly Dictionary<string, double> _scrolled = new();

@@ -121,6 +121,8 @@ internal sealed partial class MainWindow
         DisposeSession();
         var page = _careerPage = new CareerScreen(_career!, _settings.Speed, _settings.EquipNewGear);
         page.LeaveWanted += ShowCareers;
+        page.MainMenuWanted += GoToMenu;
+        page.QuitWanted += Close;
         page.DeckWanted += ShowCareerDeck;
         page.ShopWanted += ShowCareerShop;
         page.SpeedChosen += speed => Remember(_settings with { Speed = speed });
@@ -133,13 +135,10 @@ internal sealed partial class MainWindow
     {
         var game = _career!;
         game.Busy = true;
-        _run = game.Mine.Wizard;
-        ShowRunDeckFrom(() =>
-        {
-            game.Change(game.Mine with { Wizard = _run! });
-            _run = null;
-            ShowCareerWorld();
-        }, game.Pack, deck => CareerSpells.Pool(game.Mine, game.Pack, deck));
+        var book = new CareerDeck(game);
+        book.Closed += () => ShowCareerWorld();
+        book.PageWanted += door => ShowCareerWorld().Open(door);
+        Content = new CareerDeckPage(book);
     }
 
     private void ShowCareerShop(BazaarPlace place)
@@ -154,6 +153,7 @@ internal sealed partial class MainWindow
         }
         page.Finished += _ => Back();
         page.Closed += Back;
+        PageParts.EscapeLeaves(page);
         Content = page;
     }
 

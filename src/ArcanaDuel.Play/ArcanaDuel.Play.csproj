@@ -13,6 +13,11 @@
 
   </ItemGroup>
 
+  <!-- The drawn places of the 3D test (docs/career-3d.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Careers\Layouts\*.json" LogicalName="layout.%(Filename).json" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\ArcanaDuel.Core\ArcanaDuel.Core.csproj" />
     <ProjectReference Include="..\ArcanaDuel.Content\ArcanaDuel.Content.csproj" />

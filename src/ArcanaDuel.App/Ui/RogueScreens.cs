@@ -872,7 +872,7 @@ internal static class RogueScreens
                 if (kind == EventKind.Campfire)
                 {
                     // [F3/G9] Solo's fire: Rest or Strengthen, one of them (Lobby.Campfire(false) / Campfire(true)); the party no longer rests by itself. Play tells what each would give.
-                    lead = "You rest at the fire. Choose one of the three.";
+                    lead = RunWords.FireLead(ui.CampChoice);
                     var rested = RunEvents.Rest(view.Me, view.Node!).Run;
                     ActionButton restButton = RunParts.Big("Rest", "CampRest", () => { ui.CampChoice = "rest"; lobby.Campfire(false); foreach (var mark in marks) mark(); }).With(b => b.Margin = new Thickness(0));
                     ActionButton trainButton = RunParts.Big("Strengthen", "CampStrengthen", () => { ui.CampChoice = "strengthen"; lobby.Campfire(true); foreach (var mark in marks) mark(); }, primary: false).With(b => b.Margin = new Thickness(0));

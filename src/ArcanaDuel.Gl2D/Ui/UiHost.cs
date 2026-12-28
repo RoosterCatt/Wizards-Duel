@@ -47,6 +47,9 @@ public sealed class UiHost
         set { root = value; layoutDirty = true; }
     }
 
+    /// <summary>The page turns a view with the mouse, which is not to be seen meanwhile (<see cref="IGameWindow.PointerHidden"/>). The router shows it again with every new page.</summary>
+    public bool PointerHidden { get; set; }
+
     public Element? FocusedElement => focused;
 
     /// <summary>Whether Shift is held: from its key, and from every move of the mouse (a Shift let go over another window is noticed then).</summary>

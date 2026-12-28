@@ -276,6 +276,7 @@ public class SignRingTests
     [Fact]
     public void A_stunned_wizard_has_gold_stars_going_round_and_others_do_not()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var signs = new WizardSigns();
         signs.Set(new ArenaLook(Array.Empty<ArenaSign>(), true, false, false, false), true);
         signs.Tick(120);
@@ -304,6 +305,7 @@ public class SignRingTests
     [Fact]
     public void A_used_sign_bursts_in_gold_spokes_and_is_gone_afterwards()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var signs = SignsOf(Effect(CombatantEffectKind.Shield, "ice"));
         signs.Set(ArenaLook.Nothing, atOnce: false);
         signs.Tick(100);
@@ -354,6 +356,7 @@ public class SignRingTests
     [Fact]
     public void The_ring_is_stone_then_a_gold_hoop_then_a_blackboard_with_a_gold_star_in_the_middle()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var img = Ring();
         // The paving, round the whole ring (some of the sample places are on a joint, so most are asked).
         int stones = 0;
@@ -376,6 +379,7 @@ public class SignRingTests
     [Fact]
     public void The_star_is_coloured_in_with_slanted_strokes_that_stay_inside_it()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var img = Ring();
         double rx = CircleLayout.RadiusX * RingW, ry = CircleLayout.RadiusY * RingH;
         int cx = RingW / 2, cy = RingH / 2;
@@ -453,6 +457,7 @@ public class SignRingTests
     [Fact]
     public void A_disc_is_stone_tinted_toward_its_school()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         string fire = Palette.SchoolColour("fire"), ice = Palette.SchoolColour("ice");
         var a = Disc(fire);
         var want = GlTheme.Blend(fire, "#f3e6c8", 0.42).Color;
@@ -467,6 +472,7 @@ public class SignRingTests
     [Fact]
     public void An_acting_disc_has_a_gold_rim_a_quiet_one_does_not()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         string fire = Palette.SchoolColour("fire");
         var acting = Disc(fire, acting: true);
         var quiet = Disc(fire);
@@ -479,6 +485,7 @@ public class SignRingTests
     [Fact]
     public void A_disc_that_may_be_targeted_has_a_dashed_gold_ring_and_a_picked_one_a_whole_glowing_one()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         string fire = Palette.SchoolColour("fire");
         double dashes(byte[] img) => Enumerable.Range(0, 360).Count(i => GoldOnRim(img, i, 0.985, 1.014, 30)) / 360.0;
         double whole(byte[] img) => Enumerable.Range(0, 360).Count(i => GoldOnRim(img, i, 0.93, 1.0)) / 360.0;
@@ -570,6 +577,7 @@ public class SignRingTests
     [Fact]
     public void The_sheet_shows_every_sign_the_ring_and_the_wizards_with_their_signs()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var img = SignSheet.Render(SignSheet.Build(), SignSheet.Width, SignSheet.Height);
         int W = SignSheet.Width, H = SignSheet.Height;
         // Every cell of the grid has a medal in it (more than its tile's flat colour).

@@ -92,9 +92,8 @@ public class DraftCreateDeckGuestTests : IDisposable
 
     private static IEnumerable<string> Words(Element root)
     {
-        if (root is TextBlock t) yield return t.Text;
-        foreach (var c in root.VisualChildren)
-            foreach (var w in Words(c)) yield return w;
+        if (Seen.New) return Seen.Words(root);
+        return Seen.Parts(root).OfType<TextBlock>().Select(t => t.Text);
     }
 
     private static IEnumerable<(string, int)> Cards(Deck d) => d.Cards.Select(c => (c.SpellId, c.Copies));

@@ -73,6 +73,17 @@ public sealed partial class RogueMultiplayerGlTests
         var rooms = Runs.NextNodes(voted.Me);
         var page = RogueScreens.CoopWait(voted, 0, "Your vote is in", "Waiting.");
         Mount(page);
+        if (Seen.New)
+        {
+            Assert.Equal(new[] { $"VoteRoom_{rooms[0].Id}", $"VoteRoom_{rooms[1].Id}" }.Order(StringComparer.Ordinal), Seen.Ids(page, "VoteRoom_").Order(StringComparer.Ordinal));
+            Rect At(string id) => HoverTip.OnScreen(Seen.The(page, id));
+            Assert.All(new[] { (0, 0), (1, 1), (2, 1) }, v => Assert.True(At($"Vote_{v.Item1}").Left >= At($"VoteRoom_{rooms[v.Item2].Id}").Left && At($"Vote_{v.Item1}").Right <= At($"VoteRoom_{rooms[v.Item2].Id}").Right, $"{v} under its room"));
+            Assert.Equal(new[] { true, false, false }, new[] { 0, 1, 2 }.Select(i => Seen.StandsOut(page, $"Vote_{i}")));
+            var none = RogueScreens.CoopWait(RogueShots.CoopVoteView(), 0, "The run begins", "Waiting.");
+            Mount(none);
+            Assert.Empty(Seen.Ids(none, "Vote"));
+            return;
+        }
         Assert.Contains("The votes", Words(page));
         Assert.Equal(new[] { rooms[0].Id, rooms[1].Id }.OrderBy(i => i), All<VoteRoom>(page).Select(r => r.NodeId).OrderBy(i => i));
         Assert.Equal(new[] { 1, 2 }, All<VoteMarker>(All<VoteRoom>(page).Single(r => r.NodeId == rooms[1].Id)).Select(m => m.Voter.Id).OrderBy(i => i));
@@ -105,13 +116,13 @@ public sealed partial class RogueMultiplayerGlTests
         Assert.Equal(0, seen.Votes[0].Voter.Id);
         Assert.False(seen.Votes[0].Mine);                                                              // on the guest's screen the host's marker is not the outlined one
         Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Your vote is in" }, host, guest));
-        Assert.True(Pump(() => All<VoteMarker>(host.Current).Count(m => m.Mine && m.Voter.Id == 0) == 1, host, guest), "the host's own page lists its vote, outlined");
+        Assert.True(Pump(() => (Seen.New ? Seen.Part(host.Current, "Vote_0") is not null && Seen.StandsOut(host.Current, "Vote_0") : All<VoteMarker>(host.Current).Count(m => m.Mine && m.Voter.Id == 0) == 1), host, guest), "the host's own page lists its vote, outlined");
 
         // the host goes Back and changes its vote: the guest sees the marker move, not a second one
         var wait = (RogueBoardPage)host.Current;
-        ClickElement(host, wait.Buttons["VoteBack"]);
+        ClickElement(host, wait.Buttons[Key("VoteBack")]);
         Assert.IsType<RunMapPage>(host.Current).Nodes.First(n => n.Node.Id == open[1]).Element.Tap();
-        Assert.True(Pump(() => guest.Current is RunMapPage { Votes.Count: 1 } g && g.Votes[0].Voter.Id == 0 && HoverTip.OnScreen(g.Votes[0]).Left >= g.NodeRect(open[1]).Left - 1, host, guest), "the guest's marker moved to the second room");
+        Assert.True(Pump(() => guest.Current is RunMapPage { Votes.Count: 1 } g && g.Votes[0].Voter.Id == 0 && Math.Abs(Seen.Middle(g.Votes[0]).X - (g.NodeRect(open[1]).Left + g.NodeRect(open[1]).Right) / 2) < 1, host, guest), "the guest's marker moved to the second room");
         var moved = Assert.IsType<RunMapPage>(guest.Current);
         AssertUnder(moved, open[1], moved.Votes[0]);
     }

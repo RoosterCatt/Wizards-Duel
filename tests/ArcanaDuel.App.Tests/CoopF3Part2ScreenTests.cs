@@ -369,14 +369,15 @@ public sealed partial class CoopF2ScreenTests
             var page = Page<RewardPickPage>(host);
             Assert.True(page.IsPack);
             Assert.Null(page.ChosenKind);                                                      // nothing is chosen for the player
-            Assert.Contains(All<ButtonBase>(page), b => Id(b).StartsWith("RewardPack_", StringComparison.Ordinal));
+            Assert.Contains(All<FrameworkElement>(page), b => Id(b).StartsWith("RewardPack_", StringComparison.Ordinal));
             var kind = host.MultiView!.Rewards[0].PackChoices![^1];
+            static int Copies(Deck deck, string id) => DeckRules.Copies(deck, id, false) + DeckRules.Copies(deck, id, true);          // a won copy is one more than the deck holds
             var run = host.Lobby!.RogueState!.RunOf(0);
-            int owned = run.Collection.Values.Sum(), side = run.Deck!.SideCards.Count;
+            int side = run.Deck!.SideCards.Count;
             page.ChoosePackKind(kind.Kind);
             page.ChooseDestination(CardDestination.Treasure);
             Press(host, "RewardTakeAll");
-            Assert.True(Sta.Pump(() => host.Lobby.RogueState!.RunOf(0).Collection.Values.Sum() == owned + kind.Cards.Count, Wait), "the chosen kind's cards are owned (TakePack)");
+            Assert.True(Sta.Pump(() => kind.Cards.GroupBy(c => c.Id).All(g => host.Lobby.RogueState!.RunOf(0).Collection.GetValueOrDefault(g.Key) == Math.Max(run.Collection.GetValueOrDefault(g.Key), Copies(run.Deck!, g.Key)) + g.Count()), Wait), "the chosen kind's cards are owned (TakePack)");
             Assert.True(host.Lobby.RogueState!.RunOf(0).Deck!.SideCards.Count > side, "and Treasure put them in the treasure pile");
             Assert.IsType<RogueBoardPage>(host.Content);                                     // back at the story, which tells what it gave
         }

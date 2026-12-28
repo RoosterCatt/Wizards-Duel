@@ -53,6 +53,18 @@ public sealed class DungeonPrizeRoomGlTests
                 void Check(string state)
                 {
                     Show(host, seed == 1 && school == "fire" && state != "pack" ? $"dungeon-solo{(state == "new" ? "" : "-taken")}-l{level}" : null);
+                    if (Seen.New)
+                    {
+                        Assert.Equal(6, page.ButtonIds.Count(i => i.StartsWith("DungeonGear_", StringComparison.Ordinal)));
+                        Seen.EverythingHasItsRoom(page, W, H, $"{school} {seed} {state}");
+                        double Of(IEnumerable<Element> parts, Func<Rect, double> side, bool low) => low ? parts.Select(p => side(HoverTip.OnScreen(p))).DefaultIfEmpty(0).Max() : parts.Select(p => side(HoverTip.OnScreen(p))).DefaultIfEmpty(H).Min();       // no cards before a pack is chosen
+                        double kinds = Of(Seen.Ids(page, "DungeonPack_").Select(i => Seen.The(page, i)), r => r.Bottom, true), left = Of(Seen.Ids(page, "DungeonPack_").Select(i => Seen.The(page, i)), r => r.Left, false),
+                            first = Of(All(page).OfType<CardControl>().Where(c => HoverTip.OnScreen(c).Left >= left), r => r.Top, false),
+                            last = Of(All(page).OfType<CardControl>(), r => r.Bottom, true), gear = Of(page.GearTiles.Values, r => r.Top, false);
+                        Assert.Equal(6, page.GearTiles.Count);
+                        if (state != "new" && kinds > first + 1 || last > gear + 1) wrong.Add($"{school} {seed} {state}: packs to {kinds:0}, cards {first:0} to {last:0}, gear from {gear:0}");
+                        return;
+                    }
                     var board = HoverTip.OnScreen(All(page).OfType<StickerBorder>().First(b => b.Width == 1480));
                     double inside = board.Bottom - 22 * board.Height / 780;
                     var take = page.ButtonIds.Where(i => i.StartsWith("DungeonGear_", StringComparison.Ordinal)).Select(i => HoverTip.OnScreen(page.Button(i)!)).ToArray();
@@ -95,10 +107,11 @@ public sealed class DungeonPrizeRoomGlTests
                 Show(new UiHost(Fonts) { Root = page }, seed == 1 && school == "fire" ? $"dungeon-coop-l{level}" : null);
                 // "Take the prize" stands where Move on comes later: nobody is told to press a button that is not there.
                 Assert.Contains("TakePrize", page.Buttons.Keys);
-                Assert.DoesNotContain(All(page).OfType<TextBlock>(), t => t.Text.Contains("press Move on", StringComparison.Ordinal));
-                var take = page.Buttons.Where(b => b.Key.StartsWith("Gear_", StringComparison.Ordinal)).Select(b => HoverTip.OnScreen(b.Value)).ToArray();
+                Assert.DoesNotContain(Seen.Words(page), t => t.Contains("press Move on", StringComparison.Ordinal));
+                if (Seen.New) Seen.EverythingHasItsRoom(page, W, H, $"{school} {seed}");
+                var take = page.Buttons.Where(b => b.Key.StartsWith(Seen.New ? "TakeGear_" : "Gear_", StringComparison.Ordinal)).Select(b => HoverTip.OnScreen(b.Value)).ToArray();
                 Assert.Equal(6, take.Length);
-                double end = HoverTip.OnScreen(All(page).OfType<ScrollViewer>().Last()).Bottom;
+                double end = Seen.New ? H : HoverTip.OnScreen(All(page).OfType<ScrollViewer>().Last()).Bottom;
                 if (take.Max(b => b.Bottom) > end) wrong.Add($"{school} {seed}: {take.Max(b => b.Bottom):0} of {end:0}");
             }
         Assert.True(wrong.Count == 0, $"{wrong.Count}: {string.Join("\n", wrong)}");

@@ -212,7 +212,8 @@ public sealed class LobbyScreen : LobbyPage
     }
 
     /// <summary>The Done board of the computer editor (host only).</summary>
-    internal ActionButton? DoneButton { get; private set; }
+    internal ActionButton? DoneButton { get => NewLook.On ? Boards.GetValueOrDefault("ComputerDone") : _done; private set => _done = value; }
+    private ActionButton? _done;
 
     /// <summary>Opens the editor for the computer wizard of this place, or closes it (null). Host only.</summary>
     internal void EditComputer(Seat? place)
@@ -296,26 +297,35 @@ public sealed class LobbyScreen : LobbyPage
     internal IReadOnlyList<string> BossSideIds => _bossSideIds;
 
     /// <summary>Whether the ordinary-rules groups (Match, Wizards a side, Level, Computer wizards) are shown; they hide while a boss fight is on.</summary>
-    internal bool OrdinaryRulesShown => _sizeGroup is { Visibility: Visibility.Visible };
+    internal bool OrdinaryRulesShown => NewLook.On ? SizePicks.Count > 0 : _sizeGroup is { Visibility: Visibility.Visible };
 
     /// <summary>The Start (host) or Ready (guest) board.</summary>
-    internal ActionButton Go => _go;
-    internal IReadOnlyList<(string? School, SchoolTile Tile)> SchoolTiles => _schools;
-    internal IReadOnlyList<(DuelFormat Format, PickButton Pick)> FormatPicks => _formats;
-    internal IReadOnlyList<(int Size, PickButton Pick)> SizePicks => _sizes;
-    internal IReadOnlyList<(Difficulty Difficulty, PickButton Pick)> PlayPicks => _levels;
+    internal ActionButton Go => Boards.GetValueOrDefault(_host is null ? "Ready" : "StartDuel") ?? _go;
+    internal IReadOnlyList<(string? School, Element Tile)> SchoolTiles => NewLook.On
+        ? PagePieces.Schools.Where(s => Spots.ContainsKey("Your" + PagePieces.NameOf(s))).Select(s => (s, Spots["Your" + PagePieces.NameOf(s)])).ToArray() : _schools.Select(t => (t.School, (Element)t.Tile)).ToArray();
+    private IReadOnlyList<(T Value, Element Pick)> PicksOf<T>(IEnumerable<(T Value, string Name)> all, List<(T Value, PickButton Pick)> old) => NewLook.On
+        ? all.Where(c => Boards.ContainsKey("Lobby" + c.Name)).Select(c => (c.Value, (Element)Boards["Lobby" + c.Name])).ToArray() : old.Select(t => (t.Value, (Element)t.Pick)).ToArray();
+    internal IReadOnlyList<(DuelFormat Format, Element Pick)> FormatPicks => PicksOf(new[] { (DuelFormat.PvE, "PvE"), (DuelFormat.PvPAlternating, "PvP") }, _formats);
+    internal IReadOnlyList<(int Size, Element Pick)> SizePicks => PicksOf(Enumerable.Range(1, DuelChoices.MaxSide).Select(n => (n, $"{n}")), _sizes);
+    internal IReadOnlyList<(Difficulty Difficulty, Element Pick)> PlayPicks => PicksOf(Enum.GetValues<Difficulty>().Select(d => (d, d.ToString())), _levels);
     internal LevelPick LevelPicker => _level;
-    internal DeckButton DeckBoard => _deck;
+    internal Element DeckBoard => NewLook.On ? Boards["Decks"] : _deck;
+    /// <summary>The words above the player's deck.</summary>
+    internal string DeckCaption => NewLook.On ? SaidNow.FirstOrDefault(w => w.StartsWith("Your deck", StringComparison.Ordinal)) ?? "" : _deck.Caption;
     internal BackdropRing Scene => _scene;
 
     /// <summary>The "Set" board of each free place's computer row (host only: empty for a guest).</summary>
-    internal IReadOnlyList<(Seat Place, ActionButton Button)> SetButtons => _setButtons;
+    internal IReadOnlyList<(Seat Place, ActionButton Button)> SetButtons => NewLook.On
+        ? Boards.Where(b => b.Key.StartsWith("SetComputer", StringComparison.Ordinal)).Select(b => (SeatOf(b.Key), b.Value)).ToArray() : _setButtons;
+    private static Seat SeatOf(string id) => new(id[^2] - '0', id[^1] - '0');
 
     /// <summary>Every place of both columns, as shown now.</summary>
-    internal IReadOnlyList<PlaceButton> Places => _places;
+    internal IReadOnlyList<(Seat Place, string? Who, Element Part)> Places => NewLook.On
+        ? Spots.Where(s => s.Key.StartsWith("Place", StringComparison.Ordinal)).Select(s => (SeatOf(s.Key), _lobby.State.At(SeatOf(s.Key)) is { } p && PaperView.WordsOn(s.Value).Contains(p.Name) ? p.Name : null, s.Value)).ToArray()
+        : _places.Select(p => (p.Place, p.Who, (Element)p)).ToArray();
 
     /// <summary>The two columns' headings and the place rows' words, line by line (for tests).</summary>
-    internal IReadOnlyList<string> ColumnWords => new[] { _leftBody, _rightBody }.SelectMany(b => b.Children).SelectMany(Words).ToArray();
+    internal IReadOnlyList<string> ColumnWords => NewLook.On ? SaidNow : new[] { _leftBody, _rightBody }.SelectMany(b => b.Children).SelectMany(Words).ToArray();
 
     private static IEnumerable<string> Words(Element e)
     {
@@ -326,7 +336,7 @@ public sealed class LobbyScreen : LobbyPage
     }
 
     /// <summary>The duels that can be watched, as shown over the circle (for tests).</summary>
-    internal Element? WatchList => _watch.Child;
+    internal Element? WatchList => NewLook.On ? Boards.FirstOrDefault(b => b.Key.StartsWith("Watch", StringComparison.Ordinal)).Value : _watch.Child;
 
     /// <summary>Shows the lobby as it stands now.</summary>
     private readonly PartScale? _fit;

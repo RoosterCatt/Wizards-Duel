@@ -13,7 +13,8 @@ namespace ArcanaDuel.App.Tests;
 /// <summary>The switch of the new look (user 2026-12-23): off = nothing changes; on = painted pictures, wild only for a damage card with more damage on it.</summary>
 public class NewLookTests : IDisposable
 {
-    public void Dispose() => (NewLook.On, NewLook.Wait) = (false, false);
+    public NewLookTests() => (NewLook.On, NewLook.Wait) = (false, false);
+    public void Dispose() => Sta.AsStarted();
 
     private const string Card = "fire.cinder-strike", Fire = "#c8452b";
 
@@ -92,7 +93,7 @@ public class NewLookTests : IDisposable
         picker.Show(me, yourTurn: true);
         Sta.Layout(picker, 300, 60);
         Assert.Equal("Ice pips", Sta.Descendants(picker).OfType<LetteredText>().Single().Text);
-        Assert.DoesNotContain(Sta.Descendants(picker).OfType<System.Windows.Controls.TextBlock>(), t => t.Text == "Ice pips");
+        Assert.DoesNotContain(Sta.Words(picker), t => t == "Ice pips");
     });
 
     [Fact]

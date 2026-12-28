@@ -71,7 +71,6 @@ public sealed class ModesPage : LobbyPage
         _selected = GameModes.Find(selected)?.Id ?? GameModes.Duel;
         if (NewLook.On)
         {
-            ModeList();                 // not shown: what is picked and what each mode says, as the page keeps it in both looks
             _paper = new PaperHost();
             _news = NewsPanel;
             if (_lobby is not null)
@@ -136,7 +135,6 @@ public sealed class ModesPage : LobbyPage
         string? grey = WhyNot(mode);
         string title = _lobby is null ? "Play" : _host is not null ? "Your lobby" : $"{people.First(p => p.IsHost).Name}'s lobby";
         PageParts.Say(_cornerTitle, mode.TitleIn(InLobby));
-        foreach (var (m, pick) in _picks) (pick.On, pick.Opacity, pick.Text) = (m.Id == _selected, Available(m) ? 1 : 0.5, m.TitleIn(InLobby));
         _shown = people.Select(p => p.Name).ToArray();
         var view = new ModesView(title, _selected, people.Select(p => new ModesPlate(p.Name, p.School, p.Badge, p.IsHost, p.IsMe)).ToArray(), InLobby, Available, _note.Text,
             grey ?? (_lobby is not null && _host is null ? $"Only {people.First(p => p.IsHost).Name} picks what to play." : null), mode.Id == GameModes.Roguelike && _runSaved);
@@ -275,12 +273,13 @@ public sealed class ModesPage : LobbyPage
     private bool Available(GameMode mode) => InLobby ? mode.InLobby : mode.Solo;
 
     /// <summary>The list as boards, for a test: the mode, its board, and whether it is shown as playable (<see cref="IsAvailable"/>).</summary>
-    internal IReadOnlyList<(GameMode Mode, PickButton Pick)> ModeButtons => _picks;
+    internal IReadOnlyList<(GameMode Mode, Element Pick)> ModeButtons =>
+        _paper is null ? _picks.Select(p => (p.Mode, (Element)p.Pick)).ToArray() : GameModes.All.Select(m => (m, _paper.Spots[$"Mode_{m.Id}"])).ToArray();
 
     internal bool IsAvailable(string id) => Available(GameModes.Find(id)!);
 
     internal ActionButton GoButton => _paper?.Buttons["ModesGo"] ?? _go;
-    internal ActionButton RestartButton => _paper?.Buttons["ModesRestartRun"] ?? _restart;
+    internal ActionButton? RestartButton => _paper?.Buttons.GetValueOrDefault("ModesRestartRun") ?? _restart;
 
     /// <summary>[new look] The boards of the page, and the places that can be clicked, by the ids of the WPF page.</summary>
     internal new IReadOnlyDictionary<string, ActionButton> Boards => _paper!.Buttons;
@@ -289,7 +288,7 @@ public sealed class ModesPage : LobbyPage
     /// <summary>The words in the corner (the mode's name), its preview drawing id and the lines about it.</summary>
     internal string CornerTitle => _cornerTitle.Text;
     internal string PreviewId => GameModes.Find(_selected)!.Preview;
-    /// <summary>The id of the drawing the corner really shows (the picture's own, set by Refresh).</summary>
+    /// <summary>The id of the drawing the corner really shows (the picture's own, set by Refresh); old look only, as the two below.</summary>
     internal string PictureId => _picture.Id;
 
     /// <summary>The element that draws the picture (for a test: it must lie inside its sheet).</summary>
@@ -304,7 +303,7 @@ public sealed class ModesPage : LobbyPage
     internal IReadOnlyList<string> PlayerNames => _paper is not null ? _shown : _names;
 
     /// <summary>The plates of the players side, in the order shown.</summary>
-    internal IReadOnlyList<Element> Plates => _plates is Grid g ? g.Children.ToList() : Array.Empty<Element>();
+    internal IReadOnlyList<Element> Plates => _paper is not null ? _shown.Select((_, i) => _paper.Spots[$"Player{i + 1}"]).ToArray() : _plates is Grid g ? g.Children.ToList() : Array.Empty<Element>();
 
     /// <summary>The chat of the page, or null alone.</summary>
     internal ChatView? LobbyChat => _lobby is null ? null : Chat;

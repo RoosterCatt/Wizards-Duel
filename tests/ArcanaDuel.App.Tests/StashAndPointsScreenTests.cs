@@ -130,7 +130,7 @@ public sealed class StashAndPointsScreenTests : IDisposable
         return cards;
     }
 
-    private static string Words(FrameworkElement page) => string.Join(" ", Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text));
+    private static string Words(FrameworkElement page) => string.Join(" ", Sta.Words(page));
 
     [Fact]
     public void Upgrades_and_gold_go_into_the_new_run_and_are_paid_when_it_is_saved() => Quiet(() =>
@@ -160,9 +160,12 @@ public sealed class StashAndPointsScreenTests : IDisposable
         Assert.Equal((35, 40), (Saved.RunPoints, Saved.StashGold));
         Assert.True(window.Rogue.TryLoad("Tester", out var run, out _));
         Assert.Equal((1, 50), (run!.Level, run.Gold));
+        var fresh = Runs.New(run.Seed, run.School, 1, Pack);
         Assert.Contains(piece, run.GearWorn);                                   // a level 5 piece on a level 1 wizard
         Assert.Equal(5, Pack.GearById(piece).Level);
-        Assert.Equal(bought + started, run.Collection.Values.Sum());
+        // Every card of both packs is one more than the start deck holds of it.
+        Assert.Equal(bought + started, run.Collection.Sum(c => c.Value - Copies(c.Key)));
+        int Copies(string id) => fresh.Deck!.Cards.Concat(fresh.Deck.SideCards).Where(c => c.SpellId == id).Sum(c => c.Copies);
 
         // The first fight starts with the piece on.
         EnterNode(Page<RunMapPage>(window), First(run));
@@ -247,7 +250,7 @@ public sealed class StashAndPointsScreenTests : IDisposable
 
         var online = new RunEventPage(run, node, Pack);
         Sta.Layout(online, 1280, 720);
-        Assert.DoesNotContain(Sta.Descendants(online).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b).StartsWith("Stash", StringComparison.Ordinal) || AutomationProperties.GetAutomationId(b) == "BazaarTab_Stash");
+        Assert.DoesNotContain(Sta.Descendants(online).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b).StartsWith("Stash", StringComparison.Ordinal) || AutomationProperties.GetAutomationId(b) == "BazaarTab_Stash");
     });
 
     [Fact]

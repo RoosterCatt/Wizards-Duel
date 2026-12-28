@@ -55,7 +55,8 @@ internal sealed class PaperHost : Grid
     /// <summary>The board, place or part with this automation id, or null.</summary>
     public FrameworkElement? Find(string id) => id.Length == 0 ? null : Find(_paper.Content as DependencyObject, id);
 
-    private static FrameworkElement? Find(DependencyObject? from, string id)
+    /// <summary>The same on any page of the new look.</summary>
+    internal static FrameworkElement? Find(DependencyObject? from, string id)
     {
         if (from is null) return null;
         if (from is FrameworkElement e && AutomationProperties.GetAutomationId(e) == id) return e;

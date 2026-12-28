@@ -69,7 +69,7 @@ public sealed class SignInPage : ScreenPage
             foreach (var p in known)
             {
                 var line = Known(p, current is not null && PlayerName.Same(p.Name, current.Name));
-                Rows.Add((p.Name, line));
+                rows.Add((p.Name, line));
                 body.Children.Add(line);
             }
             page.Children.Add(panel);
@@ -113,7 +113,9 @@ public sealed class SignInPage : ScreenPage
     private readonly ActionButton? back;
 
     /// <summary>The players who have played here, in the order they are listed.</summary>
-    public System.Collections.Generic.List<(string Name, Tappable Row)> Rows { get; } = new();
+    internal System.Collections.Generic.IReadOnlyList<(string Name, Element Row)> Rows => NewLook.On
+        ? paper.Spots.Where(s => s.Key.StartsWith("Player_", StringComparison.Ordinal)).Select(s => (s.Key["Player_".Length..], s.Value)).ToArray() : rows;
+    private readonly System.Collections.Generic.List<(string Name, Element Row)> rows = new();
 
     /// <summary>What it says is wrong (empty when nothing is).</summary>
     public string Problem => problem.Text;

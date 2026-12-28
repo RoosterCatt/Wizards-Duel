@@ -136,6 +136,8 @@ public sealed partial class AppRouter
         DisposeSession();
         var page = careerPage = new CareerScreen(career!, settings.Speed, settings.EquipNewGear);
         page.LeaveWanted += ShowCareers;
+        page.MainMenuWanted += GoToMenu;
+        page.QuitWanted += () => { QuitRequested = true; Quit?.Invoke(); };
         page.DeckWanted += ShowCareerDeck;
         page.ShopWanted += ShowCareerShop;
         page.SpeedChosen += speed => Remember(settings with { Speed = speed });
@@ -148,20 +150,17 @@ public sealed partial class AppRouter
     {
         var game = career!;
         game.Busy = true;
-        run = game.Mine.Wizard;
-        ShowRunDeckFrom(() =>
-        {
-            game.Change(game.Mine with { Wizard = run! });
-            run = null;
-            ShowCareerWorld();
-        }, game.Pack, deck => CareerSpells.Pool(game.Mine, game.Pack, deck));
+        var book = new CareerDeck(game);
+        book.Closed += () => ShowCareerWorld();
+        book.PageWanted += door => ShowCareerWorld().Open(door);
+        Show(new CareerDeckPage(book));
     }
 
     private void ShowCareerShop(BazaarPlace place)
     {
         var game = career!;
         game.Busy = true;
-        var page = new RunEventPage(game.Mine, game.Pack, place) { EquipNewGear = settings.EquipNewGear };
+        var page = new RunEventPage(game.Mine, game.Pack, place) { EquipNewGear = settings.EquipNewGear, EscapeLeaves = true };
         void Back()
         {
             game.Change(game.Mine with { Wizard = page.Run, Rerolls = page.Rerolls });

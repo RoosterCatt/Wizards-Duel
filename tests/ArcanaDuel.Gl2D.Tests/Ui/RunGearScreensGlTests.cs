@@ -74,7 +74,7 @@ public sealed class RunGearScreensGlTests
 
     private static bool Inside(Rect outer, Rect r) => r.Left >= outer.Left - 0.5 && r.Right <= outer.Right + 0.5 && r.Top >= outer.Top - 0.5 && r.Bottom <= outer.Bottom + 0.5;
 
-    private static string Words(Element e) => string.Join("|", All<TextBlock>(e).Select(t => t.Text));
+    private static string Words(Element e) => string.Join("|", Seen.Words(e));
 
     private static (BackpackPopup Popup, UiHost Host) OpenGear(RogueRun run, int width = W, int height = H)
     {
@@ -97,8 +97,10 @@ public sealed class RunGearScreensGlTests
         // The compare: Plain Helm gives death resist 24%; Cinder Helm gives health 180 and fire critical rating 24 (the file). In the order of the listing: health, critical, resist.
         popup.Select(CinderHelm);
         Frame(host);
-        var lines = popup.CompareLines.ToList();
-        int health = lines.IndexOf("Health  0 to 180  (+180)"), crit = lines.IndexOf("Fire critical rating  0 to 24  (+24)"), resist = lines.IndexOf("Death resist  24% to 0%  (−24%)");
+        // The new page has the name and the change beside each other.
+        var lines = Seen.New ? Seen.Words(popup).Zip(Seen.Words(popup).Skip(1), (what, change) => $"{what}  {change}").ToList() : popup.CompareLines.ToList();
+        int At(string change, string by) => lines.IndexOf(Seen.New ? change : $"{change}  ({by})");
+        int health = At("Health  0 to 180", "+180"), crit = At("Fire critical rating  0 to 24", "+24"), resist = At("Death resist  24% to 0%", "−24%");
         Assert.True(health >= 0 && crit > health && resist > crit, string.Join(" | ", lines));
 
         Click(host, popup.WearButton(CinderHelm)!);                                  // a real click on the Wear board
@@ -161,6 +163,24 @@ public sealed class RunGearScreensGlTests
     public void Gear_TheFigureWearsWhatIsWorn_AndTheHoverAndClickFillTheCompare() => Quiet(() =>
     {
         var (popup, host) = OpenGear(Geared(CinderHelm));
+        if (Seen.New)          // a rest of the mouse shows the tip of a piece, a click compares it on the page
+        {
+            Assert.Contains(Seen.Drawn(popup), d => d.Name.StartsWith("wizard.fire.", StringComparison.Ordinal) && d.How.Wear is { Length: > 0 });
+            var lines = GearText.Compare(Pack.GearById(popup.Run.GearWorn.Single(id => Pack.GearById(id).Slot == "hat")), Pack.GearById(CinderHelm));
+            Assert.NotEmpty(lines);
+            string To(GearChange c) => $"{c.BeforeText} to {c.AfterText}";
+            Assert.DoesNotContain(To(lines[0]), Seen.Words(popup));                   // CONTROL: nothing picked
+            Assert.NotNull(popup.BagLines[CinderHelm].Row.ToolTip);
+            Assert.NotNull(popup.WornLines["hat"].Row.ToolTip);
+            var place = HoverTip.OnScreen(popup.BagLines[CinderHelm].Row);
+            foreach (var kind in new[] { WindowEventKind.MouseMove, WindowEventKind.MouseDown, WindowEventKind.MouseUp })
+                host.Dispatch(new WindowEvent(kind, (int)(place.X + 14), (int)(place.Y + place.Height / 2), Button: MouseButton.Left));
+            Frame(host);
+            Move(host, 3, 3);
+            var said = Seen.Words(popup).ToArray();
+            foreach (var c in lines) { Assert.Contains(c.Label, said); Assert.Contains(To(c), said); }
+            return;
+        }
         Assert.Equal(8, popup.Figure!.Wearing!.Count);                                // the start set: every slot has a look
         Assert.Contains("Click a piece in the bag", popup.CompareLines[0]);           // nothing picked: the hint
 
@@ -251,7 +271,7 @@ public sealed class RunGearScreensGlTests
         Assert.Single(changed);                                                       // the page was told, with the run as it now stands
         Assert.Equal(240 + 57, changed[0].Gold);
         Assert.NotNull(ask);
-        Assert.Contains($"Health {changed[0].Health} of {RunGear.MaxHealth(changed[0])}", Words(map));      // and the side board of the map was drawn again from it
+        Assert.Contains($"Health {changed[0].Health} of {RunGear.MaxHealth(changed[0])}", Words(map).Replace(",", ""), StringComparison.OrdinalIgnoreCase);      // and the side board of the map was drawn again from it
     }
 
     [Fact]
@@ -262,6 +282,16 @@ public sealed class RunGearScreensGlTests
             var (popup, host) = OpenGear(Geared(CinderHelm, CinderStick, Circlet), w, h);
             popup.Select(CinderStick);
             Frame(host, w, h);
+            if (Seen.New)
+            {
+                Seen.EverythingHasItsRoom(popup, w, h, "the gear");
+                Assert.Equal((8, 3), (popup.WornLines.Count, popup.BagLines.Count));
+                Assert.Contains(Seen.Drawn(popup), d => d.Name.StartsWith("wizard.fire.", StringComparison.Ordinal) && d.How.Wear is { Length: > 0 });
+                var bagList = HoverTip.OnScreen(All<ScrollViewer>(popup).First());
+                Assert.All(popup.BagLines.Values, l => Assert.True(Inside(bagList, HoverTip.OnScreen(l.Row)), $"{w}x{h}: {HoverTip.OnScreen(l.Row)} outside the list {bagList}"));
+                Assert.All(popup.WornLines.Values, l => Assert.True(HoverTip.OnScreen(l.Row).Intersect(bagList).IsEmpty, $"{w}x{h}: a worn piece is under the bag"));
+                continue;
+            }
             var board = HoverTip.OnScreen(popup.Child!);
             Assert.True(board.Left >= 0 && board.Right <= w && board.Top >= 0 && board.Bottom <= h, $"{w}x{h}: board {board}");
             var figure = HoverTip.OnScreen(popup.Figure!);
@@ -283,6 +313,17 @@ public sealed class RunGearScreensGlTests
         var long6 = new[] { CinderHelm, CinderStick, Circlet, PlainStick, "gear.grand-plain-duster", "gear.grand-plain-wellies" };
         var (popup, host) = OpenGear(Geared(long6));
         Assert.Equal(long6.Length, popup.BagLines.Count);
+        if (Seen.New)
+        {
+            Seen.EverythingHasItsRoom(popup, W, H, "a long bag");          // the list itself stays on the page
+            var list = All<ScrollViewer>(popup).First();
+            Assert.True(HoverTip.OnScreen(list).Bottom <= H, $"the list ends at {HoverTip.OnScreen(list).Bottom:0}");
+            Assert.True(HoverTip.OnScreen(popup.BagLines[long6[^1]].Row).Bottom > HoverTip.OnScreen(list).Bottom, "the list is shorter than its rows, so it scrolls");
+            Seen.Reach(popup.BagLines[long6[^1]].Row);
+            Frame(host);
+            Assert.True(Inside(HoverTip.OnScreen(list), HoverTip.OnScreen(popup.BagLines[long6[^1]].Row)), "the last row can be reached");
+            return;
+        }
         var board = HoverTip.OnScreen(popup.Child!);
         Assert.True(board.Bottom <= H, $"board {board}");                              // six rows do not make the board taller than the window: the list scrolls
         var scroll = All<ScrollViewer>(popup).First();                               // the bag; the compare panel under it has its own
@@ -334,8 +375,9 @@ public sealed class RunGearScreensGlTests
         Assert.Equal(7, editor.ItemTiles.Sum(t => t.Copies));            // the row still lists all three tiles...
         Assert.Equal(2, RunGear.ItemCards(current, Pack).Sum(c => c.Copies));      // ...but only 2 cards are in the deck now
         Assert.StartsWith("Item cards from your gear (2)", editor.ItemsHead);
-        Assert.Equal(0.45, editor.ItemTileOf("item.myth.moral-thump")!.Opacity);
-        Assert.Equal(1.0, editor.ItemTileOf("item.myth.story-time")!.Opacity);        // CONTROL: another tile is untouched
+        bool Out(string id) => Seen.New ? Seen.Said(editor.ItemTileOf(id)).Contains("Out of the deck.", StringComparison.Ordinal) : editor.ItemTileOf(id)!.Opacity == 0.45;
+        Assert.True(Out("item.myth.moral-thump"));
+        Assert.False(Out("item.myth.story-time"));        // CONTROL: another tile is untouched
         Assert.Same(deck, editor.Deck);
         Assert.Equal(inDeck, DeckRules.Count(editor.Deck, false));
         Assert.Equal(size, editor.CountText);
@@ -345,7 +387,7 @@ public sealed class RunGearScreensGlTests
         Assert.Empty(current.ItemCardsOff);
         Frame(host);
         Assert.StartsWith("Item cards from your gear (7)", editor.ItemsHead);
-        Assert.Equal(1.0, editor.ItemTileOf("item.myth.moral-thump")!.Opacity);
+        Assert.False(Out("item.myth.moral-thump"));
     });
 
     [Fact]
@@ -429,7 +471,8 @@ public sealed class RunGearScreensGlTests
     public void Figure_DrawsTheHatRobeBootsAndWand_AndTheOtherFourSlotsChangeNothing()
     {
         var bare = Draw(null);
-        foreach (string look in new[] { "gear.hat.fire", "gear.robe.fire", "gear.boots.fire", "gear.wand.fire", "gear.hat.universal" })
+        string other = Seen.New ? "ice" : "fire";             // the fire wizard of the new look has the fire things as its own
+        foreach (string look in new[] { $"gear.hat.{other}", $"gear.robe.{other}", $"gear.boots.{other}", $"gear.wand.{other}", "gear.hat.universal" })
             Assert.False(bare.SequenceEqual(Draw(new[] { look })), $"{look} changes the picture");
         // The slots that do not show: athame, amulet, ring and deck draw nothing (a piece of them has no place on the figure).
         Assert.True(bare.SequenceEqual(Draw(new[] { "gear.athame.fire", "gear.amulet.fire", "gear.ring.fire", "gear.deck.fire" })));
@@ -440,7 +483,7 @@ public sealed class RunGearScreensGlTests
         Assert.True(bare.SequenceEqual(Draw(Array.Empty<string>())));
         // In every pose: a worn hat changes the figure hit, cast and down too.
         foreach (var pose in new[] { Pose.Cast, Pose.Hit, Pose.Down })
-            Assert.False(Draw(null, pose: pose).SequenceEqual(Draw(new[] { "gear.hat.fire", "gear.robe.fire", "gear.boots.fire" }, pose: pose)), pose.ToString());
+            Assert.False(Draw(null, pose: pose).SequenceEqual(Draw(new[] { $"gear.hat.{other}", $"gear.robe.{other}", $"gear.boots.{other}" }, pose: pose)), pose.ToString());
     }
 
     [Fact]
@@ -534,6 +577,13 @@ public sealed class RunGearScreensGlTests
             Mount(page, w, h);
             var reroll = HoverTip.OnScreen(page.Button("BazaarReroll")!);
             var leave = HoverTip.OnScreen(page.Button("BazaarLeave")!);
+            if (Seen.New)      // there they stand beside and under the goods, never in a list
+            {
+                Seen.EverythingHasItsRoom(page, w, h, "the bazaar");
+                Assert.All(new[] { "BazaarReroll", "BazaarLeave" }, id => { for (var e = page.Button(id)!.Parent; e is not null; e = e.Parent) Assert.IsNotType<ScrollViewer>(e); });
+                Assert.All(page.GearTiles.Values, t => Assert.True(HoverTip.OnScreen(t).Intersect(reroll).IsEmpty && HoverTip.OnScreen(t).Intersect(leave).IsEmpty, $"{w}x{h}: a board lies on the gear"));
+                continue;
+            }
             var firstTile = page.GearTiles.Values.Select(HoverTip.OnScreen).OrderBy(r => r.Top).First();
             Assert.True(reroll.Bottom <= h && leave.Bottom <= h, $"{w}x{h}: the boards {reroll} {leave} are off the window");        // never scrolled off
             Assert.True(reroll.Bottom <= firstTile.Top && leave.Bottom <= firstTile.Top, $"{w}x{h}: the boards are not above the gear {firstTile}");
@@ -740,8 +790,8 @@ public sealed class RunGearScreensGlTests
         Click(host, page.Button("DungeonPack_myth")!);
         Frame(host);
         Assert.Equal("myth", page.PackChosen);
-        Assert.True(page.Button("DungeonPack_myth")!.Picked);
-        Assert.False(page.Button("DungeonPack_ice")!.Picked);
+        Assert.True(page.Button("DungeonPack_myth")!.On());
+        Assert.False(page.Button("DungeonPack_ice")!.On());
         var myth = prize.Packs.Single(p => p.Kind == "myth");
         Assert.Equal(6, All<CardControl>(page).Count);                                 // the school spell and the 5 cards of the kind
         Assert.All(myth.Cards, s => Assert.Equal("myth", s.SchoolId));

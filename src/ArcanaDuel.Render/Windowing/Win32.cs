@@ -113,6 +113,7 @@ internal static unsafe partial class Win32
     public const uint WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202,
         WM_RBUTTONDOWN = 0x0204, WM_RBUTTONUP = 0x0205, WM_MBUTTONDOWN = 0x0207, WM_MBUTTONUP = 0x0208;
 
+    public const uint WM_KILLFOCUS = 0x0008;
     public const uint WM_CHAR = 0x0102, WM_MOUSEWHEEL = 0x020A;
     /// <summary>One notch of the mouse wheel in the high word of the WM_MOUSEWHEEL wParam.</summary>
     public const int WHEEL_DELTA = 120;
@@ -164,6 +165,24 @@ internal static unsafe partial class Win32
 
     [LibraryImport("user32.dll")]
     public static partial nint LoadCursorW(nint hInstance, nint lpCursorName);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint SetCursor(nint hCursor);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetCursorPos(out POINT lpPoint);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetCursorPos(int x, int y);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint SetCapture(nint hWnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ReleaseCapture();
 
     [LibraryImport("gdi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

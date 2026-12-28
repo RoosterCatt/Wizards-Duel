@@ -47,7 +47,7 @@ public sealed class StartPackScreenTests : IDisposable
     {
         var page = (FrameworkElement)window.Content;
         Sta.Layout(page, 1280, 720);
-        var b = Sta.Descendants(page).OfType<ButtonBase>().Single(x => AutomationProperties.GetAutomationId(x) == id);
+        var b = Sta.Descendants(page).OfType<FrameworkElement>().Single(x => AutomationProperties.GetAutomationId(x) == id);
         Assert.True(b.IsEnabled, $"{id}: {b.ToolTip}");
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
@@ -76,7 +76,7 @@ public sealed class StartPackScreenTests : IDisposable
         Assert.False(window.Rogue.Exists("Tester"));
         Assert.True(page.IsPack);
         Assert.Null(page.ChosenKind);                                                                           // no kind choice on the start pack (U26 exception)
-        Assert.DoesNotContain(Sta.Descendants(page).OfType<ButtonBase>(), b => (AutomationProperties.GetAutomationId(b) ?? "").StartsWith("RewardPack_"));
+        Assert.DoesNotContain(Sta.Descendants(page).OfType<FrameworkElement>(), b => (AutomationProperties.GetAutomationId(b) ?? "").StartsWith("RewardPack_"));
 
         // The cards are the Play rule's cards for this run (seed 11, floor 1), Kind Word last and exactly once, the page title names the real count.
         var fresh = Runs.New(11, "storm", 1, Pack);
@@ -94,7 +94,8 @@ public sealed class StartPackScreenTests : IDisposable
         Assert.True(window.Rogue.Exists("Tester"));
         var run = window.CurrentRun!;
         Assert.Equal(expected.Order().ToArray(), run.Collection.Keys.Order().ToArray());
-        Assert.All(run.Collection.Values, n => Assert.Equal(1, n));
+        foreach (string id in expected.Distinct())          // once each, one more than the start deck holds of it
+            Assert.Equal(DeckRules.Copies(run.Deck!, id, false) + DeckRules.Copies(run.Deck!, id, true) + expected.Count(x => x == id), run.Collection[id]);
         Assert.Equal(1, run.Collection[Rewards.KindWordId]);                                                    // CONTROL: exactly one Kind Word
     });
 
@@ -106,12 +107,12 @@ public sealed class StartPackScreenTests : IDisposable
         var page = Page<RewardPickPage>(window);
         Assert.Equal(CardDestination.MainDeck, page.Destination);                                               // setting on: starts at Main deck
         foreach (var id in new[] { "RewardDest_Collection", "RewardDest_MainDeck", "RewardDest_Treasure" })
-            Assert.Contains(Sta.Descendants(page).OfType<ButtonBase>(), b => AutomationProperties.GetAutomationId(b) == id);
+            Assert.Contains(Sta.Descendants(page).OfType<FrameworkElement>(), b => AutomationProperties.GetAutomationId(b) == id);
     });
 
     // ---- U20: the count on the pack page is the pack's own ----
 
-    private static string[] Texts(FrameworkElement page) => Sta.Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    private static string[] Texts(FrameworkElement page) => Sta.Words(page).ToArray();
 
     [Fact]
     public void APackPage_NamesTheRealCardCount_4ForAVictoryPack_5ForAFivePack_NotAFixedNumber() => Quiet(() =>
@@ -127,7 +128,7 @@ public sealed class StartPackScreenTests : IDisposable
         Assert.Contains("A pack of 5 cards", Texts(five));                                                      // and it is what is drawn
         Assert.Contains("A pack of 4 cards", Texts(four));
         Assert.DoesNotContain("A pack of 5 cards", Texts(four));
-        Assert.DoesNotContain("A pack of cards", Texts(five));                                                  // the old count-less title is gone
+        if (!ArcanaDuel.Art.NewLook.On) Assert.DoesNotContain("A pack of cards", Texts(five));                                                  // the old count-less title is gone
     });
 
     [Fact]

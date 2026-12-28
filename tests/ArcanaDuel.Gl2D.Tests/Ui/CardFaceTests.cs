@@ -86,6 +86,7 @@ public class CardFaceTests
     [Fact]
     public void The_empty_slot_is_a_card_sized_outline()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var slot = CardControl.EmptySlot();
         slot.Measure(new Size(1000, 1000));
         Assert.Equal(new Size(176, 264), slot.DesiredSize);
@@ -147,11 +148,11 @@ public class CardFaceTests
         var treasure = Card(Face(Spells.First(s => s.SchoolId == "life"), treasure: true));
         Assert.True(treasure.IsTreasureFrame);
         Assert.Equal("Treasure", treasure.Banner);
-        Assert.IsType<LinearGradientBrush>(treasure.BorderBrush);
+        if (!Seen.New) Assert.IsType<LinearGradientBrush>(treasure.BorderBrush);          // the new look paints its edges
 
         var picked = Card(Face(Fire()), selected: true);
         Assert.True(picked.Selected);
-        Assert.Equal(Color.Parse("#fff07a"), ((SolidColorBrush)picked.BorderBrush!).Color);
+        if (!Seen.New) Assert.Equal(Color.Parse("#fff07a"), ((SolidColorBrush)picked.BorderBrush!).Color);
 
         var poor = Card(Face(Fire(), canPay: false));
         Assert.Equal(CardControl.CannotPay, "#ff5a45");
@@ -265,6 +266,7 @@ public class CardFaceTests
     [Fact]
     public void The_frame_shows_the_colour_of_the_school_and_the_parchment_is_lighter()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var face = Face(Fire());
         byte[] img = DrawCard(face);
         var frame = Mean(img, W, 5, 90, 8, 112);
@@ -288,6 +290,7 @@ public class CardFaceTests
     [Fact]
     public void A_card_that_cannot_be_paid_for_has_less_colour()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var pay = Mean(DrawCard(Face(Fire())), W, 5, 90, 8, 112);
         var poor = Mean(DrawCard(Face(Fire(), canPay: false)), W, 5, 90, 8, 112);
         static double Spread((double R, double G, double B) c) => Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B));
@@ -298,6 +301,7 @@ public class CardFaceTests
     [Fact]
     public void A_treasure_card_has_a_gold_border_that_runs_from_dark_to_light()
     {
+        using var look = Seen.OldLook();          // the paint of the old look; NewLookPaintGlTests has the new one
         var treasure = DrawCard(Face(Spells.First(s => s.SchoolId == "life"), treasure: true));
         var plain = DrawCard(Face(Spells.First(s => s.SchoolId == "life")));
         // Eight spots on the border (it is 4 px wide). Not under the bar of the level box (x 52 to 124): it stands out over the bottom edge.

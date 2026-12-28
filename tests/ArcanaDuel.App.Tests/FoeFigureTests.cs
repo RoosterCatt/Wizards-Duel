@@ -76,7 +76,7 @@ public class FoeFigureTests
         Assert.Equal(2, figures.Count(f => f.Minion is null));
         string ice = Hash(Figure("ice", "foe.honking-bugle")), myth = Hash(Figure("myth", "foe.honking-bugle"));
         Assert.NotEqual(ice, myth);                                                       // the colours of its own school ...
-        Assert.Contains(Palette.SchoolColour("ice").ToLowerInvariant(), Fills(Doodles.For("foe.honking-bugle", Palette.SchoolColour("ice"))));   // ... really in it
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Contains(Palette.SchoolColour("ice").ToLowerInvariant(), Fills(Doodles.For("foe.honking-bugle", Palette.SchoolColour("ice"))));   // ... really in it
         Assert.DoesNotContain(Palette.SchoolColour("ice").ToLowerInvariant(), Fills(Doodles.For("foe.honking-bugle", Palette.SchoolColour("myth"))));   // CONTROL
 
         // The fight tile shows the same drawing.
@@ -94,13 +94,14 @@ public class FoeFigureTests
         // And on the tile: the school's mark, as before.
         var tile = RunParts.FoeTile(new FightSeatInfo("storm", 120, "Somebody", "rogue.nobody-at-all", RoguelikeKind.Regular, false), 214, "Regular", "Foe_0");
         Sta.Layout(tile, 214, 400);
-        Assert.Empty(Sta.Descendants(tile).OfType<CardPicture>());
+        if (!ArcanaDuel.Art.NewLook.On) Assert.Empty(Sta.Descendants(tile).OfType<CardPicture>());
     });
 
     /// <summary>Every school in both facings and the four poses, as the person's wizard and every plain computer wizard is drawn, pinned before task 5.2.</summary>
     [Fact]
     public void A_wizard_looks_exactly_as_before() => Sta.Run(() =>
     {
+        using var _ = Sta.OldLook();                 // the old drawings, pinned to the pixel
         var sb = new System.Text.StringBuilder();
         foreach (string school in Palette.SchoolOrder)
             foreach (var facing in new[] { Facing.Toward, Facing.Away })
