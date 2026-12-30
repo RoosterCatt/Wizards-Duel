@@ -55,24 +55,31 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
         return (kit.W / 2 + (lane - 1) * LaneWide * Bow(along) * k, Near - (Near - Far) * 1.42 * along * k, 1.24 * k);
     }
 
-    /// <summary>Where a monster or guard of a duel stands round its middle: four abreast, the first two in the middle.</summary>
-    public static (double X, double Y) Place(int place, bool below, double size) => ((place switch { 0 => -44, 1 => 44, 2 => -130, _ => 130 }) * size, (below ? 64 : -50) * size);
+    /// <summary>Where a monster or guard of a duel stands round its middle: along its half of the ring, the first two in the middle (user, 2026-12-30: "enemies and friendlies should line up around the duel circle").</summary>
+    public static (double X, double Y) Place(int place, bool below, double size) => ((place switch { 0 => -44, 1 => 44, 2 => -130, _ => 130 }) * size, (place < 2 ? below ? 64 : -50 : below ? 34 : -22) * size);
 
-    /// <summary>The four places beside a wizard: the wizard in the middle. In a team two wizards, and a guard on both sides of them.</summary>
+    /// <summary>The four places beside a wizard, along the outer half of the ring: the wizard in the middle. In a team two wizards, and a guard on both sides of them.</summary>
     public (double X, double Y, double Size) Home(int side, int place, bool team = false)
     {
         double x = team ? place switch { 0 => -64, 1 => 64, 2 => -178, _ => 178 } : place switch { 0 => 0, 1 => -118, 2 => 118, _ => -214 }, k = side == 0 ? 1.2 : .86;
-        return (kit.W / 2 + x * k, side == 0 ? 848 : 94, k);
+        return (kit.W / 2 + x * k, side == 0 ? 838 - 42 * x * x / 45800 : 84 + 36 * x * x / 45800, k);
     }
 
-    /// <summary>Where the monsters stand that attack the wizard of this side.</summary>
+    /// <summary>Where the monsters stand that attack the wizard of this side: along the half of the ring across.</summary>
     public (double X, double Y, double Size) Attack(int side, int place)
     {
         double x = place switch { 0 => -60, 1 => 60, 2 => -176, _ => 176 }, k = side == 0 ? 1.24 : .9;
-        return (kit.W / 2 + x * k, side == 0 ? 764 : 172, k);
+        return (kit.W / 2 + x * k, side == 0 ? place < 2 ? 736 : 754 : place < 2 ? 180 : 160, k);
     }
 
-    public static string KindName(LaneKind kind) => kind switch { LaneKind.Attack => "Attack", LaneKind.Defend => "Defender", LaneKind.Heal => "Healer", LaneKind.Support => "Support", _ => "Boss" };
+    /// <summary>Where a side spell for a home fight hangs until the next round: on the ends of its circle, mine on the left, further ones over it.</summary>
+    public (double X, double Y, double Size) WaitsAt(int home, int side, int number, int many)
+    {
+        double k = home == 0 ? 1.24 : .9, step = Math.Min(38 * k, (home == 0 ? 170 : 100) / Math.Max(1.0, many - 1));
+        return (kit.W / 2 + (side == 0 ? -1 : 1) * (home == 0 ? 328 : 221), (home == 0 ? MyRing - 54 : TheirRing - 8) - number * step, k);
+    }
+
+    public static string KindName(LaneKind kind) => kind switch { LaneKind.Attack => "Attack", LaneKind.Defend => "Defender", LaneKind.Heal => "Healer", LaneKind.Support => "Support", LaneKind.Miniboss => "Mini boss", _ => "Boss" };
     /// <summary>What a monster of this kind does besides hitting (user, 2026-12-29: "defenders shield, healers heal, support makes others do more damage").</summary>
     public static string KindDoes(LaneKind kind) => kind switch
     {
@@ -80,7 +87,7 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
         LaneKind.Defend => "It shields its friends, then hits.",
         LaneKind.Heal => "It heals its friends, then hits.",
         LaneKind.Support => "Friends hit harder, enemies take more.",
-        _ => "It hits everybody at once, and helps only itself.",
+        _ => "One of its spells hits every enemy. It helps only itself.",
     };
     /// <summary>The sign of a kind, with its middle there.</summary>
     public void Kind(LaneKind kind, double x, double y, double k = 1, bool dim = false)
@@ -89,7 +96,8 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
         kit.On.Piece($"sign.kind-{kind.ToString().ToLowerInvariant()}", "#d8432a", x, y, .62 * k, new Placed(Dim: dim));
     }
 
-    public string NameOf(string id) => _who[id].Build.Name;
+    /// <summary>Its name without the title: "Grimble Drudge".</summary>
+    public string NameOf(string id) => _who[id].Build.Name.Split(',')[0];
     public string SchoolOf(string id) => _who[id].Build.SchoolId;
     public MinionKind Minion(string id) => _minions[id];
     public Spell? SpellOf(string id) => pack.AnySpell(id);
@@ -261,8 +269,8 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
         on.Piece("school." + school, ArtColours.Fresh(colour), CardW - 24, 106, .62, new Placed(dim));
         Cost(card.Cost, 20, 20, 21, dim);
         Kind(card.Kind, 24, 64, .84, dim);
-        Fitted($"{card.Health} health", CardW / 2, 141, 19, CardW - 24);
-        Fitted($"{card.Damage} power", CardW / 2, 161, 19, CardW - 24);
+        kit.SignLine($"{card.Health}\u00a0{{heal}}", CardW / 2, 140, 20, dim ? "#5a4c52" : CareerKit.Ink, .5, CardW - 24, dim);
+        kit.SignLine($"{card.Damage}\u00a0{{damage}}", CardW / 2, 162, 20, dim ? "#5a4c52" : CareerKit.Ink, .5, CardW - 24, dim);
         if (key is not null)
         {
             PaperLook.Box(on, 10, 98, 24, 24, 6, "#2a1230cc");
@@ -288,42 +296,77 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
         }
     }
 
-    private readonly Dictionary<string, IReadOnlyList<LaneMove>> _moves = new();
-    public const double AboutW = 500;
-    private IReadOnlyList<LaneMove> Moves(LaneCard card) => _moves.TryGetValue(card.Id, out var all) ? all : _moves[card.Id] = LaneWords.Of(pack, card);
-    public double AboutH(LaneCard card) => 150 + 50 * Moves(card).Count;
+    /// <summary>Everything the mouse tells about a monster, a minion or a wizard: its numbers, what it does, and each spell it casts by itself.</summary>
+    /// <param name="Cost">Pips or minion points, null = it costs nothing.</param>
+    /// <param name="Kind">The sign of a monster's type.</param>
+    internal sealed record Told(string Name, string Numbers, int? Cost, LaneKind? Kind, string Type, string Does, IReadOnlyList<LaneMove> Moves)
+    {
+        /// <summary>What each move does, in at most two lines.</summary>
+        public IReadOnlyList<IReadOnlyList<string>> Lines { get; init; } = [];
+        /// <summary>Tighter when there are many, so that all of it fits on the smallest page.</summary>
+        public double Row => Moves.Count > 12 ? 48 : 54;
+        public double H => 150 + Row * Moves.Count + 23 * Lines.Count(l => l.Count > 1);
+    }
+    private Told Lay(Told told) => told with { Lines = told.Moves.Select(m =>
+    {
+        var lines = kit.WrapSigns(m.Signs, AboutW - 146, 19);
+        return lines.Count <= 2 ? lines : (IReadOnlyList<string>)[lines[0], string.Join(" ", lines.Skip(1))];
+    }).ToArray() };
 
-    /// <summary>Everything about a monster: its type, and each spell it casts by itself, with its own numbers.</summary>
+    private readonly Dictionary<string, Told> _told = new();
+    public const double AboutW = 500;
+    public Told Of(LaneCard card) => _told.TryGetValue(card.Id, out var told) ? told : _told[card.Id] = Lay(
+        new Told(NameOf(card.Id), $"{card.Health}\u00a0{{heal}} {card.Damage}\u00a0{{damage}} {{{SchoolOf(card.Id)}}}", card.Cost, card.Kind, KindName(card.Kind), KindDoes(card.Kind), LaneWords.Of(pack, card)));
+    /// <summary>User, 2026-12-30: "Mousing over minions should also show what they do, kind of like how the monsters do".</summary>
+    public Told Of(MinionKind minion) => _told.TryGetValue(minion.Id, out var told) ? told : _told[minion.Id] = Lay(
+        new Told(minion.Name, $"{LanePack.GuardHealth(minion)}\u00a0{{heal}} {{{minion.SchoolId}}}", LaneCards.GuardCost(minion), null, LaneCards.IsAttacker(minion) ? "Attacks" : "Helps", "It casts these in turn until it falls.", LaneWords.Of(minion)));
+    /// <summary>And "to see what the starter deck is by mousing over the wizards".</summary>
+    public Told OfWizard(string school) => _told.TryGetValue(school, out var told) ? told : _told[school] = Lay(
+        new Told($"{Palette.SchoolName(school)} wizard", $"{LanePack.WizardHealth(school)}\u00a0{{heal}} {{{school}}}", null, null, "Wizard", "Safe while a minion stands. Its own deck:", LaneWords.OfWizard(pack, school)));
+
     /// <param name="note">A line at the foot, as why it can not be taken.</param>
-    public void About(LaneCard card, double x, double y, string? note = null)
+    public void About(Told told, double x, double y, string? note = null)
     {
         var on = kit.On;
-        kit.Sheet(x, y, AboutW, AboutH(card) + (note is null ? 0 : 34), PaperLook.Paper, tape: 1, lift: 16);
-        Cost(card.Cost, x + 38, y + 42, 22);
-        kit.Line(NameOf(card.Id), x + 72, y + 40, 25, room: AboutW - 250);
-        kit.Line($"{card.Health} health, {card.Damage} power", x + 72, y + 66, 19, CareerKit.Quiet, room: AboutW - 250);
-        Kind(card.Kind, x + AboutW - 150, y + 44, 1.05);
-        kit.Line(KindName(card.Kind), x + AboutW - 122, y + 52, 23, room: 108);
-        kit.Line(KindDoes(card.Kind), x + 24, y + 104, 19, room: AboutW - 48);
+        kit.Sheet(x, y, AboutW, told.H + (note is null ? 0 : 34), PaperLook.Paper, tape: 1, lift: 16);
+        double left = told.Cost is null ? x + 24 : x + 72;
+        if (told.Cost is { } cost) Cost(cost, x + 38, y + 42, 22);
+        kit.Line(told.Name, left, y + 40, 25, room: x + AboutW - 178 - left);
+        kit.SignLine(told.Numbers, left, y + 66, 19, CareerKit.Quiet, room: x + AboutW - 178 - left);
+        if (told.Kind is { } kind) Kind(kind, x + AboutW - 150, y + 44, 1.05);
+        kit.Line(told.Type, x + AboutW - 122, y + 52, 23, room: 108);
+        kit.Line(told.Does, x + 24, y + 104, 19, room: AboutW - 48);
         double at = y + 118;
-        foreach (var move in Moves(card))
+        for (int i = 0; i < told.Moves.Count; i++)
         {
+            var move = told.Moves[i];
             on.Piece(move.Spell.Id, Palette.SchoolColour(move.Spell.SchoolId), x + 24, at + 2, .46, new Placed());
             Cost(move.Spell.PipCost, x + 98, at + 23, 13);
             kit.Line(move.Spell.Name, x + 122, at + 20, 19, room: AboutW - 200);
-            kit.Line(move.Does, x + 122, at + 41, 17, CareerKit.Quiet, bold: false, room: AboutW - 146);
-            kit.Line($"{move.Copies}x", x + AboutW - 24, at + 20, 18, CareerKit.Quiet, 1);
-            at += 50;
+            for (int line = 0; line < told.Lines[i].Count; line++) kit.SignLine(told.Lines[i][line], x + 122, at + 43 + 23 * line, 19, room: AboutW - 146);
+            if (move.Copies > 0) kit.Line($"{move.Copies}x", x + AboutW - 24, at + 20, 18, CareerKit.Quiet, 1);
+            at += told.Row + (told.Lines[i].Count > 1 ? 23 : 0);
         }
         if (note is not null) kit.Line(note, x + AboutW / 2, at + 26, 19, CareerKit.Bad, .5, room: AboutW - 48);
     }
 
     /// <summary>The place for <see cref="About"/> beside something on the page: on its right if there is room, else on its left, and always whole.</summary>
-    public void AboutBeside(LaneCard card, double x, double y, double w, double h, string? note = null)
+    public void AboutBeside(Told told, double x, double y, double w, double h, string? note = null)
     {
-        double high = AboutH(card) + (note is null ? 0 : 34), left = x + w + 14 + AboutW < kit.W - 8 ? x + w + 14 : Math.Max(8, x - 14 - AboutW);
-        About(card, left, Math.Clamp(y + h / 2 - high / 2, 10, Math.Max(10, kit.H - high - 14)), note);
+        double high = told.H + (note is null ? 0 : 34), left = x + w + 14 + AboutW < kit.W - 8 ? x + w + 14 : Math.Max(8, x - 14 - AboutW);
+        About(told, left, Math.Clamp(y + h / 2 - high / 2, 10, Math.Max(10, kit.H - high - 14)), note);
     }
+
+    /// <summary>This place is taken out (user, 2026-12-30: "it should indicate when a spot is taken out with like a clear x").</summary>
+    public void Cross(double x, double y, double size)
+    {
+        var on = kit.On;
+        on.Push(x, y, Step(size));
+        on.Shape(CrossPath, null, "#2a1230", 15);
+        on.Shape(CrossPath, null, "#ff4a36", 8.5);
+        on.Pop();
+    }
+    private const string CrossPath = "M-21 -13 L21 13 M21 -13 L-21 13";
 
     /// <summary>A card one does not own yet has a lock on it.</summary>
     public void Lock(double x, double y, double k = 1)
@@ -364,8 +407,9 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
                 on.Text(line, CardW / 2 + 16, ty, Math.Min(17, 17 * room / Math.Max(1, on.TextWide(line, 17))), ink, .5);
         }
         Cost(card.Cost, 22, 22, 21, dim);
-        on.Text(card.Does, CardW / 2, 142, Math.Min(19, 19 * (CardW - 24) / Math.Max(1, on.TextWide(card.Does, 19))), ink, .5);
-        on.Text(card.For, CardW / 2, 161, 17, dim ? ink : "#4a3040", .5);
+        // As on every card of the game: its signs, and before them whom it is for if that is not just one.
+        var says = kit.WrapSigns(LaneWords.Signs(spell), CardW - 20, 21);
+        for (int i = 0; i < says.Count; i++) kit.SignLine(says[i], CardW / 2, (says.Count == 1 ? 154 : 143) + 23 * i, 21, ink, .5, CardW - 20, dim);
         if (key is not null)
         {
             PaperLook.Box(on, 14, 98, 24, 24, 6, "#2a1230cc");

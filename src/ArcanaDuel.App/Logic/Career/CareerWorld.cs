@@ -10,7 +10,7 @@ using ArcanaDuel.Play.Sound;
 namespace ArcanaDuel.App.Logic.Career;
 
 /// <summary>What of the game's other pages career mode opens.</summary>
-public enum CareerDoor { Bazaar, Potions, Deck, Backpack, Menu, Stats, Settings, MainMenu, QuitGame, Map }
+public enum CareerDoor { Bazaar, Potions, Deck, Backpack, Menu, Stats, Settings, MainMenu, QuitGame, Map, Save }
 
 /// <summary>Walking in a place, with what stands along the way: the map of the islands, trainers, library, bets, totems, chests, gear to pick, and what a fight gave.</summary>
 internal sealed class CareerWorld : CareerPage
@@ -278,7 +278,7 @@ internal sealed class CareerWorld : CareerPage
     public void Finished(CareerResult result, CareerFight fight)
     {
         LetGo();
-        _touched = null;
+        (_touched, _titleLeft) = (null, 0);          // one knows where one is
         _won = (fight.Kind == CareerFightKind.Bet ? result.Won ? "You won the bet" : "You lost the bet" : result.Won ? result.Cleared ? $"{CareerMap.For(fight.Place).Name} cleared" : "You won" : "You lost", CareerWords.Result(result, fight, _game.Pack));
         foreach (var list in result.GearPicks) _picks.Enqueue(list);
         _page = Page.Won;
@@ -297,7 +297,7 @@ internal sealed class CareerWorld : CareerPage
         });
         Plate();
         Corner();
-        if (_titleLeft > 0) Title();
+        if (_titleLeft > 0 && _page == Page.None) Title();          // never behind a board
         Foot(near);
         if (_door >= 0)
         {
@@ -502,7 +502,7 @@ internal sealed class CareerWorld : CareerPage
         Kit.Spot("Shade", 0, 0, Kit.W, Kit.H, close ? Close : () => { });
     }
 
-    private void Close()
+    internal void Close()
     {
         (_page, _ask) = (Page.None, null);
         _game.Walker.Stop();

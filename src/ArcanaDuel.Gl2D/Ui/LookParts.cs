@@ -99,6 +99,14 @@ internal sealed class PlaceBrush(Place place, double header = 0) : PaintBrush
         return g;
     }
 
+    /// <summary>The picture of a place, or null while it is read.</summary>
+    internal static Picture? PictureOf(Place place, bool wait)
+    {
+        var read = Read(place);
+        if (wait) Task.WaitAny(read);
+        return read.IsCompletedSuccessfully ? read.Result : null;
+    }
+
     private static Task<Picture> Read(Place place)
     {
         lock (Pictures)

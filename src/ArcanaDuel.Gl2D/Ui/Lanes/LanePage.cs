@@ -30,6 +30,7 @@ internal sealed partial class LanePage : CareerPage
     private double _rest;
     private int? _picked, _grabbed;
     private (string Text, double Until, bool Bad)? _said;
+    private double _overtime = double.NegativeInfinity;
     private bool _menu;
 
     private sealed record Gone(string Card, int Side, double X, double Y, double Size, double From);
@@ -221,7 +222,7 @@ internal sealed partial class LanePage : CareerPage
             case LaneNewsKind.PipsBack when news.Who == _me && !Watches: Say("That duel was over first: your pips are back.", 3); break;
             case LaneNewsKind.Fell: Sound?.Invoke(Sfx.Defeated, null); break;
             case LaneNewsKind.GuardFell: Sound?.Invoke(Sfx.MinionLeft, null); break;
-            case LaneNewsKind.Passes when news.Side != Mine && !Watches: Say("A monster walks through a full duel!", 3, bad: true); break;
+            case LaneNewsKind.Passes when !Watches && Match.Monster(news.Who) is { } past: Say($"{(news.Side == Mine ? "Your" : "An enemy")} monster walks past the duel in the {LaneNames[past.Lane].ToLowerInvariant()}!", 3, bad: news.Side != Mine); break;
             case LaneNewsKind.GuardTired: _healed = true; break;
             case LaneNewsKind.Tired: Say("Everybody gets tired and loses health!", 5, bad: true); Sound?.Invoke(Sfx.Tired, null); break;
             case LaneNewsKind.WizardOpen:
@@ -230,7 +231,7 @@ internal sealed partial class LanePage : CareerPage
                 else Say($"The enemy's minions are down! Hit the {Wizards(news.Side)} now.", 4);
                 break;
             case LaneNewsKind.LastMinute: Say("Last minute: pips come twice as fast.", 4); Sound?.Invoke(Sfx.RoundStart, null); break;
-            case LaneNewsKind.MoreTime: Say("Overtime! Four times the pips.", 5); Sound?.Invoke(Sfx.Overtime, null); break;
+            case LaneNewsKind.MoreTime: Say("Overtime! Four times the pips.", 5); _overtime = Kit.Time; Sound?.Invoke(Sfx.Overtime, null); break;
             case LaneNewsKind.Over: Finish(news.Side); break;
         }
         // Whoever fell is off the board already: it was seen here last.
@@ -357,7 +358,10 @@ internal sealed partial class LanePage : CareerPage
         if (m.Fight is { } f && m.State == LaneState.Fighting) return Where(f, m.Id);
         double at = _before.TryGetValue(m.Id, out int was) ? was + (m.At - was) * Math.Clamp(_rest, 0, 1) : m.At;
         var (x, y, size) = _look.At(m.Lane, Along(at));
-        if (m.State == LaneState.Waiting && m.Way > LaneRules.Length - 2 * LaneRules.Gate) x += (m.Id % 3 - 1) * 40 * size;
+        // Those of one side that are close together walk beside each other, so that each is seen, with its health.
+        double Off(LaneMonster o) => Math.Abs(_look.At(o.Lane, Along(o.At)).Y - y);
+        var row = Match.Monsters.Where(o => o.Lane == m.Lane && o.Side == m.Side && o.State != LaneState.Fighting && (o.Id == m.Id || Off(o) < 74 * size)).OrderBy(o => o.Id).ToArray();
+        if (row.Length > 1) x += (Array.FindIndex(row, o => o.Id == m.Id) - (row.Length - 1) / 2.0) * Math.Min(76, 150.0 / (row.Length - 1)) * size;
         return (x, y, size);
     }
 
@@ -394,9 +398,11 @@ internal sealed partial class LanePage : CareerPage
     {
         if (Busy || IsOver || Watches || _sent?.Hand == hand) return;
         _picked = _picked == hand ? null : hand;
+        if (_said?.Text == PickFirst) _said = null;
         Sound?.Invoke(_picked is null ? Sfx.CardBack : Sfx.CardPicked, null);
     }
 
+    private const string PickFirst = "Pick a card first.";
     /// <summary>A side spell is picked: it goes to a duel, not into a lane.</summary>
     internal bool Throws => _picked >= LaneRules.Hand;
 
@@ -408,7 +414,7 @@ internal sealed partial class LanePage : CareerPage
             var (mx, my, size) = Middle(f);
             if (Math.Abs(x - mx) < 170 * size && y > my - 130 * size && y < my + 96 * size) return f.Id;
         }
-        if (Math.Abs(x - Kit.W / 2) < 350 && y > LaneLook.MyRing - 170 && y < HandTop - 26) return Match.FightAt(Mine)?.Id ?? 0;
+        if (Math.Abs(x - Kit.W / 2) < 350 && y > LaneLook.MyRing - 200 && y < HandTop - 26) return Match.FightAt(Mine)?.Id ?? 0;
         if (Math.Abs(x - Kit.W / 2) < 240 && y < LaneLook.TheirRing + 90 && Match.FightAt(1 - Mine) is { } far) return far.Id;
         return -1;
     }
@@ -453,7 +459,7 @@ internal sealed partial class LanePage : CareerPage
     {
         if (Busy || IsOver || Watches) return false;
         if (lane < 0) { if (Throws) Say("Throw this at a duel.", 2.5, bad: true); return false; }
-        if (_picked is not { } hand) { Say("Pick a card first."); return false; }
+        if (_picked is not { } hand) { Say(PickFirst); return false; }
         if ((_sent is not null ? "One moment." : Match.WhyNot(_me, hand, lane)) is { } why) { Say(why, 2.5, bad: true); return false; }
         if (IsOnline)
         {
@@ -537,6 +543,14 @@ internal sealed partial class LanePage : CareerPage
         if (Watches) Audience(); else Hand(drags);
         Clock();
         Waiting();
+        // Large and in the middle: nobody misses it.
+        if (Kit.Time - _overtime is >= 0 and < 2.6 and var since && Near() is null)
+        {
+            double pop = Math.Min(1, since * 5);
+            on.Push(Kit.W / 2, 400, 1.2 - .2 * pop, 0, Math.Min(pop, (2.6 - since) * 2));
+            Kit.Heading("Overtime!", 0, -60, 110, .5);
+            on.Pop();
+        }
         if (_said is { } said && said.Until > Kit.Time)
         {
             double wide = Math.Min(Kit.W - 80, on.TextWide(said.Text, 30) + 70);
@@ -594,23 +608,35 @@ internal sealed partial class LanePage : CareerPage
                 Kit.Wizard(Match.Side(player).Deck.School, "", x, y, size * .62, left: seen == 1, hop: hop, pose: pose);
                 if (!open)
                 {
-                    on.Push(x, y - 50 * size, size, 0, .75 + .2 * Math.Sin(Kit.Time * 2));
+                    double round = seen == 0 ? size : size * .86;                 // the far one stays inside the window
+                    on.Push(x, y - (seen == 0 ? 50 : 41) * size, round, 0, .75 + .2 * Math.Sin(Kit.Time * 2));
                     on.Shape(LaneLook.Oval(47, 64), null, "#2a5a8a66", 7);
                     on.Shape(LaneLook.Oval(45, 62), "#9fdcff4a", "#e4f8ff", 3.4);
                     on.Pop();
                 }
             }
-            if (health > 0) _look.Bar(x, y + 17 * size, d.Minion is null ? 104 : 76, 13, size, health, d.MaxHealth, seen);
+            if (health == 0 && d.Minion is not null) _look.Cross(x, y - 4 * size, size);
+            // In a fight for the wizard the number is there too.
+            double bar = y + 17 * size;
+            if (health > 0) _look.Bar(x, bar, d.Minion is null ? 104 : 76, 13, size, health, d.MaxHealth, seen);
+            if (health > 0 && fight is not null) HealthTag(health, x, bar + 6.5 * size + 6);
             // Which of the two is whose.
-            if (Match.IsTeams && d.Minion is null) Label(_names[player], x, seen == 0 ? y - 108 * size : y + 50 * size, player == _me && !Watches);
+            if (Match.IsTeams && d.Minion is null) Label(_names[player], x, seen == 0 ? y - 108 * size : y + 50 * size, player == _me && !Watches, seen == 0 ? 150 : 104);
             if (Throws && health > 0) Kit.Spot($"Who_{d.Id}", x - 40 * size, y - 90 * size, 80 * size, 110 * size, () => PlayInto(fight?.Id ?? (side == Mine ? 0 : -1), d.Id));
             if (_picked is null) Kit.Spot($"Who_{d.Id}", x - 40 * size, y - 90 * size, 80 * size, 110 * size, () => ZoomTo(Match.FightAt(side)), $"{(d.Minion is { } g ? $"{_look.Minion(g).Name}, minion" : $"{Of(player)} wizard")}: {health} of {d.MaxHealth} health{(d.Minion is null && !open ? ", safe while a minion stands" : "")}");
         }
     }
 
-    private void Label(string name, double x, double y, bool mine)
+    private void HealthTag(int health, double x, double y)
     {
-        double wide = Math.Min(150, Kit.On.TextWide(name, 18) + 20);
+        double wide = Kit.On.TextWide($"{health}", 17) + 14;
+        PaperLook.Box(Kit.On, x - wide / 2, y - 17, wide, 21, 7, "#fffaf0e6", PaperLook.Ink, 1.8);
+        Kit.Line($"{health}", x, y, 17, align: .5);
+    }
+
+    private void Label(string name, double x, double y, bool mine, double most)
+    {
+        double wide = Math.Min(most, Kit.On.TextWide(name, 18) + 20);
         PaperLook.Box(Kit.On, x - wide / 2, y - 19, wide, 26, 8, mine ? "#ffe27a" : "#fffaf0e0", PaperLook.Ink, 2);
         Kit.Line(name, x, y, 18, align: .5, room: wide - 12);
     }
@@ -630,6 +656,7 @@ internal sealed partial class LanePage : CareerPage
         {
             var (_, from, wide) = _look.Attack(Seen(side), 0);
             if (_picked is null) Kit.Spot($"Duel_{f.Id}", Kit.W / 2 - 240 * wide, from - 70 * wide, 480 * wide, 90 * wide, () => ZoomTo(f), CloseTip);
+            Fallen(f);
             return;
         }
         var (x, y, size) = Middle(f);
@@ -637,6 +664,20 @@ internal sealed partial class LanePage : CareerPage
         if (Throws) Kit.Spot($"Duel_{f.Id}", x - 166 * size, y - 74 * size, 332 * size, 156 * size, () => PlayInto(f.Id));
         double grown = f.Round == 0 ? Part(f) : 1;
         _look.Circle(x, y + 4 * size, size, .2 + .8 * grown);
+        Fallen(f);
+    }
+
+    /// <summary>Whoever was beaten in a duel keeps the place there: nobody else comes in, so an X lies on it until the duel is over.</summary>
+    internal IReadOnlyList<(int Side, int Place)> OutOf(LaneFight f) => f.Places.Where(p => p.Id > 0 && p.Inside && Match.Monster(p.Id) is null).Select(p => (p.Side, p.Place)).ToArray();
+
+    private void Fallen(LaneFight f)
+    {
+        foreach (var (side, place) in OutOf(f))
+        {
+            var (x, y, size) = f.Wizard is { } home ? _look.Attack(Seen(home), place) : Middle(f);
+            var (dx, dy) = f.Wizard is null ? LaneLook.Place(place, Seen(side) == 0, size) : default;
+            _look.Cross(x + dx, y + dy, size);
+        }
     }
 
     /// <summary>The spell that is cast in a duel now, as one large picture over it.</summary>
@@ -646,10 +687,17 @@ internal sealed partial class LanePage : CareerPage
         int[] many = [0, 0];
         foreach (var w in f.Waiting)
         {
-            int seen = Seen(w.Side);
-            var (wx, wy, ws) = f.Wizard is { } home ? _look.Attack(Seen(home), 0) : Middle(f);
-            double dx = (168 + 58 * many[seen]++) * ws;
-            _look.Spell(w.Spell, f.Wizard is { } h ? Kit.W / 2 + (h == Mine ? 1.6 : 1.3) * (seen == 0 ? -dx : dx) : wx + (seen == 0 ? -dx : dx), wy - (f.Wizard is null ? 34 : 96) * ws + Math.Sin(Kit.Time * 4 + w.Spell.Length) * 6, .52 * ws, 1, true);
+            int seen = Seen(w.Side), number = many[seen]++;
+            double sway = Math.Sin(Kit.Time * 4 + w.Spell.Length) * 6;
+            if (f.Wizard is { } home)
+            {
+                var (hx, hy, hs) = _look.WaitsAt(Seen(home), seen, number, f.Waiting.Count(o => o.Side == w.Side));
+                _look.Spell(w.Spell, hx, hy + sway / 2, .52 * hs, 1, true);
+                continue;
+            }
+            var (wx, wy, ws) = Middle(f);
+            double dx = (168 + 58 * number) * ws;
+            _look.Spell(w.Spell, wx + (seen == 0 ? -dx : dx), wy - 34 * ws + sway, .52 * ws, 1, true);
         }
         if (f.Now is not { Casts.Count: > 0 } round) return;
         double at = Part(f) * round.Casts.Count;
@@ -831,13 +879,14 @@ internal sealed partial class LanePage : CareerPage
     /// <summary>Where they stand in a duel: at the top on the right, beside the menu.</summary>
     private void Speeds()
     {
-        const double w = 104, step = 108;
+        const double w = 96, step = 108;
         double x = Kit.W - 214 - 3 * step;
         var counts = _follow?.Pace.Counts ?? _pick;
         for (int i = 0; i < 3; i++)
         {
             var one = (PlaySpeed)i;
             string? not = Watches ? "Whoever plays picks the speed." : null;
+            if (one == (Watches ? counts : _pick)) PaperLook.Box(Kit.On, x + i * step - 7, 20, w + 14, 74, 15, "#f0a21c", PaperLook.Ink, 3);
             Kit.Button($"LanesSpeed_{one}", one.ToString(), x + i * step, 28, w, 58, () => PickSpeed(one), not, one == (Watches ? counts : _pick) ? PageLook.Button(true, true) : PaperLook.Purple, tip: $"{LaneRules.Rate(one)} times as fast");
         }
         if (SpeedWords is not { } words) return;
@@ -849,24 +898,44 @@ internal sealed partial class LanePage : CareerPage
 
     private void Tip()
     {
-        if (_picked is not null || Busy || IsOver || Kit.Over is not { Tip: { } tip } over || !(over.Id.StartsWith("Monster_", StringComparison.Ordinal) || over.Id.StartsWith("Who_", StringComparison.Ordinal) || over.Id.StartsWith("Duel_", StringComparison.Ordinal))) return;
+        if (_picked is not null || Busy || IsOver || Kit.Over is not { Tip: { } tip } over || !(over.Id.StartsWith("Monster_", StringComparison.Ordinal) || over.Id.StartsWith("Who_", StringComparison.Ordinal) || over.Id.StartsWith("Duel_", StringComparison.Ordinal))) { _rests = null; return; }
+        if (_rests?.Id != over.Id) _rests = (over.Id, Kit.Time);
+        // Resting on somebody tells all about them, as in the hand.
+        if (Kit.Time - _rests!.Value.From >= .9 && Of(over.Id) is { } told) { _look.AboutBeside(told, over.X, over.Y, over.W, over.H); return; }
         double wide = Kit.On.TextWide(tip, 22) + 32, x = Math.Clamp(over.X + over.W / 2 - wide / 2, 8, Kit.W - wide - 8), y = Math.Max(4, over.Y - 48);
         PaperLook.Box(Kit.On, x, y, wide, 40, 10, "#fffaf0", PaperLook.Ink, 3);
         Kit.Line(tip, x + wide / 2, y + 28, 22, align: .5);
     }
 
-    private (string Card, double From)? _asks;
+    private (string Id, double From)? _rests;
+    private LaneLook.Told? Of(string spot)
+    {
+        int cut = spot.IndexOf('_', StringComparison.Ordinal);
+        if (spot.StartsWith("Duel_", StringComparison.Ordinal) || !int.TryParse(spot[(cut + 1)..], out int id)) return null;
+        if (id > 0) return Match.Monster(id) is { } m ? _look.Of(m.Card) : null;
+        return Match.Defender(id).Minion is { } minion ? _look.Of(_look.Minion(minion)) : _look.OfWizard(Match.Side(LaneMatch.PlayerOf(id)).Deck.School);
+    }
+
+    private (string Card, double From, bool Left)? _asks;
     /// <summary>What a monster of the hand does, once the mouse has rested on it for a moment.</summary>
     private void AboutHand(bool drags)
     {
         int i = Kit.Over is { } hot && hot.Id.StartsWith("Hand_", StringComparison.Ordinal) ? hot.Id[^1] - '0' : -1;
         if (i < 0 || i >= LaneRules.Hand || drags || _picked is not null || Busy || IsOver || Watches) { _asks = null; return; }
         var card = Match.Side(_me).Hand[i];
-        if (_asks?.Card != card.Id) _asks = (card.Id, Kit.Time);
+        if (_asks?.Card != card.Id) _asks = (card.Id, Kit.Time, TipLeft(HandX(i) + LaneLook.CardW / 2, Kit.W, Match.Monsters.Where(m => _shown.ContainsKey(m.Id)).Select(m => _shown[m.Id].X)));
         if (Kit.Time - _asks!.Value.From < .7) return;
-        double high = _look.AboutH(card), x = HandX(i) + LaneLook.CardW / 2 - LaneLook.AboutW / 2;
-        _look.About(card, Math.Clamp(x, 8, Kit.W - LaneLook.AboutW - 8), HandTop - 34 - high);
+        var told = _look.Of(card);
+        _look.About(told, HandTipX(_asks.Value.Left, Kit.W), HandTop - 34 - told.H);
     }
+    /// <summary>At the edge of the screen: over the cards it covered the lanes and a duel in them. Where fewer monsters are, or else on the side of the card.</summary>
+    internal static bool TipLeft(double card, double wide, IEnumerable<double> monsters)
+    {
+        int more = 0;
+        foreach (double x in monsters) more += x < wide / 2 - 150 ? 1 : x > wide / 2 + 150 ? -1 : 0;
+        return more == 0 ? card < wide / 2 : more < 0;
+    }
+    internal static double HandTipX(bool left, double wide) => left ? 8 : wide - LaneLook.AboutW - 8;
 
     private void Shade()
     {

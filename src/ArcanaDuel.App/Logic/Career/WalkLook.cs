@@ -165,15 +165,15 @@ internal sealed class WalkLook : IWalkLook
         if (scene is null) { on.Shape(FormattableString.Invariant($"M{-half - 2:0} -200 H{half + 2:0} V1100 H{-half - 2:0} Z"), "#e9ddc0"); return; }
         double wide = 2 * half + 260, sky = 1 - Math.Min(1, seen / CareerWalk.Wide) * .85;      // the sky gets its colours little by little
         void Sky(Picture p, double strength) => on.Photo(p, -wide / 2 - (Camera - CareerWalk.Wide / 2) * .025, -20, wide, 470, strength);
-        if (seen < CareerWalk.Wide) { Sky(scene.SkyPencil, 1); Sky(scene.Sky, 1 - sky); }
-        else Sky(scene.Sky, 1);
+        if (seen < CareerWalk.Wide) { Sky(scene.SkyPencil!, 1); Sky(scene.Sky!, 1 - sky); }
+        else Sky(scene.Sky!, 1);
 
         void Put(WalkStand s, double sx, double strength)
         {
             double k = CareerWalk.SizeAt(s.Z), q = k * s.Scale / s.Thing.Points, y = CareerWalk.Horizon + (CareerWalk.RoadRow - CareerWalk.Horizon - s.Up) * k;
             double colour = Math.Clamp((seen - s.X) / WalkScene.Edge, 0, 1);
             on.Push(sx, y, q, s.Turn, strength);
-            if (colour < 1) on.Photo(s.Thing.Pencil, -s.Thing.FootX, -s.Thing.FootY, s.Thing.Pencil.Width, s.Thing.Pencil.Height);
+            if (colour < 1) on.Photo(s.Thing.Pencil!, -s.Thing.FootX, -s.Thing.FootY, s.Thing.Pencil!.Width, s.Thing.Pencil.Height);
             if (colour > 0) on.Photo(s.Thing.Colour, -s.Thing.FootX, -s.Thing.FootY, s.Thing.Colour.Width, s.Thing.Colour.Height, colour);
             on.Pop();
         }

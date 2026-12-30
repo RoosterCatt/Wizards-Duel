@@ -167,19 +167,42 @@ internal sealed class CareerKit
         for (int i = 0; i < lines.Count; i++)
         {
             double all = lines[i].Count == 0 ? 0 : lines[i][^1].X + lines[i][^1].Wide, left = CardW / 2 - all / 2, mid = CardH - 17 - sheet / 2 + (i - (lines.Count - 1) / 2.0) * step;
-            foreach (var (bit, bx, w) in lines[i])
-                if (bit[0] == '{')
-                {
-                    var (name, colour, scale) = CardLook.SignOf(bit[1..^1]);
-                    _on.Piece(name, colour, left + bx + w / 2, mid, scale * size * 1.32 / 40, new Placed(dim));
-                }
-                else _on.Text(bit, left + bx, mid + size * .35, size, CardSigns.Verbs.Contains(bit) && !dim ? "#6a1250" : ink);
+            Signs(lines[i], left, mid, size, ink, dim);
         }
         CardLook.Pips(_on, 13, 50, face.Cost, dim);
         CardLook.School(_on, CardW - 14, 46, face.SchoolId, ArtColours.Fresh(face.ColourHex), dim);
         CardLook.Accuracy(_on, 16, foot - 2, $"{Math.Round(spell.Accuracy * 100)}%", dim);
         CardLook.Modes(_on, CardW / 2, CardH - 6, face.Standard, face.Level?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", face.Advanced, dim);
         _on.Pop();
+    }
+
+    /// <summary>One line with signs in it ("+40% {trap}"), its letters standing at <paramref name="y"/>; smaller if there is no room for it.</summary>
+    public void SignLine(string text, double x, double y, double size, string colour = Ink, double align = 0, double room = 0, bool dim = false)
+    {
+        double wide = SignsWide(text, size);
+        if (room > 0 && wide > room) (size, wide) = (size * room / wide, room);
+        foreach (var line in Signs(text, double.MaxValue, size)) Signs(line, x - wide * align, y - size * .35, size, colour, dim);
+    }
+    public double SignsWide(string text, double size) => Signs(text, double.MaxValue, size).Select(l => l[^1].X + l[^1].Wide).DefaultIfEmpty(0).Max();
+    /// <summary>A text with signs, broken so that no line is wider.</summary>
+    public IReadOnlyList<string> WrapSigns(string text, double width, double size)
+    {
+        var lines = new List<string>();
+        foreach (string word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (lines.Count > 0 && SignsWide($"{lines[^1]} {word}", size) <= width) lines[^1] += " " + word;
+            else lines.Add(word);
+        return lines;
+    }
+
+    private void Signs(IReadOnlyList<(string Bit, double X, double Wide)> line, double left, double mid, double size, string ink, bool dim)
+    {
+        foreach (var (bit, bx, w) in line)
+            if (bit[0] == '{')
+            {
+                var (name, colour, scale) = CardLook.SignOf(bit[1..^1]);
+                _on.Piece(name, colour, left + bx + w / 2, mid, scale * size * 1.32 / 40, new Placed(dim));
+            }
+            else _on.Text(bit, left + bx, mid + size * .35, size, CardSigns.Verbs.Contains(bit) && !dim ? "#6a1250" : ink);
     }
 
     /// <summary>The lines of a card's words with the signs in them: every bit, where it starts and how wide it is.</summary>

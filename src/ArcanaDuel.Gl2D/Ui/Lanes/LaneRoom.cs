@@ -12,7 +12,7 @@ internal static class LaneRoom
     /// <summary>What a duel needs over and under its middle, for one unit of its size: the bars of the back row, and the bars and the stones in front.</summary>
     public const double Up = 148, Down = 92;
     /// <summary>The heads of my guards, and of those who attack me; the bars of theirs, and of mine who attack them.</summary>
-    private const double MyHome = 716, MyDuel = 648, TheirHome = 165, TheirDuel = 200;
+    private const double MyHome = 706, MyDuel = 620, TheirHome = 165, TheirDuel = 208;
     private static readonly double[] Sizes = [.92, .86, .8, .74, .68];
 
     /// <summary>How large things are at this height of the screen, and how far along the lane it is.</summary>

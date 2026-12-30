@@ -42,8 +42,8 @@ public static class CareerWords
     public static string Trainer(string school) => Trainers[school];
     public static string TrainerLead(Career career, string school) => CareerSpells.IsOwn(career, school)
         ? "Your own school: these spells cost no points. You learn them in order, each at its level."
-        : $"Another school: each spell costs {CareerSpells.OtherSchoolPoints} spell point. Spells for every school can be learned at any time, the others in order, each at its level.";
-    public const string LibraryLead = "Four shelves of no school. Each spell costs 1 spell point. Learn the ones you like, in any order and at any time.";
+        : $"Another school: each spell costs {CareerSpells.OtherSchoolPoints} spell point. You learn them in order, each at its level. Spells for every school wait for no other spell.";
+    public const string LibraryLead = "Four shelves of no school. Each spell costs 1 spell point. Learn the ones you like in any order, each at its level.";
     public static string ShelfName(string shelf) => char.ToUpperInvariant(shelf[0]) + shelf[1..];
     public static string Points(int points) => points == 1 ? "1 spell point" : $"{points} spell points";
 
@@ -60,8 +60,8 @@ public static class CareerWords
         if (CareerSpells.IsTrained(career, spell.Id)) return "Learned";
         var lesson = CareerSpells.LessonOf(career, pack, spell)!;
         if (lesson.WhyNot is null) return lesson.Points == 0 ? "Learn" : $"Learn: {lesson.Points} point";
-        if (CareerSpells.AnyTime(career, pack, spell)) return "1 point needed";
         if (spell.Level > career.Level) return $"From level {spell.Level}";
+        if (CareerSpells.AnyTime(career, pack, spell)) return "1 point needed";
         return CareerSpells.Next(career, pack, school) is { } next && next.Spell.Id != spell.Id ? $"{next.Spell.Name} first" : "1 point needed";
     }
 

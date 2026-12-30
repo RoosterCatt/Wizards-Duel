@@ -384,6 +384,14 @@ public sealed class CareerScreenTests : IDisposable
         Press(world, "BackpackClose");
         Assert.False(world.World.Paused);
 
+        world.Open(CareerDoor.Save);
+        Sta.Layout(world, 1280, 720);
+        Assert.Equal(BackpackPopup.Tab.Save, world.Popup!.Shown);
+        Press(world, "BackpackMap");
+        Assert.Null(world.Popup);
+        Assert.Contains(world.World.Shown, new[] { "Here", "Board" });
+        world.World.Close();
+
         world.World.Use(CareerWalk.Spots("square").First(s => s.Kind == SpotKind.Library));
         CareerShots.After(world.World, "ToDeck");
         var deck = Assert.IsType<CareerDeckPage>(window.Content);

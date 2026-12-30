@@ -41,11 +41,11 @@ public sealed class CareerRecallTests : IDisposable
         Assert.Null(game.Recall(home: false));
         Assert.Equal((Math.Round(x), Math.Round(z)), (Math.Round(game.Walker.X), Math.Round(game.Walker.Z)));
         Assert.Equal((visit, 1, full - mark - recall), (game.Mine.StateOf("toaster-peak").Visit, game.Mine.StateOf("toaster-peak").Beaten.Count, Mana(game)));
-        // Home, where everybody gets well, and back again.
+        // Home, where everybody gets well first and then pays, and back again.
         Assert.Null(game.Recall(home: true));
-        Assert.Equal((CareerMap.Square, full), (game.World.At, Mana(game)));
+        Assert.Equal((CareerMap.Square, full - recall), (game.World.At, Mana(game)));
         Assert.Null(game.Recall(home: false));
-        Assert.Equal(("toaster-peak", Math.Round(x), full - recall), (game.World.At, Math.Round(game.Walker.X), Mana(game)));
+        Assert.Equal(("toaster-peak", Math.Round(x), full - 2 * recall), (game.World.At, Math.Round(game.Walker.X), Mana(game)));
     }
 
     [Fact]

@@ -136,7 +136,7 @@ internal sealed class CareerDeck : CareerPage
     private void Tabs_(double x, double y, double w)
     {
         double at = x;
-        foreach (var (id, text, to) in new (string, string, CareerDoor?)[] { ("PageGear", "Gear", CareerDoor.Backpack), ("PageStats", "Stats", CareerDoor.Stats), ("PageDeck", "Deck", null), ("PageSettings", "Settings", CareerDoor.Settings), ("PageMap", "Map", CareerDoor.Map) })
+        foreach (var (id, text, to) in new (string, string, CareerDoor?)[] { ("PageGear", "Gear", CareerDoor.Backpack), ("PageStats", "Stats", CareerDoor.Stats), ("PageDeck", "Deck", null), ("PageSettings", "Settings", CareerDoor.Settings), ("PageMap", "Map", CareerDoor.Map), ("PageSave", "Save", CareerDoor.Save) })
         {
             Kit.Button(id, text, at, y, 170, 50, () => { if (to is not null) Leave(to); }, colour: to is null ? "#d8432a" : PaperLook.Blue);
             at += 178;

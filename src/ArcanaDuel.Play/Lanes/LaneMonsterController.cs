@@ -2,8 +2,17 @@ using ArcanaDuel.Core;
 
 namespace ArcanaDuel.Play.Lanes;
 
-/// <summary>What a monster of the lanes is good at (user, 2026-12-29: "attack, defend, healer, and support", and "a 5th monster type called boss"). The names stand in lane-cards.json; a new one goes to the end.</summary>
-public enum LaneKind { Attack, Defend, Heal, Support, Boss }
+/// <summary>What a monster of the lanes is good at (user, 2026-12-29: "attack, defend, healer, and support", "a 5th monster type called boss", and 2026-12-30 "a sub group for boss and call it mini boss"). The names stand in lane-cards.json; a new one goes to the end.</summary>
+public enum LaneKind { Attack, Defend, Heal, Support, Boss, Miniboss }
+
+public static class LaneKinds
+{
+    /// <summary>As the page shows them: a boss last.</summary>
+    public static IReadOnlyList<LaneKind> InOrder { get; } = [LaneKind.Attack, LaneKind.Defend, LaneKind.Heal, LaneKind.Support, LaneKind.Miniboss, LaneKind.Boss];
+    /// <summary>Both kinds of bosses have the same cards and play the same way.</summary>
+    public static bool IsBoss(this LaneKind kind) => kind is LaneKind.Boss or LaneKind.Miniboss;
+    internal static LaneKind Group(this LaneKind kind) => kind.IsBoss() ? LaneKind.Boss : kind;
+}
 
 /// <summary>Plays a monster by its <see cref="LaneKind"/>: one turn it helps when somebody needs it and it holds the card for it, the next one it plays like every other enemy. It rolls nothing.</summary>
 internal sealed class LaneMonsterController(LaneKind kind, IDuelController other) : IDuelController
@@ -26,7 +35,7 @@ internal sealed class LaneMonsterController(LaneKind kind, IDuelController other
         if (actor.Cards is null) return null;
         var hand = actor.Cards.Hand.Where(c => c.IsCastable && actor.CanPay(c.Spell) && duel.IsUsable(actor, c.Spell) && !LaneCards.Hurts(c.Spell)).ToArray();
         // A boss looks after itself, the others first after their friends.
-        var team = kind == LaneKind.Boss ? [actor] : duel.AlliesOf(actor).Where(c => !c.IsDefeated && !c.BehindGuards).ToArray();
+        var team = kind.IsBoss() ? [actor] : duel.AlliesOf(actor).Where(c => !c.IsDefeated && !c.BehindGuards).ToArray();
         return kind switch
         {
             LaneKind.Heal => Heal(hand, team),

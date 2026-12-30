@@ -71,8 +71,18 @@ public static class Sketch
         return new Border
         {
             Background = Sheet, BorderBrush = GlTheme.Brush(ParchmentLine), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(11, 6, 11, 8), Child = words,
+            Padding = new Thickness(11, 6, 11, 8), Child = text.Contains('{') ? WithSigns(text) : words,
         };
+    }
+
+    /// <summary>Lines of which some have the signs of the cards in them ("445 {fire}{damage}").</summary>
+    private static StackPanel WithSigns(string text)
+    {
+        var all = new StackPanel();
+        foreach (string line in text.Split('\n'))
+            all.Children.Add(line.Contains('{') ? new SignText { Text = line, FontSize = 16, Colour = ParchmentInk, HorizontalAlignment = HorizontalAlignment.Left }
+                : new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, FontSize = 15, Foreground = GlTheme.Brush(ParchmentInk) });
+        return all;
     }
 
     /// <summary>A box to type one line in, with a hint while it is empty, on a strip of parchment (the twin of the WPF <c>PageParts.Field</c>).</summary>

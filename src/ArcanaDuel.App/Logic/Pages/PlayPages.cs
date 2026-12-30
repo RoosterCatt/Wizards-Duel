@@ -105,7 +105,9 @@ internal static class PlayPages
             double x = 68 + i * (wide + 16), y = on ? 158 : 188;
             p.Sheet(x, y, wide, 620, Poster(i), tape: 1, line: on ? 7 : 3.4, edge: on ? PageLook.PosterChosen : null, lift: on ? 12 : 7, seed: i);
             p.Art(mode.Preview, colour, x + wide / 2, y + 440, wide - 20, 380, dim: !there);
-            p.Title(mode.Title, x + wide / 2, y + 486, 49, .5, wide - 44);
+            // A long name stands on two lines, so that it is as large as the others.
+            string[] name = mode.Title.Length > 12 ? mode.Title.Split(' ', 2) : new[] { mode.Title };
+            for (int n = 0; n < name.Length; n++) p.Title(name[n], x + wide / 2, y + (name.Length > 1 ? 462 + n * 62 : 486), 49, .5, wide - 44);
             p.Spot($"Mode_{mode.Id}", x, y, wide, 620, () => select(mode.Id), mode.About.Split('\n')[0]);
         }
         p.Sheet(68, 832, 1784, 196, Paper.White, line: 4, seed: 9);

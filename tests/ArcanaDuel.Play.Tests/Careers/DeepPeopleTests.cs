@@ -245,6 +245,76 @@ public sealed class DeepPeopleTests : IDisposable
         Assert.Equal((boss.X, boss.Z), g.Spots.Where(s => s.Kind == SpotKind.Boss).Select(s => (s.X, s.Z)).Single());
     }
 
+    // ---- and the chase
+
+    /// <summary>A wizard near the first enemy of Toaster Peak that guards no chest, after the peace of arriving.</summary>
+    private static (Alone Game, WalkSpot Home, Func<WalkSpot> Now) Hunted(double away, int level = 1, bool guard = false)
+    {
+        var g = new Alone(In("toaster-peak", level));
+        var home = PlaceLayout.Of("toaster-peak").Spots.Where(s => s.Kind == SpotKind.Enemy && CareerDuels.Branches.Contains(s.Number) == guard).OrderBy(s => s.X).First();
+        g.Walker.PutDeep("toaster-peak");
+        g.Step(.01, 0, 0);
+        g.Walker.Put(home.X - away, home.Z);
+        return (g, home, () => g.Spots.Single(s => s.Kind == SpotKind.Enemy && s.Number == home.Number));
+    }
+    private static WalkSpot? Wait(Alone g, double seconds)
+    {
+        for (int i = 0; i < seconds * 60; i++) if (g.Step(1 / 60.0, 0, 0) is { } met) return met;
+        return null;
+    }
+    private static double Far(WalkSpot a, WalkSpot b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+
+    [Fact]
+    public void An_enemy_comes_for_a_wizard_who_stands_near_but_not_before_the_peace_is_over()
+    {
+        var (g, home, _) = Hunted(380);
+        Assert.Null(Wait(g, FoeRounds.Peace - .2));
+        var met = Wait(g, 5);
+        Assert.Equal((SpotKind.Enemy, home.Number), (met!.Kind, met.Number));
+    }
+
+    [Fact]
+    public void It_does_not_come_from_far_nor_for_a_wizard_far_above_it()
+    {
+        Assert.Null(Wait(Hunted(FoeRounds.Notices + FoeRounds.Round + 60).Game, 12));
+        Assert.Null(Wait(Hunted(300, level: 100).Game, 12));
+        Assert.NotNull(Wait(Hunted(300).Game, 12));             // CONTROL
+    }
+
+    [Fact]
+    public void Who_runs_gets_away_and_the_enemy_goes_back_to_its_round()
+    {
+        var (g, home, now) = Hunted(400);
+        for (int i = 0; i < 60 * 12 && Far(now(), home) < FoeRounds.Round + 20; i++) g.Step(1 / 60.0, 0, 0);
+        Assert.True(Far(now(), home) > FoeRounds.Round, "it did not come");
+        g.Walker.Put(home.X - 1500, home.Z);
+        var was = now();
+        for (int i = 0; i < 60 * 10; i++)
+        {
+            Assert.Null(g.Step(1 / 60.0, 0, 0));
+            Assert.InRange(Far(now(), was), 0, FoeRounds.Back / 60 * 3 + 1.1);               // never a jump
+            was = now();
+        }
+        Assert.InRange(Far(now(), home), 0, FoeRounds.Round + 20);
+        double x = now().X, z = now().Z;
+        Wait(g, 1);
+        Assert.NotEqual((x, z), (now().X, now().Z));            // and walks on
+    }
+
+    [Fact]
+    public void The_guard_of_a_chest_stays_with_it()
+    {
+        var (g, home, now) = Hunted(FoeRounds.GuardLetsGo + 40, guard: true);
+        for (int i = 0; i < 60 * 12; i++)
+        {
+            Assert.Null(g.Step(1 / 60.0, 0, 0));
+            Assert.InRange(Far(now(), home), 0, FoeRounds.GuardLetsGo);
+        }
+    }
+
+    [Fact]
+    public void A_wizard_is_a_little_faster() => Assert.InRange(FoeRounds.Chase / CareerWalk.DeepSpeed, .75, .95);
+
     public static IEnumerable<object[]> Islands => CareerMap.All.Where(p => p.Kind != PlaceKind.Square).Select(p => new object[] { p.Id });
 
     [Theory, MemberData(nameof(Islands))]
@@ -270,9 +340,9 @@ public sealed class DeepPeopleTests : IDisposable
     }
 
     [Fact]
-    public void An_enemy_never_walks_into_somebody_who_stands_still_and_walking_into_it_is_a_touch()
+    public void An_enemy_that_does_not_chase_never_walks_into_somebody_and_walking_into_one_is_a_touch()
     {
-        var g = new Alone(In("toaster-peak"));
+        var g = new Alone(In("toaster-peak", 100));             // far above them: nobody comes for this wizard
         var home = PlaceLayout.Of("toaster-peak").Spots.Where(s => s.Kind == SpotKind.Enemy).OrderBy(s => s.X).First();
         g.Walker.PutDeep("toaster-peak", home.X - 400, home.Z);
         WalkSpot Now() => g.Spots.Single(s => s.Kind == SpotKind.Enemy && s.Number == home.Number);
@@ -281,8 +351,10 @@ public sealed class DeepPeopleTests : IDisposable
             Assert.Null(g.Step(1 / 60.0, 0, 0));
             Assert.True(g.Walker.Away(Now().X, Now().Z) >= CareerWalk.Touch - 1);
         }
+        g = new Alone(In("toaster-peak"));
+        g.Walker.PutDeep("toaster-peak", home.X - 500, home.Z);
         WalkSpot? met = null;
-        for (int i = 0; i < 300 && met is null; i++)
+        for (int i = 0; i < 60 * (FoeRounds.Peace - 1) && met is null; i++)          // in the peace of arriving: the wizard walks, not the enemy
         {
             g.Walker.TurnTo(Math.Atan2(Now().Z - g.Walker.Z, Now().X - g.Walker.X) * 180 / Math.PI, 360);
             met = g.Step(1 / 60.0, 0, -1);

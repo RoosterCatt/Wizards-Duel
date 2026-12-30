@@ -36,6 +36,20 @@ public sealed class LaneSpellTests
         Assert.Contains("does not exist", (LaneDeck.Starter() with { Spells = [Heal, "fire.nothing", Hit, Trap, Stun, All] }).WhyNot(LaneKit.Pack));
     }
 
+    [Fact]
+    public void Every_side_spell_is_in_one_group_and_the_groups_hold_them_all()
+    {
+        // User, 2026-12-30: "we should organize the side spells by type as well".
+        Assert.Equal([5, 4, 3, 4, 6], Enum.GetValues<LaneSpellType>().Select(t => LaneSpells.In(t).Count));
+        Assert.Equal(LaneSpells.All.Select(s => s.Id).Order(), Enum.GetValues<LaneSpellType>().SelectMany(LaneSpells.In).Select(s => s.Id).Order());
+        foreach (var type in Enum.GetValues<LaneSpellType>())
+        {
+            Assert.All(LaneSpells.In(type), s => Assert.Equal(type, s.Type));
+            Assert.Equal(LaneSpells.In(type).Select(s => s.Cost).Order(), LaneSpells.In(type).Select(s => s.Cost));       // the cheapest first
+        }
+        Assert.Equal((LaneSpellType.Boost, LaneSpellType.Weaken, LaneSpellType.Protect), (LaneSpells.Of("death.ill-omen").Type, LaneSpells.Of("myth.camera-flash").Type, LaneSpells.Of("ice.igloo-to-go").Type));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]

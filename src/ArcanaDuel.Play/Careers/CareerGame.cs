@@ -49,7 +49,7 @@ public abstract class CareerGame : ISpeedVotes
     public CareerNumbers Numbers => CareerNumbers.Of(WorldPack);
     /// <summary>What stands in the place, where it is now.</summary>
     public IReadOnlyList<WalkSpot> Spots => CareerWalk.Deep ? CareerWalk.Spots(World.At, Numbers.Totems).Select(_rounds.Of).ToArray() : CareerWalk.Spots(World.At, Numbers.Totems);
-    private readonly FoeRounds _rounds = new();
+    private protected readonly FoeRounds _rounds = new();
     /// <summary>A wisp was caught; true = a blue one, for mana.</summary>
     public event Action<bool>? Caught;
     public CareerPlace Place => CareerMap.For(World.At);
@@ -121,9 +121,10 @@ public abstract class CareerGame : ISpeedVotes
         var (world, numbers) = (World, Numbers);
         var state = world.StateOf(world.At);
         _pushes = null;
-        if (Room is { } room) { room.StepRoom(seconds, right, down, Mine); return null; }
-        _rounds.Step(seconds, world, Mine, Walker, numbers.Totems);
-        var met = Walker.Step(seconds, right, down, world, Mine);
+        if (Room is { } room) { _rounds.Calm(); room.StepRoom(seconds, right, down, Mine); return null; }
+        var caught = _rounds.Step(seconds, world, Mine, Walker, numbers.Totems, Running);
+        // Whoever stands still is caught by an enemy that came for them.
+        var met = Walker.Step(seconds, right, down, world, Mine) ?? caught;
         if (CareerWalk.Deep && down < 0 && met is null) _pushes = PlaceLayout.Of(world.At).Entrance(Walker.X, Walker.Z, Math.Cos(Walker.Turn * Math.PI / 180), Math.Sin(Walker.Turn * Math.PI / 180));
         Wisps.In($"{world.At} {state.Visit}", Place.Kind == PlaceKind.Square ? 0 : numbers.Wisps, RunSeeds.For(Mine.Wizard.Seed, state.Visit, CareerMap.All.TakeWhile(p => p.Id != world.At).Count(), "careerwisps"), !Mine.Wizard.ManaOff, world.At);
         foreach (var wisp in Wisps.Step(seconds, Walker.X, Walker.Z, CareerRules.NeedsHealth(Mine), CareerRules.NeedsMana(Mine)))
@@ -160,6 +161,7 @@ public abstract class CareerGame : ISpeedVotes
     protected void PutIn(string place, bool through = false)
     {
         (Room, House, _pushes) = (null, null, null);
+        _rounds.Calm();
         if (!CareerWalk.Deep) { Walker.Put(place == CareerMap.Square ? 520 : 0); return; }
         Walker.PutAtHall(place);
         if (!through || PlaceLayout.Of(place).Things.FirstOrDefault(t => t.Home == "world-door") is not { Inside: { } inside } hall || CareerPeople.In(inside, hall.Home, place) is not { } door) return;
@@ -252,7 +254,7 @@ public abstract class CareerGame : ISpeedVotes
         PutIn(place);
         // A friend's world may not have its colours there yet: then it stays where one comes in.
         if (mark is not null && (!CareerWalk.Deep || mark.X <= CareerWalk.Coloured(World) - CareerWalk.Before)) Walker.Put(mark.X, mark.Z);
-        Change(home && far ? Mine : CareerRecall.Pay(Mine, CareerRecall.RecallPercent, Pack));          // the square makes everybody well
+        Change(CareerRecall.Pay(Mine, CareerRecall.RecallPercent, Pack));          // also home, after the square has made everybody well (user, 2026-12-30: "it should cost mana to return back home or to a marked spot")
         return null;
     }
 
@@ -384,6 +386,7 @@ public abstract class SlotCareer : CareerGame, IDisposable
     /// <summary>What a fight gives the own wizard (<see cref="CareerRules.After"/>). Whoever walked into a running fight sits behind those it began with.</summary>
     private protected CareerResult After(CareerFight fight, bool won, int? healthLeft, int? manaLeft)
     {
+        _rounds.Calm();
         var result = CareerRules.After(Mine, fight, won, healthLeft, manaLeft, Pack, Numbers);
         bool joined = fight.Kind != CareerFightKind.Bet && Session is { } session && session.Own.Position >= fight.Duel.Plan.SideA.Count;
         return won && joined ? result with { Career = result.Career with { WonLate = true } } : result;

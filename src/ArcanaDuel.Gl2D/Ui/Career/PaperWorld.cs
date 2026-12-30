@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using ArcanaDuel.Art;
+using ArcanaDuel.Play.Careers;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Gl;
 using ArcanaDuel.Render.Scene;
@@ -70,7 +71,7 @@ internal sealed unsafe class PaperWorld : IDisposable
         /// <summary>Everything is there.</summary>
         public bool IsDone;
     }
-    /// <summary>The place one is in and the one behind the next door, the one used last first.</summary>
+    /// <summary>The place one is in, the one behind the next door, and the square, the one used last first.</summary>
     private readonly List<Shapes> _shapes = new();
     private Shapes? _set;
 
@@ -213,10 +214,13 @@ internal sealed unsafe class PaperWorld : IDisposable
         var found = at > 0 ? _shapes[at] : new Shapes(place);
         if (at > 0) _shapes.RemoveAt(at);
         _shapes.Insert(0, found);
-        while (_shapes.Count > 2)
+        while (_shapes.Count(s => s.Of.Laid.Place != CareerMap.Square) > 2)
         {
-            Forget(_shapes[^1]);
-            _shapes.RemoveAt(_shapes.Count - 1);
+            var gone = _shapes.Last(s => s.Of.Laid.Place != CareerMap.Square);
+            Forget(gone);
+            _shapes.Remove(gone);
+            // Its pictures are made anew when one comes back, so nobody can use these again; kept, they hold their points in the working memory as well.
+            foreach (var p in gone.Of.Pictures.Where(p => !_shapes.Any(s => s.Of.Pictures.Contains(p)))) Drop(p);
             foreach (var (p, part) in _partly.Where(p => !_shapes.Any(s => s.Of.Pictures.Contains(p.Key))).ToArray())
             {
                 uint t = part.Texture;
@@ -226,6 +230,19 @@ internal sealed unsafe class PaperWorld : IDisposable
         }
         return found;
     }
+
+    /// <summary>Takes a picture off the graphics card.</summary>
+    private void Drop(Picture p)
+    {
+        if (!_sent.Remove(p, out var node)) return;
+        _newest.Remove(node);
+        _bytes -= node.Value.Bytes;
+        uint t = node.Value.Texture;
+        GL.glDeleteTextures(1, &t);
+    }
+
+    /// <summary>The bytes of the pictures at the graphics card.</summary>
+    internal long HeldBytes => _bytes;
 
     private static void Forget(Shapes s)
     {
@@ -440,9 +457,17 @@ internal sealed unsafe class PaperWorld : IDisposable
             Set(_ground, $"uPond[{i}]", new Vector3(x, z, r));
             Set(_ground, $"uPondColour[{i}]", Water(school));
         }
+        // Water one walks through: everybody in it stands in rings.
+        int feet = place.IsWater ? Math.Min(Feet.Count, 8) : 0;
+        Set(_ground, "uWater", place.IsWater ? 1f : 0f);
+        Set(_ground, "uFeet", feet);
+        for (int i = 0; i < feet; i++) Set(_ground, $"uFoot[{i}]", Feet[i].X, Feet[i].Z);
         GL.glBindVertexArray(_empty);
         GL.glDrawArrays(GL.TRIANGLES, 0, 6);
     }
+
+    /// <summary>Who stands on the ground, the nearest first; the first eight make rings in shallow water.</summary>
+    public IReadOnlyList<(float X, float Z)> Feet { get; set; } = Array.Empty<(float, float)>();
 
     /// <summary>What the water of a school pond looks like: a hot spring, ice water, a night lake.</summary>
     private static Vector3 Water(string school) => school switch
@@ -502,6 +527,8 @@ internal sealed unsafe class PaperWorld : IDisposable
             {
                 // A house in the way is gone: seen through it would be two worlds at once.
                 if (Hides(t, r, n, camera.Eye, me, right, _fades.ContainsKey(t) ? 110 : 50)) _away[t] = time;
+                // It is all behind the wizard now, for the camera went round: at once as solid as it is, or a pale ghost stands far in front.
+                else if (away - along > myAway) { _away.Remove(t); _fades.Remove(t); }
                 if (_away.TryGetValue(t, out float since)) { if (time - since < .5f) strength = 0; else _away.Remove(t); }          // it stays away for a moment, or it blinks at a corner
             }
             else if (away < myAway - 20 && !t.IsWall)
@@ -526,7 +553,9 @@ internal sealed unsafe class PaperWorld : IDisposable
         }
         for (int i = 0; i < figures.Count; i++)
         {
-            float away = Vector3.Dot(figures[i].Foot - camera.Eye, flat);
+            var to = figures[i].Foot - camera.Eye;
+            float away = Vector3.Dot(to, flat), wide = Math.Max(Math.Max(Math.Abs(figures[i].Left), Math.Abs(figures[i].Right)), Math.Max(Math.Abs(figures[i].Top), Math.Abs(figures[i].Bottom)));
+            if (Math.Abs(Vector3.Dot(to, right)) - wide * 1.5f > (away + wide) * wideAngle * 1.05f) continue;          // beside the picture
             if (away > 50 && figures[i].Strength > 0) _order.Add(new Sheet(away + figures[i].Behind, null, i, figures[i].Strength));
         }
         _time = time;
@@ -873,6 +902,9 @@ uniform vec4 uRing[8];
 uniform vec3 uRingColour[8];
 uniform int uPonds;
 uniform vec3 uPond[8], uPondColour[8];       // x, z and how far the water goes
+uniform float uWater;                        // 1: beside the road is shallow water
+uniform int uFeet;
+uniform vec2 uFoot[8];
 in vec2 vAt;
 out vec4 oColour;
 " + Pencil + Border + @"
@@ -891,6 +923,30 @@ void main()
     vec3 road = texture(uRoad, vAt / uRoadSize).rgb;
     vec3 c = mix(road, grass, smoothstep(-soft, soft, edge));
     c *= mix(.72, 1., smoothstep(0., 90., edge) + step(edge, 0.));          // the grass is a little darker beside the road
+    if (uWater > .5 && edge > 0.)
+    {
+        // One sees the sand through it, most of all at the edge, and foam runs up to the planks.
+        float sand = .5 - .28 * smoothstep(0., 520., edge) + .07 * bump(vAt * .6);
+        c = mix(c, vec3(.80, .86, .74) * (.92 + .05 * bump(vAt * 1.9)), clamp(sand, 0., .6));
+        float thick = 5. + soft, near = edge - 46. - 14. * sin(uTime * .9 + vAt.x * .004) - bump(vAt * 2.1) * 6.;
+        c = mix(c, vec3(.97, 1., .99), (1. - smoothstep(thick, thick + soft, abs(near))) * .75 * smoothstep(-.6, .5, bump(vAt * 1.3 + uTime * 3.)));
+        // Where nobody gets on it is deep: dark, with the edge of the shallow drawn in.
+        float deep = smoothstep(235., 315., edge);
+        c = mix(c, grass * vec3(.40, .46, .66), deep * .92);
+        c = mix(c, vec3(.13, .14, .30), (1. - smoothstep(thick * .8, thick * .8 + soft, abs(edge - 298.))) * .55 * smoothstep(-1.2, -.2, bump(vAt * 1.7)));
+        for (int i = 0; i < uFeet; i++)
+        {
+            vec2 to = vAt - uFoot[i];
+            float r = length(to);
+            if (r > 190.) continue;
+            for (int k = 0; k < 2; k++)
+            {
+                float t = fract(uTime * .55 + float(k) * .5 + float(i) * .37);
+                c = mix(c, vec3(.97, 1., .99), (1. - smoothstep(4., 4. + soft, abs(r - 48. - t * 120. - bump(vAt * 3.) * 3.))) * (1. - t) * .85);
+            }
+            c = mix(c, c * .72, 1. - smoothstep(30., 62., r));          // where the feet go in
+        }
+    }
     float line = 1. - smoothstep(7. - soft, 7. + soft, abs(edge));
     c = mix(c, vec3(.17, .10, .08), line * clamp(14. / soft, 0., 1.) * .9);
     for (int i = 0; i < uPonds; i++)

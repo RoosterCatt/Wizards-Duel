@@ -120,13 +120,14 @@ public sealed class LaneLobbyScreen : LobbyPage
             }
             p.Spot($"LaneSeen_{player}_{at++}", tx, ty, tw, th, null, tip);
         }
+        static string Moves(IEnumerable<LaneMove> all) => string.Join('\n', all.Select(m => $"{m.Spell.Name}: {m.Signs}"));
         void Monsters(double tx, double ty, double step, double th)
         {
             foreach (string id in deck.Monsters)
             {
                 var kind = pack.Characters.First(c => c.Id == id);
                 var card = LaneCards.Of(id);
-                Tile(tx, ty, step - 6, th, RunFoes.DrawingOf(id, kind.Roguelike?.Looks), kind.Build.SchoolId, "#fff6dc", card.Cost, $"{kind.Build.Name}\n{LaneLook.KindName(card.Kind)}, {card.Health} health");
+                Tile(tx, ty, step - 6, th, RunFoes.DrawingOf(id, kind.Roguelike?.Looks), kind.Build.SchoolId, "#fff6dc", card.Cost, $"{kind.Build.Name}\n{LaneLook.KindName(card.Kind)}, {card.Health}\u00a0{{heal}} {card.Damage}\u00a0{{damage}}\n{Moves(LaneWords.Of(pack, card))}");
                 tx += step;
             }
         }
@@ -136,7 +137,7 @@ public sealed class LaneLobbyScreen : LobbyPage
             foreach (var (id, i) in deck.Guards.Select((g, i) => (g, i)))
             {
                 var kind = pack.Minions.First(m => m.Id == id);
-                string colour = Palette.SchoolColour(kind.SchoolId), tip = $"{kind.Name}\nMinion, {LanePack.GuardHealth(kind)} health";
+                string colour = Palette.SchoolColour(kind.SchoolId), tip = $"{kind.Name}\nMinion, {LanePack.GuardHealth(kind)}\u00a0{{heal}}\n{Moves(LaneWords.Of(kind))}";
                 if (small)
                 {
                     double gx = LaneMatch.SideOf(player) == 1 ? x + 60 : x + w - 60;
@@ -157,7 +158,7 @@ public sealed class LaneLobbyScreen : LobbyPage
             foreach (string id in deck.Spells)
             {
                 var spell = pack.AnySpell(id)!;
-                Tile(tx, ty, step - 6, th, id, spell.SchoolId, LaneSpells.Of(id).Harms ? "#ffe0d8" : "#e4f4d8", null, $"{spell.Name}\n{LaneSpells.Of(id).Does}, {LaneSpells.Of(id).For.ToLowerInvariant()}");
+                Tile(tx, ty, step - 6, th, id, spell.SchoolId, LaneSpells.Of(id).Harms ? "#ffe0d8" : "#e4f4d8", null, $"{spell.Name}\n{LaneWords.Signs(LaneSpells.Of(id).Of(pack))}");
                 tx += step;
             }
         }
@@ -187,7 +188,7 @@ public sealed class LaneLobbyScreen : LobbyPage
             double sx = x + 300 + i * 92;
             p.Sheet(sx, y + 16, 84, 66, LaneSpells.Of(spell.Id).Harms ? "#ffe0d8" : "#e4f4d8", line: 2.4, lift: 3, seed: i);
             p.Art(spell.Id, Palette.SchoolColour(spell.SchoolId), sx + 42, y + 76, 72, 54);
-            p.Spot($"LaneMine_{i}", sx, y + 16, 84, 66, null, $"{spell.Name}\n{LaneSpells.Of(spell.Id).Does}, {LaneSpells.Of(spell.Id).For.ToLowerInvariant()}");
+            p.Spot($"LaneMine_{i}", sx, y + 16, 84, 66, null, $"{spell.Name}\n{LaneWords.Signs(LaneSpells.Of(spell.Id).Of(pack))}");
         }
         double step = (w - 48) / LaneCards.DeckSize;
         for (int i = 0; i < _deck.Monsters.Count; i++)

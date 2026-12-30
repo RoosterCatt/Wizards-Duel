@@ -38,10 +38,12 @@ internal sealed partial class LanePage
         return all;
         (int, int, double, double) Put(int id, int seen, int place)
         {
-            double x = place switch { 0 => -92, 1 => 92, 2 => -276, _ => 276 };
-            return (id, seen, Kit.W / 2 + x, seen == 0 ? 742 : 462);
+            var (x, y) = ZoomPlace(seen, place);
+            return (id, seen, x, y);
         }
     }
+
+    private (double X, double Y) ZoomPlace(int seen, int place) => (Kit.W / 2 + place switch { 0 => -92, 1 => 92, 2 => -276, _ => 276 }, place < 2 ? seen == 0 ? 742 : 462 : seen == 0 ? 690 : 512);
 
     private (double X, double Y)? Near(LaneFight f, int id)
     {
@@ -70,6 +72,7 @@ internal sealed partial class LanePage
 
         var places = CloseUp(f);
         foreach (var (who, side, _, _) in places) if (who > 0 && _large.Add((who, side))) _look.Ask(Match.Monster(who)!.Card.Id, FigureSize, back: side == 0);
+        foreach (var (side, place) in OutOf(f)) { var (x, y) = ZoomPlace(Seen(side), place); _look.Cross(x, y, FigureSize); }
         foreach (var (who, side, x, y) in places.OrderBy(p => p.Y)) Figure(f, who, side, x, y);
         foreach (var (who, side, x, y) in places)
         {
@@ -77,6 +80,12 @@ internal sealed partial class LanePage
             int health = ShownHealth(f, who), most = who > 0 ? Match.Monster(who)!.MaxHealth : Match.Defender(who).MaxHealth;
             double bar = side == 0 ? y + 16 : y - 176;
             if (health > 0) _look.Bar(x, bar, 118, 15, 1.24, health, most, side);
+            if (side == 0)
+            {
+                // The stones of the ring lie behind the names of the outer ones.
+                double wide = Math.Min(178, on.TextWide(NameOfFighter(who), 19)) + 16;
+                PaperLook.Box(on, x - wide / 2, bar + 22, wide, 48, 10, "#fffaf0e6", "#00000000", 0);
+            }
             Kit.Line(NameOfFighter(who), x, side == 0 ? bar + 42 : bar - 10, 19, align: .5, room: 178);
             Kit.Line(health > 0 ? $"{health}" : "down", x, side == 0 ? bar + 64 : bar - 32, 18, health > 0 ? CareerInk : BadInk, .5);
         }
@@ -119,10 +128,11 @@ internal sealed partial class LanePage
             }
         }
         double next = left + 76;
+        int waiting = f.Waiting.Count();
         foreach (var hangs in f.Waiting)
         {
             _look.Spell(hangs.Spell, next, SheetTop + SheetH - 84 + Math.Sin(Kit.Time * 4 + next) * 4, .6, 1, true);
-            next += 92;
+            next += waiting <= 2 ? 92 : 160.0 / (waiting - 1);       // never over whoever stands on the left
         }
         if (next > left + 76) Kit.Line("Next round", left + 34, SheetTop + SheetH - 26, 20, QuietInk);
         if (Throws) Kit.Line($"Click whom it is for: {Match.Side(_me).Spells[_picked!.Value - LaneRules.Hand].For.ToLowerInvariant()}", middle, SheetTop + 42, 24, BadInk, .5, room: 560);
@@ -143,6 +153,7 @@ internal sealed partial class LanePage
         if (id > 0) { if (Match.Monster(id) is { } m) _look.Monster(m.Card.Id, x, y, FigureSize, back: side == 0, hop: hop, dim: health == 0, lighter: health == 0 ? .4 : 0); }
         else if (Match.Defender(id).Minion is { } minion) _look.Guard(minion, x, y, FigureSize, side == 0, hop, down: health == 0);
         else Kit.Wizard(Match.Side(LaneMatch.PlayerOf(id)).Deck.School, "", x, y, FigureSize * .62, left: side == 1, hop: hop, pose: health == 0 ? "down" : side == 0 ? "back" : casts > .2 ? "cast" : "stand");
+        if (health == 0) _look.Cross(x, y - 6, FigureSize);
     }
 
     private string NameOf(LaneCast cast) => cast.Thrower is { } side ? !Watches && side == Mine ? Match.IsTeams ? "Your team" : "You" : Watches || IsOnline ? TeamName(side) : "The enemy" : NameOfFighter(cast.Who);

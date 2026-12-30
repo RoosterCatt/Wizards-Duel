@@ -70,8 +70,15 @@ internal static class RunBackpack
     {
         p.Head("Backpack");
         p.Button("BackpackClose", "Close", 1690, 24, 190, 62, b.Close, 30);
-        if (b.Map is { } map) p.Button("BackpackMap", "Map", 1484, 24, 190, 62, map, 30);
-        p.Tabs(Places.Select(t => ($"BackpackTab_{t}", t, Colours[Array.IndexOf(Places, t)])).ToArray(), b.Tab, b.Open);
+        var tabs = Places.Select((t, i) => (Id: $"BackpackTab_{t}", Text: t, Colour: Colours[i], Open: (Action)(() => b.Open(i)))).ToList();
+        // Career mode has its map among them, in the order of the deck page (user, 2026-12-30: it "should be in the backpack").
+        int open = b.Tab;
+        if (b.Map is { } map)
+        {
+            tabs.Insert(4, ("BackpackMap", "Map", "#1f9a94", map));
+            if (open >= 4) open++;
+        }
+        p.Tabs(tabs.Select(t => (t.Id, t.Text, t.Colour)).ToArray(), open, i => tabs[i].Open());
         switch (b.Tab)
         {
             case 1: Stats(p, b); break;

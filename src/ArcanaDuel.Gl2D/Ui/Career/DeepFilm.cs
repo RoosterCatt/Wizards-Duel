@@ -41,6 +41,13 @@ internal static unsafe class DeepFilm
         yield return ("still", still, Play(Near(still, SpotKind.Boss, 620), Stand(still, 4)));
         var across = Take("deep-toaster-peak");
         yield return ("across", across, Play(Near(across, SpotKind.Enemy, 720), Stand(across, 12)));
+        // One comes for a wizard who gets near.
+        var chase = Take("deep-toaster-peak");
+        chase.Game.Change(chase.Game.Mine with { Wizard = chase.Game.Mine.Wizard with { Level = 22 } });        // it leaves those far above it alone
+        yield return ("chase", chase, Play(Comes(chase), Stand(chase, 5)));
+        // From the road of the bay into the water, as far as one gets.
+        var bay = Take("film-bathtub-bay");
+        yield return ("bay", bay, Play(Into(bay, 90), Into(bay, -90)));
         // The town: once round a yard of three schools, a dark house, and the one who sells potions.
         var yard = Take("film-square");
         yield return ("yard", yard, Play(Yard(yard, "pond_fire", "pond_ice", "pond_storm")));
@@ -153,6 +160,31 @@ internal static unsafe class DeepFilm
         page.Game.Walker.PutDeep(laid.Place, spot.X - away, spot.Z);
         page.Game.Walker.TurnTo(Math.Atan2(spot.Z - page.Game.Walker.Z, spot.X - page.Game.Walker.X) * 180 / Math.PI, 360);
         yield return true;
+    }
+
+    /// <summary>Beside the first enemy that guards no chest, seen from the side.</summary>
+    private static IEnumerable<bool> Comes(CareerWorld page)
+    {
+        var laid = PlaceLayout.Of(page.Game.World.At);
+        var spot = laid.Spots.Where(s => s.Kind == SpotKind.Enemy && !CareerDuels.Branches.Contains(s.Number)).MinBy(s => s.X)!;
+        page.Game.Walker.PutDeep(laid.Place, spot.X - 560, spot.Z);
+        page.Game.Walker.Look(65);
+        for (int i = 0; i < 9 * Fps; i++)
+        {
+            var now = page.Game.Spots.First(s => s.Kind == SpotKind.Enemy && s.Number == spot.Number);
+            if (i % 15 == 0) Console.WriteLine($"{i / (double)Fps:0.00} s: {page.Game.Walker.Away(now.X, now.Z):0} away");
+            yield return true;
+        }
+    }
+
+    /// <summary>From the middle of the road to one side until it goes no further.</summary>
+    private static IEnumerable<bool> Into(CareerWorld page, double side)
+    {
+        var laid = PlaceLayout.Of(page.Game.World.At);
+        double x = laid.Start.X + 1500;
+        page.Game.Walker.PutDeep(laid.Place, x, laid.MiddleAt(x));
+        page.Game.Walker.Look(side);
+        return Ahead(page, 3).Concat(Stand(page, 1));
     }
 
     private static LaidThing House(CareerWorld page, string home) => PlaceLayout.Of(page.Game.World.At).Things.First(t => t.Home == home);

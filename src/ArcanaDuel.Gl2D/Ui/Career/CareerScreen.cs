@@ -58,6 +58,7 @@ internal sealed class CareerScreen : ScreenPage
             case CareerDoor.Backpack: OpenBackpack(BackpackPopup.Tab.Gear); break;
             case CareerDoor.Stats: OpenBackpack(BackpackPopup.Tab.Stats); break;
             case CareerDoor.Settings: OpenBackpack(BackpackPopup.Tab.Settings); break;
+            case CareerDoor.Save: OpenBackpack(BackpackPopup.Tab.Save); break;
             case CareerDoor.MainMenu: MainMenuWanted?.Invoke(); break;
             case CareerDoor.Map: World.OpenMap(); break;
             case CareerDoor.QuitGame: QuitWanted?.Invoke(); break;

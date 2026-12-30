@@ -102,8 +102,8 @@ internal sealed class BackpackPopup : Grid
         close.Margin = new Thickness(14, 0, 0, 0);
         tabs.Children.Add(close);
         _mapBoard = PageParts.Button("Map", "BackpackMap", () => Map?.Invoke());
-        (_mapBoard.Margin, _mapBoard.Visibility) = (new Thickness(8, 0, 0, 0), Visibility.Collapsed);
-        tabs.Children.Add(_mapBoard);
+        (_mapBoard.Margin, _mapBoard.Visibility) = (new Thickness(0, 0, 8, 0), Visibility.Collapsed);
+        tabs.Children.Insert(4, _mapBoard);         // before Save, as on the deck page of career mode
         foreach (var top in new UIElement[] { PageParts.Text("Backpack", 26, Palette.Paper, 8, bold: true), tabs })
         {
             DockPanel.SetDock(top, Dock.Top);

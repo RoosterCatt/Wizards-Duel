@@ -18,7 +18,7 @@ public sealed partial class AppRouter
     {
         DisposeSession();
         FindMonsters();
-        var setup = new LaneSetup(LanePackNow, MyLaneDeck, settings.LaneDifficulty) { Place = Art.Places.For(NewRunSeed()), Owns = OwnsMonster, Teams = settings.LaneTeams, Saved = settings.LaneSaved };
+        var setup = new LaneSetup(LanePackNow, MyLaneDeck, settings.LaneDifficulty) { Place = Art.Places.For(NewRunSeed()), Owns = OwnsMonster, Kept = MyLaneDecks, Teams = settings.LaneTeams, Saved = settings.LaneSaved };
         var page = new LaneSetupPage(setup);
         setup.Closed += ShowModes;
         setup.Changed += () => Remember(WithLaneDeck(setup.Deck) with { LaneDifficulty = setup.Difficulty, LaneTeams = setup.Teams, LaneSaved = setup.Saved });
@@ -44,7 +44,17 @@ public sealed partial class AppRouter
     private bool AllOpen => player is { } who && Unlocks.IsAllOpen(who);
     private LaneDeck? MyLaneDeck => (AllOpen ? settings.LaneDeckOpen ?? settings.LaneDeck : settings.LaneDeck)?.With(OwnsMonster);
     /// <summary>A deck made with everything unlocked is kept beside the player's own.</summary>
-    private Settings WithLaneDeck(LaneDeck deck) => AllOpen ? settings with { LaneDeckOpen = deck } : settings with { LaneDeck = deck };
+    private Settings WithLaneDeck(LaneDeck deck) => settings.WithLaneDeck(deck, AllOpen);
+    /// <summary>The decks of all wizards. With everything unlocked, one that has none of that kind yet shows the player's own.</summary>
+    private Dictionary<string, LaneDeck> MyLaneDecks
+    {
+        get
+        {
+            var all = settings.LaneDecksOf(false).ToDictionary(d => d.Key, d => d.Value.With(OwnsMonster));
+            if (AllOpen) foreach (var (school, deck) in settings.LaneDecksOf(true)) all[school] = deck;
+            return all;
+        }
+    }
 
     /// <summary>What was beaten in older careers counts too.</summary>
     private void FindMonsters()
@@ -88,7 +98,7 @@ public sealed partial class AppRouter
     private void ShowLaneDeck(Lobby of)
     {
         if (!of.IsHost) of.SetReady(false);       // so nothing starts while they look at their deck
-        var setup = new LaneSetup(LanePackNow, MyLaneDeck, settings.LaneDifficulty) { ForLobby = true, Place = Art.Places.For(NewRunSeed()), Owns = OwnsMonster, Teams = of.State.LaneTeams, Saved = of.State.LaneSaved };
+        var setup = new LaneSetup(LanePackNow, MyLaneDeck, settings.LaneDifficulty) { ForLobby = true, Place = Art.Places.For(NewRunSeed()), Owns = OwnsMonster, Kept = MyLaneDecks, Teams = of.State.LaneTeams, Saved = of.State.LaneSaved };
         void Back()
         {
             if (lobby != of) return;

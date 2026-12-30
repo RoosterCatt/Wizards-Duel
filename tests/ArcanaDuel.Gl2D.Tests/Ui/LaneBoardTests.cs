@@ -49,6 +49,35 @@ public sealed class LaneBoardTests
         finally { NewLook.Wait = wait; }
     }
 
+    /// <summary>User, 2026-12-30: "a lot of the maps are symmetrical and lots of repeated assets. repeated assets arent bad but we should make them have varience".</summary>
+    [Fact]
+    public void No_side_of_an_island_mirrors_the_other_and_copies_differ()
+    {
+        bool wait = NewLook.Wait;
+        NewLook.Wait = true;
+        try
+        {
+            foreach (var place in Places.All)
+            {
+                var all = LaneBoard.Plan(place.Id, WalkScene.Of(place.Id)!);
+                Assert.Equal(all.Select(p => (p.Of.Name, p.X, p.Z)), LaneBoard.Plan(place.Id, WalkScene.Of(place.Id)!).Select(p => (p.Of.Name, p.X, p.Z)));      // always the same island
+                WalkScene.Forget(place.Id);
+                var large = all.Where(p => p.High > 130 && p.Z < 1.5 * 1496).ToArray();
+                Assert.InRange(large.Length, 24, 60);
+                // None has its like on the other side at the same place.
+                int mirrored = large.Count(p => large.Any(q => q.X * p.X < 0 && Math.Abs(q.X + p.X) < 110 && Math.Abs(q.Z - p.Z) < 90 && q.Of.Name == p.Of.Name));
+                Assert.True(mirrored == 0, $"{place.Id}: {mirrored} mirrored");
+                Assert.True(all.Count(p => p.Flip) > all.Count / 5, $"{place.Id}: {all.Count(p => p.Flip)} the other way round");
+                // Neighbours of one picture are not of one size too.
+                foreach (var p in large)
+                    foreach (var q in large.Where(q => q != p && q.Of.Name == p.Of.Name && Math.Abs(q.X - p.X) < 260 && Math.Abs(q.Z - p.Z) < 260))
+                        Assert.True(Math.Abs(q.High - p.High) > 1 || q.Flip != p.Flip || Math.Abs(q.Hue - p.Hue) > 2, $"{place.Id}: two {p.Of.Name}");
+                Assert.All(large, p => Assert.True(LaneBoard.Clear(p), $"{place.Id}: {p.Of.Name} at {p.X:0}, {p.Z:0} lies over a lane"));
+            }
+        }
+        finally { NewLook.Wait = wait; }
+    }
+
     [Fact]
     public void The_next_match_is_on_another_island()
     {
@@ -74,8 +103,8 @@ public sealed class LaneBoardTests
                     double Size(int i) => LaneRoom.Depth(y[i]).Size * small;
                     string at = $"{a} and {b}, {mine} {theirs}: {y[0]:0} and {y[1]:0}, {small}";
                     Assert.True(y[0] - LaneRoom.Up * Size(0) >= y[1] + LaneRoom.Down * Size(1) - .5, at);
-                    Assert.True(y[0] + LaneRoom.Down * Size(0) <= (mine ? 648.5 : 716.5), at);
-                    Assert.True(y[1] - LaneRoom.Up * Size(1) >= (theirs ? 199.5 : 164.5), at);
+                    Assert.True(y[0] + LaneRoom.Down * Size(0) <= (mine ? 620.5 : 706.5), at);
+                    Assert.True(y[1] - LaneRoom.Up * Size(1) >= (theirs ? 207.5 : 164.5), at);
                     Assert.True(small >= .8, at);
                 }
         // Beside each other they have their own lanes, stones and fighters too.
@@ -88,6 +117,61 @@ public sealed class LaneBoardTests
         }
         // One with room enough stays where it is.
         Assert.Equal(look.At(0, .5).Y, LaneRoom.Spread([look.At(0, .5).Y], false, false).Y[0], 6);
+    }
+
+    /// <summary>User, 2026-12-30: "enemies and friendlies should line up around the duel circle as well not just be in a straight line".</summary>
+    [Fact]
+    public void They_stand_round_the_circle()
+    {
+        var kit = new CareerKit();
+        var look = new LaneLook(kit, Pack);
+        // In a duel of a lane, and round both wizards: whoever is further out is nearer to those across.
+        Assert.True(LaneLook.Place(2, true, 1).Y < LaneLook.Place(0, true, 1).Y - 20 && LaneLook.Place(3, false, 1).Y > LaneLook.Place(1, false, 1).Y + 20);
+        foreach (bool team in new[] { false, true })
+        {
+            Assert.True(look.Home(0, 3, team).Y < look.Home(0, 0, team).Y - 15 && look.Home(1, 3, team).Y > look.Home(1, 0, team).Y + 10);
+            Assert.True(look.Home(0, 3, team).Y > look.Attack(0, 3).Y + 40 && look.Home(1, 3, team).Y < look.Attack(1, 3).Y - 30);
+        }
+        Assert.True(look.Attack(0, 2).Y > look.Attack(0, 0).Y + 15 && look.Attack(1, 2).Y < look.Attack(1, 0).Y - 15);
+    }
+
+    [Fact]
+    public void Side_spells_that_wait_for_a_home_fight_hang_on_the_ends_of_its_circle()
+    {
+        var kit = new CareerKit();
+        var look = new LaneLook(kit, Pack);
+        foreach (int home in new[] { 0, 1 })
+            foreach (int many in new[] { 1, 4, 8 })
+                for (int i = 0; i < many; i++)
+                {
+                    var (left, y, _) = look.WaitsAt(home, 0, i, many);
+                    var (right, same, _) = look.WaitsAt(home, 1, i, many);
+                    double half = home == 0 ? 338 : 225, end = home == 0 ? LaneLook.MyRing : LaneLook.TheirRing;
+                    Assert.Equal(kit.W, left + right, 6);
+                    Assert.Equal(y, same, 6);
+                    Assert.InRange(kit.W / 2 - left, half * .8, half);                              // over the end of the ring, never out on the ground
+                    Assert.True(kit.W / 2 - left > kit.W / 2 - look.Attack(home, 2).X + 20);        // and beside whoever stands furthest out
+                    Assert.InRange(y, Math.Max(10, end - 240), end);
+                }
+    }
+
+    [Theory]
+    [InlineData(1920)]
+    [InlineData(2560)]
+    public void The_tip_of_the_hand_leaves_the_middle_of_the_field_free(double wide)
+    {
+        foreach (bool left in new[] { true, false })
+        {
+            double x = LanePage.HandTipX(left, wide);
+            Assert.True(left ? x + LaneLook.AboutW < wide / 2 - 400 : x > wide / 2 + 400, $"{left}: {x}");
+            Assert.InRange(x, 0, wide - LaneLook.AboutW);
+        }
+        // Where fewer monsters are, whichever card it is; with as many on both sides the side of the card.
+        double[] onTheLeft = [wide / 2 - 500, wide / 2 - 480, wide / 2, wide / 2 + 500];
+        Assert.False(LanePage.TipLeft(.3 * wide, wide, onTheLeft));
+        Assert.True(LanePage.TipLeft(.7 * wide, wide, onTheLeft.Select(x => wide - x)));
+        Assert.True(LanePage.TipLeft(.3 * wide, wide, [wide / 2]));
+        Assert.False(LanePage.TipLeft(.7 * wide, wide, []));
     }
 
     [Fact]

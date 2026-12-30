@@ -40,6 +40,29 @@ internal sealed class PaperPlace
 {
     /// <summary>Units of the ground for one point of <see cref="Edges"/>.</summary>
     public const float EdgeStep = 16;
+    /// <summary>Whether beside the road there is water: shallow as far as one can walk (<see cref="PlaceLayout.Verge"/>), then deep, where nobody gets on (user, 2026-12-30).</summary>
+    public bool IsWater => Laid.Place == "bathtub-bay";
+
+    /// <summary>How far a point is from the road. In water the ways to the doors count as near, because one walks there: they are painted shallow.</summary>
+    private double Shallow(double x, double z)
+    {
+        double edge = Laid.Edge(x, z);
+        if (!IsWater || edge <= DoorWater) return edge;
+        foreach (var (door, far) in _doors ??= Laid.Things.Where(t => t.Inside is not null).Select(t =>
+        {
+            double o = 0;
+            while (o < 1200 && t.Before(o) is var p && Laid.Edge(p.X, p.Z) > DoorWater) o += 20;
+            return (t, o);
+        }).ToArray())
+        {
+            var (o, side) = door.From(x, z);
+            if (o < -60 || o > far) continue;
+            edge = Math.Min(edge, DoorWater + Math.Max(0, Math.Abs(side) - LaidThing.DoorWide - .8 * Math.Max(0, o - LaidThing.DoorNear)));
+        }
+        return edge;
+    }
+    private (LaidThing Door, double Far)[]? _doors;
+    private const double DoorWater = 150;
 
     public PlaceLayout Laid { get; }
     public IReadOnlyList<PaperThing> Things { get; }
@@ -71,7 +94,10 @@ internal sealed class PaperPlace
 
     private static readonly LinkedList<(string Place, Task<PaperPlace> Made)> Kept = new();
 
-    /// <summary>A place, or null while it is made.</summary>
+    /// <summary>
+    /// A place, or null while it is made. The last two are kept (the place one is in and what is behind the next door), and the square always: one comes home from everywhere, and making it again
+    /// every time was an empty sheet of two seconds (user, 2026-12-30) and half a GB of working memory.
+    /// </summary>
     public static PaperPlace? Of(string place)
     {
         Task<PaperPlace> made;
@@ -82,7 +108,7 @@ internal sealed class PaperPlace
             if (n is null)
             {
                 n = new LinkedListNode<(string, Task<PaperPlace>)>((place, Task.Run(() => new PaperPlace(place))));
-                if (Kept.Count > 1) Kept.RemoveLast();
+                while (Kept.Count(k => k.Place != CareerMap.Square) > (place == CareerMap.Square ? 2 : 1)) Kept.Remove(Kept.Last(k => k.Place != CareerMap.Square));
             }
             else Kept.Remove(n);
             Kept.AddFirst(n);
@@ -97,28 +123,45 @@ internal sealed class PaperPlace
     {
         Laid = PlaceLayout.Of(place);
         string id = WalkLook.PictureOf(place);
+        // Three large pictures and the things, each read by a helper of its own.
+        bool flat = !WalkScene.HasExtras(id);
+        var (round, ground, road) = (Task.Run(() => WalkScene.Extra(id, "round.jpg")), Task.Run(() => WalkScene.Extra(id, "ground.jpg")), Task.Run(() => WalkScene.Extra(id, "road.jpg")));
         WalkScene? scene;
-        while ((scene = WalkScene.Of(id)) is null) System.Threading.Thread.Sleep(5);
-        (Sky, IsRound) = WalkScene.Extra(id, "round.jpg") is { } round ? (round, true) : (scene.Sky, false);
+        while ((scene = WalkScene.Of(id, flat)) is null) System.Threading.Thread.Sleep(5);
+        (Sky, IsRound) = round.Result is { } all ? (all, true) : (scene.Sky!, false);
         // Until there are pictures from straight above, today's floor is pulled flat: grass in front of the road, and the stones of the road.
-        Ground = WalkScene.Extra(id, "ground.jpg") ?? scene.FromAbove(905, 1190, CareerWalk.ZOf);
-        Road = WalkScene.Extra(id, "road.jpg") ?? scene.FromAbove(1290, 1740, CareerWalk.ZOf);
+        Ground = ground.Result ?? scene.FromAbove(905, 1190, CareerWalk.ZOf);
+        Road = road.Result ?? scene.FromAbove(1290, 1740, CareerWalk.ZOf);
         var things = Laid.Things.Count > 0 ? Drawn(scene) : Made(scene);
-        var sunk = things.Select(t => t.Of).Distinct().ToDictionary(t => t, Sunk);
+        var sunk = Each(things.Select(t => t.Of).Distinct(), Sunk);
         Things = things.Select(t => t.Stand == PaperStand.Far ? t : t with { Up = t.Up + sunk[t.Of] * t.Point, Hangs = t.Up > 0 }).ToList();
 
         (EdgesWide, EdgesHigh) = ((int)((Laid.MaxX - Laid.MinX + 800) / EdgeStep) + 1, (int)((Laid.MaxZ - Laid.MinZ + 800) / EdgeStep) + 1);
         var edges = Edges = new float[EdgesWide * EdgesHigh];
-        for (int z = 0; z < EdgesHigh; z++)
-            for (int x = 0; x < EdgesWide; x++) edges[z * EdgesWide + x] = (float)Laid.Edge(Laid.MinX - 400 + x * EdgeStep, Laid.MinZ - 400 + z * EdgeStep);
-        Sides = Things.Where(t => t.Body is null && t.Stand is PaperStand.Box or PaperStand.Flat).Select(t => t.Of).Distinct().ToDictionary(t => t, Cut);
-        PaintedSides = Things.Where(t => t.Body is null && t.Back is not null && t.Stand == PaperStand.Box).DistinctBy(t => t.Of).ToDictionary(t => t.Of, t => PaperBody.Painted(t.Back!, Sides[t.Of], t.Deep / t.Point, t.Of.Name.StartsWith("stall", StringComparison.Ordinal)));
+        Parallel.For(0, EdgesHigh, Some, z =>
+        {
+            for (int x = 0; x < EdgesWide; x++) edges[z * EdgesWide + x] = (float)Shallow(Laid.MinX - 400 + x * EdgeStep, Laid.MinZ - 400 + z * EdgeStep);
+        });
+        Sides = Each(Things.Where(t => t.Body is null && t.Stand is PaperStand.Box or PaperStand.Flat).Select(t => t.Of).Distinct(), Cut);
+        var painted = Things.Where(t => t.Body is null && t.Back is not null && t.Stand == PaperStand.Box).DistinctBy(t => t.Of).ToDictionary(t => t.Of);
+        PaintedSides = Each(painted.Keys, of => PaperBody.Painted(painted[of].Back!, Sides[of], painted[of].Deep / painted[of].Point, of.Name.StartsWith("stall", StringComparison.Ordinal)));
 
         long r = 0, g = 0, b = 0;
         int from = (Sky.Height - 12) * Sky.Width * 4;
         for (int i = from; i < Sky.Pixels.Length; i += 4) (b, g, r) = (b + Sky.Pixels[i], g + Sky.Pixels[i + 1], r + Sky.Pixels[i + 2]);
         Haze = new Vector3(r, g, b) / (255f * 12 * Sky.Width);
-        if (CareerWalk.Deep) WalkScene.Forget(id);
+        if (!flat) WalkScene.Forget(id);
+    }
+
+    /// <summary>A place is made by a few helpers at once, beside a game that goes on.</summary>
+    private static readonly ParallelOptions Some = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 2, 1, 6) };
+
+    private static Dictionary<TOf, TMade> Each<TOf, TMade>(IEnumerable<TOf> all, Func<TOf, TMade> make) where TOf : notnull
+    {
+        var of = all.ToArray();
+        var made = new TMade[of.Length];
+        Parallel.For(0, of.Length, Some, i => made[i] = make(of[i]));
+        return of.Select((o, i) => (o, i)).ToDictionary(p => p.o, p => made[p.i]);
     }
 
     /// <summary>How many rows of a picture are under its foot. In the flat place they lay over the ground; here the ground would hide them, and the thing would look cut off. What swims (a bathtub) stays in its water.</summary>
@@ -137,11 +180,22 @@ internal sealed class PaperPlace
         var known = pictures.Where(k => !k.Name.EndsWith(".back", StringComparison.Ordinal)).ToArray();
         // The number in a name is only which of the same kind it is: "tree2" also finds "tree2_ff8a2e_1".
         WalkThing? Find(string name) => known.FirstOrDefault(k => k.Name == name) ?? known.FirstOrDefault(k => k.Name.StartsWith(name, StringComparison.Ordinal) && !k.Name.EndsWith(".lit", StringComparison.Ordinal) && !k.Name.EndsWith(".dark", StringComparison.Ordinal));
+        // Drawn in more than one way: "deadtree", "deadtree~2", "deadtree~3" (docs/new-look-art/source/ui-walkkinds.js). Which one stands there comes from its place, so it is the same for everybody and every time.
+        var kinds = known.Where(k => k.Name.Contains('~')).GroupBy(k => k.Name[..k.Name.IndexOf('~')]).ToDictionary(g => g.Key, g => g.ToArray());
+        WalkThing Kind(WalkThing of, LaidThing t)
+        {
+            if (t.Inside is not null || t.Home is not null || !kinds.TryGetValue(of.Name, out var more)) return of;
+            uint n = (uint)((int)t.X * 73856093 ^ (int)t.Z * 19349663);
+            n = (n ^ n >> 15) * 2246822519;
+            int which = (int)((n ^ n >> 13) % (uint)(more.Length + 1));
+            return which == 0 ? of : more[which - 1];
+        }
         var all = new List<PaperThing>();
         var bodies = new Dictionary<WalkThing, PaperBody?>();
         foreach (var t in Laid.Things)
         {
             if (Find(t.Name) is not { } of) { GlAppPaths.LogError($"the layout of {Laid.Place}", new InvalidOperationException($"There is no picture '{t.Name}'.")); continue; }
+            of = Kind(of, t);
             var thing = new PaperThing(of, (float)t.X, (float)t.Z, 0, (float)t.Scale, (float)t.Turn, Enum.TryParse<PaperStand>(t.Stand, true, out var stand) ? stand : PaperStand.Face, (float)t.Deep) { Back = pictures.FirstOrDefault(k => k.Name == of.Name + ".back"), Light = pictures.FirstOrDefault(k => k.Name == of.Name + ".lit"), Home = t.Home };
             // What turns with the camera looks round as it is: only a house with a front needs a body for that.
             if (t.Body is { } kind && (kind != "round" || t.Inside is not null || t.Shut))

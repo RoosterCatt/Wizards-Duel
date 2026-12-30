@@ -3,6 +3,9 @@ using ArcanaDuel.Core;
 
 namespace ArcanaDuel.Play.Lanes;
 
+/// <summary>What a side spell is for (user, 2026-12-30: "we should organize the side spells by type as well"), in the order of the page.</summary>
+public enum LaneSpellType { Heal, Protect, Boost, Weaken, Damage }
+
 /// <summary>A card of the side deck: a spell of the game (its name and picture) with what it costs and does here. <paramref name="Harms"/>: it is for the other side.
 /// <paramref name="Everyone"/>: for all of that side who can be reached.</summary>
 public sealed record LaneSpell(string Id, int Cost, bool Harms, SpellEffect Effect, bool Everyone = false)
@@ -15,6 +18,15 @@ public sealed record LaneSpell(string Id, int Cost, bool Harms, SpellEffect Effe
     }
 
     internal bool Heals => Effect is HealEffect;
+
+    public LaneSpellType Type => Effect switch
+    {
+        HealEffect => LaneSpellType.Heal,
+        AbsorbEffect or ShieldEffect => LaneSpellType.Protect,
+        BladeEffect or TrapEffect => LaneSpellType.Boost,
+        WeaknessEffect or StunEffect => LaneSpellType.Weaken,
+        _ => LaneSpellType.Damage,
+    };
 
     /// <summary>What it does, in a few words for its card.</summary>
     public string Does => Effect switch
@@ -66,6 +78,10 @@ public static class LaneSpells
         new("fire.chili-night", 3, true, new StunEffect(), Everyone: true),
         new("storm.swamp-concert", 4, true, new DamageEffect(650), Everyone: true),
     ];
+
+    /// <summary>Those of one type, the cheapest first. <see cref="All"/> keeps its order: decks by chance are drawn from it.</summary>
+    public static IReadOnlyList<LaneSpell> In(LaneSpellType type) => s_types[(int)type];
+    private static readonly LaneSpell[][] s_types = Enum.GetValues<LaneSpellType>().Select(t => All.Where(s => s.Type == t).OrderBy(s => s.Cost).ThenBy(s => s.Everyone).ToArray()).ToArray();
 
     private static readonly Dictionary<string, LaneSpell> s_by = All.ToDictionary(s => s.Id);
     public static bool Has(string id) => s_by.ContainsKey(id);

@@ -25,6 +25,7 @@ public sealed class LaneGlTests : IDisposable
     }
 
     private static void Draw(CareerPage page) => ChromeSheet.Render(new CareerView(page), 1280, 720);
+    private static bool Orange(byte[] shot, int x, int y, int wide) { int i = (y * wide + x) * 4; return shot[i] > 215 && shot[i + 1] is > 135 and < 190 && shot[i + 2] < 80; }
     private static LanePage New(int seed = 3) => new(Pack, LaneDeck.Starter(), LaneDeck.Random(Pack, seed), Difficulty.Medium, seed);
 
     /// <summary>Lets the match go on for so many steps.</summary>
@@ -139,6 +140,108 @@ public sealed class LaneGlTests : IDisposable
             if (card.Kind == LaneKind.Heal) Assert.Contains(moves, m => m.Does.StartsWith("Heals all friends", StringComparison.Ordinal));
             if (card.Kind == LaneKind.Defend) Assert.Contains(moves, m => m.Does.StartsWith("All friends take", StringComparison.Ordinal));
         }
+    }
+
+    [Fact]
+    public void Every_wizard_opens_the_deck_it_was_left_with()
+    {
+        var ice = LaneDeck.Random(Pack, 8) with { School = "ice" };
+        var page = new LaneSetup(Pack, null, Difficulty.Medium) { Kept = new Dictionary<string, LaneDeck> { ["ice"] = ice } };
+        Draw(page);
+        page.Click("LaneMine_0");
+        var fire = page.Deck.Monsters;
+        Draw(page);
+        Assert.True(page.Click("LaneSchool_ice"));
+        Assert.Equal(("ice", 8), (page.Deck.School, page.Deck.Monsters.Count));
+        Assert.Equal(ice.Monsters, page.Deck.Monsters);
+        Draw(page);
+        page.Click("LaneSchool_storm");                             // a new one begins with what is there
+        Assert.Equal(ice.Monsters, page.Deck.Monsters);
+        Draw(page);
+        page.Click("LaneSchool_fire");
+        Assert.Equal(fire, page.Deck.Monsters);
+        // A deck that was swapped by mistake comes back.
+        Draw(page);
+        page.Click("LaneSurprise");
+        Assert.Equal("fire", page.Deck.School);                     // the wizard stays, or another one would lose its deck
+        Assert.NotEqual(fire, page.Deck.Monsters);
+        Draw(page);
+        Assert.True(page.Click("LaneUndo"));
+        Assert.Equal(fire, page.Deck.Monsters);
+    }
+
+    [Fact]
+    public void The_mouse_on_a_minion_or_a_wizard_shows_what_they_cast()
+    {
+        var page = new LaneSetup(Pack, null, Difficulty.Medium);
+        page.Show(LaneSetup.Shelf.Guards);
+        foreach (string spot in new[] { "LaneGuard_", "LaneMyGuard_1", "LaneSchool_ice", "LaneMine_0", "LaneFight" })
+        {
+            Draw(page);
+            var hot = page.Kit.Hots.Last(h => h.Id.StartsWith(spot, StringComparison.Ordinal));
+            (page.Kit.MouseX, page.Kit.MouseY) = (hot.X + hot.W / 2, hot.Y + 8);
+            Draw(page);
+            page.Tick(.5);
+            Draw(page);
+            page.Tick(.5);
+            Draw(page);
+            Assert.Equal(spot == "LaneFight" ? null : hot.Id, page.Told);
+        }
+    }
+
+    /// <summary>Everything about a card, a minion or a wizard is large enough to read and fits on the smallest page.</summary>
+    [Fact]
+    public void What_a_card_tells_fits_on_the_page()
+    {
+        var page = new LaneSetup(Pack, null, Difficulty.Medium);
+        Draw(page);
+        var look = new LaneLook(page.Kit, LanePack.Make(Pack));
+        foreach (var told in ArcanaDuel.Core.Spell.SevenSchools.Select(look.OfWizard).Concat(LaneCards.All.Select(look.Of)).Concat(Pack.Minions.Select(look.Of)))
+        {
+            Assert.True(told.H <= 1060, $"{told.Name}: {told.H}");
+            Assert.Equal(told.Moves.Count, told.Lines.Count);
+            foreach (string line in told.Lines.SelectMany(l => l)) Assert.True(page.Kit.SignsWide(line, 19) < (LaneLook.AboutW - 146) * 1.4, $"{told.Name}: {line}");
+        }
+    }
+
+    /// <summary>Monsters of one side that walk close together are beside each other, not one pile (video of 2026-12-30, 23:10).</summary>
+    [Fact]
+    public void Who_walks_together_is_seen_one_by_one()
+    {
+        var page = new LanePage(Pack, LaneDeck.Starter(), LaneDeck.Starter(), Difficulty.Easy, 3);
+        page.Tick(.2);
+        for (int i = 0; i < 3; i++)
+        {
+            page.Match.Side(0).Pips = 10 * LaneRules.Pip;
+            page.Pick(i % LaneRules.Hand);
+            Assert.True(page.PlayInto(1));
+            for (int t = 0; t < 3; t++) page.Tick(.1);
+        }
+        var mine = page.Match.Monsters.Where(m => m.Side == 0 && m.State != LaneState.Fighting).ToArray();
+        Assert.True(mine.Length >= 2);
+        foreach (var a in mine)
+            foreach (var b in mine.Where(b => b.Id != a.Id))
+                Assert.True(Math.Abs(page.SpotOf(a).X - page.SpotOf(b).X) > 35 || Math.Abs(page.SpotOf(a).Y - page.SpotOf(b).Y) > 40);
+    }
+
+    /// <summary>User, 2026-12-30: "it should indicate when a spot is taken out with like a clear x or something".</summary>
+    [Fact]
+    public void Who_is_beaten_leaves_a_cross_on_the_place()
+    {
+        var page = LaneShots.Played(Pack, 2, 20);
+        var me = new LaneComputer(0, Difficulty.Medium, 11);
+        LaneFight? seen = null;
+        for (int guard = 0; seen is null && page.Match.Result is null && guard < 200_000; guard++)
+        {
+            int now = page.Match.Now;
+            page.Tick(.05);
+            if (page.Match.Now == now) Thread.Sleep(1);
+            else me.Think(page.Match);
+            seen = page.Match.Fights.FirstOrDefault(f => page.OutOf(f).Count > 0);
+        }
+        Assert.NotNull(seen);
+        Draw(page);
+        Assert.All(page.OutOf(seen), o => Assert.DoesNotContain(seen.Places, p => p.Side == o.Side && p.Place == o.Place && page.Match.Monster(p.Id) is not null));
     }
 
     [Fact]
@@ -600,6 +703,9 @@ public sealed class LaneGlTests : IDisposable
         var setup = Assert.IsType<LaneSetupPage>(Now(router)).Setup;
         Draw(setup);
         Assert.True(setup.Click("LaneLevel_Hard"));
+        // One sees which one is picked: only that one is orange, as with "1 v 1".
+        var (shot, wide) = (ChromeSheet.Render(new CareerView(setup), 1280, 720), 1280);
+        Assert.Equal([false, false, true], new[] { 72, 176, 280 }.Select(x => Orange(shot, (int)(x * 2 / 3.0), (int)(1030 * 2 / 3.0), wide)));
         Assert.True(setup.Click("LaneFight"));
         var match = Assert.IsType<LaneMatchPage>(Now(router));
         for (int i = 0; i < 6; i++) Draw2DSurface.RenderRgba(1280, 720, c => router.Render(c));       // the page takes the keys when it is first drawn

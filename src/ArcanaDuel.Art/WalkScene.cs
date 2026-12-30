@@ -6,9 +6,10 @@ using System.Runtime.Intrinsics.X86;
 namespace ArcanaDuel.Art;
 
 /// <summary>One picture of a place, in colour and in pencil.</summary>
+/// <param name="Pencil">Null in a scene without its flat parts.</param>
 /// <param name="FootX">Where its foot is on it, in its own points.</param>
 /// <param name="Points">Its points for one unit of the drawing.</param>
-public sealed record WalkThing(string Name, Picture Colour, Picture Pencil, double FootX, double FootY, double Points);
+public sealed record WalkThing(string Name, Picture Colour, Picture? Pencil, double FootX, double FootY, double Points);
 
 /// <summary>Something that stands in a place, in the units of the road (<c>CareerWalk</c>). <see cref="Up"/>: how high over the ground. <see cref="Kind"/>: s in the sky, h a hill, l a lamp, - anything else.</summary>
 public sealed record WalkStand(WalkThing Thing, double X, double Z, double Up, double Scale, double Turn, char Kind);
@@ -16,6 +17,7 @@ public sealed record WalkStand(WalkThing Thing, double X, double Z, double Up, d
 /// <summary>
 /// The places of career mode to walk through, in parts, so that near things pass faster than far ones (docs/new-look-art/source/ui-walkdeep.js): a sky, a floor that repeats and pictures that stand on it.
 /// They are read beside the screen, the pencil ones are made from the coloured ones. Only the last two places are kept: each takes about 60 MB.
+/// The places in three dimensions and the lanes only need the things: without its flat parts (the sky, the floor and everything in pencil) a scene is there in less than half of the time.
 /// </summary>
 public sealed class WalkScene
 {
@@ -25,27 +27,29 @@ public sealed class WalkScene
     public const double Edge = 360;
     private const int Levels = 6;
 
-    private static readonly LinkedList<(string Id, Task<WalkScene> Scene)> Kept = new();
+    private static readonly LinkedList<(string Id, bool Flat, Task<WalkScene> Scene)> Kept = new();
     private static readonly Dictionary<(string, bool), Task<Picture>> Stamps = new();
 
-    public Picture Sky { get; }
-    public Picture SkyPencil { get; }
+    /// <summary>Null, as the pencil one and the floor, in a scene without its flat parts.</summary>
+    public Picture? Sky { get; }
+    public Picture? SkyPencil { get; }
     /// <summary>Everything that stands there, the farthest first.</summary>
     public IReadOnlyList<WalkStand> Stands { get; }
     /// <summary>The floor as whole points, then half as wide each time for the far rows.</summary>
-    private readonly uint[][] _floor, _pencil;
+    private readonly uint[][] _floor = [], _pencil = [];
 
     /// <summary>A place, or null while it is read. <paramref name="id"/>: as in <see cref="Places"/>.</summary>
-    public static WalkScene? Of(string id)
+    /// <param name="flat">With the sky, the floor and the pencil pictures.</param>
+    public static WalkScene? Of(string id, bool flat = true)
     {
         Task<WalkScene> read;
         lock (Kept)
         {
             var n = Kept.First;
-            while (n is not null && n.Value.Id != id) n = n.Next;
+            while (n is not null && (n.Value.Id != id || n.Value.Flat != flat)) n = n.Next;
             if (n is null)
             {
-                n = new LinkedListNode<(string, Task<WalkScene>)>((id, Task.Run(() => new WalkScene(id))));
+                n = new LinkedListNode<(string, bool, Task<WalkScene>)>((id, flat, Task.Run(() => new WalkScene(id, flat))));
                 if (Kept.Count > 1) Kept.RemoveLast();
             }
             else Kept.Remove(n);
@@ -56,12 +60,12 @@ public sealed class WalkScene
         return read.IsCompletedSuccessfully ? read.Result : null;
     }
 
-    /// <summary>The place in three dimensions has taken what it needs: the floor and the pencil pictures of the flat one (about 60 MB) are not kept.</summary>
+    /// <summary>The place in three dimensions, or the lanes, took what they need of a scene without flat parts: it is not kept.</summary>
     public static void Forget(string id)
     {
         lock (Kept)
             for (var n = Kept.First; n is not null; n = n.Next)
-                if (n.Value.Id == id) { Kept.Remove(n); return; }
+                if (n.Value.Id == id && !n.Value.Flat) { Kept.Remove(n); return; }
     }
 
     /// <summary>A small picture of a place for the map of the islands, 640 x 360, or null while it is made.</summary>
@@ -93,6 +97,8 @@ public sealed class WalkScene
 
     /// <summary>A picture made for the places in three dimensions (ground.jpg, road.jpg, round.jpg), or null when the place has none.</summary>
     public static Picture? Extra(string id, string what) => typeof(WalkScene).Assembly.GetManifestResourceInfo($"walk.{id}.{what}") is null ? null : Photo(id, what);
+    /// <summary>Whether it has all three of them.</summary>
+    public static bool HasExtras(string id) => new[] { "ground.jpg", "road.jpg", "round.jpg" }.All(what => typeof(WalkScene).Assembly.GetManifestResourceInfo($"walk.{id}.{what}") is not null);
 
     /// <summary>A strip of the floor as it is seen from straight above, one point for each unit, <see cref="FloorWide"/> across: from <paramref name="near"/> to <paramref name="far"/> units away, and back again so that it repeats.</summary>
     /// <param name="zOf">How far away a row of the floor is.</param>
@@ -115,13 +121,12 @@ public sealed class WalkScene
         return new Picture(w, h, pixels, 1, 0, 0);
     }
 
-    private WalkScene(string id)
+    private WalkScene(string id, bool flat)
     {
         Picture? sky = null, floor = null, sheet = null;
-        Parallel.Invoke(() => sky = Photo(id, "sky.jpg"), () => floor = Photo(id, "floor.jpg"), () => sheet = Photo(id, "things.jpg"));
-        (Sky, SkyPencil) = (sky!, new Picture(sky!.Width, sky.Height, Pencil(sky.Pixels), 1, 0, 0));
-        _floor = Smaller(floor!.Pixels);
-        _pencil = Smaller(Pencil(floor.Pixels));
+        Parallel.Invoke(() => sky = flat ? Photo(id, "sky.jpg") : null, () => floor = flat ? Photo(id, "floor.jpg") : null, () => sheet = Photo(id, "things.jpg"));
+        if (sky is not null) (Sky, SkyPencil) = (sky, new Picture(sky.Width, sky.Height, Pencil(sky.Pixels), 1, 0, 0));
+        if (floor is not null) (_floor, _pencil) = (Smaller(floor.Pixels), Smaller(Pencil(floor.Pixels)));
 
         var seen = new byte[sheet!.Width * sheet.Height];
         using (var file = Open(id, "cut"))
@@ -130,12 +135,12 @@ public sealed class WalkScene
         double Number(string s) => double.Parse(s, CultureInfo.InvariantCulture);
         int count = int.Parse(text.ReadLine()!.Split(' ')[0], CultureInfo.InvariantCulture);
         var things = new WalkThing[count];
-        var grey = Pencil(sheet.Pixels);
+        var grey = flat ? Pencil(sheet.Pixels) : null;
         for (int i = 0; i < count; i++)
         {
             var p = text.ReadLine()!.Split(' ');
             int x = (int)Number(p[1]), y = (int)Number(p[2]), w = (int)Number(p[3]), h = (int)Number(p[4]);
-            things[i] = new WalkThing(p[0], Cut(sheet.Pixels, x, y, w, h), Cut(grey, x, y, w, h), Number(p[5]), Number(p[6]), Number(p[7]));
+            things[i] = new WalkThing(p[0], Cut(sheet.Pixels, x, y, w, h), grey is null ? null : Cut(grey, x, y, w, h), Number(p[5]), Number(p[6]), Number(p[7]));
         }
         var stands = new List<WalkStand>();
         while (text.ReadLine() is { Length: > 0 } line)

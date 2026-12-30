@@ -12,14 +12,18 @@ public sealed class LaneKindTests
     private static string One(LaneKind kind, int cost) => LaneCards.All.First(c => c.Kind == kind && c.Cost == cost).Id;
 
     [Fact]
-    public void Every_cost_up_to_6_has_all_four_kinds_and_every_boss_of_the_tower_is_a_boss()
+    public void Every_cost_up_to_6_has_all_four_kinds_and_a_boss_of_the_tower_is_one_here()
     {
         for (int cost = 1; cost <= 6; cost++)
             foreach (var kind in new[] { LaneKind.Attack, LaneKind.Defend, LaneKind.Heal, LaneKind.Support })
                 Assert.Contains(LaneCards.All, c => c.Cost == cost && c.Kind == kind);
         foreach (var card in LaneCards.All)
-            Assert.Equal(LaneKit.Pack.Characters.First(c => c.Id == card.Id).Roguelike!.Kind is RoguelikeKind.Boss or RoguelikeKind.Miniboss, card.Kind == LaneKind.Boss);
-        Assert.Equal(20, LaneCards.All.Count(c => c.Kind == LaneKind.Boss));
+        {
+            // User, 2026-12-30: "we should make a sub group for boss and call it mini boss so that the mini bosses are actually that".
+            var there = LaneKit.Pack.Characters.First(c => c.Id == card.Id).Roguelike!.Kind;
+            Assert.Equal((there == RoguelikeKind.Boss, there == RoguelikeKind.Miniboss), (card.Kind == LaneKind.Boss, card.Kind == LaneKind.Miniboss));
+        }
+        Assert.Equal((5, 15), (LaneCards.All.Count(c => c.Kind == LaneKind.Boss), LaneCards.All.Count(c => c.Kind == LaneKind.Miniboss)));
         Assert.Equal(5, LaneDeck.Starter().Monsters.Select(m => LaneCards.Of(m).Kind).Distinct().Count());
     }
 
@@ -37,9 +41,47 @@ public sealed class LaneKindTests
                 case LaneKind.Defend: Assert.True(helps.Length == 3 && helps.All(Shields), card.Id); break;
                 case LaneKind.Heal: Assert.True(helps.Length == 3 && helps.All(Heals), card.Id); break;
                 case LaneKind.Support: Assert.True(helps.Length == 3 && helps.All(Boosts), card.Id); break;
-                case LaneKind.Boss: Assert.True(helps.Any(Shields) && helps.Any(Heals) && helps.Any(Boosts) && Spells(card.Id).Any(s => LaneCards.Hurts(s) && s.Mode == TargetMode.AllEnemies), card.Id); break;
+                case LaneKind.Boss or LaneKind.Miniboss: Assert.True(helps.Any(Shields) && helps.Any(Heals) && helps.Any(Boosts) && Spells(card.Id).Any(s => LaneCards.Hurts(s) && s.Mode == TargetMode.AllEnemies), card.Id); break;
                 default: Assert.True(helps.All(s => !Shields(s) && !Heals(s)), card.Id); break;
             }
+        }
+    }
+
+    /// <summary>User, 2026-12-30: "The bosses seem very strong, so we should definitely tune", "what if we have them win around 58-60%". The attack on everybody was most of it.</summary>
+    [Fact]
+    public void A_boss_has_its_attack_on_everybody_only_once_in_its_deck()
+    {
+        foreach (var card in LaneCards.All.Where(c => c.Kind.IsBoss()))
+        {
+            var deck = LaneKit.Pack.Characters.First(c => c.Id == card.Id).Build.Deck!.Cards;
+            Assert.True(deck.Count(c => c.Copies == 1 && LaneKit.Pack.AnySpell(c.SpellId) is { Mode: TargetMode.AllEnemies } s && LaneCards.Hurts(s)) == 1, card.Id);
+        }
+    }
+
+    [Fact]
+    public void A_mini_boss_fights_exactly_as_a_boss_does()
+    {
+        var card = LaneCards.All.First(c => c.Kind == LaneKind.Miniboss);
+        var (small, large) = (LanePack.Make(SampleContent.StarterPack, [card]), LanePack.Make(SampleContent.StarterPack, [card with { Kind = LaneKind.Boss }]));
+        Assert.Equal(Deck(large), Deck(small));
+        static string[] Deck(ContentPack pack) => pack.Characters.First(c => c.Id == LaneCards.All.First(o => o.Kind == LaneKind.Miniboss).Id).Build.Deck!.Cards.Select(c => $"{c.Copies} {c.SpellId}").ToArray();
+    }
+
+    [Fact]
+    public void What_every_minion_and_every_wizard_casts_is_said_in_words()
+    {
+        // User, 2026-12-30: "Mousing over minions should also show what they do", "i also want to be able to see what the starter deck is by mousing over the wizards".
+        foreach (var kind in LaneKit.Pack.Minions)
+        {
+            var moves = LaneWords.Of(kind);
+            Assert.Equal(kind.Ways.SelectMany(w => w).SelectMany(s => s.Spells).Select(s => s.Id).Distinct().Order(), moves.Select(m => m.Spell.Id).Order());
+            Assert.All(moves, m => Assert.False(string.IsNullOrWhiteSpace(m.Does), $"{kind.Id} {m.Spell.Id}"));
+        }
+        foreach (string school in LanePack.Schools)
+        {
+            var moves = LaneWords.OfWizard(LaneKit.Pack, school);
+            Assert.Equal(LaneKit.Pack.DeckById($"deck.wizard-{school}").Cards.Sum(c => c.Copies), moves.Sum(m => m.Copies));
+            Assert.All(moves, m => Assert.False(string.IsNullOrWhiteSpace(m.Does), $"{school} {m.Spell.Id}"));
         }
     }
 
@@ -87,7 +129,7 @@ public sealed class LaneKindTests
     {
         int own = 0;
         for (int seed = 0; seed < 20; seed++)
-            foreach (var cast in LaneDuel.WorkOut(LaneKit.Pack, seed, [LaneKit.Monster(1, 0, 0, One(LaneKind.Boss, 5)), LaneKit.Monster(2, 1, 0, One(LaneKind.Attack, 5))], false).Rounds.SelectMany(r => r.Casts))
+            foreach (var cast in LaneDuel.WorkOut(LaneKit.Pack, seed, [LaneKit.Monster(1, 0, 0, One(LaneKind.Miniboss, 5)), LaneKit.Monster(2, 1, 0, One(LaneKind.Attack, 5))], false).Rounds.SelectMany(r => r.Casts))
                 if (cast.Who == 1 && !LaneCards.Hurts(LaneKit.Pack.AnySpell(cast.SpellId)!) && cast.On.Contains(1)) own++;
         Assert.True(own >= 15, $"{own}");
     }
@@ -99,7 +141,7 @@ public sealed class LaneKindTests
         {
             var kinds = LaneDeck.Random(SampleContent.StarterPack, seed).Monsters.Select(m => LaneCards.Of(m).Kind).ToArray();
             Assert.True(kinds.Distinct().Count() >= 4, $"seed {seed}: {string.Join(' ', kinds)}");
-            Assert.InRange(kinds.Count(k => k == LaneKind.Boss), 0, 2);
+            Assert.InRange(kinds.Count(k => k.IsBoss()), 0, 2);
         }
     }
 
@@ -110,6 +152,14 @@ public sealed class LaneKindTests
         var fairy = LaneWords.Of(LaneKit.Pack, healer).Single(m => m.Spell.Id == "life.tip-jar-fairy");
         Assert.True(fairy.Spell.IsX);
         Assert.EndsWith(" for each pip", fairy.Does);
+        // With the signs of the cards, and the same numbers as in words.
+        Assert.Contains("per {pip}", fairy.Signs);
+        foreach (var card in LaneCards.All)
+            foreach (var m in LaneWords.Of(LaneKit.Pack, card))
+            {
+                Assert.Contains("{", m.Signs);
+                foreach (var number in m.Spell.Effects.OfType<DamageEffect>()) Assert.Contains($"{(int)Math.Round(number.Max * card.Damage / 100.0, MidpointRounding.AwayFromZero)}", m.Signs);
+            }
         Assert.All(LaneWords.Of(LaneKit.Pack, healer).Where(m => !m.Spell.IsX), m => Assert.DoesNotContain("each pip", m.Does));
     }
 }

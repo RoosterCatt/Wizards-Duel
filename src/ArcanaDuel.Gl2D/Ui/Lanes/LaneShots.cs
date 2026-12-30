@@ -38,6 +38,13 @@ internal static class LaneShots
             }),
             ("lanes-throw", () => Throwing(Played(pack, 2, 75))),
             ("lanes-thrown", () => Throwing(Played(pack, 2, 75), thrown: true)),
+            ("lanes-home-thrown", () =>
+            {
+                var page = Played(pack, 2, 190);
+                bool Home() => Enumerable.Range(LaneRules.Hand, LaneSpells.Hand).Any(h => page.Match.Fights.Any(f => f.Wizard == 0 && page.Match.Play(0, h, f.Id)));
+                for (int i = 0; i < 6000 && page.Match.Result is null && !Home(); i++) { page.Tick(.05); System.Threading.Thread.Sleep(1); }
+                return page;
+            }),
             ("lanes-zoom-throw", () => Throwing(Close(Played(pack, 2, 140), wizard: false))),
             ("lanes-setup-about", () =>
             {
@@ -45,6 +52,9 @@ internal static class LaneShots
                 Rests(about, 1100, 520);
                 return about;
             }),
+            ("lanes-setup-minion", () => { var minion = new LaneSetup(pack, LaneDeck.Starter(), Difficulty.Medium); minion.Show(LaneSetup.Shelf.Guards); Rests(minion, 860, 460); return minion; }),
+            ("lanes-setup-wizard", () => { var wizard = new LaneSetup(pack, LaneDeck.Starter(), Difficulty.Medium); Rests(wizard, 640, 230); return wizard; }),
+            ("lanes-board-about", () => { var page = Played(pack, 2, 45); Rests(page, 820, 820); return page; }),
             ("lanes-setup-team", () => { var team = new LaneSetup(pack, LaneDeck.Starter() with { TeamGuard = "minion.fairy" }, Difficulty.Medium) { Teams = true }; team.Show(LaneSetup.Shelf.Guards); return team; }),
             ("lanes-team", () => Team(pack, 3, 70)),
             ("lanes-team-late", () => Team(pack, 3, 190)),
@@ -67,7 +77,7 @@ internal static class LaneShots
         all.Add(("lanes-friend-end", () => { var page = Friends(pack, 1); page.Match.GiveUp(0); return page; }));
         all.Add(("lanes-friend-deck", () => new LaneSetup(pack, LaneDeck.Starter(), Difficulty.Medium) { ForLobby = true }));
         foreach (int second in new[] { 30, 75, 140, 200, 262 }) all.Add(($"lanes-{second:000}", () => Played(pack, 2, second)));
-        foreach (var place in Places.All) all.Add(($"lanes-on-{place.Id}", () => Played(pack, 2, 75, place)));
+        foreach (var place in Places.All) { all.Add(($"lanes-on-{place.Id}", () => Played(pack, 2, 75, place))); all.Add(($"lanes-bare-{place.Id}", () => Played(pack, 2, 0, place))); }
         foreach (var (name, page) in all) if (Regex.IsMatch(name, only)) yield return (name, page());
     }
 

@@ -128,6 +128,32 @@ public sealed record Settings
     /// <summary>The deck made while everything was unlocked (<see cref="Unlocks"/>). It counts only then, so the other one stays as it was.</summary>
     public Lanes.LaneDeck? LaneDeckOpen { get; init; }
 
+    /// <summary>[user 2026-12-30: "have it saved to each wizard"] The deck every wizard was left with, by school: the player's own, and those made while everything was unlocked. <see cref="LaneDeck"/> is the one played last.</summary>
+    private static readonly IReadOnlyDictionary<string, Lanes.LaneDeck> s_noDecks = new Dictionary<string, Lanes.LaneDeck>();
+    private IReadOnlyDictionary<string, Lanes.LaneDeck> LaneDecks { get; init; } = s_noDecks;
+    private IReadOnlyDictionary<string, Lanes.LaneDeck> LaneDecksOpen { get; init; } = s_noDecks;
+    public IReadOnlyDictionary<string, Lanes.LaneDeck> LaneDecksOf(bool open) => open ? LaneDecksOpen : LaneDecks;
+
+    /// <summary>With this deck as the one played last, and kept for its wizard.</summary>
+    public Settings WithLaneDeck(Lanes.LaneDeck deck, bool open)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        var all = new Dictionary<string, Lanes.LaneDeck>(LaneDecksOf(open)) { [deck.School] = deck };
+        return open ? this with { LaneDeckOpen = deck, LaneDecksOpen = all } : this with { LaneDeck = deck, LaneDecks = all };
+    }
+
+    private static JsonObject DecksJson(IReadOnlyDictionary<string, Lanes.LaneDeck> decks) => new(decks.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => KeyValuePair.Create(d.Key, (JsonNode?)DeckJson(d.Value))));
+    /// <summary>A file from before has only the last one: it is the deck of its wizard.</summary>
+    private static IReadOnlyDictionary<string, Lanes.LaneDeck> DecksOf(JsonElement root, string name, Lanes.LaneDeck? last)
+    {
+        var all = new Dictionary<string, Lanes.LaneDeck>();
+        if (last is not null) all[last.School] = last;
+        if (root.TryGetProperty(name, out var decks) && decks.ValueKind == JsonValueKind.Object)
+            foreach (var one in decks.EnumerateObject())
+                if (one.Value.ValueKind == JsonValueKind.Object && DeckOf(decks, one.Name) is { } deck && deck.School == one.Name) all[one.Name] = deck;
+        return all.Count == 0 ? s_noDecks : all;                    // a record compares them by reference
+    }
+
     private static JsonObject? DeckJson(Lanes.LaneDeck? deck) => deck is { } lanes ? new JsonObject { ["school"] = lanes.School, ["guards"] = Names(lanes.Guards), ["monsters"] = Names(lanes.Monsters), ["spells"] = Names(lanes.Spells), ["teamGuard"] = lanes.TeamGuard } : null;
     private static Lanes.LaneDeck? DeckOf(JsonElement root, string name) =>
         root.TryGetProperty(name, out var lanes) && lanes.ValueKind == JsonValueKind.Object && Str(lanes, "school") is { } laneSchool ? new Lanes.LaneDeck(laneSchool, Names(lanes, "guards"), Names(lanes, "monsters")) { Spells = lanes.TryGetProperty("spells", out _) ? Names(lanes, "spells") : Lanes.LaneSpells.Starter, TeamGuard = Str(lanes, "teamGuard") } : null;
@@ -192,6 +218,8 @@ public sealed record Settings
             ["newLook"] = NewLook,
             ["lanes"] = DeckJson(LaneDeck),
             ["lanesOpen"] = DeckJson(LaneDeckOpen),
+            ["lanesOf"] = DecksJson(LaneDecks),
+            ["lanesOpenOf"] = DecksJson(LaneDecksOpen),
             ["laneDifficulty"] = LaneDifficulty.ToString(),
             ["laneTeams"] = LaneTeams,
             ["laneSaved"] = LaneSaved,
@@ -334,6 +362,8 @@ public sealed record Settings
             NewLook = Bool(root, "newLook") ?? defaults.NewLook,
             LaneDeck = DeckOf(root, "lanes"),
             LaneDeckOpen = DeckOf(root, "lanesOpen"),
+            LaneDecks = DecksOf(root, "lanesOf", DeckOf(root, "lanes")),
+            LaneDecksOpen = DecksOf(root, "lanesOpenOf", DeckOf(root, "lanesOpen")),
             LaneTeams = Bool(root, "laneTeams") ?? defaults.LaneTeams,
             LaneSaved = Bool(root, "laneSaved") ?? defaults.LaneSaved,
             LaneSpeed = Str(root, "laneSpeed") is { } laneSpeed && !int.TryParse(laneSpeed, out _) && Enum.TryParse(laneSpeed, ignoreCase: true, out PlaySpeed laneRate) ? laneRate : defaults.LaneSpeed,

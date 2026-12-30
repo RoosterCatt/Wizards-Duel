@@ -8,7 +8,7 @@ namespace ArcanaDuel.Play.Careers;
 public sealed record Lesson(Spell Spell, int Points, string? WhyNot);
 
 /// <summary>Spells of career mode: seven trainers, one for each school, and the spell library with the four shelves of no school (sun, star, moon, shadow). One spell point every four levels. The own
-/// school costs none, any other shelf one a spell. A school is learned in order; what belongs to no school, or to every school, at any time (<see cref="AnyTime"/>). A trained spell goes into the deck as often as the worn deck allows.</summary>
+/// school costs none, any other shelf one a spell. A school is learned in order; what belongs to no school, or to every school, in any order (<see cref="AnyTime"/>). A trained spell goes into the deck as often as the worn deck allows.</summary>
 public static class CareerSpells
 {
     public const int LevelsPerPoint = 4, OtherSchoolPoints = 1;
@@ -47,8 +47,8 @@ public static class CareerSpells
     public static bool IsTrained(Career career, string spell) => career.Trained.Contains(spell);
     public static bool IsOwn(Career career, string school) => Same(career.School, school);
 
-    /// <summary>A spell that takes a spell point and nothing else: those of the library, and those the website gives every school, at another school's trainer (user, 2026-12-27: "Universal spells should be learnable at any
-    /// time. Like, they could just use a spell point. They don't have to train the cards before that").</summary>
+    /// <summary>A spell that waits for no other one, only for its level and a spell point: those of the library, and those the website gives every school, at another school's trainer (user, 2026-12-27: "Universal spells should be learnable at any
+    /// time. Like, they could just use a spell point. They don't have to train the cards before that"; and 2026-12-30: not above the own level).</summary>
     public static bool AnyTime(Career career, ContentPack pack, Spell spell) =>
         !IsOwn(career, spell.SchoolId) && (Shelves.Contains(spell.SchoolId, StringComparer.OrdinalIgnoreCase) || RunPools.Of(pack)?.UniversalSpellLane(spell.Id) is not null);
 
@@ -62,7 +62,7 @@ public static class CareerSpells
     private static Lesson Costs(Career career, ContentPack pack, Spell spell)
     {
         int points = IsOwn(career, spell.SchoolId) ? 0 : OtherSchoolPoints;
-        return new Lesson(spell, points, spell.Level > career.Level && !AnyTime(career, pack, spell) ? $"You can learn this at level {spell.Level}."
+        return new Lesson(spell, points, spell.Level > career.Level ? $"You can learn this at level {spell.Level}."
             : PointsLeft(career) < points ? $"You need a spell point. You get one every {LevelsPerPoint} levels." : null);
     }
 

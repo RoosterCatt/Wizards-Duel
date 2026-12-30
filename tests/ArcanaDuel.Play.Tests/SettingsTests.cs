@@ -19,6 +19,29 @@ public sealed class SettingsTests : IDisposable
         File.WriteAllText(File_, text);
     }
 
+    [Fact]
+    public void Every_wizard_keeps_a_monster_deck_of_its_own()
+    {
+        // User, 2026-12-30: "i'm gonna have it saved to each wizard so you can have like a setup on each wizard".
+        var (fire, ice, open) = (ArcanaDuel.Play.Lanes.LaneDeck.Starter("fire"), ArcanaDuel.Play.Lanes.LaneDeck.Starter("ice") with { Monsters = ["rogue.the-moon-hamster"] }, ArcanaDuel.Play.Lanes.LaneDeck.Starter("ice") with { Guards = [] });
+        var kept = new Settings().WithLaneDeck(ice, false).WithLaneDeck(fire, false).WithLaneDeck(open, true);
+        Assert.True(kept.Save(_dir));
+        foreach (var s in new[] { kept, Settings.Load(_dir) })
+        {
+            Assert.Equal("fire", s.LaneDeck!.School);                                          // the one that was played last
+            Assert.Equal(["fire", "ice"], s.LaneDecksOf(false).Keys.Order());
+            Assert.Equal(["rogue.the-moon-hamster"], s.LaneDecksOf(false)["ice"].Monsters);
+            Assert.Equal(3, s.LaneDecksOf(false)["ice"].Guards.Count);
+            Assert.Empty(s.LaneDecksOf(true)["ice"].Guards);                                    // the ones made with everything unlocked stay apart
+        }
+        // A file from before has one deck: it belongs to its wizard.
+        var old = Settings.Parse("{\"lanes\": {\"school\": \"storm\", \"guards\": [], \"monsters\": [\"a\"]}}");
+        Assert.Equal(["a"], old.LaneDecksOf(false)["storm"].Monsters);
+        Assert.Empty(old.LaneDecksOf(true));
+        Assert.Empty(Settings.Parse("{\"lanesOf\": [1, 2]}").LaneDecksOf(false));
+        Assert.Empty(Settings.Parse("{\"lanesOf\": {\"fire\": 5}}").LaneDecksOf(false));
+    }
+
     private static void AssertDefaults(Settings s)
     {
         var d = new Settings();

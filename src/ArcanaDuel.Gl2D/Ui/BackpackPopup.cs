@@ -114,8 +114,8 @@ internal sealed class BackpackPopup : Border
         _close.Margin = new Thickness(14, 0, 0, 0);
         tabs.Children.Add(_close);
         _mapBoard = PageParts.Button("Map", () => Map?.Invoke());
-        (_mapBoard.Margin, _mapBoard.Visibility) = (new Thickness(8, 0, 0, 0), Visibility.Collapsed);
-        tabs.Children.Add(_mapBoard);
+        (_mapBoard.Margin, _mapBoard.Visibility) = (new Thickness(0, 0, 8, 0), Visibility.Collapsed);
+        tabs.Children.Insert(4, _mapBoard);         // before Save, as on the deck page of career mode
         panel.Children.Add(PageParts.Text("Backpack", 26, Palette.Paper, 8, bold: true));
         panel.Children.Add(tabs);
         panel.Children.Add(_content);

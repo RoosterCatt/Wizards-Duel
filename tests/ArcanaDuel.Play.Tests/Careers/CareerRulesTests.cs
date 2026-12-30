@@ -260,11 +260,18 @@ public class CareerRulesTests
     private static Career Pooling(string school) => Career.New(new Guid(1, 2, 3, new byte[8]), 7, school, Pooled);
 
     [Fact]
-    public void Spells_of_no_school_and_of_every_school_take_a_point_and_nothing_else()
+    public void Spells_of_no_school_and_of_every_school_take_a_point_and_their_level_in_any_order()
     {
         // User, 2026-12-27: "if I wanted to, I could train just the accuracy or just the damage boosts", "Universal spells should be learnable at any time ... they could just use a spell point".
-        var c = AtLevel(Pooling("fire"), 10);
-        foreach (string id in new[] { CareerSpells.Shelf(Pooled, "sun")[^1].Id, "life.pocket-nurse" })
+        // User, 2026-12-30, about the library: "i'm not level 110 i'm only level 54 ... i shouldn't be able to learn these they're not my level".
+        string last = CareerSpells.Shelf(Pooled, "sun")[^1].Id;
+        int level = Pooled.Spell(last).Level!.Value;
+        var early = AtLevel(Pooling("fire"), level - 1);
+        Assert.Equal($"You can learn this at level {level}.", CareerSpells.LessonOf(early, Pooled, Pooled.Spell(last))!.WhyNot);
+        Assert.Equal($"From level {level}", CareerWords.OnCard(early, Pooled, "sun", Pooled.Spell(last)));
+        Assert.Same(early, CareerSpells.LearnThis(early, Pooled, Pooled.Spell(last)));
+        var c = AtLevel(Pooling("fire"), level) with { PointsSpent = CareerSpells.PointsAt(level) - 2 };
+        foreach (string id in new[] { last, "life.pocket-nurse" })
         {
             var spell = Pooled.Spell(id);
             Assert.True(CareerSpells.AnyTime(c, Pooled, spell));
@@ -272,7 +279,7 @@ public class CareerRulesTests
             c = CareerSpells.LearnThis(c, Pooled, spell);
             Assert.True(CareerSpells.IsTrained(c, id));
         }
-        Assert.Equal((2, 0), (c.PointsSpent, CareerSpells.PointsLeft(c)));
+        Assert.Equal(0, CareerSpells.PointsLeft(c));
         var next = CareerSpells.Shelf(Pooled, "sun")[0];
         Assert.Contains("spell point", CareerSpells.LessonOf(c, Pooled, next)!.WhyNot);
         Assert.Same(c, CareerSpells.LearnThis(c, Pooled, next));

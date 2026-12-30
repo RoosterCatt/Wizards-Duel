@@ -264,7 +264,30 @@ public sealed class LaneNumbersTests
     [Fact]
     public void Dearer_monsters_are_stronger()
     {
-        var means = LaneCards.All.GroupBy(c => c.Cost).OrderBy(g => g.Key).Select(g => g.Average(c => (double)c.Health * c.Damage)).ToArray();
-        for (int i = 1; i < means.Length; i++) Assert.True(means[i] > means[i - 1], $"cost {i + 1}");
+        // Bosses by themselves: they have a spell more and help themselves, so their bare numbers are lower.
+        foreach (var kind in LaneCards.All.GroupBy(c => c.Kind.IsBoss()))
+        {
+            var means = kind.GroupBy(c => c.Cost).OrderBy(g => g.Key).Select(g => (g.Key, Mean: g.Average(c => (double)c.Health * c.Damage))).ToArray();
+            for (int i = 1; i < means.Length; i++) Assert.True(means[i].Mean > means[i - 1].Mean, $"boss {kind.Key}, cost {means[i].Key}");
+        }
+    }
+
+    /// <summary>User, 2026-12-30: "bosses should still make a slight difference". Alone against each other a dear boss at least holds its own with the dearest of the others, which cost less.</summary>
+    [Fact]
+    public void A_dear_boss_is_worth_its_pips()
+    {
+        int top = LaneCards.All.Where(c => !c.Kind.IsBoss()).Max(c => c.Cost);
+        var others = LaneCards.All.Where(c => c.Cost == top && !c.Kind.IsBoss()).ToArray();
+        var bosses = LaneCards.All.Where(c => c.Cost > top).ToArray();
+        Assert.All(bosses, b => Assert.True(b.Kind.IsBoss()));
+        int won = 0, fought = 0;
+        foreach (var boss in bosses)
+            for (int s = 0; s < 40; s++, fought++)
+            {
+                var other = others[s / 2 % others.Length];
+                LaneFighter[] who = [new(1, s % 2, 0, LanePack.MonsterSeat(boss.Id, boss.Health), 1), new(11, 1 - s % 2, 0, LanePack.MonsterSeat(other.Id, other.Health), 1)];
+                if (LaneDuel.WorkOut(LaneKit.Pack, 7919 * s + boss.Health, who, false).Winner == s % 2) won++;
+            }
+        Assert.InRange(won / (double)fought, .52, .85);
     }
 }

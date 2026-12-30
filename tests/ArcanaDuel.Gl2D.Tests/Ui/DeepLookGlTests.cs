@@ -4,7 +4,9 @@ using ArcanaDuel.Gl2D.Ui;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Careers;
 using ArcanaDuel.Render.Draw2D;
+using ArcanaDuel.Render.Scene;
 using ArcanaDuel.Render.Windowing;
+using System.Numerics;
 
 namespace ArcanaDuel.Gl2D.Tests.Ui;
 
@@ -110,6 +112,111 @@ public sealed class DeepLookGlTests : IDisposable
         Assert.True(drawn > 5, $"{drawn} things");
     }
 
+    private static int Beige(byte[] rgba) => Enumerable.Range(0, rgba.Length / 4).Count(i => Math.Abs(rgba[i * 4] - 0xe9) < 3 && Math.Abs(rgba[i * 4 + 1] - 0xdd) < 3 && Math.Abs(rgba[i * 4 + 2] - 0xc0) < 3);
+
+    [Fact]
+    public void Nobody_beside_the_picture_is_drawn()
+    {
+        var place = PaperPlace.Of("toaster-peak")!;
+        var camera = new Camera(new(0, 300, 0), new(1000, 200, 0), 50 * MathF.PI / 180, (float)W / H, 40, 40000);
+        var picture = place.Things[0].Of.Colour;
+        PaperFigure Who(float x, float z) => new(picture, new(x, 0, z), -60, 200, 60, 0);
+        int Drawn(params PaperFigure[] who)
+        {
+            int drawn = 0;
+            Draw2DSurface.RenderRgba(W, H, canvas => { var world = PaperWorld.On(canvas); world.Draw(canvas, place, camera, 1e6f, 0, new(900, 0, 0), who, Array.Empty<GroundRing>()); drawn = world.Drawn; });
+            return drawn;
+        }
+        int nobody = Drawn();
+        Assert.Equal(nobody + 1, Drawn(Who(1000, 0)));
+        Assert.Equal(nobody + 2, Drawn(Who(1000, 860), Who(1000, -860)));          // half of them is seen at the edge
+        Assert.Equal(nobody, Drawn(Who(1000, 1600), Who(1000, -1600), Who(-1000, 0)));
+    }
+
+    [Fact]
+    public void A_house_that_was_in_the_way_is_solid_as_soon_as_the_camera_has_gone_round()
+    {
+        var place = PaperPlace.Of("toaster-peak")!;
+        var house = place.Things.First(t => t.Home is not null || t.Body is not null);
+        var at = new Vector3(house.X, 0, house.Z);
+        float far = house.Wide / 2 + house.Deep + 500;
+        Draw2DSurface.RenderRgba(W, H, canvas =>
+        {
+            var world = PaperWorld.On(canvas);
+            var me = at + new Vector3(far, 0, 0);
+            // The camera on the far side of the house, then nearly on the spot, turned a little so that the house comes behind the wizard.
+            bool See(Vector3 eye, float time)
+            {
+                var aim = me + new Vector3(0, 200, 0);
+                world.Draw(canvas, place, new Camera(eye, aim, 50 * MathF.PI / 180, (float)W / H, 40, 40000), 1e6f, time, me, Array.Empty<PaperFigure>(), Array.Empty<GroundRing>());
+                return world.Solid.Contains(house);
+            }
+            for (int i = 0; i < 60; i++) See(at + new Vector3(-far, 300, 0), i / 60f);
+            Assert.False(See(at + new Vector3(-far, 300, 0), 1));          // it is in the way
+            // Round the wizard in steps that are no jump.
+            float turn = MathF.PI, time = 1;
+            bool solid = false;
+            while (turn > 0) { turn -= 150 / far; time += 1 / 60f; solid = See(me + new Vector3(MathF.Cos(turn) * 2 * far, 300, MathF.Sin(turn) * 2 * far), time); }
+            Assert.True(solid, "a ghost far in front");
+        });
+    }
+
+    /// <summary>One comes to another place through the room of the world door, or, with one key, right into its street.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Until_a_place_is_there_one_sees_no_empty_sheet(bool toRoom, bool first)
+    {
+        const string from = "salad-garden", to = "toaster-peak";          // the places before the garden are open
+        var page = Page("deep-" + from);
+        bool ready = true;
+        var seen = Draw2DSurface.RenderRgba(W, H, canvas =>
+        {
+            var host = new UiHost { Root = new CareerView(page) };
+            var world = PaperWorld.On(canvas);
+            void Frame() { host.Layout(W, H); host.Render(canvas); canvas.Flush(); }
+            var place = PaperPlace.Of(from)!;
+            NewLook.Wait = false;
+            if (!first) { for (int i = 0; i < 3000 && !world.IsReady(place); i++) { } Frame(); Assert.True(((DeepLook)page.Look).Drawn > 5); }
+            Assert.Null(page.Game.Travel(to));
+            Assert.NotNull(page.Game.Room);
+            if (!toRoom) { page.Game.Room!.PutDeep(page.Game.Room.Place, -1000, 0); Assert.True(page.Game.Pass()); Assert.Null(page.Game.Room); }
+            Frame();
+            ready = world.Has(page.Game.Room?.Place ?? to);
+        });
+        Assert.False(ready, "the place was there at once: this shows nothing");
+        Assert.InRange(Beige(seen), 0, W * H / 20);
+    }
+
+    [Fact]
+    public void The_square_is_kept_and_what_one_left_for_good_is_not()
+    {
+        var square = PaperPlace.Of(CareerMap.Square);
+        Draw2DSurface.RenderRgba(W, H, canvas =>
+        {
+            var world = PaperWorld.On(canvas);
+            void Send(PaperPlace place)
+            {
+                NewLook.Wait = false;
+                for (int i = 0; i < 3000 && !world.IsReady(place); i++) { }
+                NewLook.Wait = true;
+                Assert.True(world.Has(place.Laid.Place));
+            }
+            Send(square!);
+            long most = 0;
+            foreach (string to in new[] { "toaster-peak", "bathtub-bay", "salad-garden", "sandbox-desert", "bathtub-bay", "toaster-peak" })
+            {
+                Send(PaperPlace.Of(to)!);
+                most = Math.Max(most, world.HeldBytes);
+            }
+            Assert.Same(square, PaperPlace.Of(CareerMap.Square));
+            Assert.True(world.Has(CareerMap.Square), "coming home would not be at once");
+            Assert.InRange(most, 1, 300L << 20);          // the square and two more, not all six
+        });
+    }
+
     [Fact]
     public void A_point_of_the_screen_and_the_ground_under_it_belong_together()
     {
@@ -163,7 +270,37 @@ public sealed class DeepLookGlTests : IDisposable
             Assert.True(((DeepLook)page.Look).Drawn > 40, $"{name} has only {((DeepLook)page.Look).Drawn} things in sight");
             var laid = PlaceLayout.Of(page.Game.World.At);
             Assert.Equal(laid.Things.Count, PaperPlace.Of(laid.Place)!.Things.Count(t => t.Stand != PaperStand.Far));      // no picture is missing
+            // What stands around most is drawn in more than one way, and no single picture is most of a place (user, 2026-12-30).
+            if (!CareerWalk.IsRoom(laid.Place) && laid.Place != CareerMap.Square)          // the square has thirty kinds of trees and plants of its own
+            {
+                var names = PaperPlace.Of(laid.Place)!.Things.Where(t => t.Stand != PaperStand.Far).Select(t => t.Of.Name).ToArray();
+                Assert.True(names.Count(n => n.Contains('~')) > names.Length / 3, $"{laid.Place}: only {names.Count(n => n.Contains('~'))} of {names.Length} are another kind");
+                Assert.True(names.GroupBy(n => n).Max(g => g.Count()) < names.Length / 3.5, $"{laid.Place}: {names.GroupBy(n => n).MaxBy(g => g.Count())!.Key} is everywhere");
+            }
         }
+    }
+
+    [Fact]
+    public void The_water_is_painted_deep_exactly_where_nobody_can_walk()
+    {
+        var place = PaperPlace.Of("bathtub-bay")!;
+        var laid = place.Laid;
+        Assert.True(place.IsWater);
+        float Painted(double x, double z) => place.Edges[(int)Math.Round((z - laid.MinZ + 400) / PaperPlace.EdgeStep) * place.EdgesWide + (int)Math.Round((x - laid.MinX + 400) / PaperPlace.EdgeStep)];
+        int deep = 0, shallow = 0;
+        for (double x = laid.MinX; x < laid.MaxX; x += 90)
+            for (double z = laid.MinZ; z < laid.MaxZ; z += 90)
+            {
+                var on = laid.Hold(x, z);
+                bool stays = Math.Abs(on.X - x) + Math.Abs(on.Z - z) < .01;
+                if (stays) { Assert.True(Painted(x, z) <= PlaceLayout.Verge + 24, $"deep where one walks: {x} {z}"); if (Painted(x, z) > 20) shallow++; }
+                else if (Painted(x, z) > PlaceLayout.Verge + 24) { Assert.True(laid.Edge(on.X, on.Z) <= PlaceLayout.Verge + 1, $"one stands in the deep: {x} {z}"); deep++; }
+            }
+        Assert.True(deep > 200 && shallow > 200, $"deep {deep}, shallow {shallow}");
+        // And the ways to the doors are shallow.
+        foreach (var house in laid.Things.Where(t => t.Inside is not null))
+            for (double o = 20; laid.Edge(house.Before(o).X, house.Before(o).Z) > PlaceLayout.Verge && o < 1200; o += 40)
+                Assert.True(Painted(house.Before(o).X, house.Before(o).Z) < PlaceLayout.Verge, $"deep before a door: {house.Name} {o}");
     }
 
     [Fact]

@@ -317,6 +317,14 @@ public sealed class CareerScreenGlTests : IDisposable
         Assert.True(world.World.Paused);
         Click(router, "Close");
         Assert.False(world.World.Paused);
+        // The map is one of the tabs, and Save behind it still opens Save.
+        world.OpenBackpack(BackpackPopup.Tab.Settings);
+        if (Seen.New) Click(router, "Save"); else world.Popup!.Show(BackpackPopup.Tab.Save);         // the tabs of the old look are another kind of button
+        Assert.Equal(BackpackPopup.Tab.Save, world.Popup!.Shown);
+        Click(router, "Map");
+        Assert.Null(world.Popup);
+        Assert.Contains(world.World.Shown, new[] { "Here", "Board" });
+        world.World.Close();
         world.OpenBackpack(BackpackPopup.Tab.Deck);
         Click(router, Seen.New ? "Change the deck" : "Edit deck");
         Assert.Equal(AppRouter.Route.DeckEditor, router.CurrentRoute);

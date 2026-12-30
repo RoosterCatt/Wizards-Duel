@@ -7,6 +7,8 @@ namespace ArcanaDuel.Play.Lanes;
 /// The ids stay, so the drawings do too.</summary>
 public static class LanePack
 {
+    /// <summary>The seven wizards.</summary>
+    public static IReadOnlyList<string> Schools => Spell.SevenSchools;
     /// <summary>The level of the wizards and the guards.</summary>
     public const int Level = 50;
     /// <summary>The dearest spell of a small duel: it ends after ten rounds, and a round brings a pip.</summary>
@@ -19,7 +21,7 @@ public static class LanePack
         LaneKind.Defend => ["ice.tidewall", "ice.bastion-pane", "ice.snow-fort"],
         LaneKind.Heal => ["life.gentle-rain", "life.honeydew-draught", "life.tip-jar-fairy"],
         LaneKind.Support => ["balance.warband-edge", "balance.even-edge", "death.ill-omen"],
-        LaneKind.Boss => ["ice.bastion-pane", "life.honeydew-draught", "balance.even-edge"],
+        LaneKind.Boss or LaneKind.Miniboss => ["ice.bastion-pane", "life.honeydew-draught", "balance.even-edge"],
         _ => [],
     };
 
@@ -58,15 +60,15 @@ public static class LanePack
         // Never only dear ones: two of the attacks cost two pips or less.
         var attacks = all.Where(s => LaneCards.Hurts(s)).ToArray();
         var cheap = attacks.Where(s => s.PipCost <= 2).Take(2).ToArray();
-        // A boss hits everybody with one of them.
-        var wide = kind == LaneKind.Boss ? attacks.Where(s => s.Mode == TargetMode.AllEnemies && !cheap.Contains(s)).Take(1).ToArray() : [];
-        int many = kind is LaneKind.Attack or LaneKind.Boss ? Attacks : Attacks - 1;
+        // A boss hits everybody with one of them. It is there once only: three copies made most of its strength (user, 2026-12-30: "The bosses seem very strong").
+        var wide = kind.IsBoss() ? attacks.Where(s => s.Mode == TargetMode.AllEnemies && !cheap.Contains(s)).Take(1).ToArray() : [];
+        int many = kind == LaneKind.Attack || kind.IsBoss() ? Attacks : Attacks - 1;
         var hits = cheap.Concat(wide).Concat(attacks.Where(s => !cheap.Contains(s) && !wide.Contains(s))).Take(many).ToArray();
         if (kind != LaneKind.Attack)
-            return With(Helps(kind).Select(id => new DeckCard(id, kind == LaneKind.Boss ? 1 : 2)));
+            return With(Helps(kind).Select(id => new DeckCard(id, kind.IsBoss() ? 1 : 2)));
         return With(all.Where(s => !LaneCards.Hurts(s) && s.PipCost <= 2 && s.Effects.All(e => e is BladeEffect or TrapEffect or WeaknessEffect or StunEffect)).Take(Helpers).Select(s => new DeckCard(s.Id, 1)));
 
-        Deck With(IEnumerable<DeckCard> helps) => new(who.Build.Deck!.Id, who.Build.Deck.Name, who.Build.SchoolId, hits.Select(s => new DeckCard(s.Id, 3)).Concat(helps).ToArray()) { MaxCards = 60, MaxCopies = 4 };
+        Deck With(IEnumerable<DeckCard> helps) => new(who.Build.Deck!.Id, who.Build.Deck.Name, who.Build.SchoolId, hits.Select(s => new DeckCard(s.Id, wide.Contains(s) ? 1 : 3)).Concat(helps).ToArray()) { MaxCards = 60, MaxCopies = 4 };
     }
 
     /// <summary>A monster in a small duel, with the health it has left.</summary>

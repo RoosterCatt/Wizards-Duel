@@ -43,7 +43,7 @@ public sealed record DamageEffect : SpellEffect
     public bool PerTargetPip { get; init; }
 
     /// <summary>The same hit with other numbers.</summary>
-    internal DamageEffect With(int min, int max, IReadOnlyList<DamageEffect>? or = null) => new(min, max)
+    public DamageEffect With(int min, int max, IReadOnlyList<DamageEffect>? or = null) => new(min, max)
     {
         DrainPercent = DrainPercent, School = School, Backfires = Backfires, PerTargetPip = PerTargetPip, Or = or ?? Array.Empty<DamageEffect>(),
     };

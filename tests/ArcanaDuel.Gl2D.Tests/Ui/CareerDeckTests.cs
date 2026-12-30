@@ -82,8 +82,8 @@ public class CareerDeckTests
     [Fact]
     public void The_book_has_the_boards_of_the_backpack()
     {
-        foreach (var (id, key, to) in new[] { ("PageGear", CareerKey.Bag, CareerDoor.Backpack), ("PageStats", CareerKey.Stats, CareerDoor.Stats), ("PageMap", CareerKey.Map, CareerDoor.Map) })
-            foreach (bool click in new[] { true, false })
+        foreach (var (id, key, to) in new[] { ("PageGear", CareerKey.Bag, CareerDoor.Backpack), ("PageStats", CareerKey.Stats, CareerDoor.Stats), ("PageMap", CareerKey.Map, CareerDoor.Map), ("PageSave", CareerKey.Bag, CareerDoor.Save) })
+            foreach (bool click in id == "PageSave" ? new[] { true } : new[] { true, false })         // no key opens the save page
             {
                 var deck = Book("deck-new");
                 CareerDoor? wanted = null;

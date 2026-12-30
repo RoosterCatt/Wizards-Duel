@@ -140,6 +140,31 @@ internal sealed class DeepLook : IWalkLook
     /// <summary>For measuring: called with what a picture took on the processor, in milliseconds: figures, world, names.</summary>
     internal static Action<double, double, double, string>? Took;
 
+    /// <summary>
+    /// What one sees until a place is there, instead of an empty sheet (user, 2026-12-30): its painted picture, as large as the screen. Until that is read, and for a room, which has none,
+    /// the place one comes from as it was; when there is none, what is outside of the room.
+    /// </summary>
+    private void Waiting(CareerKit kit, LookBoard board, string at, string outside)
+    {
+        var world = PaperWorld.On(board.Context.Canvas);
+        bool held = _shown is { } was && world.Has(was.Place.Laid.Place);
+        var painted = Places.All.FirstOrDefault(p => p.Id == WalkLook.PictureOf(at)) ?? (held ? null : Places.Of(WalkLook.PictureOf(outside)));
+        if (painted is not null && PlaceBrush.PictureOf(painted, wait: !held) is { } picture)
+        {
+            double k = Math.Max(kit.W / picture.Width, kit.H / picture.Height), w = picture.Width * k, h = picture.Height * k;
+            kit.On.Photo(picture, (kit.W - w) / 2, (kit.H - h) / 2, w, h);
+        }
+        else if (held)
+        {
+            var (place, camera, seen, me) = _shown!.Value;
+            world.Draw(board.Context.Canvas, place, camera, seen, (float)kit.Time, me, Array.Empty<PaperFigure>(), Array.Empty<GroundRing>());
+        }
+        else kit.On.Shape(FormattableString.Invariant($"M0 0 H{kit.W:0} V{kit.H:0} H0 Z"), "#e9ddc0");
+    }
+
+    /// <summary>The place of the last picture and how it was seen.</summary>
+    private (PaperPlace Place, Camera Camera, float Seen, Vector3 Me)? _shown;
+
     public void Paint(CareerKit kit, CareerGame game, WalkSpot? near, Action<WalkSpot> use)
     {
         long began = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -150,7 +175,7 @@ internal sealed class DeepLook : IWalkLook
         string at = room ? me.Place : game.World.At;
         if (PaperPlace.Of(at) is not { } place || !PaperWorld.On(board.Context.Canvas).IsReady(place))
         {
-            kit.On.Shape(FormattableString.Invariant($"M0 0 H{kit.W:0} V{kit.H:0} H0 Z"), "#e9ddc0");
+            Waiting(kit, board, at, game.World.At);
             return;
         }
         var laid = place.Laid;
@@ -160,6 +185,8 @@ internal sealed class DeepLook : IWalkLook
         string? behind = room ? game.World.At
             : laid.Things.Where(t => t.Inside is not null).MinBy(t => me.Away(t.X, t.Z)) is { } house && me.Away(house.X, house.Z) < 1500 ? house.Inside : null;
         if (!NewLook.Wait && behind is not null && PaperPlace.Of(behind) is { } next) world.Ahead(next);
+        // And the square, whenever there is nothing else to do: from everywhere one comes home with one key.
+        else if (!NewLook.Wait && !world.Has(CareerMap.Square) && PaperPlace.Of(CareerMap.Square) is { } square) world.Ahead(square);
         _figures.Clear();
         _rings.Clear();
         _names.Clear();
@@ -260,7 +287,11 @@ internal sealed class DeepLook : IWalkLook
         long stood = System.Diagnostics.Stopwatch.GetTimestamp();
         if (!ReferenceEquals(game.Mine, _of)) (_of, _news) = (game.Mine, CareerPeople.News(game.Mine, game.Pack));
         world.News = room ? null : _news;
+        world.Feet = room ? Array.Empty<(float, float)>() : game.Friends.Where(f => f.At == at).Select(f => (f.X, f.Z)).Append((me.X, me.Z))
+            .Concat(game.Spots.Where(s => s.Kind is SpotKind.Enemy or SpotKind.Boss && CareerWalk.IsThere(game.World, game.Mine, s)).Select(s => (s.X, s.Z)))
+            .OrderBy(f => me.Away(f.Item1, f.Item2)).Take(8).Select(f => ((float)f.Item1, (float)f.Item2)).ToArray();
         world.Draw(board.Context.Canvas, place, _camera, (float)Math.Min(seen, 1e6), (float)kit.Time, new Vector3((float)me.X, 0, (float)me.Z), _figures, _rings, (float)(Wave?.Strength ?? 0));
+        _shown = (place, _camera, (float)Math.Min(seen, 1e6), new Vector3((float)me.X, 0, (float)me.Z));
         Drawn = world.Drawn;
         Fading = world.Fading;
         Solid = world.Solid;

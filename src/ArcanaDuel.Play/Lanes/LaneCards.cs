@@ -129,7 +129,7 @@ public sealed record LaneDeck(string School, IReadOnlyList<string> Guards, IRead
                 var free = LaneCards.All.Where(c => c.Cost >= from && c.Cost <= to && !monsters.Contains(c.Id)).ToArray();
                 if (owns is not null && free.Where(c => owns(c.Id)).ToArray() is var mine && (free = mine).Length == 0) free = LaneCards.All.Where(c => owns(c.Id) && !monsters.Contains(c.Id)).ToArray();
                 if (free.Length == 0) break;
-                if (free.Where(c => monsters.Count(m => LaneCards.Of(m).Kind == c.Kind) < 2).ToArray() is { Length: > 0 } mixed) free = mixed;
+                if (free.Where(c => monsters.Count(m => LaneCards.Of(m).Kind.Group() == c.Kind.Group()) < 2).ToArray() is { Length: > 0 } mixed) free = mixed;
                 monsters.Add(free[Roll(free.Length)].Id);
             }
         var guards = new List<string>();
