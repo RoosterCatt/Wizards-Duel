@@ -36,7 +36,7 @@ internal sealed class RunOverPage : Grid
         if (NewLook.On)
         {
             PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
-            var bank = player is null ? Array.Empty<string>() : RunBankText.Ended(run, player.RunPoints, player.StashGold);
+            var bank = player is null ? Array.Empty<string>() : RunBankText.Ended(run, player);
             var who = new Traveller(cleared ? run : run with { Health = 0 }, pack ?? SampleContent.StarterPack, null);
             PaperView.Fill(this, PageGrounds.OfRun(cleared ? "Floor cleared" : "Run over"), p => RunGifts.Over(p, who, cleared, title, lead, floorsCleared, bank, next, others, () => Continued?.Invoke(), () => Closed?.Invoke()));
             return;
@@ -62,7 +62,7 @@ internal sealed class RunOverPage : Grid
         {
             var bank = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
             System.Windows.Automation.AutomationProperties.SetAutomationId(bank, "RunOverBank");
-            foreach (string line in RunBankText.Ended(run, player.RunPoints, player.StashGold)) bank.Children.Add(RunParts.Words(line, 21, Palette.Gold, 4));
+            foreach (string line in RunBankText.Ended(run, player)) bank.Children.Add(RunParts.Words(line, 21, Palette.Gold, 4));
             content.Children.Add(bank);
         }
         if (others?.Wait is { } wait) content.Children.Add(RunParts.Words(wait, 24, Palette.Gold, 0).With(t => { t.Margin = new Thickness(0, 22, 0, 0); System.Windows.Automation.AutomationProperties.SetAutomationId(t, "RunOverWait"); }));

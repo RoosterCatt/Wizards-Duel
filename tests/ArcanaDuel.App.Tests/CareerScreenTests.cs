@@ -392,4 +392,19 @@ public sealed class CareerScreenTests : IDisposable
         Assert.IsType<CareerScreen>(window.Content);
         window.SaveAndClose();
     });
+
+    /// <summary>User, 2026-12-29: gear of career mode is for duels too, "just like the roguelike".</summary>
+    [Fact]
+    public void GearFoundInACareer_IsThePlayersForDuels() => Quiet(() =>
+    {
+        var window = Open();
+        var game = Start(window, "storm").World.Game;
+        string hat = game.Pack.Gear.First(g => RunGear.IsReal(g) && !g.SchoolOnly && g.Slot == "hat").Id;
+        game.Change(game.Mine with { Wizard = RunGear.Take(game.Mine.Wizard, hat) });
+        Assert.Empty(window.Player!.GearFound);                         // CONTROL
+        World(window).Open(CareerDoor.Menu);
+        Slots(window);
+        Assert.Contains(hat, window.Player!.GearFound);
+        window.SaveAndClose();
+    });
 }

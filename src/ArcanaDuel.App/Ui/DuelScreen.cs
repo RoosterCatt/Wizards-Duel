@@ -381,9 +381,11 @@ internal sealed class DuelScreen : Grid
         _pause.Click += (_, _) => TogglePause();
         AutomationProperties.SetAutomationId(_pause, "Pause");
         speedRow.Children.Add(_pause);
-        speedRow.Children.Add(_sound);
-        speedRow.Children.Add(_music);
         speedRow.Children.Add(_logToggle);
+        var settings = new ActionButton("Settings") { ToolTip = "Sound, music, speed and the Sandbox options. F1 does the same. A duel you play alone waits." };
+        settings.Click += (_, _) => PageParts.OpenSettings(settings);
+        AutomationProperties.SetAutomationId(settings, "Settings");
+        speedRow.Children.Add(settings);
         var menu = new ActionButton("Menu") { ToolTip = "Back to the main screen. You are asked first: it is fleeing the duel." };
         menu.Click += (_, _) => PageParts.GoToMenu(menu);
         AutomationProperties.SetAutomationId(menu, "Menu");
@@ -1365,7 +1367,7 @@ internal sealed class DuelScreen : Grid
 
     /// <summary>Item 9a: the person picked a speed. In a duel with other people it is a proposal they must agree to (the window sends it to the
     /// lobby and shows a waiting banner); otherwise it changes at once as before.</summary>
-    private void PickSpeed(PlaySpeed speed)
+    internal void PickSpeed(PlaySpeed speed)
     {
         if (PicksSpeed) { _speedChoice.Pick(speed); return; }       // the buttons at the top count as a pick, too
         if (speed == _speed) return;

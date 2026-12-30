@@ -12,11 +12,11 @@ using ArcanaDuel.Play;
 
 namespace ArcanaDuel.App.Ui;
 
-/// <summary>Sandbox Options: the rules of the game this computer plays by. Two tabs across the top, as the tabs of a backpack
+/// <summary>The settings of the game (user, 2026-12-29), or only their Sandbox Options: the rules of the game this computer plays by. Two tabs across the top, as the tabs of a backpack
 /// (user, 2026-12-05 night: "make this option a separate tab than the rules, but under the same button, look at how w101 does their
 /// backpack tabs"): "Rules" (how long a wizard has to choose) and "Wizard stats" (sliders for the base stats of every wizard).
 /// A host's rules are the ones of the whole lobby: the host edits them from the lobby, a guest looks at them read-only (0.8.4.1, item 3).</summary>
-internal sealed class RulesPage : Grid
+internal sealed class RulesPage : Grid, IHearsSettings
 {
     /// <summary>The width of the bag: the same for both tabs, so nothing jumps when a tab is picked.</summary>
     private const double BagWidth = 1080;
@@ -44,22 +44,38 @@ internal sealed class RulesPage : Grid
 
     /// <summary>The On or Off board of the pet places (0.8.4.1, item 8a).</summary>
     internal FrameworkElement PetPick(bool on) => _paper?.Find("PetPlaces" + (on ? "On" : "Off")) ?? _pets.Single(f => f.On == on).Pick;
+    private readonly List<(string Id, bool On, StartScreen.PickButton Pick)> _switches = new();       // the old look's Game tab
+    private readonly List<(PlaySpeed Speed, StartScreen.PickButton Pick)> _speeds = new();
     private readonly BackpackTab _rulesTab = null!, _statsTab = null!;
+    private readonly BackpackTab? _gameTab;
     private readonly StickerBorder _bag = null!;
     private readonly FrameworkElement _rulesBody = null!, _statsBody = null!;
+    private readonly FrameworkElement? _gameBody;
 
     private readonly PaperHost? _paper;            // new look: the whole page
-    private bool _stats;
+    private bool? _allOpen;
+    private Settings? _all;                         // null = only the Sandbox options
+    private int _tab;                               // OptionPages.GameTab, RulesTab or StatsTab
 
     public event Action? Closed;
     public event Action<GameRules>? Changed;
 
+    /// <summary>[settings] Something of the Game tab was chosen: how the settings change. The window remembers them.</summary>
+    public event Action<Func<Settings, Settings>>? SettingChanged;
+
+    /// <summary>[settings] "Unlock everything" was turned on or off: it is kept with the player.</summary>
+    public event Action<bool>? AllOpenChanged;
+
+    /// <param name="all">The settings of the game: the page has their tab too, lies over another page and goes back to it.</param>
+    /// <param name="tab">The tab it opens with.</param>
+    /// <param name="allOpen">Whether everything is unlocked for the player; null = nobody is signed in.</param>
     /// <param name="readOnly">A guest's look at the host's rules: every pick and slider shows what the lobby has but does nothing, and
     /// <see cref="Changed"/> never comes.</param>
-    public RulesPage(GameRules rules, bool readOnly = false)
+    public RulesPage(GameRules rules, bool readOnly = false, Settings? all = null, int tab = OptionPages.RulesTab, bool? allOpen = null)
     {
-        _rules = rules;
-        _readOnly = readOnly;
+        (_rules, _readOnly, _all, _tab) = (rules, readOnly, all, tab);
+        _allOpen = allOpen;
+        if (all is not null) PageParts.EscapeLeaves(this);
         Background = Sketch.Felt;
         if (NewLook.On)
         {
@@ -76,8 +92,8 @@ internal sealed class RulesPage : Grid
         back.Margin = new Thickness(0, 0, 18, 0);
         back.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(back);
-        head.Children.Add(PageParts.MenuButton().With(m => m.VerticalAlignment = VerticalAlignment.Center));
-        head.Children.Add(PageParts.Text("Sandbox Options", 28, Palette.Paper, bold: true));
+        if (all is null) head.Children.Add(PageParts.MenuButton().With(m => m.VerticalAlignment = VerticalAlignment.Center));
+        head.Children.Add(PageParts.Text(all is null ? "Sandbox Options" : "Settings", 28, Palette.Paper, bold: true));
         if (readOnly)
         {
             var host = PageParts.Text("The host sets these. You can look, not change.", 17, "#ffe7a6");
@@ -95,8 +111,14 @@ internal sealed class RulesPage : Grid
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(30, 0, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
         _rulesTab = new BackpackTab("Rules", Icons.Hourglass(), "Turn times and Fast PvP", "RulesTab");
         _statsTab = new BackpackTab("Wizard stats", Icons.Hat(), "The base stats of every wizard", "StatsTab");
-        _rulesTab.Tapped += () => ShowTab(stats: false);
-        _statsTab.Tapped += () => ShowTab(stats: true);
+        _rulesTab.Tapped += () => ShowTab(OptionPages.RulesTab);
+        _statsTab.Tapped += () => ShowTab(OptionPages.StatsTab);
+        if (all is not null)
+        {
+            _gameTab = new BackpackTab("Game", Icons.Hourglass(), "Sound, music and speed", "GameTab");
+            _gameTab.Tapped += () => ShowTab(OptionPages.GameTab);
+            tabs.Children.Add(_gameTab);
+        }
         tabs.Children.Add(_rulesTab);
         tabs.Children.Add(_statsTab);
         Panel.SetZIndex(tabs, 1);
@@ -116,6 +138,7 @@ internal sealed class RulesPage : Grid
         var both = new Grid();
         both.Children.Add(_rulesBody);
         both.Children.Add(_statsBody);
+        if (all is not null) both.Children.Add(_gameBody = GameBody());
         _bag.Child = both;
 
         var fit = new Viewbox
@@ -126,7 +149,7 @@ internal sealed class RulesPage : Grid
         SetRow(fit, 1);
         Children.Add(fit);
         Refresh();
-        ShowTab(stats: false);
+        ShowTab(tab);
         PageParts.LeaveOnEscape(this, () => Closed?.Invoke());
     }
 
@@ -136,23 +159,64 @@ internal sealed class RulesPage : Grid
     internal bool IsReadOnly => _readOnly;
 
     /// <summary>True while the wizard stats are shown.</summary>
-    internal bool ShowingStats => _paper is null ? _statsTab.On : _stats;
+    internal bool ShowingStats => _tab == OptionPages.StatsTab;
+    /// <summary>The tab that is open.</summary>
+    internal int ShownTab => _tab;
 
     /// <summary>The slider of one stat (its id in <see cref="WizardStats.Sliders"/>).</summary>
     internal StatSlider SliderFor(string id) => _sliders.Single(s => s.Stat.Id == id);
 
-    internal void ShowTab(bool stats)
+    internal void ShowTab(bool stats) => ShowTab(stats ? OptionPages.StatsTab : OptionPages.RulesTab);
+
+    internal void ShowTab(int open)
     {
+        _tab = open;
         if (_paper is not null)
         {
-            _stats = stats;
             Lay();
             return;
         }
-        _rulesTab.On = !stats;
-        _statsTab.On = stats;
-        _rulesBody.Visibility = stats ? Visibility.Hidden : Visibility.Visible;
-        _statsBody.Visibility = stats ? Visibility.Visible : Visibility.Hidden;
+        (_rulesTab.On, _statsTab.On) = (_tab == OptionPages.RulesTab, _tab == OptionPages.StatsTab);
+        _rulesBody.Visibility = _rulesTab.On ? Visibility.Visible : Visibility.Hidden;
+        _statsBody.Visibility = _statsTab.On ? Visibility.Visible : Visibility.Hidden;
+        if (_gameTab is null) return;
+        _gameTab.On = _tab == OptionPages.GameTab;
+        _gameBody!.Visibility = _gameTab.On ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    /// <summary>The settings changed on a page over this one, or in the duel below it.</summary>
+    public void Heard(Settings now)
+    {
+        if (_all is not null) _all = now;
+        if (!_readOnly) _rules = now.Rules;
+        if (_paper is not null) { Lay(); return; }
+        Refresh();
+        foreach (var s in _sliders) s.Show(s.Stat.Get(_rules.Stats));
+    }
+
+    private void Choose(Func<Settings, Settings> change)
+    {
+        _all = change(_all!);
+        if (_paper is not null) Lay(); else Refresh();
+        SettingChanged?.Invoke(change);
+    }
+
+    private void ChooseAllOpen(bool on)
+    {
+        _allOpen = on;
+        if (_paper is not null) Lay(); else Refresh();
+        AllOpenChanged?.Invoke(on);
+    }
+
+    private void ChooseSpeed(PlaySpeed speed) => Choose(s => s with { Speed = speed });
+    private void ChooseAddWon(bool on) => Choose(s => s with { AddWonCardsToDeck = on, LastCardPlace = null });
+    private void ChooseEquip(bool on) => Choose(s => s with { EquipNewGear = on });
+    private void ChooseKeepCopy(bool on) => Choose(s => s with { KeepRunSaveCopyAtEveryRewardPick = on });
+    private static SoundButton SoundSlider(bool music) => new SoundButton(music) { FontSize = 26 }.With(b => AutomationProperties.SetAutomationId(b, music ? "SettingsMusic" : "SettingsSound"));
+    private static void PutSounds(Paper p, double x, double y, double w, double h)
+    {
+        p.Put(SoundSlider(false), x, y, w, h);
+        p.Put(SoundSlider(true), x + w + 20, y, w, h);
     }
 
     /// <summary>[new look] The page as it was drawn: laid out in <see cref="OptionPages"/>, for both versions.</summary>
@@ -160,12 +224,17 @@ internal sealed class RulesPage : Grid
     {
         _sliders.Clear();
         foreach (var stat in WizardStats.Sliders) _sliders.Add(SliderOf(stat));
-        void Tab(int at) => ShowTab(at == 1);
         void Back() => Closed?.Invoke();
         _paper!.Show(p =>
         {
-            if (_stats) OptionPages.Stats(p, _sliders, _readOnly ? null : ResetStats, Back, Tab);
-            else OptionPages.Rules(p, _rules, _readOnly ? null : Set, Back, Tab);
+            if (_tab == OptionPages.StatsTab) OptionPages.Stats(p, _sliders, _readOnly ? null : ResetStats, Back, ShowTab, _all is not null);
+            else if (_tab == OptionPages.RulesTab || _all is not { } s) OptionPages.Rules(p, _rules, _readOnly ? null : Set, Back, ShowTab, _all is not null);
+            else OptionPages.Game(p, new SettingRows("Settings")
+            {
+                SoundButtons = PutSounds, Speed = s.Speed, ChooseSpeed = ChooseSpeed, AddWon = s.AddWonCardsToDeck, ChooseAddWon = ChooseAddWon, Equip = s.EquipNewGear, ChooseEquip = ChooseEquip,
+                KeepCopy = s.KeepRunSaveCopyAtEveryRewardPick, ChooseKeepCopy = ChooseKeepCopy,
+                AllOpen = _allOpen == true, ChooseAllOpen = _allOpen is null ? null : ChooseAllOpen,
+            }, Back, ShowTab);
         });
         _paper.Find("RulesTab")!.ToolTip = "Turn times and Fast PvP";
         _paper.Find("StatsTab")!.ToolTip = "The base stats of every wizard";
@@ -184,6 +253,46 @@ internal sealed class RulesPage : Grid
         slider.Moved += v => _rules = _rules with { Stats = stat.Set(_rules.Stats, v) };
         slider.LetGo += () => Changed?.Invoke(_rules);
         return slider;
+    }
+
+    /// <summary>[old look, settings] Sound, speed and the switches of a run.</summary>
+    private FrameworkElement GameBody()
+    {
+        var body = new StackPanel();
+        body.Children.Add(PageParts.Text("Sound and music", 20, Sketch.Heading, bold: true, bottom: 10));
+        body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16), Children = { SoundSlider(false), SoundSlider(true) } });
+        body.Children.Add(PageParts.Text("Speed of a fight", 20, Sketch.Heading, bold: true, bottom: 10));
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
+        foreach (var speed in Enum.GetValues<PlaySpeed>())
+        {
+            var pick = new StartScreen.PickButton(speed.ToString(), 110, null);
+            AutomationProperties.SetAutomationId(pick, $"SettingsSpeed_{speed}");
+            pick.Tapped += () => ChooseSpeed(speed);
+            _speeds.Add((speed, pick));
+            row.Children.Add(pick);
+        }
+        body.Children.Add(row);
+        Switch("AddWon", "Add won cards to my deck", "In the Roguelike, a card you win or buy goes into your deck when it has room, and always into your collection. Off: only into your collection.", ChooseAddWon);
+        Switch("EquipGear", "Put on new gear", "A piece you win or buy goes on when you can wear it and its place is empty, or it is of the same level or higher. Off: every piece goes to your bag.", ChooseEquip);
+        Switch("KeepCopy", "Keep a copy of every save", "In the Roguelike, the game writes a copy each time you pick a reward, in run-copies beside your saved run. It keeps the newest 20.", ChooseKeepCopy);
+        if (_allOpen is not null) Switch("AllOpen", "Unlock everything", SettingRows.AllOpenWords, ChooseAllOpen);
+        return body;
+
+        void Switch(string id, string name, string words, Action<bool> choose)
+        {
+            body.Children.Add(PageParts.Text(name, 20, Sketch.Heading, bold: true, bottom: 6));
+            body.Children.Add(PageParts.Text(words, 16, bottom: 8).With(t => t.TextWrapping = TextWrapping.Wrap));
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
+            foreach (bool on in new[] { true, false })
+            {
+                var pick = new StartScreen.PickButton(on ? "On" : "Off", 110, null);
+                AutomationProperties.SetAutomationId(pick, $"Settings{id}_{(on ? "On" : "Off")}");
+                pick.Tapped += () => choose(on);
+                _switches.Add((id, on, pick));
+                line.Children.Add(pick);
+            }
+            body.Children.Add(line);
+        }
     }
 
     private FrameworkElement RulesBody()
@@ -416,6 +525,8 @@ internal sealed class RulesPage : Grid
 
     private void Refresh()
     {
+        foreach (var (speed, pick) in _speeds) pick.On = speed == _all!.Speed;
+        foreach (var (id, on, pick) in _switches) pick.On = on == (id switch { "AddWon" => _all!.AddWonCardsToDeck, "EquipGear" => _all!.EquipNewGear, "AllOpen" => _allOpen == true, _ => _all!.KeepRunSaveCopyAtEveryRewardPick });
         foreach (var (pve, seconds, pick) in _picks) pick.On = seconds == (pve ? _rules.PvESeconds : _rules.PvPSeconds);
         foreach (var (on, pick) in _fast) pick.On = on == _rules.FastPvP;
         foreach (var (on, pick) in _report) pick.On = on == _rules.ShowBattleReport;

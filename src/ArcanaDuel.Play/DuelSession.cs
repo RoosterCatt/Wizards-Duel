@@ -389,6 +389,9 @@ public sealed class DuelSession : IDisposable
     }
 
     /// <summary>Somebody comes into the duel, from the round it says on. It must be told before the host locks the round before that one.</summary>
+    /// <summary>Who came into this duel after it began, in the order they came.</summary>
+    public IReadOnlyList<DuelJoin> Joins { get { lock (_gate) return _joins.ToArray(); } }
+
     internal void FeedJoin(DuelJoin join)
     {
         lock (_gate)

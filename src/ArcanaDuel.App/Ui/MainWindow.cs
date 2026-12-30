@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Content;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Careers;
 using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
 
@@ -78,6 +79,8 @@ internal sealed partial class MainWindow : Window
         _lobbyClock.Tick += (_, _) => { TakeLobbyEvents(); SyncBanner(); };
 
         CommandBindings.Add(new CommandBinding(PageParts.Menu, (_, _) => GoToMenu(), (_, e) => e.CanExecute = Content is not TitleScreen));
+
+        ListenForSettings();
 
         if (title) ShowTitle();
         else if (_player is null) ShowSignIn();
@@ -289,6 +292,7 @@ internal sealed partial class MainWindow : Window
     private void ShowBadges()
     {
         _player = _players.Find(_player!.Name) ?? _player;
+        _player = CareerGear.RecordFound(_players, _player, Careers);          // what the careers did counts at once
         var page = new BadgesPage(_player, (player, badge, looks) => _player = _players.Dress(player, badge, looks, out _));
         page.Closed += ShowStart;
         Content = page;
@@ -372,7 +376,7 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>[task 6.4] The gear of the player for a duel or a lobby. null = the run pack, which reads the pool file, is not even asked: no gear is found.</summary>
-    private DuelGear? MyGear => _player is { GearFound.Count: > 0 } me ? DuelGear.Of(me, RunPack) : null;
+    private DuelGear? MyGear => _player is { } me && Unlocks.AnyGear(me) ? DuelGear.Of(me, RunPack) : null;
 
     /// <summary>Tells a lobby what the player wears, whenever the lobby is shown: the sets may just have changed.</summary>
     private void WearGearIn(Lobby lobby)
@@ -383,7 +387,7 @@ internal sealed partial class MainWindow : Window
 
     // ---- a duel against the computer ----
 
-    private void StartDuel(DuelChoices choices)
+    internal void StartDuel(DuelChoices choices)
     {
         _inBossFight = false;
         _lastChoices = choices;
@@ -408,7 +412,7 @@ internal sealed partial class MainWindow : Window
         if (session.SetupWarnings.Count > 0)
             Sketch.Ask(this, "A word first", "Some schools had too few cards for a full placeholder deck:\n\n" + string.Join("\n", session.SetupWarnings));
 
-        var tally = new DuelTally(session.Plan, session.Own);
+        var tally = new DuelTally(session.Plan, session.Own, () => session.Joins);
         var report = new BattleReport();
         string? note = null;
         _duel = new DuelScreen();
@@ -417,7 +421,7 @@ internal sealed partial class MainWindow : Window
             tally.Add(step);
             report.Add(step);
             if (step is DuelStep.DuelOver) session.RememberHabits(_habits);       // Task 2.3: this computer's own file learns from the fight, host or guest
-            if (step is DuelStep.DuelOver && tally.Finished is { } duel) note = Count(duel);
+            if (step is DuelStep.DuelOver && tally.Finished is { } duel) note = Count(_player is null ? duel : Unlocks.Of(_player, _mView is { } view ? _mRun ?? view.Me : _run, session.Plan, duel));
         };
         _duel.Ended += over => ShowEnd(over, note, _settings.Rules.ShowBattleReport && report.Done ? report : null);
         _duel.Failed += ex => Fail("The duel hit an unexpected error.", ex);
@@ -661,7 +665,7 @@ internal sealed partial class MainWindow : Window
         get
         {
             _player = _players.Find(_player!.Name) ?? _player;
-            return RunStore.StartableFloors(_player.RogueFloorsCleared)[^1];
+            return Unlocks.Floors(_player)[^1];
         }
     }
 

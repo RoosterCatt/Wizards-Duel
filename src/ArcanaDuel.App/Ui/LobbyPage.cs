@@ -188,7 +188,7 @@ internal abstract class LobbyPage : Grid
         var host = lobby as HostLobby;
         return new LobbyTop(title, host is not null, host is not null ? Back : Leave, WantCards, WantRules,
             host is { IsAlone: true } ? null : ChatOpen ? "Hide chat" : _chat.Unread > 0 ? $"Chat, {_chat.Unread} new" : "Chat", () => ShowChat(!ChatOpen),
-            host is { IsAlone: false } && lobby.State.Step == LobbyStep.Bosses ? () => ShowBossList(host) : null, _address, _said);
+            host is { IsAlone: false } && lobby.State.Step == LobbyStep.Bosses ? () => ShowBossList(host) : null, _address, _said) { ChatOpen = ChatOpen };
     }
 
     /// <summary>[new look] Draws the page again; <paramref name="over"/> lies over it.</summary>

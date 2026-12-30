@@ -117,7 +117,7 @@ public sealed class RunStore
         try
         {
             var players = new PlayerStore(_folder);
-            if (players.Find(player) is { } found) RunGear.RecordFound(players, RunGear.RecordSetWorn(players, found, run, SampleContent.StarterPack, out _), run, out _);
+            if (players.Find(player) is { } me && Unlocks.Began(players, me, run) is var found) RunGear.RecordFound(players, RunGear.RecordSetWorn(players, found, run, SampleContent.StarterPack, out _), run, out _);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

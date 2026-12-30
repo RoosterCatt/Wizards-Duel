@@ -227,9 +227,10 @@ public class HudTests
             Sta.Run(() =>
             {
                 var window = new MainWindow(folder);
-                var start = (FrameworkElement)window.Content;
-                Sta.Layout(start, 1280, 720);
-                var button = Sta.Descendants(start).OfType<SoundButton>().Single(b => ((string)b.Content).StartsWith(word, StringComparison.Ordinal));
+                window.OpenSettings();                 // they are in the settings since 2026-12-29
+                var page = window.SettingsPage!;
+                Sta.Layout(page, 1280, 720);
+                var button = Sta.Descendants(page).OfType<SoundButton>().Single(b => ((string)b.Content).StartsWith(word, StringComparison.Ordinal));
                 Assert.Equal($"{word}: 50%", button.Content);
                 foreach (var (turn, volume) in new[] { (120, 0.55), (120, 0.6), (-120, 0.55), (-120, 0.5) })
                 {

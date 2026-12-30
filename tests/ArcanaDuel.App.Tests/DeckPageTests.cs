@@ -43,7 +43,7 @@ public sealed class DeckPageTests : IDisposable
 
     private static void TapCard(DeckEditor editor, string spell, MouseButton button = MouseButton.Left)
     {
-        Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = Pack.Spell(spell).Name;       // the search box: so that the card is in view
+        editor.Browser.SearchField.Text = Pack.Spell(spell).Name;       // the search box: so that the card is in view
         Sta.Layout(editor, 1280, 720);
         Tap(editor.Browser.Live.Single(l => l.Spell.Id == spell).Control, button);
     }
@@ -98,6 +98,9 @@ public sealed class DeckPageTests : IDisposable
         });
     }
 
+    /// <summary>What the page says of the school of the wizard; in the new look under the mouse.</summary>
+    internal static string SchoolWords(DeckEditor editor) => ArcanaDuel.Art.NewLook.On ? (string)Sta.Part(editor, "WizardSchoolWords")!.ToolTip : Texts(editor).First(t => t.StartsWith("Your wizard", StringComparison.Ordinal));
+
     private static FrameworkElement SchoolPick(DeckEditor editor, string school) =>
         All<FrameworkElement>(editor).Single(p => AutomationProperties.GetAutomationId(p) == $"WizardSchool{school}");
 
@@ -114,9 +117,9 @@ public sealed class DeckPageTests : IDisposable
             for (int i = 0; i < 6; i++) TapCard(editor, "fire.greasy-beetle");
             var ice = Pack.Spells.First(s => s.SchoolId == "ice" && s.GoesInDecks && editor.Browser.VersionsOf(s).Count == 1);
             editor.Click(ice);                                             // not in view: the filter shows fire
-            Assert.Equal("Your wizard: Fire. 6 of 7 cards are Fire.", Texts(editor).First(t => t.StartsWith("Your wizard", StringComparison.Ordinal)));
+            Assert.Equal("Your wizard: Fire. 6 of 7 cards are Fire.", SchoolWords(editor));
             Assert.True(Sta.On(SchoolPick(editor, "fire")));
-            Assert.Equal(7, All<FrameworkElement>(editor).Count(p => AutomationProperties.GetAutomationId(p).StartsWith("WizardSchool", StringComparison.Ordinal)));
+            Assert.Equal(7, All<FrameworkElement>(editor).Count(p => AutomationProperties.GetAutomationId(p).StartsWith("WizardSchool", StringComparison.Ordinal) && !AutomationProperties.GetAutomationId(p).EndsWith("Words", StringComparison.Ordinal)));
 
             Tap(SchoolPick(editor, "ice"));
             Sta.Layout(editor, 1280, 720);
@@ -128,7 +131,7 @@ public sealed class DeckPageTests : IDisposable
             Assert.Empty(Book().Own("fire"));
             Assert.Equal((DeckRules.MaxCopies, 1), (DeckRules.Copies(kept, "fire.greasy-beetle", false), DeckRules.Copies(kept, ice.Id, false)));
             Assert.Equal("2 copies taken out: a card of another school goes in 4 times at most.", editor.Hint);
-            Assert.Equal("Your wizard: Ice. 1 of 5 cards are Ice.", Texts(editor).First(t => t.StartsWith("Your wizard", StringComparison.Ordinal)));
+            Assert.Equal("Your wizard: Ice. 1 of 5 cards are Ice.", SchoolWords(editor));
             Assert.True(Sta.On(SchoolPick(editor, "ice")));
             Assert.False(Sta.On(SchoolPick(editor, "fire")));
             Assert.Equal(deck.Id, Book().Chosen("ice").Id);              // the deck in use went along
@@ -141,6 +144,28 @@ public sealed class DeckPageTests : IDisposable
             // Clicks after the change go to the deck of its new school.
             TapCard(editor, ice.Id);
             Assert.Equal(2, DeckRules.Copies(Book().Own("ice").Single(), ice.Id, false));
+        });
+    }
+
+    [Fact]
+    public void A_click_of_the_mouse_reaches_both_pages_of_the_book()
+    {
+        // The two pages lie over each other, each as large as the window: what is under the mouse has to be the place that is seen there, not the empty page over it. The other tests raise the click on the place itself.
+        // CONTROL: a background on the grid of the right page, and every place of the left one fails.
+        using var look = Sta.NewOne();
+        Sta.Run(() =>
+        {
+            var book = Book();
+            var editor = Open(new DeckEditor(book, Pack, book.Create("fire", "New one"), 50));
+            TapCard(editor, "fire.greasy-beetle");
+            Sta.Layout(editor, 1280, 720);
+            foreach (string id in new[] { "TreasureCards", "WizardSchoolice", "PipSchoolstorm", "Lessfire.greasy-beetle", "ClearDeck", "Tab_ice", "KindAttack", "Pips1", "Done" })
+            {
+                var part = Sta.Part(editor, id)!;
+                var box = Sta.Box(editor, part);
+                var hit = System.Windows.Media.VisualTreeHelper.HitTest(editor, new Point(box.X + box.Width / 2, box.Y + box.Height / 2))?.VisualHit;
+                Assert.True(hit is not null && (hit == part || part.IsAncestorOf(hit)), $"{id}: the mouse is over {hit}");
+            }
         });
     }
 
@@ -179,9 +204,18 @@ public sealed class DeckPageTests : IDisposable
             Assert.Contains("5 of 60 cards", Texts(editor));
 
             // The buttons beside the list do the same.
-            Press(editor, "Morefire.greasy-beetle");
-            Press(editor, "Lessfire.greasy-beetle");
-            Press(editor, "Lessfire.greasy-beetle");
+            if (ArcanaDuel.Art.NewLook.On)                                 // [new look] a square for every copy, a click on any of them takes one out
+            {
+                Assert.True(Has(editor, "Lessfire.greasy-beetle.5"));
+                Tap(Sta.Part(editor, "Lessfire.greasy-beetle.3")!);
+                Assert.False(Has(editor, "Lessfire.greasy-beetle.5"));
+            }
+            else
+            {
+                Press(editor, "Morefire.greasy-beetle");
+                Press(editor, "Lessfire.greasy-beetle");
+                Press(editor, "Lessfire.greasy-beetle");
+            }
             Assert.Equal(4, DeckRules.Copies(Kept(), "fire.greasy-beetle", false));
 
             // Clicks now go to the treasure cards.

@@ -25,8 +25,8 @@ public static partial class SoundBook
         double long_ = what switch
         {
             Sfx.Won or Sfx.Lost => 3.0,
-            Sfx.DuelStart or Sfx.Global or Sfx.TotemRest => 2.2,
-            Sfx.Drawn or Sfx.Defeated or Sfx.Revived or Sfx.Stun or Sfx.Beguile or Sfx.YourTurn or Sfx.Critical or Sfx.Shadow or Sfx.Drain or Sfx.Polymorph => 1.7,
+            Sfx.DuelStart or Sfx.Global or Sfx.TotemRest or Sfx.Overtime => 2.2,
+            Sfx.Tired or Sfx.Drawn or Sfx.Defeated or Sfx.Revived or Sfx.Stun or Sfx.Beguile or Sfx.YourTurn or Sfx.Critical or Sfx.Shadow or Sfx.Drain or Sfx.Polymorph => 1.7,
             _ => 1.2,
         };
         var t = new Tape(long_, (uint)what + 41);
@@ -402,6 +402,24 @@ public static partial class SoundBook
                 t.Chord(0.62, 0.16, 0.6, Hold(0.1, 0.4), Still(1900), Ns(50, 57, 62));
                 t.Chord(0.78, 0.42, 0.75, Fade(0.06, 1.2), Slide(2600, 900), Ns(55, 62, 67, 71));
                 return t.Done(0.26, 0.15);
+
+            // ---- Monster Lanes ----
+            case Sfx.Overtime:      // two strokes of a bell, a clock that runs faster and faster, and then the band: it goes on
+                Bells(0, 0.24, 0.9, 0.5, 0.7, 74, 74);
+                double gap = 0.19;
+                for (double at = 0.5; at < 1.33; at += gap, gap = Math.Max(0.055, gap * 0.86))
+                {
+                    t.Hiss(at, 0.03, Still(3800), 0.5, Fade(0.02, 1.8), sharp: 1.6);
+                    t.Pluck(at, N(62 + (at - 0.5) * 26), 0.4, 0.3, 0.5);
+                }
+                t.Chord(1.36, 0.8, 1.2, Fade(0.03, 1.5), Slide(3000, 700), Ns(38, 50, 57, 62, 69));
+                t.Thud(1.36, 150, 60, 0.4, 1.0);
+                return t.Done(0.26, 0.16);
+            case Sfx.Tired:         // two low notes, the second one lets itself hang, and a sigh
+                t.Voice(0, 0.4, Slide(N(53), N(52.4)), Still(0.3), 0.6, Swell(0.3));
+                t.Voice(0.44, 0.95, Slide(N(49), N(45), 2.2), u => 0.4 - 0.3 * u, 0.8, Swell(0.25));
+                t.Hiss(0.3, 1.1, Slide(900, 300), 0.3, Swell(0.4), sharp: 1.2);
+                return t.Done(0.26, 0.1);
             default:
                 throw new ArgumentOutOfRangeException(nameof(what), what, "No recipe for this sound.");
         }

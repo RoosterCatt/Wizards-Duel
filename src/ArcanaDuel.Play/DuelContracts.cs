@@ -135,6 +135,10 @@ public sealed record SeatPlan(string? School, string? Person = null, Difficulty 
     /// <summary>[career mode, user 2026-12-27] An enemy that does not sit still: it lets go of cards it has no use for, so new ones come, and does not save pips for long (<see cref="Core.DuelistAiController"/>).
     /// false (every other seat, every older plan or replay) = as before. A new field goes at the end: the plan travels.</summary>
     public bool NeverStuck { get; init; }
+
+    /// <summary>[Monster Lanes, user 2026-12-29] A minion of the card file (its id) that stands here as a fighter of its own and guards the wizards of its side: they can not be reached while one of them is up.
+    /// It goes through its list of spells and then begins it again. null (every other seat, every older plan or replay) = no guard. A new field goes at the end: the plan travels.</summary>
+    public string? Guard { get; init; }
 }
 
 /// <summary>Somebody who comes into a running PvE duel (career mode, user 2026-12-23): from which round on, on which place of side A, and the enemy that comes with them, if any. It is the same on every
@@ -175,6 +179,11 @@ public sealed record DuelPlan(DuelFormat Format, int Seed, IReadOnlyList<SeatPla
     /// <summary>[user 2026-12-22] A fight of a run without mana (<see cref="Roguelike.Run.ManaOff"/>): nobody has any and no spell costs any. false (the default, every other plan, every older one) = as before.
     /// A new field goes at the end: the plan travels.</summary>
     public bool NoMana { get; init; }
+
+    /// <summary>[Monster Lanes, user 2026-12-29] The round from which damage grows (Core <c>DuelState.GrowsFrom</c>), and that whoever is beaten stays beaten (<c>DuelState.DownIsOut</c>).
+    /// null and false (the default, every other plan, every older one) = as before. New fields go at the end: the plan travels.</summary>
+    public int? GrowsFrom { get; init; }
+    public bool DownIsOut { get; init; }
 
     /// <summary>False for a split or a first side that can not be: a check for plans that come from elsewhere (a replay, the host).</summary>
     [System.Text.Json.Serialization.JsonIgnore]

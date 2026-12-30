@@ -67,6 +67,15 @@ public sealed record DuelRecord
     /// <summary>[user 2026-12-25] A fight of a run without mana (<see cref="DuelPlan.NoMana"/>): it earns no badge (<see cref="Badges.Counting"/>). false in every duel of before, which keeps its badges.</summary>
     public bool ManaOff { get; init; }
 
+    /// <summary>[user 2026-12-29] A boss fight on Challenge (<see cref="BossMode.Challenge"/>). false in every duel of before: how hard the bosses were was not written down.</summary>
+    public bool BossChallenge { get; init; }
+
+    /// <summary>[user 2026-12-29] Played while everything was unlocked (<see cref="Unlocks"/>): it earns no badge (<see cref="Badges.Counting"/>). false in every duel of before.</summary>
+    public bool AllOpen { get; init; }
+
+    /// <summary>The enemies of the Roguelike and of career mode this won duel beat, by character id. They go on the player's own list (<see cref="Player.Beaten"/>), not into the record.</summary>
+    [JsonIgnore] public IReadOnlyList<string> Beaten { get; init; } = Array.Empty<string>();
+
     /// <summary>What a later version of the game counted. All versions share the file, so it is written back as it was. A new count gets a
     /// field of its own here; a new value in one of the enums above would make older versions put the whole file aside.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
@@ -78,12 +87,15 @@ public sealed class DuelTally
     private readonly DuelPlan _plan;
     private readonly int _ownTeam;
     private readonly string? _deck;
+    private readonly Func<IReadOnlyList<DuelJoin>>? _joins;
     private readonly Dictionary<string, int> _spells = new();
     private DuelRecord _sum = new();
 
     /// <param name="own">The player's place in the plan.</param>
-    public DuelTally(DuelPlan plan, Seat own)
+    /// <param name="joins">Who came into the duel later (<see cref="DuelSession.Joins"/>), each perhaps with one more enemy.</param>
+    public DuelTally(DuelPlan plan, Seat own, Func<IReadOnlyList<DuelJoin>>? joins = null)
     {
+        _joins = joins;
         _plan = plan ?? throw new ArgumentNullException(nameof(plan));
         _ownTeam = own.Team;
         _deck = plan.At(own).Deck?.Name;
@@ -179,6 +191,9 @@ public sealed class DuelTally
             BadgeRules = 1,
             BossCheatsOff = !_plan.BossCheats,
             ManaOff = _plan.NoMana,
+            Beaten = over.Fled || over.Winner != 0 ? Array.Empty<string>()
+                : theirs.Concat((_joins?.Invoke() ?? Array.Empty<DuelJoin>()).Select(j => j.Enemy).OfType<SeatPlan>()).Select(s => s.Character).OfType<string>().Where(Unlocks.IsMonster).Distinct().ToArray(),
+            BossChallenge = theirs.Select(s => s.Character).SequenceEqual(BossFights.Schools.Select(s => BossFights.IdOf(s, BossMode.Challenge))),
         };
     }
 }
@@ -197,6 +212,9 @@ public sealed record TournamentRecord
     public IReadOnlyList<string> People { get; init; } = Array.Empty<string>();
     /// <summary>Only Gentle computers to beat, so it does not count for badges (user, 0.8.4.1, item 4). Null in tournaments from before.</summary>
     public bool? Gentle { get; init; }
+
+    /// <summary>Played while everything was unlocked (<see cref="Unlocks"/>): it does not count for badges.</summary>
+    public bool AllOpen { get; init; }
 
     /// <summary>What a later version of the game saved here.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }

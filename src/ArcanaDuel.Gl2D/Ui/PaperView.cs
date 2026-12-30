@@ -118,8 +118,14 @@ internal sealed class PaperView : Paper
         if (!double.IsNaN(h)) e.Height = h;
         e.HorizontalAlignment = HorizontalAlignment.Left;
         e.VerticalAlignment = VerticalAlignment.Top;
-        var under = new Border { Child = e, Background = PaperGround };
+        var under = w >= W && h >= H ? new Layer { Child = e, Background = PaperGround } : new Border { Child = e, Background = PaperGround };
         At(scale == 1 ? under : new PartScale(under, PartScale.Fixed(scale)), x, y);
+    }
+
+    /// <summary>A part as large as the paper is a page over the page: its boards and places take the clicks, between them what lies under it does (in WPF an empty panel lets a click through by itself).</summary>
+    private sealed class Layer : Border
+    {
+        public override Element? HitTest(Point p) => base.HitTest(p) is { } hit and not (Layer or Grid or Canvas or PartScale) ? hit : null;
     }
 
     /// <summary>Says to the words in a part that they lie on paper, and is not seen.</summary>
@@ -130,6 +136,14 @@ internal sealed class PaperView : Paper
         var b = new PaperButton("Menu", 28, Red, false, null) { Width = w, Height = h, ToolTip = "Back to the main screen. Esc does the same." };
         b.Click += () => PageParts.GoToMenu(b);
         Buttons["Menu"] = b;
+        At(b, x, y);
+    }
+
+    protected override void AddCog(double x, double y, double w, double h)
+    {
+        var b = new PaperButton("", 28, Purple, false, null) { Width = w, Height = h, ToolTip = "Settings: sound, music, speed and the Sandbox options. F1 does the same.", IsCog = true };
+        b.Click += () => PageParts.OpenSettings(b);
+        Buttons["Cog"] = b;
         At(b, x, y);
     }
 
@@ -224,6 +238,9 @@ internal sealed class PaperButton : ActionButton
         Picked = chosen || openTab is null;
     }
 
+    /// <summary>The board of the settings: a cog, no words.</summary>
+    public bool IsCog { get; init; }
+
     /// <summary>The one that is chosen, or the open tab.</summary>
     public bool On => openTab ?? chosen;
 
@@ -239,6 +256,7 @@ internal sealed class PaperButton : ActionButton
     public override void OnRender(DrawingContext dc)
     {
         var b = RenderBounds;
-        if (b.Width > 8 && b.Height > 8) PageLook.Board(new LookBoard(dc, b), Text, b.Width, b.Height, letters, colour, IsEnabled, IsOver, IsEnabled && IsPressed, chosen, openTab);
+        if (IsCog) PageLook.Cog(new LookBoard(dc, b), b.Width, b.Height, IsOver, IsEnabled && IsPressed);
+        else if (b.Width > 8 && b.Height > 8) PageLook.Board(new LookBoard(dc, b), Text, b.Width, b.Height, letters, colour, IsEnabled, IsOver, IsEnabled && IsPressed, chosen, openTab);
     }
 }

@@ -10,10 +10,10 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.App.Ui;
 
 /// <summary>Career mode in the window: the world to walk in, and the backpack over it. What needs another page (a fight, the bazaar, the deck editor) is asked of the window.</summary>
-internal sealed class CareerScreen : Grid
+internal sealed class CareerScreen : Grid, IHearsSettings
 {
     private readonly CareerView _view;
-    private readonly PlaySpeed _speed;
+    private PlaySpeed _speed;
     private BackpackPopup? _popup;
     private bool _equip;
 
@@ -66,7 +66,7 @@ internal sealed class CareerScreen : Grid
         popup.RunChanged += run => World.Game.Change(World.Game.Mine with { Wizard = run });
         popup.DeckEditWanted += () => DeckWanted?.Invoke();
         popup.QuitWanted += () => { CloseBackpack(); World.Menu(); };
-        popup.SpeedChosen += s => SpeedChosen?.Invoke(s);
+        popup.SpeedChosen += s => { _speed = s; SpeedChosen?.Invoke(s); };
         popup.EquipGearChosen += on => { _equip = World.Equip = on; EquipGearChosen?.Invoke(on); };
         (_popup, World.Paused) = (popup, true);
         Children.Add(popup);
@@ -96,10 +96,30 @@ internal sealed class CareerScreen : Grid
         }
     }
 
+    public void Heard(Settings now)
+    {
+        (_speed, _equip, World.Equip) = (now.Speed, now.EquipNewGear, now.EquipNewGear);
+        _popup?.Heard(now);
+    }
+
+    /// <summary>The settings lie over the page: nobody walks on.</summary>
+    internal bool Covered
+    {
+        get => _covered;
+        set
+        {
+            _covered = value;
+            if (value) World.LetGo();
+            World.Paused = value || _popup is not null;
+        }
+    }
+
+    private bool _covered;
+
     private void CloseBackpack()
     {
         if (_popup is not { } popup) return;
-        (_popup, World.Paused) = (null, false);
+        (_popup, World.Paused) = (null, _covered);
         Children.Remove(popup);
         _view.Focus();
     }

@@ -37,6 +37,9 @@ public abstract class LobbyPage : ScreenPage
     /// <summary>Esc where nobody listens to the Menu: leaves the lobby.</summary>
     protected override void Leave() => Left?.Invoke();
 
+    /// <summary>The page lies in layers (<see cref="Layers"/>).</summary>
+    protected virtual bool OnPaper => NewLook.On;
+
     /// <summary>The player asks to leave (the Leave board).</summary>
     protected void LeaveNow() => Left?.Invoke();
 
@@ -107,7 +110,7 @@ public abstract class LobbyPage : ScreenPage
     {
         _chatPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         _chat.Showing = open;
-        if (NewLook.On)
+        if (OnPaper)
         {
             _chatLayer.Visibility = _chatPanel.Visibility;
             Again();
@@ -166,7 +169,7 @@ public abstract class LobbyPage : ScreenPage
     /// <param name="action">A board after the line ("Save replay"): its words, and what it does; it gives what to say then.</param>
     public void AddNews(string text, (string Words, Func<string> Act)? action = null)
     {
-        if (NewLook.On)
+        if (OnPaper)
         {
             _said.Add(new LobbyNews(text, action?.Words, action?.Act, Again));
             if (_said.Count > NewsLines) _said.RemoveAt(0);
@@ -203,7 +206,7 @@ public abstract class LobbyPage : ScreenPage
     }
 
     /// <summary>The lines of news shown now (for tests): the words of each.</summary>
-    internal IReadOnlyList<string> News => NewLook.On ? _said.Select(n => n.Text).ToArray() : _news.Children
+    internal IReadOnlyList<string> News => OnPaper ? _said.Select(n => n.Text).ToArray() : _news.Children
         .Select(c => c is TextBlock t ? t.Text : c is DockPanel p ? string.Join(" ", p.Children.OfType<TextBlock>().Select(t => t.Text)) : "").ToArray();
 
     /// <summary>The Save-replay style boards of the news (for tests).</summary>
@@ -251,7 +254,7 @@ public abstract class LobbyPage : ScreenPage
         var host = lobby as HostLobby;
         return new LobbyTop(title, host is not null, host is not null ? Back : LeaveNow, WantCards, WantRules,
             host is { IsAlone: true } ? null : ChatOpen ? "Hide chat" : _chat.Unread > 0 ? $"Chat, {_chat.Unread} new" : "Chat", () => ShowChat(!ChatOpen),
-            host is { IsAlone: false } && lobby.State.Step == LobbyStep.Bosses ? () => ShowBossList(host) : null, _address, _said);
+            host is { IsAlone: false } && lobby.State.Step == LobbyStep.Bosses ? () => ShowBossList(host) : null, _address, _said) { ChatOpen = ChatOpen };
     }
 
     /// <summary>[new look] Draws the page again; <paramref name="over"/> lies over it.</summary>

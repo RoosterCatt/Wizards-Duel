@@ -50,6 +50,8 @@ public sealed class CardBrowser : Border, ITickable
     private readonly Bar _bar = new() { Width = 14, Margin = new Thickness(8, 0, 0, 0) };
     private readonly Border _nothing = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly List<Action> _restyle = new();
+    private WrapPanel? _filters;
+    private Border? _searchBox;
 
     private readonly List<Row> _rows = new();
     private readonly List<Slot> _slots = new();
@@ -81,7 +83,7 @@ public sealed class CardBrowser : Border, ITickable
         page.RowDefinitions.Add(new RowDefinition(GridLength.Star()));
         if (filters)
         {
-            var row = FilterRow();
+            var row = _filters = FilterRow();
             Grid.SetRow(row, 0);
             page.Children.Add(row);
         }
@@ -186,7 +188,7 @@ public sealed class CardBrowser : Border, ITickable
         pvp.Tapped += () => { _pvpOnly = !_pvpOnly; ApplyFilter(); };
         _restyle.Add(() => pvp.On = _pvpOnly);
         last.Children.Add(pvp);
-        last.Children.Add(MakeSearchBox());
+        last.Children.Add(_searchBox = MakeSearchBox());
         row.Children.Add(last);
         return row;
     }
@@ -293,7 +295,7 @@ public sealed class CardBrowser : Border, ITickable
         _nothing.Visibility = Visibility.Hidden;       // hidden, not collapsed: a collapsed box has no place until the next layout
     }
 
-    private void ClearFilter()
+    internal void ClearFilter()
     {
         _schools.Clear();
         _groups.Clear();
@@ -308,6 +310,7 @@ public sealed class CardBrowser : Border, ITickable
         foreach (var restyle in _restyle) restyle();
         Shown = _filter.Apply(new CardQuery { Schools = _schools, Groups = _groups, Pips = _pips, PvPOnly = _pvpOnly, Level = _level, Text = _search.Text });
         _nothing.Visibility = Shown.Count == 0 ? Visibility.Visible : Visibility.Hidden;
+        Page = 0;
         LayOut(keepPlace: false);
         FilterChanged?.Invoke();
     }
@@ -319,17 +322,17 @@ public sealed class CardBrowser : Border, ITickable
     internal void ScrollBy(double distance) => _bar.Value = Math.Round(Math.Clamp(_bar.Value + distance, 0, _bar.Maximum));
 
     /// <summary>One page up (<paramref name="direction"/> below 0) or down (the WPF PageUp and PageDown).</summary>
-    internal void PageBy(int direction) => ScrollBy(Math.Sign(direction) * PageStep);
+    internal void PageBy(int direction) { if (_book) Turn(Math.Sign(direction)); else ScrollBy(Math.Sign(direction) * PageStep); }
 
     /// <summary>To the very top or the very bottom (the WPF Home and End; they are the cards' keys only, not while typing).</summary>
-    internal void ScrollToEdge(bool end) => ScrollBy(end ? _bar.Maximum : -_bar.Maximum);
+    internal void ScrollToEdge(bool end) { if (_book) Turn(end ? Pages : -Pages); else ScrollBy(end ? _bar.Maximum : -_bar.Maximum); }
 
     /// <summary>The keys go to the cards (a click beside the search box does this in WPF).</summary>
     private void TakeKeys() => Focus();
 
     public override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        ScrollBy(-e.Delta * LineStep);
+        if (_book) Turn(-Math.Sign(e.Delta)); else ScrollBy(-e.Delta * LineStep);
         e.Handled = true;
         // The cards moved under a mouse that did not: the host finds what is under it again, so the ring and the tip are on the card that is there now (WPF does this itself).
         OwnerHost?.Dispatch(new WindowEvent(WindowEventKind.MouseMove, (int)e.Position.X, (int)e.Position.Y));
@@ -351,7 +354,7 @@ public sealed class CardBrowser : Border, ITickable
             _ => null,
         };
         if (move is not { } distance) return;
-        ScrollBy(distance);
+        if (_book) Turn(Math.Sign(distance)); else ScrollBy(distance);
         e.Handled = true;
     }
 
@@ -372,6 +375,7 @@ public sealed class CardBrowser : Border, ITickable
         bool atStart = _bar.Value <= 0;
 
         _columns = Math.Max(1, (int)((width + Gap) / (CardControl.CardWidth + Gap)));
+        if (_book) { LayOutBook(view, keepPlace); return; }
         _rows.Clear();
         double y = TopSpace;
         for (int i = 0; i < Shown.Count;)
@@ -404,6 +408,66 @@ public sealed class CardBrowser : Border, ITickable
         ShowRows();
     }
 
+    // ---- [new look] the book of the deck editor (user, 2026-12-29: like the deck of career mode): six large cards on a page, no headings and no bar, the choices are drawn by the page
+
+    public const int BookAcross = 3, BookPage = 2 * BookAcross;
+    /// <summary>Room beside a card for the dots of its copies.</summary>
+    public const double BookDots = 26;
+    /// <summary>The top of the first row: a star stands a little over its card.</summary>
+    public const double BookTop = 14;
+    private bool _book;
+
+    /// <summary>The first card that is on the page is that many pages in.</summary>
+    internal int Page { get; private set; }
+    internal int Pages => Math.Max(1, (Shown.Count + BookPage - 1) / BookPage);
+    /// <summary>Another page is open.</summary>
+    internal event Action? Turned;
+
+    internal void Turn(int by)
+    {
+        int to = Math.Clamp(Page + by, 0, Pages - 1);
+        if (to == Page) return;
+        Page = to;
+        LayOut(keepPlace: true);
+        Turned?.Invoke();
+    }
+
+    /// <summary>Makes the cards a book and gives its search box, which stands somewhere else then.</summary>
+    internal Border AsBook()
+    {
+        _book = true;
+        Margin = new Thickness(0);
+        _bar.Visibility = Visibility.Collapsed;
+        _filters!.Visibility = Visibility.Collapsed;
+        var box = _searchBox!;
+        ((Panel)box.Parent!).Children.Remove(box);
+        box.Margin = new Thickness(0);
+        return box;
+    }
+
+    private void LayOutBook(double view, bool keepPlace)
+    {
+        _columns = BookAcross;
+        Page = keepPlace ? Math.Clamp(Page, 0, Pages - 1) : 0;
+        _rows.Clear();
+        for (int i = 0; i < Shown.Count; i += BookAcross)
+            _rows.Add(new Row(BookTop + i / BookAcross * view / 2, view / 2 - (i / BookAcross % 2) * BookTop, Shown[i].SchoolId, i, Math.Min(BookAcross, Shown.Count - i)));
+        _layingOut = true;
+        _bar.Maximum = (Pages - 1) * view;
+        _bar.ViewportSize = view;
+        _bar.Value = Page * view;
+        _layingOut = false;
+        ShowRows();
+    }
+
+    internal IReadOnlyList<string> Schools => _filter.Schools;
+    internal IReadOnlyCollection<CardGroup> PickedGroups => _groups;
+    internal IReadOnlyCollection<int> PickedPips => _pips;
+    internal bool PvPOnly => _pvpOnly;
+    internal void Toggle(CardGroup kind) { if (!_groups.Remove(kind)) _groups.Add(kind); ApplyFilter(); }
+    internal void TogglePips(int pips) { if (!_pips.Remove(pips)) _pips.Add(pips); ApplyFilter(); }
+    internal void TogglePvP() { _pvpOnly = !_pvpOnly; ApplyFilter(); }
+
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Moves the sheet to the scroll position and makes sure exactly the cards of the rows in view are on it. A
@@ -417,7 +481,8 @@ public sealed class CardBrowser : Border, ITickable
 
         var wanted = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
         var headings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        double left = Math.Max(0, Math.Floor((_viewport.RenderBounds.Width + Gap - _columns * (CardControl.CardWidth + Gap)) / 2));
+        double step = CardControl.CardWidth + Gap, left = Math.Max(0, Math.Floor((_viewport.RenderBounds.Width + Gap - _columns * step) / 2));
+        if (_book) (step, left) = (_viewport.RenderBounds.Width / BookAcross, (_viewport.RenderBounds.Width / BookAcross - CardControl.CardWidth + BookDots) / 2);
         foreach (var row in _rows)
         {
             if (row.Top + row.Height <= from) continue;
@@ -428,7 +493,7 @@ public sealed class CardBrowser : Border, ITickable
                 Place(Heading(row.School), left, row.Top);
             }
             for (int c = 0; c < row.Count; c++)
-                wanted[Shown[row.First + c]] = new Point(left + c * (CardControl.CardWidth + Gap), row.Top);
+                wanted[Shown[row.First + c]] = new Point(left + c * step, row.Top);
         }
         foreach (var (school, heading) in _headings)
             if (!headings.Contains(school)) heading.Visibility = Visibility.Collapsed;
@@ -442,7 +507,7 @@ public sealed class CardBrowser : Border, ITickable
         // What is ready beside the view stays, and what just went out of it.
         var near = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
         foreach (var row in Beside(from, to))
-            for (int c = 0; c < row.Count; c++) near[Shown[row.First + c]] = new Point(left + c * (CardControl.CardWidth + Gap), row.Top);
+            for (int c = 0; c < row.Count; c++) near[Shown[row.First + c]] = new Point(left + c * step, row.Top);
         var rest = free.ToArray();
         free.Clear();
         foreach (var slot in rest)
@@ -556,7 +621,7 @@ public sealed class CardBrowser : Border, ITickable
     private void SetBadge(Slot slot)
     {
         if (slot.Spell is not { } spell) return;
-        slot.SetBadge(BadgeOf?.Invoke(spell));
+        slot.SetBadge(BadgeOf?.Invoke(spell), _book ? -26 : -18);
         slot.SetStar(StarOf?.Invoke(spell) ?? false);
     }
 
@@ -717,8 +782,10 @@ public sealed class CardBrowser : Border, ITickable
             ToolTip = _card.ToolTip;
         }
 
-        public void SetBadge(string? text)
+        /// <param name="low">How far it hangs under the card: in the book it leaves the mana of the card free.</param>
+        public void SetBadge(string? text, double low)
         {
+            _badge.Margin = new Thickness(0, 0, 0, low);
             if ((_badgeText.Text == (text ?? "")) && (_badge.Visibility == Visibility.Visible) == !string.IsNullOrEmpty(text)) return;
             _badgeText.Text = text ?? "";
             _badge.Visibility = string.IsNullOrEmpty(text) ? Visibility.Hidden : Visibility.Visible;

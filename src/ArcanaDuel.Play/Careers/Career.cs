@@ -42,6 +42,11 @@ public sealed record Career(int Version, Guid Id, Run Wizard, string At, IReadOn
     /// <summary>The place this wizard has marked, or null (<see cref="CareerRecall"/>).</summary>
     public CareerMark? Mark { get; init; }
 
+    /// <summary>A fight was won that this wizard had joined by walking into its circle.</summary>
+    public bool WonLate { get; init; }
+    /// <summary>The places cleared in a world without "Boss cheats" or mana: they count for no badge.</summary>
+    public IReadOnlyList<string> ClearedEasy { get; init; } = Array.Empty<string>();
+
     public string School => Wizard.School;
     public int Level => Wizard.Level;
 

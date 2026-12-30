@@ -84,15 +84,34 @@ internal static class PagePieces
     }
 
     /// <summary>A line of a list: a school (or "?"), a name, small words under it.</summary>
-    public static void Person(Paper p, string? school, string name, string? sub, double x, double y, double w, double h, string colour, bool strong = false, double right = 0, string? words = null, string wordsColour = Paper.Good)
+    public static void Person(Paper p, string? school, string name, string? sub, double x, double y, double w, double h, string colour, bool strong = false, double right = 0, string? words = null, string wordsColour = Paper.Good, string? badge = null)
     {
         p.Sheet(x, y, w, h, colour, line: strong ? 4.6 : 2.6, lift: 4);
         double r = Math.Min(25, h * .31), left = x + Math.Max(56, 38 + r);
         p.Medal(school ?? "random", x + 32, y + h / 2, r);
         double z = Math.Min(24, h * .42), room = x + w - 14 - left - right - (words is null ? 0 : 74);
-        p.Line(name, left, y + (sub is null ? h * .5 + z * .35 : h * .44), z, room);
-        if (sub is not null) p.Line(sub, left, y + h * .82, Math.Min(19, h * .29), room, bold: false);
+        if (badge is not null && sub is not null && room < 300)
+        {
+            // Too narrow for both in one line: name, badge and the rest under each other.
+            p.Line(name, left, y + h * .35, Math.Min(22, h * .34), room);
+            p.Line(badge, left, y + h * .61, Math.Min(18, h * .27), room, BadgeInk);
+            p.Line(sub, left, y + h * .88, Math.Min(18, h * .27), room, bold: false);
+        }
+        else Named(p, name, badge, left, y + (sub is null ? h * .5 + z * .35 : h * .44), z, room);
+        if (sub is not null && (badge is null || room >= 300)) p.Line(sub, left, y + h * .82, Math.Min(19, h * .29), room, bold: false);
         if (words is not null) p.Text(words, x + w - 14, y + h * .5 + 7, 19, wordsColour, align: 1);
+    }
+
+    /// <summary>The colour of the badge somebody wears, beside or under their name.</summary>
+    public const string BadgeInk = "#5a34a8";
+
+    /// <summary>A name and behind it, smaller, the badge its owner wears.</summary>
+    public static void Named(Paper p, string name, string? badge, double x, double y, double size, double room, string colour = Paper.Ink, bool bold = true)
+    {
+        if (badge is null) { p.Line(name, x, y, size, room, colour, bold); return; }
+        double wide = Math.Min(p.Wide(name, size, bold), room * .58);
+        p.Line(name, x, y, size, wide, colour, bold);
+        p.Line(badge, x + wide + size * .5, y, size * .74, room - wide - size * .5, BadgeInk);
     }
 
     /// <summary>Something that has no colour any more: a pale veil over a round sign.</summary>

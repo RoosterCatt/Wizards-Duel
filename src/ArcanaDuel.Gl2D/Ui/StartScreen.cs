@@ -91,7 +91,6 @@ public sealed class StartScreen : ScreenPage
         if (NewLook.On)
         {
             _who = player;
-            (_sound, _music) = (new SoundButton(), new SoundButton(music: true));
             Body.Children.Add(_paper = new PaperHost());
         }
         else Build(player);
@@ -100,7 +99,6 @@ public sealed class StartScreen : ScreenPage
 
     // [new look] The page as it was drawn: laid out in PlayPages, for both versions.
     private PaperHost? _paper;
-    private object _sound = null!, _music = null!;
     private Player? _who;
     private bool _decksOpen;
 
@@ -121,7 +119,7 @@ public sealed class StartScreen : ScreenPage
             () => DecksWanted?.Invoke(player ?? Palette.SchoolOrder[0]), () => Decks(true), () => Decks(false), () => Started?.Invoke(Choices()),
             s => { player = s; Refresh(); }, SetSchool, f => { format = f; Refresh(); }, n => { side = n; Refresh(); }, n => { level.Level = n; Refresh(); }, d => { difficulty = d; Refresh(); },
             d => SetComputer(pick with { Difficulty = pick.Difficulty == d ? null : d }), Choose);
-        _paper!.Show(p => PlayPages.Setup(p, view, acts, _sound, _music, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark))));
+        _paper!.Show(p => PlayPages.Setup(p, view, acts, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark))));
     }
 
     private void Decks(bool open)
@@ -177,7 +175,7 @@ public sealed class StartScreen : ScreenPage
             PageParts.MenuButton());
         var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 16, 12, 0) };
         right.Children.Add(pages);
-        var sounds = Links(HorizontalAlignment.Right, new SoundButton(), new SoundButton(music: true));      // beside the title there is no room for five at 1280
+        var sounds = Links(HorizontalAlignment.Right, PageParts.Button("Settings", () => PageParts.OpenSettings(this)));      // beside the title there is no room for five at 1280
         sounds.Margin = new Thickness(0, 8, 0, 0);
         right.Children.Add(sounds);
         Grid.SetRow(right, 0);

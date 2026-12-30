@@ -20,7 +20,7 @@ public static class SellList
     /// <summary>What stands on a tab: its name and how many things in it can be sold.</summary>
     public static string TabText(Run run, ContentPack pack, SellTab tab) => $"{Name(tab)} ({Count(run, pack, tab)})";
 
-    private static string Name(SellTab tab) => tab switch { SellTab.Gear => "Gear", SellTab.Collection => "Collection", SellTab.Treasure => "TCs", _ => "Main deck" };
+    private static string Name(SellTab tab) => tab switch { SellTab.Gear => "Gear", SellTab.Collection => "Collection", SellTab.Treasure => "Treasure cards", _ => "Main deck" };
 
     /// <summary>One line of the Gear tab: a piece, whether it is worn (its sale asks first) and what it sells for.</summary>
     public sealed record GearRow(Gear Piece, bool Worn, int Price);

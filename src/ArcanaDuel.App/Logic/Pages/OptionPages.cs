@@ -3,19 +3,31 @@ using ArcanaDuel.Play;
 
 namespace ArcanaDuel.App.Logic.Pages;
 
-/// <summary>The Sandbox options in the new look (docs/new-look-art/source/tabs.js "Sandbox options", ui-more.js "Wizard stats", ui-rest.js "The host sets these").</summary>
+/// <summary>The settings of the game (user, 2026-12-29) and the Sandbox options in the new look (docs/new-look-art/source/tabs.js "Sandbox options", ui-more.js "Wizard stats", ui-rest.js "The host sets these").</summary>
 internal static class OptionPages
 {
     public const string OnlyLook = "The host sets these. You can look, not change.";
     private static readonly (string Id, string Text, string Colour)[] TabNames = [("RulesTab", "Rules", "#d8432a"), ("StatsTab", "Wizard stats", "#3a8fcb")];
 
+    /// <summary>Which tab is open: the settings have one more than the Sandbox options.</summary>
+    public const int GameTab = -1, RulesTab = 0, StatsTab = 1;
+    private const string Later = "The Sandbox options count from your next duel or run on.";
+
+    /// <summary>The first tab of the settings: sound, speed and the helpers of a run.</summary>
+    public static void Game(Paper p, SettingRows rows, Action back, Action<int> tab)
+    {
+        Top(p, GameTab, false, true, back, tab);
+        SettingSheets.Lay(p, rows);
+    }
+
     private sealed record Choice(string Id, string Text, string Tip, bool On, GameRules Then);
 
     /// <summary>The rules: two rows of seconds and the switches.</summary>
     /// <param name="set">Null = a guest's look at the rules of the host.</param>
-    public static void Rules(Paper p, GameRules r, Action<GameRules>? set, Action back, Action<int> tab)
+    /// <param name="settings">It is a tab of the settings.</param>
+    public static void Rules(Paper p, GameRules r, Action<GameRules>? set, Action back, Action<int> tab, bool settings = false)
     {
-        Top(p, 0, set is null, back, tab);
+        Top(p, RulesTab, set is null, settings, back, tab);
         Option(0, "Time to choose, in PvE", "When the time is up, the wizard passes.", Seconds("PvE", r.PvESeconds, s => r with { PvESeconds = s }), 110);
         Option(1, "Time to choose, in PvP", "When you host, your rules count for everybody.", Seconds("PvP", r.PvPSeconds, s => r with { PvPSeconds = s }), 110);
         Switch(2, "Fast PvP", "In duels against people, every attack has 20% more pierce, and damage grows by 10% each round, up to 200%. Healing stays as it is.",
@@ -54,18 +66,20 @@ internal static class OptionPages
         }
     }
 
-    private static void Top(Paper p, int open, bool onlyLook, Action back, Action<int> tab)
+    private static void Top(Paper p, int open, bool onlyLook, bool settings, Action back, Action<int> tab)
     {
-        p.Head("Sandbox options", back, onlyLook ? OnlyLook : null);
+        p.Head(settings ? "Settings" : "Sandbox options", back, onlyLook ? OnlyLook : settings && open != GameTab ? Later : null, menu: !settings);
         if (onlyLook) p.Spot("HostSetsThese", 1180, 36, 700, 44, null);
-        p.Tabs(TabNames, open, tab, 320);
+        if (settings) p.Tabs([("GameTab", "Game", "#7348c4"), .. TabNames.Select(t => t.Id == "RulesTab" ? t with { Text = "Sandbox options" } : t)], open + 1, i => tab(i - 1), 360);
+        else p.Tabs(TabNames, open, tab, 320);
     }
 
     /// <summary>The numbers of every wizard. The rows are parts of the version, because they are dragged: each paints itself with <see cref="Stat"/>.</summary>
     /// <param name="reset">Null = a guest's look at the numbers of the host.</param>
-    public static void Stats(Paper p, IReadOnlyList<object> rows, Action? reset, Action back, Action<int> tab)
+    /// <param name="settings">It is a tab of the settings.</param>
+    public static void Stats(Paper p, IReadOnlyList<object> rows, Action? reset, Action back, Action<int> tab, bool settings = false)
     {
-        Top(p, 1, reset is null, back, tab);
+        Top(p, StatsTab, reset is null, settings, back, tab);
         p.Text("These count for every wizard, computer wizards too. Bosses and minions keep their own. When you host, your stats count for everybody.", 80, 246, 25, bold: false, room: reset is null ? 1700 : 1330, lines: 2);
         if (reset is not null) p.Button("ResetStats", "Reset all", 1530, 208, 310, 72, reset, 30, Paper.Blue);
         int half = (rows.Count + 1) / 2;

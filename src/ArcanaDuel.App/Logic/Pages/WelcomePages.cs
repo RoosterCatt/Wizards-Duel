@@ -13,7 +13,10 @@ namespace ArcanaDuel.App.Logic.Pages;
 internal sealed record KnownPlayer(string Name, string? School, string Score, bool Playing)
 {
     public static KnownPlayer Of(Player p, string score, bool playing) =>
-        new(p.Name, p.Duels.Where(d => Palette.IsMainSchool(d.School)).GroupBy(d => d.School).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault()?.Key, score, playing);
+        new(p.Name, p.Duels.Where(d => Palette.IsMainSchool(d.School)).GroupBy(d => d.School).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault()?.Key, score, playing) { Badge = Badges.Worn(p)?.Name };
+
+    /// <summary>The badge they wear, or null.</summary>
+    public string? Badge { get; init; }
 }
 
 /// <summary>The first pages of the game in the new look: who is playing, the seven schools, playing with others and the lost line (docs/new-look-art/source: ui-pages.js, tabs.js, ui-rest.js).</summary>
@@ -47,8 +50,9 @@ internal static class WelcomePages
                 on.Sheet(8, y, 808, 112, one.Playing ? Paper.Yellow : Paper.White, line: one.Playing ? 5 : 3.4, lift: 5, seed: i);
                 if (one.School is null) on.Medal("random", 76, y + 56, 30);
                 else on.Wizard(one.School, 76, y + 104, 98);
-                on.Line(one.Name, 142, y + 50, 30, one.Name.Length > 9 ? 268 : 380);
-                on.Line(one.Score, 142, y + 86, 23, one.Name.Length > 9 ? 268 : 380, bold: false);
+                on.Line(one.Name, 142, y + (one.Badge is null ? 50 : 42), 30, one.Name.Length > 9 ? 268 : 380);
+                if (one.Badge is { } badge) on.Line(badge, 142, y + 68, 20, one.Name.Length > 9 ? 268 : 380, PagePieces.BadgeInk);
+                on.Line(one.Score, 142, y + (one.Badge is null ? 86 : 94), 23, one.Name.Length > 9 ? 268 : 380, bold: false);
                 on.Spot($"Player_{one.Name}", 8, y, 808, 112, () => play(one.Name));
                 double wide = one.Name.Length > 9 ? 370 : 250;
                 on.Button($"PlayAs_{one.Name}", one.Playing ? "Playing" : $"Play as {one.Name}", 792 - wide, y + 20, wide, 72, () => play(one.Name), 28, one.Playing ? Paper.Chosen : Paper.Green, chosen: one.Playing);

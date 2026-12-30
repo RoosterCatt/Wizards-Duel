@@ -30,6 +30,31 @@ public abstract class ScreenPage : Border
     /// <summary>Esc or the Menu button: back to the main screen. Only the router listens.</summary>
     public event Action? MenuWanted;
 
+    /// <summary>The board with the cog, or "Sandbox options" in the backpack: the settings, with this tab open, over the page (user, 2026-12-29).</summary>
+    public event Action<int>? SettingsWanted;
+
+    internal void OpenSettings(int tab) => SettingsWanted?.Invoke(tab);
+
+    /// <summary>Something was chosen in the settings while this page is below them.</summary>
+    internal virtual void Heard(ArcanaDuel.Play.Settings now) { }
+
+    /// <summary>The settings lie over this page: it does not take the keys back when it is drawn.</summary>
+    internal bool Covered
+    {
+        get => covered;
+        set
+        {
+            if (covered == value) return;
+            covered = value;
+            OnCovered(value);
+        }
+    }
+
+    private bool covered;
+
+    /// <summary>The settings came over the page, or went.</summary>
+    protected virtual void OnCovered(bool now) { }
+
     /// <summary>The part that has the keys when the page opens (the page itself unless a page says another).</summary>
     protected virtual Element FocusTarget => this;
 
@@ -57,7 +82,7 @@ public abstract class ScreenPage : Border
     public override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        if (focusTaken || OwnerHost is not { } host) return;
+        if (focusTaken || covered || OwnerHost is not { } host) return;
         focusTaken = true;
         if (host.FocusedElement is null || !IsAbove(host.FocusedElement)) host.SetFocus(FocusTarget);
     }

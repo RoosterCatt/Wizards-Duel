@@ -62,6 +62,21 @@ public class JukeboxTests
     }
 
     [Fact]
+    public void A_match_of_Monster_Lanes_has_its_own_song_and_nobody_else_plays_it()
+    {
+        const string match = "Monster Lanes/Match - Mind the Middle Lane.ogg";
+        var songs = Songs.Append(match).ToArray();
+        var scene = SongScene.For("LaneMatchPage", 3, false, null)!;        // also while a run waits
+        Assert.Equal(new SongScene(SongPlace.Lanes), scene);
+        Assert.Equal(new[] { match }, Jukebox.Fitting(songs, scene));
+        Assert.Null(Jukebox.AirOf(songs, scene));
+        Assert.All(new[] { SongPlace.Menu, SongPlace.Lobby, SongPlace.Explore, SongPlace.Fight }, p => Assert.DoesNotContain(match, Jukebox.Fitting(songs, new(p))));
+        Assert.All(new[] { "LaneSetupPage", "LaneLobbyScreen" }, p => Assert.Equal(SongPlace.Menu, SongScene.For(p, 0, false, null)!.Place));
+        var choice = SongChoice.Parse("""{"format":"wizardsduel-music","places":{"menu":["Menu/1 - Main.ogg"]}}""", songs, _ => false)!;
+        Assert.Null(choice.Fitting(songs, scene));      // the player's songs for the menu are not for a match
+    }
+
+    [Fact]
     public void The_faint_noise_is_that_of_the_room_or_of_the_arc()
     {
         Assert.Null(Jukebox.AirOf(Songs, new(SongPlace.Menu)));
@@ -79,6 +94,21 @@ public class JukeboxTests
         Assert.Equal(new SongScene(SongPlace.Fight, 3, EventKind.Boss), SongScene.For("DuelScreen", 3, true, EventKind.Boss));
         Assert.Equal(new SongScene(SongPlace.Fight), SongScene.For("DuelScreen", 3, false, null));       // a duel that is not of the run
         Assert.Null(SongScene.For("DeckEditor", 3, false, null));
+    }
+
+    [Fact]
+    public void An_island_with_fight_songs_of_its_own_plays_only_those_and_nobody_else_hears_them()
+    {
+        string first = "Island - Sandbox Desert/Combat 1 - S.ogg", second = "Island - Sandbox Desert/Combat 2 - P.ogg";
+        var songs = Songs.Append(first).Append(second).ToArray();
+        var desert = CareerMap.For("sandbox-desert");
+        foreach (var kind in new[] { CareerFightKind.Path, CareerFightKind.Boss })
+            Assert.Equal(new[] { first, second }, Jukebox.Fitting(songs, SongScene.ForCareer("DuelScreen", desert, kind)!));
+        Assert.Equal(new[] { second }, Jukebox.Following(songs, first));
+        Assert.Equal(new[] { first }, Jukebox.Following(songs, second));
+        foreach (var scene in CareerMap.All.Where(p => p != desert).Select(p => SongScene.ForCareer("DuelScreen", p, CareerFightKind.Path)!)
+            .Append(SongScene.ForCareer("CareerScreen", desert, null)!).Append(new(SongPlace.Fight, desert.Stretch)).Append(new(SongPlace.Fight)))
+            Assert.Equal(Jukebox.Fitting(Songs, scene), Jukebox.Fitting(songs, scene));
     }
 
     [Fact]

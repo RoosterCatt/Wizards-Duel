@@ -111,6 +111,15 @@ internal sealed class PaperView : Paper
         At(b, x, y);
     }
 
+    protected override void AddCog(double x, double y, double w, double h)
+    {
+        var b = new PaperButton("", 28, Purple, false, null) { Width = w, Height = h, ToolTip = "Settings: sound, music, speed and the Sandbox options. F1 does the same.", IsCog = true };
+        AutomationProperties.SetAutomationId(b, "Cog");
+        AutomationProperties.SetName(b, "Settings");
+        b.Click += (_, _) => PageParts.OpenSettings(b);
+        At(b, x, y);
+    }
+
     private PaperSpot Spotted(string id, double x, double y, double w, double h, Action? click)
     {
         var spot = new PaperSpot { Width = w, Height = h, Focusable = click is not null };
@@ -187,6 +196,9 @@ internal sealed class PaperButton : ActionButton
 
     public string Text { get; }
 
+    /// <summary>The board of the settings: a cog, no words.</summary>
+    public bool IsCog { get; init; }
+
     /// <summary>The one that is chosen, or the open tab.</summary>
     public bool On { get; }
 
@@ -212,7 +224,8 @@ internal sealed class PaperButton : ActionButton
             var button = (PaperButton)((FrameworkElement)VisualTreeHelper.GetParent(this)).TemplatedParent;
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
             bool over = button.IsEnabled && button.IsMouseOver;
-            PageLook.Board(new LookBoard(dc, this), text, w, h, letters, colour, button.IsEnabled, over, button.IsEnabled && button.IsPressed, chosen, openTab);
+            if (button.IsCog) PageLook.Cog(new LookBoard(dc, this), w, h, over, button.IsEnabled && button.IsPressed);
+            else PageLook.Board(new LookBoard(dc, this), text, w, h, letters, colour, button.IsEnabled, over, button.IsEnabled && button.IsPressed, chosen, openTab);
         }
     }
 }

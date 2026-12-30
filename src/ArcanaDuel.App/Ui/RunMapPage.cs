@@ -23,7 +23,7 @@ internal sealed record MapNodeView(MapNode Node, FrameworkElement Element, bool 
 /// entered; nodes already done and nodes off the path are drawn dimmer and do nothing. The page shows the run and asks; the window runs the event.
 /// The Backpack button opens <see cref="BackpackPopup"/> over the map.
 /// </summary>
-internal sealed class RunMapPage : Grid
+internal sealed class RunMapPage : Grid, IHearsSettings
 {
     // Every size here is [ours] (0.8.4.2 C6 W-map, user: "events larger ... map scrolls up to the boss"): about twice the first map's, the rows far enough apart that two rows never touch.
     // In the new look they are those of the approved drawing, on a page 1920 wide.
@@ -46,7 +46,7 @@ internal sealed class RunMapPage : Grid
     private readonly ContentPack? _pack;
     private readonly Grid _body;
     private Border _side;
-    private readonly PlaySpeed _speed;
+    private PlaySpeed _speed;
     private bool _addWon;
     private bool _keepCopy;
     private bool _equipGear;
@@ -342,6 +342,12 @@ internal sealed class RunMapPage : Grid
         RunChanged?.Invoke(_run);
     }
 
+    public void Heard(Settings now)
+    {
+        (_speed, _addWon, _keepCopy, _equipGear) = (now.Speed, now.AddWonCardsToDeck, now.KeepRunSaveCopyAtEveryRewardPick, now.EquipNewGear);
+        _popup?.Heard(now);
+    }
+
     internal bool BackpackOpen => _popup is not null;
     internal BackpackPopup? Popup => _popup;
 
@@ -363,7 +369,7 @@ internal sealed class RunMapPage : Grid
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();
         popup.QuitWanted += () => SaveQuitWanted?.Invoke();
         popup.EndRunWanted += () => EndRunWanted?.Invoke();
-        popup.SpeedChosen += s => SpeedChosen?.Invoke(s);
+        popup.SpeedChosen += s => { _speed = s; SpeedChosen?.Invoke(s); };
         popup.AddWonChosen += on => { _addWon = on; AddWonChosen?.Invoke(on); };
         popup.KeepCopyChosen += on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); };
         popup.EquipGearChosen += on => { _equipGear = on; EquipGearChosen?.Invoke(on); };

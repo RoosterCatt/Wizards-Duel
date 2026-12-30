@@ -135,10 +135,11 @@ internal sealed partial class MainWindow
     private void ShowRunStart()
     {
         _player = _players.Find(_player!.Name) ?? _player;
-        var page = new RunStartPage(_player.RogueFloorsCleared, _lastChoices.PlayerSchool, _player.RunPoints, _player.StashGold);
+        var page = new RunStartPage(Unlocks.FloorsOpened(_player), _lastChoices.PlayerSchool, _player.RunPoints, _player.StashGold);
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
+            if (!Unlocks.Floors(_player!).Contains(floor)) { ShowRunStart(); return; }       // "Unlock everything" went off over this page
             int seed = NewRunSeed();            // [V11] taken once: the same seed makes the map and, for Random, the school (never the clock)
             string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
             _upgrades = page.Upgrades;
@@ -387,7 +388,7 @@ internal sealed partial class MainWindow
     {
         var run = _run!;
         string name = _player!.Name;
-        if (cleared) _player = _players.SetRogueFloors(_player, run.Arc, out _, forBadges: run.EarnsBadges);
+        if (cleared) _player = Unlocks.Cleared(_players, _player, run, run.Arc);
         _player = _players.Add(_player, RunRecord.Of(run, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         _run = cleared ? Runs.NextFloor(run) : null;
         bool saved = _run is null || SaveRun();

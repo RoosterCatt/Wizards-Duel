@@ -32,6 +32,13 @@ public sealed record LobbyPerson(int Id, string Name, string? School, Seat Place
     public int Reached { get; init; } = 1;
     /// <summary>[task 7.8] What they want to buy for the next run (null = nothing). They pay when it begins.</summary>
     public RunUpgrades? Take { get; init; }
+    /// <summary>The last <see cref="NetMessage.Pick.Number"/> the host has heard of this person: an older one means there are clicks still on the way.</summary>
+    public int Heard { get; init; }
+
+    /// <summary>Monster Lanes: the school of the wizard they bring.</summary>
+    public string? LaneSchool { get; init; }
+    /// <summary>And the whole deck: everybody sees it in the lobby (user, 2026-12-29: "should show a preview of the enemy's and teammates decks").</summary>
+    public Lanes.LaneDeck? Lanes { get; init; }
 
     [JsonIgnore] public bool IsHost => Id == 0;
 }
@@ -50,6 +57,8 @@ public enum LobbyStep
     Bosses,
     /// <summary>The roguelike page (0.8.4.3, E9). The host picks competitive or co-op there (<see cref="LobbyState.Roguelike"/>). New ones only at the end.</summary>
     Roguelike,
+    /// <summary>Monster Lanes: two play, the others watch.</summary>
+    Lanes,
 }
 
 /// <summary>Which kind of roguelike run a lobby plays (0.8.4.3, E9): everybody on their own map racing for score, or one party sharing the run. The host picks it
@@ -162,6 +171,37 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, Difficulty Diff
         return seat;
     }
 
+    /// <summary>The match of Monster Lanes that is on, or null.</summary>
+    public int? LanesOn { get; init; }
+
+    /// <summary>Monster Lanes: two against two; and, one against one, whether guard points that are not spent are pips at the start (the host's picks, user 2026-12-29).</summary>
+    public bool LaneTeams { get; init; }
+    public bool LaneSaved { get; init; } = true;
+    /// <summary>The computers' decks of the next match come from this number, so that they can be seen before.</summary>
+    public int LaneDice { get; init; }
+    /// <summary>The deck the computer brings into this place.</summary>
+    public Lanes.LaneDeck ComputerLanes(ArcanaDuel.Content.ContentPack lanePack, int player)
+    {
+        var deck = Lanes.LaneDeck.Random(lanePack, unchecked(LaneDice * 31 + 5 + player));
+        return LaneTeams ? deck with { Guards = [Lanes.LaneDeck.RandomGuard(lanePack, unchecked(LaneDice * 37 + player))] } : deck;
+    }
+
+    /// <summary>Monster Lanes: the players as a match numbers them (<see cref="Lanes.LaneMatch.SideOf"/>), null = the computer. Everybody else watches.</summary>
+    [JsonIgnore] public IReadOnlyList<LobbyPerson?> LanePlayers => Enumerable.Range(0, LaneTeams ? 4 : 2).Select(p => At(LaneSeat(p))).ToArray();
+    public static Seat LaneSeat(int player) => new(Lanes.LaneMatch.SideOf(player), player / 2);
+
+    /// <summary>The places a side has on this page: a match of Monster Lanes can have two.</summary>
+    private int PlacesASide => Step == LobbyStep.Lanes ? Math.Max(2, SideSize) : SideSize;
+
+    /// <summary>Why the host can not start a match of Monster Lanes now, or null.</summary>
+    public string? WhyNotStartLanes()
+    {
+        if (LanesOn is not null) return "The match is still going on.";
+        if (LanePlayers.All(p => p is null)) return "Nobody has a place.";
+        if (People.FirstOrDefault(p => p.InDuel) is { } busy) return $"{busy.Name} is still in the last match.";
+        return LanePlayers.FirstOrDefault(p => p is { IsHost: false, Ready: false }) is { } slow ? $"{slow.Name} is not ready yet." : null;
+    }
+
     public LobbyPerson? At(Seat place) => People.FirstOrDefault(p => p.Place == place);
 
     /// <summary>The people a roguelike run of this <paramref name="mode"/> seats (0.8.4.3, E9, P5b): those with a place in the lobby, host first (join order), up to the most the mode takes
@@ -190,12 +230,20 @@ public sealed record LobbyState(DuelFormat Format, int SideSize, Difficulty Diff
     public static readonly Seat NoSeat = new(-1, -1);
 
     public bool IsPlace(Seat place) =>
-        place.Team is 0 or 1 && place.Position >= 0 && place.Position < SideSize && (Boss is null || place.Team == 0);
+        place.Team is 0 or 1 && place.Position >= 0 && place.Position < PlacesASide && (Boss is null || place.Team == 0);
 
     internal Seat? FirstFree(params int[] teams)
     {
+        // Monster Duels: against each other first, the places beside them only then.
+        if (Step == LobbyStep.Lanes)
+        {
+            for (int i = 0; i < PlacesASide; i++)
+                foreach (int team in teams)
+                    if (At(new Seat(team, i)) is null) return new Seat(team, i);
+            return null;
+        }
         foreach (int team in teams)
-            for (int i = 0; i < SideSize; i++)
+            for (int i = 0; i < PlacesASide; i++)
                 if (At(new Seat(team, i)) is null) return new Seat(team, i);
         return null;
     }
@@ -340,11 +388,18 @@ public abstract record LobbyEvent
 
     /// <summary>[task 7.7] This player is back in the run they were in when their line was lost; <paramref name="View"/> is how it stands now for everybody. What is to be done comes right after it, as an event of its own.</summary>
     public sealed record RogueReturned(RogueView View) : LobbyEvent;
+
+    /// <summary>A match of Monster Lanes to show from now on, in place of any other. <paramref name="Side"/>: which player I am, null = I watch.</summary>
+    public sealed record LanesBegan(Lanes.LaneFollow Follow, Lanes.LaneStart Start, int? Side) : LobbyEvent;
+    /// <summary>Somebody of the match is waited for, replaced by the computer or back.</summary>
+    public sealed record LanesWait(Lanes.LaneAway Away) : LobbyEvent;
+    /// <summary>The match ended before its time.</summary>
+    public sealed record LanesOver(string Why) : LobbyEvent;
 }
 
 /// <summary>People who sit together to duel. The host's copy decides; a guest's copy shows what the host says. Everything here returns at
 /// once (leaving takes a moment) and may be called from the screen's thread; the screen asks for news with <see cref="TryTake"/>.</summary>
-public abstract class Lobby : IDisposable, ISpeedVotes
+public abstract partial class Lobby : IDisposable, ISpeedVotes
 {
     public const int DefaultPort = 47777;
     /// <summary>The most people in one lobby (0.8.4.3, U14): 32. It is DECOUPLED from the duel side size on purpose — a plain duel still seats
@@ -598,10 +653,11 @@ public abstract class Lobby : IDisposable, ISpeedVotes
             Run? run = Rogue is { } r && r.PartyIds.Contains(MyId) ? r.RunOf(MyId)
                      : Contest is { } c && c.PartyIds.Contains(MyId) ? c.RunOf(MyId) : null;
             if (run is null) return me;
+            me = Unlocks.Began(players, me, run, together: true);
             me = RunGear.RecordSetWorn(players, me, run, pack, out _);
             me = RunGear.RecordFound(players, me, run, out _);          // [task 6.1] the gear this player found in it, also what they sold again
             int cleared = Runs.IsFloorCleared(run) ? run.Arc : run.FloorsBefore > 0 ? run.Arc - 1 : 0;      // [task 7.2] on a later floor the one before counts, also when the party went on before this was read
-            if (cleared > 0) me = players.SetRogueFloors(me, cleared, out _, forBadges: run.EarnsBadges);
+            if (cleared > 0) me = Unlocks.Cleared(players, me, run, cleared);
             return me;
         }
     }
@@ -858,7 +914,7 @@ public abstract class Lobby : IDisposable, ISpeedVotes
     public void PickPlace(Seat place)
     {
         var me = Me;
-        if (me.Place != place && State.At(place) is null) Want(me with { Place = place, Ready = false });
+        if (me.Place != place && (place == LobbyState.NoSeat || State.At(place) is null)) Want(me with { Place = place, Ready = false });
     }
 
     /// <summary>In a team tournament (0.8.4.3, GI-GL): picks the team to fight on, or clears it (null). The host validates the choice
@@ -954,7 +1010,7 @@ public abstract class Lobby : IDisposable, ISpeedVotes
     {
         if (state.People.FirstOrDefault(p => p.Id == want.Id) is not { } was) return state;
         string? school = want.School is null || DuelSetup.IsMainSchool(want.School) ? want.School : was.School;
-        bool free = state.IsPlace(want.Place) && (state.At(want.Place) is not { } there || there.Id == want.Id);
+        bool free = state.Step == LobbyStep.Lanes && want.Place == LobbyState.NoSeat || state.IsPlace(want.Place) && (state.At(want.Place) is not { } there || there.Id == want.Id);
         // Team (0.8.4.3, GI-GL): only in a team tournament. A real index whose team is not yet full of people is taken; null clears; any other
         // pick keeps the old team. Only people hold a team in the lobby (computers fill at the start), so "full" counts people alone.
         int? team = null;
@@ -965,7 +1021,7 @@ public abstract class Lobby : IDisposable, ISpeedVotes
                 : want.Team is null ? null : was.Team;
         }
         var now = was with { School = school, Place = free ? want.Place : was.Place, Ready = want.Ready && !was.InDuel, DraftReady = want.DraftReady, Team = team,
-            Reached = Math.Clamp(want.Reached, 1, Arcs.All.Count), Take = RunBank.IsSane(want.Take) ? want.Take : was.Take };
+            Reached = Math.Clamp(want.Reached, 1, Arcs.All.Count), Take = RunBank.IsSane(want.Take) ? want.Take : was.Take, Heard = want.Heard };
         return state with { People = state.People.Select(p => p.Id == want.Id ? now : p).ToArray() };
     }
 }

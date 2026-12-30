@@ -906,13 +906,13 @@ public sealed class WindowTests : IDisposable
             var pack = ArcanaDuel.Content.SampleContent.StarterPack;
             foreach (var spell in page.Work.Pool.Keys.Select(pack.Spell).Where(s => s.SchoolId is "death" or "balance"))
                 for (int i = 0; i < 3; i++) editor.Click(spell);
-            Assert.StartsWith("Your wizard: Fire.", Sta.Words(editor).First(t => t.StartsWith("Your wizard", StringComparison.Ordinal)));
+            Assert.StartsWith("Your wizard: Fire.", DeckPageTests.SchoolWords(editor));
             int cards = DeckRules.Count(editor.Deck, false);
 
             TapOn(window, "WizardSchooldeath");
             Assert.Equal("death", editor.Deck.School);
             Assert.Equal(cards, DeckRules.Count(editor.Deck, false));      // no card is lost
-            Assert.Contains(Sta.Words(editor), t => t.StartsWith("Your wizard: Death.", StringComparison.Ordinal));
+            Assert.StartsWith("Your wizard: Death.", DeckPageTests.SchoolWords(editor));
             Press(window, "Done");
             Page<DraftPage>(window);
             TapOn(window, "DraftSchoolbalance");               // on the packs page too, the cards stay

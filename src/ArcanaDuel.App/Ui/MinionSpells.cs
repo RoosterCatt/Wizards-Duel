@@ -24,10 +24,11 @@ internal static class MinionSpells
         {
             all.Children.Add(Line(MinionText.Who(kind), 18, bold: true, top: all.Children.Count == 0 ? 0 : 12));
             all.Children.Add(Line($"Its turns: {MinionText.InOneLine(kind)}.", 14, bold: false, top: 2));
-            var cards = new WrapPanel { MaxWidth = 6 * CardControl.CardWidth * cardScale + 60, Margin = new Thickness(0, 6, 0, 0) };
+            double gap = ArcanaDuel.Art.NewLook.On ? 9 : 3;            // a card of the new look stands a little over its edge
+            var cards = new WrapPanel { MaxWidth = 6 * (CardControl.CardWidth * cardScale + 2 * gap) + 24, Margin = new Thickness(0, 6, 0, 0) };
             foreach (var spell in kind.Ways.SelectMany(w => w).SelectMany(s => s.Spells).DistinctBy(s => s.Id))
             {
-                var card = new CardControl { IsHitTestVisible = false, Margin = new Thickness(3), LayoutTransform = new ScaleTransform(cardScale, cardScale) };
+                var card = new CardControl { IsHitTestVisible = false, Margin = new Thickness(gap), LayoutTransform = new ScaleTransform(cardScale, cardScale) };
                 card.Update(DisplayModels.Face(new CardView(0, spell, false, true), level), selected: false);
                 cards.Children.Add(card);
             }

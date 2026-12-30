@@ -30,7 +30,7 @@ public static class PageShots
     public static readonly IReadOnlyList<string> Names = new[]
     {
         "career-slots", "career-new", "career-square", "career-square-trainers", "career-join", "career-island", "career-friends", "career-island-end", "career-arc-1", "career-arc-2", "career-arc-3", "career-arc-4", "career-arc-5", "career-hidden-far", "career-map", "career-map-late", "career-trainer", "career-trainer-other", "career-market", "career-market-sell", "career-library", "career-bet", "career-hidden", "career-warning", "career-world-host", "career-world-guest", "career-won", "career-pick", "career-lost",
-        "title", "schools", "rules", "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "modes-solo", "modes-lobby16", "modes-roguelike-solo", "modes-roguelike-saved", "computers", "start-screen", "sign-in", "stats", "stats-empty", "badges", "decks", "decks-ready-made",
+        "title", "schools", "settings", "settings-sandbox", "rules", "rules-read-only", "rules-stats-read-only", "boss-page", "boss-list-modes", "modes-solo", "modes-lobby16", "modes-roguelike-solo", "modes-roguelike-saved", "computers", "start-screen", "sign-in", "stats", "stats-empty", "badges", "badges-tournaments", "badges-bosses", "badges-roguelike", "badges-career", "badges-edges", "decks", "decks-ready-made",
         "deck-editor", "deck-editor-versions", "deck-editor-minion-spells", "draft-create-deck", "draft-done-are-you-sure", "draft-deck-locked", "fusing-versions", "cards", "cards-signs", "replays", "others", "others-career", "others-problem",
         "lobby-host", "lobby-host-no-hamachi", "lobby-guest", "lobby-boss-list", "lobby-boss", "lobby-boss-computer-editor", "lobby-computers", "lobby-computer-editor", "lobby-all-cards",
         "tournament-one-life", "tournament-three-lives", "tournament-random", "tournament-draft-ready", "tournament-draft-opened", "tournament-host", "tournament-guest",
@@ -109,6 +109,8 @@ public static class PageShots
 
         yield return ("title", new TitleScreen("0.8.2"));
         yield return ("schools", new SchoolsPage(WizardLevels.Default));
+        yield return ("settings", new RulesPage(new GameRules(), all: new Settings(), tab: ArcanaDuel.App.Logic.Pages.OptionPages.GameTab, allOpen: false));
+        yield return ("settings-sandbox", new RulesPage(new GameRules(), all: new Settings()));
         yield return ("rules", new RulesPage(new GameRules()));
         // 0.8.4.1: the host's rules as a guest sees them in the lobby (read only), the boss page with a helper set, and the list of boss fights over the duel screen.
         var sandbox = new GameRules { PvPSeconds = 45, PvESeconds = 0, FastPvP = true, Stats = new WizardStats { Health = 120, PowerPips = 5 }, BossCheats = false };     // task 5.5: the switch shown off
@@ -136,7 +138,14 @@ public static class PageShots
         yield return ("sign-in", new SignInPage(store, player));
         yield return ("stats", new StatsPage(player, pack.Spells));
         yield return ("stats-empty", new StatsPage(store.Find("ben")!, pack.Spells));
-        yield return ("badges", new BadgesPage(player with { RogueFloorsCleared = 2, GearSetsWorn = new[] { "fire.50" } }, (who, badge, looks) => who));   // 0.8.4.2: two arcs of the Roguelike and the fire set at level 50 earned, the rest locked
+        // 0.8.4.2: two arcs of the Roguelike and the fire set at level 50 earned, the rest locked. A tab for each game mode (user, 2026-12-29).
+        for (int tab = 0; tab < App.Logic.Pages.BookPages.BadgeTabs.Count; tab++)
+        {
+            var badges = new BadgesPage(player with { RogueFloorsCleared = 2, GearSetsWorn = new[] { "fire.50" }, CareerDeeds = new[] { "cleared.arc-1", "cleared.toaster-peak", "late" },
+                Duels = player.Duels.Append(new DuelRecord { School = "fire", Result = DuelResult.Won, SideSize = 4, Level = 150, Opponent = OpponentKind.Hard, BadgeRules = 1, Against = BossFights.Schools, BossChallenge = true, TimesDown = 1, DamageTaken = 900 }).ToArray() }, (who, badge, looks) => who);
+            if (Art.NewLook.On) badges.Open(tab);
+            yield return (new[] { "badges", "badges-tournaments", "badges-bosses", "badges-roguelike", "badges-career", "badges-edges" }[tab], badges);
+        }
         yield return ("decks", new DeckPage(decks, pack, "fire", WizardLevels.Default));
         yield return ("decks-ready-made", new DeckPage(decks, pack, "storm", 20));
         yield return ("deck-editor", new DeckEditor(decks, pack, fire, WizardLevels.Default));
@@ -212,7 +221,7 @@ public static class PageShots
 
     /// <summary>Opens a lobby on the port of the game (<see cref="Lobby.DefaultPort"/>, which its pages do not show), so the pictures say the same everywhere. Another program that takes these pictures at the same time holds it for a
     /// moment: wait for it, and take another port only when it stays taken (the game itself is hosting). Only for this computer, or Windows asks about the firewall.</summary>
-    private static HostLobby OpenHost(ContentPack pack, DuelChoices choices)
+    internal static HostLobby OpenHost(ContentPack pack, DuelChoices choices)
     {
         for (int wait = 0; wait < 100; wait++)
         {

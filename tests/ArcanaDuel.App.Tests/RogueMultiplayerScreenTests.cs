@@ -642,7 +642,7 @@ public sealed partial class RogueMultiplayerScreenTests : IDisposable
     {
         var made = Runs.New(run.Seed, run.School, floor);
         var boss = made.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
-        return made with { Health = 7, Gold = 90, At = made.Map.Nodes.First(n => n.Next.Contains(boss.Id)).Id };
+        return made with { FloorsBefore = run.FloorsBefore, Health = 7, Gold = 90, At = made.Map.Nodes.First(n => n.Next.Contains(boss.Id)).Id };
     }
 
     /// <summary>[task 7.2] The party of this computer beats the boss of a floor (the same calls on every computer, as after a fight they all played), with no card picks waiting.</summary>

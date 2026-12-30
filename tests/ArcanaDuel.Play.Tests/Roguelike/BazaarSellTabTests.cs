@@ -40,7 +40,7 @@ namespace ArcanaDuel.Play.Tests.Roguelike
         {
             var run = ThreePiles();
             Assert.Equal(new[] { SellTab.Gear, SellTab.Collection, SellTab.Treasure, SellTab.MainDeck }, SellList.Tabs);
-            Assert.Equal(new[] { "Gear (2)", "Collection (1)", "TCs (2)", "Main deck (4)" }, SellList.Tabs.Select(t => SellList.TabText(run, Pack, t)));
+            Assert.Equal(new[] { "Gear (2)", "Collection (1)", "Treasure cards (2)", "Main deck (4)" }, SellList.Tabs.Select(t => SellList.TabText(run, Pack, t)));
         }
 
         [Fact]

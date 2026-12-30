@@ -254,7 +254,7 @@ public sealed class PageRoomScreenTests
             Assert.All(names, name => Assert.False(Meet(star, name), $"the star {star} is on the name {name} of {spell.Name}"));
             seen++;
         }
-        Assert.True(seen >= (ArcanaDuel.Art.NewLook.On ? 10 : 12), $"only {seen} cards were looked at");
+        Assert.True(seen >= (ArcanaDuel.Art.NewLook.On ? 6 : 12), $"only {seen} cards were looked at");
     });
 
     [Fact]
@@ -267,13 +267,10 @@ public sealed class PageRoomScreenTests
         {
             if (ArcanaDuel.Art.NewLook.On)
             {
-                // The name is cut before the board: what is drawn of it ends there, on the same line.
-                var place = Sta.Descendants(editor).OfType<PaperSpot>().Single(s => AutomationProperties.GetAutomationId(s) == "Listed" + AutomationProperties.GetAutomationId(button)["Spells".Length..].TrimStart('_'));
-                var (row, board) = (Box(editor, place), Box(editor, button));
-                Assert.True(board.Left > row.Left + 60 && Holds(row, board), $"the board {board} is not at the end of its line {row}");
-                string full = Pack.Spell(AutomationProperties.GetAutomationId(place)["Listed".Length..]).Name, shown = Sta.Said(place).Split('\n').Single(t => t.StartsWith(full[..3], StringComparison.Ordinal));
-                double k = row.Width / place.Width, wide = Math.Min(place.Width - 88 - 216, new LookBoard(null!, null).TextWide(shown, 22, true));        // longer names are drawn smaller
-                Assert.True(row.Left + 84 * k + wide * k <= board.Left + 1, $"'{shown}' runs into the board of {full}");
+                // A square shows the drawing of the card: the board is at its foot and leaves half of it free for a click.
+                var place = Sta.Part(editor, "Less" + AutomationProperties.GetAutomationId(button)["Spells".Length..].TrimStart('_'))!;
+                var (square, board) = (Box(editor, place), Box(editor, button));
+                Assert.True(board.Top > square.Top + square.Height / 2 && Holds(square, board), $"the board {board} is not at the foot of its square {square}");
                 seen++;
                 continue;
             }

@@ -375,7 +375,7 @@ public sealed class RunGearScreensGlTests
         Assert.Equal(7, editor.ItemTiles.Sum(t => t.Copies));            // the row still lists all three tiles...
         Assert.Equal(2, RunGear.ItemCards(current, Pack).Sum(c => c.Copies));      // ...but only 2 cards are in the deck now
         Assert.StartsWith("Item cards from your gear (2)", editor.ItemsHead);
-        bool Out(string id) => Seen.New ? Seen.Said(editor.ItemTileOf(id)).Contains("Out of the deck.", StringComparison.Ordinal) : editor.ItemTileOf(id)!.Opacity == 0.45;
+        bool Out(string id) => Seen.New ? Seen.Said(editor.ItemTileOf(id)).Split('\n').Contains("Out") : editor.ItemTileOf(id)!.Opacity == 0.45;
         Assert.True(Out("item.myth.moral-thump"));
         Assert.False(Out("item.myth.story-time"));        // CONTROL: another tile is untouched
         Assert.Same(deck, editor.Deck);
@@ -430,7 +430,7 @@ public sealed class RunGearScreensGlTests
             Assert.Equal(3, tiles.Length);
             Assert.All(tiles, t => Assert.True(t.Left >= 0 && t.Right <= w && t.Top >= 0 && t.Bottom <= h, $"{w}x{h}: tile {t} is outside the window"));
             var cards = HoverTip.OnScreen(editor.Browser);
-            Assert.All(tiles, t => Assert.True(t.Top >= cards.Bottom - 0.5, $"{w}x{h}: the item row {t} overlaps the cards {cards}"));
+            Assert.All(tiles, t => Assert.True(Seen.New ? t.Right <= cards.Left : t.Top >= cards.Bottom - 0.5, $"{w}x{h}: the item row {t} overlaps the cards {cards}"));
             for (int i = 0; i < tiles.Length; i++)
                 for (int j = i + 1; j < tiles.Length; j++)
                     Assert.True(tiles[i].Intersect(tiles[j]).IsEmpty, $"{w}x{h}: item tiles {i} and {j} overlap");

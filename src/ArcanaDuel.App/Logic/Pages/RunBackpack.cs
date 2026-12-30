@@ -42,6 +42,9 @@ internal sealed record Bag(Run Run, ContentPack Pack, int Tab, Action<int> Open,
     /// <summary>Null in a party: the host's game keeps the one save.</summary>
     public Action<bool>? ChooseKeepCopy { get; init; }
 
+    /// <summary>Opens the Sandbox options over the backpack.</summary>
+    public Action? Sandbox { get; init; }
+
     /// <summary>Career mode: the ways out of the game, on the page Esc opens (user, 2026-12-25).</summary>
     public (Action ToMenu, Action Quit)? WaysOut { get; init; }
 
@@ -215,7 +218,7 @@ internal static class RunBackpack
             {
                 double y = Pile(on, DeckRules.Pile(deck, false), 8, 206, 6);
                 if (deck.SideCards.Count == 0) return y;
-                on.Text("Treasure", 12, y + 24, 28);
+                on.Text("Treasure cards", 12, y + 24, 28);
                 return Pile(on, DeckRules.Pile(deck, true), y + 40, 146, 8);
             }
             double Pile(Paper on, IReadOnlyList<DeckCard> pile, double y, double w, int per)
@@ -247,34 +250,18 @@ internal static class RunBackpack
 
     private static void Settings(Paper p, Bag b)
     {
-        int i = 0;
-        double Sheet(string name, string words, string colour)
+        double y = SettingSheets.Lay(p, new SettingRows("Backpack")
         {
-            double y = 212 + i++ * 162;
-            p.Sheet(80, y, 1764, 146, colour, lift: 6);
-            p.Title(name, 116, y + 20, 36, room: 1000);
-            p.Text(words, 118, y + 88, 22, bold: false, room: 1090, lines: 2);
-            return y + 36;
-        }
-        b.SoundButtons(p, 1810 - 520, Sheet("Sound and music", b.WaysOut is null ? "The Sandbox options (wizard numbers, Fast PvP, the timer) do not count in a run." : "How loud the game and its music are.", "#ffe0d0"), 250, 74);
-        PlaySpeed[] speeds = [PlaySpeed.Normal, PlaySpeed.Fast, PlaySpeed.Instant];
-        p.Pick(speeds, s => s.ToString(), s => $"BackpackSpeed_{s}", s => s == b.Speed, b.ChooseSpeed, 1810 - 528, Sheet("Speed of a fight", "How fast the spells play.", "#fff0b8"), 166, 74, 10, 30);
-        if (b.WaysOut is null) OnOff("BackpackAddWon", b.AddWon, b.ChooseAddWon, Sheet("Add won cards to my deck", "A card you win or buy goes into your deck when it has room, and always into your collection. Off: only into your collection.", "#e4f4d8"));
-        OnOff("BackpackEquipGear", b.Equip, b.ChooseEquip, Sheet("Put on new gear", "A piece you win or buy goes on when you can wear it and its place is empty, or it is of the same level or higher. Off: every piece goes to your bag.", "#e0ecff"));
-        if (b.WaysOut is { } ways)
-        {
-            double y = 212 + i * 162;
-            p.Sheet(80, y, 1764, 262, "#e8dcf8", lift: 6);
-            p.Title("Leave the game", 116, y + 20, 36, room: 1000);
-            p.Text("Your career is saved as you go. It goes on where you leave it.", 118, y + 82, 22, bold: false, room: 1690);
-            p.Button("BackpackKeepPlaying", "Keep playing", 116, y + 136, 550, 92, b.Close, 36, Paper.Green);
-            p.Button("BackpackQuitMenu", "Quit to main menu", 687, y + 136, 550, 92, ways.ToMenu, 36, Paper.Blue);
-            p.Button("BackpackQuitGame", "Quit game", 1258, y + 136, 550, 92, ways.Quit, 36, Paper.Red);
-        }
-        else if (b.ChooseKeepCopy is { } keep)
-            OnOff("BackpackKeepCopy", b.KeepCopy, keep, Sheet("Keep a copy of every save", $"The game writes a copy each time you pick a reward, in {(b.Online is null ? "run-copies beside your saved run" : "online-runs\\run-copies")}. It keeps the newest 20.", "#e8dcf8"));
-        void OnOff(string id, bool on, Action<bool> choose, double y) =>
-            p.Pick([true, false], v => v ? "On" : "Off", v => $"{id}_{(v ? "On" : "Off")}", v => v == on, choose, 1810 - 250, y, 120, 74, 10, 30);
+            SoundButtons = b.SoundButtons, Speed = b.Speed, ChooseSpeed = b.ChooseSpeed, AddWon = b.AddWon, ChooseAddWon = b.WaysOut is null ? b.ChooseAddWon : null, Equip = b.Equip, ChooseEquip = b.ChooseEquip,
+            KeepCopy = b.KeepCopy, ChooseKeepCopy = b.WaysOut is null ? b.ChooseKeepCopy : null, Copies = b.Online is null ? "run-copies beside your saved run" : "online-runs\\run-copies", Sandbox = b.Sandbox,
+        }, more: b.WaysOut is not null);
+        if (b.WaysOut is not { } ways) return;
+        p.Sheet(80, y, 1764, 262, "#e8dcf8", lift: 6);
+        p.Title("Leave the game", 116, y + 20, 36, room: 1000);
+        p.Text("Your career is saved as you go. It goes on where you leave it.", 118, y + 82, 22, bold: false, room: 1690);
+        p.Button("BackpackKeepPlaying", "Keep playing", 116, y + 136, 550, 92, b.Close, 36, Paper.Green);
+        p.Button("BackpackQuitMenu", "Quit to main menu", 687, y + 136, 550, 92, ways.ToMenu, 36, Paper.Blue);
+        p.Button("BackpackQuitGame", "Quit game", 1258, y + 136, 550, 92, ways.Quit, 36, Paper.Red);
     }
 
     private static void Saving(Paper p, Bag b)
@@ -283,7 +270,7 @@ internal static class RunBackpack
         {
             p.Sheet(560, 250, 800, 740, "#e0ecff", tape: 2, line: 4);
             p.Wizard(b.Run.School, 960, 610, 320, "cast");
-            p.Title(b.LeaveWords, 960, 640, 52, .5, 720);
+            p.Title("Stop playing", 960, 640, 52, .5, 720);
             p.Text(online, 620, 740, 27, bold: false, room: 680, lines: 4);
             p.Button("BackpackLeaveRun", b.LeaveWords, 650, 876, 620, 92, b.Leave, 38, Paper.Blue);
             return;

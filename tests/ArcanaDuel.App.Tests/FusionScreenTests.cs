@@ -130,7 +130,7 @@ public sealed class FusionScreenTests : IDisposable
 
             FrameworkElement Find()
             {
-                Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = "Ram with a Lighter";
+                editor.Browser.SearchField.Text = "Ram with a Lighter";
                 Sta.Layout(editor, 1280, 720);
                 return editor.Browser.Live.Single(l => l.Spell.Id == Made).Control;
             }

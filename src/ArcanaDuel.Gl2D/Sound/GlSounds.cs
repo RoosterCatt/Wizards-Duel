@@ -88,6 +88,7 @@ public static class GlSounds
         }
         else return;        // no way to play here: silent
         _mixer.Volume = _volume;
+        SoundBook.UseRecordings(typeof(GlSounds).Assembly);
         new Thread(() => SoundBook.MakeAll()) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making sounds" }.Start();
         Jukebox = new Jukebox(typeof(GlSounds).Assembly, _mixer, () => _setMusicVolume(_musicVolume), SongChoice.DefaultFolder);
         Walk = new WalkSounds(_mixer, WalkBook.In(typeof(GlSounds).Assembly).Get, () => _setMusicVolume(_musicVolume));

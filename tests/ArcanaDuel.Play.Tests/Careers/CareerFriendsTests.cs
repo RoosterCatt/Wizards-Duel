@@ -469,6 +469,7 @@ public sealed class CareerFriendsTests : IDisposable
         first.Holds = false;
         await Ends(1, first, late);
         SameFight(first, late);
+        Assert.Equal((false, true), (first.Do(() => first.Game.Mine.WonLate), late.Do(() => late.Game.Mine.WonLate)));          // for the badge "Fashionably Late"
         await Until(() => host.Do(() => host.Game.World.StateOf(Fire).Beaten.Contains(0)), "they are beaten");
         await Until(() => cy.Do(() => cy.Game.Running.Count == 0), "the circle is gone");
     }

@@ -32,7 +32,8 @@ public sealed class TitleScreen : ScreenPage
         {
             Background = new PlaceBrush(Places.Square);
             Body.Children.Add(PaperView.Of(p => PlayPages.Title(p, version, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark)), () => PlayWanted?.Invoke(), () => OthersWanted?.Invoke(),
-                () => SchoolsWanted?.Invoke(), () => PlayerWanted?.Invoke(), () => QuitWanted?.Invoke()), out var made));
+                () => SchoolsWanted?.Invoke(), () => PlayerWanted?.Invoke(), () => PageParts.OpenSettings(this), () => QuitWanted?.Invoke()), out var made));
+            SettingsBoard = made.Buttons["TitleSettings"];
             Play = made.Buttons["TitlePlay"];
             foreach (string id in new[] { "PlayWithOthers", "TitleSchools", "ChangePlayer", "TitleQuit" }) Others.Add(made.Buttons[id]);
             return;
@@ -86,6 +87,7 @@ public sealed class TitleScreen : ScreenPage
                      ("Play with others", () => OthersWanted?.Invoke()),
                      ("Schools", () => SchoolsWanted?.Invoke()),
                      ("Change player", () => PlayerWanted?.Invoke()),
+                     ("Settings", () => PageParts.OpenSettings(this)),
                      ("Quit", () => QuitWanted?.Invoke()),
                  })
         {
@@ -93,7 +95,7 @@ public sealed class TitleScreen : ScreenPage
             b.MinWidth = 110;
             b.Margin = new Thickness(6, 0, 6, 0);
             more.Children.Add(b);
-            Others.Add(b);
+            if (text == "Settings") SettingsBoard = b; else Others.Add(b);
         }
         middle.Children.Add(more);
 
@@ -114,6 +116,9 @@ public sealed class TitleScreen : ScreenPage
 
     /// <summary>The Play board.</summary>
     public ActionButton Play { get; }
+
+    /// <summary>The Settings board.</summary>
+    public ActionButton SettingsBoard { get; private set; } = null!;
 
     /// <summary>Play with others, Schools, Change player and Quit, in that order.</summary>
     public List<ActionButton> Others { get; } = new();

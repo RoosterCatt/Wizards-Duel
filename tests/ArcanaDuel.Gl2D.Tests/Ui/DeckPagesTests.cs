@@ -275,7 +275,8 @@ public sealed class DeckPagesTests : IDisposable
 
         // The boards beside the list do the same.
         var (less, more) = editor.ButtonsOf("fire.greasy-beetle")!.Value;
-        Click(host, more);
+        if (Seen.New) TapCard(host, editor, "fire.greasy-beetle");           // no board there: a click on the card puts one in
+        else Click(host, more!);
         Click(host, editor.ButtonsOf("fire.greasy-beetle")!.Value.Less);
         Click(host, editor.ButtonsOf("fire.greasy-beetle")!.Value.Less);
         Assert.Equal(4, DeckRules.Copies(Kept(), "fire.greasy-beetle", false));
@@ -301,7 +302,7 @@ public sealed class DeckPagesTests : IDisposable
         // Taking out the last copies empties the pile again, on the disk too.
         for (int i = 0; i < 4; i++) Click(host, editor.ButtonsOf("fire.greasy-beetle")!.Value.Less);
         Assert.Equal(0, DeckRules.Count(Kept(), false));
-        Assert.Contains("No cards yet.", Texts(editor));
+        Assert.Contains(Texts(editor), t => t.StartsWith("No cards yet.", StringComparison.Ordinal));
         Assert.Equal(1, DeckRules.Count(Kept(), true));
     }
 

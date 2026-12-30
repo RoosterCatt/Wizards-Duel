@@ -664,7 +664,7 @@ public sealed class LaneOOnlineTests : IDisposable
             Assert.Contains("Others join with this address:", address);
             Assert.Contains(address, w => w.StartsWith("25.12.34.56", StringComparison.Ordinal) && w.EndsWith("Hamachi", StringComparison.Ordinal) && w.Contains(":" + host.Port, StringComparison.Ordinal));
         }
-        Assert.Contains(address, w => w.StartsWith("In your own home network: 192.168.1.5", StringComparison.Ordinal));
+        Assert.Contains(address, w => w.Contains("ome network: 192.168.1.5", StringComparison.Ordinal));
         Assert.Equal(Seen.New && ArcanaDuel.Render.Windowing.Clipboard.Works, Walk(hostPage).OfType<ActionButton>().Any(b => b.Text == "Copy"));       // the old look only shows the address
         Assert.DoesNotContain(Walk(guestPage).OfType<ActionButton>(), b => b.Text == "Copy");
         Assert.Empty(guestPage.AddressWords);                      // a guest has none

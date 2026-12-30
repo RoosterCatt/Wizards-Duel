@@ -188,6 +188,8 @@ internal sealed unsafe class Win32Window : IGameWindow
         0x57 => Key.W, 0x41 => Key.A, 0x53 => Key.S, 0x44 => Key.D,      // the letters of walking
         0x58 => Key.X, 0x42 => Key.B, 0x43 => Key.C, 0x46 => Key.F, 0x4D => Key.M, 0x4E => Key.N, 0x50 => Key.P,      // and of the books
         0x21 => Key.PageUp, 0x22 => Key.PageDown, 0x24 => Key.Home,
+        0x70 => Key.F1,          // VK_F1: the settings
+        >= 0x31 and <= 0x36 => Key.D1 + (vk - 0x31),          // the cards of a hand in Monster Lanes
         _ => Key.Other,
     };
 

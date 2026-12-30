@@ -56,8 +56,12 @@ public sealed class DuelState
     /// <summary>The damage boost of Fast PvP in a round: 10% in round 1, 20% in round 2, ... 200% from round 20 on.</summary>
     public static double FastBoostAt(int round) => Math.Min(FastMost, FastStep * Math.Max(0, round));
 
-    /// <summary>The damage boost of Fast PvP now, 0 when it is not played.</summary>
-    public double FastBoost => FastPvP ? FastBoostAt(Round) : 0.0;
+    /// <summary>Monster Lanes: from this round on damage grows by <see cref="GrowStep"/> each round, so a small duel comes to its end. null = never, as in every other duel.</summary>
+    public int? GrowsFrom { get; init; }
+    public const double GrowStep = 0.25;
+
+    /// <summary>The damage boost of Fast PvP now (or of <see cref="GrowsFrom"/>), 0 when neither is played.</summary>
+    public double FastBoost => FastPvP ? FastBoostAt(Round) : GrowsFrom is { } from ? GrowStep * Math.Max(0, Round - from + 1) : 0.0;
 
     /// <summary>The team (0 or 1) of a split side this one is in, or null.</summary>
     public int? GroupOf(Combatant c) =>
@@ -168,11 +172,17 @@ public sealed class DuelState
     }
 
     /// <summary>Everybody who fights on the side of <paramref name="actor"/> and has begun to, defeated wizards and itself included.</summary>
-    public IReadOnlyList<Combatant> AlliesOf(Combatant actor) => Fighting(TeamOf(actor));
+    public IReadOnlyList<Combatant> AlliesOf(Combatant actor) => DownIsOut ? Fighting(TeamOf(actor)).Where(c => !c.IsDefeated).ToArray() : Fighting(TeamOf(actor));
 
-    /// <summary>Everybody on the other side who can be hit.</summary>
-    public IReadOnlyList<Combatant> EnemiesOf(Combatant actor) =>
-        Fighting(ReferenceEquals(TeamOf(actor), TeamA) ? TeamB : TeamA).Where(c => !c.IsDefeated).ToArray();
+    /// <summary>Monster Lanes: whoever is beaten stays beaten (user 2026-12-29: "that spot is locked"): no heal of a teammate finds them. false = as in every other duel.</summary>
+    public bool DownIsOut { get; init; }
+
+    /// <summary>Everybody on the other side who can be hit: not whoever stands behind guards that are up (<see cref="Combatant.BehindGuards"/>).</summary>
+    public IReadOnlyList<Combatant> EnemiesOf(Combatant actor)
+    {
+        var up = Fighting(ReferenceEquals(TeamOf(actor), TeamA) ? TeamB : TeamA).Where(c => !c.IsDefeated).ToArray();
+        return up.Any(c => c.BehindGuards) && up.Any(c => !c.BehindGuards) ? up.Where(c => !c.BehindGuards).ToArray() : up;
+    }
 
     /// <summary>Those of them a creature or a computer wizard would go for: whoever taunts, else all but the pacified, else all.</summary>
     public static IReadOnlyList<Combatant> Heeding(IReadOnlyList<Combatant> enemies)
@@ -335,7 +345,7 @@ public sealed class DuelState
     /// <summary>Who a spell with this target mode lands on right now. <paramref name="chosen"/> counts for the single-target modes only.
     /// Empty when the chosen one cannot be hit. <paramref name="picked"/>: all of them where several may be chosen; in the order of their places,
     /// whatever the order they were picked in.</summary>
-    internal IReadOnlyList<Combatant> TargetsOf(Combatant actor, TargetMode mode, Combatant? chosen, IReadOnlyList<Combatant>? picked = null)
+    public IReadOnlyList<Combatant> TargetsOf(Combatant actor, TargetMode mode, Combatant? chosen, IReadOnlyList<Combatant>? picked = null)
     {
         switch (mode)
         {

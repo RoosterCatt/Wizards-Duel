@@ -24,13 +24,18 @@ public sealed class BadgesPageRulesTests
             page.UpdateLayout();
             var texts = Sta.Words(page).ToArray();
 
-            Assert.Contains(BadgesPage.BadgeRulesText, texts);
+            bool look = ArcanaDuel.Art.NewLook.On;
+            // [new look] The long words are under the mouse; the tabs hold the badges of the other modes (BadgeSectionsTests).
+            string[] tips = Sta.Descendants(page).OfType<System.Windows.FrameworkElement>().Select(e => e.ToolTip as string ?? "").SelectMany(t => t.Split('\n')).ToArray();
+            var long_ = look ? tips : texts;
+            if (look) Assert.Contains("Only duels against Hard computers and against people count.", texts);
+            Assert.Contains(BadgesPage.BadgeRulesText, look ? Sta.Descendants(page).OfType<System.Windows.FrameworkElement>().Select(e => e.ToolTip as string ?? "").ToArray() : texts);
             Assert.Contains(ArcanaDuel.Art.NewLook.On ? "biggest hit: 12,345" : "Damage (biggest hit: 12,345)", texts);        // the Gentle duel's 500,000 does not count
             Assert.Contains(ArcanaDuel.Art.NewLook.On ? "biggest heal: 2,500" : "Healing (biggest heal: 2,500)", texts);
-            Assert.Contains("Unlocks the ember edge, a common trim, for every school.", texts);
-            Assert.Contains("Unlocks the inferno edge, a rare trim, for every school.", texts);
-            Assert.Contains("Unlocks the blaze edge, an uncommon trim, for every school.", texts);
-            foreach (var badge in Badges.All) Assert.Contains(badge.Name, texts);
+            Assert.Contains("Unlocks the ember edge, a common trim, for every school.", long_);
+            Assert.Contains("Unlocks the inferno edge, a rare trim, for every school.", long_);
+            Assert.Contains("Unlocks the blaze edge, an uncommon trim, for every school.", long_);
+            foreach (var badge in look ? ArcanaDuel.App.Logic.Pages.BookPages.BadgesIn(0) : Badges.All) Assert.Contains(badge.Name, texts);
         });
     }
 }

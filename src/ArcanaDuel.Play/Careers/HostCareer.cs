@@ -101,9 +101,9 @@ public sealed class HostCareer : SoloCareer
     public override IReadOnlyList<CareerFriend> Friends => _steps.Show(_friends.Select(Shown).ToArray());
 
     private CareerFriend Shown(Friend f) => new(f.Id, f.Name, f.Wizard.School, f.Wizard.Level, f.At, f.Walk.X, f.Walk.Z, f.Walk.LooksLeft, f.Walk.Walks, f.In is not null, CareerNet.Wearing(f.Wizard))
-        { IsAway = f.Line is null };
+        { IsAway = f.Line is null, Badge = f.Badge };
 
-    private CareerFriend Me() => new(0, Player, Mine.School, Mine.Level, Mine.At, Math.Round(Walker.X), Math.Round(Walker.Z), Walker.LooksLeft, Walker.Walks, InFight, CareerNet.Wearing(Mine.Wizard));
+    private CareerFriend Me() => new(0, Player, Mine.School, Mine.Level, Mine.At, Math.Round(Walker.X), Math.Round(Walker.Z), Walker.LooksLeft, Walker.Walks, InFight, CareerNet.Wearing(Mine.Wizard)) { Badge = _dress.Badge };
 
     // ---- the lines ----
 

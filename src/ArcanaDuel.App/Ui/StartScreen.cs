@@ -90,7 +90,6 @@ internal sealed class StartScreen : Grid
         {
             _who = player;
             _paper = new PaperHost();
-            (_sound, _music) = (_paper.Keep(new SoundButton()), _paper.Keep(new SoundButton(music: true)));
             Children.Add(_paper);
             Focusable = true;
             KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Started?.Invoke(Choices()); } };       // the default button of the page
@@ -105,7 +104,6 @@ internal sealed class StartScreen : Grid
 
     // [new look] The page as it was drawn: laid out in PlayPages, for both versions.
     private PaperHost? _paper;
-    private object _sound = null!, _music = null!;
     private Player? _who;
     private bool _decksOpen;
 
@@ -126,7 +124,7 @@ internal sealed class StartScreen : Grid
             () => DecksWanted?.Invoke(_player ?? Palette.SchoolOrder[0]), () => Decks(true), () => Decks(false), () => Started?.Invoke(Choices()),
             s => { _player = s; Refresh(); }, SetSchool, f => { _format = f; Refresh(); }, n => { _side = n; Refresh(); }, n => { _level.Level = n; Refresh(); }, d => { _difficulty = d; Refresh(); },
             d => SetComputer(pick with { Difficulty = pick.Difficulty == d ? null : d }), Choose);
-        _paper!.Show(p => PlayPages.Setup(p, view, acts, _sound, _music, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark))));
+        _paper!.Show(p => PlayPages.Setup(p, view, acts, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark))));
     }
 
     private void Decks(bool open)
@@ -175,7 +173,7 @@ internal sealed class StartScreen : Grid
             PageParts.MenuButton());
         var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 16, 12, 0) };
         right.Children.Add(pages);
-        right.Children.Add(Links(HorizontalAlignment.Right, new SoundButton(), new SoundButton(music: true)).With(l => l.Margin = new Thickness(0, 8, 0, 0)));      // beside the title there is no room for five at 1280
+        right.Children.Add(Links(HorizontalAlignment.Right, PageParts.Button("Settings", "Settings", () => PageParts.OpenSettings(this))).With(l => l.Margin = new Thickness(0, 8, 0, 0)));      // beside the title there is no room for five at 1280
         Children.Add(right);
 
         // The stage: the circle fills it; the two school columns sit in the side gutters the circle leaves free.

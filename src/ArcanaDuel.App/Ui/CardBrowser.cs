@@ -47,6 +47,8 @@ internal sealed class CardBrowser : Grid
     private readonly ScrollBar _bar = new() { Orientation = Orientation.Vertical, Focusable = false, Width = 14, Style = BarStyle() };
     private readonly Border _nothing = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly List<Action> _restyle = new();
+    private WrapPanel? _filters;
+    private Border? _searchBox;
 
     private readonly List<Row> _rows = new();
     private readonly List<Slot> _slots = new();
@@ -78,7 +80,7 @@ internal sealed class CardBrowser : Grid
 
         if (filters)
         {
-            var row = FilterRow();
+            var row = _filters = FilterRow();
             SetColumnSpan(row, 2);
             Children.Add(row);
         }
@@ -99,7 +101,7 @@ internal sealed class CardBrowser : Grid
 
         _bar.ValueChanged += (_, _) => { if (!_layingOut) ShowRows(); };
         _viewport.SizeChanged += (_, _) => LayOut(keepPlace: true);
-        MouseWheel += (_, e) => { ScrollBy(-e.Delta / 120.0 * LineStep); e.Handled = true; };
+        MouseWheel += (_, e) => { if (_book) Turn(-Math.Sign(e.Delta)); else ScrollBy(-e.Delta / 120.0 * LineStep); e.Handled = true; };
         PreviewKeyDown += OnKey;
         Unloaded += (_, _) => { Doodles.Moving = false; Prepare(false); };
         // A click beside the search box gives the keys back to the cards.
@@ -135,6 +137,8 @@ internal sealed class CardBrowser : Grid
 
     /// <summary>The words beside a school's name, for the number of its cards.</summary>
     public Func<int, string> CountWords { get; init; } = CountText;
+
+    internal TextBox SearchField => _search;
 
     public void RefreshBadges()
     {
@@ -181,7 +185,7 @@ internal sealed class CardBrowser : Grid
         pvp.Tapped += () => { _pvpOnly = !_pvpOnly; ApplyFilter(); };
         _restyle.Add(() => pvp.On = _pvpOnly);
         last.Children.Add(pvp);
-        last.Children.Add(SearchBox());
+        last.Children.Add(_searchBox = SearchBox());
         row.Children.Add(last);
         return row;
     }
@@ -305,7 +309,7 @@ internal sealed class CardBrowser : Grid
         _nothing.Visibility = Visibility.Collapsed;
     }
 
-    private void ClearFilter()
+    internal void ClearFilter()
     {
         _schools.Clear();
         _groups.Clear();
@@ -320,6 +324,7 @@ internal sealed class CardBrowser : Grid
         foreach (var restyle in _restyle) restyle();
         Shown = _filter.Apply(new CardQuery { Schools = _schools, Groups = _groups, Pips = _pips, PvPOnly = _pvpOnly, Level = _level, Text = _search.Text });
         _nothing.Visibility = Shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Page = 0;
         LayOut(keepPlace: false);
         FilterChanged?.Invoke();
     }
@@ -344,7 +349,7 @@ internal sealed class CardBrowser : Grid
             _ => null,
         };
         if (move is not { } distance) return;
-        ScrollBy(distance);
+        if (_book) Turn(e.Key is Key.Home ? -Pages : e.Key is Key.End ? Pages : Math.Sign(distance)); else ScrollBy(distance);
         e.Handled = true;
     }
 
@@ -362,6 +367,7 @@ internal sealed class CardBrowser : Grid
         bool atStart = _bar.Value <= 0;
 
         _columns = Math.Max(1, (int)((width + Gap) / (CardControl.CardWidth + Gap)));
+        if (_book) { LayOutBook(view, keepPlace); return; }
         _rows.Clear();
         double y = TopSpace;
         for (int i = 0; i < Shown.Count;)
@@ -395,6 +401,66 @@ internal sealed class CardBrowser : Grid
         ShowRows();
     }
 
+    // ---- [new look] the book of the deck editor (user, 2026-12-29: like the deck of career mode): six large cards on a page, no headings and no bar, the choices are drawn by the page
+
+    public const int BookAcross = 3, BookPage = 2 * BookAcross;
+    /// <summary>Room beside a card for the dots of its copies.</summary>
+    public const double BookDots = 26;
+    /// <summary>The top of the first row: a star stands a little over its card.</summary>
+    public const double BookTop = 14;
+    private bool _book;
+
+    /// <summary>The first card that is on the page is that many pages in.</summary>
+    internal int Page { get; private set; }
+    internal int Pages => Math.Max(1, (Shown.Count + BookPage - 1) / BookPage);
+    /// <summary>Another page is open.</summary>
+    internal event Action? Turned;
+
+    internal void Turn(int by)
+    {
+        int to = Math.Clamp(Page + by, 0, Pages - 1);
+        if (to == Page) return;
+        Page = to;
+        LayOut(keepPlace: true);
+        Turned?.Invoke();
+    }
+
+    /// <summary>Makes the cards a book and gives its search box, which stands somewhere else then.</summary>
+    internal Border AsBook()
+    {
+        _book = true;
+        Margin = new Thickness(0);
+        _bar.Visibility = Visibility.Collapsed;
+        _filters!.Visibility = Visibility.Collapsed;
+        var box = _searchBox!;
+        ((Panel)box.Parent!).Children.Remove(box);
+        box.Margin = new Thickness(0);
+        return box;
+    }
+
+    private void LayOutBook(double view, bool keepPlace)
+    {
+        _columns = BookAcross;
+        Page = keepPlace ? Math.Clamp(Page, 0, Pages - 1) : 0;
+        _rows.Clear();
+        for (int i = 0; i < Shown.Count; i += BookAcross)
+            _rows.Add(new Row(BookTop + i / BookAcross * view / 2, view / 2 - (i / BookAcross % 2) * BookTop, Shown[i].SchoolId, i, Math.Min(BookAcross, Shown.Count - i)));
+        _layingOut = true;
+        _bar.Maximum = (Pages - 1) * view;
+        _bar.ViewportSize = view;
+        _bar.Value = Page * view;
+        _layingOut = false;
+        ShowRows();
+    }
+
+    internal IReadOnlyList<string> Schools => _filter.Schools;
+    internal IReadOnlyCollection<CardGroup> PickedGroups => _groups;
+    internal IReadOnlyCollection<int> PickedPips => _pips;
+    internal bool PvPOnly => _pvpOnly;
+    internal void Toggle(CardGroup kind) { if (!_groups.Remove(kind)) _groups.Add(kind); ApplyFilter(); }
+    internal void TogglePips(int pips) { if (!_pips.Remove(pips)) _pips.Add(pips); ApplyFilter(); }
+    internal void TogglePvP() { _pvpOnly = !_pvpOnly; ApplyFilter(); }
+
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Moves the sheet to the scroll position and makes sure exactly the cards of the rows in view are on it. A
@@ -407,7 +473,8 @@ internal sealed class CardBrowser : Grid
 
         var wanted = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
         var headings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        double left = Math.Max(0, Math.Floor((_viewport.ActualWidth + Gap - _columns * (CardControl.CardWidth + Gap)) / 2));
+        double step = CardControl.CardWidth + Gap, left = Math.Max(0, Math.Floor((_viewport.ActualWidth + Gap - _columns * step) / 2));
+        if (_book) (step, left) = (_viewport.ActualWidth / BookAcross, (_viewport.ActualWidth / BookAcross - CardControl.CardWidth + BookDots) / 2);
         foreach (var row in _rows)
         {
             if (row.Top + row.Height <= from) continue;
@@ -418,7 +485,7 @@ internal sealed class CardBrowser : Grid
                 Put(Heading(row.School), left, row.Top);
             }
             for (int c = 0; c < row.Count; c++)
-                wanted[Shown[row.First + c]] = new Point(left + c * (CardControl.CardWidth + Gap), row.Top);
+                wanted[Shown[row.First + c]] = new Point(left + c * step, row.Top);
         }
         foreach (var (school, heading) in _headings)
             heading.Visibility = headings.Contains(school) ? Visibility.Visible : Visibility.Collapsed;
@@ -432,7 +499,7 @@ internal sealed class CardBrowser : Grid
         // What is ready beside the view stays, and what just went out of it.
         var near = new Dictionary<Spell, Point>(ReferenceEqualityComparer.Instance);
         foreach (var row in Beside(from, to))
-            for (int c = 0; c < row.Count; c++) near[Shown[row.First + c]] = new Point(left + c * (CardControl.CardWidth + Gap), row.Top);
+            for (int c = 0; c < row.Count; c++) near[Shown[row.First + c]] = new Point(left + c * step, row.Top);
         var rest = free.ToArray();
         free.Clear();
         foreach (var slot in rest)
@@ -545,7 +612,7 @@ internal sealed class CardBrowser : Grid
     private void SetBadge(Slot slot)
     {
         if (slot.Spell is not { } spell) return;
-        slot.SetBadge(BadgeOf?.Invoke(spell));
+        slot.SetBadge(BadgeOf?.Invoke(spell), _book ? -26 : -18);
         slot.SetStar(StarOf?.Invoke(spell) ?? false);
     }
 
@@ -631,8 +698,10 @@ internal sealed class CardBrowser : Grid
 
         public void SetStar(bool on) => _star.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
 
-        public void SetBadge(string? text)
+        /// <param name="low">How far it hangs under the card: in the book it leaves the mana of the card free.</param>
+        public void SetBadge(string? text, double low)
         {
+            _badge.Margin = new Thickness(0, 0, 0, low);
             _badgeText.Text = text ?? "";
             _badge.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }

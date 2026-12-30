@@ -42,6 +42,9 @@ public sealed class BadgeSectionsTests
         Sta.Layout((FrameworkElement)page, 1280, 720);          // it may have been drawn again
     }
 
+    /// <summary>[new look] A tab for each game mode (user, 2026-12-29).</summary>
+    private static void Open(DependencyObject page, string tab) { if (ArcanaDuel.Art.NewLook.On) Tap(page, "Badges" + tab); }
+
     /// <summary>How many badges the player has, as the page tells it.</summary>
     private static void SaysHave(int n, string[] texts)
     {
@@ -59,12 +62,13 @@ public sealed class BadgeSectionsTests
         Assert.Equal(6, Rogue.Count());           // the five arcs and the whole run
         Assert.Equal(28, Gear.Count());           // seven schools, four levels
         var page = Page(Fresh() with { RogueFloorsCleared = 2, GearSetsWorn = new[] { "fire.50" } });
+        Open(page, "Roguelike");
         var texts = Texts(page);
         var ids = Ids(page);
 
         Assert.Contains("Roguelike", texts);
         Assert.Contains("Gear sets", texts);
-        Assert.True(Array.IndexOf(texts, "Roguelike") > Array.IndexOf(texts, "Feats"), "after the feats");
+        if (!ArcanaDuel.Art.NewLook.On) Assert.True(Array.IndexOf(texts, "Roguelike") > Array.IndexOf(texts, "Feats"), "after the feats");
         Assert.True(Array.IndexOf(texts, "Gear sets") > Array.IndexOf(texts, "Roguelike"), "the gear sets after the roguelike");
         foreach (var badge in Rogue.Concat(Gear)) Assert.Contains(badge.Name, texts);          // every tile is there, earned or not
 
@@ -84,6 +88,7 @@ public sealed class BadgeSectionsTests
     public void CONTROL_a_player_with_no_floors_and_no_set_sees_every_one_locked() => Sta.Run(() =>
     {
         var page = Page(Fresh());
+        Open(page, "Roguelike");
         var texts = Texts(page);
         Assert.Contains("Roguelike", texts);                                  // the sections are there for everybody
         Assert.Contains("Gear sets", texts);
@@ -101,6 +106,7 @@ public sealed class BadgeSectionsTests
     {
         var calls = new List<string?>();
         var page = Page(Fresh() with { RogueFloorsCleared = 5, GearSetsWorn = new[] { "fire.50" } }, (p, b, l) => { calls.Add(b); return p with { Badge = b, Looks = l }; });
+        Open(page, "Roguelike");
         Tap(page, "Wear.rogue.arc.1");
         Assert.Equal("rogue.arc.1", page.Player.Badge);
         Assert.Equal("Cellar Crawler", Badges.Worn(page.Player)!.Name);
@@ -120,7 +126,13 @@ public sealed class BadgeSectionsTests
     {
         var calls = new List<IReadOnlyDictionary<string, string>?>();
         var page = Page(Fresh() with { RogueFloorsCleared = 5 }, (p, b, l) => { calls.Add(l); return p with { Badge = b, Looks = l }; });
-        Assert.Contains("Unlocks the delver's edge for every school.", Texts(page));
+        Open(page, "Roguelike");
+        if (ArcanaDuel.Art.NewLook.On)
+        {
+            Assert.EndsWith("Unlocks the delver's edge for every school.", Assert.IsType<string>(Sta.Part(page, "Badge.rogue.run")!.ToolTip), StringComparison.Ordinal);
+            Assert.Contains("+ Delver's edge", Texts(page));
+        }
+        else Assert.Contains("Unlocks the delver's edge for every school.", Texts(page));
         if (ArcanaDuel.Art.NewLook.On) { Tap(page, "BadgesEdges"); page.UpdateLayout(); }          // the edges have a page of their own
         foreach (var school in Palette.SchoolOrder) Assert.Contains($"Trim.{school}.look.run", Ids(page));
         Tap(page, "Trim.fire.look.run");
@@ -130,10 +142,30 @@ public sealed class BadgeSectionsTests
 
         // CONTROL: four floors cleared is four arcs and no run badge, so no trim.
         var four = Page(Fresh() with { RogueFloorsCleared = 4 });
+        Open(four, "Roguelike");
         Assert.Contains("Wear.rogue.arc.4", Ids(four));
         Assert.DoesNotContain("Wear.rogue.run", Ids(four));
         if (ArcanaDuel.Art.NewLook.On) { Tap(four, "BadgesEdges"); four.UpdateLayout(); Assert.Contains("Trim.fire.plain", Ids(four)); }
         Assert.DoesNotContain(Ids(four), i => i.StartsWith("Trim.", StringComparison.Ordinal) && i.EndsWith(".look.run", StringComparison.Ordinal));
+    });
+
+    /// <summary>Every badge stands under exactly one tab, and a tab without badges says so.</summary>
+    [Fact]
+    public void The_new_look_has_a_tab_for_every_game_mode_and_each_badge_under_one_of_them() => Sta.Run(() =>
+    {
+        if (!ArcanaDuel.Art.NewLook.On) return;
+        Assert.Equal(new[] { "Duels", "Tournaments", "Boss fights", "Roguelike", "Career", "Edges" }, ArcanaDuel.App.Logic.Pages.BookPages.BadgeTabs.Select(t => t.Text));
+        var page = Page(Fresh());
+        var seen = new List<string>();
+        foreach (string tab in new[] { "Duels", "Tournaments", "Bosses", "Roguelike", "Career" })
+        {
+            Open(page, tab);
+            var here = Ids(page).Where(i => i.StartsWith("Badge.", StringComparison.Ordinal)).Select(i => i["Badge.".Length..]).ToArray();
+            seen.AddRange(here);
+            Assert.Equal(here.Length == 0, Texts(page).Any(t => t.StartsWith("No badges for ", StringComparison.Ordinal)));
+            foreach (string id in here) Assert.Contains(Badges.Find(id)!.Name, Texts(page));
+        }
+        Assert.Equal(Badges.All.Select(b => b.Id).Order(), seen.Order());
     });
 
     // ---- the name plate (2b.2): no change to it, a roguelike badge and the Delver's edge show ----

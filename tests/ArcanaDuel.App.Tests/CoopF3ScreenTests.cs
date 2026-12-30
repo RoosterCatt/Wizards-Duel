@@ -759,7 +759,7 @@ public sealed partial class CoopF2ScreenTests
                 // Take one card out of the main deck (the editor works on the run's own deck; the ready-made deck of a new wizard is its start).
                 var deck = host.MultiView!.Me.Deck ?? DeckRules.Ready(host.MultiPack, host.MultiView.Me.School, DuelFormat.PvE, host.MultiView.Me.Level).First();
                 string card = DeckRules.Pile(deck, false).First(c => c?.SpellId is not null).SpellId!;
-                Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = host.MultiPack.Spell(card).Name;
+                editor.Browser.SearchField.Text = host.MultiPack.Spell(card).Name;
                 Sta.Layout(editor, 1280, 720);
                 var live = editor.Browser.Live.Single(l => l.Spell.Id == card).Control;
                 live.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Right) { RoutedEvent = System.Windows.Input.Mouse.MouseDownEvent });

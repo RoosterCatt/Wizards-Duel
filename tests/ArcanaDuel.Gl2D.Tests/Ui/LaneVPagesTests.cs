@@ -287,25 +287,28 @@ public class LaneVPagesTests
         Host(page);
         var texts = Texts(page);
         var earned = Badges.EarnedBy(player);
-        foreach (var badge in Badges.All) Assert.Contains(badge.Name, texts);
+        // [new look] The other modes have tabs of their own (BadgeSectionsGlTests), and the long words are under the mouse.
+        var here = Seen.New ? App.Logic.Pages.BookPages.BadgesIn(0) : Badges.All;
+        var tips = Seen.New ? here.Select(b => (string)Seen.The(page, "Badge." + b.Id).ToolTip!).SelectMany(t => t.Split('\n')).ToList() : texts;
+        foreach (var badge in here) Assert.Contains(badge.Name, texts);
         SaysHave(earned.Count, texts);
         Assert.Equal("You wear: Hot Hand", page.Wearing);
         Assert.True(earned.Count > 3);
-        Assert.Equal(earned.Select(b => $"Wear.{b.Id}").OrderBy(x => x), page.Picks.Keys.Where(k => k.StartsWith("Wear.", StringComparison.Ordinal)).OrderBy(x => x));
+        Assert.Equal(earned.Where(here.Contains).Select(b => $"Wear.{b.Id}").OrderBy(x => x), page.Picks.Keys.Where(k => k.StartsWith("Wear.", StringComparison.Ordinal)).OrderBy(x => x));
         Assert.True(Worn(page, "streak.fire.5"));
         Assert.Equal(Seen.New ? "Worn" : "Wearing", Seen.Said(page.Picks["Wear.streak.fire.5"]));
         Assert.False(Worn(page, "rank.1"));
         Assert.Equal("Wear", Seen.Said(page.Picks["Wear.rank.1"]));
         Assert.DoesNotContain("Wear.streak.ice.5", page.Picks.Keys);            // not earned
-        foreach (var school in Palette.SchoolOrder) Assert.Contains(texts, t => t.StartsWith($"{Palette.SchoolName(school)} streaks" + (Seen.New ? "" : " (best so far: "), StringComparison.Ordinal));
-        Assert.Contains("Unlocks the silver edge for every school.", texts);
+        foreach (var school in Palette.SchoolOrder) Assert.Contains(texts, t => Seen.New ? t == Palette.SchoolName(school) : t.StartsWith($"{Palette.SchoolName(school)} streaks (best so far: ", StringComparison.Ordinal));
+        Assert.Contains("Unlocks the silver edge for every school.", tips);
         // Update 0.8.4.1, items 4 and 4a: which duels count, the damage and healing ladders, and how rare their trims are.
-        Assert.Contains(BadgesPage.BadgeRulesText, texts);
+        if (Seen.New) Assert.Equal(BadgesPage.BadgeRulesText, Seen.The(page, "BadgeRules").ToolTip); else Assert.Contains(BadgesPage.BadgeRulesText, texts);
         Assert.Contains(texts, t => t.StartsWith(Seen.New ? "biggest hit: " : "Damage (biggest hit: ", StringComparison.Ordinal));
         Assert.Contains(texts, t => t.StartsWith(Seen.New ? "biggest heal: " : "Healing (biggest heal: ", StringComparison.Ordinal));
-        Assert.Contains("Unlocks the ember edge, a common trim, for every school.", texts);
-        Assert.Contains("Unlocks the radiant edge, a rare trim, for every school.", texts);
-        Assert.Contains("Unlocks the bloom edge, an uncommon trim, for every school.", texts);
+        Assert.Contains("Unlocks the ember edge, a common trim, for every school.", tips);
+        Assert.Contains("Unlocks the radiant edge, a rare trim, for every school.", tips);
+        Assert.Contains("Unlocks the bloom edge, an uncommon trim, for every school.", tips);
     }
 
     [Fact]

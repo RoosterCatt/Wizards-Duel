@@ -7,7 +7,11 @@ namespace ArcanaDuel.Play.Net;
 /// carry and their maximum (the mana likewise, at the end), their gold, and whether they are knocked out this fight (<see cref="Down"/>) or being played by the computer because they left
 /// (<see cref="Left"/>). It is the SUMMARY of a party member; the local player's own FULL run (map, deck, collection, gear) is <see cref="RogueView.Me"/>.
 /// </summary>
-public sealed record RogueMember(int Id, string Name, string School, int Level, int Health, int MaxHealth, int Gold, bool Down, bool Left, int Mana = 0, int MaxMana = 0);
+public sealed record RogueMember(int Id, string Name, string School, int Level, int Health, int MaxHealth, int Gold, bool Down, bool Left, int Mana = 0, int MaxMana = 0)
+{
+    /// <summary>The badge they wear under their name, or null.</summary>
+    public string? Badge { get; init; }
+}
 
 /// <summary>Which part of a co-op run the party is in (0.8.4.3, E9, W6): choosing the next node / waiting on a pending step, in a fight, or the run is over.</summary>
 public enum RoguePhase

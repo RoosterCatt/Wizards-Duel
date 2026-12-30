@@ -199,6 +199,7 @@ internal sealed class BackpackPopup : Border
             AddWon = _addWon, ChooseAddWon = on => { _addWon = on; AddWonChosen?.Invoke(on); Show(Tab.Settings); },
             Equip = _equipGear, ChooseEquip = on => { _equipGear = on; EquipGearChosen?.Invoke(on); Show(Tab.Settings); },
             KeepCopy = _keepCopy, ChooseKeepCopy = _party is not null ? null : on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); Show(Tab.Settings); },
+            Sandbox = () => PageParts.OpenSettings(this, OptionPages.RulesTab),
             Online = Online, LeaveWords = LeaveWords, WaysOut = WaysOut, Leave = () => QuitWanted?.Invoke(), SaveNote = _saveNote.Text,
             Save = () => { PageParts.Say(_saveNote, Save?.Invoke() == true ? "Saved." : "The run could not be saved."); Show(Tab.Save); }, SaveQuit = () => { SaveAndQuit(); if (_saveNote.Text.Length > 0) Show(Tab.Save); }, EndRun = EndRun,
         };
@@ -224,6 +225,13 @@ internal sealed class BackpackPopup : Border
                 _bag[piece] = (made.Spots[$"GearBag_{piece}"], made.Buttons[$"GearEquip_{piece}"], made.Buttons[$"GearSell_{piece}"]);
         }
         OwnerHost?.InvalidateLayout();
+    }
+
+    /// <summary>Something was chosen in the settings over the backpack.</summary>
+    internal void Heard(Settings now)
+    {
+        (_speed, _addWon, _keepCopy, _equipGear) = (now.Speed, now.AddWonCardsToDeck, now.KeepRunSaveCopyAtEveryRewardPick, now.EquipNewGear);
+        if (_tab == Tab.Settings) Show(_tab);
     }
 
     private bool Holds(Element? e)
@@ -669,6 +677,7 @@ internal sealed class BackpackPopup : Border
         var sounds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         sounds.Children.Add(new SoundButton { FontSize = 26 });
         sounds.Children.Add(new SoundButton(music: true) { FontSize = 26 });
+        sounds.Children.Add(PageParts.Button("Sandbox options", () => PageParts.OpenSettings(this, OptionPages.RulesTab)));
         stack.Children.Add(sounds);
         stack.Children.Add(PageParts.Text("Speed of a fight", 17, Sketch.Letters, bottom: 4, bold: true));
         var speeds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };

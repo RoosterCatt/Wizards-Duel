@@ -2,6 +2,7 @@ using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Gl2D.Ui;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Careers;
 using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Render.Draw2D;
 using ArcanaDuel.Render.Windowing;
@@ -258,6 +259,27 @@ public sealed class GearSetPageGlTests : IDisposable
             Click(router.Host, page.SchoolPicks.Single(s => s.School == GearSets.Every).Pick);      // the decks have no such school: back to the last one
             Click(router.Host, page.BackButton);
             Assert.Equal("storm", Assert.IsType<DeckPage>(router.Current).School);
+        }
+        finally { router.SaveAndClose(); }
+    }
+
+    /// <summary>User, 2026-12-29. A career from before this counts too: nobody has to open it first.</summary>
+    [Fact]
+    public void The_gear_of_a_saved_career_is_there_without_playing_it()
+    {
+        new Settings { LastPlayer = "Tester" }.Save(folder);
+        new PlayerStore(Path.Combine(folder, "players")).SignIn("Tester", out _);
+        var careers = new CareerStore(Path.Combine(folder, "players"));
+        var mine = Career.New(new Guid(1, 2, 3, new byte[8]), 7, "ice", Pack);
+        Assert.True(careers.Save("Tester", 3, mine with { Wizard = RunGear.Take(mine.Wizard, IceHat.Id) }));
+        var router = new AppRouter(folder, title: false) { HostPort = 0 };
+        try
+        {
+            router.Host.Layout(1280, 720);
+            Click(router.Host, Seen.Or(router.Root, "Decks", () => Walk(router.Root).OfType<DeckButton>().First()));
+            Click(router.Host, Assert.IsType<DeckPage>(router.Current).GearSetsButton);
+            Assert.Contains(IceHat.Id, Assert.IsType<GearSetPage>(router.Current).Editor.Player!.GearFound);
+            Assert.Contains(IceHat.Id, router.Player!.GearFound);
         }
         finally { router.SaveAndClose(); }
     }

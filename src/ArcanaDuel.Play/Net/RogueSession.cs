@@ -176,7 +176,7 @@ public sealed class RogueSession
     {
         var me = MemberOf(myId).Run;
         var party = _party.Select(m => new RogueMember(m.Id, m.Person, m.Run.School, m.Run.Level, m.Run.Health,
-            RunGear.MaxHealth(m.Run), m.Run.Gold, Down: m.Run.Health <= 0, Left: m.Left, RunGear.ManaOf(m.Run, _pack), RunGear.MaxMana(m.Run, _pack))).ToArray();
+            RunGear.MaxHealth(m.Run), m.Run.Gold, Down: m.Run.Health <= 0, Left: m.Left, RunGear.ManaOf(m.Run, _pack), RunGear.MaxMana(m.Run, _pack)) { Badge = m.Badge }).ToArray();
         return new RogueView(Run, RoguelikeMode.Coop, me, party, Phase, Cleared)
         {
             Fell = Fell,

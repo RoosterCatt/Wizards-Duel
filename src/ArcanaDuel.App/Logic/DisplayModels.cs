@@ -64,7 +64,8 @@ public sealed record WizardChrome(
     {
         get
         {
-            var lines = new List<string>(2);
+            var lines = new List<string>(3);
+            if (Badge is not null) lines.Add($"Wears the badge {Badge}.");
             if (Minion is not null && Chosen is { } next) lines.Add($"Casts next: {next.Spell.Name}");
             if (HasStats) lines.Add("Click the name for all stats.");
             return lines;

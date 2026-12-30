@@ -38,9 +38,10 @@ public sealed class ReturnTries
         _next = isOver || ++_tried >= KeptPlace.Waits.Count ? null : new DateTime(Math.Max(now.Ticks, (_began + KeptPlace.Waits[_tried]).Ticks), now.Kind);
     }
 
-    public string Title => IsOver ? "The run is over" : "The line was lost";
+    public string Title => IsOver ? Place.Lanes ? "The match is over" : "The run is over" : "The line was lost";
 
-    public string Lead => IsOver ? _why ?? "" : $"Your place in the run with {Place.Host} is kept, with your cards, gear, gold and score. "
+    public string Lead => IsOver ? _why ?? "" : Place.Lanes ? $"Your place in the match with {Place.Host} is kept. It waits {Play.Lanes.LaneTable.Patience} seconds for you, once. Then the computer plays for you until you are back."
+        : $"Your place in the run with {Place.Host} is kept, with your cards, gear, gold and score. "
         + (_coop ? "In a fight the others wait for you for up to a minute. Then the computer plays your wizard until you are back." : "Your own run waits for you. PvP rounds that start now go on without you.")
         + (_notSent.Length == 0 ? "" : $" Perhaps lost: {_notSent}. When you are back, the game sends your deck again and tells you about the rest.");
 
@@ -51,9 +52,9 @@ public sealed class ReturnTries
 
     // ---- the words of the other pages ----
 
-    public static string Button(KeptPlace place) => $"Go back to your run with {place.Host}";
+    public static string Button(KeptPlace place) => $"Go back to your {(place.Lanes ? "match" : "run")} with {place.Host}";
     public const string Kept = "The line was lost, or you left. Your place is still there.";
-    public const string Gone = "Your place in that run is gone, because it is over or was started again. You joined the lobby as a new guest.";
+    public const string Gone = "Your place is gone, because it is over or was started again. You joined the lobby as a new guest.";
     /// <summary>After the return: what the player has to do again.</summary>
     public static string DoAgain(string list) => $"The host never heard of {list}. Do it again if you still want it.";
     public const string BackTitle = "You are back";

@@ -255,7 +255,7 @@ public sealed partial class AppRouter
     }
 
     /// <summary>The lines of what the last floor of a run paid.</summary>
-    private IReadOnlyList<string> Paid(RogueRun ended) => player is { } me ? RunBankText.Ended(ended, me.RunPoints, me.StashGold) : Array.Empty<string>();
+    private IReadOnlyList<string> Paid(RogueRun ended) => player is { } me ? RunBankText.Ended(ended, me) : Array.Empty<string>();
 
     /// <summary>[user 2026-12-21: "they can just spectate"] The page after the end of this player's own run, also after a watched duel (<paramref name="news"/>: how that ended).</summary>
     private void ShowMultiSpectator(string? news = null)

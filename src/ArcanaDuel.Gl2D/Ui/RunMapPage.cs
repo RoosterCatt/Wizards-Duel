@@ -50,7 +50,7 @@ internal sealed class RunMapPage : ScreenPage
     private RogueRun _run;
     private readonly ContentPack? _pack;
     private readonly ScaleBox _side;
-    private readonly PlaySpeed _speed;
+    private PlaySpeed _speed;
     private bool _addWon;
     private bool _keepCopy;
     private bool _equipGear;
@@ -410,12 +410,18 @@ internal sealed class RunMapPage : ScreenPage
         popup.DeckEditWanted += () => DeckEditWanted?.Invoke();
         popup.QuitWanted += () => SaveQuitWanted?.Invoke();
         popup.EndRunWanted += () => EndRunWanted?.Invoke();
-        popup.SpeedChosen += s => SpeedChosen?.Invoke(s);
+        popup.SpeedChosen += s => { _speed = s; SpeedChosen?.Invoke(s); };
         popup.AddWonChosen += on => { _addWon = on; AddWonChosen?.Invoke(on); };
         popup.KeepCopyChosen += on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); };
         popup.EquipGearChosen += on => { _equipGear = on; EquipGearChosen?.Invoke(on); };
         _popup = popup;
         popup.ShowOver(Body);
+    }
+
+    internal override void Heard(Settings now)
+    {
+        (_speed, _addWon, _keepCopy, _equipGear) = (now.Speed, now.AddWonCardsToDeck, now.KeepRunSaveCopyAtEveryRewardPick, now.EquipNewGear);
+        _popup?.Heard(now);
     }
 
     private void CloseBackpack()

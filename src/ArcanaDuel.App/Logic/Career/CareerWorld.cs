@@ -329,7 +329,7 @@ internal sealed class CareerWorld : CareerPage
     {
         var mine = _game.Mine;
         var run = mine.Wizard;
-        double w = 540, h = run.ManaOff ? 132 : 158;
+        double w = 540, badge = _game.Badge is null ? 0 : 26, h = (run.ManaOff ? 132 : 158) + badge;
         Kit.Sheet(20, 18, w, h, "#fff6dc", lift: 7);
         Kit.Spot("Plate", 20, 18, w, h, () => DoorWanted?.Invoke(CareerDoor.Backpack), "Open the backpack");
         DuelLook.Medal(Kit.On, mine.School, 68, 70, 36);
@@ -348,6 +348,8 @@ internal sealed class CareerWorld : CareerPage
         Kit.Line($"{run.Gold} gold", x, y + 20, 22, "#8a5a00");
         int points = CareerSpells.PointsLeft(mine);
         if (points > 0) Kit.Line(CareerWords.Points(points), x + 200, y + 20, 20, CareerKit.Blue);
+
+        if (_game.Badge is { } worn) Kit.Line(worn, x, y + 46, 20, Pages.PagePieces.BadgeInk, room: 400);
 
         void Bar(string name, int now, int of, string colour)
         {
@@ -388,12 +390,14 @@ internal sealed class CareerWorld : CareerPage
         double y = 92;
         foreach (var friend in _game.Friends)
         {
-            Kit.Sheet(Kit.W - 330, y, 310, 58, PageLook.Tile(Palette.SchoolColour(friend.School), false), lift: 4);
-            DuelLook.Medal(Kit.On, friend.School, Kit.W - 300, y + 29, 20);
+            double more = friend.Badge is null ? 0 : 20;
+            Kit.Sheet(Kit.W - 330, y, 310, 58 + more, PageLook.Tile(Palette.SchoolColour(friend.School), false), lift: 4);
+            DuelLook.Medal(Kit.On, friend.School, Kit.W - 300, y + 29 + more / 2, 20);
             Kit.Line(friend.Name, Kit.W - 270, y + 27, 21, room: 180);
-            Kit.Line(friend.IsAway ? "Lost the line" : friend.InFight ? "In a fight" : friend.At == _game.World.At ? "Here" : CareerMap.For(friend.At).Name, Kit.W - 270, y + 48, 16, CareerKit.Quiet, room: 236);
+            Kit.Line(friend.IsAway ? "Lost the line" : friend.InFight ? "In a fight" : friend.At == _game.World.At ? "Here" : CareerMap.For(friend.At).Name, Kit.W - 270, y + 48 + more, 16, CareerKit.Quiet, room: 236);
+            if (friend.Badge is { } badge) Kit.Line(badge, Kit.W - 270, y + 48, 16, Pages.PagePieces.BadgeInk, room: 236);
             Kit.Line($"{friend.Level}", Kit.W - 36, y + 28, 22, align: 1);
-            y += 66;
+            y += 66 + more;
         }
     }
 
@@ -446,7 +450,8 @@ internal sealed class CareerWorld : CareerPage
         {
             Kit.Sheet(x + 50, at, w - 100, 64, PageLook.Tile(Palette.SchoolColour(f.School), false), lift: 3);
             DuelLook.Medal(Kit.On, f.School, x + 88, at + 32, 22);
-            Kit.Line($"{f.Name}, level {f.Level}", x + 126, at + 41, 26, room: w / 2 - 100);
+            Kit.Line($"{f.Name}, level {f.Level}", x + 126, at + (f.Badge is null ? 41 : 31), f.Badge is null ? 26 : 24, room: w / 2 - 100);
+            if (f.Badge is { } badge) Kit.Line(badge, x + 126, at + 54, 18, Pages.PagePieces.BadgeInk, room: w / 2 - 100);
             Kit.Line(f.IsAway ? "Lost the line" : f.InFight ? "In a fight" : CareerMap.For(f.At).Name, x + w - 76, at + 41, 23, CareerKit.Quiet, 1, room: w / 2 - 80);
             at += 74;
         }
@@ -517,35 +522,38 @@ internal sealed class CareerWorld : CareerPage
     private void Board()
     {
         var world = _game.World;
-        var (x, y, w, h) = Paper(1620, 1010, "#f4e2b8");
+        var (x, y, w, h) = Paper(1880, 1040, "#f4e2b8");
         Kit.Heading(CareerWalk.Deep ? "All worlds" : "The islands", x + 46, y + 32, 38);
+        double text = x + 70 + Kit.On.Wide(CareerWalk.Deep ? "All worlds" : "The islands", 38);
+        Kit.Line("Follow the arrows. Where two meet, clear both islands first. Dashes lead to islands you may leave out.", text, y + 64, 21, CareerKit.Quiet, room: x + w - 450 - text);
         if (CareerWalk.Deep) Kit.Button("MapHere", "This place", x + w - 420, y + 26, 210, 54, () => _page = Page.Here, colour: PaperLook.Blue);
-        double side = 380, mx = x + 40, my = y + 100, mw = w - side - 90, mh = h - 140;
+        double side = 380, mx = x + 30, my = y + 96, mw = w - side - 80, mh = h - 126;
         Kit.Sheet(mx, my, mw, mh, "#bfe3ee", lift: 0);
-        (double X, double Y) At(CareerPlace p) => (mx + 70 + p.X * (mw - 140), my + 50 + p.Y * (mh - 110));
-        foreach (var p in CareerMap.All)
-            foreach (var need in p.Needs)
-            {
-                var (ax, ay) = At(CareerMap.For(need));
-                var (bx, by) = At(p);
-                bool done = world.IsCleared(need);
-                Road(ax, ay, bx, by, done ? "#d8432a" : "#7a6a80", done ? 6 : 4);
-            }
+        (double X, double Y) At(CareerPlace p) => CareerIslands.Of(p) is var at ? (mx + 70 + at.X * (mw - 140), my + 52 + at.Y * (mh - 156)) : default;
+        static double Round(CareerPlace p) => p.Kind is PlaceKind.Arc ? 42 : p.Kind is PlaceKind.Square ? 38 : p.Optional ? 27 : 32;
+        // The roads that are open last, those of the chosen place over all.
+        foreach (var (from, to) in CareerIslands.Roads.OrderBy(r => r.To.Id == _place ? 2 : world.IsCleared(r.From.Id) || r.From.Kind == PlaceKind.Square ? 1 : 0))
+        {
+            var ((ax, ay), (bx, by)) = (At(from), At(to));
+            CareerIslands.Road(Kit.On, ax, ay, Round(from), bx, by, Round(to), world.IsCleared(from.Id) || from.Kind == PlaceKind.Square ? "#ff9a2a" : "#a9a3b4", to.Optional ? 5 : 8, to.Optional, to.Id == _place);
+        }
         foreach (var p in CareerMap.All)
         {
             var (px, py) = At(p);
             bool open = CareerRules.WhyNotEnter(world, p.Id) is null, cleared = world.IsCleared(p.Id), here = p.Id == world.At, chosen = p.Id == _place;
-            double r = p.Kind == PlaceKind.Arc || p.Kind == PlaceKind.Square ? 38 : 31;
+            double r = Round(p);
             if (chosen) Kit.On.Glow(px, py, r * 2.3, r * 2.1, "#ffffff", 1);
             PaperLook.Disc(Kit.On, px + 3, py + 5, r, "#1a081c50");
-            PaperLook.Disc(Kit.On, px, py, r, open ? chosen ? "#fff6a0" : "#fffaf0" : "#b9b0b4", chosen ? "#e0452c" : ArtColours.WildInk, chosen ? 6 : 3.4);
+            PaperLook.Disc(Kit.On, px, py, r, open ? cleared ? "#d6f0b8" : "#fffaf0" : "#b9b0b4", chosen ? "#e0452c" : ArtColours.WildInk, chosen ? 6 : 3.4);
             if (p.School is { } school) Kit.On.Piece("ui/medal/" + school, Palette.SchoolColour(school), px, py, r / 24, new Placed(!open));
             else Kit.On.Piece(p.Kind == PlaceKind.Square ? "place.bell" : p.Kind == PlaceKind.Arc ? "place.crown" : "place.star", p.Kind == PlaceKind.Arc ? "#d8432a" : "#d3a013", px, py, r / 24, new Placed(!open));
-            if (cleared) Kit.On.Words("Done", px, py + r - 12, 15, Inked.Title);
-            double nw = Kit.On.TextWide(p.Name, 18) + 16;
-            PaperLook.Box(Kit.On, px - nw / 2, py + r + 5, nw, 25, 7, here ? "#ffe06a" : "#fffaf0e0", ArtColours.WildInk, 1.6);
-            Kit.Line(p.Name, px, py + r + 23, 18, open ? CareerKit.Ink : CareerKit.Quiet, .5);
-            Kit.Spot($"Place_{p.Id}", px - Math.Max(r, nw / 2), py - r, Math.Max(r * 2, nw), r * 2 + 32, () => _place = p.Id);
+            int level = world.StateOf(p.Id).Level is var known && known > 0 ? known : p.Level;
+            string note = here ? "You are here" : cleared ? "Cleared" : p.Kind == PlaceKind.Square ? "Home" : p.Kind == PlaceKind.Arc ? $"Arc {p.Stretch}, level {level}" : $"Level {level}";
+            double letters = mw < 1200 ? 15 : 19, nw = Math.Max(Kit.On.TextWide(p.Name, letters), Kit.On.TextWide(note, letters - 3)) + 20;            // a narrow window
+            PaperLook.Box(Kit.On, px - nw / 2, py + r + 4, nw, 45, 8, here ? "#ffe06a" : open ? "#fffaf0" : "#e2dcd6", ArtColours.WildInk, chosen ? 3 : 1.6);
+            Kit.Line(p.Name, px, py + r + 23, letters, open ? CareerKit.Ink : CareerKit.Quiet, .5);
+            Kit.Line(note, px, py + r + 42, letters - 3, cleared && !here ? CareerKit.Good : CareerKit.Quiet, .5);
+            Kit.Spot($"Place_{p.Id}", px - Math.Max(r, nw / 2), py - r, Math.Max(r * 2, nw), r * 2 + 50, () => _place = p.Id);
         }
         // The chosen place at the side.
         var place = CareerMap.For(_place);
@@ -569,19 +577,6 @@ internal sealed class CareerWorld : CareerPage
         // In three dimensions one goes there through a world door.
         if (CareerWalk.Deep) Kit.Words(place.Id == world.At ? "You are here." : why ?? "A world door takes you there.", sx + 24, sy + mh - 84, sw - 48, 22, CareerKit.Blue, .5);
         else Kit.Button("Go", place.Id == world.At ? "Here" : "Go there", sx + 40, sy + mh - 96, sw - 80, 70, () => Travel(place.Id), why);
-    }
-
-    private void Road(double ax, double ay, double bx, double by, string colour, double wide)
-    {
-        double length = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
-        int n = Math.Max(1, (int)((length - 90) / 26));
-        var path = new System.Text.StringBuilder();
-        for (int i = 0; i < n; i++)
-        {
-            double a = (45 + i * 26) / length, b = Math.Min(1, a + 15 / length);
-            path.Append(System.Globalization.CultureInfo.InvariantCulture, $"M{ax + (bx - ax) * a:0.0} {ay + (by - ay) * a:0.0} L{ax + (bx - ax) * b:0.0} {ay + (by - ay) * b:0.0} ");
-        }
-        Kit.On.Shape(path.ToString(), null, colour, wide);
     }
 
     private void Trainer()

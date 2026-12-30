@@ -67,7 +67,7 @@ public sealed class BazaarDeckEditTests : IDisposable
 
     private static void TapCard(DeckEditor editor, string spell, MouseButton button)
     {
-        Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = Pack.Spell(spell).Name;       // the search box: so that the card is in view
+        editor.Browser.SearchField.Text = Pack.Spell(spell).Name;       // the search box: so that the card is in view
         Sta.Layout(editor, 1280, 720);
         Tap(editor.Browser.Live.Single(l => l.Spell.Id == spell).Control, button);
     }

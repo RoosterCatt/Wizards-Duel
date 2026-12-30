@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reflection;
 using static ArcanaDuel.Play.Sound.Tape;
 
 namespace ArcanaDuel.Play.Sound;
@@ -27,13 +28,16 @@ public enum Sfx
     ChatSent,
     // career mode (0.8.5): a rest at a totem, a wisp of health is caught, a wizard runs into a duel that goes on, a wisp of mana is caught
     TotemRest, WispCaught, WizardArrived, ManaWispCaught,
+    // Monster Lanes: the time is up and it goes on until somebody wins; everybody gets tired and slowly loses health
+    Overtime, Tired,
 }
 
 /// <summary>One sound: what it is, of which school where there is one for each, and short when the duel runs fast.</summary>
 public readonly record struct SoundId(Sfx What, string? School = null, bool Short = false);
 
 /// <summary>
-/// The recipes of all sounds. They are our own and made from nothing (<see cref="Tape"/>); what Wizard101 gives is how they are built: a wizard draws the
+/// All sounds of a duel. The game plays the ones of the folder SoundsDuel (<see cref="UseRecordings"/>): these recipes, played with real recordings and
+/// recorded instruments. A sound that has no file there is made from nothing (<see cref="Tape"/>). What Wizard101 gives is how they are built: a wizard draws the
 /// sign of the spell in the air, stroke by stroke, with the sound of the school, the sign flares up, and then the spell comes. When it fizzles the sign
 /// falls apart. What players wrote about the schools (Wizard101 Central, "How you know when you will fizzle", and the official boards): fire is a blazing
 /// flame, ice goes slow and steady and breaks like a window, storm is a lightning bolt, life plays music, myth builds up with something that roars, death
@@ -45,6 +49,34 @@ public static partial class SoundBook
     public static readonly IReadOnlyList<string> Schools = new[] { "fire", "ice", "storm", "myth", "life", "death", "balance", "star", "sun", "moon", "shadow" };
 
     private static readonly ConcurrentDictionary<SoundId, Clip> Made = new();
+    private const string Prefix = "duel-sound/";
+    private static Assembly? _recordings;
+
+    /// <summary>From now on the recordings that are built into this program go before the recipes. null = only the recipes.</summary>
+    public static void UseRecordings(Assembly? program)
+    {
+        _recordings = program;
+        Made.Clear();
+    }
+
+    /// <summary>What the file of a sound is called: <c>Pip</c>, <c>Cast fire</c>, <c>Cast fire fast</c>.</summary>
+    public static string FileOf(SoundId id)
+    {
+        id = Plain(id);
+        return $"{id.What}{(id.School is null ? "" : " " + id.School)}{(id.Short ? " fast" : "")}";
+    }
+
+    /// <summary>The recording of a sound in a program, null when it has none or it can not be read.</summary>
+    public static Clip? Recorded(Assembly program, SoundId id)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        using var stream = program.GetManifestResourceStream(Prefix + FileOf(id) + ".ogg");
+        if (stream is null) return null;
+        var all = new byte[stream.Length];
+        stream.ReadExactly(all);
+        try { return WalkBook.From(Vorbis.Decode(all)); }
+        catch (InvalidDataException) { return null; }
+    }
 
     public static bool HasSchools(Sfx what) => what is Sfx.Cast or Sfx.Fizzle or Sfx.Impact;
     private static bool HasShort(Sfx what) => what is Sfx.Cast or Sfx.Fizzle;
@@ -59,7 +91,7 @@ public static partial class SoundBook
         !HasSchools(id.What) ? null : Schools.FirstOrDefault(s => string.Equals(s, id.School, StringComparison.OrdinalIgnoreCase)) ?? "balance", id.Short && HasShort(id.What));
 
     /// <summary>The finished sound. Made the first time it is asked for.</summary>
-    public static Clip Get(SoundId id) => Made.GetOrAdd(Plain(id), Make);
+    public static Clip Get(SoundId id) => Made.GetOrAdd(Plain(id), id => (_recordings is { } program ? Recorded(program, id) : null) ?? Make(id));
 
     /// <summary>The finished sound if it has been made already.</summary>
     public static Clip? Ready(SoundId id) => Made.GetValueOrDefault(Plain(id));

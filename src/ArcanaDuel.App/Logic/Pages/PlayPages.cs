@@ -35,7 +35,7 @@ internal static class PlayPages
     // ---- the title
 
     /// <param name="sign">The sign and the colour of a place in the ring: the side and the number of the place.</param>
-    public static void Title(Paper p, string version, Func<int, int, (string Name, string Colour)> sign, Action play, Action others, Action schools, Action player, Action quit)
+    public static void Title(Paper p, string version, Func<int, int, (string Name, string Colour)> sign, Action play, Action others, Action schools, Action player, Action settings, Action quit)
     {
         p.Draw(on => Ring(on, 230, 470, 1460, 600, 4, sign));
         p.Wizard("ice", 640, 560, 250, "cast");
@@ -57,9 +57,10 @@ internal static class PlayPages
         }
         p.Button("TitlePlay", "Play", 750, 500, 420, 128, play, 74);
         p.Button("PlayWithOthers", "Play with others", 720, 656, 480, 82, others, 42);
-        p.Button("TitleSchools", "Schools", 640, 772, 190, 64, schools, 28);
-        p.Button("ChangePlayer", "Change player", 850, 772, 260, 64, player, 28);
-        p.Button("TitleQuit", "Quit", 1130, 772, 150, 64, quit, 28);
+        p.Button("TitleSchools", "Schools", 592, 772, 160, 64, schools, 27);
+        p.Button("ChangePlayer", "Change player", 766, 772, 246, 64, player, 27);
+        p.Button("TitleSettings", "Settings", 1026, 772, 170, 64, settings, 27, tip: "Sound, music, speed and the Sandbox options. F1 opens them anywhere.");
+        p.Button("TitleQuit", "Quit", 1210, 772, 118, 64, quit, 27);
         p.Sheet(1684, 1022, 216, 42, line: 2.6, lift: 3);
         p.Text($"Version {version}", 1792, 1050, 21, bold: false, align: .5, room: 200, lines: 1);
     }
@@ -96,28 +97,28 @@ internal static class PlayPages
         p.Line(who, 1880, 66, 24, 900, Pale, align: 1);
         p.Spot("Player1", 1180, 34, 704, 48, null, me.Badge is { } worn ? $"{me.Name} wears the badge {worn}." : me.Name);
         p.Page(36, 120, 1848, 928);
+        double wide = Math.Min(360, 1800.0 / GameModes.All.Count) - 16;            // of a poster: a sixth mode makes them narrower
         for (int i = 0; i < GameModes.All.Count; i++)
         {
             var mode = GameModes.All[i];
             bool on = i == at, there = v.Available(mode);
-            double x = 68 + i * 360, y = on ? 158 : 188;
-            p.Sheet(x, y, 344, 620, Poster(i), tape: 1, line: on ? 7 : 3.4, edge: on ? PageLook.PosterChosen : null, lift: on ? 12 : 7, seed: i);
-            p.Art(mode.Preview, colour, x + 172, y + 306, 316, 250, dim: !there);
-            p.Title(mode.Title, x + 172, y + 336, 44, .5, 316);
-            p.Text(mode.About.Split('\n')[0], x + 28, y + 426, 25, bold: false, room: 292, lines: 5);
-            p.Spot($"Mode_{mode.Id}", x, y, 344, 620, () => select(mode.Id), mode.About.Split('\n')[0]);
+            double x = 68 + i * (wide + 16), y = on ? 158 : 188;
+            p.Sheet(x, y, wide, 620, Poster(i), tape: 1, line: on ? 7 : 3.4, edge: on ? PageLook.PosterChosen : null, lift: on ? 12 : 7, seed: i);
+            p.Art(mode.Preview, colour, x + wide / 2, y + 440, wide - 20, 380, dim: !there);
+            p.Title(mode.Title, x + wide / 2, y + 486, 49, .5, wide - 44);
+            p.Spot($"Mode_{mode.Id}", x, y, wide, 620, () => select(mode.Id), mode.About.Split('\n')[0]);
         }
-        p.Sheet(68, 832, 1180, 196, Paper.White, line: 4, seed: 9);
+        p.Sheet(68, 832, 1784, 196, Paper.White, line: 4, seed: 9);
         p.Title(chosen.Title, 98, 848, 34);
         double y0 = 922;
         foreach (string line in about) { p.Line(line, 98, y0, 25, 1120, bold: false); y0 += 38; }
-        if (v.Note.Length > 0) p.Line(v.Note, 1220, 880, 24, 760, Paper.Bad, align: 1);
+        if (v.Note.Length > 0) p.Line(v.Note, 1240, 880, 24, 760, Paper.Bad, align: 1);
         if (v.Waiting)
         {
-            p.Button("ModesGo", "Continue run", 1280, 866, 282, 116, go, 40, whyNot: v.GoWhyNot);
-            p.Button("ModesRestartRun", ArcanaDuel.Play.Roguelike.RunBankText.Restart, 1578, 866, 270, 116, restart, 36, Paper.Blue);
+            p.Button("ModesGo", "Continue run", 1264, 872, 282, 116, go, 40, whyNot: v.GoWhyNot);
+            p.Button("ModesRestartRun", ArcanaDuel.Play.Roguelike.RunBankText.Restart, 1562, 872, 262, 116, restart, 36, Paper.Blue);
         }
-        else p.Button("ModesGo", "Go", 1400, 860, 330, 128, go, 66, whyNot: v.GoWhyNot);
+        else p.Button("ModesGo", "Go", 1490, 866, 330, 128, go, 66, whyNot: v.GoWhyNot);
 
         void Lobby()
         {
@@ -127,15 +128,16 @@ internal static class PlayPages
             else p.Title("News", 790, 40, 44);
             double from = addresses is null ? 960 : 1396;
             if (news is not null) p.Put(news, from, 14, (1870 - from) / 1.2, 120 / 1.2, 1.2);
+            double row = Math.Min(108, 546.0 / GameModes.All.Count), tall = row - 10;
             for (int i = 0; i < GameModes.All.Count; i++)
             {
                 var mode = GameModes.All[i];
                 bool on = i == at, there = v.Available(mode);
-                double x = on ? 48 : 30, y = 154 + i * 108;
-                p.Sheet(x, y, 520, 98, Poster(i), line: on ? 7 : 3.4, edge: on ? PageLook.PosterChosen : null, lift: on ? 10 : 6, seed: i);
-                p.Art(mode.Preview, colour, x + 82, y + 90, 130, 82, dim: !there);
-                p.Title(mode.TitleIn(true), x + 160, y + 20, 48, room: 340);
-                p.Spot($"Mode_{mode.Id}", x, y, 520, 98, () => select(mode.Id), there ? mode.About.Split('\n')[0] : mode.WhyNotInLobby);
+                double x = on ? 48 : 30, y = 154 + i * row;
+                p.Sheet(x, y, 520, tall, Poster(i), line: on ? 7 : 3.4, edge: on ? PageLook.PosterChosen : null, lift: on ? 10 : 6, seed: i);
+                p.Art(mode.Preview, colour, x + 82, y + tall - 8, 130, tall - 16, dim: !there);
+                p.Title(mode.TitleIn(true), x + 160, y + tall / 2 - 29, 48, room: 340);
+                p.Spot($"Mode_{mode.Id}", x, y, 520, tall, () => select(mode.Id), there ? mode.About.Split('\n')[0] : mode.WhyNotInLobby);
             }
             p.Page(596, 154, 1294, 530, ruled: 0);
             p.Title("Players", 634, 168, 44);
@@ -176,13 +178,11 @@ internal static class PlayPages
 
     /// <param name="sound">The button for how loud the sounds are.</param>
     /// <param name="music">The same for the music.</param>
-    public static void Setup(Paper p, DuelSetup v, DuelSetupActs a, object sound, object music, Func<int, int, (string Name, string Colour)> sign)
+    public static void Setup(Paper p, DuelSetup v, DuelSetupActs a, Func<int, int, (string Name, string Colour)> sign)
     {
         Scene(p, v, a, sign);
         p.Head("Duel", a.Back, room: 200);
         double x = 1884;
-        p.Put(music, x -= 196, 24, 196 / 1.5, 60 / 1.5, 1.5);
-        p.Put(sound, x -= 204, 24, 196 / 1.5, 60 / 1.5, 1.5);
         if (v.Name is not null)
         {
             Top("Replays", "Replays", 124, a.Replays);
@@ -202,6 +202,8 @@ internal static class PlayPages
         double y = 650;
         if (v.Deck is not null)
         {
+            p.Line("Your deck", 195, y + 18, 24, 296, align: .5);
+            y += 30;
             p.Button("Decks", v.Deck, 48, y, 294, 88, a.Decks, Letters(v.Deck), tip: v.DeckTip);
             y += 116;
             if (v.DeckProblem is not null) { p.Line("Your deck has too few cards.", 195, y, 21, 296, Paper.Bad, align: .5); y += 8; }
@@ -221,7 +223,7 @@ internal static class PlayPages
         if (v.TheirDeck is not null) p.Button("ComputerDeck", v.TheirDeck, 1578, 650, 294, 88, a.TheirDecks, Letters(v.TheirDeck), tip: v.TheirDeckTip);
         if (v.HasOwnPlay)
         {
-            p.Line(v.Own is null ? "Plays as the bar says" : "Plays, this one only", 1725, 768, 21, 296, bold: false, align: .5);
+            p.Line(v.Own is null ? "Same as all others" : "Only this one plays", 1725, 768, 21, 296, bold: false, align: .5);
             const string again = " Click again to leave it to the Opponent switch below.";
             Play(1578, Difficulty.Easy, "This wizard plays simply." + again);
             Play(1678, Difficulty.Medium, "This wizard thinks ahead." + again);

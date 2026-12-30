@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ArcanaDuel.Play.Tests" />
+    <InternalsVisibleTo Include="ArcanaDuel.Gl2D.Tests" />
     <InternalsVisibleTo Include="ArcanaDuel.App.Tests" />   <!-- item 12: App.Tests stages a live host-judge multiplayer PvE session (internal IDuelLink/Start) -->
 
   </ItemGroup>
@@ -16,6 +17,8 @@
   <!-- The drawn places of the 3D test (docs/career-3d.md). -->
   <ItemGroup>
     <EmbeddedResource Include="Careers\Layouts\*.json" LogicalName="layout.%(Filename).json" />
+    <!-- The cards of Monster Lanes, made by tools/lane-measure. -->
+    <EmbeddedResource Include="Lanes\lane-cards.json" LogicalName="lane-cards.json" />
   </ItemGroup>
 
   <ItemGroup>

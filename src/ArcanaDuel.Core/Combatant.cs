@@ -228,6 +228,10 @@ public sealed class Combatant
     public IReadOnlyDictionary<string, double> BlockBySchool { get; init; } = NoSchools;
     public IReadOnlyDictionary<string, double> PierceBySchool { get; init; } = NoSchools;
 
+    /// <summary>It stands behind its guards (Monster Lanes, user 2026-12-29): the other side can not reach it while somebody of its own side who does not stand there is up
+    /// (<see cref="DuelState.EnemiesOf"/>). It fights all the same. false = as everybody.</summary>
+    public bool BehindGuards { get; set; }
+
     /// <summary>Its critical and block rating: numbers from 0 up, worth what <see cref="CriticalCurve"/> says against the rating of the other one.
     /// They stand beside <see cref="CritChance"/> and <see cref="BlockChance"/>, which are added as plain chances.</summary>
     public double CritRating { get; init; }

@@ -153,12 +153,20 @@ internal sealed class BackpackPopup : Grid
             AddWon = _addWon, ChooseAddWon = on => { _addWon = on; AddWonChosen?.Invoke(on); Show(Tab.Settings); },
             Equip = _equipGear, ChooseEquip = on => { _equipGear = on; EquipGearChosen?.Invoke(on); Show(Tab.Settings); },
             KeepCopy = _keepCopy, ChooseKeepCopy = _party is not null ? null : on => { _keepCopy = on; KeepCopyChosen?.Invoke(on); Show(Tab.Settings); },
+            Sandbox = () => PageParts.OpenSettings(this, OptionPages.RulesTab),
             Online = Online, LeaveWords = LeaveWords, WaysOut = WaysOut, Leave = () => QuitWanted?.Invoke(), SaveNote = _saveNote.Text,
             Save = () => { _saveNote.Text = (Save?.Invoke() == true ? "Saved." : "The run could not be saved."); Show(Tab.Save); }, SaveQuit = () => { SaveAndQuit(); if (_saveNote.Text.Length > 0) Show(Tab.Save); }, EndRun = EndRun,
         };
         Children.Clear();
         Children.Add(PaperView.Of(p => RunBackpack.Page(p, bag), _lists));
         if (IsLoaded) Focus();          // the button that had the keys is gone
+    }
+
+    /// <summary>Something was chosen in the settings over the backpack.</summary>
+    internal void Heard(Settings now)
+    {
+        (_speed, _addWon, _keepCopy, _equipGear) = (now.Speed, now.AddWonCardsToDeck, now.KeepRunSaveCopyAtEveryRewardPick, now.EquipNewGear);
+        if (_tab == Tab.Settings) Show(_tab);
     }
 
     internal void Show(Tab tab)
@@ -527,6 +535,7 @@ internal sealed class BackpackPopup : Grid
         var sounds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         sounds.Children.Add(new SoundButton { FontSize = 26 }.With(b => AutomationProperties.SetAutomationId(b, "BackpackSound")));
         sounds.Children.Add(new SoundButton(music: true) { FontSize = 26 }.With(b => AutomationProperties.SetAutomationId(b, "BackpackMusic")));
+        sounds.Children.Add(PageParts.Button("Sandbox options", "BackpackSandbox", () => PageParts.OpenSettings(this, OptionPages.RulesTab)));
         stack.Children.Add(sounds);
         stack.Children.Add(PageParts.Text("Speed of a fight", 17, Sketch.Letters, bottom: 4, bold: true));
         var speeds = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };

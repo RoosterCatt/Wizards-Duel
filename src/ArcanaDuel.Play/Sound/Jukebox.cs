@@ -4,7 +4,7 @@ using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.Play.Sound;
 
-public enum SongPlace { Menu, Lobby, Explore, Fight }
+public enum SongPlace { Menu, Lobby, Explore, Fight, Lanes }
 
 /// <summary>Where the player is, as far as the music cares. <see cref="Arc"/> is 0 outside a run; <see cref="Room"/> is the room of a run, if it is one with something to it.
 /// <see cref="At"/> is the place of the career map, null outside career mode.</summary>
@@ -18,6 +18,7 @@ public sealed record SongScene(SongPlace Place, int Arc = 0, EventKind? Room = n
         "DuelScreen" => new(SongPlace.Fight, runFight ? arc : 0, runFight && room == EventKind.Boss ? room : null),
         "RunMapPage" or "RewardPickPage" or "StartGearPage" => new(SongPlace.Explore, Math.Max(1, arc)),
         "RunEventPage" or "RogueBoardPage" => new(SongPlace.Explore, Math.Max(1, arc), room is EventKind.Bazaar or EventKind.Campfire ? room : null),
+        "LaneMatchPage" => new(SongPlace.Lanes),
         "LobbyScreen" or "RogueLobbyScreen" or "TournamentScreen" or "OthersPage" or "DraftPage" => new(SongPlace.Lobby),
         "DeckEditor" or "CareerDeckPage" or "DeckPage" or "CardPage" or "GearSetPage" or "LineLostPage" => null,       // opened from everywhere: whatever plays there goes on
         _ => new(SongPlace.Menu),
@@ -40,8 +41,8 @@ public sealed record SongScene(SongPlace Place, int Arc = 0, EventKind? Room = n
 }
 
 /// <summary>
-/// Plays the songs that are built into the game: the menu's, each arc's own while its floor is explored, and its fight songs in a fight.
-/// In a fight chance picks the first song, and at the end of each the next one of that arc follows without a gap (they are written for that: one speed, one key).
+/// Plays the songs that are built into the game: the menu's, that of Monster Duels, each arc's own while its floor is explored, and its fight songs in a fight (some islands have fight songs of their own).
+/// In a fight chance picks the first song, and at the end of each the next one of that arc or island follows without a gap (they are written for that: one speed, one key).
 /// Elsewhere a song goes round twice, then another one of the same place comes. A <see cref="SongChoice"/> of the player goes before the usual songs. Without songs (a build without the Sounds folder) it plays <see cref="Music"/>.
 /// </summary>
 public sealed class Jukebox
@@ -97,13 +98,23 @@ public sealed class Jukebox
         {
             SongPlace.Explore => Walk(null, "Island").Concat(Of(arc, "Explore")),
             SongPlace.Lobby when Walk(PlaceKind.Square, "Square").Any() => Walk(PlaceKind.Square, "Square").Concat(songs.Where(s => s.StartsWith("Menu/", StringComparison.Ordinal))),
+            SongPlace.Fight when IslandFights(songs, scene) is { Count: > 0 } own => own,
             SongPlace.Fight => scene.Arc > 0 ? Of(arc, "Combat") : Enumerable.Range(1, most).SelectMany(a => Of(a, "Combat")),       // a duel outside a run: any arc's
             SongPlace.Lobby => songs.Where(s => s.StartsWith("Menu/", StringComparison.Ordinal)).OrderBy(s => !s.Contains("Friends", StringComparison.Ordinal)),
+            SongPlace.Lanes => songs.Where(s => s.StartsWith("Monster Lanes/", StringComparison.Ordinal)),
             _ => songs.Where(s => s.StartsWith("Menu/", StringComparison.Ordinal)),
         }).ToArray();
     }
 
-    /// <summary>The songs that may follow one in a fight: the others of its arc.</summary>
+    /// <summary>The fight songs an island has for itself (the folder <c>Island - name</c>), none for a place that fights to those of its arc.</summary>
+    public static IReadOnlyList<string> IslandFights(IReadOnlyList<string> songs, SongScene scene)
+    {
+        ArgumentNullException.ThrowIfNull(songs);
+        ArgumentNullException.ThrowIfNull(scene);
+        return scene is { Place: SongPlace.Fight, At: { } at } ? songs.Where(s => s.StartsWith($"Island - {CareerMap.For(at).Name}/Combat ", StringComparison.Ordinal)).ToArray() : Array.Empty<string>();
+    }
+
+    /// <summary>The songs that may follow one in a fight: the others of its arc or island.</summary>
     public static IReadOnlyList<string> Following(IReadOnlyList<string> songs, string song)
     {
         ArgumentNullException.ThrowIfNull(songs);

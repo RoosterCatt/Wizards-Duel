@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace ArcanaDuel.Gl2D.Ui;
 
@@ -15,14 +16,18 @@ public static class GlAppPaths
     private static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     /// <summary>The test program is known by its name; the released game uses the player's real saves.</summary>
-    internal static bool IsTest(string? program) => Path.GetFileName(program)?.Contains("3D test", StringComparison.OrdinalIgnoreCase) == true;
+    internal static bool IsTest(string? program) => TestFolderOf(program) is not null;
 
-    /// <summary>The test program of the 3D career mode writes into a folder of its own, so the player's real saves stay as they are. The first time it takes a copy of them along.</summary>
-    public static void UseTestFolder()
+    /// <summary>The folder a test program writes into, null for the released game.</summary>
+    internal static string? TestFolderOf(string? program) =>
+        new[] { "3D test", "tower test", "lanes test" }.FirstOrDefault(name => Path.GetFileName(program)?.Contains(name, StringComparison.OrdinalIgnoreCase) == true) is { } test ? $"WizardsDuel {test}" : null;
+
+    /// <summary>A test program (of the 3D career mode, of the tower, of Monster Lanes) writes into a folder of its own, so the player's real saves stay as they are. The first time it takes a copy of them along.</summary>
+    public static void UseTestFolder(string name)
     {
-        string own = Path.Combine(Local, "WizardsDuel 3D test");
+        string own = Path.Combine(Local, name);
         if (!Directory.Exists(own)) CopyFirst(Path.Combine(Local, "WizardsDuel"), own);
-        s_name = "WizardsDuel 3D test";
+        s_name = name;
     }
 
     /// <summary>Copies the settings and the players. All of it or nothing: it is put in its place when it is complete.</summary>

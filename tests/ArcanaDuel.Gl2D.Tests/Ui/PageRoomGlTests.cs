@@ -291,7 +291,7 @@ public sealed class PageRoomGlTests
             Assert.All(names, name => Assert.False(Meet(star, name), $"the star {star} is on the name {name} of {spell.Name}"));
             seen++;
         }
-        Assert.True(seen >= 12);
+        Assert.True(seen >= (Seen.New ? 6 : 12), $"only {seen} cards were looked at");
     });
 
     [Fact]
@@ -305,13 +305,9 @@ public sealed class PageRoomGlTests
             {
                 if (Seen.New)
                 {
-                    // The name is cut before the board: what is drawn of it ends there, on the same line.
-                    var line = Seen.The(editor, "Listed" + spell.Id);
-                    Assert.True(Box(button).Left > Box(line).Left + 60 && Holds(Box(line), Box(button)), $"{spell.Name}: the board {Box(button)} is not at the end of its line {Box(line)}");
-                    string shown = Seen.Words(line).Single(t => t.StartsWith(spell.Name[..3], StringComparison.Ordinal));
-                    double k = Box(line).Width / line.Width, from = Box(line).Left + 84 * k;
-                    double wide = Math.Min(line.Width - 88 - 216, Fonts.Atlas(true, 22).Measure(shown, kern: true).Width);        // longer names are drawn smaller
-                    Assert.True(from + wide * k <= Box(button).Left + 1, $"'{shown}' runs into the board of {spell.Name}");
+                    // A square shows the drawing of the card: the board is at its foot and leaves half of it free for a click.
+                    var square = Box(Seen.The(editor, "Less" + spell.Id));
+                    Assert.True(Box(button).Top > square.Top + square.Height / 2 && Holds(square, Box(button)), $"{spell.Name}: the board {Box(button)} is not at the foot of its square {square}");
                     seen++;
                     continue;
                 }

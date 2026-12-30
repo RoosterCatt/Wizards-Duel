@@ -10,6 +10,7 @@ internal sealed partial class MainWindow
     protected override void OnContentChanged(object oldContent, object newContent)
     {
         base.OnContentChanged(oldContent, newContent);
+        KeepSettingsOver(newContent);
         if (newContent is null || Sounds.Jukebox is not { } jukebox) return;
         if (SceneOf(newContent, oldContent) is { } scene) jukebox.Go(scene);
         if (newContent is CareerScreen career) career.World.Moved += () => { if (ReferenceEquals(Content, career) && SceneOf(career) is { } there) jukebox.Go(there); };

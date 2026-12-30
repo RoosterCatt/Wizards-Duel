@@ -26,6 +26,7 @@ internal sealed class Peer : IDisposable
     private readonly NetLog.Line _line = new();
     private string? _why;                           // how it ended, for the log: the first reason is the reason
     private bool _wasLost;
+    private long _heard = Stopwatch.GetTimestamp();
 
     /// <param name="client">A connected one. The line owns it from now on.</param>
     /// <param name="onMessage">On the reader thread, one at a time, in order. Never called for a ping.</param>
@@ -47,6 +48,9 @@ internal sealed class Peer : IDisposable
 
     /// <summary>Who is at the other end, for the log.</summary>
     public string Name { set => _line.Name = value; }
+
+    /// <summary>How long nothing came.</summary>
+    public TimeSpan Quiet => Stopwatch.GetElapsedTime(Volatile.Read(ref _heard));
 
     public void Open()
     {
@@ -73,6 +77,8 @@ internal sealed class Peer : IDisposable
         }
         catch (InvalidOperationException) { /* closed */ }
     }
+
+    internal void CutForTest() => Cut();
 
     /// <summary>Sends what is queued, then closes the line.</summary>
     public void Dispose()
@@ -136,6 +142,7 @@ internal sealed class Peer : IDisposable
                     break;
                 }
                 _log.Heard(_line);
+                Volatile.Write(ref _heard, Stopwatch.GetTimestamp());
                 int scan = filled, start = 0;
                 filled += got;
                 for (int i = scan; i < filled; i++)

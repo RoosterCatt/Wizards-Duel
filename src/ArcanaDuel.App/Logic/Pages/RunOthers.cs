@@ -184,7 +184,8 @@ internal static class RunOthers
             var who = view.Party.FirstOrDefault(m => m.Id == ordered[place].Id);
             p.Sheet(x - 122, 1010 - high, 244, high, new[] { "#ffcf3f", "#d8dce8", "#e0a060" }[place], line: 4);
             p.Title((place + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), x, 1034 - high, 90, .5);
-            p.Line(who?.Name ?? "Somebody", x, 984, 26, 220, align: .5);
+            p.Line(who?.Name ?? "Somebody", x, who?.Badge is null ? 984 : 972, 26, 220, align: .5);
+            if (who?.Badge is { } badge) p.Line(badge, x, 997, 18, 220, PagePieces.BadgeInk, align: .5);
             p.Wizard(who?.School ?? "fire", x, 1018 - high, place == 0 ? 300 : 240, place == 0 ? "cast" : "stand");
         }
         p.Confetti(446, 270, 760, 280, 60);
@@ -211,7 +212,7 @@ internal static class RunOthers
             p.Row(x, y, w, high, m.Id == me, m.Down || m.Left ? "#e0d8ea" : Paper.White);
             p.Wizard(m.School, x + 82, y + high - 8, high * (lies ? 1.15 : .86), lies ? "down" : "stand");
             string? word = says?.Invoke(m);
-            p.Line($"{m.Name}, level {m.Level}", x + 172, y + 44, 28, w - (word is null ? 200 : 390));
+            PagePieces.Named(p, $"{m.Name}, level {m.Level}", m.Badge, x + 172, y + 44, 28, w - (word is null ? 200 : 390));
             if (word is not null) p.Text(word, x + w - 24, y + 44, 23, Paper.Good, align: 1);
             if (m.Down || m.Left) { p.Text(m.Left ? "Left: the computer plays" : "Knocked out: back after the next win", x + 172, y + 88, 23, m.Down ? Paper.Bad : Paper.Quiet, false, room: w - 200, lines: 1); }
             else

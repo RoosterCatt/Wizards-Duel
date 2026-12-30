@@ -66,6 +66,8 @@ public sealed class SongChoice
     public IReadOnlyList<string>? Fitting(IReadOnlyList<string> songs, SongScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
+        if (Jukebox.IslandFights(songs, scene).Count > 0)       // the page knows only the fights of arcs: an island keeps its own songs, unless the player wants silence there
+            return _places.TryGetValue(Name(scene), out var said) && said.Count == 0 ? said : null;
         if (scene.Place != SongPlace.Fight || scene.Arc > 0) return _places.GetValueOrDefault(Name(scene));
         var all = Enumerable.Range(1, Arcs).Select(a => new SongScene(SongPlace.Fight, a)).ToArray();      // a duel outside a run: any arc's
         return all.Any(s => _places.ContainsKey(Name(s))) ? all.SelectMany(s => Fitting(songs, s) ?? Jukebox.Fitting(songs, s)).Distinct(StringComparer.Ordinal).ToArray() : null;
@@ -100,6 +102,7 @@ public sealed class SongChoice
         SongPlace.Explore => $"explore{(scene.Arc <= 0 ? Arcs : Arc(scene))}",
         SongPlace.Fight => $"fight{Arc(scene)}",
         SongPlace.Lobby => "lobby",
+        SongPlace.Lanes => "lanes",
         _ => "menu",
     };
 

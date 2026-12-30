@@ -65,8 +65,9 @@ internal static class EndPages
             double top = y + 80 + i * step, h = step - 8, k = Math.Min(1, h / 80);
             p.Row(x + 16, top, 318, h);
             p.Medal(w.OwnSchoolId, x + 50, top + h / 2, 24 * k);
-            p.Line(w.Name, x + 84, top + h * .45, 23 * Math.Sqrt(k), 236);
-            p.Line(w.IsDefeated ? "Down" : "Still standing", x + 84, top + h * .82, 18 * Math.Sqrt(k), 236, w.IsDefeated ? Paper.Bad : Paper.Quiet, bold: false);
+            p.Line(w.Name, x + 84, top + h * (w.Badge is null ? .45 : .35), (w.Badge is null ? 23 : 21) * Math.Sqrt(k), 236);
+            if (w.Badge is { } badge) p.Line(badge, x + 84, top + h * .6, 17 * Math.Sqrt(k), 236, PagePieces.BadgeInk);
+            p.Line(w.IsDefeated ? "Down" : "Still standing", x + 84, top + h * (w.Badge is null ? .82 : .86), (w.Badge is null ? 18 : 17) * Math.Sqrt(k), 236, w.IsDefeated ? Paper.Bad : Paper.Quiet, bold: false);
         }
     }
 
@@ -90,9 +91,11 @@ internal static class EndPages
                 bool first = r == best;
                 on.Row(left, from, wide, 74, first);
                 on.Medal(r.SchoolId, left + 28, from + 28, 19);
-                on.Line(r.Name, left + 54, from + 34, 21, 166, r.IsPlayer ? "#1d5f8f" : Paper.Ink);
+                string? badge = e.Wizards.FirstOrDefault(q => q.Seat == r.Seat)?.Badge;
+                on.Line(r.Name, left + 54, from + (badge is null ? 34 : 27), 21, 166, r.IsPlayer ? "#1d5f8f" : Paper.Ink);
+                if (badge is not null) on.Line(badge, left + 54, from + 46, 15, 166, PagePieces.BadgeInk);
                 string hit = r.BiggestHit > 0 ? $"Biggest hit {N(r.BiggestHit)}, {r.BiggestHitSpellName ?? r.BiggestHitSpell}" : "No hit";
-                on.Line((r.Down ? "Down. " : "") + hit, left + 54, from + 61, 17, wide - 74, r.Down ? Paper.Bad : Paper.Quiet, bold: false);
+                on.Line((r.Down ? "Down. " : "") + hit, left + 54, from + (badge is null ? 61 : 65), badge is null ? 17 : 16, wide - 74, r.Down ? Paper.Bad : Paper.Quiet, bold: false);
                 int[] numbers = [r.DamageDealt, r.DamageTaken, r.Healing, r.Casts, r.Knockouts];
                 for (int c = 0; c < numbers.Length; c++) on.Line(N(numbers[c]), at[c] - x - 18 + left, from + 34, 21, 74, bold: c == 0, align: .5);
                 from += 80;

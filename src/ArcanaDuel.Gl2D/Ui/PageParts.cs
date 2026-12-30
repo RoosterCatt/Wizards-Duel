@@ -86,6 +86,9 @@ public static class PageParts
         return b;
     }
 
+    /// <summary>Opens the settings over the page <paramref name="from"/> is on.</summary>
+    public static void OpenSettings(Element from, int tab = ArcanaDuel.App.Logic.Pages.OptionPages.GameTab) => ScreenPage.Of(from)?.OpenSettings(tab);
+
     /// <summary>Goes to the main screen from the page <paramref name="from"/> is on; false when nothing there takes it (a page shown alone).</summary>
     public static bool GoToMenu(Element from) => ScreenPage.Of(from)?.GoToMenu() ?? false;
 

@@ -25,6 +25,19 @@ public class SongChoiceTests
     }
 
     [Fact]
+    public void A_choice_for_an_arc_leaves_an_island_its_own_fight_songs_but_silence_is_silence()
+    {
+        string own = "Island - Sandbox Desert/Combat 1 - S.ogg";
+        var songs = Songs.Append(own).ToArray();
+        SongScene desert = new(SongPlace.Fight, 4, null, "sandbox-desert"), moon = new(SongPlace.Fight, 4, null, "arc-4");
+        var choice = Read($$"""{"fight4":["{{Two}}"]}""");
+        Assert.Null(choice.Fitting(songs, desert));                                    // the game's songs, and those are the island's
+        Assert.Equal(new[] { Two }, choice.Fitting(songs, moon));
+        Assert.Equal(new[] { Two }, choice.Fitting(Songs, desert));                    // an island without songs of its own: as before
+        Assert.Empty(Read("""{"fight4":[]}""").Fitting(songs, desert)!);
+    }
+
+    [Fact]
     public void Songs_that_are_gone_are_left_out_and_a_place_without_any_left_keeps_the_games()
     {
         var choice = Read($$"""{"explore1":["own/Gone.wav"],"menu":["own/Gone.wav","{{Main}}","Menu/9 - Never.ogg"],"lobby":"x","fight1":[7]}""");

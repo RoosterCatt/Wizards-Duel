@@ -373,7 +373,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         var story = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Mystery, Story = Stories.All[0] }, 0, lobby, Pack);
         Assert.Contains("Story_0", Seen.New ? Seen.Ids(story) : story.Buttons.Keys);
         var fire = RogueScreens.CoopNode(coop with { Phase = RoguePhase.AtNode, NodeKind = EventKind.Campfire, Node = node }, 0, lobby, Pack);
-        Assert.Equal(new[] { "CampFill", "CampRest", "CampStrengthen", "NodeLeave", "Potion" }, fire.Buttons.Keys.Concat(Seen.Ids(fire, "Potion")).Where(k => k != "Menu").Order(StringComparer.Ordinal));          // [F3/G9] a campfire has its three choices, then the bottles and Move on
+        Assert.Equal(new[] { "CampFill", "CampRest", "CampStrengthen", "NodeLeave", "Potion" }, fire.Buttons.Keys.Concat(Seen.Ids(fire, "Potion")).Where(k => k is not ("Menu" or "Cog")).Order(StringComparer.Ordinal));          // [F3/G9] a campfire has its three choices, then the bottles and Move on
     }
 
     // ---------------------------------------------------------------- the boon in the solo pages
@@ -694,14 +694,14 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Assert.True(Pump(() => host.Current is RogueBoardPage { Title: "Boons for the round" } && guest.Current is RogueBoardPage { Title: "Boons for the round" }, host, guest), "both wizards get the boon page");
         // Each owes one pick for the other: the winner picks the loser's BAD boon, the loser picks the winner's GOOD one (Play's rule); each page offers three, for the other wizard.
         var (winnerBoons, loserBoons) = ((RogueBoardPage)winner.Current, (RogueBoardPage)loser.Current);
-        Assert.Equal(3, winnerBoons.Buttons.Keys.Count(k => k != "Menu"));
-        Assert.Equal(3, loserBoons.Buttons.Keys.Count(k => k != "Menu"));
-        Assert.All(winnerBoons.Buttons.Keys.Where(k => k != "Menu"), k => Assert.StartsWith($"Boon_{loser.Lobby!.Me.Id}_", k));
-        Assert.All(loserBoons.Buttons.Keys.Where(k => k != "Menu"), k => Assert.StartsWith($"Boon_{winner.Lobby!.Me.Id}_", k));
+        Assert.Equal(3, winnerBoons.Buttons.Keys.Count(k => k is not ("Menu" or "Cog")));
+        Assert.Equal(3, loserBoons.Buttons.Keys.Count(k => k is not ("Menu" or "Cog")));
+        Assert.All(winnerBoons.Buttons.Keys.Where(k => k is not ("Menu" or "Cog")), k => Assert.StartsWith($"Boon_{loser.Lobby!.Me.Id}_", k));
+        Assert.All(loserBoons.Buttons.Keys.Where(k => k is not ("Menu" or "Cog")), k => Assert.StartsWith($"Boon_{winner.Lobby!.Me.Id}_", k));
         Assert.Contains(Words(winnerBoons), w => Seen.New ? w.StartsWith("Choose for ", StringComparison.Ordinal) : w.StartsWith("Choose ", StringComparison.Ordinal) && w.EndsWith("boon", StringComparison.Ordinal));
-        ClickElement(winner, winnerBoons.Buttons.First(b => b.Key != "Menu").Value);
+        ClickElement(winner, winnerBoons.Buttons.First(b => b.Key is not ("Menu" or "Cog")).Value);
         Assert.True(Pump(() => winner.Current is RogueBoardPage { Title: "Boons for the round" }, host, guest));
-        ClickElement(loser, loserBoons.Buttons.First(b => b.Key != "Menu").Value);
+        ClickElement(loser, loserBoons.Buttons.First(b => b.Key is not ("Menu" or "Cog")).Value);
         // The round is over: both are back on their maps, the loser wears a BAD boon (on the map side) and the winner a GOOD one.
         Assert.True(Pump(() => host.CurrentRoute == AppRouter.Route.RunMap && guest.CurrentRoute == AppRouter.Route.RunMap, host, guest), $"back to the run: {host.CurrentRoute} / {guest.CurrentRoute}");
         Assert.Equal(BoonKind.Bad, loser.MultiView!.MyBoon!.Kind);
@@ -909,7 +909,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
         Click(ui, page.Buttons[Key("VoteBack")]);
         Assert.True(back);
         // CONTROL: the wait pages that are no vote (the run begins, the fight is over) have no Back.
-        Assert.DoesNotContain(RogueScreens.CoopWait(coop, 0, "The fight is over", "Waiting.").Buttons.Keys, k => k != "Menu");
+        Assert.DoesNotContain(RogueScreens.CoopWait(coop, 0, "The fight is over", "Waiting.").Buttons.Keys, k => k is not ("Menu" or "Cog"));
     }
 
     [Fact]
@@ -1437,7 +1437,7 @@ public sealed partial class RogueMultiplayerGlTests : IDisposable
     {
         var made = Runs.New(run.Seed, run.School, floor);
         var boss = made.Map.Nodes.Single(n => n.Kind == EventKind.Boss);
-        return made with { Health = 7, Gold = 90, At = made.Map.Nodes.First(n => n.Next.Contains(boss.Id)).Id };
+        return made with { FloorsBefore = run.FloorsBefore, Health = 7, Gold = 90, At = made.Map.Nodes.First(n => n.Next.Contains(boss.Id)).Id };
     }
 
     /// <summary>[task 7.2] The party of this computer beats the boss of a floor (the same calls on every computer, as after a fight they all played), with no card picks waiting.</summary>

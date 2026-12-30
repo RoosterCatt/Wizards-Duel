@@ -18,7 +18,7 @@ public sealed record GameMode(string Id, string Title, string About, string Prev
     public string? WhyNotInLobby => InLobby ? null : Id == GameModes.Career ? "Career has worlds of its own: leave the lobby, open Career and choose \"Friends\" on a wizard." : $"{Title} is not ready for lobbies yet.";
 }
 
-/// <summary>The five ways to play, in the order the mode selection screen shows them.</summary>
+/// <summary>The ways to play, in the order the mode selection screen shows them.</summary>
 public static class GameModes
 {
     public const string Duel = "duel";
@@ -26,9 +26,15 @@ public static class GameModes
     public const string Bosses = "bosses";
     public const string Roguelike = "roguelike";
     public const string Career = "career";
+    public const string Lanes = "lanes";
 
-    /// <summary>Duel, Tournament, Boss fights, Roguelike, Career, in that order.</summary>
-    public static IReadOnlyList<GameMode> All { get; } = new GameMode[]
+    /// <summary>Monster Duels (user, 2026-12-29) has pages only in the OpenGL version, which turns it on when it starts.</summary>
+    public static bool WithLanes { get; set; }
+
+    /// <summary>Duel, Tournament, Boss fights, Roguelike, Career, in that order, and Monster Duels where it has pages.</summary>
+    public static IReadOnlyList<GameMode> All => WithLanes ? s_withLanes : s_all;
+
+    private static readonly GameMode[] s_all =
     {
         new(Duel, "Duel",
             "One duel, one against one or team against team.\nPick your school, your deck and the rules.\nAlone, against the computer, or with others.",
@@ -48,6 +54,10 @@ public static class GameModes
             "mode.career", Solo: true, InLobby: false, ComingSoonInLobby: false),
     };
 
+    private static readonly GameMode[] s_withLanes = [.. s_all, new(Lanes, "Monster Duels",
+        "Send your monsters down three lanes.\nThey duel whoever they meet.\nKnock out the other wizard, 1 v 1 or 2 v 2.",
+        "mode.lanes", Solo: true, InLobby: true, ComingSoonInLobby: false)];
+
     /// <summary>The mode with this id, or null.</summary>
     public static GameMode? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
 
@@ -58,6 +68,7 @@ public static class GameModes
         Net.LobbyStep.Tournament => Tournament,
         Net.LobbyStep.Bosses => Bosses,
         Net.LobbyStep.Roguelike => Roguelike,
+        Net.LobbyStep.Lanes => Lanes,
         _ => null,
     };
 }

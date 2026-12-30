@@ -282,70 +282,198 @@ internal static class BookPages
     /// <param name="Trim">A school and the id of its edge, or null for none.</param>
     public sealed record BadgeClicks(Action<int> Open, Action Back, Action<string?> Wear, Action<string, string?> Trim, Action<double> Moved, string Rules, Func<PlateLook, string> Unlocks);
 
+    /// <summary>The tabs of the page: one for each game mode in the order of the modes page, and the edges.</summary>
+    public static readonly IReadOnlyList<(string Id, string Text, string Colour)> BadgeTabs =
+        [("BadgesDuels", "Duels", "#c8553d"), ("BadgesTournaments", "Tournaments", Brown), ("BadgesBosses", "Boss fights", "#7348c4"), ("BadgesRoguelike", "Roguelike", "#3f8f5a"), ("BadgesCareer", "Career", "#c07a3a"), ("BadgesEdges", "Edges", Blue)];
+
+    /// <summary>The badges of one game mode. Those for duels count the duels of the other modes too, so they stand under Duels.</summary>
+    public static IReadOnlyList<Badge> BadgesIn(int tab) => Badges.All.Where(b => tab == b.Id.Split('.')[0] switch { "tournament" => 1, "boss" => 2, "rogue" or "gear" => 3, "career" => 4, _ => 0 }).ToArray();
+
     public static void BadgesOf(Paper p, Player player, int tab, double at, BadgeClicks go)
     {
         var earned = Badges.EarnedBy(player).Select(b => b.Id).ToHashSet();
-        p.Head("Badges", go.Back, tab == 0 ? $"{earned.Count} of {Badges.All.Count} badges" : $"{Badges.Looks.Count(l => Has(player, l))} of {Badges.Looks.Count} edges");
-        p.Tabs([("BadgesMain", "Badges", Brown), ("BadgesEdges", "Edges", Blue)], tab, go.Open, 300);
-        if (tab == 0) p.Scroll(Left, Top, Wide, High, on => Stickers(on, player, earned, go), at, go.Moved);
-        else Edges(p, player, go);
+        bool edges = tab == BadgeTabs.Count - 1;
+        p.Head("Badges", go.Back, edges ? $"{Badges.Looks.Count(l => Has(player, l))} of {Badges.Looks.Count} edges" : $"{earned.Count} of {Badges.All.Count} badges");
+        p.Tabs(BadgeTabs, tab, go.Open, 284, ruled: 0);
+        if (edges) { Edges(p, player, go); return; }
+
+        // What is worn stays in sight, whatever tab is open and however far the list is.
+        var worn = Badges.Worn(player);
+        var here = BadgesIn(tab);
+        double x = 66;
+        if (worn is not null)
+        {
+            var (art, colour, _) = Picture(worn);
+            p.Art(art, colour, 112, 254, 92, 62);
+            x = 172;
+        }
+        p.Line((worn is null ? "You wear no badge. Pick one you have." : $"You wear: {worn.Name}.") + " The one you wear shows under your name in every duel, for everybody.", x, 232, 24, 1330);
+        if (here.Count > 0) p.Text($"{here.Count(b => earned.Contains(b.Id))} of {here.Count} here", 1850, 232, 24, align: 1);
+        p.Scroll(Left, 266, Wide, 770, on => Stickers(on, player, tab, here, earned, worn, go), at, go.Moved);
     }
 
-    private const double CellWide = 336, CellHigh = 268, CellStep = 356;
+    /// <summary>Seven badges stand side by side: as many as there are schools, ranks and steps of a hit.</summary>
+    private const double CellWide = 238, CellHigh = 212, CellStep = 250, RowStep = 230, BroadWide = 404, BroadHigh = 158, BroadStep = 418;
 
-    private static double Stickers(Paper p, Player player, HashSet<string> earned, BadgeClicks go)
+    private static double Stickers(Paper p, Player player, int tab, IReadOnlyList<Badge> here, HashSet<string> earned, Badge? worn, BadgeClicks go)
     {
-        var worn = Badges.Worn(player);
-        p.Line((worn is null ? "You wear no badge. Pick one you have." : $"You wear: {worn.Name}.") + " The one you wear shows under your name in every duel, for everybody.", 24, 38, 23, 1750);
-        double y = 16 + p.Text(go.Rules, 24, 70, 20, Paper.Quiet, false, room: 1750);
-        IReadOnlyList<Badge> Of(string start) => Badges.All.Where(b => b.Id.StartsWith(start, StringComparison.Ordinal)).ToArray();
-
-        // The ranks fill a row and a half: the tournaments stand beside the rest of them.
-        var rank = Of("rank.");
-        Section("Rank", rank, 0, gap: 78);
-        int left = rank.Count % 5;
-        var cups = Of("tournament.");
-        if (left > 0 && left + cups.Count <= 5) { y -= CellHigh + 78; Section("Tournaments", cups, 5 - cups.Count); } else Section("Tournaments", cups, 0);
-        foreach (string school in Palette.SchoolOrder)
+        double y = 4;
+        var (now, before) = (Badges.Counting(player), Badges.FromBefore(player));
+        Badge[] Of(string start) => here.Where(b => b.Id.StartsWith(start, StringComparison.Ordinal)).ToArray();
+        switch (tab)
         {
-            string name = Palette.SchoolName(school), colour = Palette.SchoolColour(school);
-            double top = y;
-            Section($"{name} streaks", Badges.All.Where(b => b.School == school).ToArray(), 0, school);
-            double x = 18 + 3 * CellStep;
-            p.Sheet(x, top + 52, CellStep + CellWide, CellHigh, ArtColours.Mix(colour, "#ffffff", .3), line: 3.4, lift: 5);
-            p.Wizard(school, x + 130, top + 52 + CellHigh - 20, 220, "cast");
-            p.Title(N(Badges.BestStreak(player, school)), x + 440, top + 92, 100, .5, 340);
-            p.Text("in a row, best so far", x + 440, top + 250, 26, align: .5);
+            case 0:
+                int won = Math.Max(Wins(now.Duels), Wins(before.Duels));             // whichever brings the badges further, as Badge.Earned does
+                p.Text(DuelsCount, 24, y + 26, 21, Paper.Quiet, false);
+                p.Spot("BadgeRules", 18, y, 900, 38, null, go.Rules);
+                y += 46;
+                Ladder("Rank", Of("rank."), Many(won, "win"), won);
+                Schools("Winning streaks", s => here.Where(b => b.School == s).ToArray(), s => $"best: {N(Badges.BestStreak(player, s))}", s => Badges.BestStreak(player, s));
+                Ladder("Damage", Of("damage."), $"biggest hit: {N(Badges.DamageDone(player))}", Badges.DamageDone(player));
+                Ladder("Healing", Of("heal."), $"biggest heal: {N(Badges.HealingDone(player))}", Badges.HealingDone(player));
+                Heading("Feats", null);
+                Broad(Of("feat."));
+                break;
+            case 1:
+                Heading("Tournaments", "the ones you won");
+                Broad(here);
+                break;
+            case 2:
+                Heading("Boss fights", "with Boss cheats on; the ones you win count under Duels too");
+                Broad(here);
+                break;
+            case 4:
+                Heading("Career", "kept when you delete a career");
+                Broad(here);
+                break;
+            case 3:
+                int floors = player.RogueFloorsForBadges ?? player.RogueFloorsCleared;
+                Ladder("Roguelike", Of("rogue."), $"{floors} of 5 arcs cleared", 0);
+                Schools("Gear sets", s => Of($"gear.{s}."), _ => "", _ => 0, "wear a full set of one school in a run");
+                break;
         }
-        Section("Damage", Of("damage."), 0, small: $"biggest hit: {N(Badges.DamageDone(player))}");
-        Section("Healing", Of("heal."), 0, small: $"biggest heal: {N(Badges.HealingDone(player))}");
-        Section("Feats", Of("feat."), 0);
-        Section("Roguelike", Of("rogue."), 0);
-        Section("Gear sets", Of("gear."), 0);
         return y;
 
-        void Section(string heading, IReadOnlyList<Badge> badges, int from, string? school = null, string? small = null, double gap = 26)
+        static int Wins(IReadOnlyList<DuelRecord> duels) => duels.Count(d => d.Result == DuelResult.Won);
+
+        void Heading(string heading, string? small)
         {
-            double x = 18 + from * CellStep;
-            p.Title(heading, x + 4, y + 2, 36, ink: school is null ? null : PageLook.Heading(Palette.SchoolColour(school)) with { Halo = "#fff4da" });
-            if (small is not null) p.Text(small, x + 230, y + 32, 24);
-            y += 52;
-            for (int i = 0; i < badges.Count; i++) Cell(p, badges[i], i, x + i % 5 * CellStep, y + i / 5 * (CellHigh + gap), earned.Contains(badges[i].Id), worn?.Id == badges[i].Id, go);
-            y += (badges.Count + 4) / 5 * (CellHigh + gap) - gap + 26;
+            p.Title(heading, 22, y + 2, 36);
+            if (small is not null) p.Text(small, 1764, y + 32, 23, align: 1);
+            y += 54;
+        }
+
+        // The badges of one thing that grows, from left to right; the next one shows how far it is.
+        void Ladder(string heading, IReadOnlyList<Badge> badges, string small, long value)
+        {
+            Heading(heading, small);
+            int next = badges.TakeWhile(b => earned.Contains(b.Id)).Count();
+            for (int i = 0; i < badges.Count; i++) Cell(badges[i], 18 + i * CellStep, y, i == next ? value : 0);
+            y += CellHigh + 28;
+        }
+
+        // One column for each school, its steps from top to bottom.
+        void Schools(string heading, Func<string, IReadOnlyList<Badge>> of, Func<string, string> small, Func<string, long> value, string? about = null)
+        {
+            Heading(heading, about);
+            int rows = 0;
+            for (int i = 0; i < Palette.SchoolOrder.Count; i++)
+            {
+                string school = Palette.SchoolOrder[i], more = small(school);
+                double x = 18 + i * CellStep;
+                p.Sheet(x, y, CellWide, 46, Tint(school), line: 2.6, lift: 3, seed: i);
+                p.Medal(school, x + 28, y + 23, 16);
+                p.Line(Palette.SchoolName(school), x + 52, y + 31, 23, more.Length > 0 ? 90 : 176);
+                if (more.Length > 0) p.Text(more, x + CellWide - 12, y + 31, 20, bold: false, align: 1);
+                var badges = of(school);
+                int next = badges.TakeWhile(b => earned.Contains(b.Id)).Count();
+                for (int r = 0; r < badges.Count; r++) Cell(badges[r], x, y + 62 + r * RowStep, r == next ? value(school) : 0);
+                rows = Math.Max(rows, badges.Count);
+            }
+            y += 62 + rows * RowStep + 10;
+        }
+
+        void Broad(IReadOnlyList<Badge> badges)
+        {
+            for (int i = 0; i < badges.Count; i++)
+            {
+                var badge = badges[i];
+                double x = 18 + i % 4 * (BroadStep + 24), top = y + i / 4 * (BroadHigh + 18);
+                bool have = earned.Contains(badge.Id);
+                string ink = Under(badge, x, top, BroadWide + 24, BroadHigh, have, out var art);
+                p.Art(art.Art, art.Colour, x + 74, top + (have ? 98 : 118), 122, 88, dim: !have, lighter: have ? 0 : .6);
+                p.Line(badge.Name, x + 146, top + 38, 24, BroadWide - 134, ink);
+                double next = p.Text(badge.How, x + 146, top + 66, 19, ink, false, room: BroadWide - 134, lines: 3);
+                Edge(badge, x + 146, Math.Max(next, top + 140), BroadWide - 134, 0);
+                if (have) Wear(badge, x + 18, top + 106, 112);
+            }
+            y += (badges.Count + 3) / 4 * (BroadHigh + 18) + 14;
+        }
+
+        void Cell(Badge badge, double x, double top, long value)
+        {
+            bool have = earned.Contains(badge.Id);
+            string ink = Under(badge, x, top, CellWide, CellHigh, have, out var art);
+            p.Art(art.Art, art.Colour, x + (have ? 72 : CellWide / 2), top + 104, 124, 88, dim: !have, lighter: have ? 0 : .6);
+            p.Line(badge.Name, x + CellWide / 2, top + 134, 22, CellWide - 22, ink, align: .5);
+            var (goal, unit) = Goal(badge);
+            bool climbing = !have && value > 0 && goal > 0;
+            p.Line(climbing ? $"{N(value)} of {N(goal)} {unit}" : Short(badge), x + CellWide / 2, top + 160, 20, CellWide - 22, ink, false, .5);
+            if (climbing) p.Bar(x + 24, top + 180, CellWide - 48, Math.Min(1, value / (double)goal), Paper.Good, 18);
+            else Edge(badge, x + CellWide / 2, top + 190, CellWide - 22, .5);
+            if (have) Wear(badge, x + CellWide - 102, top + 14, 92);
+        }
+
+        // The sheet of a badge, with everything there is to say about it under the mouse; the colour of its words.
+        string Under(Badge badge, double x, double top, double w, double h, bool have, out (string Art, string Colour, string Ground) art)
+        {
+            art = Picture(badge);
+            bool wearing = worn?.Id == badge.Id;
+            if (have) p.Sheet(x, top, w, h, wearing ? Paper.Yellow : art.Ground, line: wearing ? 6 : 3.4);
+            else Empty(p, x + 4, top + 4, w - 8, h - 8);
+            p.Spot($"Badge.{badge.Id}", x, top, w, h, null, badge.Look is { } id && Badges.FindLook(id) is { } look ? $"{badge.How}\n{go.Unlocks(look)}" : badge.How);
+            return have ? Paper.Ink : "#6a5a6a";
+        }
+
+        void Edge(Badge badge, double x, double line, double room, double align)
+        {
+            if (badge.Look is { } id && Badges.FindLook(id) is { } look) p.Line($"+ {look.Name}", x, line, 20, room, "#6a3a8a", align: align);
+        }
+
+        void Wear(Badge badge, double x, double top, double w)
+        {
+            bool wearing = worn?.Id == badge.Id;
+            p.Button($"Wear.{badge.Id}", wearing ? "Worn" : "Wear", x, top, w, 42, () => go.Wear(wearing ? null : badge.Id), 21, wearing ? Paper.Green : Paper.Purple, tip: wearing ? "Click to take it off." : "Wear this badge under your name.");
         }
     }
 
-    private static void Cell(Paper p, Badge badge, int index, double x, double y, bool have, bool wearing, BadgeClicks go)
+    /// <summary>The rule in one line; the whole of it is under the mouse.</summary>
+    public const string DuelsCount = "Only duels against Hard computers and against people count.";
+
+    /// <summary>The number a badge of a ladder asks for and what is counted, or 0.</summary>
+    private static (long Goal, string Unit) Goal(Badge badge)
     {
-        var (art, colour, ground) = Picture(badge, index);
-        string ink = have ? Paper.Ink : "#6a5a6a";
-        if (have) p.Sheet(x, y, CellWide, CellHigh, wearing ? Paper.Yellow : ground, line: wearing ? 6 : 3.4); else Empty(p, x + 4, y + 4, CellWide - 8, CellHigh - 8);
-        p.Art(art, colour, x + CellWide / 2, y + 134, 210, 116, dim: !have, lighter: have ? 0 : .7);
-        p.Line(badge.Name, x + CellWide / 2, y + 162, 23, CellWide - 24, ink, align: .5);
-        double next = p.Text(badge.How, x + CellWide / 2, y + 188, 19, ink, false, .5, CellWide - 26, 2);
-        if (badge.Look is { } id && Badges.FindLook(id) is { } look) p.Text(go.Unlocks(look), x + CellWide / 2, next, 18, have ? "#6a3a8a" : ink, false, .5, CellWide - 26, y + CellHigh - next > 34 ? 2 : 1);
-        if (have) p.Button($"Wear.{badge.Id}", wearing ? "Worn" : "Wear", x + CellWide - 100, y - 14, 106, 46, () => go.Wear(wearing ? null : badge.Id), 21, wearing ? Paper.Green : Paper.Purple, tip: wearing ? "Click to take it off." : "Wear this badge under your name.");
+        string[] id = badge.Id.Split('.');
+        return id[0] switch
+        {
+            "rank" => (long.Parse(id[1], CultureInfo.InvariantCulture), "wins"), "streak" => (long.Parse(id[2], CultureInfo.InvariantCulture), "in a row"),
+            "damage" or "heal" => (long.Parse(id[1], CultureInfo.InvariantCulture), ""), _ => (0, ""),
+        };
     }
+
+    /// <summary>What a badge asks for in as few words as its place allows: the heading over it says the rest, and the whole sentence is under the mouse.</summary>
+    private static string Short(Badge badge)
+    {
+        string[] id = badge.Id.Split('.');
+        long goal = Goal(badge).Goal;
+        return id[0] switch
+        {
+            "rank" => goal == 1 ? "1 win" : $"{N(goal)} wins", "streak" => $"{N(goal)} wins in a row", "damage" => $"{N(goal)} in one hit", "heal" => $"{N(goal)} in one cast",
+            "gear" => $"Level {id[2]} set", "rogue" => id[1] == "arc" ? $"Clear arc {id[2]}" : "Clear all 5 arcs", _ => badge.How,
+        };
+    }
+
+    private static string Tint(string school) => ArtColours.Mix(Palette.SchoolColour(school), "#ffffff", .34);
 
     private static readonly Dictionary<string, string[]> StreakArt = new()
     {
@@ -354,19 +482,24 @@ internal static class BookPages
         ["life"] = ["life.acorn-squire", "life.bear-in-a-kayak", "life.mossback-bear"], ["death"] = ["death.vampire-on-a-diet", "death.overtime-ghost", "death.ashtray-dragon"],
         ["balance"] = ["balance.bear-with-a-long-story", "balance.scalebearer-titan", "balance.weathervane-golem"],
     };
+    private static readonly string[] SetParts = ["hat", "robe", "boots", "wand"];
     private static readonly string[] Ranks = ["mode.duel", "rogue.duel", "rogue.pvp", "rogue.chest", "rogue.mystery", "rogue.dungeon", "rogue.boss"];
     private static readonly string[] Feats = ["fire.meteor-delivery", "rogue.boss", "life.bandages-for-everyone", "life.bat-with-a-first-aid-kit", "ice.bastion-pane", "ice.knight-on-thin-ice", "rogue.duel", "rogue.pvp", "mode.duel", "mode.career", "mode.tournament"];
     private static readonly string[] Arcs = ["rogue.campfire", "rogue.mystery", "rogue.bazaar", "rogue.dungeon", "rogue.boss", "mode.roguelike"];
 
     /// <summary>What is on the sticker of a badge: drawings the game has.</summary>
-    private static (string Art, string Colour, string Ground) Picture(Badge badge, int index)
+    private static (string Art, string Colour, string Ground) Picture(Badge badge)
     {
+        // Its place among the badges of its kind (of its school, where there is one).
+        string family = badge.Id[..badge.Id.LastIndexOf('.')];
+        if (family == "rogue.arc") family = "rogue";
+        int index = Badges.All.Where(b => b.Id.StartsWith(family + ".", StringComparison.Ordinal)).TakeWhile(b => b.Id != badge.Id).Count();
         string At(string[] all) => all[Math.Min(index, all.Length - 1)];
-        string Soft(string school) => ArtColours.Mix(Palette.SchoolColour(school), "#ffffff", .34);
-        if (badge.School is { } own) return (At(StreakArt[own]), Palette.SchoolColour(own), Soft(own));
+        if (badge.School is { } own) return (At(StreakArt[own]), Palette.SchoolColour(own), Tint(own));
         string kind = badge.Id.Split('.')[0];
+        if (kind is "boss" or "career") return ($"badge.{badge.Id}", "#c8553d", kind == "boss" ? "#e2d6f6" : "#fbe3bd");
         if (kind == "gear" && Palette.SchoolOrder.FirstOrDefault(s => badge.Id.StartsWith($"gear.{s}.", StringComparison.Ordinal)) is { } school)
-            return ($"gear.{new[] { "hat", "robe", "boots", "wand" }[index % 4]}.{school}", Palette.SchoolColour(school), Soft(school));
+            return (GearPictures.PaintedName(GearLooks.Parts(badge.Id, SetParts[index % 4], school)), Palette.SchoolColour(school), Tint(school));
         string[] grounds = ["#ffd9a0", "#c8e4f4", "#ffe9a8", "#d8f0dc", "#e8dcf4"];
         string name = kind switch
         {

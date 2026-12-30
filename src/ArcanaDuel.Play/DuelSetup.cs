@@ -306,6 +306,17 @@ internal static class DuelSetup
             var wizards = new List<Combatant>(seats.Count);
             for (int i = 0; i < seats.Count; i++)
             {
+                if (seats[i].Guard is { } minion)
+                {
+                    var kind = pack.Minions.First(m => m.Id == minion);
+                    int guardLevel = seats[i].Level ?? level;
+                    var guard = new Combatant(kind.Name, kind.SchoolId, kind.HealthAt(guardLevel), MinionKind.StartingPips) { Level = guardLevel, IsCharacter = true };
+                    if (seats[i].StartHealth is int left) guard.StartAt(left);
+                    levels[guard] = guardLevel;
+                    controllers[guard] = new Lanes.GuardController(kind);
+                    wizards.Add(guard);
+                    continue;
+                }
                 if (seats[i].Character is { } id)
                 {
                     // A boss: as the card file has it, no dice rolled for it. A run's enemy (P1 note 3) caps its authored deck to the node level, its boss spells excepted.
@@ -313,6 +324,7 @@ internal static class DuelSetup
                     var boss = CharacterOf(pack, def, seats[i].CardLevelCap, plan.BossCheats);
                     if (seats[i].ReshuffleWhenEmpty && boss.Cards is { } bossPiles) bossPiles.ReshuffleWhenEmpty = true;     // [N-duel item 13] a run's enemy reshuffles its discard instead of running out
                     Ease(boss, seats[i]);
+                    if (seats[i].StartHealth is int wounded) boss.StartAt(wounded);
                     levels[boss] = def.Build.Level;
                     controllers[boss] = new DuelistAiController(LegalSchoolSpells(pack, def.Build.SchoolId, plan.Format, def.Build.Level)) { NeverStuck = seats[i].NeverStuck };
                     if (team != own.Team) opponentKind = "duelist";
@@ -362,13 +374,15 @@ internal static class DuelSetup
                 }
                 wizards.Add(c);
             }
+            if (seats.Any(s => s.Guard is not null))
+                for (int i = 0; i < seats.Count; i++) wizards[i].BehindGuards = seats[i].Guard is null;
             return wizards;
         }
 
         var state = new DuelState(Side(plan.SideA, 0, plan.SideB.Count), Side(plan.SideB, 1, plan.SideA.Count))
         {
             FastPvP = plan.FastPvP && plan.Format != DuelFormat.PvE,
-            SplitTeam = plan.SplitTeam, PetPlaces = plan.PetPlaces,
+            SplitTeam = plan.SplitTeam, PetPlaces = plan.PetPlaces, GrowsFrom = plan.GrowsFrom, DownIsOut = plan.DownIsOut,
             PeopleTeams = new[] { 0, 1 }.Where(t => (t == 0 ? plan.SideA : plan.SideB).Any(s => s.Person is not null)).ToArray(),
         };
         var seats = new SeatMap(state, levels, plan, own);
@@ -385,7 +399,8 @@ internal static class DuelSetup
 
     /// <summary>Every character seat names a character of the pack that has a deck, and nobody plays it but the computer.</summary>
     internal static bool HasCharacters(ContentPack pack, DuelPlan plan) =>
-        plan.SideA.Concat(plan.SideB).All(s => s?.Character is null
+        plan.SideA.Concat(plan.SideB).All(s => s?.Guard is null || (s.Person is null && pack.Minions.Any(m => m.Id == s.Guard)))
+        && plan.SideA.Concat(plan.SideB).All(s => s?.Character is null
             || (s.Person is null && pack.Characters.Any(c => c.Id == s.Character && c.Build.Deck is not null)));
 
     /// <summary>[task 7.2] Every seat names a school a wizard can have, or none. A character brings its own: one enemy of a run's floors 4 and 5 is a Moon creature, and a guest's game refused the

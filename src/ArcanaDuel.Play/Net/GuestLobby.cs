@@ -6,7 +6,7 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Net;
 
 /// <summary>The lobby at the computer of somebody who joined one.</summary>
-public sealed class GuestLobby : Lobby
+public sealed partial class GuestLobby : Lobby
 {
     private readonly Peer _line;
     private readonly TaskCompletionSource<string?> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -14,6 +14,7 @@ public sealed class GuestLobby : Lobby
     private int _id = -1;
     private string? _school;        // what this person picked last
     private bool _picked;
+    private int _picks;             // how many clicks went to the host
     private bool _joined;
     private bool _inDuel;           // from the start of a duel until the screen says it is done
     private string? _whyClosed;
@@ -153,7 +154,7 @@ public sealed class GuestLobby : Lobby
             if (back is not null && ex is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
             {
                 places?.Forget(back);          // the computer is there and the lobby is not
-                return (null, $"{back.Host}'s game is not open any more, so the run is over.");
+                return (null, $"{back.Host}'s game is not open any more, so the {(back.Lanes ? "match" : "run")} is over.");
             }
             return (null, ex is SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData }
                 ? $"There is no computer called {at.Host}."
@@ -180,7 +181,7 @@ public sealed class GuestLobby : Lobby
             Tell(new LobbyEvent.Changed());
             me = Now.People.First(p => p.Id == _id);
             (_school, _picked) = (me.School, true);
-            _line.Send(new NetMessage.Pick(me.School, me.Place, me.Ready, MyDeck, MyWizards, me.DraftReady, me.Team) { Reached = me.Reached, Take = me.Take });
+            _line.Send(new NetMessage.Pick(me.School, me.Place, me.Ready, MyDeck, MyWizards, me.DraftReady, me.Team) { Reached = me.Reached, Take = me.Take, Number = ++_picks });
             if (me.Take is { } take && !_asked.Contains(take)) _asked.Add(take);
         }
     }
@@ -205,6 +206,7 @@ public sealed class GuestLobby : Lobby
             if (IsClosed) return;
             IsClosed = true;
             duel = Duel;
+            if (Kept is { Lanes: true }) RunEnded();               // whoever goes on purpose has given the match up
         }
         if (duel is { Session.IsRunning: true }) duel.Session.Flee();
         _line.Send(new NetMessage.Bye());
@@ -244,7 +246,14 @@ public sealed class GuestLobby : Lobby
                     foreach (var p in l.Lobby.People.Where(p => Now.People.All(o => o.Id != p.Id))) Tell(new LobbyEvent.News((Rogue?.PartyIds ?? Contest?.PartyIds)?.Contains(p.Id) == true ? $"{p.Name} is back." : $"{p.Name} joined."));
                     foreach (var p in Now.People.Where(p => l.Lobby.People.All(o => o.Id != p.Id))) Tell(new LobbyEvent.News($"{p.Name} left."));
                     // This may be older than the last pick here. The school is this person's own to say, so the old one never comes back.
-                    Now = _picked ? l.Lobby with { People = l.Lobby.People.Select(p => p.Id == _id ? p with { School = _school } : p).ToArray() } : l.Lobby;
+                    // The rest stays as it was clicked until the host has heard of the last click; then what the host says counts.
+                    var own = Now.People.FirstOrDefault(p => p.Id == _id);
+                    var told = _picked ? l.Lobby with { People = l.Lobby.People.Select(p => p.Id == _id ? p with { School = _school } : p).ToArray() } : l.Lobby;
+                    var mine = told.People.First(p => p.Id == _id);
+                    Now = _picked && own is not null && mine.Heard != _picks
+                        ? Apply(told, mine with { Place = own.Place, Ready = own.Ready, DraftReady = own.DraftReady, Team = own.Team, Reached = own.Reached, Take = own.Take })
+                        : told;
+                    LanesMayBeOver(Now);
                     Tell(new LobbyEvent.Changed());
                 }
                 break;
@@ -440,6 +449,8 @@ public sealed class GuestLobby : Lobby
                     if (Contest is { } c && c.Run == rbv.Run)
                         ApplyContestBoonVote(rbv.Voter, rbv.Recipient, rbv.BoonId);
                 break;
+
+            case NetMessage.LaneBegins or NetMessage.LanePuts or NetMessage.LaneWaits or NetMessage.LaneOver or NetMessage.LanePaces when _joined: OnLanes(message); break;
 
             case NetMessage.Bye:
                 (_whyClosed, _byHost) = ("The host closed the lobby.", true);
@@ -743,7 +754,7 @@ public sealed class GuestLobby : Lobby
         && s.TournamentSize is null or (>= 2 and <= Tournament.MaxEntrants)
         && s.StartFloor is >= 1 and <= 5 && s.People.All(p => p is { Reached: >= 1 and <= 5 } && RunBank.IsSane(p.Take))
         && s.People.All(p => p is not null && PlayerName.Clean(p.Name, out _) is not null && (s.IsPlace(p.Place) || p.Place == LobbyState.NoSeat)
-                             && (p.School is null || DuelSetup.IsMainSchool(p.School)) && p.Team is null or (>= 0 and < Tournament.MaxEntrants))
+                             && (p.School is null || DuelSetup.IsMainSchool(p.School)) && (p.LaneSchool is null || DuelSetup.IsMainSchool(p.LaneSchool)) && p.Team is null or (>= 0 and < Tournament.MaxEntrants))
         // Seated people each hold their own place; unseated people (E6a) all share NoSeat, so the distinctness rule is checked among the seated only.
         && s.People.Where(p => s.IsPlace(p.Place)).Select(p => p.Place).Distinct().Count() == s.People.Count(p => s.IsPlace(p.Place))
         && s.Tournament is null or { IsSane: true } && (s.Standing is null || IsSane(s.Standing));

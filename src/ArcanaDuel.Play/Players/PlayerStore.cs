@@ -47,6 +47,22 @@ public sealed record Player(string Name, DateTime SinceUtc, IReadOnlyList<DuelRe
     /// <summary>[0.8.4.4, task 6.2] What they wear in duels and tournaments: one set for each school and level (<see cref="Play.GearSets"/>, <see cref="PlayerStore.SaveGearSet"/>).</summary>
     [JsonConverter(typeof(GearSetsJson))] public IReadOnlyList<GearSet> GearSets { get; init; } = Array.Empty<GearSet>();
 
+    /// <summary>[user 2026-12-29] What the wizards of career mode did for the badges (<see cref="Careers.CareerDeeds"/>), in the order done, each once. Kept here, outside the careers, so a deleted career
+    /// does not lose it; only ever added to (<see cref="PlayerStore.Did"/>). A file from before this field has none.</summary>
+    [JsonConverter(typeof(GearFoundJson))] public IReadOnlyList<string> CareerDeeds { get; init; } = Array.Empty<string>();
+
+    /// <summary>[user 2026-12-29] The ids of every enemy of the Roguelike and of career mode they beat, in the order beaten, each once: these are the monster cards they own (<see cref="Unlocks.Owned"/>). Only ever added to.</summary>
+    [JsonConverter(typeof(GearFoundJson))] public IReadOnlyList<string> Beaten { get; init; } = Array.Empty<string>();
+
+    /// <summary>[user 2026-12-29] "Unlock everything" is on (<see cref="Unlocks"/>, <see cref="PlayerStore.SetAllOpen"/>).</summary>
+    public bool AllOpen { get; init; }
+
+    /// <summary>The gearsets changed while everything was unlocked. They count only then, over the ones of the same school and level in <see cref="GearSets"/>.</summary>
+    [JsonConverter(typeof(GearSetsJson))] public IReadOnlyList<GearSet> OpenGearSets { get; init; } = Array.Empty<GearSet>();
+
+    /// <summary>The seeds of the newest runs that were begun with everything unlocked: they bring nothing, also when they end later (<see cref="Unlocks.Counts"/>).</summary>
+    public IReadOnlyList<int>? OpenRuns { get; init; }
+
     /// <summary>What a later version of the game saved here. All versions share the file, so it is written back as it was.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
 
@@ -134,19 +150,24 @@ public sealed class PlayerStore
     /// <summary>Adds a finished duel and saves it. Reads the file again first, so two open copies of the game do not lose each other's
     /// duels. Gives the player as they are now; <paramref name="saved"/> is false when the file could not be written.</summary>
     public Player Add(Player player, DuelRecord duel, out bool saved) =>
-        Change(player, now => now with { Duels = now.Duels.Append(duel).ToArray() }, out saved);
+        Change(player, now => now with
+        {
+            Duels = now.Duels.Append(now.AllOpen ? duel with { AllOpen = true } : duel).ToArray(),
+            Beaten = duel.AllOpen || duel.Beaten.All(now.Beaten.Contains) ? now.Beaten : now.Beaten.Union(duel.Beaten).ToArray(),
+        }, out saved);
 
     /// <summary>Adds a finished tournament and saves it, like a duel.</summary>
     public Player Add(Player player, TournamentRecord tournament, out bool saved) =>
-        Change(player, now => now with { Tournaments = (now.Tournaments ?? Array.Empty<TournamentRecord>()).Append(tournament).ToArray() }, out saved);
+        Change(player, now => now with { Tournaments = (now.Tournaments ?? Array.Empty<TournamentRecord>()).Append(now.AllOpen ? tournament with { AllOpen = true } : tournament).ToArray() }, out saved);
 
     /// <summary>Adds a finished roguelike run and saves it, like a duel, with the points and the stashed gold it brings. A run that has a record already (its save could not be
     /// deleted, so it ended twice) is not paid again. It touches nothing else of the player: no duel, badge or duel statistic.</summary>
     public Player Add(Player player, RunRecord run, out bool saved) => Change(player, now =>
     {
         var runs = now.Runs ?? Array.Empty<RunRecord>();
-        bool paid = run.Seed is null || runs.Any(r => IsSame(r, run));
-        return now with { Runs = runs.Append(run).ToArray(), RunPoints = now.RunPoints + (paid ? 0 : run.Points), StashGold = now.StashGold + (paid ? 0 : run.Stashed) };
+        bool open = now.AllOpen || run.Seed is int seed && now.OpenRuns?.Contains(seed) == true;
+        bool paid = open || run.Seed is null || runs.Any(r => IsSame(r, run));
+        return now with { Runs = runs.Append(open ? run with { AllOpen = true } : run).ToArray(), RunPoints = now.RunPoints + (paid ? 0 : run.Points), StashGold = now.StashGold + (paid ? 0 : run.Stashed) };
     }, out saved);
 
     /// <summary>The same for a floor of a run with others: a floor that has a record already gets no second one, however often its page is shown or its save is played.</summary>
@@ -207,24 +228,57 @@ public sealed class PlayerStore
         ArgumentNullException.ThrowIfNull(gearIds);
         saved = false;
         var ids = gearIds.ToArray();
-        if (ids.All(player.GearFound.Contains)) return player;
+        if (player.AllOpen || ids.All(player.GearFound.Contains)) return player;
         if (Find(player.Name) is { } now && ids.All(now.GearFound.Contains)) return now;          // another open copy of the game, or a save of the run, wrote them
         return Change(player, now => now with { GearFound = now.GearFound.Union(ids).ToArray() }, out saved);
+    }
+
+    /// <summary>Adds what the player's wizards did in career mode, like <see cref="Found"/>: with nothing new the file is not written (<paramref name="saved"/> false).</summary>
+    public Player Did(Player player, IEnumerable<string> deeds, out bool saved)
+    {
+        ArgumentNullException.ThrowIfNull(deeds);
+        saved = false;
+        var all = deeds.ToArray();
+        if (player.AllOpen || all.All(player.CareerDeeds.Contains)) return player;
+        if (Find(player.Name) is { } now && all.All(now.CareerDeeds.Contains)) return now;
+        return Change(player, now => now with { CareerDeeds = now.CareerDeeds.Union(all).ToArray() }, out saved);
     }
 
     /// <summary>Saves a gearset, like a duel. It takes the place of the one of the same school and level; the others stay.</summary>
     public Player SaveGearSet(Player player, GearSet set, out bool saved)
     {
         ArgumentNullException.ThrowIfNull(set);
-        return Change(player, now => now with { GearSets = now.GearSets.Where(s => !GearSets.IsFor(s, set.School, set.Level)).Append(set).ToArray() }, out saved);
+        IReadOnlyList<GearSet> With(IReadOnlyList<GearSet> sets) => sets.Where(s => !GearSets.IsFor(s, set.School, set.Level)).Append(set).ToArray();
+        return Change(player, now => now.AllOpen ? now with { OpenGearSets = With(now.OpenGearSets) } : now with { GearSets = With(now.GearSets) }, out saved);
     }
+
+    /// <summary>Adds these enemies to the ones the player has beaten, like <see cref="Found"/>: with nothing new the file is not written (<paramref name="saved"/> false).</summary>
+    public Player Beat(Player player, IEnumerable<string> enemies, out bool saved)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(enemies);
+        saved = false;
+        var ids = enemies.ToArray();
+        if (player.AllOpen || ids.All(player.Beaten.Contains)) return player;
+        if (Find(player.Name) is { } now && ids.All(now.Beaten.Contains)) return now;
+        return Change(player, now => now with { Beaten = now.Beaten.Union(ids).ToArray() }, out saved);
+    }
+
+    /// <summary>[user 2026-12-29] Turns "Unlock everything" on or off (<see cref="Unlocks"/>).</summary>
+    public Player SetAllOpen(Player player, bool on, out bool saved) => Change(player, now => now with { AllOpen = on }, out saved);
+
+    /// <summary>Marks a run as begun with everything unlocked (<see cref="Unlocks.Began"/>).</summary>
+    internal Player OpenRun(Player player, int seed) =>
+        Change(player, now => now with { OpenRuns = (now.OpenRuns ?? Array.Empty<int>()).Where(s => s != seed).Append(seed).TakeLast(Unlocks.MostOpenRuns).ToArray() }, out _);
 
     private Player Change(Player player, Func<Player, Player> change, out bool saved)
     {
         string path = PathOf(player.Name);
         var read = Read(path);
         bool mayWrite = read is not null || !File.Exists(path);
-        var now = change(read ?? player);
+        var before = read ?? player;
+        var now = change(before);
+        if (before.AllOpen) now = Unlocks.AsBefore(now, before);
         saved = mayWrite && Write(now);
         return now;
     }

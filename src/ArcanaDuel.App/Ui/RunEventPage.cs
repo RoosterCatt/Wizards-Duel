@@ -17,7 +17,7 @@ namespace ArcanaDuel.App.Ui;
 /// the page raises <see cref="FightWanted"/> and takes the result back in <see cref="FightEnded"/>. The page ends with <see cref="Finished"/>: the step to take on.
 /// Every state is one framed board (<see cref="RunParts.Stage"/>) with the event's drawing large and the wizard beside it, scaled to fill the window (0.8.4.2, C7).
 /// </summary>
-internal sealed class RunEventPage : Grid
+internal sealed class RunEventPage : Grid, IHearsSettings
 {
     private readonly ListPlaces _lists = new();          // where the lists of the paper stand
     private Run _run;
@@ -105,6 +105,13 @@ internal sealed class RunEventPage : Grid
     }
 
     private bool _equipNewGear = true;
+
+    public void Heard(Settings now)
+    {
+        if (_addWonCardsToDeck != now.AddWonCardsToDeck) (AddWonCardsToDeck, CardPlace) = (now.AddWonCardsToDeck, now.CardPlace);
+        if (_equipNewGear != now.EquipNewGear) EquipNewGear = now.EquipNewGear;
+    }
+
     private bool _bazaarShown;
 
     private bool? _equip;                       // U38: this page's Equip tick; null = not touched, so it follows the setting (set before the first gear page is drawn)

@@ -10,6 +10,8 @@ public sealed record CareerFriend(int Id, string Name, string School, int Level,
 {
     /// <summary>Their line was lost, and their place is kept for a while.</summary>
     public bool IsAway { get; init; }
+    /// <summary>The badge they wear under their name, or null.</summary>
+    public string? Badge { get; init; }
 }
 
 /// <summary>A fight with friends that is on in this world: others see its circle and come into it by walking in (user, 2026-12-23).</summary>
@@ -38,6 +40,8 @@ public abstract class CareerGame : ISpeedVotes
     public abstract Career World { get; }
     public abstract bool OwnsWorld { get; }
     public virtual IReadOnlyList<CareerFriend> Friends => Array.Empty<CareerFriend>();
+    /// <summary>The badge this player wears, shown on their own plate. The window says it. Null = none.</summary>
+    public string? Badge { get; set; }
     public Walker Walker { get; protected init; }
     /// <summary>The wisps of the place, for this wizard only.</summary>
     public CareerWisps Wisps { get; } = new();
@@ -377,6 +381,14 @@ public abstract class SlotCareer : CareerGame, IDisposable
         else Walker.Put(Home(fight));
     }
 
+    /// <summary>What a fight gives the own wizard (<see cref="CareerRules.After"/>). Whoever walked into a running fight sits behind those it began with.</summary>
+    private protected CareerResult After(CareerFight fight, bool won, int? healthLeft, int? manaLeft)
+    {
+        var result = CareerRules.After(Mine, fight, won, healthLeft, manaLeft, Pack, Numbers);
+        bool joined = fight.Kind != CareerFightKind.Bet && Session is { } session && session.Own.Position >= fight.Duel.Plan.SideA.Count;
+        return won && joined ? result with { Career = result.Career with { WonLate = true } } : result;
+    }
+
     public virtual void Dispose()
     {
         Keep();
@@ -455,7 +467,7 @@ public class SoloCareer : SlotCareer
         var fight = Fighting ?? throw new InvalidOperationException("There is no fight.");
         Fighting = null;
         if (won && fight.Kind != CareerFightKind.Bet) Mine = CareerRules.Beat(Mine, fight);
-        var result = CareerRules.After(Mine, fight, won, healthLeft, manaLeft, Pack, Numbers);
+        var result = After(fight, won, healthLeft, manaLeft);
         Mine = result.Career;
         if (Mine.At == CareerMap.Square) PutHome(fight);
         Keep();

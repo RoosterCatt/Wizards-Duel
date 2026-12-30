@@ -29,6 +29,12 @@ public static class RunBankText
     public static string StashedLine(int stashed) => $"Stashed this run: {stashed} gold";
 
     /// <summary>What a run that ended has brought: its points, and its gold when it stashed any. <paramref name="points"/> and <paramref name="stashGold"/> are what the player has now.</summary>
+    public static IReadOnlyList<string> Ended(Run run, Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return Unlocks.Counts(player, run) ? Ended(run, player.RunPoints, player.StashGold) : new[] { "This run was played with everything unlocked. It brings no points, no gold and no badges." };
+    }
+
     public static IReadOnlyList<string> Ended(Run run, int points, int stashGold)
     {
         ArgumentNullException.ThrowIfNull(run);

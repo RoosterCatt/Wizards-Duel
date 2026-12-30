@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArcanaDuel.Play.Careers;
 
 namespace ArcanaDuel.Play;
 
@@ -8,9 +9,13 @@ namespace ArcanaDuel.Play;
 /// before the update carry the same two values (<see cref="Badges.Counting"/>, <see cref="Badges.FromBefore"/>).</summary>
 /// <param name="RogueFloorsCleared">The highest Roguelike floor (1 to 5) the player has cleared, 0 for none (<see cref="Player.RogueFloorsCleared"/>).</param>
 /// <param name="GearSetsWorn">The full sets of school gear the player has worn, as "school.level" such as "ice.50" (<see cref="Player.GearSetsWorn"/>); null for none.</param>
+/// <param name="CareerDeeds">What the wizards of career mode did (<see cref="Player.CareerDeeds"/>), the same in both histories too; null for nothing.</param>
 public sealed record BadgeHistory(IReadOnlyList<DuelRecord> Duels, IReadOnlyList<TournamentRecord> Tournaments, int RogueFloorsCleared = 0,
-    IReadOnlyList<string>? GearSetsWorn = null)
+    IReadOnlyList<string>? GearSetsWorn = null, IReadOnlyList<string>? CareerDeeds = null)
 {
+    /// <summary>True when a wizard of career mode has done this (<see cref="Careers.CareerDeeds"/>).</summary>
+    public bool Did(string deed) => CareerDeeds?.Contains(deed) == true;
+
     /// <summary>True when the player has worn the full set of this key ("school.level", see <see cref="Badges.GearSetKey"/>).</summary>
     public bool WoreSet(string key) => GearSetsWorn?.Contains(key, StringComparer.OrdinalIgnoreCase) == true;
 }
@@ -65,6 +70,9 @@ public static class Badges
     /// <summary>The names of the badges for clearing arc 1 to 5 of the Roguelike (0.8.4.2). Our own, none of them the name of a Wizard101 world.</summary>
     private static readonly string[] ArcNames = { "Cellar Crawler", "Stairwell Sprinter", "Deep Delver", "Abyss Walker", "Last Stair Standing" };
 
+    /// <summary>The names of the badges for clearing arc 1 to 5 of career mode.</summary>
+    private static readonly string[] CareerArcNames = { "Slightly Less Dead", "Untangled", "Kitchen Inspector", "Squeak Silencer", "Cover to Cover" };
+
     /// <summary>The levels of the gear-set badges (0.8.4.2). Only level 50 has gear in the data now; the others wait for it (C9).</summary>
     public static readonly int[] GearSetLevels = { 50, 100, 150, 180 };
 
@@ -99,16 +107,16 @@ public static class Badges
     /// <summary>The duels and tournaments that count for badges now (user, 0.8.4.1, item 4): against Hard computers or people, never against
     /// Gentle ones. A stronger level, when there is one, counts too. A boss fight with "Boss cheats" off never counts, nor a floor cleared with them off (task 5.5), nor anything of a run without mana (user 2026-12-25).</summary>
     public static BadgeHistory Counting(Player player) => new(
-        player.Duels.Where(d => d.Opponent != OpponentKind.Gentle && !d.BossCheatsOff && !d.ManaOff).ToArray(),
-        (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle != true).ToArray(),
-        player.RogueFloorsForBadges ?? player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
+        player.Duels.Where(d => d.Opponent != OpponentKind.Gentle && !d.BossCheatsOff && !d.ManaOff && !d.AllOpen).ToArray(),
+        (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle != true && !t.AllOpen).ToArray(),
+        player.RogueFloorsForBadges ?? player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>(), player.CareerDeeds);
 
     /// <summary>The duels and tournaments played before update 0.8.4.1, when every duel counted. The badges they earned stay. The floors cleared and
     /// the sets worn are the same as in <see cref="Counting"/>: the Roguelike was never split by the counting rules.</summary>
     public static BadgeHistory FromBefore(Player player) => new(
-        player.Duels.Where(d => d.BadgeRules == 0).ToArray(),
-        (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle is null).ToArray(),
-        player.RogueFloorsForBadges ?? player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>());
+        player.Duels.Where(d => d.BadgeRules == 0 && !d.AllOpen).ToArray(),
+        (player.Tournaments ?? Array.Empty<TournamentRecord>()).Where(t => t.Gentle is null && !t.AllOpen).ToArray(),
+        player.RogueFloorsForBadges ?? player.RogueFloorsCleared, player.GearSetsWorn ?? Array.Empty<string>(), player.CareerDeeds);
 
     public static IReadOnlyList<Badge> EarnedBy(Player player)
     {
@@ -160,6 +168,11 @@ public static class Badges
 
     private static int TournamentWins(BadgeHistory h) => h.Tournaments.Count(t => t.Place == 1 && t.Entrants > 1);
 
+    /// <summary>The boss fights won, known by the eight schools on the other side: no other duel has a shadow wizard among eight in this order.</summary>
+    private static IEnumerable<DuelRecord> BossWins(BadgeHistory h) => h.Duels.Where(d => d.Result == DuelResult.Won && d.Against.SequenceEqual(BossFights.Schools));
+
+    private static IEnumerable<DuelRecord> ChallengeWins(BadgeHistory h) => BossWins(h).Where(d => d.BossChallenge);
+
     private static string Number(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
 
     private static IReadOnlyList<PlateLook> BuildLooks()
@@ -186,6 +199,9 @@ public static class Badges
         looks.Add(new("look.heal.rare", "Radiant edge", null, "#7dffc0", "#fff7d6", "rare"));
         // The edge of a whole Roguelike run cleared (0.8.4.2).
         looks.Add(new("look.run", "Delver's edge", null, "#8fd6c2", "#f2e29b"));
+        // The edges of the boss fights and of career mode (user, 2026-12-29).
+        looks.Add(new("look.boss", "Boss edge", null, "#8f5be0", "#ff9ad8"));
+        looks.Add(new("look.career", "Storybook edge", null, "#3fa7d6", "#ffd98a"));
         return looks;
     }
 
@@ -245,6 +261,28 @@ public static class Badges
                 string key = GearSetKey(school, level), name = char.ToUpperInvariant(school[0]) + school[1..];
                 all.Add(new($"gear.{key}", SetNames[school][i], $"Wear a full set of level {level} {name} gear in the Roguelike.", null, h => h.WoreSet(key)));
             }
+
+        // The 4 against 8 boss fight (user, 2026-12-29). Fights of before count too, except where Challenge is asked for: that was not written down.
+        all.Add(new("boss.win", "Eight Is Plenty", "Win the 4 against 8 boss fight.", null, h => BossWins(h).Any()));
+        all.Add(new("boss.win10", "Complaint Department", "Win the boss fight 10 times.", null, h => BossWins(h).Count() >= 10));
+        all.Add(new("boss.challenge", "Rule Benders Beware", "Win the boss fight on Challenge.", null, h => ChallengeWins(h).Any()));
+        all.Add(new("boss.standing", "Still Standing", "Win the boss fight on Challenge without being knocked out yourself.", null, h => ChallengeWins(h).Any(d => d.TimesDown == 0)));
+        all.Add(new("boss.schools", "Substitute Teacher", "Win the boss fight with each of the seven schools.", null, h => SchoolOrder.All(s => BossWins(h).Any(d => d.School == s))));
+        all.Add(new("boss.challenge10", "Cheaters Never Prosper", "Win the boss fight on Challenge 10 times.", null, h => ChallengeWins(h).Count() >= 10, "look.boss"));
+
+        // Career mode (user, 2026-12-29).
+        var islands = CareerMap.All.Where(p => p.Kind != PlaceKind.Square).ToArray();
+        bool Cleared(BadgeHistory h, IEnumerable<CareerPlace> places) => places.All(p => h.Did(CareerDeeds.Cleared(p.Id)));
+        all.Add(new("career.first", "Off the Page", "Clear your first island in career mode.", null, h => islands.Any(p => h.Did(CareerDeeds.Cleared(p.Id)))));
+        for (int arc = 1; arc <= CareerArcNames.Length; arc++)
+        {
+            string place = $"arc-{arc}";
+            all.Add(new($"career.arc.{arc}", CareerArcNames[arc - 1], $"Clear arc {arc} in career mode.", null, h => h.Did(CareerDeeds.Cleared(place)), arc == CareerArcNames.Length ? "look.career" : null));
+        }
+        all.Add(new("career.scenic", "Scenic Route", "Clear the three islands you could have skipped.", null, h => Cleared(h, islands.Where(p => p.Optional))));
+        all.Add(new("career.all", "No Page Unturned", $"Clear all {islands.Length} islands of career mode.", null, h => Cleared(h, islands)));
+        all.Add(new("career.found", "Nosy Neighbor", "Find everyone who is hiding.", null, h => Enumerable.Range(1, CareerArcNames.Length).All(arc => h.Did(CareerDeeds.Found(arc)))));
+        all.Add(new("career.late", "Fashionably Late", "Win a fight you joined by running into the circle.", null, h => h.Did(CareerDeeds.Late)));
 
         // A few feats.
         all.Add(new("feat.hit1000", "Heavy Hitter", "Do 1,000 damage or more to one wizard with one spell.", null, h => h.Duels.Any(d => d.BiggestHit >= 1000)));

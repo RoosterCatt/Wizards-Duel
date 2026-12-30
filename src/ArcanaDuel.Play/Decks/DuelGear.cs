@@ -14,6 +14,6 @@ public sealed record DuelGear(ContentPack RunPack, IReadOnlyList<GearSet> Sets, 
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(runPack);
         var found = player.GearFound.ToHashSet();
-        return new DuelGear(runPack, GearSets.Own(player), runPack.Gear.Where(g => RunGear.IsReal(g) && found.Contains(g.Id)).Select(g => g.Level).DefaultIfEmpty(0).Max());
+        return new DuelGear(runPack, GearSets.Own(player), runPack.Gear.Where(g => RunGear.IsReal(g) && (player.AllOpen || found.Contains(g.Id))).Select(g => g.Level).DefaultIfEmpty(0).Max());
     }
 }

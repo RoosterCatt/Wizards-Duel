@@ -46,4 +46,18 @@ public static class CareerGear
         }
         return CareerSpells.WithFree(career with { Wizard = run }, pack);
     }
+
+    /// <summary>[user 2026-12-29] "gear and career mode unlock permanently for duels for the player? It should, just like the roguelike": every piece the careers of this player ever had goes on their list of found gear
+    /// (<see cref="PlayerStore.Found"/>), sold ones too, and what they did for the badges (<see cref="CareerDeeds"/>). Written once and only for something new. Called where a career is left and where the gearsets
+    /// and the badges open, so careers from before count as well.</summary>
+    public static Player RecordFound(PlayerStore players, Player player, CareerStore careers)
+    {
+        ArgumentNullException.ThrowIfNull(players);
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(careers);
+        var all = careers.All(player.Name).Select(s => s.Career).OfType<Career>().ToArray();
+        player = players.Beat(player, all.SelectMany(c => CareerMap.All.Where(p => c.IsCleared(p.Id))).SelectMany(Unlocks.BossesOf), out _);
+        player = players.Did(player, all.SelectMany(CareerDeeds.Of), out _);
+        return players.Found(player, all.Select(c => c.Wizard).SelectMany(w => w.GearFound.Concat(w.GearWorn).Concat(w.GearBag)), out _);
+    }
 }

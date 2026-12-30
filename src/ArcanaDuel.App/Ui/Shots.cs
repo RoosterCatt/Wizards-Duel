@@ -168,6 +168,8 @@ internal static class Shots
                 Page("schools", new SchoolsPage(WizardLevels.Default));
                 Page("rules", new RulesPage(new GameRules()));
                 Page("rules-read-only", new RulesPage(sandbox, readOnly: true));
+                Page("settings", new RulesPage(new GameRules(), all: new Settings(), tab: ArcanaDuel.App.Logic.Pages.OptionPages.GameTab, allOpen: false));
+                Page("settings-sandbox", new RulesPage(new GameRules(), all: new Settings()));
                 Page("rules-stats-read-only", new RulesPage(sandbox, readOnly: true).With(r => r.ShowTab(stats: true)));
                 // Update 0.8.4.1, items 4 and 4a: 30 Hard wins with 120,000 damage and healing, and one Gentle win that does not count.
                 var badgeDuels = Enumerable.Range(0, 30).Select(_ => new DuelRecord

@@ -8,7 +8,7 @@ namespace ArcanaDuel.Play.Net;
 
 /// <summary>The lobby at the computer that opened it. It takes guests in, keeps the one true <see cref="LobbyState"/>, starts duels and passes
 /// each person's choices on to the others, also while its own person has already left the duel.</summary>
-public sealed class HostLobby : Lobby
+public sealed partial class HostLobby : Lobby
 {
     private const int MaxLines = MaxPeople + 8;                // with a few that have not said who they are yet
     internal static TimeSpan HelloLimit { get; set; } = TimeSpan.FromSeconds(10);
@@ -31,6 +31,9 @@ public sealed class HostLobby : Lobby
         public readonly HashSet<string> HasGear = new(), Asked = new(), SentGear = new();     // the gear files (HostGear.Hash) this computer has said it has / was asked about and has not settled / was sent
         public IReadOnlyList<string> LeftOut = Array.Empty<string>();
         public LeftOutKey? LeftOutFor;
+        public Lanes.LaneDeck? Lanes;                                                   // Monster Lanes: what they bring
+        public int LanesSent;                                                           // how often they got the match that is on
+        public bool LanesDiffer;                                                        // their board was another one before
         public int? WantsToWatch;                                                       // a duel whose gear file is on its way
         public bool WaitsForTheEnd;                                                     // [task 7.7] came back during the party's fight, so their computer has to be told how it ended
     }
@@ -140,12 +143,12 @@ public sealed class HostLobby : Lobby
                 name = place.Person.Name;
                 // Their old line may not be known to be dead yet, and somebody new may have come with their name: those go first.
                 old = _guests.Where(g => g.Value.SaidHello && (g.Value.Id == id || Now.People.Any(p => p.Id == g.Value.Id && PlayerName.Same(p.Name, name)))).Select(g => g.Key).ToArray();
-                if (old.Length == 0) { GiveBack(from, id, place.Person, hello); isBack = true; }
+                if (old.Length == 0) { if (_lanes is not null) GiveBackLanes(from, id, place.Person, hello); else GiveBack(from, id, place.Person, hello); isBack = true; }
             });
             if (isBack is { } answer) return answer;
             foreach (var peer in old)
             {
-                peer.Send(new NetMessage.Refused($"{name} came back into the run on another line."));
+                peer.Send(new NetMessage.Refused($"{name} came back on another line."));
                 OnClosed(peer);          // not with the lock held: a duel's lock comes before it
                 ThreadPool.QueueUserWorkItem(_ => peer.Dispose());
             }
@@ -254,7 +257,7 @@ public sealed class HostLobby : Lobby
         }
         var person = was with
         {
-            Place = others.IsPlace(was.Place) ? was.Place : LobbyState.NoSeat, InDuel = false, Ready = false, DraftReady = false,
+            Place = others.IsPlace(was.Place) ? was.Place : LobbyState.NoSeat, InDuel = false, Ready = false, DraftReady = false, Heard = 0,
             Badge = hello.Badge is { Length: > 0 and <= 40 } badge ? badge : null, Looks = hello.Looks,
         };
         var guest = _guests[from] = new Guest { Id = id, SaidHello = true };
@@ -599,13 +602,16 @@ public sealed class HostLobby : Lobby
         lock (Gate)
         {
             if (IsClosed || !Enum.IsDefined(step) || step == Now.Step || Now.RulesLocked || Now.People.Any(p => p.InDuel)) return;
+            if (Now.LanesOn is not null) EndLanes("The host went to another page.");       // everybody who plays is away
             if (step != LobbyStep.Bosses && Now.Boss is not null) SetBoss(null);
             if (step == LobbyStep.Tournament) { if (Now.Tournament is null) SetTournament(new TournamentRules()); }
             else if (step != LobbyStep.Bosses && Now.Tournament is not null) SetTournament(null);
             // E9: the roguelike page carries a sub-mode. Enter it at Competitive (page-scoped: the host picks Co-op with SetRoguelike), clear it on every other page.
             var rogue = step == LobbyStep.Roguelike ? Now.Roguelike ?? RoguelikeMode.Competitive : (RoguelikeMode?)null;
             var next = Now with { Step = step, ModeId = GameModes.IdOf(step), Roguelike = rogue, People = Now.People.Select(p => p with { Ready = p.IsHost }).ToArray() };
+            if (Now.Step == LobbyStep.Lanes) next = SeatAfterLanes(next);
             if (step == LobbyStep.Roguelike) next = SeatForRun(next);
+            if (step == LobbyStep.Lanes) next = SeatForLanes(next);
             Change(next);
         }
     }
@@ -1372,6 +1378,7 @@ public sealed class HostLobby : Lobby
             IsClosed = true;
             lines = _guests.Keys.ToArray();
             duel = Duel;
+            _lanes?.Dispose();
         }
         _listener?.Stop();
         if (duel is { Session.IsRunning: true }) duel.Session.Flee();       // tells the others
@@ -1442,7 +1449,7 @@ public sealed class HostLobby : Lobby
                     {
                         g.Deck = DeckRules.IsFine(Pack, pick.Deck) ? pick.Deck : null;
                         g.Wizards = Fine(pick.Wizards);
-                        Change(Apply(Now, Now.People.First(p => p.Id == g.Id) with { School = pick.School, Place = pick.Place, Ready = pick.Ready, DraftReady = pick.DraftReady, Team = pick.Team, Reached = pick.Reached, Take = pick.Take }));
+                        Change(Apply(Now, Now.People.First(p => p.Id == g.Id) with { School = pick.School, Place = pick.Place, Ready = pick.Ready, DraftReady = pick.DraftReady, Team = pick.Team, Reached = pick.Reached, Take = pick.Take, Heard = pick.Number }));
                     }
                 break;
 
@@ -1540,6 +1547,11 @@ public sealed class HostLobby : Lobby
                 lock (Gate)
                     if (_guests.TryGetValue(from, out var rdyg) && rdyg.SaidHello)
                         OnRogueReady(rdyg.Id, rr);
+                break;
+
+            case NetMessage.LaneMine or NetMessage.LaneSpeed or NetMessage.LanePlays or NetMessage.LaneGivesUp or NetMessage.LaneBack or NetMessage.LaneAsk or NetMessage.LanePrint:
+                lock (Gate)
+                    if (_guests.TryGetValue(from, out var lane) && lane.SaidHello) OnLanes(from, lane, message);
                 break;
 
             case NetMessage.Say say:
@@ -1865,6 +1877,7 @@ public sealed class HostLobby : Lobby
         if (Now.Tournament is not { TeamSize: > 1 }) _tournament?.Withdraw(guest.Id);
         Change(Now with { People = Now.People.Where(p => p.Id != guest.Id).ToArray(), Standing = _tournament?.State });
         Tell(new LobbyEvent.News(guest.SaidBye ? $"{name} left." : $"The line to {name} was lost."));
+        LanesLost(guest);
         // E9/W10: a guest who drops during a competitive run is away: nobody waits for them, the PvP round that is on is settled for them, and the later ones go on without them; their run and score stay
         // known. The host opens the round if that completes the gate. [task 7.2] The other guests are told (RogueLeft), and a co-op party goes on without them in the same way.
         if ((Rogue?.PartyIds ?? Contest?.PartyIds)?.Contains(guest.Id) == true)

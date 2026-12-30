@@ -323,4 +323,18 @@ public sealed class CareerScreenGlTests : IDisposable
         CareerShots.After(Assert.IsType<CareerDeckPage>(router.Current).Book, "Done");
         Assert.False(World(router).World.Paused);
     }
+
+    /// <summary>User, 2026-12-29: gear of career mode is for duels too, "just like the roguelike".</summary>
+    [Fact]
+    public void GearFoundInACareer_IsThePlayersForDuels()
+    {
+        var router = Router();
+        var game = Start(router, "storm").World.Game;
+        string[] hats = game.Pack.Gear.Where(g => RunGear.IsReal(g) && !g.SchoolOnly && g.Slot == "hat").Select(g => g.Id).Take(1).ToArray();
+        game.Change(game.Mine with { Wizard = RunGear.Take(game.Mine.Wizard, hats[0]) });
+        Assert.Empty(router.Player!.GearFound);                         // CONTROL
+        World(router).Open(CareerDoor.Menu);
+        Assert.Equal(AppRouter.Route.Careers, router.CurrentRoute);
+        Assert.Contains(hats[0], router.Player!.GearFound);
+    }
 }

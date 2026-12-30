@@ -6,6 +6,7 @@ using ArcanaDuel.Content;
 using ArcanaDuel.Gl2D.Sound;
 using ArcanaDuel.App.Logic;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Careers;
 using ArcanaDuel.Play.Net;
 using ArcanaDuel.Play.Roguelike;
 using ArcanaDuel.Render.Draw2D;
@@ -37,6 +38,8 @@ public sealed partial class AppRouter
         GearSets,
         /// <summary>The slots of career mode, and its world.</summary>
         Careers, Career,
+        /// <summary>Monster Lanes: the page of a lobby, and a match (alone too).</summary>
+        LaneLobby, LaneMatch,
     }
 
     private static ContentPack Pack => SampleContent.StarterPack;
@@ -151,6 +154,8 @@ public sealed partial class AppRouter
         RewardPickPage or StartGearPage => Route.RunReward,
         RunOverPage => Route.RunOver,
         RogueLobbyScreen => Route.RogueLobby,
+        LaneLobbyScreen => Route.LaneLobby,
+        LaneMatchPage => Route.LaneMatch,
         RogueBoardPage => Route.RogueBoard,
         CareerHomePage => Route.Careers,
         CareerScreen => Route.Career,
@@ -181,6 +186,17 @@ public sealed partial class AppRouter
     {
         if (IsLockedOut(e)) return;
         if (e.Kind == WindowEventKind.Resized && e.X > 0 && e.Y > 0) (windowWidth, windowHeight) = (e.X, e.Y);
+        if (e.Kind == WindowEventKind.KeyDown && e.Key == Key.F1)
+        {
+            if (settingsPage is null) OpenSettings(); else CloseSettings();
+            return;
+        }
+        if (settingsPage is { } over)
+        {
+            if (e.Kind is WindowEventKind.KeyDown or WindowEventKind.TextInput && !Holds(over, Host.FocusedElement)) Host.SetFocus(over);        // a duel with others goes on below and may have taken them
+            Host.Dispatch(e);
+            return;
+        }
         if (e.Kind == WindowEventKind.KeyDown && Host.FocusedElement is null && current is not null) Host.SetFocus(current);
         else if (e.Kind == WindowEventKind.KeyDown && Host.FocusedElement is null && ending is not null) Host.SetFocus(ending);       // Enter: the default board of the end screen
         if (e.Kind == WindowEventKind.KeyDown && e.Key == Key.Escape && ending is not null) { GoToMenu(); return; }   // the end screen is no page: its Esc is here
@@ -250,6 +266,9 @@ public sealed partial class AppRouter
     internal void Show(ScreenPage page)
     {
         if (page is not TitleScreen) { page.MenuWanted -= GoToMenu; page.MenuWanted += GoToMenu; }       // a lobby page is shown again and again: listen once
+        page.SettingsWanted -= OpenSettings;
+        page.SettingsWanted += OpenSettings;
+        page.Covered = false;
         if (page is not DuelScreen) DisposeSession();
         FollowWithMusic(page, current);
         current = page;
@@ -259,10 +278,12 @@ public sealed partial class AppRouter
 
     private void Put(Element page)
     {
+        if (root.Children.OfType<LaneMatchPage>().Any()) PaintedArt.Moving = false;
         root.Children.Clear();
         root.Children.Add(page);
         Host.PointerHidden = false;
         Host.SetFocus(null);            // the page takes the keys when it is first drawn
+        KeepSettingsOver(page);
         Host.InvalidateLayout();
     }
 
@@ -387,7 +408,7 @@ public sealed partial class AppRouter
     // ---------------------------------------------------------------- the modes page (0.8.4.2, spec 5.3)
 
     /// <summary>"Play": the modes page alone. Duel goes on to the duel setup, Tournament to the tournament setup, Boss fights to the list of boss fights; Back is the main screen.</summary>
-    private void ShowModes()
+    internal void ShowModes()
     {
         CloseCareer();
         DisposeSession();
@@ -411,6 +432,7 @@ public sealed partial class AppRouter
                 if (player is null) ShowSignIn(ShowCareers, ShowModes);
                 else ShowCareers();
             }
+            else if (mode.Id == GameModes.Lanes) ShowLanes();
             else if (mode.Id == GameModes.Roguelike)
             {
                 if (player is null) ShowSignIn(ShowRogue, ShowModes);
@@ -485,6 +507,7 @@ public sealed partial class AppRouter
     {
         if (player is null) { ShowSignIn(); return; }
         player = players.Find(player.Name) ?? player;
+        player = CareerGear.RecordFound(players, player, Careers);          // what the careers did counts at once
         var page = new BadgesPage(player, (who, badge, looks) => player = players.Dress(who, badge, looks, out _));
         page.Closed += ShowStart;
         Show(page);
@@ -563,7 +586,7 @@ public sealed partial class AppRouter
     }
 
     /// <summary>[task 6.4] The gear of the player for a duel or a lobby. null = the run pack, which reads the pool file, is not even asked: no gear is found.</summary>
-    private DuelGear? MyGear => player is { GearFound.Count: > 0 } me ? DuelGear.Of(me, RunPack) : null;
+    private DuelGear? MyGear => player is { } me && Unlocks.AnyGear(me) ? DuelGear.Of(me, RunPack) : null;
 
     /// <summary>Tells a lobby what the player wears, whenever the lobby is shown: the sets may just have changed.</summary>
     private void WearGearIn(Lobby shown)
@@ -603,7 +626,7 @@ public sealed partial class AppRouter
 
     private void BeginDuel(DuelSession started)
     {
-        var tally = new DuelTally(started.Plan, started.Own);
+        var tally = new DuelTally(started.Plan, started.Own, () => started.Joins);
         var report = new BattleReport();
         string? note = null;
         var screen = new DuelScreen();
@@ -614,7 +637,7 @@ public sealed partial class AppRouter
             tally.Add(step);
             report.Add(step);
             if (step is DuelStep.DuelOver) started.RememberHabits(habits);       // Task 2.3: this computer's own file learns from the fight, host or guest
-            if (step is DuelStep.DuelOver && tally.Finished is { } finished) note = Count(finished);
+            if (step is DuelStep.DuelOver && tally.Finished is { } finished) note = Count(player is null ? finished : Unlocks.Of(player, mView is { } view ? mRun ?? view.Me : run, started.Plan, finished));
         };
         screen.Ended += over => ShowEnd(over, note, settings.Rules.ShowBattleReport && report.Done ? report : null);
         screen.Failed += ex => Fail("The duel hit an unexpected error.", ex);
@@ -878,7 +901,7 @@ public sealed partial class AppRouter
         get
         {
             player = players.Find(player!.Name) ?? player;
-            return RunStore.StartableFloors(player.RogueFloorsCleared)[^1];
+            return Unlocks.Floors(player)[^1];
         }
     }
 
@@ -908,6 +931,7 @@ public sealed partial class AppRouter
             LobbyStep.Modes => MakeModesPage(of),
             LobbyStep.Tournament => new TournamentScreen(of, settings.TournamentSchools, decks: decks),
             LobbyStep.Roguelike => MakeRogueLobbyPage(of),
+            LobbyStep.Lanes => MakeLaneLobbyPage(of),
             _ => new LobbyScreen(of, decks: decks),
         };
         lobbyPage = step;
@@ -964,7 +988,7 @@ public sealed partial class AppRouter
     /// <summary>The host's Go on the modes page: everybody to that mode's page. A lobby that cannot move now says why in the corner.</summary>
     private void GoHost(HostLobby host, GameMode mode)
     {
-        var step = mode.Id switch { GameModes.Tournament => LobbyStep.Tournament, GameModes.Bosses => LobbyStep.Bosses, GameModes.Roguelike => LobbyStep.Roguelike, _ => LobbyStep.Duel };
+        var step = mode.Id switch { GameModes.Tournament => LobbyStep.Tournament, GameModes.Bosses => LobbyStep.Bosses, GameModes.Roguelike => LobbyStep.Roguelike, GameModes.Lanes => LobbyStep.Lanes, _ => LobbyStep.Duel };
         modeId = mode.Id;
         host.GoTo(step);
         if (host.State.Step != step) (lobbyScreen as ModesPage)?.Refused("Not now: somebody is still in a duel.");
@@ -1047,6 +1071,7 @@ public sealed partial class AppRouter
                     or LobbyEvent.RogueFightStarting or LobbyEvent.RogueRunOver or LobbyEvent.RogueAborted or LobbyEvent.RogueReturned:
                     OnRogueEvent(e);            // a roguelike run with others (E9): the pages are AppRouter.RunMulti.cs
                     break;
+                case LobbyEvent.LanesBegan or LobbyEvent.LanesWait or LobbyEvent.LanesOver: OnLanes(e); break;
                 case LobbyEvent.SpeedProposed or LobbyEvent.SpeedSettled or LobbyEvent.SpeedsDiffer: duel?.HearSpeed(e); break;
                 case LobbyEvent.Closed c:
                     lineLost = !c.ByHost;

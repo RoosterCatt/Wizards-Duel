@@ -239,7 +239,7 @@ internal static class CareerShots
                 yield return ($"colour-{place}-{tenths:00}", page);
             }
         var enemy = CareerWalk.Spots("bathtub-bay").Where(s => s.Kind == SpotKind.Enemy).OrderBy(s => s.X).ElementAt(3);
-        yield return ("deep-friends", At3("ice", "bathtub-bay", 3, .3, friends: new[] { new CareerFriend(1, "Ben", "storm", 22, "bathtub-bay", enemy.X - 160, enemy.Z, false, false, true, Array.Empty<string>()), new CareerFriend(2, "Mira", "life", 20, "bathtub-bay", enemy.X - 700, enemy.Z + 260, true, false, false, Array.Empty<string>()) },
+        yield return ("deep-friends", At3("ice", "bathtub-bay", 3, .3, friends: new[] { new CareerFriend(1, "Ben", "storm", 22, "bathtub-bay", enemy.X - 160, enemy.Z, false, false, true, Array.Empty<string>()) { Badge = "Notorious Noisemaker" }, new CareerFriend(2, "Mira", "life", 20, "bathtub-bay", enemy.X - 700, enemy.Z + 260, true, false, false, Array.Empty<string>()) },
             fights: new[] { new RunningFight(1, "bathtub-bay", enemy.X, enemy.Z, new[] { "Ben" }, true) }));
     }
 
@@ -273,7 +273,7 @@ internal static class CareerShots
         }
         var friends = new[]
         {
-            new CareerFriend(1, "Ben", "storm", 22, "bathtub-bay", 1900, CareerWalk.Road, false, false, false, Array.Empty<string>()), new CareerFriend(2, "Mira Stormscale", "life", 20, "bathtub-bay", 2420, 1720, true, true, true, Array.Empty<string>()),
+            new CareerFriend(1, "Ben", "storm", 22, "bathtub-bay", 1900, CareerWalk.Road, false, false, false, Array.Empty<string>()) { Badge = "Notorious Noisemaker" }, new CareerFriend(2, "Mira Stormscale", "life", 20, "bathtub-bay", 2420, 1720, true, true, true, Array.Empty<string>()) { Badge = "Notorious Noisemaker" },
             new CareerFriend(3, "Tom", "death", 24, "square", 500, CareerWalk.Road, false, false, false, Array.Empty<string>()),
         };
         double there = CareerWalk.SpotX(4);

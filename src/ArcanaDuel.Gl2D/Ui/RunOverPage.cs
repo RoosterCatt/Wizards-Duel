@@ -49,7 +49,7 @@ internal sealed class RunOverPage : ScreenPage
         content.Children.Add(floors);
         if (player is not null)
         {
-            BankLines = RunBankText.Ended(run, player.RunPoints, player.StashGold);
+            BankLines = RunBankText.Ended(run, player);
             var bank = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
             foreach (string line in BankLines) bank.Children.Add(RunParts.Words(line, 21, Palette.Gold, 4));
             content.Children.Add(bank);

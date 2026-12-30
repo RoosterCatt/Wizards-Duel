@@ -113,6 +113,12 @@ internal sealed class RunEventPage : ScreenPage
     }
 
     private bool _equipNewGear = true;
+
+    internal override void Heard(Settings now)
+    {
+        if (_addWonCardsToDeck != now.AddWonCardsToDeck) (AddWonCardsToDeck, CardPlace) = (now.AddWonCardsToDeck, now.CardPlace);
+        if (_equipNewGear != now.EquipNewGear) EquipNewGear = now.EquipNewGear;
+    }
     private bool _bazaarShown;
 
     private bool? _equip;                       // U38: this page's Equip tick; null = not touched, so it follows the setting (set before the first gear page is drawn)

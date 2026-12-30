@@ -78,6 +78,18 @@ namespace ArcanaDuel.Play.Net;
 [JsonDerivedType(typeof(CareerBought), "careerbought")]
 [JsonDerivedType(typeof(CareerWantsIn), "careerwantsin")]
 [JsonDerivedType(typeof(CareerJoin), "careerjoin")]
+[JsonDerivedType(typeof(LaneMine), "lanemine")]
+[JsonDerivedType(typeof(LaneBegins), "lanebegins")]
+[JsonDerivedType(typeof(LanePuts), "laneputs")]
+[JsonDerivedType(typeof(LanePlays), "laneplays")]
+[JsonDerivedType(typeof(LaneGivesUp), "lanegivesup")]
+[JsonDerivedType(typeof(LaneBack), "laneback")]
+[JsonDerivedType(typeof(LaneAsk), "laneask")]
+[JsonDerivedType(typeof(LanePrint), "laneprint")]
+[JsonDerivedType(typeof(LaneWaits), "lanewaits")]
+[JsonDerivedType(typeof(LaneOver), "laneover")]
+[JsonDerivedType(typeof(LaneSpeed), "lanespeed")]
+[JsonDerivedType(typeof(LanePaces), "lanepaces")]
 internal abstract record NetMessage
 {
     // ---- joining ----
@@ -135,6 +147,8 @@ internal abstract record NetMessage
         /// <summary>[task 7.8] <see cref="LobbyPerson.Reached"/> and <see cref="LobbyPerson.Take"/>.</summary>
         public int Reached { get; init; } = 1;
         public Roguelike.RunUpgrades? Take { get; init; }
+        /// <summary>Which click of this guest it is, from 1 on.</summary>
+        public int Number { get; init; }
     }
     /// <param name="Gear">The <see cref="HostGear.Hash"/> of the file its gear comes from; null = nobody wears gear of a set.</param>
     public sealed record Start(int Duel, DuelPlan Plan, Seat You, string? Gear = null) : NetMessage;
@@ -381,6 +395,31 @@ internal abstract record NetMessage
     /// <summary>[task 7.7] Host to somebody who is back: their computer has everything now. The <see cref="RoguePool"/> chunks before it are the run's card pools (none = built-in, <paramref name="PoolHash"/> null) and then
     /// a <see cref="RunSoFar"/>; from here on they get every message in the same order as the others.</summary>
     public sealed record RogueReturn(int Run, string? PoolHash, int PoolChunks, int StateChunks) : NetMessage;
+
+    // ---- a match of Monster Lanes (HostLobby.Lanes, GuestLobby.Lanes): the host's clock says how far everybody may go and what was played where ----
+    /// <summary>Guest to host: the deck they bring.</summary>
+    public sealed record LaneMine(Lanes.LaneDeck Deck) : NetMessage;
+    /// <summary>Host to each: the match as it stands. <paramref name="Copy"/>: how often this guest got it; <paramref name="Secret"/> gives a player the place back after a lost line.</summary>
+    public sealed record LaneBegins(Lanes.LaneStart All, int Copy, string? Secret) : NetMessage;
+    /// <summary>Host to each, about ten a second.</summary>
+    public sealed record LanePuts(int Match, int UpTo, IReadOnlyList<Lanes.LanePut> New) : NetMessage;
+    /// <summary>Guest to host: a card into a lane. With its id, so that a late click never plays another card.</summary>
+    public sealed record LanePlays(int Match, string Card, int Hand, int Lane, int Who = 0) : NetMessage;
+    public sealed record LaneGivesUp(int Match) : NetMessage;
+    /// <summary>Guest to host: back in the lobby.</summary>
+    public sealed record LaneBack : NetMessage;
+    /// <summary>Guest to host: the match that is on, please.</summary>
+    public sealed record LaneAsk : NetMessage;
+    /// <summary>Guest to host, now and then: a print of the board after a step.</summary>
+    public sealed record LanePrint(int Match, int Copy, int At, ulong Value) : NetMessage;
+    /// <summary>Host to each: somebody is waited for, replaced or back.</summary>
+    public sealed record LaneWaits(int Match, Lanes.LaneAway Who) : NetMessage;
+    /// <summary>Host to each: it ends before its time.</summary>
+    public sealed record LaneOver(int Match, string Why) : NetMessage;
+    /// <summary>Guest to host: how fast they would like it.</summary>
+    public sealed record LaneSpeed(int Match, PlaySpeed Speed) : NetMessage;
+    /// <summary>Host to each: how fast it goes, and what everybody has picked.</summary>
+    public sealed record LanePaces(int Match, Lanes.LanePace Pace) : NetMessage;
 
     private static readonly JsonSerializerOptions Json = new()
     {

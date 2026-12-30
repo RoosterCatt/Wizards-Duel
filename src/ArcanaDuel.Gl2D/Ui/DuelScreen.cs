@@ -447,11 +447,10 @@ public sealed class DuelScreen : ScreenPage
         _logToggle.Click += () => { ToggleLog(); Refocus(); };
         _pause.Click += TogglePause;
         speedRow.Children.Add(_pause);
-        speedRow.Children.Add(_sound);
-        speedRow.Children.Add(_music);
-        _sound.LetGo += Refocus;
-        _music.LetGo += Refocus;
         speedRow.Children.Add(_logToggle);
+        var settings = new ActionButton("Settings") { ToolTip = "Sound, music, speed and the Sandbox options. F1 does the same. A duel you play alone waits." };
+        settings.Click += () => PageParts.OpenSettings(settings);
+        speedRow.Children.Add(settings);
         var menu = new ActionButton("Menu") { ToolTip = "Back to the main screen. You are asked first: it is fleeing the duel." };
         menu.Click += () => PageParts.GoToMenu(menu);
         speedRow.Children.Add(menu);

@@ -136,7 +136,7 @@ internal sealed class WalkLook : IWalkLook
             Stand(friend.X, friend.Z, () =>
             {
                 Walking(kit, friend.School, string.Join('|', friend.Wearing), friend.LooksLeft, friend.Walks, friend.X + friend.Z, friend.InFight);
-                Name(kit, friend.Name, friend.InFight ? "in a fight" : $"Level {friend.Level}", 0, -262, "#ffffff");
+                Name(kit, friend.Name, friend.InFight ? "in a fight" : $"Level {friend.Level}", 0, -262, "#ffffff", badge: friend.Badge);
             });
         foreach (var wisp in game.Wisps.All.Where(w => w.Shown > 0))
             Stand(wisp.X, wisp.Z, () =>
@@ -237,12 +237,13 @@ internal sealed class WalkLook : IWalkLook
     }
 
     /// <summary>A name with a line under it, on a dark slip so it can be read over any picture.</summary>
-    internal static void Name(CareerKit kit, string name, string note, double x, double y, string colour, string? edge = null, string? noteColour = null)
+    internal static void Name(CareerKit kit, string name, string note, double x, double y, string colour, string? edge = null, string? noteColour = null, string? badge = null)
     {
-        if (kit.On is INameBoard over) { over.Hang(x, y, k => Name(k, name, note, 0, 0, colour, edge, noteColour)); return; }
-        double w = Math.Max(kit.On.TextWide(name, 23), kit.On.TextWide(note, 18)) + 28, h = note.Length > 0 ? 54 : 34;
+        if (kit.On is INameBoard over) { over.Hang(x, y, k => Name(k, name, note, 0, 0, colour, edge, noteColour, badge)); return; }
+        double w = Math.Max(Math.Max(kit.On.TextWide(name, 23), kit.On.TextWide(note, 18)), badge is null ? 0 : kit.On.TextWide(badge, 17)) + 28, h = (note.Length > 0 ? 54 : 34) + (badge is null ? 0 : 20);
         PaperLook.Box(kit.On, x - w / 2, y - h, w, h, 9, "#2a1230d8", edge ?? "#ffffff30", edge is null ? 1.5 : 3);
         kit.Line(name, x, y - h + 24, 23, colour, .5);
+        if (badge is not null) kit.Line(badge, x, y - h + 44, 17, "#d8c0ff", .5);
         if (note.Length > 0) kit.Line(note, x, y - 9, 18, noteColour ?? edge ?? "#ffe9b0", .5);
     }
 

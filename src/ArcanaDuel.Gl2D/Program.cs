@@ -67,10 +67,11 @@ public static class Program
         ArcanaDuel.Play.Ahead.OfOtherPrograms();
         // Career mode is walked in three dimensions (user, 2026-12-27). --flat: as it was. Only the test program has saves of its own.
         bool deep = ArcanaDuel.Play.Careers.CareerWalk.Deep = !Environment.GetCommandLineArgs().Contains("--flat");
-        bool test = GlAppPaths.IsTest(Environment.ProcessPath);
+        string? test = GlAppPaths.TestFolderOf(Environment.ProcessPath);
+        ArcanaDuel.Play.GameModes.WithLanes = true;       // Monster Duels: its pages are only in this version
         if (Clipboard.Works) ArcanaDuel.App.Logic.Career.CareerWorld.TakeAlong = Clipboard.Put;
-        if (test) GlAppPaths.UseTestFolder();
-        using var window = GameWindow.Open($"Wizard's Duel {Version}{(deep && test ? ", 3D career test" : "")}", 1280, 720);
+        if (test is not null) GlAppPaths.UseTestFolder(test);
+        using var window = GameWindow.Open($"Wizard's Duel {Version}{(test is null ? "" : $", {test["WizardsDuel ".Length..]}")}", 1280, 720);
         using var canvas = new Canvas2D(window.Width, window.Height); // disposed before the window (declared after it)
         var router = new AppRouter(version: Version);   // before the sound: it sets the volumes the player chose
         GlSounds.TurnOn();                              // only here: tests, --shot and --autoplay stay silent
@@ -110,12 +111,21 @@ public static class Program
         ArcanaDuel.Play.Careers.CareerWalk.Deep = true;
         Directory.CreateDirectory(folder);
         var (w, h) = large ? (2560, 1080) : (1280, 720);
-        foreach (var (name, page) in ArcanaDuel.App.Logic.Career.CareerShots.Decks().Concat(only.StartsWith("^deck", StringComparison.Ordinal) ? [] : ArcanaDuel.App.Logic.Career.CareerShots.Deep(() => new DeepLook())).Where(p => System.Text.RegularExpressions.Regex.IsMatch(p.Name, only)))
+        foreach (var (name, page) in only.StartsWith("^lanes", StringComparison.Ordinal) ? LaneShots.All(only) : ArcanaDuel.App.Logic.Career.CareerShots.Decks().Concat(only.StartsWith("^deck", StringComparison.Ordinal) ? [] : ArcanaDuel.App.Logic.Career.CareerShots.Deep(() => new DeepLook())).Where(p => System.Text.RegularExpressions.Regex.IsMatch(p.Name, only)))
         {
             var watch = Stopwatch.StartNew();
+            if (page is LanePage { IsOnline: true })          // the monsters take their places when the width is known
+            {
+                ChromeSheet.Render(new CareerView(page), w, h);
+                for (int i = 0; i < 20; i++) page.Tick(.05);
+            }
+            else if (page.Kit.MouseX >= 0)                    // the mouse rests on something
+                for (int i = 0; i < 30; i++) { if (i % 6 == 0) ChromeSheet.Render(new CareerView(page), w, h); page.Tick(.05); }
             ArcanaDuel.Render.Png.PngWriter.WriteFile(Path.Combine(folder, $"{name}.png"), ChromeSheet.Render(new CareerView(page), w, h), w, h);
             Console.WriteLine($"{name}: {watch.ElapsedMilliseconds} ms, {((page as ArcanaDuel.App.Logic.Career.CareerWorld)?.Look as DeepLook)?.Drawn} cut-outs");
         }
+        if (only.StartsWith("^lanes", StringComparison.Ordinal))
+            foreach (var (name, page) in LaneShots.Lobbies(only)) ArcanaDuel.Render.Png.PngWriter.WriteFile(Path.Combine(folder, $"{name}.png"), ChromeSheet.Render(page, w, h), w, h);
         return 0;
     }
 

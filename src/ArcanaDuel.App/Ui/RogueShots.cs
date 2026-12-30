@@ -271,7 +271,7 @@ internal static class RogueShots
         CoopPlayer[] Side(int players) => new[] { "fire", "storm", "ice", "life" }.Take(players).Select(s => new CoopPlayer(Of(s), s)).ToArray();
         RogueView Before(int players, MapNode room, RunDuelPlan plan, int fight, MysteryOutcome? rolled) => view with
         {
-            Party = view.Party.Append(new RogueMember(3, "Zed the Unbreakable", "life", 25, 900, 1000, 40, false, false, 60, 90)).Take(players).ToArray(),
+            Party = view.Party.Append(new RogueMember(3, "Zed the Unbreakable", "life", 25, 900, 1000, 40, false, false, 60, 90) { Badge = "Notorious Noisemaker" }).Take(players).ToArray(),
             Phase = RoguePhase.BeforeFight, Done = new[] { 1 }, Ahead = new FightAhead(plan, room, fight, rolled),
         };
         foreach (var (name, players, rolled) in new[]

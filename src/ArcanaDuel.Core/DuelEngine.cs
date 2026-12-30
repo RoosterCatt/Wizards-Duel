@@ -142,6 +142,13 @@ public sealed partial class DuelEngine
     /// Null = nobody ever does, and nothing differs. It must give the same on every computer.</summary>
     public Func<int, IReadOnlyList<Arrival>>? Arrivals { get; init; }
 
+    /// <summary>A spell that lands on somebody without anybody of the duel casting it. <paramref name="From"/> stands for whoever sent it and is not in the duel.</summary>
+    public readonly record struct Outside(Combatant From, Spell Spell, IReadOnlyList<Combatant> On);
+
+    /// <summary>Asked when a round begins, before its pips: what comes from outside, one after the other, each asked for when the one before has landed (Monster Lanes, user 2026-12-29: side spells). It lands at once for
+    /// nothing, as a cheat does. Null = nothing ever does, and nothing differs. It must give the same on every computer.</summary>
+    public Func<int, IEnumerable<Outside>>? FromOutside { get; init; }
+
     /// <summary>
     /// Runs the duel until a team is wiped or <paramref name="maxRounds"/> is reached.
     /// <para><b>Format (W2):</b> <see cref="DuelFormat.PvE"/> (plan-then-resolve side-by-side) or
@@ -225,6 +232,19 @@ public sealed partial class DuelEngine
             foreach (var c in order)
                 if (c.AsMinion is { } minion) minion.Arriving = false;
             onEvent?.Invoke(new DuelEvent.RoundStarted(round));
+            if (FromOutside is not null)
+            {
+                foreach (var (from, spell, on) in FromOutside(round))
+                {
+                    if (on.Count == 0) continue;
+                    var landed = _resolver.Land(duel, from, spell, on, isTreasure: false);
+                    onEvent?.Invoke(new DuelEvent.SpellCast(null, landed));
+                    TellTargets(duel, landed, onEvent);
+                    SettleMinions(duel, onEvent);
+                    if (duel.IsOver) break;
+                }
+                if (duel.IsOver) break;
+            }
 
             // R1. Pip generation (all living combatants, in turn order). Alternating play does this once, then
             // each wizard gains its next pip after its own turn (see ResolveAlternating).

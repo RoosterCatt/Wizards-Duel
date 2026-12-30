@@ -12,7 +12,7 @@ namespace ArcanaDuel.Gl2D.Ui;
 internal sealed class CareerScreen : ScreenPage
 {
     private readonly CareerView _view;
-    private readonly PlaySpeed _speed;
+    private PlaySpeed _speed;
     private readonly WalkEars _ears = new();
     private BackpackPopup? _popup;
     private bool _equip;
@@ -74,7 +74,7 @@ internal sealed class CareerScreen : ScreenPage
         popup.RunChanged += run => World.Game.Change(World.Game.Mine with { Wizard = run });
         popup.DeckEditWanted += () => DeckWanted?.Invoke();
         popup.QuitWanted += () => { CloseBackpack(); World.Menu(); };
-        popup.SpeedChosen += s => SpeedChosen?.Invoke(s);
+        popup.SpeedChosen += s => { _speed = s; SpeedChosen?.Invoke(s); };
         popup.EquipGearChosen += on => { _equip = World.Equip = on; EquipGearChosen?.Invoke(on); };
         (_popup, World.Paused) = (popup, true);
         popup.ShowOver(Body);
@@ -104,10 +104,23 @@ internal sealed class CareerScreen : ScreenPage
         }
     }
 
+    internal override void Heard(Settings now)
+    {
+        (_speed, _equip, World.Equip) = (now.Speed, now.EquipNewGear, now.EquipNewGear);
+        _popup?.Heard(now);
+    }
+
+    /// <summary>Under the settings nobody walks on.</summary>
+    protected override void OnCovered(bool now)
+    {
+        if (now) World.LetGo();
+        World.Paused = now || _popup is not null;
+    }
+
     private void CloseBackpack()
     {
         if (_popup is not { } popup) return;
-        (_popup, World.Paused) = (null, false);
+        (_popup, World.Paused) = (null, Covered);
         popup.Dismiss(Body);
         _view.Focus();
     }

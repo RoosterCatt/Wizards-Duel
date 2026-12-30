@@ -60,7 +60,7 @@ public sealed class VersionScreenTests : IDisposable
             Sta.Layout(editor, w, h);
             then(editor, name =>
             {
-                Sta.Descendants(editor.Browser).OfType<TextBox>().Last().Text = name;
+                editor.Browser.SearchField.Text = name;
                 Sta.Layout(editor, w, h);
                 var live = editor.Browser.Live.Single(l => l.Spell.Name == name);
                 return new CardBrowserPlace(live.Spell, live.Control);
@@ -107,7 +107,9 @@ public sealed class VersionScreenTests : IDisposable
         place = find("Dune Skipper");
         Assert.Contains("5 of 6", Texts(place.Control));
         var names = Texts(editor);
-        foreach (string name in new[] { "Dune Skipper A", "Dune Skipper B", "Dune Skipper C" }) Assert.Contains(name, names);
+        if (ArcanaDuel.Art.NewLook.On)                                          // the book: a square for each version, with its letter
+            foreach (string id in new[] { Wurm, Wurm + ".b", Wurm + ".c" }) Assert.NotNull(Sta.Part(editor, "Less" + id));
+        else foreach (string name in new[] { "Dune Skipper A", "Dune Skipper B", "Dune Skipper C" }) Assert.Contains(name, names);
         Click(place.Control, MouseButton.Right);                                // three versions are in: which one goes has to be said
         Assert.True(editor.Versions.IsOpen);
         Assert.Equal(5, DeckRules.Count(editor.Deck, false));

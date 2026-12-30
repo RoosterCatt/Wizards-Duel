@@ -907,7 +907,7 @@ public sealed class RunScreensGlTests : IDisposable
     private static Element Place(RunEventPage page, string id) => page.Button(id) ?? Seen.The(page, id);
 
     /// <summary>All there is to click, without the menu board that every page of the new look has.</summary>
-    private static string[] Places(RunEventPage page) => (Seen.New ? Seen.Ids(page).Where(id => id is not ("Menu" or "StoryReward")) : page.ButtonIds).Order().ToArray();
+    private static string[] Places(RunEventPage page) => (Seen.New ? Seen.Ids(page).Where(id => id is not ("Menu" or "Cog" or "StoryReward")) : page.ButtonIds).Order().ToArray();
 
     [Fact]
     public void Story_ShowsThreeChoices_AndEachChoiceGivesItsReward() => Quiet(() =>
@@ -1063,7 +1063,7 @@ public sealed class RunScreensGlTests : IDisposable
 
         popup.Show(BackpackPopup.Tab.Settings);
         Frame(host);
-        Assert.Contains("Sandbox Options", Words(popup), StringComparison.OrdinalIgnoreCase);                // the note: they do not apply
+        Assert.Contains(Seen.New ? "Sandbox and unlocks" : "Sandbox Options", Words(popup), StringComparison.OrdinalIgnoreCase);                // the note: they do not apply
         Assert.Equal(new[] { PlaySpeed.Normal, PlaySpeed.Fast, PlaySpeed.Instant }, popup.SpeedPicks.Select(s => s.Speed));
         Assert.True(popup.SpeedPicks.Single(s => s.Speed == PlaySpeed.Normal).Pick.On());
         var speeds = new List<PlaySpeed>();

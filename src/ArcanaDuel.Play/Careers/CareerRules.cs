@@ -171,6 +171,7 @@ public static class CareerRules
             var before = CareerMap.All.Where(p => CareerMap.IsOpen(mine, p.Id)).Select(p => p.Id).ToHashSet();
             var state = after.StateOf(fight.Place);
             after = after.With(fight.Place, state with { Cleared = true, Level = Math.Max(1, state.Level) });
+            if (fight.Duel.Plan is { BossCheats: false } or { NoMana: true }) after = after with { ClearedEasy = after.ClearedEasy.Append(fight.Place).ToArray() };
             if (place.Kind == PlaceKind.Arc)
             {
                 while (after.Level < CareerLevels.EndLevel(place.Stretch))

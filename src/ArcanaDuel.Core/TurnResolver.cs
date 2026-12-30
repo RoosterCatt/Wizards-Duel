@@ -320,7 +320,7 @@ public sealed class TurnResolver
         (double Factor, double Pierce, string School) Charms(string school) =>
             (used ??= caster.ConsumeDamageCharms(spell.SelfHits.Concat(spell.AllEffects).Concat(cast.Stronger?.Effects ?? Array.Empty<SpellEffect>()).Select(spell.DamageSchool).OfType<string>()))[school];
         string castAs = caster.TurnedByAura(spell.SchoolId, incoming: false);       // an aura that turns the school turns it before it adds to it
-        double outgoing = Factor(Stat.Damage, duel, caster, castAs) * (1.0 + caster.DamageBoostFor(castAs)) * (1.0 + duel.FastBoost);
+        double outgoing = Factor(Stat.Damage, duel, caster, castAs) * (1.0 + caster.DamageBoostFor(castAs)) * (1.0 + (duel.GrowsFrom is not null && !duel.IsThere(caster) ? 0.0 : duel.FastBoost));    // a side spell from outside has its own number in every round
         double pierce = caster.PierceFor(castAs) + spell.Pierce + Sum(Stat.Pierce, duel, caster, castAs) + (duel.FastPvP ? DuelState.FastPierce : 0.0);
 
         // C3: one shared range roll iff the cast carries a ranged (min<max) damage effect. Fixed damage rolls nothing.

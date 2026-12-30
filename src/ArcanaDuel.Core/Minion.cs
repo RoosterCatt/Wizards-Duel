@@ -213,7 +213,7 @@ public sealed class MinionPart
         (double)self.Health / self.MaxHealth < (double)wizard.Health / wizard.MaxHealth ? self : wizard;
 
     /// <summary>A spell that only removes needs something to remove, and one for several needs more than one.</summary>
-    private static bool DoesSomething(Spell spell, IReadOnlyList<Combatant> on)
+    public static bool DoesSomething(Spell spell, IReadOnlyList<Combatant> on)
     {
         bool There(int least, Thing what) => on.Any(c => c.Standing.Count(what) >= least);
         bool One(SpellEffect effect) => effect switch

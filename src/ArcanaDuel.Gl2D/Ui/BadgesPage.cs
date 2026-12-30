@@ -61,14 +61,21 @@ public sealed class BadgesPage : ScreenPage
     /// <summary>[new look] The boards that are on the page, by the same names.</summary>
     internal IReadOnlyDictionary<string, ActionButton> Boards { get; private set; } = new Dictionary<string, ActionButton>();
 
-    private int tab;              // [new look] badges or edges, and how far the badges are scrolled
+    private int tab;              // [new look] one of BookPages.BadgeTabs, and how far the badges are scrolled
     private double at;
+
+    /// <summary>[new look] Opens a tab: one of <see cref="BookPages.BadgeTabs"/>.</summary>
+    internal void Open(int which)
+    {
+        (tab, at) = (which, 0);
+        Fill();
+    }
 
     private void Lay()
     {
         Body.Children.Clear();
         Body.Children.Add(PaperView.Of(p => BookPages.BadgesOf(p, player, tab, at,
-            new(open => { tab = open; Fill(); }, () => Closed?.Invoke(), Wear, Trim, to => at = to, BadgeRulesText, UnlocksText)), out var made));
+            new(Open, () => Closed?.Invoke(), Wear, Trim, to => at = to, BadgeRulesText, UnlocksText)), out var made));
         (Boards, BackButton) = (made.Buttons, made.Buttons["Back"]);
     }
 
@@ -128,8 +135,10 @@ public sealed class BadgesPage : ScreenPage
         Section($"Damage (biggest hit: {Badges.DamageDone(player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("damage.", StringComparison.Ordinal)), earned, worn);
         Section($"Healing (biggest heal: {Badges.HealingDone(player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("heal.", StringComparison.Ordinal)), earned, worn);
         Section("Feats", Badges.All.Where(b => b.Id.StartsWith("feat.", StringComparison.Ordinal)), earned, worn);
+        Section("Boss fights", Badges.All.Where(b => b.Id.StartsWith("boss.", StringComparison.Ordinal)), earned, worn);
         Section("Roguelike", Badges.All.Where(b => b.Id.StartsWith("rogue.", StringComparison.Ordinal)), earned, worn);
         Section("Gear sets", Badges.All.Where(b => b.Id.StartsWith("gear.", StringComparison.Ordinal)), earned, worn);
+        Section("Career", Badges.All.Where(b => b.Id.StartsWith("career.", StringComparison.Ordinal)), earned, worn);
         Trims();
         OwnerHost?.InvalidateLayout();
     }

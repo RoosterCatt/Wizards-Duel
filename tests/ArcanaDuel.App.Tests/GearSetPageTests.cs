@@ -9,6 +9,7 @@ using ArcanaDuel.App.Ui;
 using ArcanaDuel.Content;
 using ArcanaDuel.Core;
 using ArcanaDuel.Play;
+using ArcanaDuel.Play.Careers;
 using ArcanaDuel.Play.Roguelike;
 
 namespace ArcanaDuel.App.Tests;
@@ -261,6 +262,28 @@ public sealed class GearSetPageTests : IDisposable
             Click(page, "GearSetsEvery");                                       // the decks have no such school: back to the last one
             Click(page, "Back");
             Assert.Equal("storm", Assert.IsType<DeckPage>(window.Content).Picked.School);
+        }
+        finally { window.SaveAndClose(); }
+    });
+
+    /// <summary>User, 2026-12-29. A career from before this counts too: nobody has to open it first.</summary>
+    [Fact]
+    public void The_gear_of_a_saved_career_is_there_without_playing_it() => Sta.Run(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string home = Path.Combine(_folder, "home");
+        new Settings { LastPlayer = "Tester" }.Save(home);
+        new PlayerStore(Path.Combine(home, "players")).SignIn("Tester", out _);
+        var careers = new CareerStore(Path.Combine(home, "players"));
+        var mine = Career.New(new Guid(1, 2, 3, new byte[8]), 7, "ice", Pack);
+        Assert.True(careers.Save("Tester", 3, mine with { Wizard = RunGear.Take(mine.Wizard, IceHat.Id) }));
+        var window = new MainWindow(home, title: false) { HostPort = 0 };
+        try
+        {
+            Click((FrameworkElement)window.Content, "Decks");
+            Click(Assert.IsType<DeckPage>(window.Content), "GearSets");
+            Assert.Contains(IceHat.Id, Assert.IsType<GearSetPage>(window.Content).Editor.Player!.GearFound);
+            Assert.Contains(IceHat.Id, window.Player!.GearFound);
         }
         finally { window.SaveAndClose(); }
     });

@@ -67,7 +67,7 @@ public sealed class GearSetEditor
     /// <summary>What the page says instead of the sets when there is nothing to make one of, or null.</summary>
     public string? NothingYet =>
         Player is null ? "Sign in with your name first. The gear you find and your gearsets are kept with it."
-        : Player.GearFound.Count == 0 ? "You have not found any gear yet. Play a Roguelike run: every piece you find, win or buy there is kept here for good, and you can wear it in your duels."
+        : !Unlocks.AnyGear(Player) ? "You have not found any gear yet. Play a Roguelike run or career mode: every piece you find, win or buy there is kept here for good, and you can wear it in your duels."
         : null;
 
     /// <summary>How the page works, in one line.</summary>

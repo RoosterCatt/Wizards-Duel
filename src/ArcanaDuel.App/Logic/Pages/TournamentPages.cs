@@ -239,7 +239,7 @@ internal static class TournamentPages
         bool waits = person is { IsHost: false, Ready: false } && v.State.IsPlace(person.Place), ready = person is { IsHost: false, Ready: true } && v.State.IsPlace(person.Place);
         Dot(p, person, v.State, x + 8, y - 8);
         string name = person?.Name ?? "Computer";
-        p.Line(!words || person is null ? name : person.IsHost ? $"{name}, host" : waits ? $"{name}, not ready yet" : ready ? $"{name}, ready" : name, x + 28, y, size, room - 36, bold: person is not null);
+        PagePieces.Named(p, !words || person is null ? name : person.IsHost ? $"{name}, host" : waits ? $"{name}, not ready yet" : ready ? $"{name}, ready" : name, person?.Badge, x + 28, y, size, room - 36, bold: person is not null);
         if (person is not null) p.Spot($"Person{person.Id}", x, y - 24, room - 6, 30, null, $"{name}{(person.IsHost ? ", host" : waits ? ", not ready yet" : ready ? ", ready" : "")}{(person.Id == v.Lobby.MyId ? " (you)" : "")}");
     }
 
@@ -495,7 +495,7 @@ internal static class TournamentPages
         p.Title($"{e.Place ?? i + 1}", x + 34, y + h / 2 - 21, 42, .5, 48);
         p.Medal(Now(e) ?? "random", x + 92, y + h / 2, 24);
         double lives = Math.Min(44 * e.Lives, 200), room = w - 130 - lives - 16;
-        p.Line(e.Name, x + 128, y + h * .44, 26, room, gone ? Paper.Quiet : Paper.Ink);
+        PagePieces.Named(p, e.Name, e.IsPerson ? v.State.People.FirstOrDefault(q => q.Id == e.Id)?.Badge : null, x + 128, y + h * .44, 26, room, gone ? Paper.Quiet : Paper.Ink);
         p.Line(How(v, e), x + 128, y + h * .82, 20, room, bold: false);
         Lives(p, e, x + w - 12, y, h, paper, $"Entrant{e.Id}");
     }

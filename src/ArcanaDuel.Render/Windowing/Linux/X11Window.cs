@@ -318,6 +318,8 @@ internal sealed unsafe class X11Window : IGameWindow
         0x77 or 0x57 => Key.W, 0x61 or 0x41 => Key.A, 0x73 or 0x53 => Key.S, 0x64 or 0x44 => Key.D,      // the letters of walking, small and capital
         0x78 or 0x58 => Key.X, 0x62 or 0x42 => Key.B, 0x63 or 0x43 => Key.C, 0x66 or 0x46 => Key.F, 0x6D or 0x4D => Key.M, 0x6E or 0x4E => Key.N, 0x70 or 0x50 => Key.P,
         0xff55 or 0xff9a => Key.PageUp, 0xff56 or 0xff9b => Key.PageDown, 0xff50 or 0xff95 => Key.Home,      // the second ones on the block of numbers
+        X11.XK_F1 => Key.F1,      // the settings
+        >= 0x31 and <= 0x36 => Key.D1 + (int)(keysym - 0x31),      // the cards of a hand in Monster Lanes
         _ => Key.Other,
     };
 

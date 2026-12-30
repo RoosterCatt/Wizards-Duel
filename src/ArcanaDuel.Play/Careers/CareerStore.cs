@@ -180,7 +180,7 @@ public sealed class CareerStore
     /// <summary>Why a career makes no sense, or null. Also asked of one that a friend's game sends.</summary>
     internal static string? Broken(Career c)
     {
-        if (c.Wizard is null || c.Places is null || c.Trained is null || c.Found is null || c.Totems is null || c.Cards is null || c.Bought is null || c.Market is null || c.Market.Any(m => m?.Spell is null || m.Seller is null)) return "a part is missing";
+        if (c.Wizard is null || c.Places is null || c.Trained is null || c.Found is null || c.ClearedEasy is null || c.Totems is null || c.Cards is null || c.Bought is null || c.Market is null || c.Market.Any(m => m?.Spell is null || m.Seller is null)) return "a part is missing";
         if (RunStore.Whole(c.Wizard) is { } run) return run;
         if (!CareerMap.Knows(c.At) || c.Places.Keys.Any(p => !CareerMap.Knows(p))) return "it is at a place that does not exist";
         if (c.Places.Values.Any(p => p is null || p.Level is < 0 or > RunLevels.MaxLevel || p.Rooms is < 0 or > CareerLevels.DungeonRooms || p.Visit < 0 || p.Beaten is null || p.Chests is null || !double.IsFinite(p.Seen))) return "a place is broken";

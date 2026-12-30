@@ -907,7 +907,7 @@ public sealed class RunScreensTests : IDisposable
         popup.Show(BackpackPopup.Tab.Settings);
         Sta.Layout(popup, 1280, 720);
         var words = string.Join("|", Sta.Words(popup));
-        Assert.Contains("Sandbox options", words, StringComparison.OrdinalIgnoreCase);                      // the note: they do not apply
+        Assert.Contains(ArcanaDuel.Art.NewLook.On ? "Sandbox and unlocks" : "Sandbox options", words, StringComparison.OrdinalIgnoreCase);                      // the note: they do not apply
         Assert.DoesNotContain(Sta.Descendants(popup).OfType<Slider>(), _ => true);
         var speeds = new List<PlaySpeed>();
         popup.SpeedChosen += speeds.Add;

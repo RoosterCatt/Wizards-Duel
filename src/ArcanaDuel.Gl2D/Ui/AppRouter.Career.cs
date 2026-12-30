@@ -27,6 +27,7 @@ public sealed partial class AppRouter
     {
         CloseCareer();
         DisposeSession();
+        player = CareerGear.RecordFound(players, player!, Careers);          // the gear found there is for duels too
         var home = new CareerHome(Careers, player!.Name, RunPack, lastChoices.PlayerSchool) { Note = note };
         home.Closed += ShowModes;
         home.Chosen += (slot, school) => OpenCareer(home, slot, school);
@@ -56,6 +57,7 @@ public sealed partial class AppRouter
     private void PlayCareer(SlotCareer game)
     {
         career = game;
+        game.Badge = player is null ? null : Badges.Worn(player)?.Name;
         game.FightWanted += PlayCareerFight;
         game.SpeedSaid += said => duel?.HearSpeed(said);
         if (game is GuestCareer guest)

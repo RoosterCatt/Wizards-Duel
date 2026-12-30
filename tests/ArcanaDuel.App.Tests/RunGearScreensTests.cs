@@ -249,7 +249,7 @@ public sealed class RunGearScreensTests
         bool Out(string card)
         {
             var tile = ById(editor, "ItemCard_" + card);
-            if (ArcanaDuel.Art.NewLook.On) return Sta.Said(tile).Contains("Out of the deck.", StringComparison.Ordinal);
+            if (ArcanaDuel.Art.NewLook.On) return Sta.Said(tile).Split('\n').Contains("Out");
             bool dim = tile.Opacity == 0.45;
             Assert.Equal(dim ? 0.45 : 1.0, tile.Opacity);
             Assert.Equal(dim, AutomationProperties.GetName(tile).EndsWith(", out of the deck", StringComparison.Ordinal));

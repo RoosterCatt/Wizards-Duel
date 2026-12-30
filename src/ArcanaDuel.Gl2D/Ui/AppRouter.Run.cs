@@ -156,10 +156,11 @@ public sealed partial class AppRouter
     private void ShowRunStart()
     {
         player = players.Find(player!.Name) ?? player;
-        var page = new RunStartPage(player.RogueFloorsCleared, lastChoices.PlayerSchool, player.RunPoints, player.StashGold);
+        var page = new RunStartPage(Unlocks.FloorsOpened(player), lastChoices.PlayerSchool, player.RunPoints, player.StashGold);
         page.Closed += ShowModes;
         page.Started += (school, floor) =>
         {
+            if (!Unlocks.Floors(player!).Contains(floor)) { ShowRunStart(); return; }       // "Unlock everything" went off over this page
             int seed = NewRunSeed();            // [V11] taken once: the same seed makes the map and, for Random, the school (never the clock)
             string actualSchool = school == RunStartPage.RandomChoice ? Runs.RandomSchool(seed) : school;
             upgrades = page.Upgrades;
@@ -411,7 +412,7 @@ public sealed partial class AppRouter
     {
         var finished = run!;
         string name = player!.Name;
-        if (cleared) player = players.SetRogueFloors(player, finished.Arc, out _, forBadges: finished.EarnsBadges);
+        if (cleared) player = Unlocks.Cleared(players, player, finished, finished.Arc);
         player = players.Add(player, RunRecord.Of(finished, cleared, DateTime.UtcNow), out _);      // item 14: one record for the Roguelike stats, won or lost
         run = cleared ? Runs.NextFloor(finished) : null;
         bool saved = run is null || SaveRun();

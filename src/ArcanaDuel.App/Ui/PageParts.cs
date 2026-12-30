@@ -8,6 +8,12 @@ using ArcanaDuel.Play;
 
 namespace ArcanaDuel.App.Ui;
 
+/// <summary>A page that shows or uses something of the settings: it hears what is chosen while they lie over it.</summary>
+internal interface IHearsSettings
+{
+    void Heard(Settings now);
+}
+
 /// <summary>The parts the plain pages share (sign in, stats, play with others, the lobby).</summary>
 internal static class PageParts
 {
@@ -80,6 +86,15 @@ internal static class PageParts
     /// <summary>Back to the main screen (user, 2026-12-05): Esc and the Menu button of every page. The window decides what that means
     /// where one is (it asks before a lobby with others or a duel is left).</summary>
     public static readonly RoutedUICommand Menu = new("Menu", "Menu", typeof(PageParts));
+
+    /// <summary>The settings over whatever page is on the screen (user, 2026-12-29); the parameter is the tab. The window opens them, and F1 does it anywhere.</summary>
+    public static readonly RoutedUICommand Settings = new("Settings", "Settings", typeof(PageParts));
+
+    /// <summary>Opens the settings over the page <paramref name="from"/> is on.</summary>
+    public static void OpenSettings(IInputElement from, int tab = ArcanaDuel.App.Logic.Pages.OptionPages.GameTab)
+    {
+        if (Settings.CanExecute(tab, from)) Settings.Execute(tab, from);
+    }
 
     /// <summary>The Menu button of a page.</summary>
     public static ActionButton MenuButton()

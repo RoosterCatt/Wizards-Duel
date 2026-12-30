@@ -40,6 +40,7 @@ internal static class Program
 
             if (Flag(args, "--sounds") is { } soundIndex)
             {
+                ArcanaDuel.Play.Sound.SoundBook.UseRecordings(typeof(Program).Assembly);
                 ArcanaDuel.Play.Sound.WavFile.WriteAll(soundIndex + 1 < args.Length ? args[soundIndex + 1] : Path.Combine(Environment.CurrentDirectory, "sounds"));
                 return 0;
             }

@@ -21,7 +21,8 @@ fountain: freesound 337614. fire: 681366, 204348. bubbles: Yellowstone Fountain 
 pencil: Commons, Pencil scratchings. drips: 402929. crickets, night, farm: US National Park Service, 393389, 171823. clock: Commons, Clock ticking. page: archive.org book-sound-effects. creak, attic: 264471. owl, bird, frog, town, meadow, farm: US National Park Service. chime: Commons, Koshi.
 snow: National Park Service (wind round a cabin), 172666. desert, ember, attic: 172666. sea: archive.org aporee_64543_74496. leaves (meadow, fair, farm): 573676.
 pond: 577323.
-Made by us from nothing: totem, fridge, wheel, buzz.
+totem: a choir on low notes (GeneralUser GS) and creaking wood, 264471. wheel: knocks of the wooden step, 565716, and a hinge, 264471 (both Soundscape/duel_sounds/loops.py).
+fridge: an old refrigerator's fan, https://freesound.org/s/353797/ (CC0). buzz: electrical_hum_01, https://freesound.org/s/320871/ (CC0). Both Soundscape/duel_sounds/hums.py; the user compared them with the old ones and said yes (2026-12-29).
 
 ## Doors, houses and the colouring spell
 door open: freesound 344360 (latch), 400327 (creak). door shut: 344360. colour: the brush is 650348, harp, celesta and strings are played with Soundscape. All CC0.

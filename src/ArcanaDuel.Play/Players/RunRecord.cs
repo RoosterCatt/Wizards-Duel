@@ -33,6 +33,8 @@ public sealed record RunRecord
     public int? Seed { get; init; }
     /// <summary>[task 5.5] The run was played with "Boss cheats" off (<see cref="Run.CheatsOff"/>): it earns no badge. false = a run of before.</summary>
     public bool CheatsOff { get; init; }
+    /// <summary>[user 2026-12-29] Played with everything unlocked (<see cref="Unlocks"/>): it paid nothing and is not in the stats.</summary>
+    public bool AllOpen { get; init; }
 
     /// <summary>What a later version of the game saved here.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? FromLater { get; init; }
@@ -70,7 +72,7 @@ public sealed record RunHistoryStats(int Runs, int Cleared, int BestFloor, int B
     /// <summary>The numbers of these runs (null = none). Schools are listed most played first, then by name.</summary>
     public static RunHistoryStats Of(IEnumerable<RunRecord>? runs)
     {
-        var all = (runs ?? Array.Empty<RunRecord>()).Where(r => r is not null).ToArray();
+        var all = (runs ?? Array.Empty<RunRecord>()).Where(r => r is { AllOpen: false }).ToArray();
         var whole = Whole(all);
         return new RunHistoryStats(
             whole.Count,

@@ -175,6 +175,22 @@ internal static class PageLook
         on.Words(text, face, h * .5 - size / 2, size, DuelLook.OnTab(open, over), 0);
     }
 
+    /// <summary>The cog of the settings on its board: gold like the letters.</summary>
+    public static void Cog(IBoard on, double w, double h, bool over, bool down)
+    {
+        DuelLook.Button(on, "", w, h, PaperLook.Purple, true, over, down, 0);
+        var shape = new System.Text.StringBuilder();
+        for (int i = 0; i < 32; i++)
+        {
+            double turn = (i - .5) * Math.PI / 16, r = i % 4 < 2 ? 17.5 : 12.5;
+            shape.Append(CultureInfo.InvariantCulture, $"{(i == 0 ? "M" : "L")}{Math.Cos(turn) * r:0.##} {Math.Sin(turn) * r:0.##} ");
+        }
+        on.Push(w / 2, h / 2 + (down ? h * .035 : 0), h / 60);
+        on.Shape(shape + "Z", over ? "#fff6c8>#ffcf3f" : "#ffe06a>#f0a020", PaperLook.Ink, 3.6);
+        PaperLook.Disc(on, 0, 0, 5.6, "#5a2a6a", PaperLook.Ink, 3);
+        on.Pop();
+    }
+
     // ---- scroll bars: a faint groove and a bar of the colour of the buttons
     public const string Groove = "#382a1230", Grip = "#8a3a5e", GripOver = "#c03a4e";
 

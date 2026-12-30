@@ -53,9 +53,9 @@ public class SoundTests
     }
 
     [Fact]
-    public void The_sounds_of_career_mode_come_last_and_the_wisps_are_the_small_ones()
+    public void The_newest_sounds_come_last_and_the_wisps_are_the_small_ones()
     {
-        Assert.Equal(new[] { Sfx.ChatSent, Sfx.TotemRest, Sfx.WispCaught, Sfx.WizardArrived, Sfx.ManaWispCaught }, Enum.GetValues<Sfx>()[^5..]);
+        Assert.Equal(new[] { Sfx.ChatSent, Sfx.TotemRest, Sfx.WispCaught, Sfx.WizardArrived, Sfx.ManaWispCaught, Sfx.Overtime, Sfx.Tired }, Enum.GetValues<Sfx>()[^7..]);
         Clip Of(Sfx what) => SoundBook.Get(new SoundId(what));
         double Power(Clip c) => Enumerable.Range(0, c.Left.Length / 2205).Max(i => Math.Sqrt(c.Left.Skip(i * 2205).Take(2205).Average(x => x * x)));
         Assert.InRange(Of(Sfx.TotemRest).Seconds, 1.8, 3.2);
@@ -68,6 +68,17 @@ public class SoundTests
         // The one of mana is deeper: how often the sound swings through zero in a second.
         double Swings(Clip c) => c.Left.Zip(c.Left.Skip(1)).Take(c.Left.Length / 2).Count(p => p.First < 0 != p.Second < 0) / (c.Seconds / 2);
         Assert.True(Swings(Of(Sfx.ManaWispCaught)) < Swings(Of(Sfx.WispCaught)) * 0.85, $"{Swings(Of(Sfx.ManaWispCaught))} {Swings(Of(Sfx.WispCaught))}");
+    }
+
+    [Fact]
+    public void Overtime_ends_with_the_band_and_being_tired_is_the_softer_one()
+    {
+        double Power(Clip c, double from, double to) => Math.Sqrt(c.Left.Skip((int)(from * Clip.Rate)).Take((int)((to - from) * Clip.Rate)).Average(x => (double)x * x));
+        Clip over = SoundBook.Get(new SoundId(Sfx.Overtime)), tired = SoundBook.Get(new SoundId(Sfx.Tired));
+        Assert.InRange(over.Seconds, 1.9, 2.9);
+        Assert.InRange(tired.Seconds, 1.2, 2.0);
+        Assert.True(Power(over, 1.36, 1.6) > Power(over, 0.7, 1.3), "the end is the loudest");
+        Assert.True(Power(tired, 0.5, 0.8) < Power(over, 1.36, 1.66), "tired is softer");
     }
 
     [Fact]

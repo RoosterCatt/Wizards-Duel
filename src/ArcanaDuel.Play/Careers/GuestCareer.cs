@@ -437,7 +437,7 @@ public sealed class GuestCareer : SlotCareer
         (Fighting, _duel) = (null, null);
         bool bet = fight.Kind == CareerFightKind.Bet;
         if (won && !bet) _world = CareerRules.Beat(_world, fight);        // the host says the same in a moment
-        var result = CareerRules.After(Mine, fight, won, health, mana, Pack, Numbers);
+        var result = After(fight, won, health, mana);
         if (bet || !won) { Put(CareerMap.Square); PutHome(fight); }
         Change(result.Career);
         return result with { Career = Mine };

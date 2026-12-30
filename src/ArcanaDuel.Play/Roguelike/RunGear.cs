@@ -343,7 +343,7 @@ public static class RunGear
         ArgumentNullException.ThrowIfNull(players);
         ArgumentNullException.ThrowIfNull(player);
         saved = false;
-        if (!run.EarnsBadges) return player;          // a run with "Boss cheats" off or without mana
+        if (!run.EarnsBadges || !Unlocks.Counts(player, run)) return player;          // a run with "Boss cheats" off or without mana
         if (FullSchoolSetWorn(run, pack) is not { } key || (player.GearSetsWorn ?? Array.Empty<string>()).Contains(key, StringComparer.OrdinalIgnoreCase)) return player;
         return players.RecordGearSet(player, key, out saved);
     }
@@ -355,6 +355,7 @@ public static class RunGear
     {
         ArgumentNullException.ThrowIfNull(players);
         ArgumentNullException.ThrowIfNull(run);
+        if (!Unlocks.Counts(player, run)) { saved = false; return player; }
         return players.Found(player, run.GearFound.Concat(run.GearWorn).Concat(run.GearBag), out saved);
     }
 

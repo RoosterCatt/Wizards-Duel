@@ -25,7 +25,7 @@ public sealed partial class AppRouter
     /// <summary>The line to the host is gone in the middle of a run: whatever is on the screen goes, also a fight (in co-op the computer plays on for this wizard; an own fight is a new try after the return).</summary>
     private void LoseLine(KeptPlace place)
     {
-        if (mView is { } view)
+        if (!place.Lanes && mView is { } view)
             wasAway = view.Mode == RoguelikeMode.Coop || mRun is null ? new Away(place, view.Mode == RoguelikeMode.Coop, null, null, (lobby as GuestLobby)?.Lost, OpenChoice.List((lobby as GuestLobby)?.Lost?.Open ?? Array.Empty<OpenChoice>(), MultiPack))
                 : new Away(place, false, new OwnRun(mBefore ?? mRun, mScore, mAtGate, mOver), mAgain);
         else if (wasAway?.Place.Secret != place.Secret) wasAway = new Away(place, false, null, null);

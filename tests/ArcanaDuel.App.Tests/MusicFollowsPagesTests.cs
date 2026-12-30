@@ -38,6 +38,14 @@ public class MusicFollowsPagesTests
             Assert.InRange(Jukebox.Fitting(songs, new(SongPlace.Explore, arc)).Count, 2, 9);
             Assert.Equal(3, Jukebox.Fitting(songs, new(SongPlace.Fight, arc)).Count);
         }
+        var islands = songs.Where(s => s.StartsWith("Island - ", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(songs.Length > 0 ? 6 : 0, islands.Length);
+        foreach (string id in songs.Length > 0 ? new[] { "sandbox-desert", "crooked-fence-farm", "hand-me-down-market" } : Array.Empty<string>())       // the folder has the name of its island
+        {
+            var own = Jukebox.Fitting(songs, new(SongPlace.Fight, 4, null, id));
+            Assert.Equal(2, own.Count);
+            Assert.All(own, s => Assert.Contains(s, islands));
+        }
     }
 
     [Fact]

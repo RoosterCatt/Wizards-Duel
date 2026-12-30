@@ -35,6 +35,14 @@ public sealed class BadgeSectionsGlTests
             foreach (var d in Walk(c)) yield return d;
     }
 
+    /// <summary>[new look] A tab for each game mode (user, 2026-12-29).</summary>
+    private static void Open(UiHost host, BadgesPage page, string tab)
+    {
+        if (!Seen.New) return;
+        Click(host, page.Boards["Badges" + tab]);
+        Show(host);
+    }
+
     private static List<string> Texts(Element page) => Seen.Words(page).ToList();
 
     private static string? Ink(Element page, string name) => Seen.Ink(page, name);
@@ -72,12 +80,12 @@ public sealed class BadgeSectionsGlTests
         Assert.Equal(6, Rogue.Count());           // the five arcs and the whole run
         Assert.Equal(28, Gear.Count());           // seven schools, four levels
         var page = new BadgesPage(Fresh() with { RogueFloorsCleared = 2, GearSetsWorn = new[] { "fire.50" } }, Dressed);
-        Host(page);
+        Open(Host(page), page, "Roguelike");
         var texts = Texts(page);
 
         Assert.Contains("Roguelike", texts);
         Assert.Contains("Gear sets", texts);
-        Assert.True(texts.IndexOf("Roguelike") > texts.IndexOf("Feats"), "after the feats");
+        if (!Seen.New) Assert.True(texts.IndexOf("Roguelike") > texts.IndexOf("Feats"), "after the feats");
         Assert.True(texts.IndexOf("Gear sets") > texts.IndexOf("Roguelike"), "the gear sets after the roguelike");
         foreach (var badge in Rogue.Concat(Gear)) Assert.Contains(badge.Name, texts);          // every tile is there, earned or not
 
@@ -95,7 +103,7 @@ public sealed class BadgeSectionsGlTests
     public void CONTROL_a_player_with_no_floors_and_no_set_sees_every_one_locked()
     {
         var page = new BadgesPage(Fresh(), Dressed);
-        Host(page);
+        Open(Host(page), page, "Roguelike");
         var texts = Texts(page);
         Assert.Contains("Roguelike", texts);                                  // the sections are there for everybody
         Assert.Contains("Gear sets", texts);
@@ -114,6 +122,7 @@ public sealed class BadgeSectionsGlTests
         var calls = new List<string?>();
         var page = new BadgesPage(Fresh() with { RogueFloorsCleared = 5, GearSetsWorn = new[] { "fire.50" } }, (p, b, l) => { calls.Add(b); return Dressed(p, b, l); });
         var host = Host(page);
+        Open(host, page, "Roguelike");
         Click(host, page.Picks["Wear.rogue.arc.1"]);
         Show(host);
         Assert.Equal("rogue.arc.1", page.Player.Badge);
@@ -148,6 +157,7 @@ public sealed class BadgeSectionsGlTests
         // CONTROL: four floors cleared is four arcs and no run badge, so no trim.
         var four = new BadgesPage(Fresh() with { RogueFloorsCleared = 4 }, Dressed);
         var fourHost = Host(four);
+        Open(fourHost, four, "Roguelike");
         Assert.Contains("Wear.rogue.arc.4", four.Picks.Keys);
         Assert.DoesNotContain("Wear.rogue.run", four.Picks.Keys);
         Edges(four, fourHost);

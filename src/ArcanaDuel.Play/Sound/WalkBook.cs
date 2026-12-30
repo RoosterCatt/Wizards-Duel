@@ -100,7 +100,7 @@ public sealed class WalkBook
     }
 
     /// <summary>Left and right by turns, made into a clip. When both are the same they are kept once.</summary>
-    private static Clip From(short[] both)
+    internal static Clip From(short[] both)
     {
         var left = new float[both.Length / 2];
         var right = new float[left.Length];

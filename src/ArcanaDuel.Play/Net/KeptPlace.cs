@@ -19,6 +19,8 @@ public sealed class KeptPlace
     /// <summary>The name of the host, for the button.</summary>
     public string Host { get; init; } = "";
     public DateTime SinceUtc { get; init; }
+    /// <summary>It is a place in a match of Monster Lanes, not in a run.</summary>
+    public bool Lanes { get; init; }
 
     /// <summary>[ours] The game tries by itself to come back, so long after the line was lost and then after each try: five tries in about the first half minute.</summary>
     public static readonly IReadOnlyList<TimeSpan> Waits = new[] { 1, 3, 5, 8, 10 }.Select(s => TimeSpan.FromSeconds(s)).ToArray();

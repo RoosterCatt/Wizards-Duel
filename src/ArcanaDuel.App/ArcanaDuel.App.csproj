@@ -7,8 +7,8 @@
     <AssemblyName>WizardsDuel</AssemblyName>
     <!-- The name of the release is GameVersion (up to 5 numbers). <Version> is the build number: a .NET version holds 4 numbers, so it is the first four of GameVersion. -->
     <ApplicationIcon>Art\WizardsDuel.ico</ApplicationIcon>
-    <GameVersion>0.8.5.3</GameVersion>
-    <Version>0.8.5.3</Version>
+    <GameVersion>0.8.6</GameVersion>
+    <Version>0.8.6.0</Version>
     <InformationalVersion>$(GameVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -25,9 +25,15 @@
     <ProjectReference Include="..\ArcanaDuel.Art\ArcanaDuel.Art.csproj" />
   </ItemGroup>
 
-  <!-- The songs (made in Soundscape), from the Sounds folder. Without that folder the game plays the tune it makes itself (Play/Sound/Music.cs). -->
+  <!-- The songs (made in Soundscape), from the Sounds folder. Without that folder the game plays the tune it makes itself (Play/Sound/Music.cs).
+       Sounds\lanes holds what is not for the game (the trailer's song); this version has no Monster Lanes. -->
   <ItemGroup>
-    <EmbeddedResource Include="..\..\Sounds\**\*.ogg" LogicalName="song/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\Sounds\**\*.ogg" Exclude="..\..\Sounds\lanes\**;..\..\Sounds\Monster Lanes\**" LogicalName="song/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- The sounds of a duel (made in Soundscape), from the SoundsDuel folder. One that is missing there is made by the game itself (Play/Sound/SoundBook.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\SoundsDuel\*.ogg" LogicalName="duel-sound/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

@@ -60,6 +60,7 @@ internal static class Sounds
     public static void TurnOn()
     {
         _speaker = new Speaker { Mixer = { Volume = _volume } };
+        SoundBook.UseRecordings(typeof(Sounds).Assembly);
         new Thread(() => SoundBook.MakeAll()) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Making sounds" }.Start();
         Jukebox = new Jukebox(typeof(Sounds).Assembly, _speaker.Mixer, () => _speaker.SetMusicVolume(_musicVolume), SongChoice.DefaultFolder);
 

@@ -64,6 +64,9 @@ internal abstract class Paper
     /// <summary>How wide printed words are.</summary>
     protected abstract double TextWide(string text, double size, bool bold);
 
+    /// <summary>How wide a line of this text would be.</summary>
+    public double Wide(string text, double size, bool bold = true) => TextWide(text, size, bold);
+
     protected abstract void AddButton(string id, string text, double x, double y, double w, double h, double letters, string colour, bool chosen, Action click, string? whyNot, string? tip);
 
     /// <summary>A tab of the page: the open one is awake.</summary>
@@ -88,6 +91,9 @@ internal abstract class Paper
 
     /// <summary>The board that goes back to the main screen.</summary>
     protected abstract void AddMenu(double x, double y, double w, double h);
+
+    /// <summary>The board with the cog: opens the settings over the page (user, 2026-12-29).</summary>
+    protected abstract void AddCog(double x, double y, double w, double h);
 
     /// <summary>A part of the page that is longer than its place: <paramref name="fill"/> draws it on a page of its own that begins at 0 0, and gives back how high it became.</summary>
     /// <param name="at">How far it is scrolled, kept by the page.</param>
@@ -272,13 +278,18 @@ internal abstract class Paper
         }
     }
 
-    /// <summary>The top of every page: Back, Menu and what the page is.</summary>
-    public void Head(string title, Action? back = null, string? right = null, double room = 0)
+    /// <summary>The top of every page: Back, Menu, the settings and what the page is.</summary>
+    /// <param name="menu">False on the settings themselves: they lie over a page and only go back to it.</param>
+    public void Head(string title, Action? back = null, string? right = null, double room = 0, bool menu = true)
     {
         double x = 36;
         if (back is not null) { Button("Back", "Back", x, 24, 120, 60, back, 28); x += 134; }
-        AddMenu(x, 24, 130, 60);
-        Title(title, x + 160, 26, 54, room: room > 0 ? room : right is null ? 1300 : 900);
+        if (menu)
+        {
+            AddMenu(x, 24, 130, 60);
+            AddCog(x + 138, 24, 64, 60);
+        }
+        Title(title, x + (menu ? 226 : 10), 26, 54, room: room > 0 ? room : right is null ? 1240 : 840);
         if (right is not null) Line(right, 1880, 66, 24, 700, "#fff0c8", align: 1);
     }
 

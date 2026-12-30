@@ -76,4 +76,12 @@ public class GlSoundsTests
         Assert.Equal(4, Jukebox.Songs(program).Count(s => s.StartsWith("Walk/", StringComparison.Ordinal)));
         Assert.Null(GlSounds.Walk);                                      // tests are silent
     }
+
+    [Fact]
+    public void Every_sound_of_a_duel_is_built_into_the_program_as_a_recording_but_the_clocks_beep()
+    {
+        var program = typeof(GlSounds).Assembly;
+        Assert.Equal(new[] { new SoundId(Sfx.ClockBeep) }, SoundBook.All().Where(id => SoundBook.Recorded(program, id) is null));
+        Assert.Null(SoundBook.Recorded(typeof(SoundBook).Assembly, new SoundId(Sfx.Pip)));       // control: a program without the folder
+    }
 }

@@ -35,7 +35,7 @@ internal sealed class TitleScreen : Grid
         {
             Background = LookPage.Picture(Places.Square);
             Children.Add(PaperView.Of(p => PlayPages.Title(p, version, (team, mark) => (PlaceSign.Name(team, mark), PlaceSign.Colour(team, mark)), () => PlayWanted?.Invoke(), () => OthersWanted?.Invoke(),
-                () => SchoolsWanted?.Invoke(), () => PlayerWanted?.Invoke(), () => QuitWanted?.Invoke())));
+                () => SchoolsWanted?.Invoke(), () => PlayerWanted?.Invoke(), () => PageParts.OpenSettings(this), () => QuitWanted?.Invoke())));
             Keys();
             return;
         }
@@ -87,6 +87,7 @@ internal sealed class TitleScreen : Grid
                      ("Play with others", "PlayWithOthers", () => OthersWanted?.Invoke()),
                      ("Schools", "TitleSchools", () => SchoolsWanted?.Invoke()),
                      ("Change player", "ChangePlayer", () => PlayerWanted?.Invoke()),
+                     ("Settings", "TitleSettings", () => PageParts.OpenSettings(this)),
                      ("Quit", "TitleQuit", () => QuitWanted?.Invoke()),
                  })
         {

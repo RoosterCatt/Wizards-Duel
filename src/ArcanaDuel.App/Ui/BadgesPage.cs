@@ -68,7 +68,7 @@ internal sealed class BadgesPage : Grid
         Fill();
     }
 
-    private int _tab;              // [new look] badges or edges, and how far the badges are scrolled
+    private int _tab;              // [new look] one of BookPages.BadgeTabs, and how far the badges are scrolled
     private double _at;
 
     private void Lay()
@@ -76,7 +76,7 @@ internal sealed class BadgesPage : Grid
         if (IsKeyboardFocusWithin) Focus();         // the keys stay with the page when what is on it changes
         Children.Clear();
         Children.Add(PaperView.Of(p => BookPages.BadgesOf(p, _player, _tab, _at,
-            new(tab => { _tab = tab; Lay(); }, () => Closed?.Invoke(), Wear, Trim, at => _at = at, BadgeRulesText, UnlocksText))));
+            new(tab => { (_tab, _at) = (tab, 0); Lay(); }, () => Closed?.Invoke(), Wear, Trim, at => _at = at, BadgeRulesText, UnlocksText))));
     }
 
     private void Fill()
@@ -97,8 +97,10 @@ internal sealed class BadgesPage : Grid
         Section($"Damage (biggest hit: {Badges.DamageDone(_player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("damage.", StringComparison.Ordinal)), earned, worn);
         Section($"Healing (biggest heal: {Badges.HealingDone(_player).ToString("N0", CultureInfo.InvariantCulture)})", Badges.All.Where(b => b.Id.StartsWith("heal.", StringComparison.Ordinal)), earned, worn);
         Section("Feats", Badges.All.Where(b => b.Id.StartsWith("feat.", StringComparison.Ordinal)), earned, worn);
+        Section("Boss fights", Badges.All.Where(b => b.Id.StartsWith("boss.", StringComparison.Ordinal)), earned, worn);
         Section("Roguelike", Badges.All.Where(b => b.Id.StartsWith("rogue.", StringComparison.Ordinal)), earned, worn);
         Section("Gear sets", Badges.All.Where(b => b.Id.StartsWith("gear.", StringComparison.Ordinal)), earned, worn);
+        Section("Career", Badges.All.Where(b => b.Id.StartsWith("career.", StringComparison.Ordinal)), earned, worn);
         Trims();
     }
 

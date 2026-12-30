@@ -98,7 +98,13 @@ public sealed class NewLookListPlaceTests : IDisposable
         var off = new HashSet<string>();
         var gear = new DeckGear(() => DeckLimits.Standard, () => items, (piece, card) => { if (!off.Remove(piece + card)) off.Add(piece + card); }, null, (piece, card) => off.Contains(piece + card));
         var page = new DeckEditor(Pack, DeckRules.New("d", "My deck", "fire"), 50, new Dictionary<string, int> { [Pack.Spells[0].Id] = 3 }, _ => { }, schoolLocked: true, gear: gear);
-        Check(page, wide: 1284, again: () => page.SwitchItem(items[8].Item3.Id, items[8].s.Id));
+        // Nothing scrolls here any more: all of them stand on the page of the deck, and one that is out says so.
+        Sta.Layout(page, 1280, 720);
+        Assert.Equal(15, Sta.Ids(page, "ItemCard_").Length);
+        page.SwitchItem(items[8].Item3.Id, items[8].s.Id);
+        Sta.Layout(page, 1280, 720);
+        Assert.Equal(15, Sta.Ids(page, "ItemCard_").Length);
+        Assert.Equal(items[8].s.Id, Assert.Single(items, s => Sta.Said(Sta.Part(page, "ItemCard_" + s.s.Id)).Split('\n').Contains("Out")).s.Id);
         Assert.Single(off);
     });
 

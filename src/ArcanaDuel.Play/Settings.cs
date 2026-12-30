@@ -123,6 +123,21 @@ public sealed record Settings
     /// <summary>Show the game in the new look (user 2026-12-23), on since 0.8.5; <c>--old-look</c> turns it off for one start. Only pictures, never a duel.</summary>
     public bool NewLook { get; init; } = true;
 
+    /// <summary>[Monster Lanes, user 2026-12-29] What the player brings into a match, null = the starter set, and how well the computer plays there.</summary>
+    public Lanes.LaneDeck? LaneDeck { get; init; }
+    /// <summary>The deck made while everything was unlocked (<see cref="Unlocks"/>). It counts only then, so the other one stays as it was.</summary>
+    public Lanes.LaneDeck? LaneDeckOpen { get; init; }
+
+    private static JsonObject? DeckJson(Lanes.LaneDeck? deck) => deck is { } lanes ? new JsonObject { ["school"] = lanes.School, ["guards"] = Names(lanes.Guards), ["monsters"] = Names(lanes.Monsters), ["spells"] = Names(lanes.Spells), ["teamGuard"] = lanes.TeamGuard } : null;
+    private static Lanes.LaneDeck? DeckOf(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var lanes) && lanes.ValueKind == JsonValueKind.Object && Str(lanes, "school") is { } laneSchool ? new Lanes.LaneDeck(laneSchool, Names(lanes, "guards"), Names(lanes, "monsters")) { Spells = lanes.TryGetProperty("spells", out _) ? Names(lanes, "spells") : Lanes.LaneSpells.Starter, TeamGuard = Str(lanes, "teamGuard") } : null;
+
+    public Difficulty LaneDifficulty { get; init; } = Difficulty.Medium;
+    /// <summary>Two against two, guard points that are not spent as pips, and the speed.</summary>
+    public bool LaneTeams { get; init; }
+    public bool LaneSaved { get; init; } = true;
+    public PlaySpeed LaneSpeed { get; init; }
+
     /// <summary>Reads the settings in <paramref name="folder"/>. Never throws.</summary>
     public static Settings Load(string folder)
     {
@@ -175,6 +190,12 @@ public sealed record Settings
             ["equipNewGear"] = EquipNewGear,
             ["keepRunSaveCopyAtEveryRewardPick"] = KeepRunSaveCopyAtEveryRewardPick,
             ["newLook"] = NewLook,
+            ["lanes"] = DeckJson(LaneDeck),
+            ["lanesOpen"] = DeckJson(LaneDeckOpen),
+            ["laneDifficulty"] = LaneDifficulty.ToString(),
+            ["laneTeams"] = LaneTeams,
+            ["laneSaved"] = LaneSaved,
+            ["laneSpeed"] = LaneSpeed.ToString(),
             ["rules"] = new JsonObject
             {
                 ["pveSeconds"] = Rules.PvESeconds, ["pvpSeconds"] = Rules.PvPSeconds, ["fastPvp"] = Rules.FastPvP,
@@ -311,10 +332,20 @@ public sealed record Settings
             AddWonCardsToDeck = Bool(root, "addWonCardsToDeck") ?? defaults.AddWonCardsToDeck,
             LastCardPlace = Str(root, "lastCardPlace") is { } place && !int.TryParse(place, out _) && Enum.TryParse(place, ignoreCase: true, out Roguelike.CardDestination pile) ? pile : null,
             NewLook = Bool(root, "newLook") ?? defaults.NewLook,
+            LaneDeck = DeckOf(root, "lanes"),
+            LaneDeckOpen = DeckOf(root, "lanesOpen"),
+            LaneTeams = Bool(root, "laneTeams") ?? defaults.LaneTeams,
+            LaneSaved = Bool(root, "laneSaved") ?? defaults.LaneSaved,
+            LaneSpeed = Str(root, "laneSpeed") is { } laneSpeed && !int.TryParse(laneSpeed, out _) && Enum.TryParse(laneSpeed, ignoreCase: true, out PlaySpeed laneRate) ? laneRate : defaults.LaneSpeed,
+            LaneDifficulty = Str(root, "laneDifficulty") is { } lane && !int.TryParse(lane, out _) && Enum.TryParse(lane, ignoreCase: true, out Difficulty how) ? how : defaults.LaneDifficulty,
             EquipNewGear = Bool(root, "equipNewGear") ?? defaults.EquipNewGear,
             KeepRunSaveCopyAtEveryRewardPick = Bool(root, "keepRunSaveCopyAtEveryRewardPick") ?? defaults.KeepRunSaveCopyAtEveryRewardPick,
         };
     }
+
+    private static JsonArray Names(IEnumerable<string> names) => new(names.Select(n => (JsonNode?)n).ToArray());
+    private static string[] Names(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var all) && all.ValueKind == JsonValueKind.Array ? all.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToArray() : [];
 
     private static string Camel(string id) => char.ToLowerInvariant(id[0]) + id[1..];
 

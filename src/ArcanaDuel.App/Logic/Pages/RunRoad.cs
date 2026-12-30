@@ -132,8 +132,18 @@ internal static class RunRoad
             double h = step - 8, mid = y + h / 2;
             p.Row(x, y, w, h, m.Id == me, m.Down || m.Left ? "#e0d8ea" : Paper.White);
             p.Medal(m.School, x + 38, mid, Math.Min(24, h * .34));
-            p.Line(m.Name, x + 74, mid - 4, 24, w * .4, m.Down ? Paper.Bad : Paper.Ink);
-            p.Line($"Level {m.Level}, {Many(m.Gold)} gold", x + 74, mid + 21, 18, w * .4, Paper.Quiet, false);
+            string about = $"Level {m.Level}, {Many(m.Gold)} gold";
+            if (m.Badge is { } badge)
+            {
+                p.Line(m.Name, x + 74, mid - h * .14, Math.Min(23, h * .36), w * .4, m.Down ? Paper.Bad : Paper.Ink);
+                p.Line(badge, x + 74, mid + h * .13, Math.Min(18, h * .27), w * .4, PagePieces.BadgeInk);
+                p.Line(about, x + 74, mid + h * .4, Math.Min(18, h * .27), w * .4, Paper.Quiet, false);
+            }
+            else
+            {
+                p.Line(m.Name, x + 74, mid - 4, 24, w * .4, m.Down ? Paper.Bad : Paper.Ink);
+                p.Line(about, x + 74, mid + 21, 18, w * .4, Paper.Quiet, false);
+            }
             double bar = x + 88 + w * .4, room = x + w - 20 - bar;
             if (m.Left || m.Down) p.Text(m.Left ? "Left: the computer plays" : "Knocked out: back after the next win", bar, mid - 2, 19, m.Down ? Paper.Bad : Paper.Quiet, room: room, lines: 2);
             else
@@ -167,10 +177,10 @@ internal static class RunRoad
             p.Title((i + 1).ToString(), x + 34, mid - size / 2, size, .5);
             p.Medal(who?.School ?? "random", x + 82, mid, Math.Min(28, h * .32));
             string name = who?.Name ?? "Somebody";
-            if (small) p.Line(name, x + 116, mid + 9, Math.Min(25, h * .5), w - 220);
+            if (small) PagePieces.Named(p, name, who?.Badge, x + 116, mid + 9, Math.Min(25, h * .5), w - 220);
             else
             {
-                p.Line(name, x + 126, mid - 3, Math.Min(28, h * .36), w - 250);
+                PagePieces.Named(p, name, who?.Badge, x + 126, mid - 3, Math.Min(28, h * .36), w - 250);
                 p.Line(RunWords.BoardLine(view, id, score, gate), x + 126, mid + h * .28, Math.Min(21, h * .26), w - 250, gate && RunWords.AtGate(view, id) ? Paper.Good : Paper.Quiet, false);
             }
             p.Title(score.Total.ToString(System.Globalization.CultureInfo.InvariantCulture), x + w - 26, mid - size * .6, size * 1.2, 1);

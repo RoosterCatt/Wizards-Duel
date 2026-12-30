@@ -53,7 +53,7 @@ public static class GearSets
     {
         ArgumentNullException.ThrowIfNull(player);
         if (WhyNotWorn(pack, set, gearId) is { } why) return why;
-        return player.GearFound.Contains(gearId) ? null : $"You have not found {pack.GearById(gearId).Name} yet.";
+        return Unlocks.HasGear(player, gearId) ? null : $"You have not found {pack.GearById(gearId).Name} yet.";
     }
 
     // Everything but "found": what a duel can check of a set that came from another computer.
@@ -75,7 +75,7 @@ public static class GearSets
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(player);
         var found = player.GearFound.ToHashSet();                      // first: WhyNot looks through the whole pack for each piece it is asked about
-        return pack.Gear.Where(g => g.Slot == slot && found.Contains(g.Id) && WhyNot(player, pack, set, g.Id) is null)
+        return pack.Gear.Where(g => g.Slot == slot && (player.AllOpen || found.Contains(g.Id)) && WhyNot(player, pack, set, g.Id) is null)
             .OrderByDescending(g => g.Level).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Id, StringComparer.Ordinal).ToArray();
     }
 
@@ -95,7 +95,7 @@ public static class GearSets
     public static IReadOnlyList<GearSet> Own(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return player.GearSets.Select(s => s with { BySlot = s.BySlot.Where(p => player.GearFound.Contains(p.Value)).ToDictionary(p => p.Key, p => p.Value) }).ToArray();
+        return Unlocks.Sets(player).Select(s => s with { BySlot = s.BySlot.Where(p => Unlocks.HasGear(player, p.Value)).ToDictionary(p => p.Key, p => p.Value) }).ToArray();
     }
 
     /// <summary>What a wizard of this school with these sets (<see cref="Own"/>) wears in a duel of this level, its own set over the one for every school, with the pack the duel is played with. A piece that pack does not have, or has for
