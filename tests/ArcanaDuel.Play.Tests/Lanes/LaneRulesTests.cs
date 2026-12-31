@@ -31,7 +31,7 @@ public sealed class GuardSeatTests
     {
         var state = Built(LanePack.WizardSeat(LaneKit.Pack, "fire", 900), LanePack.GuardSeat("minion.fairy", 100)).State;
         var kind = LaneKit.Pack.Minions.First(m => m.Id == "minion.fairy");
-        Assert.Equal((900, 100, kind.HealthAt(50)), (state.TeamA[0].Health, state.TeamA[1].Health, state.TeamA[1].MaxHealth));
+        Assert.Equal((900, 100, LanePack.GuardHealth(kind)), (state.TeamA[0].Health, state.TeamA[1].Health, state.TeamA[1].MaxHealth));
         Assert.True(state.TeamA[0].BehindGuards);
         Assert.False(state.TeamA[1].BehindGuards);
         Assert.Same(state.TeamA[1], Assert.Single(state.EnemiesOf(state.TeamB[0])));
@@ -53,6 +53,21 @@ public sealed class GuardSeatTests
         Assert.All(cast, c => Assert.NotNull(c.Spell));
         Assert.Equal(cast[0].Spell!.Id, cast[^1].Spell!.Id);
         Assert.Equal(kind.Ways[0].Select(s => s.Spells[0].Id), cast[..^1].Select(c => c.Spell!.Id));
+    }
+
+    [Fact]
+    public void A_guard_saves_for_a_dear_spell_and_does_a_free_one_meanwhile()
+    {
+        // Spreadsheet: 1, 0, 0 and 3 pips.
+        var kind = LaneKit.Pack.Minions.First(m => m.Id == "minion.spreadsheet");
+        var built = Built(LanePack.WizardSeat(LaneKit.Pack, "fire", 900), LanePack.GuardSeat(kind.Id, LanePack.GuardHealth(kind)));
+        var guard = built.State.TeamA[1];
+        var plays = new GuardController(kind);
+        while (guard.Pips.Count < 1) guard.Pips.AddPip(power: false);
+        var first = Enumerable.Range(0, 5).Select(_ => plays.SelectAction(built.State, guard).Spell!).ToArray();
+        Assert.Equal([1, 0, 0, 0, 0], first.Select(s => s.PipCost));
+        while (guard.Pips.Count < 3) guard.Pips.AddPip(power: false);
+        Assert.Equal(3, plays.SelectAction(built.State, guard).Spell!.PipCost);
     }
 
     [Fact]
@@ -129,10 +144,44 @@ public sealed class LaneCardsTests
     public void Guards_cost_what_the_design_says()
     {
         Assert.Equal(48, Normal.Minions.Count);
-        Assert.Equal(17, Normal.Minions.Count(m => LaneCards.GuardCost(m) == m.Rank + 1));
+        Assert.Equal(Normal.Minions.Select(m => m.Id).Order(), LaneMinions.All.Select(m => m.Id).Order());
         Assert.All(Normal.Minions, m => Assert.InRange(LaneCards.GuardCost(m) - m.Rank, 0, 1));
         Assert.True(LaneCards.IsAttacker(Normal.Minions.First(m => m.Id == "minion.guard-3")));
         Assert.False(LaneCards.IsAttacker(Normal.Minions.First(m => m.Id == "minion.fairy")));
+    }
+
+    /// <summary>User, 2026-12-30: "separate minions from if they attack, they heal, they defend, or if they support".</summary>
+    [Fact]
+    public void Every_minion_has_a_type_and_spells_that_fit_it()
+    {
+        foreach (var minion in LaneMinions.All)
+        {
+            var spells = LaneKit.Pack.Minions.First(m => m.Id == minion.Id).Ways[0].Select(s => s.Spells[0]).ToArray();
+            Func<Spell, bool> fits = minion.Kind switch
+            {
+                LaneKind.Attack => LaneCards.Hurts,
+                LaneKind.Defend => s => s.Effects.Any(e => e is ShieldEffect or AbsorbEffect or WeaknessEffect or StunEffect or ThreatEffect),
+                LaneKind.Heal => s => s.Effects.Any(e => e is HealEffect or HotEffect),
+                _ => s => s.Effects.Any(e => e is BladeEffect or TrapEffect or CharmEffect),
+            };
+            Assert.True(spells.Count(fits) * 3 >= spells.Length, $"{minion.Id} {minion.Kind}: {string.Join(' ', spells.Select(s => s.Id))}");
+            Assert.True(spells.Sum(s => s.PipCost) <= spells.Length + 2, $"{minion.Id} waits for pips too often");
+        }
+        Assert.Equal(4, LaneMinions.All.Select(m => m.Kind).Distinct().Count());
+    }
+
+    /// <summary>User, 2026-12-30: "some of them don't really do any attacks, or their helps are kind of useless".</summary>
+    [Fact]
+    public void No_minion_has_a_turn_for_nothing()
+    {
+        foreach (var kind in LaneKit.Pack.Minions)
+        {
+            int idle = 0, turns = 0;
+            for (int seed = 0; seed < 4; seed++)
+                foreach (var round in LaneDuel.WorkOut(LaneKit.Pack, seed, [new(-1, 0, 0, LanePack.WizardSeat(LaneKit.Pack, "fire", LanePack.WizardHealth("fire")), 1), new(-2, 0, 1, LanePack.GuardSeat(kind.Id, LanePack.GuardHealth(kind)), 1), LaneKit.Monster(1, 1, 0, LaneCards.All.First(c => c.Cost == 4).Id)], true).Rounds)
+                    if (round.Health[-2] > 0) { turns++; if (!round.Casts.Any(c => c.Who == -2)) idle++; }
+            Assert.True(turns > 0 && idle * 3 <= turns, $"{kind.Id}: {idle} of {turns} turns for nothing");
+        }
     }
 
     [Fact]
@@ -213,8 +262,8 @@ public sealed class LaneDuelTests
     public void The_loser_by_share_is_beaten()
     {
         // Guards that only help never hurt each other: the last round decides, by the share of the health that is left.
-        LaneFighter Guard(int id, int side, int health) => new(id, side, 0, LanePack.GuardSeat("minion.troll-4", health), 1);
-        int full = LanePack.GuardHealth(LaneKit.Pack.Minions.First(m => m.Id == "minion.troll-4"));
+        LaneFighter Guard(int id, int side, int health) => new(id, side, 0, LanePack.GuardSeat("minion.swarm", health), 1);
+        int full = LanePack.GuardHealth(LaneKit.Pack.Minions.First(m => m.Id == "minion.swarm"));
         var r = LaneDuel.WorkOut(LaneKit.Pack, 3, [Guard(1, 0, full / 2), Guard(2, 1, full)], false);
         Assert.Equal((LaneDuel.Rounds, 1), (r.Rounds.Count, r.Winner));
     }
@@ -248,7 +297,7 @@ public sealed class LaneNumbersTests
         {
             var all = LaneCards.All.Where(c => c.Cost == cost).ToArray();
             return new[] { 0, all.Length / 2, all.Length - 1 }.SelectMany(i => Enumerable.Range(1, Math.Min(10, all.Length - 1)).Select(far => (Me: all[i], You: all[(i + far) % all.Length])));
-        }).SelectMany(p => Enumerable.Range(0, 4).Select(s => (p.Me, p.You, s))).ToArray();
+        }).SelectMany(p => Enumerable.Range(0, 12).Select(s => (p.Me, p.You, s))).ToArray();
         var won = jobs.Select((j, n) => (j, n)).AsParallel().WithDegreeOfParallelism(4).Select(x =>
         {
             var (j, n) = x;                                       // every duel its own dice: the same ones for all would count one unlucky row many times
@@ -257,7 +306,7 @@ public sealed class LaneNumbersTests
             var end = LaneDuel.WorkOut(LaneKit.Pack, n * 7919 + 13, [new(1, 0, 0, LanePack.MonsterSeat(a.Id, a.Health), 1), new(2, 1, 0, LanePack.MonsterSeat(b.Id, b.Health), 1)], false);
             return (j.Me.Id, Won: end.Winner == (first ? 0 : 1));
         }).ToArray();
-        foreach (var one in won.GroupBy(w => w.Id)) Assert.InRange(one.Count(w => w.Won) / (double)one.Count(), .25, .75);
+        Assert.Empty(won.GroupBy(w => w.Id).Select(g => (g.Key, Share: g.Count(w => w.Won) / (double)g.Count())).Where(g => g.Share is < .25 or > .75).Select(g => $"{g.Key} wins {g.Share:0.00}"));
         Assert.InRange(won.Count(w => w.Won) / (double)won.Length, .42, .58);
     }
 

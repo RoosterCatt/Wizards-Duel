@@ -13,12 +13,35 @@ public sealed partial class AppRouter
 {
     private ContentPack? lanePack;
     private ContentPack LanePackNow => lanePack ??= LanePack.Make(Pack);
+    private string laneFile = "";
+    private LaneNumbers? laneOwn;
+    /// <summary>A test's own file in place of <see cref="LaneNumbers.DefaultPath"/>.</summary>
+    internal string? LaneFileForTest { private get; set; }
+
+    /// <summary>The player's own numbers from the website (<see cref="LaneNumbers"/>) for a match on this computer. In a lobby everybody has the game's own.</summary>
+    private void TakeLaneNumbers()
+    {
+        string text = "";
+        string? path = LaneFileForTest ?? (folder == GlAppPaths.Folder ? LaneNumbers.DefaultPath : null);        // tests with their own folder never read the player's file
+        if (lobby is null && path is not null)
+            try { if (File.Exists(path)) text = File.ReadAllText(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { GlAppPaths.LogError("monster-duels.json", ex); }
+        if (text == laneFile) return;
+        (laneFile, laneOwn, lanePack) = (text, text.Length > 0 ? LaneNumbers.Parse(text, Pack) : null, null);
+        LaneNumbers.Use(laneOwn);
+        if (text.Length > 0 && (laneOwn is null || laneOwn.Left.Count > 0))
+            GlAppPaths.LogError("monster-duels.json", new InvalidDataException(laneOwn is null ? "It could not be read; the game's own numbers count." : string.Join(" ", laneOwn.Left)));
+    }
+
+    /// <summary>What the page says about them.</summary>
+    private string LaneOwnWords => laneFile.Length == 0 ? "" : laneOwn is null ? "your file can not be read" : $"{laneOwn.Monsters.Count + laneOwn.Minions.Count} changed by you" + (laneOwn.Left.Count > 0 ? $", {laneOwn.Left.Count} left out" : "");
 
     internal void ShowLanes()
     {
         DisposeSession();
+        TakeLaneNumbers();
         FindMonsters();
-        var setup = new LaneSetup(LanePackNow, MyLaneDeck, settings.LaneDifficulty) { Place = Art.Places.For(NewRunSeed()), Owns = OwnsMonster, Kept = MyLaneDecks, Teams = settings.LaneTeams, Saved = settings.LaneSaved };
+        var setup = new LaneSetup(LanePackNow, MyLaneDeck, settings.LaneDifficulty) { OwnNumbers = LaneOwnWords, Place = Art.Places.For(NewRunSeed()), Owns = OwnsMonster, Kept = MyLaneDecks, Teams = settings.LaneTeams, Saved = settings.LaneSaved };
         var page = new LaneSetupPage(setup);
         setup.Closed += ShowModes;
         setup.Changed += () => Remember(WithLaneDeck(setup.Deck) with { LaneDifficulty = setup.Difficulty, LaneTeams = setup.Teams, LaneSaved = setup.Saved });

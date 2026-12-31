@@ -39,9 +39,9 @@ internal sealed class LaneMonsterController(LaneKind kind, IDuelController other
         return kind switch
         {
             LaneKind.Heal => Heal(hand, team),
-            LaneKind.Defend => Shield(hand, team, actor),
+            LaneKind.Defend => Shield(hand, team, actor) ?? Soften(duel, hand, actor),
             LaneKind.Support => Boost(duel, hand, team, actor),
-            _ => Heal(hand, team) ?? Shield(hand, team, actor) ?? Boost(duel, hand, team, actor),
+            _ => Heal(hand, team) ?? Shield(hand, team, actor) ?? Soften(duel, hand, actor) ?? Boost(duel, hand, team, actor),
         };
     }
 
@@ -51,9 +51,15 @@ internal sealed class LaneMonsterController(LaneKind kind, IDuelController other
     {
         var hurt = team.Where(c => Share(c) < Hurt).OrderBy(Share).ThenBy(DuelState.OrderOf).ToArray();
         if (hurt.Length == 0) return null;
-        var heals = hand.Where(c => c.Spell.Effects.Any(e => e is HealEffect)).OrderByDescending(c => c.Spell.PipCost).ThenBy(c => c.Id).ToArray();
-        // The one for all only when more than one needs it.
-        return Cast(heals.FirstOrDefault(c => c.Spell.Mode == TargetMode.AllAllies == hurt.Length > 1) ?? heals.FirstOrDefault(), hurt[0]);
+        foreach (var who in hurt)
+        {
+            // One that heals over some rounds is no use to somebody who has one already: then the next one who is hurt.
+            bool still = who.Effects.Any(e => e.Kind == CombatantEffectKind.HealOverTime);
+            var heals = hand.Where(c => c.Spell.Effects.Any(e => e is HealEffect or HotEffect) && !(still && c.Spell.Effects.Any(e => e is HotEffect))).OrderByDescending(c => c.Spell.PipCost).ThenBy(c => c.Id).ToArray();
+            // The one for all only when more than one needs it.
+            if (Cast(heals.FirstOrDefault(c => c.Spell.Mode == TargetMode.AllAllies == hurt.Length > 1) ?? heals.FirstOrDefault(), who) is { } heal) return heal;
+        }
+        return null;
     }
 
     private static DuelAction? Shield(Card[] hand, Combatant[] team, Combatant actor)
@@ -62,6 +68,19 @@ internal sealed class LaneMonsterController(LaneKind kind, IDuelController other
         if (bare.Length == 0) return null;
         var shields = hand.Where(c => c.Spell.Effects.Any(e => e is ShieldEffect)).OrderByDescending(c => c.Spell.PipCost).ThenBy(c => c.Id).ToArray();
         return Cast(shields.FirstOrDefault(c => c.Spell.Mode == TargetMode.AllAllies == bare.Length > 1) ?? shields.FirstOrDefault(), bare[0]);
+    }
+
+    /// <summary>Enemies that hit softer or lose a turn: the strongest one that has neither.</summary>
+    private static DuelAction? Soften(DuelState duel, Card[] hand, Combatant actor)
+    {
+        var foes = DuelState.Heeding(duel.EnemiesOf(actor)).Where(c => !c.IsDefeated && !c.BehindGuards).OrderByDescending(c => c.Health).ThenBy(DuelState.OrderOf).ToArray();
+        var strong = foes.Where(c => c.Effects.All(e => e.Kind != CombatantEffectKind.Weakness)).ToArray();
+        if (strong.Length > 0)
+        {
+            var weak = hand.Where(c => c.Spell.Effects.Any(e => e is WeaknessEffect)).OrderByDescending(c => c.Spell.PipCost).ThenBy(c => c.Id).ToArray();
+            if (Cast(weak.FirstOrDefault(c => c.Spell.Mode == TargetMode.AllEnemies == strong.Length > 1) ?? weak.FirstOrDefault(), strong[0]) is { } soft) return soft;
+        }
+        return foes.FirstOrDefault(c => !c.StunnedNextAction && !c.StunImmune && c.StunBlocks == 0) is { } awake ? Cast(hand.Where(c => c.Spell.Effects.Any(e => e is StunEffect)).OrderBy(c => c.Id).FirstOrDefault(), awake) : null;
     }
 
     private static DuelAction? Boost(DuelState duel, Card[] hand, Combatant[] team, Combatant actor)
@@ -74,8 +93,8 @@ internal sealed class LaneMonsterController(LaneKind kind, IDuelController other
             if (Cast(blades.FirstOrDefault(c => c.Spell.Mode == TargetMode.AllAllies == plain.Length > 1) ?? blades.FirstOrDefault(), plain[0]) is { } blade) return blade;
         }
         var foe = DuelState.Heeding(duel.EnemiesOf(actor)).Where(c => !c.IsDefeated && !c.BehindGuards && c.Effects.All(e => e.Kind != CombatantEffectKind.Trap)).OrderBy(c => c.Health).ThenBy(DuelState.OrderOf).FirstOrDefault();
-        return foe is null ? null : Cast(hand.Where(c => c.Spell.Mode == TargetMode.SingleEnemy && c.Spell.Effects.Any(e => e is TrapEffect)).OrderBy(c => c.Id).FirstOrDefault(), foe);
+        return foe is null ? null : Cast(hand.Where(c => c.Spell.Mode is TargetMode.SingleEnemy or TargetMode.AllEnemies && c.Spell.Effects.Any(e => e is TrapEffect)).OrderByDescending(c => c.Spell.PipCost).ThenBy(c => c.Id).FirstOrDefault(), foe);
     }
 
-    private static DuelAction? Cast(Card? card, Combatant on) => card is null ? null : DuelAction.Cast(card, card.Spell.Mode is TargetMode.AllAllies ? null : on);
+    private static DuelAction? Cast(Card? card, Combatant on) => card is null ? null : DuelAction.Cast(card, card.Spell.Mode is TargetMode.AllAllies or TargetMode.AllEnemies or TargetMode.Self ? null : on);
 }

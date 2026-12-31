@@ -339,7 +339,7 @@ public class W3ContentTests
         // Every deck a wizard uses has treasure cards; a boss draws none (boss-4v8.md, 0.8.3), and neither does an enemy of a roguelike floor (C6, 17 of them; 0.8.4.4: 80 more for arcs 2 to 5).
         Assert.All(again.Decks.Where(d => !d.Id.StartsWith("deck.boss-", StringComparison.Ordinal) && !d.Id.StartsWith("deck.rogue.", StringComparison.Ordinal)), d => Assert.NotEmpty(d.SideCards));
         Assert.Equal(8, again.Decks.Count(d => d.Id.StartsWith("deck.boss-", StringComparison.Ordinal) && d.SideCards.Count == 0));
-        Assert.Equal(17 + 80 + 3, again.Decks.Count(d => d.Id.StartsWith("deck.rogue.", StringComparison.Ordinal) && d.SideCards.Count == 0));
+        Assert.Equal(17 + 80 + 3 + 1, again.Decks.Count(d => d.Id.StartsWith("deck.rogue.", StringComparison.Ordinal) && d.SideCards.Count == 0));
     }
 
     // ---- EncounterBuilder: who gets cards ----------------------------------------------------------

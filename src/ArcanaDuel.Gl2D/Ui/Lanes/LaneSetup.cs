@@ -26,6 +26,8 @@ internal sealed class LaneSetup : CareerPage
     private int _page, _pages = 1, _seed = Environment.TickCount;
     private int? _cost;                             // only monsters of this cost, null = all
     private LaneKind? _kind;                        // and of this type
+    private LaneKind? _guardKind;                   // the minions have their own
+    private static readonly LaneKind[] s_guardKinds = [.. LaneKinds.InOrder.Where(k => k is not (LaneKind.Boss or LaneKind.Miniboss))];
     private string _team;                           // the one guard for two against two, "" = none
     private (string Text, double Until)? _said;
 
@@ -37,7 +39,8 @@ internal sealed class LaneSetup : CareerPage
         var deck = last ?? LaneDeck.Starter();
         _school = Palette.SchoolOrder.Contains(deck.School) ? deck.School : "fire";
         Fill(deck);
-        _allGuards = lanePack.Minions.OrderBy(LaneCards.GuardCost).ThenBy(m => m.Name, StringComparer.Ordinal).ToArray();
+        // By type (user, 2026-12-30: "separate minions from if they attack, they heal, they defend, or if they support"), the cheapest first.
+        _allGuards = lanePack.Minions.OrderBy(LaneCards.GuardCost).ThenBy(m => LaneMinions.Of(m.Id).Kind).ThenBy(m => m.Name, StringComparer.Ordinal).ToArray();
         Difficulty = difficulty;
     }
 
@@ -194,6 +197,8 @@ internal sealed class LaneSetup : CareerPage
     public event Action? SettingsWanted;
     /// <summary>Where the next match is.</summary>
     public Place Place { get; init; } = Places.Square;
+    /// <summary>"3 changed by you" when the player has numbers of their own (<see cref="LaneNumbers"/>), else empty.</summary>
+    public string OwnNumbers { get; init; } = "";
 
     private void Mine(double x, double y, double w, double h)
     {
@@ -301,7 +306,9 @@ internal sealed class LaneSetup : CareerPage
         double size = Math.Min(17, 17 * room / kind.Name.Split(' ').Max(one => Kit.On.TextWide(one, 17)));       // the longest word fits
         at += Kit.Words(kind.Name, left, at, room, size);
         Kit.SignLine($"{LanePack.GuardHealth(kind)}\u00a0{{heal}}", left, at + 18, 19, room: room);
-        Kit.Line(LaneCards.IsAttacker(kind) ? "Attacks" : "Helps", left, at + 38, 17, LaneCards.IsAttacker(kind) ? CareerKit.Bad : CareerKit.Good, room: room);
+        var type = LaneMinions.Of(kind.Id).Kind;
+        _look.Kind(type, left + 11, at + 34, .58);
+        Kit.Line(LaneLook.KindName(type), left + 27, at + 40, 17, type == LaneKind.Attack ? CareerKit.Bad : CareerKit.Good, room: room - 27);
         _look.Cost(LaneCards.GuardCost(kind), x + 20, y + 20, 16);
         Kit.Spot(id, x, y, w, h, click, mine ? "Take it out" : kind.Name);
     }
@@ -333,29 +340,20 @@ internal sealed class LaneSetup : CareerPage
                 Kit.Line(cost?.ToString() ?? "All", bx + bw / 2, y + 64, 22, align: .5);
                 Kit.Spot($"LaneCost_{cost?.ToString() ?? "all"}", bx, y + 34, bw, 44, () => (_cost, _page) = (cost, 0));
             }
-            // And of one type.
-            double tw = Math.Min(160, (w - 48 - 6 * 8) / 7);
-            for (int i = -1; i < LaneKinds.InOrder.Count; i++)
-            {
-                LaneKind? kind = i < 0 ? null : LaneKinds.InOrder[i];
-                double bx = x + 24 + (i + 1) * (tw + 8);
-                PaperLook.Box(Kit.On, bx, y + 98, tw, 44, 10, kind == _kind ? "#f0a21c" : "#f3e4c4", PaperLook.Ink, 2.6);
-                if (kind is { } one) _look.Kind(one, bx + 26, y + 120, .84);
-                Kit.Line(kind is { } named ? LaneLook.KindName(named) : "All types", bx + (kind is null ? tw / 2 : 48), y + 128, 21, align: kind is null ? .5 : 0, room: tw - (kind is null ? 12 : 54));
-                Kit.Spot($"LaneKind_{kind?.ToString() ?? "all"}", bx, y + 98, tw, 44, () => (_kind, _page) = (kind, 0), kind is { } said ? LaneLook.KindDoes(said) : null);
-            }
+            Types(LaneKinds.InOrder, _kind, "LaneKind", kind => (_kind, _page) = (kind, 0));
         }
         else
         {
-            Kit.Words(_shelf == Shelf.Guards ? "They protect your wizard." : "Throw them at a duel. They land next round.", x + 500, y + 46, w - 526, 23, CareerKit.Quiet);
             if (_shelf == Shelf.Guards && !Teams && !ForLobby)
             {
-                Kit.Button("LaneSaved", Saved ? "On" : "Off", x + 24, y + 98, 96, 46, () => { Saved = !Saved; Changed?.Invoke(); }, colour: Saved ? PaperLook.Green : PaperLook.Purple);
-                Kit.Line("Unspent points become pips", x + 134, y + 129, 21, room: w - 160);
+                Kit.Button("LaneSaved", Saved ? "On" : "Off", x + 500, y + 33, 96, 46, () => { Saved = !Saved; Changed?.Invoke(); }, colour: Saved ? PaperLook.Green : PaperLook.Purple);
+                Kit.Line("Unspent points become pips", x + 610, y + 64, 21, room: w - 636);
             }
+            else Kit.Words(_shelf == Shelf.Guards ? "They protect your wizard." : "Throw them at a duel. They land next round.", x + 500, y + 46, w - 526, 23, CareerKit.Quiet);
+            if (_shelf == Shelf.Guards) Types(s_guardKinds, _guardKind, "LaneGuardKind", kind => (_guardKind, _page) = (kind, 0));
         }
 
-        double top = y + (_shelf == Shelf.Monsters || (_shelf == Shelf.Guards && !Teams && !ForLobby) ? 154 : 108), foot = y + h - 78;
+        double top = y + (_shelf == Shelf.Spells ? 108 : 154), foot = y + h - 78;
         if (_shelf == Shelf.Monsters)
         {
             double k = .94, cw = LaneLook.CardW * k, ch = LaneLook.CardH * k;
@@ -408,12 +406,31 @@ internal sealed class LaneSetup : CareerPage
                 gy += ch + gap;
             }
         }
-        else Grid(_allGuards.Length, 206, 134, 12, (i, gx, gy) => Guard(_allGuards[i], gx, gy, 206, 134, false, $"LaneGuard_{_allGuards[i].Id}", () => Toggle(_allGuards[i].Id)));
+        else
+        {
+            var all = _guardKind is { } only ? _allGuards.Where(m => LaneMinions.Of(m.Id).Kind == only).ToArray() : _allGuards;
+            Grid(all.Length, 206, 134, 12, (i, gx, gy) => Guard(all[i], gx, gy, 206, 134, false, $"LaneGuard_{all[i].Id}", () => Toggle(all[i].Id)));
+        }
 
         Kit.Button("LaneLess", "Before", x + 24, foot + 12, 150, 52, () => Wheel(1), _page > 0 ? null : "This is the first page.");
         int owned = LaneCards.All.Count(c => Owns(c.Id));
-        Kit.Line($"Page {_page + 1} of {_pages}" + (_shelf == Shelf.Monsters && owned < LaneCards.All.Count ? $", {owned} of {LaneCards.All.Count} monsters are yours" : ""), x + w / 2, foot + 46, 23, align: .5, room: w - 380);
+        Kit.Line($"Page {_page + 1} of {_pages}" + (_shelf == Shelf.Monsters && owned < LaneCards.All.Count ? $", {owned} of {LaneCards.All.Count} monsters are yours" : "") + (_shelf != Shelf.Spells && OwnNumbers.Length > 0 ? $", {OwnNumbers}" : ""), x + w / 2, foot + 46, 23, align: .5, room: w - 380);
         Kit.Button("LaneMore", "More", x + w - 174, foot + 12, 150, 52, () => Wheel(-1), _page < _pages - 1 ? null : "This is the last page.");
+
+        // A button for every type, and one for all of them.
+        void Types(IReadOnlyList<LaneKind> kinds, LaneKind? picked, string id, Action<LaneKind?> pick)
+        {
+            double tw = Math.Min(160, (w - 48 - 6 * 8) / 7);
+            for (int i = -1; i < kinds.Count; i++)
+            {
+                LaneKind? kind = i < 0 ? null : kinds[i];
+                double bx = x + 24 + (i + 1) * (tw + 8);
+                PaperLook.Box(Kit.On, bx, y + 98, tw, 44, 10, kind == picked ? "#f0a21c" : "#f3e4c4", PaperLook.Ink, 2.6);
+                if (kind is { } one) _look.Kind(one, bx + 26, y + 120, .84);
+                Kit.Line(kind is { } named ? LaneLook.KindName(named) : "All types", bx + (kind is null ? tw / 2 : 48), y + 128, 21, align: kind is null ? .5 : 0, room: tw - (kind is null ? 12 : 54));
+                Kit.Spot($"{id}_{kind?.ToString() ?? "all"}", bx, y + 98, tw, 44, () => pick(kind), kind is { } said ? LaneLook.KindDoes(said) : null);
+            }
+        }
 
         void Grid(int many, double cw, double ch, double gap, Action<int, double, double> draw)
         {

@@ -84,7 +84,7 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
     public static string KindDoes(LaneKind kind) => kind switch
     {
         LaneKind.Attack => "It only hits, and it has the most ways to.",
-        LaneKind.Defend => "It shields its friends, then hits.",
+        LaneKind.Defend => "It protects its friends, then hits.",
         LaneKind.Heal => "It heals its friends, then hits.",
         LaneKind.Support => "Friends hit harder, enemies take more.",
         _ => "One of its spells hits every enemy. It helps only itself.",
@@ -319,7 +319,7 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
         new Told(NameOf(card.Id), $"{card.Health}\u00a0{{heal}} {card.Damage}\u00a0{{damage}} {{{SchoolOf(card.Id)}}}", card.Cost, card.Kind, KindName(card.Kind), KindDoes(card.Kind), LaneWords.Of(pack, card)));
     /// <summary>User, 2026-12-30: "Mousing over minions should also show what they do, kind of like how the monsters do".</summary>
     public Told Of(MinionKind minion) => _told.TryGetValue(minion.Id, out var told) ? told : _told[minion.Id] = Lay(
-        new Told(minion.Name, $"{LanePack.GuardHealth(minion)}\u00a0{{heal}} {{{minion.SchoolId}}}", LaneCards.GuardCost(minion), null, LaneCards.IsAttacker(minion) ? "Attacks" : "Helps", "It casts these in turn until it falls.", LaneWords.Of(minion)));
+        new Told(minion.Name, $"{LanePack.GuardHealth(minion)}\u00a0{{heal}} {{{minion.SchoolId}}}", LaneCards.GuardCost(minion), LaneMinions.Of(minion.Id).Kind, KindName(LaneMinions.Of(minion.Id).Kind), "It casts these in turn until it falls.", LaneWords.Of(minion)));
     /// <summary>And "to see what the starter deck is by mousing over the wizards".</summary>
     public Told OfWizard(string school) => _told.TryGetValue(school, out var told) ? told : _told[school] = Lay(
         new Told($"{Palette.SchoolName(school)} wizard", $"{LanePack.WizardHealth(school)}\u00a0{{heal}} {{{school}}}", null, null, "Wizard", "Safe while a minion stands. Its own deck:", LaneWords.OfWizard(pack, school)));
@@ -408,8 +408,8 @@ internal sealed class LaneLook(CareerKit kit, ContentPack pack, Place? place = n
         }
         Cost(card.Cost, 22, 22, 21, dim);
         // As on every card of the game: its signs, and before them whom it is for if that is not just one.
-        var says = kit.WrapSigns(LaneWords.Signs(spell), CardW - 20, 21);
-        for (int i = 0; i < says.Count; i++) kit.SignLine(says[i], CardW / 2, (says.Count == 1 ? 154 : 143) + 23 * i, 21, ink, .5, CardW - 20, dim);
+        // On one line: there is no room for a second one (so the sign of an aura is left out).
+        kit.SignLine(LaneWords.Signs(spell).Replace("{badaura}\u00a0", "", StringComparison.Ordinal), CardW / 2, 154, 21, ink, .5, CardW - 16, dim);
         if (key is not null)
         {
             PaperLook.Box(on, 14, 98, 24, 24, 6, "#2a1230cc");

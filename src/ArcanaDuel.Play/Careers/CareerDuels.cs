@@ -59,7 +59,7 @@ public static class CareerDuels
         string? school = at.School;
         double stranger = Roll(run, node, $"enemyschool{seat}");
         if (school is null) school = DuelSetup.Schools[(int)(stranger * DuelSetup.Schools.Count)];
-        else if (CareerNumbers.Of(pack).OtherSchoolShare / 100.0 is var share && stranger < share) school = DuelSetup.Schools.Where(s => s != at.School).ElementAt((int)(stranger / share * (DuelSetup.Schools.Count - 1)));
+        else if (kind != RoguelikeKind.Miniboss && CareerNumbers.Of(pack).OtherSchoolShare / 100.0 is var share && stranger < share) school = DuelSetup.Schools.Where(s => s != at.School).ElementAt((int)(stranger / share * (DuelSetup.Schools.Count - 1)));
         string id = CareerFoes.At(pack, school, wanted, level, Roll(run, node, $"foe{seat}"), taken);
         return (Seat(pack, id, level), wanted == RoguelikeKind.Elite);
     }

@@ -6675,6 +6675,7 @@
       "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25,
       "cards": [ { "spell": "storm.man-yelling-at-cloud", "copies": 2 }, { "spell": "storm.stormlight-keeper", "copies": 2 }, { "spell": "storm.lightning-with-poor-aim", "copies": 2 }, { "spell": "storm.sever-charm", "copies": 2 }, { "spell": "storm.thunder-pigeon", "copies": 2 }, { "spell": "storm.captain-thunderpants", "copies": 2 }, { "spell": "storm.high-voltage-owl", "copies": 2 }, { "spell": "storm.burnt-fuse-snare", "copies": 2 }, { "spell": "storm.ghost-ship-edge", "copies": 2 }, { "spell": "storm.king-of-wet-socks", "copies": 2 }, { "spell": "storm.planet-with-a-temper", "copies": 2 }, { "spell": "storm.shark-in-a-bathtub", "copies": 2 }, { "spell": "storm.fear-of-thunder", "copies": 2 }, { "spell": "storm.passive-aggressive-cloud", "copies": 2 }, { "spell": "storm.moody-river", "copies": 2 }, { "spell": "storm.thunder-soup", "copies": 2 } ]
     },
+    {"id": "deck.rogue.gorgon-hairdresser", "name": "Gorgon Hairdresser (enemy deck)", "school": "myth", "about": "A big thing of the fourth floor. It does not like visitors.", "maxCards": 60, "maxCopies": 4, "maxSchoolCopies": 6, "maxTreasure": 25, "cards": [{"spell": "myth.inkstone-sentinel", "copies": 2}, {"spell": "myth.twice-told-knight", "copies": 2}, {"spell": "myth.cairn-crush", "copies": 2}, {"spell": "myth.violin-mouse", "copies": 2}, {"spell": "myth.bad-hair-day", "copies": 2}, {"spell": "myth.staring-contest", "copies": 2}, {"spell": "myth.beanstalk-edge", "copies": 2}, {"spell": "myth.overbooked-calendar", "copies": 2}, {"spell": "myth.campfire-story-snare", "copies": 2}, {"spell": "myth.hula-hoop-planet", "copies": 2}, {"spell": "myth.king-of-tall-tales", "copies": 2}, {"spell": "myth.sad-ending-edge", "copies": 2}, {"spell": "myth.once-upon-a-time", "copies": 2}, {"spell": "myth.turkey-with-a-grudge", "copies": 2}, {"spell": "myth.viking-book-club", "copies": 2}]},
     {
       "id": "deck.rogue.baron-von-quack", "name": "Baron Von Quack (enemy deck)", "school": "balance",
       "about": "A big thing of the fourth floor. It does not like visitors.",
@@ -7259,6 +7260,10 @@
       "base": { "maxHealth": 9935, "startingPips": 5, "powerPipChance": 1, "critRating": 262, "blockRating": 145, "pierce": 0.28, "healingOut": 0.41, "resist": { "storm": 0.73, "myth": -0.05 } },
       "deck": "deck.rogue.tyrannosaurus-volts",
       "roguelike": { "kind": "miniboss", "arc": 4, "xp": 11875000, "bandFrom": 145, "bandTo": 151 } },
+    { "id": "rogue.gorgon-hairdresser", "name": "Gorgon Hairdresser", "school": "myth", "level": 157,
+      "base": { "maxHealth": 13500, "startingPips": 5, "powerPipChance": 1, "critRating": 262, "blockRating": 202, "pierce": 0.26, "resist": { "myth": 0.7, "storm": -0.05 } },
+      "deck": "deck.rogue.gorgon-hairdresser",
+      "roguelike": { "kind": "miniboss", "arc": 4, "xp": 11875000, "bandFrom": 154, "bandTo": 160 } },
     { "id": "rogue.baron-von-quack", "name": "Baron Von Quack", "school": "balance", "level": 166,
       "base": { "maxHealth": 17795, "startingPips": 3, "powerPipChance": 0.74, "critRating": 593, "blockRating": 467, "pierce": 0.27, "resist": { "fire": 0.4, "ice": 0.4, "storm": 0.4, "shadow": 0.4, "balance": 0.7, "myth": -0.3, "life": -0.3, "death": -0.3 } },
       "deck": "deck.rogue.baron-von-quack",

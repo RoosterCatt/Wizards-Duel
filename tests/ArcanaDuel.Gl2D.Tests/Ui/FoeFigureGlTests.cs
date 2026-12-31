@@ -23,7 +23,7 @@ public class FoeFigureGlTests
     public void Every_roguelike_character_of_the_drawn_arcs_has_a_foe_drawing_that_paints()
     {
         var foes = Pack.Characters.Where(c => c.Roguelike is { } r && DrawnArcs.Contains(r.Arc)).ToArray();
-        Assert.Equal(100, foes.Length);     // 17 + 23 (the queen's three forms in arc 2) + 20 + 20 + 20
+        Assert.Equal(101, foes.Length);     // the Gorgon Hairdresser + 17 + 23 (the queen's three forms in arc 2) + 20 + 20 + 20
         Assert.Equal(Pack.Characters.Count(c => c.Roguelike is not null), foes.Length);     // every roguelike character of the card file
         foreach (string name in foes.Select(c => RunFoes.DrawingOf(c.Id, c.Roguelike!.Looks)).Concat(Extra))
         {

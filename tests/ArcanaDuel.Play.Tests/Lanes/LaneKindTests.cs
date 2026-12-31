@@ -23,7 +23,7 @@ public sealed class LaneKindTests
             var there = LaneKit.Pack.Characters.First(c => c.Id == card.Id).Roguelike!.Kind;
             Assert.Equal((there == RoguelikeKind.Boss, there == RoguelikeKind.Miniboss), (card.Kind == LaneKind.Boss, card.Kind == LaneKind.Miniboss));
         }
-        Assert.Equal((5, 15), (LaneCards.All.Count(c => c.Kind == LaneKind.Boss), LaneCards.All.Count(c => c.Kind == LaneKind.Miniboss)));
+        Assert.Equal((5, 16), (LaneCards.All.Count(c => c.Kind == LaneKind.Boss), LaneCards.All.Count(c => c.Kind == LaneKind.Miniboss)));
         Assert.Equal(5, LaneDeck.Starter().Monsters.Select(m => LaneCards.Of(m).Kind).Distinct().Count());
     }
 
@@ -34,17 +34,41 @@ public sealed class LaneKindTests
         {
             var helps = Spells(card.Id).Where(s => !LaneCards.Hurts(s)).ToArray();
             bool Shields(Spell s) => s.Effects.All(e => e is ShieldEffect);
-            bool Heals(Spell s) => s.Effects.All(e => e is HealEffect);
+            bool Softens(Spell s) => s.Effects.All(e => e is WeaknessEffect or StunEffect);
+            bool Heals(Spell s) => s.Effects.Any(e => e is HealEffect or HotEffect);
             bool Boosts(Spell s) => s.Effects.All(e => e is BladeEffect or TrapEffect or WeaknessEffect);
             switch (card.Kind)
             {
-                case LaneKind.Defend: Assert.True(helps.Length == 3 && helps.All(Shields), card.Id); break;
+                case LaneKind.Defend: Assert.True(helps.Length == 3 && helps.All(s => Shields(s) || Softens(s)), card.Id); break;
                 case LaneKind.Heal: Assert.True(helps.Length == 3 && helps.All(Heals), card.Id); break;
                 case LaneKind.Support: Assert.True(helps.Length == 3 && helps.All(Boosts), card.Id); break;
-                case LaneKind.Boss or LaneKind.Miniboss: Assert.True(helps.Any(Shields) && helps.Any(Heals) && helps.Any(Boosts) && Spells(card.Id).Any(s => LaneCards.Hurts(s) && s.Mode == TargetMode.AllEnemies), card.Id); break;
+                case LaneKind.Boss or LaneKind.Miniboss: Assert.True(helps.Any(Shields) && helps.Any(s => Heals(s) || Softens(s)) && helps.Any(Boosts) && Spells(card.Id).Any(s => LaneCards.Hurts(s) && s.Mode == TargetMode.AllEnemies), card.Id); break;
                 default: Assert.True(helps.All(s => !Shields(s) && !Heals(s)), card.Id); break;
             }
         }
+    }
+
+    /// <summary>User, 2026-12-30: "any monsters that are the same school and the same pip cost should have some level of variety".</summary>
+    [Fact]
+    public void No_two_of_the_same_school_and_cost_play_alike()
+    {
+        string School(LaneCard c) => LaneKit.Pack.Characters.First(x => x.Id == c.Id).Build.SchoolId;
+        var alike = LaneCards.All.GroupBy(c => (School(c), c.Cost, Kind: c.Kind.IsBoss() ? LaneKind.Boss : c.Kind)).SelectMany(g => g.SelectMany((a, i) => g.Skip(i + 1).Select(b => (a, b))))
+            .Where(p => Spells(p.a.Id).Select(s => s.Id).Except(Spells(p.b.Id).Select(s => s.Id)).Count() < 1 || Spells(p.b.Id).Select(s => s.Id).Except(Spells(p.a.Id).Select(s => s.Id)).Count() < 1).Select(p => $"{p.a.Id} and {p.b.Id}");
+        Assert.Empty(alike);
+    }
+
+    /// <summary>User, 2026-12-30: "We should make sure that there's at least a mini boss of every type."</summary>
+    [Fact]
+    public void Every_school_has_a_mini_boss() =>
+        Assert.Empty(LanePack.Schools.Except(LaneCards.All.Where(c => c.Kind == LaneKind.Miniboss).Select(c => LaneKit.Pack.Characters.First(x => x.Id == c.Id).Build.SchoolId)));
+
+    /// <summary>User, 2026-12-30: "some of the monsters have like a lot more health than I would think", a 5 had more than the 9 "Master Mr. Last Page".</summary>
+    [Fact]
+    public void Health_goes_with_the_cost()
+    {
+        foreach (var card in LaneCards.All)
+            Assert.All(LaneCards.All.Where(o => o.Cost >= card.Cost + (card.Cost < 6 ? 2 : 3)), dear => Assert.True(dear.Health > card.Health, $"{card.Id} {card.Health}, {dear.Id} {dear.Health}"));
     }
 
     /// <summary>User, 2026-12-30: "The bosses seem very strong, so we should definitely tune", "what if we have them win around 58-60%". The attack on everybody was most of it.</summary>
@@ -105,7 +129,7 @@ public sealed class LaneKindTests
     [Fact]
     public void A_healer_heals_its_friend_and_attacks_too()
     {
-        var (friend, self, hits) = Casts(LaneKind.Heal, s => s.Effects.Any(e => e is HealEffect), friends: 2);         // enemies go for the weakest first: here that is its friend
+        var (friend, self, hits) = Casts(LaneKind.Heal, s => s.Effects.Any(e => e is HealEffect or HotEffect), friends: 4);         // enemies go for the weakest first: here that is its friend
         Assert.True(friend >= 8 && hits >= 30, $"{friend} heals, {hits} attacks, {self} on itself");
         Assert.Equal(0, Casts(LaneKind.Attack, s => s.Effects.Any(e => e is HealEffect)).OnFriend);            // control
     }

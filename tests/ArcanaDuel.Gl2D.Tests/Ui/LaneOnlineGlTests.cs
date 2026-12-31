@@ -99,6 +99,50 @@ public sealed class LaneOnlineGlTests : IDisposable
         return (host, ben);
     }
 
+    [Fact]
+    public void My_own_numbers_count_alone_and_never_with_others()
+    {
+        Directory.CreateDirectory(_at);
+        string file = Path.Combine(_at, "monster-duels.json");
+        const string bunny = "rogue.wandering-dust-bunny";
+        int usual = LaneCards.Of(bunny).Health;
+        File.WriteAllText(file, $$"""{"format":"wizardsduel-monster-duels","version":1,"monsters":[{"id":"{{bunny}}","cost":2,"health":777,"damage":150,"kind":"heal","hits":["2x fire.spark"],"helps":[]}, {"id":"nobody"}]}""");
+        try
+        {
+            var host = Router("Ann");
+            host.LaneFileForTest = file;
+            host.ShowLanes();
+            Assert.Equal(777, LaneCards.Of(bunny).Health);
+            Assert.Equal("1 changed by you, 1 left out", Assert.IsType<LaneSetupPage>(host.Current).Setup.OwnNumbers);
+            Draw(Assert.IsType<LaneSetupPage>(host.Current).Setup);
+
+            host = Router("Ann");
+            host.LaneFileForTest = file;
+            Assert.Equal(777, LaneCards.Of(bunny).Health);         // still on from the page before
+            host.ShowLanes();
+            host.ShowModes();
+            Text(host, "Back");
+            Text(host, "Play with others");
+            Text(host, "Open a lobby");
+            Assert.NotNull(host.Lobby);
+            Assert.Equal(usual, LaneCards.Of(bunny).Health);
+            Assert.Equal(usual, host.Lobby.LaneCardsPack.Characters.First(c => c.Id == bunny).Build.BaseMaxHealth);
+
+            // A file that is gone or broken: the game's own.
+            var alone = Router("Eve");
+            alone.LaneFileForTest = file;
+            alone.ShowLanes();
+            Assert.Equal(777, LaneCards.Of(bunny).Health);
+            File.WriteAllText(file, "{");
+            alone.ShowLanes();
+            Assert.Equal((usual, "your file can not be read"), (LaneCards.Of(bunny).Health, Assert.IsType<LaneSetupPage>(alone.Current).Setup.OwnNumbers));
+            File.Delete(file);
+            alone.ShowLanes();
+            Assert.Equal((usual, ""), (LaneCards.Of(bunny).Health, Assert.IsType<LaneSetupPage>(alone.Current).Setup.OwnNumbers));
+        }
+        finally { LaneNumbers.Use(null); }
+    }
+
     private (AppRouter Host, AppRouter Ben) Playing()
     {
         var (host, ben) = Together(LaneDeck.Starter("storm"));

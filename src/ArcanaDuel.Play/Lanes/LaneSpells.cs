@@ -24,7 +24,7 @@ public sealed record LaneSpell(string Id, int Cost, bool Harms, SpellEffect Effe
         HealEffect => LaneSpellType.Heal,
         AbsorbEffect or ShieldEffect => LaneSpellType.Protect,
         BladeEffect or TrapEffect => LaneSpellType.Boost,
-        WeaknessEffect or StunEffect => LaneSpellType.Weaken,
+        WeaknessEffect or StunEffect or AuraEffect => LaneSpellType.Weaken,
         _ => LaneSpellType.Damage,
     };
 
@@ -38,6 +38,7 @@ public sealed record LaneSpell(string Id, int Cost, bool Harms, SpellEffect Effe
         TrapEffect t => $"Hurt {t.Percent:P0} more".Replace(" %", "%"),
         WeaknessEffect w => $"Hits {w.Percent:P0} less".Replace(" %", "%"),
         StunEffect => "Loses a turn",
+        AuraEffect a => $"Heals {a.Modifiers[0].Percent:P0}".Replace(" %", "%"),
         DamageEffect d => $"{d.Max} damage",
         _ => "",
     };
@@ -77,6 +78,8 @@ public static class LaneSpells
         new("death.bad-smell", 3, true, new WeaknessEffect(0.5), Everyone: true),
         new("fire.chili-night", 3, true, new StunEffect(), Everyone: true),
         new("storm.swamp-concert", 4, true, new DamageEffect(650), Everyone: true),
+        // User, 2026-12-30: "a side spell that costs 1 mana and it reduces the amount of healing done".
+        new("death.office-cough", 1, true, new AuraEffect([new Modifier(Stat.Healing, -0.5, Incoming: true)], 3), Everyone: true),
     ];
 
     /// <summary>Those of one type, the cheapest first. <see cref="All"/> keeps its order: decks by chance are drawn from it.</summary>

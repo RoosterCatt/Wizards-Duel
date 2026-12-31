@@ -73,12 +73,12 @@ public class ContentPackRoguelikeTests
     }
 
     [Fact]
-    public void The_starter_pack_round_trips_its_100_enemies()
+    public void The_starter_pack_round_trips_its_101_enemies()
     {
         var pack = SampleContent.StarterPack;
         var again = ContentPackLoader.Load(ContentPackWriter.Serialize(pack));
         var rogue = pack.Characters.Where(c => c.Roguelike is not null).ToArray();
-        Assert.Equal(17 + 68 + 12 + 3, rogue.Length);                    // arc 1, the picks of arcs 2 to 5 and their 12 variants (task 5.1), the queen's 3 forms (task 5.4)
+        Assert.Equal(17 + 68 + 12 + 3 + 1, rogue.Length);                    // arc 1, the picks of arcs 2 to 5 and their 12 variants (task 5.1), the queen's 3 forms (task 5.4), the Gorgon Hairdresser
         Assert.Equal(12, rogue.Count(c => c.Roguelike!.Looks is not null));
         Assert.Equal(rogue.Select(c => c.Roguelike), rogue.Select(c => again.CharacterById(c.Id).Roguelike));
     }

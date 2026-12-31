@@ -66,13 +66,13 @@ public class HighRosterTests
     // ---- the roster ----
 
     [Fact]
-    public void Each_arc_has_9_regular_and_3_variants_4_elite_3_miniboss_and_its_boss()
+    public void Each_arc_has_9_regular_and_3_variants_4_elite_3_or_4_miniboss_and_its_boss()
     {
         Assert.Equal(68, Picks.Length);
         foreach (int arc in new[] { 2, 3, 4, 5 })
         {
             var all = Arc(arc).ToArray();
-            Assert.Equal((9, 3, 4, 3, 1), (all.Count(c => c.Roguelike!.Kind == RoguelikeKind.Regular && c.Roguelike.Looks is null),
+            Assert.Equal((9, 3, 4, arc == 4 ? 4 : 3, 1), (all.Count(c => c.Roguelike!.Kind == RoguelikeKind.Regular && c.Roguelike.Looks is null),
                 all.Count(c => c.Roguelike!.Kind == RoguelikeKind.Regular && c.Roguelike.Looks is not null), all.Count(c => c.Roguelike!.Kind == RoguelikeKind.Elite && !RunEnemies.IsBossSeat(c.Id)),
                 all.Count(c => c.Roguelike!.Kind == RoguelikeKind.Miniboss), all.Count(c => c.Roguelike!.Kind == RoguelikeKind.Boss)));
             Assert.All(all, c => Assert.StartsWith("rogue.", c.Id));
@@ -140,7 +140,7 @@ public class HighRosterTests
         var source = File.ReadAllLines(PathOf("docs", "research", "enemy-scratch", "roster.tsv")).Skip(1).Select(l => l.Split('\t')[4]).Where(n => n.Length > 0).ToHashSet();
         Assert.True(source.Count > 1000);
         var high = Pack.Characters.Where(c => c.Roguelike is { Arc: >= 2 }).ToArray();
-        Assert.Equal(80 + 3, high.Length);                                         // + the queen's three forms (task 5.4)
+        Assert.Equal(80 + 3 + 1, high.Length);                                     // + the queen's three forms (task 5.4) + the Gorgon Hairdresser (0.8.6.2)
         var shown = high.Select(c => c.Build.Name).Concat(high.Select(c => c.Build.Deck!.Name)).ToArray();
         Assert.DoesNotContain(shown, n => source.Contains(n) || source.Any(s => s.Contains(' ') && n.Contains(s, StringComparison.OrdinalIgnoreCase)));
         // The plates show the first name of most enemies, and two alike in one fight make the seat map rename one. Regulars and elites of an arc share fights.
@@ -157,7 +157,7 @@ public class HighRosterTests
     public void Xp_is_the_formula_at_the_placement_level()
     {
         var high = Pack.Characters.Where(c => c.Roguelike is { Arc: >= 2 }).ToArray();
-        Assert.Equal(80 + 3, high.Length);                                         // + the queen's three forms (task 5.4)
+        Assert.Equal(80 + 3 + 1, high.Length);                                     // + the queen's three forms (task 5.4) + the Gorgon Hairdresser (0.8.6.2)
         Assert.All(high, c => Assert.Equal(Runs.FormulaXp(c.Roguelike!.Kind, c.Build.Level), c.Roguelike.Xp));
         // CONTROL: one level off does not match, where the chart changes between them.
         Assert.Contains(high, c => c.Roguelike!.Xp != Runs.FormulaXp(c.Roguelike.Kind, c.Build.Level + 1));

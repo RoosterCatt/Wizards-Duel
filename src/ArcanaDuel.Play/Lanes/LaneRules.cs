@@ -6,8 +6,8 @@ public static class LaneRules
     public const int Lanes = 3, StepsPerSecond = 10;
     /// <summary>The way from one wizard to the other.</summary>
     public const int Length = 10000;
-    /// <summary>What a monster walks in a step: 25 seconds for the whole way.</summary>
-    public const int Walk = 40;
+    /// <summary>What a monster walks in a step: 22 seconds for the whole way, and half of that in overtime (user, 2026-12-30: "a little bit faster, not much though", "even faster in overtime"). It was 40.</summary>
+    public const int Walk = 46, OvertimeWalk = 92;
     /// <summary>Two enemies this near to each other begin a duel, and a duel this near is come to.</summary>
     public const int Meet = 900, Ring = 500;
     /// <summary>Two duels in a lane are at least so far from each other, so their circles do not lie on each other; one that had to make room keeps <see cref="Edge"/> from the wizards.</summary>
@@ -39,9 +39,13 @@ public static class LaneRules
     /// <summary>Duels in a lane at the same time (user: "a max of 2 duels going on"). Enemies that meet while there are two walk past each other.</summary>
     public const int MostDuels = 2;
 
+    /// <summary>The steps between two side spells of a player, and how many one player can throw at a duel in a round (user, 2026-12-30: "a 1 second cooldown for any side spells", "a max of 3 side spells per round").</summary>
+    public const int SpellRest = 10, MostThrown = 3;
+
     /// <summary>A monster needs this long to come out of its card, and a duel to begin once two have met.</summary>
     public const int ComesOut = 10, Begins = 10;
 
-    /// <summary>How long a round of a small duel lasts: 1.2 seconds for each who stands, 3 to 6 seconds.</summary>
-    public static int RoundSteps(int standing) => Math.Clamp(12 * standing, 30, 60);
+    /// <summary>How long a round of a small duel lasts: about a second for each who stands, 2.7 to 5.4 seconds. A tenth quicker since 0.8.6.2, so matches stay as long as they were with the
+    /// tougher minions (user, 2026-12-30: "keep combat at our previous average length"): 4.9 minutes over 100 matches, 5.1 before.</summary>
+    public static int RoundSteps(int standing) => Math.Clamp(12 * standing, 30, 60) * 9 / 10;
 }

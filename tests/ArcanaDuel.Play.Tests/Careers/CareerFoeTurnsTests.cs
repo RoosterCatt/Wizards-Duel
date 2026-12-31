@@ -38,6 +38,21 @@ public class CareerFoeTurnsTests(ITestOutputHelper say)
 
     private static readonly Func<SeatPlan, SeatPlan> Dragon = s => new SeatPlan("ice") { Character = "rogue.freezer-burn-dragon", CardLevelCap = 35, FoeLevel = 35, ReshuffleWhenEmpty = true, NeverStuck = s.NeverStuck };
 
+    /// <summary>User, 2026-12-30: "a mini boss at the end of each dungeon. It should be related to that school". One in four was of another school.</summary>
+    [Fact]
+    public void The_mini_boss_at_the_end_of_a_dungeon_is_of_the_school_of_its_island()
+    {
+        var places = CareerMap.All.Where(p => p.School is not null).ToArray();
+        Assert.Equal(7, places.Length);
+        foreach (var place in places)
+            for (int seed = 1; seed <= 24; seed++)
+            {
+                var c = Career.New(new Guid(1, 2, 3, new byte[8]), 100 + seed, "fire", Pack);
+                var foe = Pack.CharacterById(CareerDuels.Fight(c, new[] { new CoopPlayer(c.Wizard, "") }, place.Id, CareerFightKind.Room, CareerLevels.DungeonRooms - 1, Pack).Duel.Plan.SideB[0].Character!);
+                Assert.Equal((RoguelikeKind.Miniboss, place.School), (foe.Roguelike!.Kind, foe.Build.SchoolId));
+            }
+    }
+
     [Fact]
     public void The_dragon_does_something()
     {

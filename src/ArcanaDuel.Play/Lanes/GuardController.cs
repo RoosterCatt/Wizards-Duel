@@ -2,32 +2,37 @@ using ArcanaDuel.Core;
 
 namespace ArcanaDuel.Play.Lanes;
 
-/// <summary>Plays a minion that stands as a guard (<see cref="SeatPlan.Guard"/>): the spells of its list one after the other, and from the start again when it is through. It rolls nothing: where the
-/// minion would roll which spell or which list, the guard takes them in turn.</summary>
+/// <summary>Plays a minion that stands as a guard (<see cref="SeatPlan.Guard"/>): the spells of its list one after the other, and from the start again when it is through (<see cref="LaneMinions"/>). It rolls
+/// nothing and has no turn for nothing (user, 2026-12-30: "some of them don't really do any attacks, or their helps are kind of useless").</summary>
 internal sealed class GuardController(MinionKind kind) : IDuelController
 {
-    private int _way, _step, _casts;
-    private readonly HashSet<string> _cast = new();
+    private readonly IReadOnlyList<MinionStep> _steps = kind.Ways[0];
+    private int _step, _casts;
 
     public DuelAction SelectAction(DuelState duel, Combatant actor)
     {
-        var step = kind.Ways[_way][_step];
-        if (step.Spells.Count == 0) { Next(); return DuelAction.Pass; }
-        var can = step.Spells.Where(s => step.Pick != MinionPick.New || !_cast.Contains(s.Id)).Select(s => (Spell: s, On: TargetOf(duel, actor, s, step.Aim))).Where(c => actor.CanPay(c.Spell) && c.On.Can).ToArray();
-        // A step that can not be done now, though the pips are there, would hold up the whole list.
-        if (can.Length == 0) { if (step.Spells.All(actor.CanPay)) Next(); return DuelAction.Pass; }
-        var (spell, on) = can[step.Pick == MinionPick.First ? 0 : _casts % can.Length];
-        _casts++;
-        _cast.Add(spell.Id);
-        Next();
-        return DuelAction.Cast(spell, on.Who);
-    }
+        // What is next in the list. A step nobody has a use for now (a heal while nobody is hurt) is left out.
+        int waits = -1;
+        for (int i = 0; i < _steps.Count; i++)
+        {
+            int at = (_step + i) % _steps.Count;
+            var spell = _steps[at].Spells[0];
+            var on = TargetOf(duel, actor, spell, _steps[at].Aim);
+            if (!on.Can) continue;
+            if (!actor.CanPay(spell)) { waits = at; break; }
+            _step = (at + 1) % _steps.Count;
+            return Cast(spell, on.Who);
+        }
+        // It saves for that one, and does something that costs nothing meanwhile.
+        if (waits >= 0)
+        {
+            _step = waits;
+            for (int i = 1; i < _steps.Count; i++)
+                if (_steps[(waits + i) % _steps.Count] is { } other && other.Spells[0].PipCost == 0 && TargetOf(duel, actor, other.Spells[0], other.Aim) is { Can: true } on) return Cast(other.Spells[0], on.Who);
+        }
+        return DuelAction.Pass;
 
-    private void Next()
-    {
-        if (++_step < kind.Ways[_way].Count) return;
-        (_step, _way) = (0, (_way + 1) % kind.Ways.Count);
-        _cast.Clear();
+        DuelAction Cast(Spell spell, Combatant? who) { _casts++; return DuelAction.Cast(spell, who); }
     }
 
     private (bool Can, Combatant? Who) TargetOf(DuelState duel, Combatant actor, Spell spell, MinionAim aim)

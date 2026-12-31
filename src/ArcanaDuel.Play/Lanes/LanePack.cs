@@ -31,7 +31,7 @@ public static class LanePack
     {
         ArgumentNullException.ThrowIfNull(pack);
         var by = cards.ToDictionary(c => c.Id);
-        return pack with { Characters = pack.Characters.Select(c => by.TryGetValue(c.Id, out var card) ? c with { Build = Build(pack, c, card) } : c).ToArray() };
+        return pack with { Minions = pack.Minions.Select(m => LaneMinions.Has(m.Id) ? LaneMinions.Build(pack, m, LaneMinions.Of(m.Id)) : m).ToArray(), Characters = pack.Characters.Select(c => by.TryGetValue(c.Id, out var card) ? c with { Build = Build(pack, c, card) } : c).ToArray() };
     }
 
     private static CharacterBuild Build(ContentPack pack, CharacterDef who, LaneCard card)
@@ -39,11 +39,23 @@ public static class LanePack
         double boost = card.Damage / 100.0 - 1.0;
         return new CharacterBuild(who.Build.Name, who.Build.SchoolId)
         {
-            Level = who.Build.Level, BaseMaxHealth = card.Health, BaseStartingPips = 2, BaseDamageBoost = boost, BaseHealingOut = boost, Deck = DeckOf(pack, who, card.Kind),
+            Level = who.Build.Level, BaseMaxHealth = card.Health, BaseStartingPips = 2, BaseDamageBoost = boost, BaseHealingOut = boost, Deck = !card.Whole && card.Hits.Count + card.Helps.Count == 0 ? DeckOf(pack, who, card.Kind) : Given(pack, DeckOf(pack, who, card.Kind), card),
         };
     }
 
-    private static bool Simple(Spell s) =>
+    /// <summary>The deck with the attacks or the helps its card names in place of the usual ones.</summary>
+    private static Deck Given(ContentPack pack, Deck usual, LaneCard card)
+    {
+        static DeckCard One(string text) => Copies(text) ?? throw new FormatException(text);
+        bool Hits(DeckCard c) => LaneCards.Hurts(pack.AnySpell(c.SpellId)!);
+        return usual with { Cards = (card.Whole || card.Hits.Count > 0 ? card.Hits.Select(One) : usual.Cards.Where(Hits)).Concat(card.Whole || card.Helps.Count > 0 ? card.Helps.Select(One) : usual.Cards.Where(c => !Hits(c))).ToArray() };
+    }
+
+    /// <summary>"3x fire.spark".</summary>
+    internal static DeckCard? Copies(string? text) =>
+        text?.Split("x ") is [var many, var id] && int.TryParse(many, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int copies) ? new(id, copies) : null;
+
+    internal static bool Simple(Spell s) =>
         s is { VersionOf: null, Fusion: null, ShadowPips: 0, UsedUp: false, Better: null, ItemOnly: false, IsX: false, WasX: false, PipCost: >= 0 and <= MostPips, Mode: not (TargetMode.SelectedEnemies or TargetMode.SelectedAllies or TargetMode.OwnMinion or TargetMode.EnemyMinion or TargetMode.OtherAlly) }
         && s.SchoolPips.Count == 0 && s.Shares.Count == 0 && s.SelfHits.Count == 0 && s.Also.Count == 0 && s.AllowedInPvE
         && s.Effects.Concat(s.CasterEffects).All(e => e is DamageEffect or DotEffect or HealEffect or HotEffect or BladeEffect or WeaknessEffect or ShieldEffect or TrapEffect or StunEffect);
@@ -78,5 +90,5 @@ public static class LanePack
     internal static SeatPlan WizardSeat(ContentPack pack, string school, int health) => new(school) { Deck = pack.DeckById($"deck.wizard-{school}"), Level = Level, StartHealth = health, ReshuffleWhenEmpty = true };
 
     public static int WizardHealth(string school) => WizardLevels.Exact(school, Level).Health;
-    public static int GuardHealth(MinionKind kind) => kind.HealthAt(Level);
+    public static int GuardHealth(MinionKind kind) => LaneMinions.Of(kind.Id).Health;
 }

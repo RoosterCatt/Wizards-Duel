@@ -137,6 +137,8 @@ public sealed class LaneSide
     }
 
     public LaneDeck Deck { get; }
+    /// <summary>The step from which on the next side spell can be thrown.</summary>
+    internal int Rested;
     /// <summary>In thousandths.</summary>
     public int Pips { get; internal set; } = LaneRules.FirstPips;
     public LaneCard[] Hand { get; }
@@ -241,11 +243,17 @@ public sealed class LaneMatch
         return _monsters.Count(m => m.Side == SideOf(player) && m.Lane == lane) >= LaneRules.MostInLane ? $"This lane has {LaneRules.MostInLane} of your {(IsTeams ? "team's " : "")}monsters already." : null;
     }
 
+    /// <summary>How much of the rest after a side spell is left for this player, 1 to 0.</summary>
+    public double Rests(int player) => Math.Clamp((_sides[player].Rested - Now) / (double)LaneRules.SpellRest, 0, 1);
+
     private string? WhyNotThrow(int player, LaneSpell spell, int fight)
     {
         int side = SideOf(player);
         if (_sides[player].Pips < spell.Cost * LaneRules.Pip) return $"You need {spell.Cost} {(spell.Cost == 1 ? "pip" : "pips")}.";
-        if (fight != 0) return _fights.Any(f => f.Id == fight) ? null : "That duel is over.";
+        if (Now < _sides[player].Rested) return "One moment: a side spell needs a second.";
+        if (fight != 0)
+            return _fights.FirstOrDefault(f => f.Id == fight) is not { } there ? "That duel is over."
+                : there.Thrown.Count(t => t.Player == player && t.FromRound > there.Round) >= LaneRules.MostThrown ? $"Only {LaneRules.MostThrown} side spells a round. Wait for the next one." : null;
         if (!spell.Heals) return "Throw this at a duel.";
         if (FightAt(side) is not null) return "Throw this at the duel at your wizard.";
         return CanHelp(side, spell).Any(d => d.Health < d.Most) ? null : "Nobody there is hurt.";
@@ -265,6 +273,7 @@ public sealed class LaneMatch
         var me = _sides[player];
         var spell = me.Spells[hand];
         me.Pips -= spell.Cost * LaneRules.Pip;
+        me.Rested = Now + LaneRules.SpellRest;
         me.SpellPile.Enqueue(spell);
         me.Spells[hand] = me.SpellPile.Dequeue();
         if (fight == 0)
@@ -369,7 +378,7 @@ public sealed class LaneMatch
 
     /// <summary>It may ask for a place in the duel in the next step, and then it has to be known if there is a next round.</summary>
     private static bool Comes(LaneMonster m, LaneFight f) => m.State is LaneState.Walking or LaneState.Passing
-        && (f.Wizard is { } side ? m.Side != side && m.Way >= LaneRules.Length - LaneRules.Gate - LaneRules.Walk : m.Lane == f.Lane && Math.Abs(f.At - m.At) <= LaneRules.Ring + LaneRules.Walk);
+        && (f.Wizard is { } side ? m.Side != side && m.Way >= LaneRules.Length - LaneRules.Gate - LaneRules.OvertimeWalk : m.Lane == f.Lane && Math.Abs(f.At - m.At) <= LaneRules.Ring + LaneRules.OvertimeWalk);
 
     private void Walk()
     {
@@ -384,7 +393,8 @@ public sealed class LaneMatch
             if (ahead is not null) { Reach(m, ahead); continue; }
             if (m.Way >= LaneRules.Length - LaneRules.Gate) { Reach(m, FightAt(1 - m.Side)); continue; }
 
-            int step = m.State == LaneState.Passing ? LaneRules.Walk / 2 : LaneRules.Walk;
+            int step = IsOvertime ? LaneRules.OvertimeWalk : LaneRules.Walk;
+            if (m.State == LaneState.Passing) step /= 2;
             var front = _monsters.Where(o => o != m && o.Side == m.Side && o.Lane == m.Lane && o.State is LaneState.Walking or LaneState.Passing && o != m && o.Side == m.Side && o.Lane == m.Lane && (o.Way > m.Way || o.Way == m.Way && o.Id < m.Id)).MinBy(o => o.Way);
             if (front is not null && front.State == m.State) step = Math.Clamp(front.Way - m.Way - LaneRules.Gap, 0, step);
             m.At += m.Forward * Math.Min(step, LaneRules.Length - LaneRules.Gate - m.Way);
@@ -503,6 +513,9 @@ public sealed class LaneMatch
     }
 
     internal int HealthOf(int id) => id > 0 ? Monster(id)?.Health ?? 0 : Defender(id).Health;
+    /// <summary>It heals its friends: a healer, or a minion with a heal among its spells.</summary>
+    internal bool Heals(int id) => id > 0 ? Monster(id)?.Card.Kind == LaneKind.Heal
+        : Defender(id).Minion is { } minion && _pack.Minions.First(m => m.Id == minion).Ways.SelectMany(w => w).SelectMany(s => s.Spells).Any(s => s.Effects.Any(e => e is HealEffect or HotEffect));
     public LaneDefender Defender(int id)
     {
         var side = _sides[PlayerOf(id)];
@@ -596,7 +609,7 @@ public sealed class LaneMatch
     internal string Text()
     {
         var s = new StringBuilder($"{Now} {Result}");
-        foreach (var side in _sides) s.Append($" | {side.Pips} {string.Join(',', side.Hand.Select(c => c.Id))} {string.Join(',', side.Pile.Select(c => c.Id))} {string.Join(',', side.Spells.Concat(side.SpellPile).Select(c => c.Id))} {side.Wizard.Health} {string.Join(',', side.Guards.Select(g => g.Health))}");
+        foreach (var side in _sides) s.Append($" | {side.Pips} {side.Rested} {string.Join(',', side.Hand.Select(c => c.Id))} {string.Join(',', side.Pile.Select(c => c.Id))} {string.Join(',', side.Spells.Concat(side.SpellPile).Select(c => c.Id))} {side.Wizard.Health} {string.Join(',', side.Guards.Select(g => g.Health))}");
         foreach (var m in _monsters) s.Append($" | {m.Id} {m.Player} {m.Lane} {m.Card.Id} {m.Health} {m.At} {m.State} {m.Fight?.Id}");
         foreach (var f in _fights) s.Append($" | {f.Id} {f.Lane} {f.At} {f.Round} {f.Ends} {string.Join(',', f.Fighters.Select(x => $"{x.Id}:{x.Place}:{x.FromRound}"))} {string.Join(',', f.Thrown.Select(t => $"{t.FromRound}:{t.Player}:{t.Spell}:{t.Who}"))}");
         return s.ToString();

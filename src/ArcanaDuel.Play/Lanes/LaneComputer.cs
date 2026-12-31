@@ -93,20 +93,20 @@ public sealed class LaneComputer
                     return up.Select(p => ((double)p.Health, (double)(p.Id > 0 ? match.Monster(p.Id)!.MaxHealth : match.Defender(p.Id).MaxHealth))).ToArray();
                 }
                 var (mine, theirs) = (Of(_side), Of(1 - _side));
-                if (mine.Length > 0 && theirs.Length > 0) Take(hand, f.Id, spell, mine, theirs);
+                if (mine.Length > 0 && theirs.Length > 0) Take(hand, f.Id, spell, mine, theirs, here.Any(p => p.Side != _side && match.Heals(p.Id)));
             }
         }
         return best;
 
-        void Take(int hand, int fight, LaneSpell spell, (double Health, double Most)[] mine, (double Health, double Most)[] theirs)
+        void Take(int hand, int fight, LaneSpell spell, (double Health, double Most)[] mine, (double Health, double Most)[] theirs, bool healed = false)
         {
-            double worth = Worth(spell, mine, theirs) / spell.Cost;
+            double worth = Worth(spell, mine, theirs, healed) / spell.Cost;
             if (worth > most) (most, best) = (worth, (hand, fight));
         }
     }
 
     /// <summary>What a side spell does here, in pips: about 400 health for one.</summary>
-    private static double Worth(LaneSpell spell, (double Health, double Most)[] mine, (double Health, double Most)[] theirs)
+    private static double Worth(LaneSpell spell, (double Health, double Most)[] mine, (double Health, double Most)[] theirs, bool healed)
     {
         const double pip = 400;
         double sum = theirs.Sum(t => t.Health), own = mine.Sum(m => m.Health);
@@ -118,6 +118,8 @@ public sealed class LaneComputer
             HealEffect h => (spell.Everyone ? mine.Sum(m => Math.Min(h.Amount, m.Most - m.Health)) : Math.Min(h.Amount, mine.MinBy(m => m.Health / m.Most) is var low ? low.Most - low.Health : 0)) / pip * (close ? 1 : .4),
             AbsorbEffect a => close ? Math.Min(a.Amount, sum) / pip * .9 : 0,
             DamageEffect d => theirs.Length == 0 ? 0 : (spell.Everyone ? theirs.Sum(t => Math.Min(d.Max, t.Health)) : Math.Min(d.Max, theirs.Min(t => t.Health))) / pip,
+            // Only against somebody who heals, once there is something to heal.
+            AuraEffect => close && healed ? Math.Min(800, theirs.Sum(t => t.Most - t.Health)) / 2 / pip : 0,
             // One for everybody does it once for each of them.
             _ => !close ? 0 : spell.Everyone ? (spell.Harms ? theirs : mine).Sum(m => Math.Min(m.Health, strongest)) / 1200 : strongest / 1200,
         };

@@ -1,5 +1,6 @@
 using ArcanaDuel.App.Logic.Career;
 using ArcanaDuel.Content;
+using ArcanaDuel.Core;
 using ArcanaDuel.Gl2D.Ui;
 using ArcanaDuel.Play;
 using ArcanaDuel.Play.Lanes;
@@ -137,9 +138,30 @@ public sealed class LaneGlTests : IDisposable
             var moves = LaneWords.Of(Pack, card);
             Assert.NotEmpty(moves);
             Assert.All(moves, m => Assert.False(string.IsNullOrWhiteSpace(m.Does), $"{card.Id} {m.Spell.Id}"));
-            if (card.Kind == LaneKind.Heal) Assert.Contains(moves, m => m.Does.StartsWith("Heals all friends", StringComparison.Ordinal));
-            if (card.Kind == LaneKind.Defend) Assert.Contains(moves, m => m.Does.StartsWith("All friends take", StringComparison.Ordinal));
+            // Each does the work of its type, but no longer all with the same spell (user, 2026-12-30: "some level of variety").
+            if (card.Kind == LaneKind.Heal) Assert.Contains(moves, m => m.Spell.Mode is TargetMode.AllAllies or TargetMode.SelfOrAlly && m.Does.StartsWith("Heals", StringComparison.Ordinal));
+            if (card.Kind == LaneKind.Defend) Assert.Contains(moves, m => m.Spell.Effects.Any(e => e is ShieldEffect or AbsorbEffect or WeaknessEffect));
         }
+    }
+
+    [Fact]
+    public void The_minions_come_by_cost_with_every_type_on_the_first_page_and_one_type_can_be_picked()
+    {
+        var page = new LaneSetup(Pack, null, Difficulty.Medium);
+        page.Show(LaneSetup.Shelf.Guards);
+        string[] Shown() => [.. page.Kit.Hots.Select(h => h.Id).Where(id => id.StartsWith("LaneGuard_", StringComparison.Ordinal)).Select(id => id["LaneGuard_".Length..]).Distinct()];
+        Draw(page);
+        Assert.Equal([LaneKind.Attack, LaneKind.Defend, LaneKind.Heal, LaneKind.Support], Shown().Select(id => LaneMinions.Of(id).Kind).Distinct().Order());
+        Assert.True(page.Click("LaneSaved"));       // the switch still has its place
+        foreach (var kind in new[] { LaneKind.Attack, LaneKind.Defend, LaneKind.Heal, LaneKind.Support })
+        {
+            Assert.True(page.Click($"LaneGuardKind_{kind}"));
+            var seen = new HashSet<string>();
+            for (int i = 0; i < 4; i++) { Draw(page); seen.UnionWith(Shown()); page.Wheel(-1); }
+            Assert.Equal(LaneMinions.All.Where(m => m.Kind == kind).Select(m => m.Id).Order(), seen.Order());
+        }
+        Assert.DoesNotContain(page.Kit.Hots, h => h.Id is "LaneGuardKind_Boss" or "LaneGuardKind_Miniboss");
+        Assert.True(page.Click("LaneGuardKind_all"));
     }
 
     [Fact]
@@ -640,7 +662,7 @@ public sealed class LaneGlTests : IDisposable
     [Fact]
     public void A_whole_match_is_drawn_to_its_end()
     {
-        var page = LaneShots.Played(Pack, 2, 400);
+        var page = LaneShots.Played(Pack, 4, 600);           // a short one: 277 seconds
         Assert.NotNull(page.Match.Result);
         Draw(page);
         int again = 0, left = 0;

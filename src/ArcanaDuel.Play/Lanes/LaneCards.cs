@@ -6,7 +6,15 @@ using ArcanaDuel.Play.Roguelike;
 namespace ArcanaDuel.Play.Lanes;
 
 /// <summary>A monster as a card of the lanes: the character of the card file it is, what it costs in pips, its health here and its damage here in percent of what its spells say.</summary>
-public sealed record LaneCard(string Id, int Cost, int Health, int Damage, LaneKind Kind = LaneKind.Attack);
+public sealed record LaneCard(string Id, int Cost, int Health, int Damage, LaneKind Kind = LaneKind.Attack)
+{
+    /// <summary>The attacks and the helps it has when they are not the usual ones of its school and kind (user, 2026-12-30: "any monsters that are the same school and the same pip cost should have some level of variety"): "3x fire.spark".</summary>
+    public IReadOnlyList<string> Hits { get; init; } = [];
+    public IReadOnlyList<string> Helps { get; init; } = [];
+    /// <summary>The two lists are all it has, also when one is empty (<see cref="LaneNumbers"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Whole { get; init; }
+}
 
 /// <summary>The monster cards and the guards of Monster Lanes (user, 2026-12-29). The numbers only count in this mode; they are made by tools/lane-measure, so two monsters of the same cost win about half of their duels
 /// against each other.</summary>
@@ -17,36 +25,22 @@ public static class LaneCards
     /// <summary>The cards a deck has.</summary>
     public const int DeckSize = 8;
 
-    private static readonly Lazy<IReadOnlyList<LaneCard>> s_all = new(Read);
-    private static readonly Lazy<Dictionary<string, LaneCard>> s_by = new(() => All.ToDictionary(c => c.Id));
-
     /// <summary>Every monster, the cheapest first.</summary>
-    public static IReadOnlyList<LaneCard> All => s_all.Value;
-    public static LaneCard Of(string id) => s_by.Value[id];
-    public static bool Has(string id) => s_by.Value.ContainsKey(id);
+    public static IReadOnlyList<LaneCard> All => LaneNumbers.Now.Monsters;
+    public static LaneCard Of(string id) => LaneNumbers.Now.Monster[id];
+    public static bool Has(string id) => LaneNumbers.Now.Monster.ContainsKey(id);
 
-    private static IReadOnlyList<LaneCard> Read()
-    {
-        using var file = typeof(LaneCards).Assembly.GetManifestResourceStream("lane-cards.json") ?? throw new InvalidOperationException("The lane cards are missing.");
-        return JsonSerializer.Deserialize<LaneCard[]>(file, s_read)!;
-    }
-    private static readonly JsonSerializerOptions s_read = new() { PropertyNameCaseInsensitive = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+    internal static readonly JsonSerializerOptions s_read = new() { PropertyNameCaseInsensitive = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     /// <summary>Everybody one can fight in the tower is a monster card; not the spider queen's three other forms, she is one already.</summary>
     public static bool IsMonster(CharacterDef c) => c is { Roguelike: not null, Build.Deck: not null } && !(c.Id.EndsWith("-spindle-silk", StringComparison.Ordinal) && c.Id != "rogue.queen-spindle-silk");
 
-    /// <summary>A guard costs the pips of its minion, and one more when it attacks in at least half of its turns.</summary>
-    public static int GuardCost(MinionKind kind) => kind.Rank + (IsAttacker(kind) ? 1 : 0);
+    public static int GuardCost(MinionKind kind) => LaneMinions.Of(kind.Id).Cost;
 
     /// <summary>It takes health, at once or over some rounds.</summary>
     internal static bool Hurts(Spell s) => s.AllEffects.Any(e => e is DamageEffect or DotEffect);
 
-    public static bool IsAttacker(MinionKind kind)
-    {
-        var turns = kind.Ways[0].Where(s => s.Spells.Count > 0).ToArray();
-        static bool Attacks(Spell s) => s.Mode is TargetMode.SingleEnemy or TargetMode.AllEnemies && Hurts(s);
-        return turns.Sum(t => t.Spells.Count(Attacks) / (double)t.Spells.Count) >= turns.Length / 2.0;
-    }
+    public static bool IsAttacker(MinionKind kind) => LaneMinions.Of(kind.Id).Kind == LaneKind.Attack;
 }
 
 /// <summary>What a player brings into a match: the school of the wizard (with its ready-made deck), the guards and the monsters.</summary>
@@ -128,6 +122,7 @@ public sealed record LaneDeck(string School, IReadOnlyList<string> Guards, IRead
                 // Two of a kind at most, as long as it can be: a mixed deck.
                 var free = LaneCards.All.Where(c => c.Cost >= from && c.Cost <= to && !monsters.Contains(c.Id)).ToArray();
                 if (owns is not null && free.Where(c => owns(c.Id)).ToArray() is var mine && (free = mine).Length == 0) free = LaneCards.All.Where(c => owns(c.Id) && !monsters.Contains(c.Id)).ToArray();
+                if (free.Length == 0 && owns is null) free = LaneCards.All.Where(c => !monsters.Contains(c.Id)).ToArray();        // only with the player's own costs
                 if (free.Length == 0) break;
                 if (free.Where(c => monsters.Count(m => LaneCards.Of(m).Kind.Group() == c.Kind.Group()) < 2).ToArray() is { Length: > 0 } mixed) free = mixed;
                 monsters.Add(free[Roll(free.Length)].Id);
@@ -138,6 +133,7 @@ public sealed record LaneDeck(string School, IReadOnlyList<string> Guards, IRead
         {
             int others = LaneCards.GuardPlaces - guards.Count - 1;
             var free = pack.Minions.Where(m => !guards.Contains(m.Id) && LaneCards.GuardCost(m) <= left - others).ToArray();
+            if (free.Length == 0 && (free = pack.Minions.Where(m => !guards.Contains(m.Id) && LaneCards.GuardCost(m) <= left).ToArray()).Length == 0) break;
             // The last one takes what is left of the points as well as it can.
             if (others == 0) free = free.Where(m => LaneCards.GuardCost(m) == free.Max(LaneCards.GuardCost)).ToArray();
             var one = free[Roll(free.Length)];

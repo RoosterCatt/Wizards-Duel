@@ -779,8 +779,11 @@ internal sealed partial class LanePage : CareerPage
             int one = i;
             var card = me.Spells[i - LaneRules.Hand];
             double x = HandX(i), w = LaneLook.CardW * SpellK, h = LaneLook.CardH * SpellK;
-            bool can = me.Pips >= card.Cost * LaneRules.Pip && _sent?.Hand != i, chosen = _picked == i;
+            double rests = Match.Rests(_me);
+            bool can = me.Pips >= card.Cost * LaneRules.Pip && _sent?.Hand != i && rests == 0, chosen = _picked == i;
             if (!(drags && _grabbed == i)) _look.SideCard(card, x, HandTop + 14, SpellK, dim: !can, chosen: chosen, key: $"{i + 1}", lift: chosen ? 16 : Kit.IsOver(x, HandTop, w, h + 14) ? 8 : 0);
+            // The second after a side spell runs down over the card.
+            if (rests > 0) PaperLook.Box(Kit.On, x + 3, HandTop + 14 + h * (1 - rests), w - 6, h * rests, 10, "#2a12306a", "#00000000", 0);
             if (!IsOver) Kit.Spot($"Hand_{i}", x, HandTop, w, h + 14, () => { _grabbed = null; Pick(one); }, $"{_look.SideSpell(card.Id).Name}: {card.Does}, {card.For}");
         }
         Kit.Line("Next", left - 88, HandTop + 24, 24, "#fff0c8", .5);

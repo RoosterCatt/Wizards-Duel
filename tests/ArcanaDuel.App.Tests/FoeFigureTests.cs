@@ -28,7 +28,7 @@ public class FoeFigureTests
     public void Every_roguelike_character_of_the_drawn_arcs_has_a_foe_drawing_that_fits_the_frame() => Sta.Run(() =>
     {
         var foes = Pack.Characters.Where(c => c.Roguelike is { } r && DrawnArcs.Contains(r.Arc)).ToArray();
-        Assert.Equal(17 + 23 + 20 + 20 + 20, foes.Length);     // arc 2: 20 and the queen's three forms (task 5.4)
+        Assert.Equal(17 + 23 + 20 + 20 + 20 + 1, foes.Length);     // and the Gorgon Hairdresser; arc 2: 20 and the queen's three forms (task 5.4)
         Assert.Equal(Pack.Characters.Count(c => c.Roguelike is not null), foes.Length);     // every roguelike character of the card file
         var names = foes.Select(c => RunFoes.DrawingOf(c.Id, c.Roguelike!.Looks)).Concat(Extra).ToArray();
         foreach (string name in names)

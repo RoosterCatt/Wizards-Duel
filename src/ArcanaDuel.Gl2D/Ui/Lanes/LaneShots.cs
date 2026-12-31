@@ -67,6 +67,18 @@ internal static class LaneShots
             ("lanes-picked", () => { var picked = Played(pack, 6, 3); picked.Pick(picked.Match.Side(0).Hand.ToList().FindIndex(c => c.Cost == picked.Match.Side(0).Hand.Min(h => h.Cost))); return picked; }),
         };
         all.Add(("lanes-zoom", () => Close(Played(pack, 2, 75), wizard: false)));
+        all.Add(("lanes-setup-minibosses", () => { var some = new LaneSetup(pack, LaneDeck.Starter(), Difficulty.Medium); ChromeSheet.Render(new CareerView(some), 1280, 720); some.Click("LaneKind_Miniboss"); return some; }));
+        all.Add(("lanes-gorgon", () =>
+        {
+            const string who = "rogue.gorgon-hairdresser";
+            LaneDeck With(int seed) { var d = LaneDeck.Random(pack, seed); return d with { Monsters = [who, .. d.Monsters.Where(m => m != who).Take(7)] }; }
+            var page = On(new LanePage(pack, With(3), With(4), Difficulty.Medium, 3), 3, 20);
+            bool Fights() => page.Match.Monsters.Any(m => m.Card.Id == who && page.Match.Fights.Any(f => f.Places.Count(p => page.Match.Monster(p.Id) is not null) > 1 && f.Places.Any(p => p.Id == m.Id)));
+            for (int s = 25; s < 300 && !Fights(); s += 2) On(page, 3, s);
+            if (page.Match.Fights.FirstOrDefault(f => f.Places.Any(p => page.Match.Monster(p.Id)?.Card.Id == who)) is { } fight) page.ZoomTo(fight);
+            for (int i = 0; i < 40; i++) page.Tick(.05);
+            return page;
+        }));
         all.Add(("lanes-zoom-full", () => Close(Played(pack, 2, 140), wizard: false)));
         all.Add(("lanes-zoom-wizard", () => Close(Played(pack, 2, 200), wizard: true)));
         // With friends: the same moment from both ends, for whoever watches, and while somebody is waited for.

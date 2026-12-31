@@ -23,6 +23,29 @@ public sealed class LaneMatchTests
         Assert.True(what(), "it never happened");
     }
 
+    /// <summary>User, 2026-12-30: "in normal speed they move a little bit faster, not much though" and "Monsters should run even faster in overtime".</summary>
+    [Fact]
+    public void Monsters_walk_a_little_faster_than_they_did_and_twice_as_fast_in_overtime()
+    {
+        var m = New();
+        Assert.Equal((46, 92), (LaneRules.Walk, LaneRules.OvertimeWalk));
+        Assert.Equal(46, Step(m));
+        while (m.Now < LaneRules.MatchSteps - 40) Assert.True(m.Step());
+        Assert.False(m.IsOvertime);
+        Assert.Equal(46, Step(m));                                          // the last minute walks as before
+        while (!m.IsOvertime) Assert.True(m.Step());
+        Assert.Equal(92, Step(m));
+
+        static int Step(LaneMatch m)
+        {
+            var who = Put(m, 0, 0);
+            while (who.State != LaneState.Walking) Assert.True(m.Step());
+            int at = who.Way;
+            Assert.True(m.Step());
+            return who.Way - at;
+        }
+    }
+
     /// <summary>"if you don't use all of your pips for your minions, you get extra starting out" (user, 2026-12-29).</summary>
     [Fact]
     public void Late_in_overtime_guards_get_tired_and_then_the_wizard_so_it_always_ends()
@@ -136,12 +159,12 @@ public sealed class LaneMatchTests
     }
 
     [Fact]
-    public void A_monster_walks_the_whole_lane_in_about_25_seconds_and_attacks_the_wizard()
+    public void A_monster_walks_the_whole_lane_in_about_22_seconds_and_attacks_the_wizard()
     {
         var m = New();
         var one = Put(m, 0, 2);
         Until(m, () => m.FightAt(1) is not null);
-        Assert.InRange(m.Now, 235, 260);
+        Assert.InRange(m.Now, 205, 230);
         Assert.Equal(LaneState.Fighting, one.State);
         Assert.Equal(4, m.FightAt(1)!.Places.Count(p => p.Side == 1));       // the wizard and three guards
         Assert.Null(m.FightAt(0));

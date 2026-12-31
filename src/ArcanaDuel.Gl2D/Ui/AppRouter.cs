@@ -908,6 +908,7 @@ public sealed partial class AppRouter
     private void OpenLobby(Lobby opened)
     {
         lobby = opened;
+        TakeLaneNumbers();        // everybody plays with the same ones
         if (opened is HostLobby habitHost) habitHost.Habits = habits;      // Task 2.3: the host's record of each person goes into the plan of a duel with a Hard computer
         opened.Purse = new RunPurse(players, player!.Name);      // [task 7.8] what a run with others is started with is paid out of this player's file
         lobbyClosed = null;

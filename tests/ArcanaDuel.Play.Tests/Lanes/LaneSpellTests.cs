@@ -7,7 +7,7 @@ namespace ArcanaDuel.Play.Tests.Lanes;
 /// <summary>The side deck (user, 2026-12-29: "gives you random spells that benefit monsters or harm monsters").</summary>
 public sealed class LaneSpellTests
 {
-    private const string Heal = "life.tip-jar-fairy", Hit = "fire.spark", Trap = "death.ill-omen", Stun = "myth.camera-flash", All = "ice.rimeball-lob", Big = "storm.squall-ray", Blade = "myth.motivational-poster";
+    private const string Heal = "life.tip-jar-fairy", Hit = "fire.spark", Trap = "death.ill-omen", Stun = "myth.camera-flash", All = "ice.rimeball-lob", Big = "storm.squall-ray", Blade = "myth.motivational-poster", Cough = "death.office-cough";
     private const string Bunny = LaneKit.Cheap;
     private static readonly string Dear = LaneCards.All.Last().Id;
 
@@ -19,9 +19,9 @@ public sealed class LaneSpellTests
     [Fact]
     public void The_list_is_whole()
     {
-        Assert.Equal(22, LaneSpells.All.Count);
+        Assert.Equal(23, LaneSpells.All.Count);
         Assert.Equal((3, true, false), (LaneSpells.Of("ice.tidewall").Cost, LaneSpells.Of("ice.tidewall").Everyone, LaneSpells.Of("ice.tidewall").Harms));
-        Assert.Equal(22, LaneSpells.All.Select(s => s.Id).Distinct().Count());
+        Assert.Equal(23, LaneSpells.All.Select(s => s.Id).Distinct().Count());
         foreach (var s in LaneSpells.All)
         {
             var spell = s.Of(LaneKit.Pack);
@@ -40,7 +40,7 @@ public sealed class LaneSpellTests
     public void Every_side_spell_is_in_one_group_and_the_groups_hold_them_all()
     {
         // User, 2026-12-30: "we should organize the side spells by type as well".
-        Assert.Equal([5, 4, 3, 4, 6], Enum.GetValues<LaneSpellType>().Select(t => LaneSpells.In(t).Count));
+        Assert.Equal([5, 4, 3, 5, 6], Enum.GetValues<LaneSpellType>().Select(t => LaneSpells.In(t).Count));
         Assert.Equal(LaneSpells.All.Select(s => s.Id).Order(), Enum.GetValues<LaneSpellType>().SelectMany(LaneSpells.In).Select(s => s.Id).Order());
         foreach (var type in Enum.GetValues<LaneSpellType>())
         {
@@ -63,7 +63,7 @@ public sealed class LaneSpellTests
         Assert.Equal((LaneCast.Outside(0), Hit, true, 0), (first.Who, first.SpellId, first.Landed, first.Thrower));
         Assert.Equal([2], first.On);
         int before = round == 1 ? LaneCards.Of(Dear).Health : without.Rounds[round - 2].Health[2];
-        Assert.Equal(before - 325, first.Health[2]);
+        Assert.Equal(Math.Max(0, before - 325), first.Health[2]);
         Assert.All(with.Rounds.SelectMany(r => r.Casts).Skip(1).Where(c => c != first), c => Assert.Null(c.Thrower));
         static string Told(LaneRound r) => string.Join(' ', r.Casts.Select(c => $"{c.Who} {c.SpellId} {c.Landed} {string.Join(',', c.Health)}"));
     }
@@ -136,7 +136,85 @@ public sealed class LaneSpellTests
         Assert.Equal((true, true, false), (casts[0].Landed, casts[1].Landed, casts[2].Landed));
     }
 
+    [Fact]
+    public void Office_cough_halves_every_heal_the_enemies_get_for_three_rounds()
+    {
+        // User, 2026-12-30: "add a side spell that costs 1 mana and it reduces the amount of healing done".
+        var cough = LaneSpells.Of(Cough);
+        Assert.Equal((1, true, true, LaneSpellType.Weaken, "Heals -50%"), (cough.Cost, cough.Harms, cough.Everyone, cough.Type, cough.Does));
+        Assert.Equal(3, Assert.IsType<AuraEffect>(cough.Effect).Rounds);
+        LaneFighter[] who = [LaneKit.Monster(1, 0, 0, Dear), LaneKit.Monster(2, 1, 0, Dear) with { Seat = LanePack.MonsterSeat(Dear, 20) }];
+        int Healed(int round, params LaneThrow[] before)
+        {
+            var casts = LaneDuel.WorkOut(LaneKit.Pack, Lasts, who, false, thrown: [.. before, new LaneThrow(round, 1, Heal, 0)]).Rounds[round - 1].Casts;
+            int at = casts.ToList().FindIndex(c => c.SpellId == Heal && c.Thrower == 1);
+            return casts[at].Health[2] - (at > 0 ? casts[at - 1].Health[2] : 20);
+        }
+        Assert.Equal(500, Healed(1));                                       // CONTROL
+        Assert.Equal(250, Healed(1, new LaneThrow(1, 0, Cough, 0)));
+        // Its own side is not hurt by it.
+        Assert.Equal(500, Healed(1, new LaneThrow(1, 1, Cough, 0)));
+    }
+    private const int Lasts = 11;
+
     // ---- in a match
+
+    [Fact]
+    public void After_a_side_spell_the_next_one_waits_a_second_and_monsters_do_not()
+    {
+        // User, 2026-12-30: "maybe we add like a 1 second cooldown for any side spells".
+        var (m, f) = Fighting();
+        var me = m.Side(0);
+        me.Pips = LaneRules.MostPips;
+        Assert.Null(m.WhyNot(0, 5, f.Id));
+        Assert.Equal(0, m.Rests(0));
+        Assert.True(m.Play(0, 4, f.Id));
+        me.Pips = m.Side(1).Pips = LaneRules.MostPips;
+        Assert.Equal(1, m.Rests(0));
+        Assert.Contains("moment", m.WhyNot(0, 4, f.Id));
+        Assert.Contains("moment", m.WhyNot(0, 5, f.Id));
+        Assert.False(m.Play(0, 5, f.Id));
+        Assert.Null(m.WhyNot(0, 0, 0));                                     // a monster can go out
+        Assert.Null(m.WhyNot(1, 4, f.Id));                                  // the other player is free
+        for (int i = 0; i < LaneRules.SpellRest - 1; i++) Assert.True(m.Step());
+        Assert.Contains("moment", m.WhyNot(0, 5, f.Id) ?? "");
+        Assert.True(m.Step());
+        Assert.Equal(0, m.Rests(0));
+        Assert.DoesNotContain("moment", m.WhyNot(0, 5, f.Id) ?? "");
+        Assert.Equal(10, LaneRules.SpellRest);
+    }
+
+    [Fact]
+    public void Three_side_spells_a_round_at_one_duel_are_the_most()
+    {
+        // User, 2026-12-30: "maybe we only have like a max of 3 side spells per round, so you can't spam spells into a duel".
+        // A round of a large duel lasts six seconds; here the rest is taken away instead, so a short one will do.
+        for (int seed = 1; seed < 100; seed++)
+        {
+            var (m, f) = Fighting(seed);
+            int round = f.Round, thrown = 0;
+            while (m.Fights.Contains(f) && f.Round == round && f.Waiting.Count() < 3)
+            {
+                m.Side(0).Pips = m.Side(1).Pips = LaneRules.MostPips;
+                m.Side(0).Rested = 0;
+                if (m.WhyNot(0, 4, f.Id) is null) { Assert.True(m.Play(0, 4, f.Id)); thrown++; }
+                Assert.True(m.Step());
+            }
+            m.Side(0).Rested = 0;
+            if (!m.Fights.Contains(f) || f.Round != round) continue;         // the round was too short for three: look for a longer one
+            Assert.Equal((3, 3), (thrown, LaneRules.MostThrown));
+            m.Side(0).Pips = m.Side(1).Pips = LaneRules.MostPips;
+            Assert.Contains("3 side spells", m.WhyNot(0, 4, f.Id));
+            Assert.Null(m.WhyNot(1, 4, f.Id));                              // each player has three
+            while (m.Fights.Contains(f) && f.Round == round) Assert.True(m.Step());
+            if (!m.Fights.Contains(f)) continue;
+            m.Side(0).Pips = LaneRules.MostPips;
+            m.Side(0).Rested = 0;
+            Assert.Null(m.WhyNot(0, 4, f.Id));
+            return;
+        }
+        Assert.Fail("no duel like that");
+    }
 
     [Theory]
     [InlineData(0)]
@@ -219,7 +297,8 @@ public sealed class LaneSpellTests
         {
             var (m, f) = Fighting(seed);
             while (m.Fights.Contains(f) && !(Known(f).Winner is not null && f.Round >= Known(f).Rounds.Count)) Assert.True(m.Step());
-            if (!m.Fights.Contains(f) || m.Side(1).Pips < 4000 || m.Side(1).Pips > 5000) continue;
+            if (!m.Fights.Contains(f)) continue;
+            m.Side(1).Pips = 4500;
             int cost = m.Side(1).Spells[1].Cost;
             Assert.True(m.Play(1, 5, f.Id));
             int pips = m.Side(1).Pips;

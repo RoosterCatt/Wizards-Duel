@@ -310,7 +310,7 @@ internal static class DuelSetup
                 {
                     var kind = pack.Minions.First(m => m.Id == minion);
                     int guardLevel = seats[i].Level ?? level;
-                    var guard = new Combatant(kind.Name, kind.SchoolId, kind.HealthAt(guardLevel), MinionKind.StartingPips) { Level = guardLevel, IsCharacter = true };
+                    var guard = new Combatant(kind.Name, kind.SchoolId, Lanes.LanePack.GuardHealth(kind), MinionKind.StartingPips) { Level = guardLevel, IsCharacter = true };
                     if (seats[i].StartHealth is int left) guard.StartAt(left);
                     levels[guard] = guardLevel;
                     controllers[guard] = new Lanes.GuardController(kind);
