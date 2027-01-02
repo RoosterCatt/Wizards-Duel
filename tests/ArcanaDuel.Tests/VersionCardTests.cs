@@ -24,13 +24,13 @@ public class VersionCardTests
     private static Note[] Notes()
     {
         var entries = JsonDocument.Parse(string.Concat(Cards226Tests.ReadTable("list.json"))).RootElement.EnumerateArray()
-            .Select(e => (School: e.GetProperty("school").GetString()!, Spell: e.GetProperty("spell").GetString()!, Path: e.GetProperty("path").GetString()!, Ours: e.GetProperty("ours").GetString()!)).ToArray();
+            .Select(e => (School: e.GetProperty("school").GetString()!, Path: e.GetProperty("path").GetString()!, Ours: e.GetProperty("ours").GetString()!)).ToArray();
         var shares = Cards226Tests.ReadTable("shares.txt").Select(l => l.Split('|', 3)).ToDictionary(p => p[0], p => p[2]);
         var all = new List<Note>();
         foreach (string school in Schools)
         {
             var lines = Cards226Tests.ReadTable($"read.{school}.txt").Select(l => l.Trim().Split('|', 4)).ToDictionary(p => p[0]);
-            var spells = entries.Where(e => e.School == school).GroupBy(e => e.Spell).OrderBy(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
+            var spells = entries.Where(e => e.School == school).GroupBy(e => e.Ours).OrderBy(g => g.Count()).ToArray();      // the order of the list decides among equals
             for (int i = 0; i < spells.Length; i++)
                 foreach (var e in spells[i])
                 {
